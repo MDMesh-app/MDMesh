@@ -131,3 +131,11 @@ ADB loop above is for the dev inner loop only.
 
 A configuration's kiosk waits for the setup wizard's remaining pages, capped (`UserSetup`, `SetupWait`); see
 [KIOSK.md](../docs/KIOSK.md#set-up-a-kiosk).
+
+The phone's own launcher never shows on a kiosk device. A check-in batch holding `config.apply` runs its
+`app.install`s last, so the kiosk starts without waiting for a large download, and the kiosk launcher waits on its
+splash for a pinned app whose install that batch is running (`PendingInstalls`), opening it when it lands. A pinned
+app that isn't installed and isn't on its way gets the grid's "not installed" notice, as before. While in kiosk the
+agent hides the other launchers (HOME filters at priority 0): at boot, before storage unlocks, Android only starts a
+direct-boot-aware HOME, which the kiosk launcher is not, so an OEM launcher would show first. Leaving kiosk unhides
+them.

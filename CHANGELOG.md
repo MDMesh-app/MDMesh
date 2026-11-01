@@ -61,6 +61,12 @@ Fixes
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+- Kiosk: the phone's own launcher no longer shows before the kiosk app, after enrollment or at a restart. A kiosk
+  applied with its app's install starts at once and waits on its splash while the app downloads, instead of after
+  the download. In kiosk, the device's other launchers are hidden, and shown again when kiosk ends. Needs this
+  release's agent.
+- Kiosk: the MDMesh app can no longer be opened from inside a kiosk (seen through a Lenovo sidebar). Needs this
+  release's agent.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

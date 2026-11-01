@@ -18,6 +18,10 @@ Upgrading
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 New
+- Enrollment: a QR code can name system apps for the agent to hide during setup, such as an OEM's own setup pages
+  (`com.mdmesh.HIDE_PACKAGES` in the admin extras bundle), and the setup wizard then finishes with no tap after the
+  Wi-Fi step. Hidden apps stay installed. Needs this release's agent
+  ([agent README](https://github.com/MDMesh-app/MDMesh/blob/main/agent-android/README.md#real-provisioning-production)).
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
   choose Allow to lift it. Allow now reports deferred when something other than MDMesh still blocks Bluetooth or USB
   storage, and Block when Android didn't record the block (thanks @steveclarke for the design).

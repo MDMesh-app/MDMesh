@@ -131,3 +131,9 @@ ADB loop above is for the dev inner loop only.
 
 A configuration's kiosk waits for the setup wizard's remaining pages, capped (`UserSetup`, `SetupWait`); see
 [KIOSK.md](../docs/KIOSK.md#set-up-a-kiosk).
+
+Pages an OEM adds can be skipped instead. The QR's admin extras bundle may name system apps to hide, comma-separated,
+under `com.mdmesh.HIDE_PACKAGES`; the agent hides them in `ADMIN_POLICY_COMPLIANCE`, before the wizard reaches their
+pages. On a Lenovo tablet, `com.tblenovo.setup,com.aura.oobe.lenovo` removes the navigation-mode and "setup complete"
+pages and the app promoter shown after setup. Google's own pages stay. Hidden apps are not uninstalled, and
+`setApplicationHidden(admin, pkg, false)` brings one back. See `EnrollmentHiddenApps`.

@@ -89,7 +89,7 @@ class AndroidUserSetup(
      * `user_setup_complete`; where that can't be read, `device_provisioned`. Neither readable reads as complete: the
      * kiosk then enters as it always has, never not at all.
      */
-    private fun isComplete(): Boolean {
+    fun isComplete(): Boolean {
         val resolver = context.contentResolver
         val done = runCatching { Settings.Secure.getInt(resolver, USER_SETUP_COMPLETE) }.getOrNull()
             ?: runCatching { Settings.Global.getInt(resolver, Settings.Global.DEVICE_PROVISIONED) }.getOrNull()

@@ -96,15 +96,38 @@ The notes are for the person running MDMesh. They read them to decide when to up
 
 ### Patch releases
 
-Patches are tagged from `main` for now, like every release (the `gate` job accepts nothing else).
+Patches are tagged from `main`, like every release, unless an urgent fix has to skip unreleased work on it.
 
-- A patch ships all of `main`, so its section is all of Unreleased and it goes through the full checklist, without
-  the three-day freeze.
+- A patch from `main` ships all of `main`, so its section is all of Unreleased and it goes through the full checklist,
+  without the three-day freeze.
 - If `main` already holds new features, the release is 0.(x+1).0 instead of a patch. An early 0.(x+1).0 restarts
   the three-week clock.
-- If an urgent fix ever has to skip unreleased work on `main`, the path is a protected `maint/v0.X` branch cut from
-  the last tag: the fix and its section are cherry-picked there, tagged, and the section merged back to `main`. The
-  `gate` job would have to accept that branch first; it doesn't today.
+- **An urgent fix that skips `main`'s unreleased work is tagged from `maint/vX.Y`**, cut from the last tag `vX.Y.Z`
+  and named for the tag's own version. The fix and its section are cherry-picked there (never a merge of `main`)
+  through PRs with CI, and the release PR goes into that branch. After the tag, merge the tagged commit itself (not a
+  later commit of the branch) into `main` with one merge commit: until then clones of `main` don't count the patch as
+  theirs, and the next patch is checked against what `main` and the branch share.
+
+The `gate` job accepts a tag on `maint/vX.Y` only for a patch (never `.0`), on the branch's first-parent history,
+descending from the previous patch on that same history, sharing nothing with `main` after that patch, and while
+rulesets protect the branch. Those are guards against mistakes, not the boundary: the gate runs from the tagged commit,
+so a commit can carry a workflow without one. **The boundary is the `v*` tag ruleset and the `release` environment's
+reviewer** (setup step 4), so before approving a patch from `maint/vX.Y` the reviewer also checks that:
+
+- the tag is the one expected, its commit is the release PR's merge commit, and `.github/workflows/` there is `main`'s
+  reviewed code or the last tag's plus reviewed changes;
+- `git diff <previous tag> <tag>` is the fix and its notes, and nothing of `main`'s unreleased work;
+- the branch's ruleset is active, and T0 and T1 were green on the release PR.
+
+**The `maint/*` ruleset** (Settings → Rules → Rulesets → New branch ruleset), made before the first push to such a
+branch; without it the gate refuses the tag:
+
+- **Target branches → Include by pattern:** `maint/*`; **Enforcement status:** *Active*; **Bypass list:** the release
+  maintainers only.
+- Tick **Restrict creations**, **Restrict deletions**, **Block force pushes**, **Require a pull request before merging**
+  and **Require status checks to pass**: T0's and T1's `agent`, `agent-e2e`, `server`, `web` and `edge`.
+- **Required approvals:** 0 with one maintainer, since GitHub doesn't let an author approve their own PR; at least 1
+  once there are two. With 0, the PR still carries the code review and has to pass the CI.
 
 ### Security fixes
 
@@ -139,7 +162,8 @@ release workflow can't catch this, since it can only check the manifest against 
 
 ## What the release workflow does
 
-The tag must point at a commit on `main` (its first-parent history), be newer than every earlier release, and carry
+The tag must point at a commit on `main` or its `maint/vX.Y` (first-parent history;
+[Patch releases](#patch-releases)), be newer than every earlier release, and carry
 the tagged commit's CHANGELOG.md section as its annotation (`release/changelog-section.sh --check vX.Y.Z`, which
 you can also run locally): the workflow's `gate` job checks that first. The `images` job then builds the **server**,
 **web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on its own GitHub runner (`ubuntu-24.04`
@@ -303,9 +327,9 @@ private fork needs a paid Arm runner there.)
 
 - **Settings → Environments → New environment `release`:**
   - **Required reviewers:** at least one maintainer; tick **Prevent self-review**. Before approving, the reviewer
-    opens the run and confirms the `gate` job ran and passed (tag on main's first-parent history, version newer than
-    every earlier release, annotation matches CHANGELOG.md), that the six `images` builds passed, and that the tag
-    is the one they expect.
+    opens the run and confirms the `gate` job ran and passed (tag on `main`'s or its `maint/vX.Y`'s first-parent
+    history, version newer than every earlier release, annotation matches CHANGELOG.md), that the six `images` builds
+    passed, and that the tag is the one they expect ([more for `maint/vX.Y`](#patch-releases)).
   - **Deployment branches and tags:** *Selected branches and tags* → add a **tag** rule `v*`.
   - **Environment secrets:** the six secrets above (`MDM_RELEASE_STORE_B64`, `MDM_RELEASE_STORE_PASSWORD`,
     `MDM_RELEASE_KEY_ALIAS`, `MDM_RELEASE_KEY_PASSWORD`, `MINISIGN_SECRET_KEY`, `MINISIGN_PASSWORD`). Then delete any

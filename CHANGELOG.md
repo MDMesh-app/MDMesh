@@ -9,6 +9,12 @@ Unreleased.
 
 ## Unreleased
 
+New
+- Enrollment over adb, for devices that can't scan a QR code (no camera, no Google setup wizard, GrapheneOS): the
+  Enroll page's new **JSON (adb)** tab downloads the code as `enroll.json`, with the Wi-Fi from step 1, and shows the
+  adb commands that push it. The agent reads the file once, joins its Wi-Fi, deletes it and enrolls
+  ([DEPLOY.md](https://github.com/MDMesh-app/MDMesh/blob/main/DEPLOY.md#enrolling-over-adb)).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

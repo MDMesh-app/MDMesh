@@ -118,7 +118,8 @@ password. Then enroll a device:
    scanner.
 4. Scan the code. The device enrolls as Device Owner and checks in.
 
-On a test device you can also use `adb shell dpm set-device-owner` ([docs/DEV.md](docs/DEV.md)).
+Devices without QR or NFC provisioning (no camera, no Google setup wizard, GrapheneOS) enroll over adb with an
+`enroll.json` ([DEPLOY.md, Enrolling over adb](DEPLOY.md#enrolling-over-adb)).
 
 **[DEPLOY.md](DEPLOY.md)** covers the hosting modes and the native install, and
 **[docs/UPGRADING.md](docs/UPGRADING.md)** covers updates.

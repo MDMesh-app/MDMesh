@@ -108,6 +108,31 @@
   overflow-wrap: anywhere;
 }
 
+/* JSON (adb): the commands as a selectable monospace block. */
+.v2 .v2-enroll__json {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.v2 .v2-enroll__jsoncmds {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--app);
+  color: var(--text);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  /* One command per line, never wrapped mid-command: the block scrolls sideways instead. */
+  white-space: pre;
+  overflow-x: auto;
+}
+.v2 .v2-enroll__jsonactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* ---- devices enrolled while the page is open ---- */
 .v2 .v2-enroll__arrivalshead:focus-visible {
   border-radius: var(--radius-chip);

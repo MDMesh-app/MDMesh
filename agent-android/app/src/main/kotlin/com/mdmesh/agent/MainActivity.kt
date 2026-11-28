@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.mdmesh.agent.provisioning.FileProvisioning
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DialogSlot
 import com.mdmesh.agent.ui.MdmDialog
@@ -69,6 +70,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.refresh()
+        // `adb shell am start` after pushing enroll.json reaches a running agent here (Application.onCreate is past).
+        FileProvisioning.importInBackground(this)
     }
 
     override fun onStop() {

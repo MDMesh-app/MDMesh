@@ -11,5 +11,69 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "enroll.json.commandsAria": {
+    "defaultMessage": "adb commands"
+  },
+  "enroll.json.copiedCommands": {
+    "defaultMessage": "The adb commands are on the clipboard."
+  },
+  "enroll.json.copiedFile": {
+    "defaultMessage": "enroll.json copied to the clipboard."
+  },
+  "enroll.json.copiedTitle": {
+    "defaultMessage": "Copied"
+  },
+  "enroll.json.copyCommands": {
+    "defaultMessage": "Copy commands"
+  },
+  "enroll.json.copyFailed": {
+    "defaultMessage": "Select the text and copy it yourself."
+  },
+  "enroll.json.copyFailedTitle": {
+    "defaultMessage": "Couldn’t copy"
+  },
+  "enroll.json.copyFile": {
+    "defaultMessage": "Copy"
+  },
+  "enroll.json.download": {
+    "defaultMessage": "Download enroll.json"
+  },
+  "enroll.json.expired": {
+    "defaultMessage": "This code has expired."
+  },
+  "enroll.json.how": {
+    "defaultMessage": "How to enroll over adb"
+  },
+  "enroll.json.intro": {
+    "defaultMessage": "For devices that can’t scan a QR code (no camera, no Google setup wizard): the same enrollment as a file, pushed to the device over adb."
+  },
+  "enroll.json.making": {
+    "defaultMessage": "Making a code…"
+  },
+  "enroll.json.newCode": {
+    "defaultMessage": "New code"
+  },
+  "enroll.json.noCode": {
+    "defaultMessage": "No code yet."
+  },
+  "enroll.json.step.adb": {
+    "defaultMessage": "Turn on ADB and trust this PC."
+  },
+  "enroll.json.step.files": {
+    "defaultMessage": "Download <code>enroll.json</code> and put it next to <code>mdmesh-agent.apk</code>."
+  },
+  "enroll.json.step.reset": {
+    "defaultMessage": "Remove all accounts or factory reset the device."
+  },
+  "enroll.json.step.run": {
+    "defaultMessage": "Run the commands below in that folder to install and enroll the agent."
+  },
+  "enroll.json.tab": {
+    "defaultMessage": "JSON (adb)",
+    "description": "Enroll page method tab: enroll over adb with a file"
+  },
+  "enroll.json.wifiNote": {
+    "defaultMessage": "The Wi-Fi password is written into the file in plain text. The agent joins the network, then deletes the file."
   }
 }

@@ -62,3 +62,36 @@ export function buildProvisioningPayload(token: string, wifi?: WifiConfig): stri
   }
   return JSON.stringify(payload);
 }
+
+/** Where `adb push` puts enroll.json: the agent's own external files directory (agent FileProvisioning reads it). */
+export const ENROLL_JSON_DEVICE_PATH = `/sdcard/Android/data/${AGENT_PACKAGE}/files/enroll.json`;
+
+/**
+ * The enroll.json for enrollment over adb (no QR, no NFC: issue #196): the token and this server, as the QR's admin
+ * extras carry them, and the same Wi-Fi keys as the QR, which the agent joins before it enrolls. A Wi-Fi the device
+ * can't join is left out, as from the QR.
+ */
+export function buildEnrollJson(token: string, wifi?: WifiConfig): string {
+  const json: Record<string, unknown> = {
+    'com.mdmesh.SERVER_URL': serverBaseUrl(),
+    'com.mdmesh.ENROLL_TOKEN': token,
+  };
+  const ssid = wifi?.ssid?.trim();
+  if (ssid && !wifiProblem(wifi)) {
+    const security: WifiSecurity = wifi?.security ?? (wifi?.password ? 'WPA' : 'NONE');
+    json['android.app.extra.PROVISIONING_WIFI_SSID'] = ssid;
+    json['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE'] = security;
+    if (security !== 'NONE' && wifi?.password) json['android.app.extra.PROVISIONING_WIFI_PASSWORD'] = wifi.password;
+  }
+  return `${JSON.stringify(json, null, 2)}\n`;
+}
+
+/** The adb commands that enroll a device with enroll.json (the agent app installed from `apk`). */
+export function adbEnrollCommands(apk = 'mdmesh-agent.apk'): string {
+  return [
+    `adb install ${apk}`,
+    `adb shell dpm set-device-owner ${ADMIN_COMPONENT}`,
+    `adb push enroll.json ${ENROLL_JSON_DEVICE_PATH}`,
+    `adb shell am start -n ${AGENT_PACKAGE}/com.mdmesh.agent.MainActivity`,
+  ].join('\n');
+}

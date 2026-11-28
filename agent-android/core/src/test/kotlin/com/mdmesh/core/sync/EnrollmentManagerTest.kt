@@ -1,5 +1,6 @@
 package com.mdmesh.core.sync
 
+import com.mdmesh.core.config.ServerAddress
 import com.mdmesh.core.net.ResponseEnvelope
 import com.mdmesh.proto.AgentEnrollResponse
 import kotlinx.coroutines.CompletableDeferred
@@ -398,6 +399,31 @@ class EnrollmentManagerTest {
         assertEquals(listOf("srv-1", "srv-1", "srv-1"), racers.awaitAll())
         assertEquals("the single-use token must be POSTed once", 1, api.enrollRequests.size)
         assertEquals("credentials must be persisted once", 1, identity.saveCount)
+    }
+
+    @Test
+    fun `an answer from a server the agent no longer points at is not saved`() = runTest {
+        // An enroll.json pushed over adb while the enroll is in flight moves the agent to another server.
+        var server = "https://old.example.com"
+        val api = FakeMdmApi().apply { enrollGate = CompletableDeferred() }
+        val identity = FakeIdentity(initialId = null)
+        val manager = EnrollmentManager(api = api, identity = identity, tokenProvider = FakeTokenProvider("tok-123"),
+            capabilitySource = FakeCapabilitySource(), eventSink = NoopEventSink,
+            environment = EnrollmentEnvironment(serverAddress = ServerAddress { server }))
+
+        val first = async { runCatching { manager.ensureEnrolled() } }
+        testScheduler.advanceUntilIdle() // the POST is in flight
+        server = "https://new.example.com"
+        api.enrollGate!!.complete(Unit)
+
+        val failure = first.await().exceptionOrNull()
+        assertTrue("expected EnrollmentException, got $failure", failure is EnrollmentException)
+        assertEquals(EnrollmentFailure.UNEXPECTED, failure?.message)
+        assertEquals("the old server's credentials must not be saved", 0, identity.saveCount)
+
+        // The next attempt goes to the new server and is saved.
+        assertEquals("srv-1", manager.ensureEnrolled())
+        assertEquals(1, identity.saveCount)
     }
 
     @Test

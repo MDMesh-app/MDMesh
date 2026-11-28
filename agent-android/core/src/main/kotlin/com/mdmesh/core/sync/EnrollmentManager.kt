@@ -205,7 +205,14 @@ class EnrollmentManager @Inject constructor(
             enrollAttempt = attempt,
             resumeOnly = resumeOnly.takeIf { it },
         )
+        // The server this request goes to. If provisioning points the agent at another server while it is in flight
+        // (an enroll.json pushed over adb then), the answer is not saved: its credentials belong to the old server.
+        // The next attempt enrolls with the new one.
+        val server = environment.serverAddress.baseUrl()
         val response = api.enroll(request)
+        if (environment.serverAddress.baseUrl() != server) {
+            throw EnrollmentException(EnrollmentFailure.UNEXPECTED, IllegalStateException("server changed mid-enroll"))
+        }
         val data = response.data
         if (!response.isOk || data == null) {
             throw EnrollmentException(EnrollmentFailure.forServer(response.message))

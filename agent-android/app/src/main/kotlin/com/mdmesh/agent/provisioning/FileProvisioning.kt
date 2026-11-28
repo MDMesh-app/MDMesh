@@ -6,6 +6,7 @@ import android.util.Log
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.core.config.ServerConfigStore
+import com.mdmesh.core.config.ServerUrls
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.sync.CheckInWorker
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Enrollment without QR or NFC (#196): for devices that can only become Device Owner over adb
@@ -143,8 +145,14 @@ object FileProvisioning {
         }
         // As on the QR path: the server first (so no check-in goes to the built-in placeholder), the org id before the
         // first enroll reports the hardware id, the Device Owner baseline, then the token.
-        values.serverUrl?.let {
-            if (!ServerConfigStore(context).save(it)) Log.w(TAG, "$FILE_NAME: the server address is not a valid URL")
+        values.serverUrl?.let { url ->
+            // save() is false for an address that isn't one (stored as given, so requests fail naming it) and for one
+            // it couldn't write. The second throws: the file is kept, and no token goes to the built-in placeholder.
+            val valid = ServerUrls.normalize(url) != null
+            if (!ServerConfigStore(context).save(url)) {
+                if (valid) throw IOException("the server address could not be stored")
+                Log.w(TAG, "$FILE_NAME: the server address is not a valid URL")
+            }
         }
         AdminReceiver.setStableOrganizationId(context)
         applyBaselinePolicy(context)

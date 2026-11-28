@@ -77,6 +77,13 @@ class FileProvisioningTest {
         assertEquals(ProvisioningWifi("Lab", "WPA", "secret-pass", hidden = true), FileProvisioning.parse(hidden)?.wifi)
     }
 
+    @Test fun `the network name is kept as written, spaces included`() {
+        val padded = """{"com.mdmesh.ENROLL_TOKEN": "t", "android.app.extra.PROVISIONING_WIFI_SSID": " Office "}"""
+        assertEquals(" Office ", FileProvisioning.parse(padded)?.wifi?.ssid)
+        val blank = """{"com.mdmesh.ENROLL_TOKEN": "t", "android.app.extra.PROVISIONING_WIFI_SSID": "   "}"""
+        assertNull(FileProvisioning.parse(blank)?.wifi)
+    }
+
     @Test fun `no network name is no Wi-Fi`() {
         assertNull(FileProvisioning.parse("""{"com.mdmesh.ENROLL_TOKEN": "t"}""")?.wifi)
     }

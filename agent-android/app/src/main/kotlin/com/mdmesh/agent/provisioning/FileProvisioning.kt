@@ -17,7 +17,6 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 
 /**
  * Enrollment without QR or NFC (#196): for devices that can only become Device Owner over adb
@@ -87,7 +86,8 @@ object FileProvisioning {
 
     /** The QR's Wi-Fi keys, at the top level in both forms of the file. Null without a network name. */
     private fun wifiOf(root: JSONObject): ProvisioningWifi? {
-        val ssid = root.optString(ProvisioningWifi.KEY_SSID).trim().ifEmpty { null } ?: return null
+        // As written: spaces around a network name are part of it.
+        val ssid = root.optString(ProvisioningWifi.KEY_SSID).takeIf { it.isNotBlank() } ?: return null
         val password = root.optString(ProvisioningWifi.KEY_PASSWORD).ifEmpty { null }
         val security = root.optString(ProvisioningWifi.KEY_SECURITY).trim().uppercase()
             .ifEmpty { if (password == null) ProvisioningWifi.NONE else ProvisioningWifi.WPA }
@@ -148,13 +148,8 @@ object FileProvisioning {
         }
         AdminReceiver.setStableOrganizationId(context)
         applyBaselinePolicy(context)
-        values.enrollToken?.let {
-            try {
-                stores.enrollTokenStore().save(it)
-            } catch (e: IOException) {
-                Log.w(TAG, "$FILE_NAME: saving the enrollment token failed", e)
-            }
-        }
+        // A token that can't be saved throws (IOException): the file is then kept, and the next start tries again.
+        values.enrollToken?.let { stores.enrollTokenStore().save(it) }
         Log.i(
             TAG,
             "imported $FILE_NAME (server: ${values.serverUrl != null}, token: ${values.enrollToken != null}, " +

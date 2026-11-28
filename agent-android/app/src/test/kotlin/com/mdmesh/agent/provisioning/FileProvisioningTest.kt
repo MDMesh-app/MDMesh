@@ -5,10 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 /** enroll.json for adb enrollment (#196): the QR content as is, or a flat object with the same two keys. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +48,26 @@ class FileProvisioningTest {
         assertNull(FileProvisioning.parse("not json"))
         assertNull(FileProvisioning.parse("""{"server": "https://mdm.example.com"}"""))
         assertNull(FileProvisioning.parse("""{"com.mdmesh.SERVER_URL": "", "com.mdmesh.ENROLL_TOKEN": "  "}"""))
+    }
+
+    @Test fun `a server address that isn't one makes the file unusable, so no token is saved for it`() {
+        assertNull(FileProvisioning.parse("""{"com.mdmesh.SERVER_URL": "not a url", "com.mdmesh.ENROLL_TOKEN": "t"}"""))
+        assertEquals(
+            FileProvisioning.Values("mdm.example.com", "t"),
+            FileProvisioning.parse("""{"com.mdmesh.SERVER_URL": "mdm.example.com", "com.mdmesh.ENROLL_TOKEN": "t"}"""),
+        )
+    }
+
+    @Test fun `a server address that can't be written stops the import, one that can goes on`() {
+        var stored: String? = null
+        FileProvisioning.storeServer("https://mdm.example.com") { stored = it; true }
+        assertEquals("https://mdm.example.com", stored)
+        try {
+            FileProvisioning.storeServer("https://mdm.example.com") { false }
+            fail("expected IOException: the file must be kept for the next start")
+        } catch (expected: IOException) {
+            assertTrue(expected.message.orEmpty().contains("could not be stored"))
+        }
     }
 
     @Test fun `the QR's Wi-Fi is read from the top level`() {

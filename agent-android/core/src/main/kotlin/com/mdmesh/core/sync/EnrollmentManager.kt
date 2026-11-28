@@ -11,8 +11,6 @@ import com.mdmesh.proto.AgentEnrollResponse
 import com.mdmesh.proto.EventType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
@@ -39,8 +37,6 @@ class EnrollmentManager @Inject constructor(
     private val environment: EnrollmentEnvironment = EnrollmentEnvironment(),
 ) {
 
-    private val mutex = Mutex()
-
     /** Recoveries this process made (see [credentialsRejectedBeforeFirstCheckIn]); bounded so it can't loop. */
     @Volatile private var recoveries = 0
 
@@ -66,7 +62,7 @@ class EnrollmentManager @Inject constructor(
                 return id
             }
         }
-        return mutex.withLock {
+        return environment.lock.withLock {
             // Re-check inside the lock: a racing caller may have enrolled (or recovered) while we waited.
             val id = identity.current()?.takeIf { it.isNotBlank() }
             when {
@@ -205,14 +201,7 @@ class EnrollmentManager @Inject constructor(
             enrollAttempt = attempt,
             resumeOnly = resumeOnly.takeIf { it },
         )
-        // The server this request goes to. If provisioning points the agent at another server while it is in flight
-        // (an enroll.json pushed over adb then), the answer is not saved: its credentials belong to the old server.
-        // The next attempt enrolls with the new one.
-        val server = environment.serverAddress.baseUrl()
         val response = api.enroll(request)
-        if (environment.serverAddress.baseUrl() != server) {
-            throw EnrollmentException(EnrollmentFailure.UNEXPECTED, IllegalStateException("server changed mid-enroll"))
-        }
         val data = response.data
         if (!response.isOk || data == null) {
             throw EnrollmentException(EnrollmentFailure.forServer(response.message))
@@ -240,24 +229,31 @@ class EnrollmentManager @Inject constructor(
 /**
  * What enrollment reads about this device and its server besides the token: the stable hardware id it reports, the
  * server address its messages name, and the sync status (whether a check-in has succeeded or was refused as
- * unauthorized). Grouped so tests that don't care can leave them out.
+ * unauthorized); and the lock an enroll and its credential save hold ([EnrollmentLock], shared with provisioning that
+ * changes the server or the token). Grouped so tests that don't care can leave them out.
  */
 class EnrollmentEnvironment(
     val hardwareIdSource: HardwareIdSource,
     val serverAddress: ServerAddress,
     val syncStatus: SyncStatus,
     val log: EnrollmentLog,
+    val lock: EnrollmentLock = EnrollmentLock(),
 ) {
     @Inject
-    constructor(hardwareIdSource: HardwareIdSource, serverAddress: ServerAddress, syncStatus: SyncStatus) :
-        this(hardwareIdSource, serverAddress, syncStatus, AndroidEnrollmentLog)
+    constructor(
+        hardwareIdSource: HardwareIdSource,
+        serverAddress: ServerAddress,
+        syncStatus: SyncStatus,
+        lock: EnrollmentLock,
+    ) : this(hardwareIdSource, serverAddress, syncStatus, AndroidEnrollmentLog, lock)
 
-    /** Tests: no hardware id; the address, the sync status and the log only when a test needs them. */
+    /** Tests: no hardware id; the address, the sync status, the log and the lock only when a test needs them. */
     constructor(
         serverAddress: ServerAddress = ServerAddress { "" },
         syncStatus: SyncStatus = SyncStatus(),
         log: EnrollmentLog = EnrollmentLog { _, _ -> },
-    ) : this(HardwareIdSource { null }, serverAddress, syncStatus, log)
+        lock: EnrollmentLock = EnrollmentLock(),
+    ) : this(HardwareIdSource { null }, serverAddress, syncStatus, log, lock)
 }
 
 /**

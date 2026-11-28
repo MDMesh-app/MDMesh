@@ -27,6 +27,8 @@ Fixes
   about every 10 minutes, later when Android's Doze holds it back, so healthy devices flickered offline (#185). The
   Deploy dialog, which called a device online for two hours, now uses the same rule and shows wiped devices as
   Wiped, and no longer lets you pick them. The Enroll page watches for new devices for 60 minutes instead of 30.
+- Agent: an app install logs its progress in logcat (download size and time, and whether it installed, was skipped
+  or failed), so a slow install can be told from a stuck one on the device. Needs this release's agent.
 
 ## v0.6.0 — 2026-11-27
 

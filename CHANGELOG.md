@@ -16,12 +16,17 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- The database adds one column (`configurations.modifyAccounts`) on start. Existing configurations leave accounts
+  unmanaged.
 
 New
 - A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
   only.
+- Configurations can block adding and removing accounts (Security → **Accounts**), so nobody adds a second Google
+  account to a managed phone or removes the one it was set up with. Accounts already on the device stay. Needs agent
+  0.7.0; Not managed lifts the block (#141).
 
 Fixes
 - Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
@@ -45,6 +50,7 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent protocol 1.13: the `modifyAccounts` policy key (additive).
 
 ## v0.6.2 — 2026-12-01
 

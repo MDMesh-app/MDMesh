@@ -3380,4 +3380,11 @@
         <rollback>ALTER TABLE device_state DROP COLUMN telemetryAt;</rollback>
     </changeSet>
 
+    <changeSet id="26.11.29-configurations-modifyAccounts" author="MastermanT" context="common">
+        <comment>Column,new: configurations#modifyAccounts. null = not managed, true = allow and false = block adding
+            and removing accounts, sent as policies.modifyAccounts. No DEFAULT keeps existing configurations as they are.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN modifyAccounts BOOLEAN;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN modifyAccounts;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

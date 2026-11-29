@@ -1,6 +1,8 @@
 package com.mdmesh.policy
 
 import android.util.Log
+import com.mdmesh.policy.accounts.ModifyAccountsPolicy
+import com.mdmesh.policy.accounts.ModifyAccountsPolicyFactory
 import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
@@ -72,6 +74,7 @@ class CapabilityRegistry(
             restrictionToggle("usbStorage"),
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
+            ModifyAccountsPolicy.CAPABILITY_KEY to { ModifyAccountsPolicyFactory.create(handle) },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),
         onProbeError = probeLog::failed,

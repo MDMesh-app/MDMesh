@@ -146,7 +146,6 @@ public class AgentResource {
     private UnsecureDAO unsecureDAO;
     private AgentEnrollmentTokenDAO tokenDAO;
     private AgentCommandDAO commandDAO;
-    private com.hmdm.rest.resource.support.ConfigAppInstaller configAppInstaller;
     private com.hmdm.rest.resource.support.ConfigReconciler configReconciler;
     private com.hmdm.rest.resource.support.AppReconciler appReconciler;
     private com.hmdm.rest.resource.support.RolloutRequeuer rolloutRequeuer;
@@ -164,7 +163,6 @@ public class AgentResource {
     public AgentResource(UnsecureDAO unsecureDAO,
                          AgentEnrollmentTokenDAO tokenDAO,
                          AgentCommandDAO commandDAO,
-                         com.hmdm.rest.resource.support.ConfigAppInstaller configAppInstaller,
                          com.hmdm.rest.resource.support.ConfigReconciler configReconciler,
                          com.hmdm.rest.resource.support.AppReconciler appReconciler,
                          com.hmdm.rest.resource.support.RolloutRequeuer rolloutRequeuer,
@@ -174,7 +172,6 @@ public class AgentResource {
         this.unsecureDAO = unsecureDAO;
         this.tokenDAO = tokenDAO;
         this.commandDAO = commandDAO;
-        this.configAppInstaller = configAppInstaller;
         this.configReconciler = configReconciler;
         this.appReconciler = appReconciler;
         this.rolloutRequeuer = rolloutRequeuer;
@@ -274,19 +271,12 @@ public class AgentResource {
             case CREATED:
             default: {
                 Device device = outcome.device;
-                // After the commit, best effort: queue the configuration's action=install apps so a config acts as a
-                // golden image. Failures are logged inside; the enrollment stands either way.
-                int queuedApps = 0;
-                try {
-                    queuedApps = configAppInstaller.enqueueConfigApps(device);
-                } catch (RuntimeException e) {
-                    logger.warn("Agent enroll: config apps for device {} not queued: {}", device.getNumber(),
-                            e.getClass().getSimpleName());
-                }
+                // Nothing is queued here. The first check-in queues config.apply and then the configuration's apps
+                // (ConfigReconciler, AppReconciler), so the kiosk is up before the downloads (proto/registry.md).
                 // The token id says which code enrolled the device: with a code for a batch, what to look for when it
                 // leaked (the mint and revoke-all are in the audit log).
-                logger.info("Agent enrolled device {} with token {} (configuration {}, {} config apps queued)",
-                        device.getNumber(), token.getId(), device.getConfigurationId(), queuedApps);
+                logger.info("Agent enrolled device {} with token {} (configuration {})",
+                        device.getNumber(), token.getId(), device.getConfigurationId());
                 return Response.OK(resumable(new AgentEnrollResponse(device.getNumber(), configurationName(device),
                         outcome.secret)));
             }

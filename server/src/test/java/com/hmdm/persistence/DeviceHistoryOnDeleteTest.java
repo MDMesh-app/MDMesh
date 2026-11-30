@@ -426,7 +426,7 @@ public class DeviceHistoryOnDeleteTest {
                 }
             };
             com.hmdm.rest.resource.AgentResource resource = new com.hmdm.rest.resource.AgentResource(
-                    injector.getInstance(UnsecureDAO.class), null, agent, null, null, null, null, null, null, null);
+                    injector.getInstance(UnsecureDAO.class), null, agent, null, null, null, null, null, null);
             com.hmdm.rest.json.agent.AgentCheckInRequest request = new com.hmdm.rest.json.agent.AgentCheckInRequest();
             request.setDeviceId(number);
             if (withState) {
@@ -788,7 +788,7 @@ public class DeviceHistoryOnDeleteTest {
     /** The agent API over the real DAOs; what a refused or device-gone check-in needs, nothing more. */
     private static com.hmdm.rest.resource.AgentResource agentResource(AgentCommandDAO agent) {
         return new com.hmdm.rest.resource.AgentResource(injector.getInstance(UnsecureDAO.class), null, agent, null, null,
-                null, null, null, null, null);
+                null, null, null, null);
     }
 
     private interface Body {

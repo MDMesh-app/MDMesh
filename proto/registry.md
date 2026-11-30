@@ -84,6 +84,11 @@ string, except `configApply` and `kioskClearPinLockout`.
 
 `requiresCapability` is what the console or server sets when it queues the command.
 
+Order: the server delivers a device's pending commands in the order it queued them, and the agent runs a batch in
+delivery order, one at a time. Enrollment queues nothing. Each check-in queues `config.apply` (when the device's
+configuration changed or it has none applied) before the `app.install` commands its configuration's apps need, so on
+the first check-in the configuration, and with it the kiosk, comes before the downloads.
+
 | type | requiresCapability | payload (sketch) |
 |------|--------------------|------------------|
 | `config.sync` | — | none (triggers a full reconcile); no console or server sender yet |

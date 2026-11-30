@@ -20,7 +20,6 @@ import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.agent.AgentProtocol;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
-import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
@@ -166,7 +165,7 @@ public class AgentCheckInLimitsTest {
         alerts = new RecordingAlert();
         reconciler = new NoopReconciler();
         resource = new AgentResource(new FakeUnsecureDAO(), null, commands,
-                new ConfigAppInstaller(null, null, null, null), reconciler, new AppReconciler(null, null, null, null),
+                reconciler, new AppReconciler(null, null, null, null),
                 new NoopRequeuer(),
                 new InstallHashes(null, null), alerts, null);
     }

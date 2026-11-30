@@ -25,6 +25,7 @@ import com.hmdm.rest.resource.support.RolloutRequeuer;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.util.AppReconcileDecision;
 import com.hmdm.util.CryptoUtil;
+import com.hmdm.util.DesiredConfigBuilder;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -52,7 +53,10 @@ public class AgentCheckInAppReconcileTest {
     private final List<AgentCommand> commands = new ArrayList<>();
     private DeviceState state;
     private AgentResource resource;
+    private ConfigAppInstaller installer;
     private final List<AgentCommandResult> outbox = new ArrayList<>();
+    /** The device's applied configuration is out of date: the reconciler queues a config.apply, as the real one. */
+    private boolean configDrifted;
 
     @Before
     public void setUp() {
@@ -104,6 +108,10 @@ public class AgentCheckInAppReconcileTest {
                 for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(c);
                 return out;
             }
+            /** The kiosk-generation step a config.apply takes is AgentCheckInConfigResyncTest's subject, not this one's. */
+            @Override public boolean claimForDelivery(AgentCommand c, Long at) {
+                return claimForDelivery(c.getId(), at);
+            }
             @Override public boolean claimForDelivery(Integer id, Long at) {
                 AgentCommand c = commands.get(id - 1);
                 c.setStatus("delivered");
@@ -125,11 +133,22 @@ public class AgentCheckInAppReconcileTest {
         ApkHashResolver hashes = new ApkHashResolver("/nonexistent", "http://mdm.lan") {
             @Override public String sha256Hex(String url) throws IOException { return HEX; }
         };
-        ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, null, hashes);
-        resource = new AgentResource(unsecureDAO, null, commandDAO, installer,
+        installer = new ConfigAppInstaller(unsecureDAO, commandDAO, null, hashes);
+        resource = new AgentResource(unsecureDAO, null, commandDAO,
                 new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
                     @Override public boolean reconcile(Device d, Set<String> t, String rev, String av, String cav,
-                                                       long now, long receivedAt) { return false; }
+                                                       long now, long receivedAt) {
+                        if (!configDrifted) return false;
+                        configDrifted = false;
+                        AgentCommand c = new AgentCommand();
+                        c.setDeviceNumber(NUMBER);
+                        c.setType(DesiredConfigBuilder.COMMAND_TYPE);
+                        c.setPayload("{}");
+                        c.setRequiresCapability(DesiredConfigBuilder.CAPABILITY);
+                        c.setStatus("pending");
+                        commandDAO.insert(c);
+                        return true;
+                    }
                 },
                 new AppReconciler(unsecureDAO, commandDAO, rolloutDAO, installer),
                 new RolloutRequeuer(null) { @Override public boolean requeue(Device d, long now) { return false; } },
@@ -190,6 +209,34 @@ public class AgentCheckInAppReconcileTest {
         assertTrue(checkIn(CAN_INSTALL, SECRET).isEmpty());
         assertEquals(1, commands.size());
         assertEquals("done", commands.get(0).getStatus());
+    }
+
+    @Test
+    public void the_first_check_in_sends_the_configuration_before_the_apps() throws Exception {
+        // The order proto/registry.md promises: config.apply, then the apps. That enrollment queues nothing is
+        // AgentEnrollAtomicTest's subject.
+        addApp(11, "com.b");
+        state = null;
+        configDrifted = true;
+        Device device = new Device();
+        device.setNumber(NUMBER);
+        device.setCustomerId(1);
+        device.setConfigurationId(3);
+        List<String> enrollmentSet = new ArrayList<>();
+        for (Application a : installer.installableApps(device)) enrollmentSet.add(a.getPkg());
+
+        List<com.hmdm.rest.json.agent.AgentCommand> sent =
+                checkIn("{\"appManagement\":[\"silentInstall\"],\"device\":[\"configApply\"]}", SECRET);
+
+        List<String> types = new ArrayList<>();
+        List<String> installed = new ArrayList<>();
+        for (com.hmdm.rest.json.agent.AgentCommand c : sent) {
+            types.add(c.getType());
+            if ("app.install".equals(c.getType())) installed.add(c.getPayload().get("packageName").asText());
+        }
+        assertEquals(java.util.Arrays.asList("config.apply", "app.install", "app.install"), types);
+        assertEquals(java.util.Arrays.asList("com.a", "com.b"), enrollmentSet);
+        assertEquals(enrollmentSet, installed);
     }
 
     @Test

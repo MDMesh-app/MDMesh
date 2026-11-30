@@ -266,7 +266,7 @@ public class AgentCheckInConfigResyncTest {
             @Override public boolean requeue(Device d, long now) { return false; }
         };
         reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.noExtensionPoints());
-        resource = new AgentResource(unsecureDAO, null, commandDAO, null, reconciler,
+        resource = new AgentResource(unsecureDAO, null, commandDAO, reconciler,
                 new AppReconciler(null, null, null, null), noRollout,
                 new InstallHashes(null, unsecureDAO), new KioskLockoutAlert(null, null, null), null);
     }

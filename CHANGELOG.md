@@ -12,6 +12,8 @@ Unreleased.
 Fixes
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
 
 ## v0.6.0 — 2026-11-27
 

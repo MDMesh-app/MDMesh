@@ -51,6 +51,12 @@ class KioskBackdrop(
     private var waiting = false
 
     /**
+     * An image is on its way: fetched, queued behind another decode, decoded, or not yet handed to [onReady]. Not
+     * while only waiting out a retry delay. Tests wait on it before looking at the screen.
+     */
+    val busy: Boolean get() = job?.isActive == true && !waiting
+
+    /**
      * Show [image] on a screen whose long edge is [screenLong] px, over [background]; null: no image. Its fit and
      * focal point and the window's shape (rotation) need no new decode: the renderer places the same bitmap.
      */
@@ -66,7 +72,6 @@ class KioskBackdrop(
         // Only waiting for a retry: look again now (a cached image shows at once; the store's backoff still stops a
         // re-download).
         val showing = shown?.let { covers(it, key) } == true
-        val busy = job?.isActive == true && !waiting
         val inHand = showing || (same && busy && !moved)
         if (!inHand) {
             job?.cancel()

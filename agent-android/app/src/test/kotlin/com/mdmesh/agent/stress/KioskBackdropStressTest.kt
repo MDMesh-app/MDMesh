@@ -4,11 +4,14 @@ import android.app.ActivityManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import android.view.ViewGroup
 import com.mdmesh.agent.R
 import com.mdmesh.agent.ui.BackdropDrawable
 import com.mdmesh.agent.ui.BackdropFit
+import com.mdmesh.agent.ui.DecodeLimits
 import com.mdmesh.agent.ui.Focal
+import com.mdmesh.agent.ui.KioskBackdrop
 import com.mdmesh.agent.ui.KioskScrim
 import com.mdmesh.agent.ui.TextPlate
 import com.mdmesh.proto.KioskApplyPayload
@@ -17,10 +20,20 @@ import com.mdmesh.proto.KioskThemeDto
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -185,6 +198,41 @@ class KioskBackdropStressTest : KioskHarness() {
             (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
         }
         else -> emptyList()
+    }
+
+    /**
+     * Decodes run one at a time in the process: an image queued behind another one's decode (the CI flake: an earlier
+     * test's decode still running) is still on its way, and settle() waits for it.
+     */
+    @Test fun anImageQueuedBehindAnotherDecodeIsAwaited() {
+        cache()
+        launch(grid)
+        val gate = CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
+        pool.execute { gate.await() }
+        val held = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                entered.countDown()
+                pool.execute(block)
+            }
+        }
+        val scope = CoroutineScope(Dispatchers.Main)
+        // Another backdrop takes the process's decode lane and holds it until the gate opens.
+        KioskBackdrop(scope, activity.backgroundImages, DecodeLimits.NORMAL, held) { _, _ -> }
+            .want(image, 800, Color.BLACK)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (entered.count > 0 && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals("the other decode holds the lane", 0, entered.count)
+        saveKiosk(withImage(grid))
+        thread { Thread.sleep(1_000); gate.countDown() }
+        settle()
+        assertTrue("the queued image is painted once settled", backdrop() != null)
+        scope.cancel()
+        pool.shutdown()
     }
 
     @Test fun noImageMeansThePlainColour() {

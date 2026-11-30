@@ -108,7 +108,8 @@ abstract class KioskHarness {
     /**
      * Drains the main looper and the DataStore/IO threads (real threads) until quiet: at least the old fixed wait,
      * then until no kiosk operation runs (they do their device and disk work on real IO threads, slower on a loaded
-     * runner) and the main looper has nothing left, three checks in a row. Fails loudly past [timeoutMs].
+     * runner), no background image is on its way (decodes run off Main, one at a time in the process) and the main
+     * looper has nothing left, three checks in a row. Fails loudly past [timeoutMs].
      */
     protected fun settle(timeoutMs: Long = SETTLE_TIMEOUT_MS) {
         val looper = shadowOf(Looper.getMainLooper())
@@ -123,7 +124,8 @@ abstract class KioskHarness {
             check(System.currentTimeMillis() < deadline) { "the kiosk didn't settle within $timeoutMs ms" }
             looper.idle()
             Thread.sleep(25)
-            quiet = if (applier.busy || !looper.isIdle) 0 else quiet + 1
+            val backdropBusy = ctl?.get()?.backdropBusy == true
+            quiet = if (applier.busy || backdropBusy || !looper.isIdle) 0 else quiet + 1
         }
         looper.idle()
     }

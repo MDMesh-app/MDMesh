@@ -3,13 +3,13 @@
 # postgres guard and setup.sh's part in it, on real PostgreSQL 14 and 18 containers.
 #
 # Usage: tests/pg-upgrade/run.sh [static] [quick] [source] [errors]      (default: all four)
-#   static  the image the script moves to is the compose files' (tag and digest), and both compose files run the same
-#           postgres service.
+#   static  both compose files run the same postgres service; the script stops without the release's compose file.
 #   quick   a quick start from before 0.7.0 (a compose file of its own, "image: postgres:14" on pgdata, no setup.sh): the
-#           question before the stack stops, answered no; a move killed part way, then run again; the data in 18 (row
-#           counts, the role's password); the compose file the script writes runs the release's postgres service, guard
-#           included; going back to 14, the guard refusing the out-of-date pgdata18, and the move done again from what
-#           14 wrote since. Then the same move from 0.6.0's pinned image line.
+#           question before the stack stops, answered no; a Docker Compose before 2.28 and too little free space,
+#           which stop it before anything changes; a move killed part way, then run again; the data in 18 (row counts,
+#           the role's password, which was on no command line); the compose file the script writes runs the release's
+#           postgres service, guard included; going back to 14, the guard refusing the out-of-date pgdata18, and the
+#           move done again from what 14 wrote since. Then the same move from 0.6.0's pinned image line.
 #   source  a from-source install (setup.sh, a release tag, this checkout's docker-compose.yml) that ran 0.6.0's pinned
 #           PostgreSQL 14: the guard refuses to start 18 next to the 14 data; ./setup.sh stops before it writes,
 #           starts or backs up anything; a move that fails says how to start 14 again, and that works; after the move,
@@ -76,13 +76,16 @@ PG14_PINNED=postgres:14.25-trixie@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de3
 MARK=.mdmesh-moved-from-pg14
 
 # docker, with one fault at a time (PGU_FAULT): the script's look at pgdata18 fails as a daemon error would (state),
-# Docker can't say whether pgdata18 exists (volume), pg_restore fails (restore), or setup.sh's build is logged and
-# stopped (build). Everything else is the real docker.
+# Docker can't say whether pgdata18 exists (volume), pg_restore fails (restore), compose has no `config --environment`
+# (oldcompose), or setup.sh's build is logged and stopped (build). Everything else is the real docker. Each call's
+# arguments go to $PGU_ARGS_LOG. And df, which says 1 KB is free with PGU_FAULT=disk.
 REAL_DOCKER=$(command -v docker)
 mkdir "$WORK/stub"
 cat > "$WORK/stub/docker" <<'EOF'
 #!/bin/sh
+printf '%s\n' "$*" >> "$PGU_ARGS_LOG"
 case "${PGU_FAULT:-}:$*" in
+  oldcompose:compose\ config\ --environment*) echo "unknown flag: --environment (a fault tests/pg-upgrade injects)" >&2; exit 1 ;;
   state:run*:/n:ro*) echo "docker: Error response from daemon: a fault tests/pg-upgrade injects" >&2; exit 125 ;;
   volume:volume\ inspect*_pgdata18*|volume:volume\ ls*_pgdata18*)
     echo "Cannot connect to the Docker daemon (a fault tests/pg-upgrade injects)" >&2; exit 1 ;;
@@ -91,8 +94,14 @@ case "${PGU_FAULT:-}:$*" in
 esac
 exec "$PGU_REAL_DOCKER" "$@"
 EOF
-chmod +x "$WORK/stub/docker"
-export PGU_REAL_DOCKER=$REAL_DOCKER PGU_STUB_LOG="$WORK/stub.log"
+cat > "$WORK/stub/df" <<'EOF'
+#!/bin/sh
+[ "${PGU_FAULT:-}" = disk ] || exec "$PGU_REAL_DF" "$@"
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nfake 100 99 1 99%% /\n'
+EOF
+chmod +x "$WORK/stub/docker" "$WORK/stub/df"
+PGU_REAL_DF=$(command -v df)
+export PGU_REAL_DOCKER=$REAL_DOCKER PGU_REAL_DF PGU_STUB_LOG="$WORK/stub.log" PGU_ARGS_LOG="$WORK/args.log"
 
 # --- an install directory (the current directory from install on) ---
 # old_compose IMAGE: docker-compose.yml with the postgres service as releases before 0.7.0 shipped it.
@@ -189,15 +198,22 @@ d = json.load(sys.stdin)
 print(json.dumps([d["services"]["postgres"], {k: v for k, v in d["volumes"].items() if k.startswith("pgdata")}], sort_keys=True))'
 }
 same_service() { local a b; a=$(pg_service "$1") && b=$(pg_service "$2") && [ -n "$a" ] && [ "$a" = "$b" ]; }
+# untouched COUNTS: PostgreSQL 14 still runs with those counts, and there is no pgdata18.
+untouched() { [ "$(major):$(counts)" = "14:$1" ] && ! vol "${PROJECT}_pgdata18"; }
 # moved_ok COUNTS: this directory's stack runs PostgreSQL 18 with those counts and the role's password, pgdata18 is
 # marked, and --check has nothing left to ask.
 moved_ok() { [ "$(major)" = 18 ] && [ "$(counts)" = "$1" ] && pw_ok && marked && need 0; }
 
 phase_static() {
-  say "static: one postgres image and one postgres service"
-  check "the script moves to the compose files' image ($PG18)" grep -qxF "NEW_IMAGE=$PG18" "$SCRIPT"
+  say "static: one postgres service"
   check "docker-compose.yml and docker-compose.release.yml run the same postgres service" \
     same_service "$ROOT/docker-compose.yml" "$ROOT/docker-compose.release.yml"
+  # A copy of the script with no release compose file one directory up, in an install directory.
+  mkdir -p "$WORK/lone/scripts" && cd "$WORK/lone" && cp -- "$SCRIPT" scripts/ && : > .env && : > docker-compose.yml \
+    || { fail "a directory for the script alone"; return; }
+  RC=0; bash scripts/pg-upgrade-18.sh --check > "$OUT" 2>&1 || RC=$?
+  check "the script without the release's docker-compose.release.yml stops, saying so" \
+    eval '[ "$RC" = 1 ] && grep -q "no PostgreSQL 18 service in" "$OUT"'
 }
 
 phase_quick() {
@@ -210,7 +226,13 @@ phase_quick() {
   RC=0; echo n | env PATH="$WORK/stub:$PATH" bash "$SCRIPT" > "$OUT" 2>&1 || RC=$?
   cat "$OUT" >> "$LOG"
   check "asked first, and answered no, the script changes nothing: PostgreSQL 14 still runs" \
-    eval '[ "$RC" = 1 ] && grep -q "Nothing was changed" "$OUT" && [ "$(major):$(counts)" = "14:$c0" ] && ! vol "${PROJECT}_pgdata18"'
+    eval '[ "$RC" = 1 ] && grep -q "Nothing was changed" "$OUT" && untouched "$c0"'
+  move PGU_FAULT=oldcompose -- -y
+  check "a Docker Compose without config --environment stops the script, which says to update it; nothing changes" \
+    eval '[ "$RC" = 1 ] && grep -q "update Docker Compose to 2.28 or newer" "$OUT" && untouched "$c0"'
+  move PGU_FAULT=disk -- -y
+  check "too little free space on Docker's disk stops the script before the stack stops; nothing changes" \
+    eval '[ "$RC" = 1 ] && grep -q "not enough free space on Docker" "$OUT" && untouched "$c0"'
 
   # Killed (as when the machine goes down) once PostgreSQL 18 is being made in pgdata18: nothing cleans up.
   env PATH="$WORK/stub:$PATH" bash "$SCRIPT" -y < /dev/null > "$OUT" 2>&1 &
@@ -231,6 +253,8 @@ phase_quick() {
   check "run again, the script starts the unfinished move over and finishes" eval '[ "$RC" = 0 ] && grep -q "an unfinished move" "$OUT"'
   up_pg
   check "PostgreSQL 18 runs with the same rows, sequence and password; --check has nothing to ask" moved_ok "$c0"
+  check "the role's password and its hash were on no docker command line" \
+    eval '[ -s "$PGU_ARGS_LOG" ] && ! grep -qE "pgu-secret|SCRAM-SHA-256" "$PGU_ARGS_LOG"'
   check "the compose file the script wrote runs the release's postgres service, guard included" \
     same_service docker-compose.yml "$ROOT/docker-compose.release.yml"
   check "the dump and the old compose file are kept" \
@@ -280,7 +304,7 @@ phase_source() {
   c0=$(counts)
   # The clone: the installer and this checkout's compose files, at release tag v9.9.0; .env says the install runs 9.8.0.
   cp docker-compose.yml "$WORK/source-14.yml"
-  cp -R -- "$ROOT/setup.sh" "$ROOT/install" "$ROOT/docker-compose.domain.yml" .
+  cp -R -- "$ROOT/setup.sh" "$ROOT/install" "$ROOT/docker-compose.release.yml" "$ROOT/docker-compose.domain.yml" .
   mkdir supervisor scripts; cp -- "$ROOT/supervisor/mode-guard.sh" supervisor/; cp -- "$SCRIPT" scripts/
   { "${G[@]}" init -q && "${G[@]}" add setup.sh && "${G[@]}" commit -qm release && "${G[@]}" tag v9.9.0; } >>"$LOG" 2>&1
   cp -- "$ROOT/docker-compose.yml" docker-compose.yml

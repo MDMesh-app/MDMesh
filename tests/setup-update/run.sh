@@ -476,7 +476,8 @@ ok
 # with PG_STOPPED=1, then started by `up --wait`), a database of DB_SIZE bytes, a pg_dump that writes a few bytes (then
 # fails, with DUMP_FAIL=1), and an `up` that stops the run. With PG14=1 the pgdata volume holds a PostgreSQL 14
 # database and there is no pgdata18 (scripts/pg-upgrade-18.sh --check: the move is due); with PG14=fail Docker can't
-# read the volume.
+# read the volume. The script's PostgreSQL 18 image is the release compose file's (PG18_IMAGE).
+PG18_IMAGE=$(sed -n '/^  # >>> postgres service >>>/,/^  # <<< postgres service <<<$/s/^    image: //p' "$REPO/docker-compose.release.yml")
 mkdir -p "$WORK/stubs-stack"; cp -- "$REPO/tests/lib/docker-stub.sh" "$WORK/stubs-stack/docker"; chmod +x "$WORK/stubs-stack/docker"
 # bk_clone NAME CURRENT: a new clone NAME on v9.0.0 over an install whose .env says CURRENT_VERSION=CURRENT.
 bk_clone() {
@@ -486,7 +487,7 @@ bk_clone() {
 # bk_upd NAME [NAME=VALUE...]: --update in clone NAME, with the running-stack stub as docker, its calls in docker.log.
 bk_upd() {
   local n=$1; shift; : > "$WORK/docker.log"
-  upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 "$@" --
+  upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 PG18_IMAGE="$PG18_IMAGE" "$@" --
 }
 # bk_steps: what the last bk_upd did to the stack, in order: start (postgres, for the dump), dump, up (the stack).
 bk_steps() {

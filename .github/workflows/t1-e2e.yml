@@ -53,9 +53,9 @@ jobs:
             # rolls back across a schema change), the docs whose restore commands rollback-e2e runs as written, and the
             # tests themselves.
             lifecycle: quickstart.sh, setup.sh, install/**, docker/**, docker-compose*.yml, supervisor/**, docs/proxies/**, docs/OPERATIONS.md, docs/UPGRADING.md, **/src/main/resources/liquibase/**, tests/proxy-e2e/**, tests/rollback-e2e/**, tests/lib/dind-images.sh, .dockerignore
-            # The PostgreSQL 14 → 18 move (tests/pg-upgrade): the script, the compose files' postgres service (its image
-            # is repeated in the script, which a Dependabot bump of the compose files must not leave behind), and
-            # setup.sh with what it sources, whose check and backup the suite runs.
+            # The PostgreSQL 14 → 18 move (tests/pg-upgrade): the script, the compose files' postgres service (the
+            # script moves a quick start to the release file's, image included), and setup.sh with what it sources,
+            # whose check and backup the suite runs.
             pgupgrade: scripts/pg-upgrade-18.sh, docker-compose*.yml, setup.sh, install/**, supervisor/mode-guard.sh, tests/pg-upgrade/**, tests/lib/dind-images.sh
 
   agent-e2e:

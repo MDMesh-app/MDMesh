@@ -12,6 +12,7 @@
 #   STUB_UP_FAIL  1: the stack's `up` fails (exit 99), which ends the run
 #   PGDATA_VOL    the project's pgdata volume (default none)
 #   PG_STOPPED    1: postgres is not running (its stopped container mounts PG_MOUNTS, default /var/lib/postgresql)
+#   PG18_IMAGE    the image `compose config --images postgres` names
 #   PG14          1: the pgdata volume holds a PostgreSQL 14 database, and there is no pgdata18; fail: Docker can't read it
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
@@ -20,6 +21,7 @@ echo "docker $*" >> "$STUB_LOG"
 case "$*" in
   "info --format {{.Architecture}}") exit 1 ;;
   "volume ls"*com.docker.compose.volume=pgdata) [ -z "${PGDATA_VOL:-}" ] || echo "$PGDATA_VOL" ;;
+  compose*" config --images postgres") echo "${PG18_IMAGE:-}" ;;
   "volume ls -q --filter name=mdmesh_pgdata") [ -z "${PG14:-}" ] || echo mdmesh_pgdata ;;
   run*PG_VERSION*)
     [ "${PG14:-}" != fail ] || { echo 'docker: Error response from daemon: no' >&2; exit 125; }

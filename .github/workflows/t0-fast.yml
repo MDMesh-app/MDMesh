@@ -311,6 +311,18 @@ jobs:
               *) echo "::error::$ref is not pinned as tag@sha256:<index digest>"; exit 1 ;;
             esac
           done
+      # scripts/pg-upgrade-18.sh moves a quick start's compose file to docker-compose.release.yml's postgres service (the
+      # region between its "postgres service" markers); docker-compose.yml keeps a verbatim copy. Fail when they differ.
+      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
+        name: Both compose files run the same postgres service
+        run: |
+          pg() { sed -n '/^  # >>> postgres service >>>/,/^  # <<< postgres service <<<$/p' "$1"; }
+          rel=$(pg docker-compose.release.yml); dev=$(pg docker-compose.yml)
+          if [ -z "$rel" ] || [ "$rel" != "$dev" ]; then
+            echo "::error file=docker-compose.yml::its postgres service is not a verbatim copy of docker-compose.release.yml's (or a marker is missing). Copy the region between the markers."
+            diff -u <(printf '%s\n' "$rel") <(printf '%s\n' "$dev") || true
+            exit 1
+          fi
       # The web image release.yml publishes: the SPA build, the pinned caddy and web-entrypoint.sh, from the build context
       # .dockerignore shapes. A Caddy pin, a Dockerfile or a .dockerignore change that breaks it would otherwise first
       # fail in a release.

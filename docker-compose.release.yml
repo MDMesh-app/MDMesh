@@ -13,6 +13,7 @@
 # Pin SERVER_VERSION/WEB_VERSION/SUPERVISOR_VERSION in .env for production; they default to :latest. The quick start
 # and every update pin them by digest from the signed release manifest (0.5.0@sha256:…: docker pulls by the digest).
 services:
+  # >>> postgres service >>> (docker-compose.yml keeps a verbatim copy; scripts/pg-upgrade-18.sh reads it)
   postgres:
     # PostgreSQL 18. From 18 the image keeps the cluster in /var/lib/postgresql/18/docker, so the volume (pgdata18)
     # mounts on /var/lib/postgresql. pgdata is the PostgreSQL 14 volume of installs from before 0.7.0: it is mounted
@@ -48,6 +49,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+  # <<< postgres service <<<
 
   server:
     image: ghcr.io/${IMAGE_OWNER:-mdmesh-app}/mdmesh-server:${SERVER_VERSION:-latest}

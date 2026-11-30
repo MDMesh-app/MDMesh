@@ -9,6 +9,10 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front. Needs this release's agent (thanks
+  @alessfi for the report).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

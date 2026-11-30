@@ -61,12 +61,14 @@
         android:theme="@style/Theme.MdmAgent"
         tools:targetApi="35">
 
-        <!-- App-drawer status screen (real managed state). Not HOME — the kiosk launcher owns HOME. -->
+        <!-- App-drawer status screen (real managed state). Not HOME — the kiosk launcher owns HOME.
+             lockTaskMode stays the default: if_whitelisted would let a kiosk entered while this screen is in front
+             lock its task as the kiosk's root, which can't be closed. With the default it is never the root, and
+             MainActivity closes itself when opened inside a kiosk. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:lockTaskMode="if_whitelisted">
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

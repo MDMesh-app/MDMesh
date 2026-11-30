@@ -57,6 +57,14 @@ class ManifestTest {
         assertEquals(".KioskLauncherActivity", alias.getAttributeNS(ANDROID, "targetActivity"))
     }
 
+    /**
+     * The status screen never starts lock task itself: with if_whitelisted, a kiosk entered while it is in front
+     * locks its task as the kiosk's root, and MainActivity could no longer close itself there.
+     */
+    @Test fun `the status screen keeps the default lock-task mode`() {
+        assertEquals("", component("activity", ".MainActivity").getAttributeNS(ANDROID, "lockTaskMode"))
+    }
+
     private companion object {
         const val ANDROID = "http://schemas.android.com/apk/res/android"
     }

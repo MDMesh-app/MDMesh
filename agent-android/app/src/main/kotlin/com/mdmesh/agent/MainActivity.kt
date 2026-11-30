@@ -1,5 +1,6 @@
 package com.mdmesh.agent
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,9 +19,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * MDMesh agent home / status screen. Doubles as the kiosk HOME surface
- * (`android:lockTaskMode="if_whitelisted"` + HOME intent filter), so when the agent's
- * package is lock-task-allowlisted the system auto-enters lock task here.
+ * MDMesh agent status screen. Never shown inside a kiosk: while one is active it closes itself and the kiosk stays in
+ * front.
  *
  * Shows the real managed state — Device-Owner status, server-issued device id, kiosk state,
  * and the server URL — so a person looking at the device can see it's managed by MDMesh.
@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (closedOverKiosk()) return
         setContentView(R.layout.activity_status)
         val screen = StatusScreen(this, onReturn = ::confirmReturnToKiosk, onCopy = model::copy)
         screen.render(model.state.value)
@@ -68,7 +69,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (closedOverKiosk()) return
         model.refresh()
+    }
+
+    /**
+     * Closes this screen when the device is locked in a kiosk. Locked only: screen pinning is not a kiosk. This screen
+     * is its own task (singleTask), so finishing it hands the front back to the kiosk.
+     */
+    private fun closedOverKiosk(): Boolean {
+        val state = getSystemService(ActivityManager::class.java)?.lockTaskModeState
+        val locked = state == ActivityManager.LOCK_TASK_MODE_LOCKED
+        if (locked) finish()
+        // A finish the platform refuses (the task is the kiosk's root) draws the screen rather than an empty window.
+        return locked && isFinishing
     }
 
     override fun onStop() {

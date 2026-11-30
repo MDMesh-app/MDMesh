@@ -152,9 +152,16 @@ class InstallManager @Inject constructor(
 
     /**
      * Downloads (or reads) the APK, applies the version policy, then performs a silent
-     * install and awaits the platform's result. Returns the mapped [InstallOutcome].
+     * install and awaits the platform's result. Returns the mapped [InstallOutcome] and logs it with the total time.
      */
     suspend fun install(req: InstallRequest): InstallOutcome {
+        val started = System.currentTimeMillis()
+        val outcome = installOnce(req)
+        Log.i(TAG, "install ${req.packageName}: ${logName(outcome)} after ${System.currentTimeMillis() - started} ms")
+        return outcome
+    }
+
+    private suspend fun installOnce(req: InstallRequest): InstallOutcome {
         // 0. Integrity gate (when the server guarantees hashes) — refuse before any network or session work.
         integrity.problem(req)?.let { return InstallOutcome.Failure(status = null, reason = it) }
 
@@ -194,11 +201,9 @@ class InstallManager @Inject constructor(
             // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
             val bytes = fetched.sumOf { it.length() }
             val fetchMs = System.currentTimeMillis() - started
-            Log.i(TAG, "install ${req.packageName}: fetched $bytes bytes in $fetchMs ms, committing")
+            Log.i(TAG, "install ${req.packageName}: fetched and checked $bytes bytes in $fetchMs ms, committing")
             val outcome = runCatching { commitInstall(req.packageName, fetched) }
                 .getOrElse { return InstallOutcome.Failure(null, "install session error: ${it.message}") }
-            val totalMs = System.currentTimeMillis() - started
-            Log.i(TAG, "install ${req.packageName}: ${logName(outcome)} after $totalMs ms")
 
             // 4. Optionally launch the app on success.
             if (outcome is InstallOutcome.Success && req.runAfterInstall) {

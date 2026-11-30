@@ -20,8 +20,10 @@ import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Converges the device to a desired-state document. Each present section is applied through the code that
@@ -33,7 +35,9 @@ import kotlinx.coroutines.sync.withLock
  * deliberate, so neither blocks.
  *
  * Serialized: a boot re-apply ([reapplyPersisted]) and a freshly delivered `config.apply` never interleave —
- * otherwise an older persisted document could finish last and overwrite the newer one.
+ * otherwise an older persisted document could finish last and overwrite the newer one. Each runs to the end once it
+ * holds the lock, even when its caller is cancelled ([locked]), so a section must not wait without bound: one that
+ * waits on something outside (a download, a person) needs its own `withTimeout`.
  *
  * @param toggles the toggle policies supported right now (`CapabilityRegistry.togglePolicies`), read once per
  *   operation and never kept: Device-Owner status flips to true partway through QR provisioning, after this
@@ -62,22 +66,32 @@ class ConfigApplier(
      * [expected], when given, is the kiosk the person confirmed (its exit, above all): a different one delivered
      * since is refused rather than entered unseen.
      */
-    suspend fun returnToConfiguredKiosk(expected: KioskApplyPayload? = null): KioskResult = mutex.withLock {
+    suspend fun returnToConfiguredKiosk(expected: KioskApplyPayload? = null): KioskResult = locked {
         val payload = store.configuredKiosk()
-            ?: return@withLock KioskResult.Failed("The device configuration does not enable kiosk.")
+            ?: return@locked KioskResult.Failed("The device configuration does not enable kiosk.")
         if (expected != null && payload != expected) {
-            return@withLock KioskResult.Failed("The kiosk settings just changed. Check them and try again.")
+            return@locked KioskResult.Failed("The kiosk settings just changed. Check them and try again.")
         }
         kiosk.enter(payload)
     }
 
-    suspend fun apply(doc: ConfigApplyPayload): ConfigApplyResult = mutex.withLock { applyDeliveredLocked(doc) }
+    suspend fun apply(doc: ConfigApplyPayload): ConfigApplyResult = locked { applyDeliveredLocked(doc) }
 
     /**
      * Runs [block] with no apply in progress and none able to start. `device.wipe` lifts Factory reset: Block
      * for the wipe; a boot re-apply must not put it back in between (#222).
      */
     suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock { block() }
+
+    /**
+     * Runs [block] under the lock. Waiting for a held lock can be cancelled; the body, once started, cannot. A document
+     * cut off midway (a stopped check-in) was recorded as delivered, half applied and never saved. A caller cancelled
+     * meanwhile gets the document's result, so its command reports what was applied; the cancellation reaches it at
+     * its next suspension point. A free lock is taken without suspending, so a caller cancelled before it calls (a
+     * cancelled batch keeps dispatching) still applies the whole document: on purpose, don't add an `ensureActive()`.
+     */
+    private suspend fun <T> locked(block: suspend () -> T): T =
+        mutex.withLock { withContext(NonCancellable) { block() } }
 
     private suspend fun applyDeliveredLocked(doc: ConfigApplyPayload): ConfigApplyResult {
         // What came before: the last saved document, and the last delivered one if a failed section kept it unsaved.
@@ -101,15 +115,15 @@ class ConfigApplier(
      * saved (and reported in sync) when nothing else fails. The saved one gets only this app's rules again; if one
      * fails, the revision is marked stale so the server re-sends the document. Null when no rule names the app.
      */
-    suspend fun applyAfterInstall(packageName: String): ConfigApplyResult? = mutex.withLock {
-        val doc = store.delivered ?: store.load() ?: return@withLock null
+    suspend fun applyAfterInstall(packageName: String): ConfigApplyResult? = locked {
+        val doc = store.delivered ?: store.load() ?: return@locked null
         val rules = doc.appPermissions.orEmpty().filter { it.packageName == packageName }.flatMap { entry ->
             entry.permissions.map { (permission, state) -> AppPermissionRule(packageName, permission, state) }
         }
-        if (rules.isEmpty()) return@withLock null
+        if (rules.isEmpty()) return@locked null
         // Against the saved document, not revision(): a stale mark (a wipe, storage recovery, the Wi-Fi self-heal) must
         // not cut an unsaved newer document down to this app's rules.
-        if (doc.revision != store.load()?.revision) return@withLock applyDeliveredLocked(doc)
+        if (doc.revision != store.load()?.revision) return@locked applyDeliveredLocked(doc)
         val outcomes = rules.associate { it.key to setRule(it) }
         if (outcomes.values.any(ConfigOutcome::isFailed)) store.markStale()
         ConfigApplyResult(doc.revision, outcomes)
@@ -382,9 +396,9 @@ class ConfigApplier(
      * converged. An unsaved delivered one needs no mark: its revision differs from the saved one, so the check-in
      * reports it stale anyway (`reportedRevision`).
      */
-    suspend fun reapplyPersisted(): ConfigApplyResult? = mutex.withLock {
+    suspend fun reapplyPersisted(): ConfigApplyResult? = locked {
         val saved = store.load()
-        val doc = store.delivered ?: saved ?: return@withLock null
+        val doc = store.delivered ?: saved ?: return@locked null
         applyLocked(doc, toggles(), listOfNotNull(saved, doc).distinct(), persist = false)
             .also { if (!succeeded(it) && doc.revision == saved?.revision) store.markStale() }
     }
@@ -396,11 +410,11 @@ class ConfigApplier(
      *
      * @param lastCheckInOkMs when a check-in last reached the server (wall clock), null when never.
      */
-    suspend fun selfHealWifiRadio(lastCheckInOkMs: () -> Long?): Boolean = mutex.withLock {
+    suspend fun selfHealWifiRadio(lastCheckInOkMs: () -> Long?): Boolean = locked {
         // Null also when its check threw: this heartbeat is skipped and the next one checks again.
-        val radio = toggles().wifiRadio() ?: return@withLock false
+        val radio = toggles().wifiRadio() ?: return@locked false
         // Read under the lock, not before waiting for it.
-        if (!radio.selfHeal(lastCheckInOkMs())) return@withLock false
+        if (!radio.selfHeal(lastCheckInOkMs())) return@locked false
         store.markStale()
         true
     }

@@ -47,9 +47,9 @@
    `proto/VERSIONING.md`. A release never ships with a protocol bump held: once Unreleased is moved, the server test
    `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared (t0-fast's
    server job runs on any change to CHANGELOG.md or proto/VERSIONING.md, so it runs on a changelog-only release PR).
-3. **Review and CI.** The PR's code review, green CI, and the native install matrix on the release branch, all nine
-   matrix jobs, 3 distros × 3 scenarios (T2; see "T2 native rig" in [docs/DEV.md](docs/DEV.md)). Pull requests run
-   T2 only when the installers change, so this is what catches a server change that breaks a native upgrade:
+3. **Review and CI.** The PR's code review, green CI, and the native install matrix on the release branch, every
+   matrix job (T2; see "T2 native rig" in [docs/DEV.md](docs/DEV.md)). Pull requests run T2 only when the installers or
+   a `pom.xml` change, so this is what catches a server change that breaks a native upgrade:
    `gh workflow run t2-native.yml --ref release/vX.Y.Z`
 4. **The owner's phone check** of the release branch, and the owner's go.
 5. **Squash-merge** the release PR as `vX.Y.Z (#N)`.
@@ -70,6 +70,10 @@
 7. **Verify the published release** ([below](#verifying-a-published-release)): asset SHA-256 against the
    manifest, the minisign signature, the APK's signing certificate, its versionCode, `quickstart.sh`, and the GHCR
    images.
+8. **Review and merge the README images PR** ("README images for vX.Y.Z"), which the workflow's `readme-pr` job
+   opens when the images changed ([scripts/readme](scripts/readme/README.md#automatic-updates)). Close and reopen it
+   to run CI. The `readme-*` jobs run after the Release is out, so their failure doesn't touch the release: "Re-run
+   failed jobs" re-runs only them.
 
 ### Writing the notes
 

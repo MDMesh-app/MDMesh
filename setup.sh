@@ -422,10 +422,16 @@ _bk_stop() {
 # An install from before 0.7.0 keeps its database in PostgreSQL 14 (volume pgdata); this release's compose file runs 18
 # (pgdata18), whose entrypoint refuses to start next to it. scripts/pg-upgrade-18.sh moves it, and its --check says
 # whether that is still due (10). Asked over an existing .env before this run writes, starts or backs up anything, and
-# the run stops when the move is due. A check that can't tell says why and the run goes on: the entrypoint still
-# refuses, and the backup below never starts PostgreSQL 14.
+# the run stops when the move is due. A check that can't tell stops the run too, saying why, unless the project has no
+# pgdata volume at all (nothing to move): going on would recreate postgres as 18 next to data it refuses to start on.
+# project_volume NAME: this project's compose volume NAME, when it exists (fails when Docker can't list volumes).
+project_volume() {
+  docker volume ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-mdmesh}" \
+    --filter "label=com.docker.compose.volume=$1"
+}
 pg18_preflight() {
-  local out rc=0
+  local out rc=0 vol
+  say "Checking the database's PostgreSQL version…"
   out=$(bash scripts/pg-upgrade-18.sh --check 2>&1) || rc=$?
   [ "$rc" != 0 ] || return 0
   if [ "$rc" = 10 ]; then
@@ -436,8 +442,14 @@ pg18_preflight() {
     exit 1
   fi
   [ -z "$out" ] || printf '%s\n' "$out" >&2
-  warn "Could not check whether this install's database still has to move to PostgreSQL 18 (scripts/pg-upgrade-18.sh --check, above)."
-  warn "Going on: PostgreSQL 18 does not start next to a PostgreSQL 14 database, and says so (docs/UPGRADING.md, PostgreSQL 18)."
+  vol=$(project_volume pgdata) || vol=unknown
+  if [ -n "$vol" ]; then
+    err "Could not check whether this install's database still has to move from PostgreSQL 14 to 18 (scripts/pg-upgrade-18.sh --check, above)."
+    err "Fix what it says, then run ./setup.sh again (docs/UPGRADING.md, PostgreSQL 18)."
+    err "The install was not changed: it still runs ${_running:-as it did}."
+    exit 1
+  fi
+  warn "Could not check the database's PostgreSQL version (above), but this install has no pgdata volume: nothing to move."
 }
 # A re-run that changes the version (--update, whichever release's script handed over, or a checkout by hand) migrates
 # the database on the server's first start, so it is dumped first, before anything here changes: with OPERATIONS.md's
@@ -452,8 +464,7 @@ pg18_preflight() {
 backup_before_update() {  # backup_before_update <running version>
   local vol='' v ctr mounts='' keep=--no-recreate size free file tmp='' from=${1:-unknown}
   for v in pgdata18 pgdata; do
-    [ -n "$vol" ] || vol=$(docker volume ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-mdmesh}" \
-      --filter "label=com.docker.compose.volume=$v") || _bk_stop "Could not list Docker's volumes (above)."
+    [ -n "$vol" ] || vol=$(project_volume "$v") || _bk_stop "Could not list Docker's volumes (above)."
   done
   [ -n "$vol" ] || { warn "No database volume for project ${COMPOSE_PROJECT_NAME:-mdmesh} was found, so none was backed up."; return 0; }
   say "Backing up the database before moving to ${REPO_VERSION} (a large one takes a while)…"

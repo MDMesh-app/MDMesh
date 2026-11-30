@@ -543,6 +543,12 @@ bk_clone bk-start 9.0.0; bk_upd bk-start PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1
 [ "$(bk_steps)" = "start dump up " ] \
   || { fail "--update with postgres stopped does not start it, then dump, then go on"; show; }
 ok
+# A stopped postgres container from before the move to 18 (its data on /var/lib/postgresql/data) is made anew, not
+# started as it was.
+bk_clone bk-recreate 9.0.0; bk_upd bk-recreate PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data
+{ [ "$(bk_steps)" = "start dump up " ] && grep -qx 'docker compose up -d --wait postgres' "$WORK/docker.log"; } \
+  || { fail "--update with a stopped pre-18 postgres container does not make it anew for the dump"; show; }
+ok
 # A PostgreSQL 14 database still to move to 18 (scripts/pg-upgrade-18.sh --check): the run stops before it starts
 # postgres, takes a dump or writes to .env, naming the script.
 bk_clone bk-pg14 9.0.0; before=$(cat "$WORK/bk-pg14/.env")
@@ -552,11 +558,19 @@ bk_upd bk-pg14 PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG14=1
   && [ "$(cat "$WORK/bk-pg14/.env")" = "$before" ] && [ ! -e "$WORK/bk-pg14/backups" ]; } \
   || { fail "--update over a PostgreSQL 14 database does not stop before the start, the dump and .env"; show; }
 ok
-# A check that can't tell (Docker can't read the volume) says so, and the run goes on to the dump and up.
-bk_clone bk-pgfail 9.0.0; bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
-{ [ "$(bk_steps)" = "dump up " ] \
-  && grep -qF "Could not check whether this install's database still has to move to PostgreSQL 18" "$WORK/out"; } \
-  || { fail "--update with a PostgreSQL 18 check that can't tell does not say so and go on"; show; }
+# A check that can't tell (Docker can't read the volume) stops the run before it starts postgres, takes a dump or
+# writes to .env, saying why; with no pgdata volume at all (nothing to move), it says so and goes on.
+bk_clone bk-pgfail 9.0.0; before=$(cat "$WORK/bk-pgfail/.env")
+bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
+  && grep -qF "Could not check whether this install's database still has to move from PostgreSQL 14 to 18" "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0.' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-pgfail/.env")" = "$before" ] && [ ! -e "$WORK/bk-pgfail/backups" ]; } \
+  || { fail "--update with a PostgreSQL 18 check that can't tell does not stop before the start, the dump and .env"; show; }
+ok
+bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
+{ [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
+  || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
 ok
 # An older .env with no CURRENT_VERSION: the version is SERVER_VERSION's, without the digest a one-click update pinned.
 bk_clone bk-old 9.0.0; sed -i 's/^CURRENT_VERSION=.*/SERVER_VERSION=9.0.0@sha256:0123/' "$WORK/bk-old/.env"

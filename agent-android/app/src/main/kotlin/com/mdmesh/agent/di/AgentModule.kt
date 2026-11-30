@@ -366,8 +366,7 @@ object AgentModule {
     /** One instance: the kiosk's wait for the setup wizard and its resumption at app start share one observer. */
     @Provides
     @Singleton
-    fun provideUserSetup(@ApplicationContext context: Context, configStore: ConfigStateStore): AndroidUserSetup =
-        AndroidUserSetup(context, configStore)
+    fun provideUserSetup(@ApplicationContext context: Context): AndroidUserSetup = AndroidUserSetup(context)
 
     @Provides
     @Singleton
@@ -395,8 +394,7 @@ object AgentModule {
     }
 
     @Provides @IntoSet
-    fun provideKioskEnterHandler(applier: KioskApplier, userSetup: AndroidUserSetup): CommandHandler =
-        KioskEnterHandler(applier, userSetup)
+    fun provideKioskEnterHandler(applier: KioskApplier): CommandHandler = KioskEnterHandler(applier)
 
     @Provides @IntoSet
     fun provideKioskExitHandler(applier: KioskApplier): CommandHandler = KioskExitHandler(applier)

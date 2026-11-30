@@ -3,6 +3,7 @@ package com.mdmesh.core.config
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.ConfigStateStore
+import com.mdmesh.core.store.StoreUnavailableException
 import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.PolicyOutcome
@@ -360,21 +361,15 @@ class ConfigApplier(
         // kiosk.enter is never lifted here — otherwise the first apply after upgrading would drop every
         // manually-kiosked device.
         val desiredKiosk = doc.kiosk
-        val r = when {
-            // Not over an unfinished setup wizard, which would resume at every boot (UserSetup). Deferred, so this
-            // document is still saved, and the re-apply armed here replays it when the wizard finishes. A device
-            // already in kiosk stays in it: nothing is exited.
-            desiredKiosk != null && !userSetup.isComplete() ->
-                KioskResult.Deferred(UserSetup.INCOMPLETE).also { userSetup.reapplyWhenComplete() }
-            desiredKiosk != null -> kiosk.enter(desiredKiosk)
-            previousConfigHadKiosk && kiosk.isPersisted() -> kiosk.exit()
-            else -> return null
-        }
-        return when (r) {
-            KioskResult.Ok -> ConfigOutcome.APPLIED
-            KioskResult.Unsupported -> ConfigOutcome.UNSUPPORTED
-            is KioskResult.Failed -> ConfigOutcome.failed(r.reason)
-            is KioskResult.Deferred -> ConfigOutcome.deferred(r.reason)
+        // Not over an unfinished setup wizard, which would come back at every boot (UserSetup). Deferred, so this
+        // document is still saved and replayed when the wizard finishes. Only entry waits: a device already in a
+        // kiosk (saved, whether lock task runs right now or not) gets this one at once, and a kiosk-off document exits.
+        return when {
+            desiredKiosk != null && !kiosk.isPersisted() && userSetup.kioskWaits() ->
+                ConfigOutcome.deferred(UserSetup.INCOMPLETE)
+            desiredKiosk != null -> toOutcome(kiosk.enter(desiredKiosk))
+            previousConfigHadKiosk && kiosk.isPersisted() -> toOutcome(kiosk.exit())
+            else -> null
         }
     }
 
@@ -390,12 +385,20 @@ class ConfigApplier(
      * longer matches its revision, so the server sees the drift and re-sends it rather than taking the device as
      * converged. An unsaved delivered one needs no mark: its revision differs from the saved one, so the check-in
      * reports it stale anyway (`reportedRevision`).
+     *
+     * A kiosk this re-apply entered from none (it waited for the setup wizard, [UserSetup]) is marked stale too: the
+     * server's last result says the kiosk is deferred, so it re-sends and the new result has it entered. Marked here,
+     * under the lock, so an apply that deferred it just before cannot save over the mark.
      */
     suspend fun reapplyPersisted(): ConfigApplyResult? = mutex.withLock {
         val saved = store.load()
         val doc = store.delivered ?: saved ?: return@withLock null
-        applyLocked(doc, toggles(), listOfNotNull(saved, doc).distinct(), persist = false)
-            .also { if (!succeeded(it) && doc.revision == saved?.revision) store.markStale() }
+        // Unreadable: the kiosk section fails on the same read, and a failure is marked below.
+        val hadKiosk = try { kiosk.isPersisted() } catch (ignored: StoreUnavailableException) { true }
+        applyLocked(doc, toggles(), listOfNotNull(saved, doc).distinct(), persist = false).also {
+            val entered = doc.kiosk != null && !hadKiosk && it.outcomes[KIOSK] == ConfigOutcome.APPLIED
+            if (entered || (!succeeded(it) && doc.revision == saved?.revision)) store.markStale()
+        }
     }
 
     /**
@@ -448,4 +451,10 @@ private fun toOutcome(o: PolicyOutcome?): String = when (o) {
     PolicyOutcome.Applied -> ConfigOutcome.APPLIED
     is PolicyOutcome.Failed -> ConfigOutcome.failed(o.reason)
     is PolicyOutcome.Deferred -> ConfigOutcome.deferred(o.reason)
+}
+
+private fun toOutcome(r: KioskResult): String = when (r) {
+    KioskResult.Ok -> ConfigOutcome.APPLIED
+    KioskResult.Unsupported -> ConfigOutcome.UNSUPPORTED
+    is KioskResult.Failed -> ConfigOutcome.failed(r.reason)
 }

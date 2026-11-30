@@ -126,7 +126,7 @@ class WipeHoldExpiryWorkerTest {
         assertEquals(0, expired)
         // Nothing enqueued, so nothing can still be on its way.
         assertEquals(emptyList<WorkInfo>(), reapplyWork(ConfigReapplyWorker.UNIQUE_NAME))
-        assertEquals(emptyList<WorkInfo>(), reapplyWork(ConfigReapplyWorker.AFTER_HOLD_NAME))
+        assertEquals(emptyList<WorkInfo>(), reapplyWork(ConfigReapplyWorker.FOLLOW_UP_NAME))
         assertEquals("r1", config.revision())
     }
 
@@ -229,7 +229,7 @@ class WipeHoldExpiryWorkerTest {
 
     private fun reapplyWork(name: String): List<WorkInfo> = workManager.getWorkInfosForUniqueWork(name).get()
 
-    private fun afterHold(): List<WorkInfo> = reapplyWork(ConfigReapplyWorker.AFTER_HOLD_NAME)
+    private fun afterHold(): List<WorkInfo> = reapplyWork(ConfigReapplyWorker.FOLLOW_UP_NAME)
 
     private fun workInfo(id: UUID): WorkInfo = requireNotNull(workManager.getWorkInfoById(id).get())
 

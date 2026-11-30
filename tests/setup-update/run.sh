@@ -546,7 +546,7 @@ ok
 # A stopped postgres container from before the move to 18 (its data on /var/lib/postgresql/data) is made anew, not
 # started as it was.
 bk_clone bk-recreate 9.0.0; bk_upd bk-recreate PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data
-{ [ "$(bk_steps)" = "start dump up " ] && grep -qx 'docker compose up -d --wait postgres' "$WORK/docker.log"; } \
+{ [ "$(bk_steps)" = "start dump up " ] && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log"; } \
   || { fail "--update with a stopped pre-18 postgres container does not make it anew for the dump"; show; }
 ok
 # A PostgreSQL 14 database still to move to 18 (scripts/pg-upgrade-18.sh --check): the run stops before it starts

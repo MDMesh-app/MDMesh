@@ -41,6 +41,18 @@ public class FilesResourceTest {
     }
 
     @Test
+    public void testBundleMetadataPrefersAPartWithAVersionCodeOverABaseApkWithout() {
+        APKFileDetails base = details("org.example.app", "Example App", true);
+        base.setVersionCode(0);
+        APKFileDetails split = details("org.example.app", "", false);
+
+        APKFileDetails selected = FilesResource.selectBundleMetadata(java.util.Arrays.asList(base, split));
+
+        Assert.assertSame(split, selected);
+        Assert.assertEquals("Example App", selected.getName());
+    }
+
+    @Test
     public void testBundleMetadataWithoutBaseApkPrefersAPartWithAVersionCode() {
         APKFileDetails partial = details("org.example.app", "Example App", false);
         partial.setVersionCode(0);

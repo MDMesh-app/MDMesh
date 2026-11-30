@@ -871,8 +871,8 @@ public class FilesResource {
     }
 
     /**
-     * The bundle's metadata: the base/universal APK's when it parsed, as it holds the label and version name; else a
-     * part with a version code, else any part with a package. A missing label is taken from another part.
+     * The bundle's metadata: a part with a version code before one without, and among those the base/universal APK,
+     * as it holds the label and version name. A missing label is taken from another part.
      */
     static APKFileDetails selectBundleMetadata(List<APKFileDetails> partMetadata) {
         APKFileDetails metadata = partMetadata.stream()

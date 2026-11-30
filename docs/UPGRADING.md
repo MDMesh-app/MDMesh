@@ -182,11 +182,11 @@ to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still
 From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier releases ran, reached its end of life in
 November 2026). A new major version can't open an older one's data, so an existing install moves its database once,
 with `scripts/pg-upgrade-18.sh`. Run it in the install directory, as the user who runs `docker compose` there. It needs
-Docker Compose 2.28 or newer (`docker compose version`), and free space on Docker's disk (where its volumes are, usually
-`/var/lib/docker`) of about 2.5 times the size of the PostgreSQL 14 volume. It:
+`python3`, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the
+size of the PostgreSQL 14 volume. It:
 
-1. checks the volumes, the compose file and the free space, and pulls `postgres:14` and `postgres:18`, before it
-   changes anything;
+1. checks the volumes, the compose file and the free space, and pulls the PostgreSQL 14 image the install ran and
+   `postgres:18`, before it changes anything;
 2. asks, then stops the stack (devices and the console are offline until the end: a few minutes for a small database);
 3. dumps the database from the PostgreSQL 14 volume (`pgdata`) into `./pg-upgrade-18/`;
 4. restores it into PostgreSQL 18 in a new volume (`pgdata18`) and gives the database role the same password;
@@ -199,9 +199,12 @@ Docker Compose 2.28 or newer (`docker compose version`), and free space on Docke
 It never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move. If it stops
 part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the postgres container won't start on it,
 and running the script again starts the move over from the 14 volume. It removes a `pgdata18` only when that is its
-own unfinished or out-of-date move. Next to any other `pgdata18` with data in it, or when Docker can't tell it what
-the volumes hold, it stops and changes nothing. The 14 volume keeps using its disk space until you remove it
-(Afterwards, below).
+own unfinished move. Next to any other `pgdata18` with data in it, or when Docker can't tell it what the volumes hold,
+it stops and changes nothing. When it stops after the stack stopped, it says how to start it again: on a quick start
+`docker compose start` (or `docker compose up -d`, as it says); on a from-source install, check out the release you ran
+before and run `./setup.sh`. The 14 volume keeps using its disk space until you remove it (Afterwards, below). Only the
+database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the restore, and
+changes nothing, so move those by hand.
 
 The move is a dump and restore, not `pg_upgrade`: the official images hold one major version each, and a restore
 builds every index anew under PostgreSQL 18 and its image's text sort order, where a copied data directory would keep
@@ -210,16 +213,17 @@ indexes sorted by the old image's rules.
 **Quick-start installs** keep running PostgreSQL 14 after the 0.7.0 update: updates never touch the database
 container. Until the script has run, don't copy the `postgres` `image:` line of a 0.7.0 or later
 `docker-compose.release.yml` into your compose file: PostgreSQL 18 does not start on the PostgreSQL 14 volume. The
-script writes that line. Move the database when you can be offline for a few minutes. This downloads the script and
-the release's `docker-compose.release.yml` (whose postgres service it moves to), checks the release's signed
-`manifest.json` with `minisign` against the release key, checks both files against it, and only then runs the
-script. Set `V` to 0.7.0 or a later release: the signed manifest lists the script from 0.7.0 on.
+script writes that line (a compose file whose `image:` line was changed by hand, as `postgres:14-trixie`, stops it:
+put back the line as the release had it). Move the database when you can be offline for a few minutes, after the
+update to 0.7.0 or later. This downloads the script and the release's `docker-compose.release.yml` (whose postgres
+service it moves to) for the release in `.env`, checks the release's signed `manifest.json` against the release key,
+checks both files against it, and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
 
 ```bash
 cd /path/to/install     # the directory with .env and docker-compose.yml
 (
-  V=0.7.0
-  R=https://github.com/MDMesh-app/MDMesh
+  V=$(sed -n "s/^CURRENT_VERSION=//p" .env); G=$(sed -n "s/^GITHUB_REPO=//p" .env)
+  R=https://github.com/${G:-MDMesh-app/MDMesh}
   d=$(mktemp -d) || exit 1; trap 'rm -f -- "$d"/scripts/* "$d"/*.*; rmdir -- "$d/scripts" "$d"' EXIT
   mkdir "$d/scripts" || exit 1
   for f in manifest.json manifest.json.minisig; do
@@ -244,11 +248,25 @@ stack was started some other way (`docker compose up -d`),
 the postgres container refuses to start next to the PostgreSQL 14 volume and logs why, and the server waits for it:
 it never starts on an empty database.
 
-**Going back to 14** (what was written since is lost): `docker compose stop`, put the old compose file back
-(`cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml` on a quick start; on a from-source install, check out
-the release you ran before), then `docker compose up -d`. From then on `pgdata18` is out of date: an 18 compose file's
-postgres container won't start on it, and running the script again moves the database over again (what was written on
-18 before going back is not kept).
+**Going back to 14** (what was written since is not carried over):
+
+- Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
+- From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
+
+From then on `pgdata18` is out of date: an 18 compose file's postgres container won't start on it, and the script
+stops next to it, naming it.
+
+**Moving again after going back:** `pgdata18` still holds what was written on 18 before going back, and the script
+leaves that to you. To keep a copy, dump it (`mdmesh_pgdata18` is your `COMPOSE_PROJECT_NAME_pgdata18`):
+
+```bash
+docker run -d --name pgdata18-copy --network none -v mdmesh_pgdata18:/var/lib/postgresql postgres:18
+docker exec pgdata18-copy pg_isready      # again until it says "accepting connections"
+docker exec pgdata18-copy pg_dump -U mdmesh -d mdmesh -Fc > pgdata18-before-going-back.dump
+docker rm -f pgdata18-copy
+```
+
+Then remove it (`docker volume rm mdmesh_pgdata18`) and run the script again.
 
 **Afterwards:** once the install has run well on 18 for a while, free the space the old volume and the dump take:
 
@@ -260,8 +278,8 @@ rm -r pg-upgrade-18
 (`down` without `-v`: the postgres container mounts the old volume read-only to check it, and compose creates an empty
 one again, as on a new install.)
 
-**Native installs** use the distribution's PostgreSQL package and are not changed. On a distribution that ships 14
-(Ubuntu 22.04), move it with the distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a
+**Native installs** use the distribution's PostgreSQL package and are not changed. To move one to a newer major, use
+the distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a
 [backup](OPERATIONS.md#backups-and-restore).
 
 ## Recovery and rollback

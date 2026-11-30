@@ -25,7 +25,7 @@ cleanup() {
     "$T/bin/docker" "$T/old.json" "$T/rc/apk-checksum.sh" "$T/rc/agent-signature-checksum" \
     "$T/bin/curl" "$T/rel.json" "$T/fetch.urls" "$T/fetch.log" "$T/fetch/agent.apk" "$T/fetch/manifest.json" \
     "$T/fetch/manifest.json.minisig" "$T/fetch/release.json" "$T/up/bin/curl" "$T/up/block.sh" "$T/up/out" \
-    "$T/up/pg-upgrade-18.sh"
+    "$T/up/pg-upgrade-18.sh" "$T/up/.env"
   rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -300,14 +300,14 @@ fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one
 [ "$(fetch_for)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh without a version did not fetch the latest"
 [ "$(fetch_for 0.0.0)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh looked up 0.0.0"
 
-# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the release (9.8.7) and the key (this run's): it runs the
-# script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
+# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
+# runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
 # list. curl stubbed: the manifest built above, the checkout's files, or UP_SCRIPT for the script.
 mkdir -p "$T/up/bin"
 python3 -c '
 import re, sys
 b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b][0]
-b = b.replace("V=0.7.0\n", "V=9.8.7\n", 1).replace(sys.argv[2], sys.argv[3])
+b = b.replace(sys.argv[2], sys.argv[3])
 print("\n".join(l for l in b.splitlines() if not l.startswith("cd ")))
 ' "$ROOT/docs/UPGRADING.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
 # shellcheck disable=SC2016  # the stub expands them when it runs
@@ -322,6 +322,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
   'esac' \
   'cat "$src" > "$out"' > "$T/up/bin/curl"
 chmod +x "$T/up/bin/curl"
+echo CURRENT_VERSION=9.8.7 > "$T/up/.env"
 # up_block: the block, run in $T/up; its output in $T/up/out. Both runs below fail: at the block's check, or in the
 # script it runs, as $T/up is no install directory.
 up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT" bash block.sh ) > "$T/up/out" 2>&1; }
@@ -331,6 +332,6 @@ up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT
 { ! UP_SCRIPT="$T/up/pg-upgrade-18.sh" up_block && grep -q '^Not running pg-upgrade-18.sh' "$T/up/out" \
   && ! grep -q 'run this in the install directory' "$T/up/out"; } \
   || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
-[ "$(ls -A "$T/up" | tr '\n' ' ')" = "bin block.sh out pg-upgrade-18.sh " ] \
+[ "$(ls -A "$T/up" | tr '\n' ' ')" = ".env bin block.sh out pg-upgrade-18.sh " ] \
   || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
 echo "release-manifest-check: ok"

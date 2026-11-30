@@ -12,9 +12,9 @@ Unreleased.
 Upgrading
 - Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
   install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
-  offline; the 14 volume is kept for going back). It needs Docker Compose 2.28 or newer and about 2.5 times the 14
-  volume's size free on Docker's disk, and checks both before it changes anything. A quick start downloads the
-  script with a block that runs it only when it matches the signed release manifest. From source,
+  offline; the 14 volume is kept for going back). It needs python3 and about 2.5 times the 14 volume's size free on
+  Docker's disk, and checks the free space before it changes anything. A quick start downloads the script with a
+  block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` waits for it ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 ## v0.6.0 — 2026-11-27

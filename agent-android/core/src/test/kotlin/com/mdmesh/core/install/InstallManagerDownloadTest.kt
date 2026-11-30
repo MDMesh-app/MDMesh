@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
@@ -103,6 +104,21 @@ class InstallManagerDownloadTest {
         val outcome = manager { chain -> respond(chain, 200, apk) }.install(request(sha256 = "0".repeat(64)))
         assertTrue((outcome as InstallOutcome.Failure).reason.startsWith("checksum mismatch"))
         assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    /** How each install ended, from its log line ("installed", "skipped", "failed" or "stopped"). */
+    private fun endings() = ShadowLog.getLogsForTag("InstallManager").map { it.msg }
+        .mapNotNull { Regex(""": (\w+) after \d+ ms$""").find(it)?.groupValues?.get(1) }
+
+    @Test
+    fun `an install logs how it ended once, also when it returns early or throws`() = runBlocking {
+        manager { chain -> respond(chain, 200, apk) }.install(request(sha256 = "0".repeat(64)))
+        assertEquals(listOf("failed"), endings())
+
+        val missing = request().copy(url = null, localPath = context.cacheDir.resolve("missing.apk").path)
+        val thrown = runCatching { manager { error("no network here") }.install(missing) }.exceptionOrNull()
+        assertTrue(thrown is IOException)
+        assertEquals(listOf("failed", "stopped"), endings())
     }
 
     /** Installs from an [https] (else HTTP) address that redirects to the other kind: was that one asked? */

@@ -10,8 +10,8 @@ Unreleased.
 ## Unreleased
 
 Fixes
-- Split APK bundle uploads now use the app label from the base APK in the Library instead of the uploaded archive
-  filename.
+- Library: an uploaded split APK bundle is named after the app label in its base APK, not the archive's filename,
+  and shows the base APK's version name.
 
 ## v0.6.0 — 2026-11-27
 

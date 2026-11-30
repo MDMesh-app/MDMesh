@@ -46,6 +46,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -816,9 +817,8 @@ public class FilesResource {
                 }
             }
 
-            // Package + version are shared by bundle parts. The human-readable label is not: it belongs to the
-            // base/universal APK, while configuration splits often have none. Keep reading after finding package
-            // metadata so a label-less config split cannot become the Library name.
+            // Every part is read: the package and version code are shared, but the label and version name belong to
+            // the base/universal APK, and configuration splits may lack them.
             List<APKFileDetails> partMetadata = new LinkedList<>();
             for (File part : partTmps) {
                 try {
@@ -871,28 +871,18 @@ public class FilesResource {
     }
 
     /**
-     * Selects common package metadata and the best available application label from extracted bundle parts.
-     * The base/universal APK wins when it has a label; otherwise accept a usable label from another part.
+     * The bundle's metadata: the base/universal APK's when it parsed, as it holds the label and version name; else a
+     * part with a version code, else any part with a package. A missing label is taken from another part.
      */
     static APKFileDetails selectBundleMetadata(List<APKFileDetails> partMetadata) {
-        APKFileDetails metadata = null;
-        String fallbackLabel = null;
-        String baseLabel = null;
-        for (APKFileDetails details : partMetadata) {
-            if (details == null) continue;
-            // Preserve the former tolerance for a parser that cannot obtain a version code, while preferring a
-            // later complete result when one is available.
-            if (hasText(details.getPkg()) && (metadata == null
-                    || (metadata.getVersionCode() == 0 && details.getVersionCode() != 0))) {
-                metadata = details;
-            }
-            if (!hasText(details.getName())) continue;
-            String label = details.getName().trim();
-            if (fallbackLabel == null) fallbackLabel = label;
-            if (details.isBaseApk() && baseLabel == null) baseLabel = label;
-        }
-        if (metadata != null && (baseLabel != null || fallbackLabel != null)) {
-            metadata.setName(baseLabel != null ? baseLabel : fallbackLabel);
+        APKFileDetails metadata = partMetadata.stream()
+                .filter(d -> d != null && hasText(d.getPkg()))
+                .max(Comparator.comparing((APKFileDetails d) -> d.getVersionCode() != 0)
+                        .thenComparing(APKFileDetails::isBaseApk))
+                .orElse(null);
+        if (metadata != null && !hasText(metadata.getName())) {
+            partMetadata.stream().filter(d -> d != null && hasText(d.getName())).findFirst()
+                    .ifPresent(d -> metadata.setName(d.getName()));
         }
         return metadata;
     }

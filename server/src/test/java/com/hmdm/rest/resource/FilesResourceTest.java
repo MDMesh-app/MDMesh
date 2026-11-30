@@ -28,13 +28,27 @@ public class FilesResourceTest {
     }
 
     @Test
-    public void testBundleMetadataPrefersBaseApkLabelOverFirstSplit() {
-        APKFileDetails split = details("org.example.app", "", false);
+    public void testBundleMetadataPrefersBaseApkOverFirstSplit() {
+        APKFileDetails split = details("org.example.app", "Split Label", false);
+        split.setVersion(null);
         APKFileDetails base = details("org.example.app", "Example App", true);
 
         APKFileDetails selected = FilesResource.selectBundleMetadata(java.util.Arrays.asList(split, base));
 
-        Assert.assertSame(split, selected);
+        Assert.assertSame(base, selected);
+        Assert.assertEquals("Example App", selected.getName());
+        Assert.assertEquals("1.0", selected.getVersion());
+    }
+
+    @Test
+    public void testBundleMetadataWithoutBaseApkPrefersAPartWithAVersionCode() {
+        APKFileDetails partial = details("org.example.app", "Example App", false);
+        partial.setVersionCode(0);
+        APKFileDetails complete = details("org.example.app", "", false);
+
+        APKFileDetails selected = FilesResource.selectBundleMetadata(java.util.Arrays.asList(partial, complete));
+
+        Assert.assertSame(complete, selected);
         Assert.assertEquals("Example App", selected.getName());
     }
 

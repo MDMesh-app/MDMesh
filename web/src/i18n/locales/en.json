@@ -66,6 +66,30 @@
   "config.wifiNetworks.add": {
     "defaultMessage": "Add network"
   },
+  "config.wifiNetworks.addTitle": {
+    "defaultMessage": "Add a Wi-Fi network"
+  },
+  "config.wifiNetworks.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "config.wifiNetworks.close": {
+    "defaultMessage": "Close"
+  },
+  "config.wifiNetworks.description": {
+    "defaultMessage": "The configuration’s devices save the network once you save the configuration."
+  },
+  "config.wifiNetworks.done": {
+    "defaultMessage": "Done"
+  },
+  "config.wifiNetworks.edit": {
+    "defaultMessage": "Edit"
+  },
+  "config.wifiNetworks.editNamed": {
+    "defaultMessage": "Edit {name}"
+  },
+  "config.wifiNetworks.editTitle": {
+    "defaultMessage": "Edit the Wi-Fi network"
+  },
   "config.wifiNetworks.empty": {
     "defaultMessage": "None. Networks people saved on a device stay."
   },
@@ -73,16 +97,22 @@
     "defaultMessage": "Saved on every device, which joins them when in range. Taken off this list, a network is removed from the devices; networks people saved themselves stay."
   },
   "config.wifiNetworks.hidden": {
-    "defaultMessage": "Hidden"
+    "defaultMessage": "Hidden network (doesn’t broadcast its name)"
   },
-  "config.wifiNetworks.hiddenLabel": {
-    "defaultMessage": "Network {n} is hidden"
+  "config.wifiNetworks.hiddenBadge": {
+    "defaultMessage": "Hidden"
   },
   "config.wifiNetworks.label": {
     "defaultMessage": "Wi-Fi networks"
   },
+  "config.wifiNetworks.noName": {
+    "defaultMessage": "(no name)"
+  },
   "config.wifiNetworks.password": {
-    "defaultMessage": "Network {n} password"
+    "defaultMessage": "Password"
+  },
+  "config.wifiNetworks.passwordHelp": {
+    "defaultMessage": "Kept with the configuration, so it can be shown here again."
   },
   "config.wifiNetworks.problem.duplicate": {
     "defaultMessage": "Another network has this name."
@@ -99,8 +129,8 @@
   "config.wifiNetworks.problem.wpaPassword": {
     "defaultMessage": "Enter a password of 8 to 63 characters (letters, digits and symbols, no accents), or 64 hex digits."
   },
-  "config.wifiNetworks.remove": {
-    "defaultMessage": "Remove network {n}"
+  "config.wifiNetworks.removeNamed": {
+    "defaultMessage": "Remove {name}"
   },
   "config.wifiNetworks.saveProblem.text": {
     "defaultMessage": "A network in the Network section needs a valid name or password."
@@ -109,7 +139,7 @@
     "defaultMessage": "Check the Wi-Fi networks"
   },
   "config.wifiNetworks.security": {
-    "defaultMessage": "Network {n} security"
+    "defaultMessage": "Security"
   },
   "config.wifiNetworks.security.open": {
     "defaultMessage": "Open (no password)"
@@ -120,11 +150,26 @@
   "config.wifiNetworks.security.wpa3": {
     "defaultMessage": "WPA3 Personal (Android 11 or later)"
   },
-  "config.wifiNetworks.show": {
-    "defaultMessage": "Show network {n} password"
+  "config.wifiNetworks.short.open": {
+    "defaultMessage": "Open"
+  },
+  "config.wifiNetworks.short.wpa": {
+    "defaultMessage": "WPA/WPA2"
+  },
+  "config.wifiNetworks.short.wpa3": {
+    "defaultMessage": "WPA3"
   },
   "config.wifiNetworks.ssid": {
-    "defaultMessage": "Network {n} name (SSID)"
+    "defaultMessage": "Network name (SSID)"
+  },
+  "config.wifiNetworks.view": {
+    "defaultMessage": "View"
+  },
+  "config.wifiNetworks.viewNamed": {
+    "defaultMessage": "View {name}"
+  },
+  "config.wifiNetworks.viewTitle": {
+    "defaultMessage": "Wi-Fi network"
   },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."

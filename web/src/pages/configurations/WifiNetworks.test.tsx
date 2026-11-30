@@ -1,6 +1,6 @@
-// The configuration editor's Wi-Fi networks (Network section): the stored ones with their passwords shown on request,
-// adding, changing and removing them, the changed count, and a save that a network the agent would refuse stops.
-// Rendered through the real routes against a stubbed API.
+// The configuration editor's Wi-Fi networks (Network section): one line per network with Edit and Remove, the dialog
+// that adds or edits one (checked as the agent checks it, a stored password shown on request), the changed count, and
+// a save that a network the agent would refuse stops. Rendered through the real routes against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
@@ -40,9 +40,13 @@ function open(wifiNetworks: unknown[] = [DEPOT]) {
   return { puts };
 }
 
-const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
-const password = (n: number) => screen.getByLabelText<HTMLInputElement>(`Network ${n} password`);
+const lines = () =>
+  [...document.querySelectorAll('.v2-cfged-wifi__row')].map((r) => r.querySelector('.v2-cfged-wifi__text')?.textContent);
 const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+const dialog = (name: string) => screen.findByRole('dialog', { name });
+const nameField = (d: HTMLElement) => within(d).getByLabelText<HTMLInputElement>('Network name (SSID)');
+const passwordField = (d: HTMLElement) => within(d).getByLabelText<HTMLInputElement>('Password');
+const submit = (d: HTMLElement, name: string) => within(d).getByRole<HTMLButtonElement>('button', { name });
 
 async function save() {
   const button = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
@@ -51,43 +55,75 @@ async function save() {
 }
 
 describe('configuration Wi-Fi networks', () => {
-  it('shows a stored password only on request', async () => {
-    open();
-    await waitFor(() => expect(field('Network 1 name (SSID)').value).toBe('Depot'));
-    expect(password(1).type).toBe('password');
-    expect(password(1).value).toBe('depot-passphrase');
-    fireEvent.click(screen.getByRole('button', { name: 'Show network 1 password' }));
-    expect(password(1).type).toBe('text');
+  it('lists each network on one line, and Edit shows a stored password only on request', async () => {
+    open([DEPOT, { ssid: 'Guest', security: 'open', hidden: true }]);
+    await waitFor(() => expect(lines()).toEqual(['DepotWPA/WPA2', 'GuestOpenHidden']));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Depot' }));
+    const d = await dialog('Edit the Wi-Fi network');
+    expect(passwordField(d).type).toBe('password');
+    expect(passwordField(d).value).toBe('depot-passphrase');
+    fireEvent.click(within(d).getByRole('button', { name: 'Show password' }));
+    expect(passwordField(d).type).toBe('text');
   });
 
-  it('adds a network, counts the change, and saves the list', async () => {
+  it('adds a network through the dialog, counts the change, and saves the list', async () => {
     const { puts } = open();
-    await waitFor(() => expect(field('Network 1 name (SSID)').value).toBe('Depot'));
-    fireEvent.click(screen.getByRole('button', { name: 'Add network' }));
-    fireEvent.change(field('Network 2 name (SSID)'), { target: { value: 'Guest' } });
-    chooseOption(screen.getByRole('combobox', { name: 'Network 2 security' }), { value: 'open' });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Network 2 is hidden' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add network' }));
+    const d = await dialog('Add a Wi-Fi network');
+    expect(submit(d, 'Add network').disabled).toBe(true);
+    fireEvent.change(nameField(d), { target: { value: 'Guest' } });
+    chooseOption(within(d).getByRole('combobox', { name: 'Security' }), { value: 'open' });
+    fireEvent.click(within(d).getByRole('checkbox', { name: /Hidden network/ }));
+    fireEvent.click(submit(d, 'Add network'));
+    await waitFor(() => expect(lines()).toEqual(['DepotWPA/WPA2', 'GuestOpenHidden']));
     expect(saveBar()?.textContent).toContain('1 unsaved change');
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].wifiNetworks).toEqual([DEPOT, { ssid: 'Guest', security: 'open', password: '', hidden: true }]);
   });
 
-  it('a network the agent would refuse stops the save and says why', async () => {
+  it('the dialog says what the agent would refuse and keeps its button off', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add network' }));
+    const d = await dialog('Add a Wi-Fi network');
+    fireEvent.change(nameField(d), { target: { value: 'Depot' } });
+    expect(within(d).getByText('Another network has this name.')).toBeTruthy();
+    fireEvent.change(nameField(d), { target: { value: 'Yard' } });
+    fireEvent.change(passwordField(d), { target: { value: 'short' } });
+    expect(within(d).getByText(/Enter a password of 8 to 63 characters/)).toBeTruthy();
+    expect(submit(d, 'Add network').disabled).toBe(true);
+    fireEvent.change(passwordField(d), { target: { value: 'yard-passphrase' } });
+    expect(submit(d, 'Add network').disabled).toBe(false);
+  });
+
+  it('edits a network in place', async () => {
     const { puts } = open();
-    await waitFor(() => expect(field('Network 1 name (SSID)').value).toBe('Depot'));
-    fireEvent.change(password(1), { target: { value: 'short' } });
-    expect(await screen.findByText(/Enter a password of 8 to 63 characters/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Add network' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Depot' }));
+    const d = await dialog('Edit the Wi-Fi network');
+    fireEvent.change(passwordField(d), { target: { value: 'new-depot-passphrase' } });
+    fireEvent.click(submit(d, 'Done'));
+    await waitFor(() => expect(saveBar()?.textContent).toContain('1 unsaved change'));
     await save();
-    expect(await screen.findByText('Enter a name of 1 to 32 bytes.')).toBeTruthy();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].wifiNetworks).toEqual([{ ...DEPOT, password: 'new-depot-passphrase' }]);
+  });
+
+  it('a stored network the agent would refuse stops the save and says why', async () => {
+    const { puts } = open([{ ssid: 'Depot', security: 'wpa', password: 'short', hidden: false }]);
+    await waitFor(() => expect(lines()).toEqual(['DepotWPA/WPA2']));
+    fireEvent.click(screen.getByRole('button', { name: 'Add network' }));
+    const d = await dialog('Add a Wi-Fi network');
+    fireEvent.change(nameField(d), { target: { value: 'Guest' } });
+    chooseOption(within(d).getByRole('combobox', { name: 'Security' }), { value: 'open' });
+    fireEvent.click(submit(d, 'Add network'));
+    await save();
+    expect(await screen.findByText(/Enter a password of 8 to 63 characters/)).toBeTruthy();
     expect(puts).toEqual([]);
   });
 
   it('removes a network', async () => {
     const { puts } = open();
-    await waitFor(() => expect(field('Network 1 name (SSID)').value).toBe('Depot'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove network 1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Depot' }));
     expect(screen.getByText('None. Networks people saved on a device stay.')).toBeTruthy();
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));

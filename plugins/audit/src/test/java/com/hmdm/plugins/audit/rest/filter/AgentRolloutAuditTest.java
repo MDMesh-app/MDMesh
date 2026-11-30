@@ -5,7 +5,6 @@
 package com.hmdm.plugins.audit.rest.filter;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.plugins.audit.persistence.domain.AuditLogRecord;
 import org.junit.Test;
 
@@ -65,7 +64,7 @@ public class AgentRolloutAuditTest {
         AuditLogRecord record = DeviceCommandAuditTest.audit("POST", ROLLOUT, body, null);
 
         assertEquals("plugin.audit.action.agent.rollout.start", record.getAction());
-        JsonNode stored = storedBody(record);
+        JsonNode stored = AuditBodyMaskingTest.storedBody(record);
         assertEquals("0.5.1", stored.get("targetVersion").asText());
         assertEquals("com.example.agent", stored.get("packageName").asText());
         assertEquals(501, stored.get("apkVersionCode").asInt());
@@ -108,13 +107,5 @@ public class AgentRolloutAuditTest {
             assertEquals(uri, info.getAuditLogAction(), record.getAction());
             assertEquals(uri, Integer.valueOf(1), record.getErrorCode());
         }
-    }
-
-    /** The request body as the record stores it. */
-    private static JsonNode storedBody(AuditLogRecord record) throws IOException {
-        String payload = record.getPayload();
-        int start = payload.indexOf("\nBody: ") + "\nBody: ".length();
-        int end = payload.indexOf("\nUser-Agent: ");
-        return new ObjectMapper().readTree(payload.substring(start, end));
     }
 }

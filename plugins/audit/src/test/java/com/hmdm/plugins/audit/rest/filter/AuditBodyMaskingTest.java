@@ -555,7 +555,7 @@ public class AuditBodyMaskingTest {
         return record;
     }
 
-    private static JsonNode storedBody(AuditLogRecord record) throws IOException {
+    static JsonNode storedBody(AuditLogRecord record) throws IOException {
         String payload = record.getPayload();
         int start = payload.indexOf("\nBody: ") + "\nBody: ".length();
         int end = payload.lastIndexOf("\nUser-Agent: ");

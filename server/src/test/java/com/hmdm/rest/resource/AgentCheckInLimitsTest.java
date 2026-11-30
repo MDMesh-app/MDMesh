@@ -26,12 +26,9 @@ import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
 import com.hmdm.rest.resource.support.RolloutRequeuer;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.LogCapture;
 import com.hmdm.util.CryptoUtil;
 import org.apache.ibatis.exceptions.PersistenceException;
-import org.apache.log4j.AppenderSkeleton;
-import org.apache.log4j.Level;
-import org.apache.log4j.Logger;
-import org.apache.log4j.spi.LoggingEvent;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -88,7 +85,12 @@ public class AgentCheckInLimitsTest {
             details.add(detail);
             statuses.add(status);
         }
-        @Override public void expireStale(String n, long a, long b) { }
+        boolean expireFails;
+        @Override public void expireStale(String n, long a, long b) {
+            if (expireFails) {
+                throw new PersistenceException(new SQLException("failed", "08006"));
+            }
+        }
         @Override public void recordConfigApplyDone(String n, Integer id) { }
         @Override public void updateDeviceCapabilities(String n, String json) { storedCaps.add(json); }
         @Override public String getDeviceCapabilities(String n) {
@@ -107,7 +109,14 @@ public class AgentCheckInLimitsTest {
             state = s;
             telemetry = s.getTelemetry();
         }
-        @Override public void updateAndroidVersion(String n, String v) { androidVersions.add(v); }
+        /** Set: the database fails the Android version's write with this SQL state. */
+        String androidVersionWriteFails;
+        @Override public void updateAndroidVersion(String n, String v) {
+            if (androidVersionWriteFails != null) {
+                throw new PersistenceException(new SQLException("failed", androidVersionWriteFails));
+            }
+            androidVersions.add(v);
+        }
         @Override public void recordLocation(DeviceLocation l) { locations.add(l); }
         @Override public void insertEvent(String n, String type, Long ts, String detail) {
             if (type.equals(rejectedType)) {
@@ -218,23 +227,12 @@ public class AgentCheckInLimitsTest {
         for (String refused : Arrays.asList("22001", "23514")) {
             setUp();
             commands.stateWriteFails = refused;
-            List<String> logged = new ArrayList<>();
-            AppenderSkeleton capture = new AppenderSkeleton() {
-                @Override protected void append(LoggingEvent event) { logged.add(event.getRenderedMessage()); }
-                @Override public void close() { }
-                @Override public boolean requiresLayout() { return false; }
-            };
-            // The repeats within the hour are at DEBUG, and another test may have had the hour's WARN.
-            Logger log = Logger.getLogger(AgentResource.class);
-            Level level = log.getLevel();
-            log.setLevel(Level.DEBUG);
-            log.addAppender(capture);
+            // The repeats within the hour are at DEBUG, and another test may have had the hour's WARN: all levels.
             Response r;
-            try {
+            List<String> logged;
+            try (LogCapture log = LogCapture.of(AgentResource.class)) {
                 r = checkin(stateAndAnEvent());
-            } finally {
-                log.removeAppender(capture);
-                log.setLevel(level);
+                logged = log.messages();
             }
             assertEquals(Response.ResponseStatus.OK, r.getStatus());
             assertTrue(logged.toString(), logged.contains(
@@ -256,6 +254,35 @@ public class AgentCheckInLimitsTest {
                 assertEquals(0, commands.lastSeenStamps);
                 assertEquals(Collections.emptyList(), commands.events);
             }
+        }
+    }
+
+    @Test
+    public void anAndroidVersionTheDatabaseRefusesIsLoggedAsItsOwnAndTheStateIsKept() {
+        commands.androidVersionWriteFails = "22023";
+        AgentCheckInRequest req = stateAndAnEvent();
+        req.getState().setAndroidRelease("16");
+        Response r;
+        List<String> logged;
+        try (LogCapture log = LogCapture.of(AgentResource.class)) {
+            r = checkin(req);
+            logged = log.messages();
+        }
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        assertTrue(logged.toString(), logged.contains(
+                "Device dev-1: androidVersion ignored, refused by the database (SQL state 22023)"));
+        assertFalse(logged.toString(), logged.stream().anyMatch(line -> line.contains("state ignored")));
+        assertEquals("16", commands.state.getAndroidRelease());
+    }
+
+    @Test
+    public void aDatabaseErrorAfterTheStateFailsTheCheckInBeforeItsLastSeenStamp() {
+        commands.expireFails = true;
+        try {
+            checkin(stateAndAnEvent());
+            fail("an outage while expiring commands fails the check-in");
+        } catch (PersistenceException expected) {
+            assertEquals(0, commands.lastSeenStamps);
         }
     }
 

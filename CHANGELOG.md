@@ -9,6 +9,10 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- A device whose check-in fails before its commands go out is no longer shown as Online (0.6.0 covered a failure
+  while storing its state only).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

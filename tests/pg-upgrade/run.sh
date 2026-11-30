@@ -5,11 +5,13 @@
 # Usage: tests/pg-upgrade/run.sh [static] [quick] [source] [errors]      (default: all four)
 #   static  both compose files run the same postgres service; the script stops without the release's compose file.
 #   quick   a quick start from before 0.7.0 (a compose file of its own, "image: postgres:14" on pgdata, no setup.sh): the
-#           question before the stack stops, answered no; a Docker Compose before 2.28 and too little free space,
-#           which stop it before anything changes; a move killed part way, then run again; the data in 18 (row counts,
-#           the role's password, which was on no command line); the compose file the script writes runs the release's
-#           postgres service, guard included; going back to 14, the guard refusing the out-of-date pgdata18, and the
-#           move done again from what 14 wrote since. Then the same move from 0.6.0's pinned image line.
+#           question before the stack stops, answered no; a configuration compose can't print and too little free
+#           space, which stop it before anything changes; a failure once the stack is stopped, which says how to start
+#           it again; a move killed part way, then run again; the data in 18 (row counts, the role's password, which
+#           was on no command line); the compose file the script writes runs the release's postgres service, guard
+#           included; going back to 14, the guard refusing the out-of-date pgdata18, the script stopping next to it,
+#           and once it is removed, the move done again from what 14 wrote since. Then the same move from 0.6.0's
+#           pinned image line.
 #   source  a from-source install (setup.sh, a release tag, this checkout's docker-compose.yml) that ran 0.6.0's pinned
 #           PostgreSQL 14: the guard refuses to start 18 next to the 14 data; ./setup.sh stops before it writes,
 #           starts or backs up anything; a move that fails says how to start 14 again, and that works; after the move,
@@ -76,16 +78,18 @@ PG14_PINNED=postgres:14.25-trixie@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de3
 MARK=.mdmesh-moved-from-pg14
 
 # docker, with one fault at a time (PGU_FAULT): the script's look at pgdata18 fails as a daemon error would (state),
-# Docker can't say whether pgdata18 exists (volume), pg_restore fails (restore), compose has no `config --environment`
-# (oldcompose), or setup.sh's build is logged and stopped (build). Everything else is the real docker. Each call's
-# arguments go to $PGU_ARGS_LOG. And df, which says 1 KB is free with PGU_FAULT=disk.
+# Docker can't say whether pgdata18 exists (volume), pg_restore fails (restore), compose can't print the configuration
+# (config), the volume's disk has 1 KB free (disk), the row counts in the old database fail (counts), or setup.sh's
+# build is logged and stopped (build). Everything else is the real docker. Each call's arguments go to $PGU_ARGS_LOG.
 REAL_DOCKER=$(command -v docker)
 mkdir "$WORK/stub"
 cat > "$WORK/stub/docker" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$PGU_ARGS_LOG"
 case "${PGU_FAULT:-}:$*" in
-  oldcompose:compose\ config\ --environment*) echo "unknown flag: --environment (a fault tests/pg-upgrade injects)" >&2; exit 1 ;;
+  config:compose\ config\ --format\ json*) echo "a fault tests/pg-upgrade injects" >&2; exit 1 ;;
+  disk:run*du\ -sk\ /o*) printf '100\t/o\nFilesystem 1024-blocks Used Available Capacity Mounted on\nfake 100 99 1 99%% /o\n'; exit 0 ;;
+  counts:exec*pgupgrade-old\ psql*-tA\ -c*) echo "psql: error: a fault tests/pg-upgrade injects" >&2; exit 1 ;;
   state:run*:/n:ro*) echo "docker: Error response from daemon: a fault tests/pg-upgrade injects" >&2; exit 125 ;;
   volume:volume\ inspect*_pgdata18*|volume:volume\ ls*_pgdata18*)
     echo "Cannot connect to the Docker daemon (a fault tests/pg-upgrade injects)" >&2; exit 1 ;;
@@ -94,14 +98,8 @@ case "${PGU_FAULT:-}:$*" in
 esac
 exec "$PGU_REAL_DOCKER" "$@"
 EOF
-cat > "$WORK/stub/df" <<'EOF'
-#!/bin/sh
-[ "${PGU_FAULT:-}" = disk ] || exec "$PGU_REAL_DF" "$@"
-printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nfake 100 99 1 99%% /\n'
-EOF
-chmod +x "$WORK/stub/docker" "$WORK/stub/df"
-PGU_REAL_DF=$(command -v df)
-export PGU_REAL_DOCKER=$REAL_DOCKER PGU_REAL_DF PGU_STUB_LOG="$WORK/stub.log" PGU_ARGS_LOG="$WORK/args.log"
+chmod +x "$WORK/stub/docker"
+export PGU_REAL_DOCKER=$REAL_DOCKER PGU_STUB_LOG="$WORK/stub.log" PGU_ARGS_LOG="$WORK/args.log"
 
 # --- an install directory (the current directory from install on) ---
 # old_compose IMAGE: docker-compose.yml with the postgres service as releases before 0.7.0 shipped it.
@@ -227,12 +225,18 @@ phase_quick() {
   cat "$OUT" >> "$LOG"
   check "asked first, and answered no, the script changes nothing: PostgreSQL 14 still runs" \
     eval '[ "$RC" = 1 ] && grep -q "Nothing was changed" "$OUT" && untouched "$c0"'
-  move PGU_FAULT=oldcompose -- -y
-  check "a Docker Compose without config --environment stops the script, which says to update it; nothing changes" \
-    eval '[ "$RC" = 1 ] && grep -q "update Docker Compose to 2.28 or newer" "$OUT" && untouched "$c0"'
+  move PGU_FAULT=config -- -y
+  check "a configuration compose can't print stops the script with compose's words; nothing changes" \
+    eval '[ "$RC" = 1 ] && grep -q "a fault tests/pg-upgrade injects" "$OUT" && untouched "$c0"'
   move PGU_FAULT=disk -- -y
-  check "too little free space on Docker's disk stops the script before the stack stops; nothing changes" \
+  check "too little free space where the volume is stops the script before the stack stops; nothing changes" \
     eval '[ "$RC" = 1 ] && grep -q "not enough free space on Docker" "$OUT" && untouched "$c0"'
+  move PGU_FAULT=counts -- -y
+  [ "$RC" != 0 ] || show
+  check "a failure once the stack is stopped says the move did not finish and how to start it again" \
+    eval '[ "$RC" != 0 ] && grep -q "The move did not finish.*docker compose start starts the stack again as it was" "$OUT" \
+      && ! ls pg-upgrade-18/*.partial >/dev/null 2>&1'
+  check "and docker compose start runs PostgreSQL 14 as it was" eval 'started && untouched "$c0"'
 
   # Killed (as when the machine goes down) once PostgreSQL 18 is being made in pgdata18: nothing cleans up.
   env PATH="$WORK/stub:$PATH" bash "$SCRIPT" -y < /dev/null > "$OUT" 2>&1 &
@@ -273,8 +277,14 @@ phase_quick() {
   check "the 18 compose file's postgres refuses to start on the out-of-date pgdata18" refused
   cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml; up_pg
   move -- -y
-  { [ "$RC" = 0 ] && grep -q 'out of date' "$OUT"; } || show
-  check "the script moves the database again, saying pgdata18 was out of date" eval '[ "$RC" = 0 ] && grep -q "out of date" "$OUT"'
+  [ "$RC" = 1 ] || show
+  check "the script stops next to the out-of-date pgdata18, naming it, and removes nothing" \
+    eval '[ "$RC" = 1 ] && grep -q "${PROJECT}_pgdata18 holds an earlier move to PostgreSQL 18 .* that is out of date" "$OUT" \
+      && marked && [ "$(major):$(counts)" = "14:$c1" ]'
+  dc stop postgres; docker volume rm "${PROJECT}_pgdata18" >>"$LOG" 2>&1; up_pg
+  move -- -y
+  [ "$RC" = 0 ] || show
+  check "once the operator removed it, the script moves the database again" eval '[ "$RC" = 0 ]'
   up_pg
   check "PostgreSQL 18 runs what 14 wrote after going back, not what 18 had ($c1)" \
     eval 'moved_ok "$c1" && has "on 14 again" && ! has "on 18"'

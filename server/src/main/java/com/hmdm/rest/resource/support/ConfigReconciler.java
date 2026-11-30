@@ -9,6 +9,7 @@ import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.rest.json.agent.DesiredConfig;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.ConfigReconcileDecision;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -133,8 +134,9 @@ public class ConfigReconciler {
 
     /**
      * The document as this device receives it. An agent without {@code app.runtimePermissions} gets it without the
-     * appPermissions section, under the revision of what it gets: it can't apply the rules, and must not be sent the
-     * same document again and again for reporting a revision it never had.
+     * appPermissions section, and one without {@code device.configWifiNetworks} without the wifiNetworks section, under
+     * the revision of what it gets: it can't apply them, and must not be sent the same document again and again for
+     * reporting a revision it never had.
      */
     DesiredConfig currentDocument(Device device, Set<String> deviceTokens) {
         return forAgent(currentDocument(device), deviceTokens);
@@ -142,10 +144,12 @@ public class ConfigReconciler {
 
     /** {@code doc} as an agent with {@code deviceTokens} receives it ({@link #currentDocument(Device, Set)}). */
     private static DesiredConfig forAgent(DesiredConfig doc, Set<String> deviceTokens) {
-        if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
-            doc.setAppPermissions(null);
-            doc.setRevision(DesiredConfigBuilder.revision(doc));
-        }
+        if (doc == null) return null;
+        boolean dropRules = doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens);
+        boolean dropNetworks = doc.getWifiNetworks() != null && !managesWifiNetworks(deviceTokens);
+        if (dropRules) doc.setAppPermissions(null);
+        if (dropNetworks) doc.setWifiNetworks(null);
+        if (dropRules || dropNetworks) doc.setRevision(DesiredConfigBuilder.revision(doc));
         return doc;
     }
 
@@ -160,7 +164,7 @@ public class ConfigReconciler {
     public static boolean appPermissionsUnsupported(DesiredConfig doc, Set<String> deviceTokens,
                                                     String appliedRevision) {
         if (doc == null || appliedRevision == null || !hasRulesItCantApply(doc, deviceTokens)) return false;
-        return appliedRevision.equals(revisionWithout(doc));
+        return appliedRevision.equals(revisionAsSent(doc, deviceTokens));
     }
 
     private static boolean hasRulesItCantApply(DesiredConfig doc, Set<String> deviceTokens) {
@@ -168,14 +172,24 @@ public class ConfigReconciler {
                 && !managesAppPermissions(deviceTokens);
     }
 
-    /** The revision of {@code doc} without its app permission section; {@code doc} is left as it was. */
-    private static String revisionWithout(DesiredConfig doc) {
+    private static boolean hasNetworksItCantApply(DesiredConfig doc, Set<String> deviceTokens) {
+        return doc.getWifiNetworks() != null && !doc.getWifiNetworks().isEmpty() && !managesWifiNetworks(deviceTokens);
+    }
+
+    /**
+     * The revision of {@code doc} as an agent with {@code deviceTokens} receives it, without the sections it can't
+     * apply ({@link #forAgent}); {@code doc} is left as it was.
+     */
+    private static String revisionAsSent(DesiredConfig doc, Set<String> deviceTokens) {
         List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        doc.setAppPermissions(null);
+        List<DesiredWifiNetwork> networks = doc.getWifiNetworks();
+        String revision = doc.getRevision();
         try {
-            return DesiredConfigBuilder.revision(doc);
+            return forAgent(doc, deviceTokens).getRevision();
         } finally {
             doc.setAppPermissions(rules);
+            doc.setWifiNetworks(networks);
+            doc.setRevision(revision);
         }
     }
 
@@ -183,19 +197,24 @@ public class ConfigReconciler {
         return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY, deviceTokens);
     }
 
+    private static boolean managesWifiNetworks(Set<String> deviceTokens) {
+        return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.WIFI_NETWORKS_CAPABILITY, deviceTokens);
+    }
+
     /**
      * The revision the console compares with the one the device applied, for its sync status. An agent that can apply
-     * app permission rules must have applied the whole document. One that can't is in sync with the document it gets
-     * when the configuration has no rules (nothing is missing), and never when it has some: its device doesn't enforce
-     * them, so it must not show as in sync.
+     * every section must have applied the whole document. One that can't apply app permission rules or Wi-Fi networks
+     * is in sync with the document it gets when the configuration has none of them (nothing is missing), and never
+     * when it has some: its device doesn't enforce them, so it must not show as in sync.
      *
      * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives null
      */
     public static String statusRevision(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
-        List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        return revisionWithout(doc);
+        if (hasRulesItCantApply(doc, deviceTokens) || hasNetworksItCantApply(doc, deviceTokens)) {
+            return doc.getRevision();
+        }
+        return revisionAsSent(doc, deviceTokens);
     }
 
     /**

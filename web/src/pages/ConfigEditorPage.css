@@ -52,6 +52,43 @@
 .v2 .v2-cfged-row--wide .v2-cfged-ctl--wide {
   width: 100%;
 }
+.v2 .v2-cfged-wifi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+}
+.v2 .v2-cfged-wifi__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.v2 .v2-cfged-wifi__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) minmax(140px, 1fr) minmax(140px, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.v2 .v2-cfged-wifi__problem {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--alert-ink);
+  font-size: var(--text-meta);
+}
+.v2 .v2-cfged-wifi__empty {
+  margin: 0;
+  color: var(--text-2);
+}
+@media (max-width: 640px) {
+  .v2 .v2-cfged-wifi__row {
+    grid-template-columns: 1fr auto;
+  }
+}
 .v2 .v2-cfged-secret {
   display: flex;
   gap: var(--space-2);

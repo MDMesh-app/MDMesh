@@ -27,6 +27,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.annotations.ApiModel;
 import io.swagger.annotations.ApiModelProperty;
@@ -148,6 +149,11 @@ public class Configuration implements CustomerData, Serializable {
             + "stored; with it, replaces it whole. Only one configuration's GET returns it: the lists leave it out")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private ObjectNode extensions;
+    @ApiModelProperty("Wi-Fi networks the configuration saves on its devices (wifiNetworks in config.apply, protocol 1.13): "
+            + "{ssid, security (open, wpa or wpa3), password, hidden}. A save without it, or with null, keeps what is "
+            + "stored. Only one configuration's GET returns it, with the passwords: the lists leave it out")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private ArrayNode wifiNetworks;
     @ApiModelProperty("Flag indicating if auto-started apps should be kept in the foreground")
     private Boolean autostartForeground;
     @ApiModelProperty("Time zone settings: null for using default settings, auto for automatic time zone, or Olson time zone string")
@@ -1067,6 +1073,14 @@ public class Configuration implements CustomerData, Serializable {
         this.connectivityMode = connectivityMode;
     }
 
+    public ArrayNode getWifiNetworks() {
+        return wifiNetworks;
+    }
+
+    public void setWifiNetworks(ArrayNode wifiNetworks) {
+        this.wifiNetworks = wifiNetworks;
+    }
+
     public ObjectNode getExtensions() {
         return extensions;
     }
@@ -1175,6 +1189,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setLocationServices(getLocationServices());
         copy.setConnectivityMode(getConnectivityMode());
         copy.setExtensions(getExtensions() == null ? null : getExtensions().deepCopy());
+        copy.setWifiNetworks(getWifiNetworks() == null ? null : getWifiNetworks().deepCopy());
 
         return copy;
     }

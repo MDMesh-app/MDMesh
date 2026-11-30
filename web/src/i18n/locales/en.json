@@ -63,6 +63,69 @@
   "auth.signIn.needsHttps": {
     "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
   },
+  "config.wifiNetworks.add": {
+    "defaultMessage": "Add network"
+  },
+  "config.wifiNetworks.empty": {
+    "defaultMessage": "None. Networks people saved on a device stay."
+  },
+  "config.wifiNetworks.help": {
+    "defaultMessage": "Saved on every device, which joins them when in range. Taken off this list, a network is removed from the devices; networks people saved themselves stay."
+  },
+  "config.wifiNetworks.hidden": {
+    "defaultMessage": "Hidden"
+  },
+  "config.wifiNetworks.hiddenLabel": {
+    "defaultMessage": "Network {n} is hidden"
+  },
+  "config.wifiNetworks.label": {
+    "defaultMessage": "Wi-Fi networks"
+  },
+  "config.wifiNetworks.password": {
+    "defaultMessage": "Network {n} password"
+  },
+  "config.wifiNetworks.problem.duplicate": {
+    "defaultMessage": "Another network has this name."
+  },
+  "config.wifiNetworks.problem.openPassword": {
+    "defaultMessage": "An open network takes no password."
+  },
+  "config.wifiNetworks.problem.ssid": {
+    "defaultMessage": "Enter a name of 1 to 32 bytes."
+  },
+  "config.wifiNetworks.problem.wpa3Password": {
+    "defaultMessage": "Enter a password of 8 to 63 characters (letters, digits and symbols, no accents)."
+  },
+  "config.wifiNetworks.problem.wpaPassword": {
+    "defaultMessage": "Enter a password of 8 to 63 characters (letters, digits and symbols, no accents), or 64 hex digits."
+  },
+  "config.wifiNetworks.remove": {
+    "defaultMessage": "Remove network {n}"
+  },
+  "config.wifiNetworks.saveProblem.text": {
+    "defaultMessage": "A network in the Network section needs a valid name or password."
+  },
+  "config.wifiNetworks.saveProblem.title": {
+    "defaultMessage": "Check the Wi-Fi networks"
+  },
+  "config.wifiNetworks.security": {
+    "defaultMessage": "Network {n} security"
+  },
+  "config.wifiNetworks.security.open": {
+    "defaultMessage": "Open (no password)"
+  },
+  "config.wifiNetworks.security.wpa": {
+    "defaultMessage": "WPA/WPA2 Personal"
+  },
+  "config.wifiNetworks.security.wpa3": {
+    "defaultMessage": "WPA3 Personal (Android 11 or later)"
+  },
+  "config.wifiNetworks.show": {
+    "defaultMessage": "Show network {n} password"
+  },
+  "config.wifiNetworks.ssid": {
+    "defaultMessage": "Network {n} name (SSID)"
+  },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
   },

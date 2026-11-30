@@ -14,6 +14,7 @@ import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
 import java.nio.charset.StandardCharsets;
@@ -44,6 +45,8 @@ public final class DesiredConfigBuilder {
     public static final String CAPABILITY = "device.configApply";
     /** Agent support token for the optional per-app runtime permission document section. */
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
+    /** Agent support token for the optional wifiNetworks section (1.13). */
+    public static final String WIFI_NETWORKS_CAPABILITY = "device.configWifiNetworks";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
@@ -83,10 +86,20 @@ public final class DesiredConfigBuilder {
             d.setConnectivity(c);
         }
         d.setAppPermissions(appPermissions(cfg, appList));
+        d.setWifiNetworks(wifiNetworks(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
         return d;
+    }
+
+    /** Null when the configuration carries none (not read from the database); stored ones passed the save's check. */
+    private static List<DesiredWifiNetwork> wifiNetworks(Configuration cfg) {
+        try {
+            return DesiredWifiNetwork.read(cfg.getWifiNetworks());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("configuration " + cfg.getId() + " wifiNetworks: " + e.getMessage(), e);
+        }
     }
 
     private static List<DesiredAppPermissions> appPermissions(Configuration cfg, List<Application> apps) {

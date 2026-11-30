@@ -50,6 +50,14 @@ describe('outcomeKeyLabel', () => {
       .toMatchObject({ label: 'org.example.maps: camera', text: 'Not requested by this app', kind: 'unsupported' });
   });
 
+  it('labels a configuration Wi-Fi network by its name, dots and all', () => {
+    expect(classifyOutcome('wifiNetworks.Depot.2', 'deferred: removed once it is')).toMatchObject({
+      label: 'Wi-Fi network: Depot.2',
+      kind: 'deferred',
+      reason: 'removed once it is',
+    });
+  });
+
   it('distinguishes an old Android release from an agent that lacks Location-services support', () => {
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 28, isDeviceOwner: true }))
       .toBe('Requires Android 11 or later (this device is API 28).');

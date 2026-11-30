@@ -53,6 +53,9 @@ interface ConfigStateStore {
      */
     var activeAppPermissions: List<ConfigAppPermissions>
 
+    /** The Wi-Fi networks the configuration saved and hasn't removed yet, as `security:ssid` (WifiNetworksSection). */
+    var configWifiNetworks: Set<String>
+
     /**
      * The revision for which a Wi-Fi radio self-heal hold was last ended (a changed configuration ends it). Kept apart
      * from [delivered], so a hold that could not be ended when its revision arrived (the `wifiRadio` check threw) is
@@ -127,6 +130,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
             .remove(KEY_UNRELEASED)
             .remove(KEY_APP_PERMISSIONS)
             .remove(KEY_HOLD_ENDED)
+            .remove(KEY_WIFI_NETWORKS)
             .commit()
     }
     @Synchronized // a lost count could hide a mark from the rerun's check (ConfigApplier.applyWaitingRules)
@@ -157,6 +161,9 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         get() = prefs.getStringSet(KEY_INSTALLED, null)?.toSet().orEmpty()
     override fun addInstalledByAgent(pkg: String) =
         prefs.edit().putStringSet(KEY_INSTALLED, installedByAgent + pkg).commit()
+    override var configWifiNetworks: Set<String>
+        get() = prefs.getStringSet(KEY_WIFI_NETWORKS, null)?.toSet().orEmpty()
+        set(v) { prefs.edit().putStringSet(KEY_WIFI_NETWORKS, v.toSet()).commit() }
     private companion object {
         const val KEY_DOC = "doc"; const val KEY_REV = "revision"; const val KEY_DELIVERED = "deliveredDoc"
         const val KEY_UNRELEASED = "unreleased"
@@ -165,6 +172,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         const val KEY_GRANT_ALL = "grantAllManaged"
         const val KEY_INSTALLED = "installedByAgent"
         const val KEY_STALE_MARKS = "staleMarks"
+        const val KEY_WIFI_NETWORKS = "configWifiNetworks"
     }
 }
 
@@ -185,6 +193,7 @@ class InMemoryConfigStateStore : ConfigStateStore {
         unreleased = emptySet()
         activeAppPermissions = emptyList()
         holdEndedFor = null
+        configWifiNetworks = emptySet()
         configuredKioskState.value = configuredKiosk()
     }
     @Synchronized override fun markStale() { rev = ConfigStateStore.STALE_REVISION; staleMarks++ }
@@ -199,4 +208,5 @@ class InMemoryConfigStateStore : ConfigStateStore {
     override fun saveGrantAllManaged(all: Boolean): Boolean { grantAllManaged = all; return true }
     override var installedByAgent: Set<String> = emptySet()
     override fun addInstalledByAgent(pkg: String): Boolean { installedByAgent += pkg; return true }
+    override var configWifiNetworks: Set<String> = emptySet()
 }

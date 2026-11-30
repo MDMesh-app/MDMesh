@@ -3467,4 +3467,15 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.11.30-configurations-wifiNetworks" author="MastermanT" context="common">
+        <comment>Column,new: configurations#wifiNetworks, the Wi-Fi networks the configuration saves on its devices
+            (sent as wifiNetworks in config.apply, protocol 1.13): a JSON array of {ssid, security, password, hidden}.
+            Existing rows get the empty array. Only agents that advertise configWifiNetworks get the section, so the
+            revision of every other device stays as it is. The CHECK keeps a direct SQL write from storing anything
+            but an array, which every read of the configuration would fail on.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN wifiNetworks JSONB NOT NULL DEFAULT '[]'::jsonb
+            CONSTRAINT configurations_wifiNetworks_array CHECK (jsonb_typeof(wifiNetworks) = 'array');</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN wifiNetworks;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

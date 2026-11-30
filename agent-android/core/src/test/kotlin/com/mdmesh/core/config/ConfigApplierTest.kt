@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mdmesh.proto.WifiNetworkSpec
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -865,6 +866,35 @@ class ConfigApplierTest {
         assertEquals(ConfigOutcome.UNSUPPORTED, r.outcomes["connectivity"])
         assertTrue(modes.isEmpty())
         assertEquals("unsupported is final: the document is saved", "c5", store.revision())
+    }
+
+    @Test fun `wifi networks are saved through their section, and unsupported where they can't be`() = runTest {
+        val store = InMemoryConfigStateStore(); val saved = mutableListOf<String>()
+        val networks = object : SavedNetworks {
+            override fun canSave() = true
+            override fun save(spec: WifiNetworkSpec) { check(spec.ssid != "Bad") { "refused" }; saved += spec.ssid }
+            override fun find(ssid: String, security: String): List<Int> = emptyList()
+            override fun remove(networkId: Int) = Unit
+            override fun isOnlyConnection(ssid: String) = false
+        }
+        val applier = ConfigApplier(fixedToggles(), kiosk(FakeController()), {}, store, savedNetworks = networks)
+        val doc = ConfigApplyPayload(revision = "w1", wifiNetworks = listOf(WifiNetworkSpec("Depot", "open")))
+        assertEquals(mapOf("wifiNetworks.Depot" to ConfigOutcome.APPLIED), applier.apply(doc).outcomes)
+        assertEquals(listOf("Depot"), saved)
+        assertEquals("w1", store.revision())
+
+        val omitted = applier.apply(ConfigApplyPayload(revision = "w2"))
+        assertEquals("absent = not managed", emptyMap<String, String>(), omitted.outcomes)
+        assertEquals(setOf("open:Depot"), store.configWifiNetworks)
+
+        val bad = applier.apply(
+            ConfigApplyPayload(revision = "w3", wifiNetworks = listOf(WifiNetworkSpec("Bad", "open"))),
+        )
+        assertEquals(ConfigOutcome.failed("refused"), bad.outcomes["wifiNetworks.Bad"])
+        assertEquals("a failed network keeps the document unsaved", "w2", store.revision())
+
+        val none = applier(fixedToggles(), kiosk(FakeController()), {}, InMemoryConfigStateStore()).apply(doc)
+        assertEquals(mapOf("wifiNetworks.Depot" to ConfigOutcome.UNSUPPORTED), none.outcomes)
     }
 
     private companion object {

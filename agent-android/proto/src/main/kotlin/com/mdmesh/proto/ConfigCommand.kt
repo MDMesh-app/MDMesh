@@ -13,6 +13,9 @@ import kotlinx.serialization.Serializable
  * @property location capture cadence (`passive`, `active`, or `off` since 1.4), see [DeviceAction.LOCATION_MODE].
  * @property connectivity (1.5) present = set the live-connection mode (`adaptive` or `alwaysOn`), the same modes as
  *   [DeviceAction.POWER_MODE]; absent = not managed, the device keeps its mode.
+ * @property wifiNetworks (1.13) present = the Wi-Fi networks the configuration saves: the agent saves each, and removes
+ *   the ones it saved for an earlier document that this one doesn't list; absent = not managed. Sent only to agents
+ *   that advertise [DeviceAction.CONFIG_WIFI_NETWORKS_KEY].
  */
 @Serializable
 data class ConfigApplyPayload(
@@ -24,6 +27,7 @@ data class ConfigApplyPayload(
     val connectivity: ConfigConnectivity? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
+    val wifiNetworks: List<WifiNetworkSpec>? = null,
 )
 
 @Serializable
@@ -43,7 +47,7 @@ data class ConfigAppPermissions(
 @Serializable
 data class ConfigApplyResult(
     val revision: String,
-    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity` → [ConfigOutcome] strings. */
+    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity`, `wifiNetworks.<ssid>` → [ConfigOutcome] strings. */
     val outcomes: Map<String, String>,
 )
 

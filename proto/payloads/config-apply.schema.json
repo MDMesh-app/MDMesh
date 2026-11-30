@@ -39,6 +39,21 @@
           "permissions": { "type": "object", "additionalProperties": { "enum": ["grant", "deny"] } }
         }
       }
+    },
+    "wifiNetworks": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "1.13: the Wi-Fi networks the configuration saves on the device, sent only to agents that advertise configWifiNetworks. The agent saves each, and removes the ones it saved for an earlier document that this one doesn't list; the user's own networks are left alone, unless the configuration saved one with the same name and security over it. Empty = the configuration saves none. Absent = not managed.",
+      "items": {
+        "type": "object",
+        "required": ["ssid", "security"],
+        "properties": {
+          "ssid": { "type": "string", "description": "1 to 32 bytes (UTF-8); unique in the list" },
+          "security": { "enum": ["open", "wpa", "wpa3"], "description": "wpa = WPA/WPA2 Personal, wpa3 = WPA3 Personal (Android 11+)" },
+          "password": { "type": "string", "description": "none for open; 8 to 63 printable ASCII characters, or 64 hex digits for wpa" },
+          "hidden": { "type": "boolean" }
+        }
+      }
     }
   }
 }

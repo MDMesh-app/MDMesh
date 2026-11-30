@@ -22,8 +22,10 @@
 
 package com.hmdm.guice.module;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.name.Names;
+import com.hmdm.persistence.JsonArrayTypeHandler;
 import com.hmdm.persistence.JsonObjectTypeHandler;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.mybatis.guice.MyBatisModule;
@@ -62,7 +64,8 @@ public abstract class AbstractPersistenceModule extends MyBatisModule {
      *     <li>Configures the SQL session factory to use conection pool and JDBC transaction strategy</li>
      *     <li>Sets database connection poll size to 30</li>
      *     <li>Register the mapper classes and aliases for domain objects</li>
- *     <li>Map {@link ObjectNode} properties to JSON columns ({@link JsonObjectTypeHandler})</li>
+ *     <li>Map {@link ObjectNode} and {@link ArrayNode} properties to JSON columns ({@link JsonObjectTypeHandler},
+ *     {@link JsonArrayTypeHandler})</li>
      * </ul>
      *
      * <p>The plugin MUST override the {@link #getMapperPackageName()} and {@link #getDomainObjectsPackageName()} to
@@ -88,6 +91,7 @@ public abstract class AbstractPersistenceModule extends MyBatisModule {
         this.addMapperClasses(getMapperPackageName());
         this.addSimpleAliases(getDomainObjectsPackageName());
         this.handleType(ObjectNode.class).with(JsonObjectTypeHandler.class);
+        this.handleType(ArrayNode.class).with(JsonArrayTypeHandler.class);
     }
 
     /**

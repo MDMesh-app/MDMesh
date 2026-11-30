@@ -1,0 +1,151 @@
+package com.mdmesh.core.config
+
+import android.Manifest
+import android.app.Application
+import android.content.Context
+import android.location.LocationManager
+import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import com.mdmesh.core.device.WifiNetworkWriter
+import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.ConfigOutcome
+import com.mdmesh.proto.WifiNetworkSpec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class WifiNetworksSectionTest {
+    /** Saved networks by `security:ssid`, with their ids. */
+    private class FakeNetworks : SavedNetworks {
+        val saved = linkedMapOf<String, Int>()
+        var canSave = true
+        var listable = true
+        var onlyConnection: String? = null
+        var refuse: String? = null
+        private var nextId = 1
+
+        override fun canSave() = canSave
+        override fun save(spec: WifiNetworkSpec) {
+            check(spec.ssid != refuse) { "Android refused the network" }
+            saved.getOrPut("${spec.security}:${spec.ssid}") { nextId++ }
+        }
+        override fun find(ssid: String, security: String): List<Int>? =
+            if (listable) listOfNotNull(saved["$security:$ssid"]) else null
+        override fun remove(networkId: Int) {
+            check(saved.values.remove(networkId)) { "Android didn't remove the network" }
+        }
+        override fun isOnlyConnection(ssid: String) = ssid == onlyConnection
+    }
+
+    private val networks = FakeNetworks()
+    private val store = InMemoryConfigStateStore()
+    private val wifi = WifiNetworksSection(networks, store, sdkInt = Build.VERSION_CODES.TIRAMISU)
+
+    private val office = WifiNetworkSpec("Office", "wpa", "office-passphrase")
+    private val guest = WifiNetworkSpec("Guest", "open")
+
+    /** The section's outcomes for a document with [desired] as its Wi-Fi networks. */
+    private fun WifiNetworksSection.applyNetworks(desired: List<WifiNetworkSpec>): Map<String, String> =
+        linkedMapOf<String, String>().also {
+            apply(SectionRun(ConfigApplyPayload("r", wifiNetworks = desired), emptyList(), emptySet(), it))
+        }
+
+    @Test fun `saves the listed networks and records them`() {
+        assertEquals(
+            mapOf("wifiNetworks.Office" to ConfigOutcome.APPLIED, "wifiNetworks.Guest" to ConfigOutcome.APPLIED),
+            wifi.applyNetworks(listOf(office, guest)),
+        )
+        assertEquals(setOf("wpa:Office", "open:Guest"), networks.saved.keys)
+        assertEquals(setOf("wpa:Office", "open:Guest"), store.configWifiNetworks)
+    }
+
+    @Test fun `removes a network the configuration saved and no longer lists, never the user's own`() {
+        networks.saved["wpa:Home"] = 99 // the user's
+        wifi.applyNetworks(listOf(office, guest))
+        assertEquals(mapOf("wifiNetworks.Guest" to ConfigOutcome.APPLIED), wifi.applyNetworks(listOf(guest)))
+        assertEquals(setOf("wpa:Home", "open:Guest"), networks.saved.keys)
+        assertEquals(setOf("open:Guest"), store.configWifiNetworks)
+        wifi.applyNetworks(emptyList())
+        assertEquals(setOf("wpa:Home"), networks.saved.keys)
+        assertTrue(store.configWifiNetworks.isEmpty())
+    }
+
+    @Test fun `a changed security saves the new network and removes the old one`() {
+        wifi.applyNetworks(listOf(office))
+        val r = wifi.applyNetworks(listOf(office.copy(security = "wpa3")))
+        assertEquals(mapOf("wifiNetworks.Office" to ConfigOutcome.APPLIED), r)
+        assertEquals(setOf("wpa3:Office"), networks.saved.keys)
+    }
+
+    @Test fun `a removal waits while Location is off or the network is the only connection, then happens`() {
+        wifi.applyNetworks(listOf(office))
+        networks.listable = false
+        assertEquals(
+            ConfigOutcome.deferred(WifiNetworksSection.LOCATION_OFF),
+            wifi.applyNetworks(emptyList())["wifiNetworks.Office"],
+        )
+        networks.listable = true
+        networks.onlyConnection = "Office"
+        assertEquals(
+            ConfigOutcome.deferred(WifiNetworksSection.ONLY_CONNECTION),
+            wifi.applyNetworks(emptyList())["wifiNetworks.Office"],
+        )
+        assertEquals(setOf("wpa:Office"), store.configWifiNetworks)
+        networks.onlyConnection = null
+        assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
+        assertTrue(networks.saved.isEmpty())
+        assertTrue(store.configWifiNetworks.isEmpty())
+    }
+
+    @Test fun `a network removed by hand is forgotten`() {
+        wifi.applyNetworks(listOf(office))
+        networks.saved.clear()
+        assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
+        assertTrue(store.configWifiNetworks.isEmpty())
+    }
+
+    @Test fun `a refused network fails, WPA3 below Android 11 and a device that can't save are unsupported`() {
+        networks.refuse = "Office"
+        assertEquals(
+            ConfigOutcome.failed("Android refused the network"),
+            wifi.applyNetworks(listOf(office))["wifiNetworks.Office"],
+        )
+        assertTrue(store.configWifiNetworks.isEmpty())
+        val old = WifiNetworksSection(networks, store, sdkInt = Build.VERSION_CODES.Q)
+        assertEquals(
+            ConfigOutcome.UNSUPPORTED,
+            old.applyNetworks(listOf(guest.copy(security = "wpa3")))["wifiNetworks.Guest"],
+        )
+        networks.canSave = false
+        assertEquals(mapOf("wifiNetworks.Guest" to ConfigOutcome.UNSUPPORTED), wifi.applyNetworks(listOf(guest)))
+    }
+
+    @Test fun `on Android, finds a saved network by name and security only while Location is on`() {
+        val app: Application = ApplicationProvider.getApplicationContext()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val writer = WifiNetworkWriter(app, isDeviceOwner = { true })
+        val android = AndroidSavedNetworks(app, writer, isDeviceOwner = { true })
+        val id = writer.add(office)
+        writer.add(guest)
+        writer.add(WifiNetworkSpec("Lab", "wpa3", "lab-passphrase"))
+
+        shadowOf(lm).setLocationEnabled(true)
+        assertEquals(listOf(id), android.find("Office", "wpa"))
+        assertEquals(emptyList<Int>(), android.find("Office", "open"))
+        assertEquals(1, android.find("Guest", "open")?.size)
+        assertEquals(1, android.find("Lab", "wpa3")?.size)
+        shadowOf(lm).setLocationEnabled(false)
+        assertNull(android.find("Office", "wpa"))
+        assertFalse(AndroidSavedNetworks(app, writer, isDeviceOwner = { false }).canSave())
+    }
+}

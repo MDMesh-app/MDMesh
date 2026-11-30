@@ -1,6 +1,7 @@
 package com.hmdm.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.domain.Configuration;
 import org.junit.Test;
@@ -66,5 +67,29 @@ public class ConfigurationExtensionsJsonTest {
                 // refused
             }
         }
+    }
+
+    @Test
+    public void theArrayTypeHandlerReadsOnlyJsonArrays() throws Exception {
+        assertNull(JsonNodeTypeHandler.parse(null, ArrayNode.class));
+        assertEquals("[{\"ssid\":\"A\"}]", JSON.writeValueAsString(JsonNodeTypeHandler.parse("[{\"ssid\": \"A\"}]", ArrayNode.class)));
+        for (String bad : new String[]{"{}", "\"text\"", "["}) {
+            try {
+                JsonNodeTypeHandler.parse(bad, ArrayNode.class);
+                fail(bad + " was read");
+            } catch (SQLException expected) {
+                // refused
+            }
+        }
+    }
+
+    @Test
+    public void aCopyHasItsOwnWifiNetworks() throws Exception {
+        Configuration c = new Configuration();
+        c.setWifiNetworks((ArrayNode) JSON.readTree("[{\"ssid\":\"A\",\"security\":\"open\"}]"));
+        Configuration copy = c.newCopy();
+        assertEquals(c.getWifiNetworks(), copy.getWifiNetworks());
+        assertNotSame(c.getWifiNetworks(), copy.getWifiNetworks());
+        assertNull(new Configuration().newCopy().getWifiNetworks());
     }
 }

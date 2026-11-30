@@ -25,7 +25,7 @@ public class ConfigurationMapperExtensionsTest {
     @Test
     public void theUpdateKeepsTheStoredExtensionsWhenTheSaveHasNone() {
         String sql = squash(Fakes.sqlOf(ConfigurationMapper.class, "updateConfiguration"));
-        assertTrue(sql, sql.contains("extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions) WHERE id=#{id}"));
+        assertTrue(sql, sql.contains("extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions), "));
     }
 
     @Test
@@ -33,7 +33,15 @@ public class ConfigurationMapperExtensionsTest {
         InputStream in = ConfigurationMapper.class.getResourceAsStream("ConfigurationMapper.xml");
         String xml = squash(new Scanner(in, StandardCharsets.UTF_8.name()).useDelimiter("\\A").next());
         String insert = xml.substring(xml.indexOf("<insert id=\"insertConfiguration\""), xml.indexOf("</insert>"));
-        assertTrue(insert, insert.contains(", extensions) VALUES"));
-        assertTrue(insert, insert.contains(", COALESCE(CAST(#{extensions} AS jsonb), '{}'::jsonb))"));
+        assertTrue(insert, insert.contains(", extensions, wifiNetworks) VALUES"));
+        assertTrue(insert, insert.contains(", COALESCE(CAST(#{extensions} AS jsonb), '{}'::jsonb), "
+                + "COALESCE(CAST(#{wifiNetworks} AS jsonb), '[]'::jsonb))"));
+    }
+
+    /** The same for the Wi-Fi networks: a save without them (an older client) keeps them, with their passwords. */
+    @Test
+    public void theUpdateKeepsTheStoredWifiNetworksWhenTheSaveHasNone() {
+        String sql = squash(Fakes.sqlOf(ConfigurationMapper.class, "updateConfiguration"));
+        assertTrue(sql, sql.contains("wifiNetworks=COALESCE(CAST(#{wifiNetworks} AS jsonb), wifiNetworks) WHERE id=#{id}"));
     }
 }

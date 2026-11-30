@@ -42,6 +42,11 @@ import { configuredKiosk } from '../data/kiosk';
 import { kioskAffectingChanges } from '../data/kioskChanges';
 import { manageableAppPermissions, managedAppPermissionLabel } from '../data/managedAppPermissions';
 import {
+  hasWifiNetworkProblem,
+  readWifiNetworks,
+  wifiNetworksSignature,
+} from '../data/configWifiNetworks';
+import {
   Badge,
   Breadcrumb,
   Button,
@@ -105,6 +110,7 @@ import {
 } from './configurations/modals';
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
+import { WifiNetworksRow, wifiSaveProblem } from './configurations/WifiNetworks';
 import './ConfigEditorPage.css';
 import { apiErrorText } from '../api/errorText';
 
@@ -405,6 +411,7 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
+  if (wifiNetworksSignature(before.wifiNetworks) !== wifiNetworksSignature(after.wifiNetworks)) out.add('wifiNetworks');
   return out;
 }
 
@@ -530,6 +537,10 @@ function Editor({
   const qrEdited = norm(draft.qrParameters) !== norm(baseline.qrParameters);
   const pinProblem = readOnly ? null : exitPinProblem(draft.password, isNew ? null : baseline.password);
   const legacyPin = !pinProblem && hasLegacyPin(draft);
+  const wifiNetworks = useMemo(() => readWifiNetworks(draft.wifiNetworks), [draft.wifiNetworks]);
+  // A refused save shows every network's problem, a blank one's too.
+  const [wifiTried, setWifiTried] = useState(false);
+  const wifiProblem = !readOnly && hasWifiNetworkProblem(wifiNetworks);
 
   const deviceCount = isNew ? 0 : affectedDeviceCount(syncRow);
   const kioskKeys = isNew ? [] : kioskAffectingChanges(baseline, draft);
@@ -540,6 +551,7 @@ function Editor({
     for (const k of changed) {
       if (k === 'applications') n += sec === 'apps' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
+      else if (k === 'wifiNetworks') n += sec === 'network' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
     return readOnly ? 0 : n;
@@ -648,6 +660,12 @@ function Editor({
       toast.push('err', intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
       focusSection('enrollment');
       document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    if (wifiProblem) {
+      setWifiTried(true);
+      toast.push('err', intl.formatMessage(wifiSaveProblem.title), intl.formatMessage(wifiSaveProblem.text));
+      focusSection('network');
       return;
     }
     const invalid = host.validate();
@@ -948,11 +966,23 @@ function Editor({
       );
     });
 
+  const wifiNetworksRow = (
+    <WifiNetworksRow
+      id={`${ids}-wifiNetworks`}
+      networks={wifiNetworks}
+      onChange={(next) => setDraft((d) => ({ ...d, wifiNetworks: next }))}
+      changed={changed.has('wifiNetworks') && !readOnly}
+      disabled={readOnly || !canSave}
+      showProblems={wifiTried}
+    />
+  );
+
   const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
     <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
       <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
       {renderItems(LAYOUT[id])}
       {id === 'kiosk' ? backgroundImageRow : null}
+      {id === 'network' ? wifiNetworksRow : null}
       {id === 'kiosk' ? gallery : null}
     </Card>
   );

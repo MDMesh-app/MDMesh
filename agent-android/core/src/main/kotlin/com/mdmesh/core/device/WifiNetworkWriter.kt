@@ -1,0 +1,111 @@
+package com.mdmesh.core.device
+
+import android.content.Context
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiManager
+import android.os.Build
+import com.mdmesh.proto.WifiNetworkSpec
+
+/**
+ * Saves and removes Wi-Fi networks on the device. `addNetwork` / `removeNetwork` are deprecated in API 29 but the
+ * Device Owner is exempt, and may also remove networks the user saved.
+ *
+ * Every method throws [IllegalStateException] with a reason for the console when it can't do what it was asked.
+ */
+class WifiNetworkWriter(
+    private val context: Context,
+    private val isDeviceOwner: () -> Boolean,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+) {
+
+    /** Saves [spec] and returns its network id. A saved network with the same name and security is updated. */
+    @Suppress("DEPRECATION") // see the class doc
+    fun add(spec: WifiNetworkSpec): Int {
+        val wifi = ownWifi()
+        problem(spec, sdkInt)?.let { throw IllegalStateException(it) }
+        val id = wifi.addNetwork(configurationOf(spec, sdkInt))
+        check(id != -1) { REFUSED }
+        // Before Android 10 a network added by an app starts disabled, and before 8 only saveConfiguration keeps it.
+        if (sdkInt < Build.VERSION_CODES.Q) wifi.enableNetwork(id, false)
+        if (sdkInt < Build.VERSION_CODES.O) wifi.saveConfiguration()
+        return id
+    }
+
+    /** Removes the saved network [networkId]. */
+    @Suppress("DEPRECATION") // see the class doc
+    fun remove(networkId: Int) {
+        val wifi = ownWifi()
+        check(wifi.removeNetwork(networkId)) { NOT_REMOVED }
+        if (sdkInt < Build.VERSION_CODES.O) wifi.saveConfiguration()
+    }
+
+    private fun ownWifi(): WifiManager {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        checkNotNull(wifi) { NO_WIFI }
+        check(isDeviceOwner()) { NOT_DEVICE_OWNER }
+        return wifi
+    }
+
+    companion object {
+        const val NO_WIFI = "this device has no Wi-Fi"
+        const val NOT_DEVICE_OWNER =
+            "MDMesh is not Device Owner: Android lets only the Device Owner change saved networks"
+        const val REFUSED = "Android refused the network"
+        const val NOT_REMOVED = "Android didn't remove the network: it may be gone already"
+
+        const val OPEN = "open"
+        const val WPA = "wpa"
+        const val WPA3 = "wpa3"
+
+        private const val MAX_SSID_BYTES = 32
+        private const val MIN_PASSPHRASE = 8
+        private const val MAX_PASSPHRASE = 63
+        private const val HEX_KEY_LENGTH = 64
+        private val PRINTABLE_ASCII = ' '..'~'
+        private val HEX_KEY = Regex("[0-9A-Fa-f]{$HEX_KEY_LENGTH}")
+
+        /** Why [spec] can't be saved on Android [sdkInt], or null when it can. */
+        fun problem(spec: WifiNetworkSpec, sdkInt: Int): String? = when {
+            spec.ssid.isEmpty() || spec.ssid.toByteArray(Charsets.UTF_8).size > MAX_SSID_BYTES ->
+                "the network name must be 1 to 32 bytes"
+            spec.security !in setOf(OPEN, WPA, WPA3) -> "unsupported security type: ${spec.security}"
+            spec.security == WPA3 && sdkInt < Build.VERSION_CODES.R -> "WPA3 needs Android 11 or later"
+            else -> passwordProblem(spec.security, spec.password.orEmpty())
+        }
+
+        private fun passwordProblem(security: String, password: String): String? {
+            val passphrase = password.length in MIN_PASSPHRASE..MAX_PASSPHRASE && password.all { it in PRINTABLE_ASCII }
+            return when {
+                security == OPEN -> "an open network takes no password".takeIf { password.isNotEmpty() }
+                security == WPA3 -> "a WPA3 password must be 8 to 63 characters".takeIf { !passphrase }
+                passphrase || HEX_KEY.matches(password) -> null
+                else -> "a WPA password must be 8 to 63 characters, or 64 hex digits"
+            }
+        }
+
+        /** The platform form of a [spec] that passed [problem]. */
+        @Suppress("DEPRECATION") // the key-management bits are the only way below Android 11 (no WPA3 there)
+        fun configurationOf(spec: WifiNetworkSpec, sdkInt: Int): WifiConfiguration = WifiConfiguration().apply {
+            SSID = quoted(spec.ssid)
+            hiddenSSID = spec.hidden
+            val password = spec.password.orEmpty()
+            if (spec.security != OPEN) preSharedKey = if (HEX_KEY.matches(password)) password else quoted(password)
+            if (sdkInt >= Build.VERSION_CODES.R) {
+                setSecurityParams(
+                    when (spec.security) {
+                        OPEN -> WifiConfiguration.SECURITY_TYPE_OPEN
+                        WPA3 -> WifiConfiguration.SECURITY_TYPE_SAE
+                        else -> WifiConfiguration.SECURITY_TYPE_PSK
+                    },
+                )
+            } else {
+                when (spec.security) {
+                    OPEN -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+                    else -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK)
+                }
+            }
+        }
+
+        private fun quoted(s: String) = "\"$s\""
+    }
+}

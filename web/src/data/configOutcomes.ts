@@ -2,7 +2,8 @@
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
 import { CONFIG_FIELDS } from './configFields';
 
-const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.key, f.label]));
+/** A field's label by the key its outcome carries. */
+const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.key, f.label]));
 
 /** A server plugin's policy key, `x.<plugin id>.<key>` (DesiredConfigContributor), as its plugin and its key. */
 const PLUGIN_KEY = /^x\.([a-z][a-z0-9-]*)\.([A-Za-z][A-Za-z0-9]*)$/;

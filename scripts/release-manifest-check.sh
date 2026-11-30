@@ -12,6 +12,7 @@
 #   - securityReleases is CHANGELOG.md's list (release/security-releases.py: a version with a Security heading), the
 #     release workflow's check refuses a manifest whose list differs, and the rule itself holds on a fixture changelog;
 #   - the manifest records quickstart.sh's own SHA-256, and release.yml publishes quickstart.sh as a release asset;
+#   - docs/UPGRADING.md's PostgreSQL 18 block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
 #   - DEPLOY.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
 #     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's.
 # Needs bash, python3, node, openssl and minisign. Run from anywhere: scripts/release-manifest-check.sh
@@ -23,8 +24,9 @@ cleanup() {
     "$T/agent.apk" "$T/tampered.json" "$T/qs.sh" "$T/changelog.md" "$T/sec.json" "$T/sec.out" "$T/inspect.json" \
     "$T/bin/docker" "$T/old.json" "$T/rc/apk-checksum.sh" "$T/rc/agent-signature-checksum" \
     "$T/bin/curl" "$T/rel.json" "$T/fetch.urls" "$T/fetch.log" "$T/fetch/agent.apk" "$T/fetch/manifest.json" \
-    "$T/fetch/manifest.json.minisig" "$T/fetch/release.json"
-  rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T" 2>/dev/null || true
+    "$T/fetch/manifest.json.minisig" "$T/fetch/release.json" "$T/up/bin/curl" "$T/up/block.sh" "$T/up/out" \
+    "$T/up/pg-upgrade-18.sh"
+  rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
 fail() { echo "release-manifest-check: $*" >&2; exit 1; }
@@ -216,7 +218,7 @@ mdm_manifest_has_platform "$T/old.json" linux/amd64 || fail "a manifest without 
 [ "$(mdm_manifest_platforms "$T/manifest.json")" = "$P2" ] || fail "the quick start does not print the manifest's platforms"
 [ "$(mdm_manifest_platforms "$T/old.json")" = linux/amd64 ] || fail "the quick start does not print linux/amd64 for a manifest without platforms"
 grep -q '^  "files": {$' "$T/manifest.json" || fail "quickstart.sh would not find the files block"
-for f in $MDM_QUICKSTART_FILES quickstart.sh; do
+for f in $MDM_QUICKSTART_FILES quickstart.sh scripts/pg-upgrade-18.sh; do
   [ "$(mdm_manifest_field "$T/manifest.json" "$f" "$MDM_SHA256_ERE")" = "$(mdm_sha256 "$ROOT/$f")" ] || fail "sha256 of $f not read or wrong"
 done
 # The release asset quickstart.sh, which README.md and DEPLOY.md's install block download, is in the files: list of
@@ -240,6 +242,9 @@ if len(checked) != 1 or len(shortcut) != 1:
     sys.exit(f"DEPLOY.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
 keys = re.findall(r"-P (\S+)", checked[0])
 if keys != [key]: sys.exit(f"install block key {keys} is not release/minisign.pub's {key}")
+pg = [b for b in bash_blocks("docs/UPGRADING.md") if "minisign -V -m" in b]
+if len(pg) != 1 or re.findall(r"-P (\S+)", pg[0]) != [key]:
+    sys.exit("docs/UPGRADING.md: expected one checked PostgreSQL 18 block, with release/minisign.pub's key")
 one_liner = "bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)\n"
 readme = [b for b in bash_blocks("README.md") if "quickstart.sh" in b]
 if readme != [one_liner]:
@@ -294,4 +299,38 @@ fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one
   || fail "release.sh did not fall back to the latest release for an unpublished version"
 [ "$(fetch_for)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh without a version did not fetch the latest"
 [ "$(fetch_for 0.0.0)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh looked up 0.0.0"
+
+# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the release (9.8.7) and the key (this run's): it runs the
+# script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
+# list. curl stubbed: the manifest built above, the checkout's files, or UP_SCRIPT for the script.
+mkdir -p "$T/up/bin"
+python3 -c '
+import re, sys
+b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b][0]
+b = b.replace("V=0.7.0\n", "V=9.8.7\n", 1).replace(sys.argv[2], sys.argv[3])
+print("\n".join(l for l in b.splitlines() if not l.startswith("cd ")))
+' "$ROOT/docs/UPGRADING.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
+# shellcheck disable=SC2016  # the stub expands them when it runs
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
+  'case "$url" in' \
+  '  */releases/download/v9.8.7/manifest.json) src=$FAKE_T/manifest.json ;;' \
+  '  */releases/download/v9.8.7/manifest.json.minisig) src=$FAKE_T/manifest.json.minisig ;;' \
+  '  */raw/refs/tags/v9.8.7/docker-compose.release.yml) src=$FAKE_ROOT/docker-compose.release.yml ;;' \
+  '  */raw/refs/tags/v9.8.7/scripts/pg-upgrade-18.sh) src=${UP_SCRIPT:-$FAKE_ROOT/scripts/pg-upgrade-18.sh} ;;' \
+  '  *) exit 22 ;;' \
+  'esac' \
+  'cat "$src" > "$out"' > "$T/up/bin/curl"
+chmod +x "$T/up/bin/curl"
+# up_block: the block, run in $T/up; its output in $T/up/out. Both runs below fail: at the block's check, or in the
+# script it runs, as $T/up is no install directory.
+up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT" bash block.sh ) > "$T/up/out" 2>&1; }
+{ up_block || :; } && grep -q 'run this in the install directory' "$T/up/out" \
+  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block did not run the script it checked"; }
+{ cat "$ROOT/scripts/pg-upgrade-18.sh"; echo '# changed'; } > "$T/up/pg-upgrade-18.sh"
+{ ! UP_SCRIPT="$T/up/pg-upgrade-18.sh" up_block && grep -q '^Not running pg-upgrade-18.sh' "$T/up/out" \
+  && ! grep -q 'run this in the install directory' "$T/up/out"; } \
+  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
+[ "$(ls -A "$T/up" | tr '\n' ' ')" = "bin block.sh out pg-upgrade-18.sh " ] \
+  || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
 echo "release-manifest-check: ok"

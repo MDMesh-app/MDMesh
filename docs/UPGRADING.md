@@ -181,9 +181,12 @@ to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still
 
 From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier releases ran, reached its end of life in
 November 2026). A new major version can't open an older one's data, so an existing install moves its database once,
-with `scripts/pg-upgrade-18.sh`. Run it in the install directory, as the user who runs `docker compose` there. It:
+with `scripts/pg-upgrade-18.sh`. Run it in the install directory, as the user who runs `docker compose` there. It needs
+Docker Compose 2.28 or newer (`docker compose version`), and free space on Docker's disk (where its volumes are, usually
+`/var/lib/docker`) of about 2.5 times the size of the PostgreSQL 14 volume. It:
 
-1. checks the volumes and the compose file, and pulls `postgres:14` and `postgres:18`, before it changes anything;
+1. checks the volumes, the compose file and the free space, and pulls `postgres:14` and `postgres:18`, before it
+   changes anything;
 2. asks, then stops the stack (devices and the console are offline until the end: a few minutes for a small database);
 3. dumps the database from the PostgreSQL 14 volume (`pgdata`) into `./pg-upgrade-18/`;
 4. restores it into PostgreSQL 18 in a new volume (`pgdata18`) and gives the database role the same password;
@@ -197,17 +200,41 @@ It never changes or removes the PostgreSQL 14 volume. Run it again and it says t
 part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the postgres container won't start on it,
 and running the script again starts the move over from the 14 volume. It removes a `pgdata18` only when that is its
 own unfinished or out-of-date move. Next to any other `pgdata18` with data in it, or when Docker can't tell it what
-the volumes hold, it stops and changes nothing.
+the volumes hold, it stops and changes nothing. The 14 volume keeps using its disk space until you remove it
+(Afterwards, below).
+
+The move is a dump and restore, not `pg_upgrade`: the official images hold one major version each, and a restore
+builds every index anew under PostgreSQL 18 and its image's text sort order, where a copied data directory would keep
+indexes sorted by the old image's rules.
 
 **Quick-start installs** keep running PostgreSQL 14 after the 0.7.0 update: updates never touch the database
 container. Until the script has run, don't copy the `postgres` `image:` line of a 0.7.0 or later
 `docker-compose.release.yml` into your compose file: PostgreSQL 18 does not start on the PostgreSQL 14 volume. The
-script writes that line. Move the database when you can be offline for a few minutes:
+script writes that line. Move the database when you can be offline for a few minutes. This downloads the script and
+the release's `docker-compose.release.yml` (whose postgres service it moves to), checks the release's signed
+`manifest.json` with `minisign` against the release key, checks both files against it, and only then runs the
+script. Set `V` to 0.7.0 or a later release: the signed manifest lists the script from 0.7.0 on.
 
 ```bash
 cd /path/to/install     # the directory with .env and docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/MDMesh-app/MDMesh/refs/tags/v0.7.0/scripts/pg-upgrade-18.sh
-bash pg-upgrade-18.sh
+(
+  V=0.7.0
+  R=https://github.com/MDMesh-app/MDMesh
+  d=$(mktemp -d) || exit 1; trap 'rm -f -- "$d"/scripts/* "$d"/*.*; rmdir -- "$d/scripts" "$d"' EXIT
+  mkdir "$d/scripts" || exit 1
+  for f in manifest.json manifest.json.minisig; do
+    [ -n "$V" ] && curl -fsSL -o "$d/$f" "$R/releases/download/v$V/$f" || V=
+  done
+  for f in docker-compose.release.yml scripts/pg-upgrade-18.sh; do
+    [ -n "$V" ] && curl -fsSL -o "$d/$f" "$R/raw/refs/tags/v$V/$f" || V=
+  done
+  [ -n "$V" ] && minisign -V -m "$d/manifest.json" -P RWQbf0pIhddaWnDsFknIG4X325wHR05pUxEQJmuuQRdBlQm3zi8/Eqcd &&
+    grep -qxF "  \"version\": \"$V\"," "$d/manifest.json" &&
+    grep -qF "\"docker-compose.release.yml\": \"$(sha256sum "$d/docker-compose.release.yml" | cut -d' ' -f1)\"" "$d/manifest.json" &&
+    grep -qF "\"scripts/pg-upgrade-18.sh\": \"$(sha256sum "$d/scripts/pg-upgrade-18.sh" | cut -d' ' -f1)\"" "$d/manifest.json" ||
+    { echo "Not running pg-upgrade-18.sh: a download or check failed (see above). Nothing was changed." >&2; exit 1; }
+  bash "$d/scripts/pg-upgrade-18.sh"
+)
 ```
 
 **From-source installs:** `./setup.sh --update` to 0.7.0 stops with the command to run, before it backs up, writes

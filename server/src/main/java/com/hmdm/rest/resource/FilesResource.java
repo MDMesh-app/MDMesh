@@ -46,6 +46,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -816,15 +817,23 @@ public class FilesResource {
                 }
             }
 
-            // Package + version come from any part (splits share them); prefer one that parses cleanly.
-            APKFileDetails meta = null;
+            // Parts are read until the base/universal APK with a package, version code and label turns up: the package
+            // and version code are shared, but the label and version name belong to it, and configuration splits may
+            // lack them.
+            List<APKFileDetails> partMetadata = new LinkedList<>();
             for (File part : partTmps) {
                 try {
-                    APKFileDetails d = apkFileAnalyzer.analyzeFile(part.getAbsolutePath());
-                    if (d != null && d.getPkg() != null && d.getVersionCode() != 0) { meta = d; break; }
-                    if (meta == null) meta = d;
-                } catch (Exception ignored) { /* a config split may not parse standalone — try the next */ }
+                    APKFileDetails d = apkFileAnalyzer.analyzeBundlePart(part.getAbsolutePath());
+                    partMetadata.add(d);
+                    if (d.isBaseApk() && !StringUtil.isEmpty(d.getPkg()) && d.getVersionCode() != 0
+                            && !StringUtil.isEmpty(d.getName())) {
+                        break;
+                    }
+                } catch (Exception e) {
+                    logger.debug("Bundle part {} does not parse on its own; trying the next", part.getName(), e);
+                }
             }
+            APKFileDetails meta = selectBundleMetadata(partMetadata);
             if (meta == null || meta.getPkg() == null) {
                 return Response.ERROR("error.bundle.unreadable");
             }
@@ -846,7 +855,7 @@ public class FilesResource {
             partTmps.clear(); // moved/reused into the files area — nothing left to clean up
 
             java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
-            out.put("name", fileName);
+            out.put("name", bundleName(meta));
             out.put("packageName", meta.getPkg());
             out.put("version", meta.getVersion());
             out.put("versionCode", meta.getVersionCode());
@@ -864,6 +873,33 @@ public class FilesResource {
             if (bundleTmp != null) bundleTmp.delete();
             for (File f : partTmps) f.delete();
         }
+    }
+
+    /**
+     * The bundle's metadata: a part with a version code before one without, and among those the base/universal APK,
+     * as it holds the label and version name. A missing label is taken from another part of the same package.
+     */
+    static APKFileDetails selectBundleMetadata(List<APKFileDetails> partMetadata) {
+        APKFileDetails metadata = partMetadata.stream()
+                .filter(d -> d != null && !StringUtil.isEmpty(d.getPkg()))
+                .max(Comparator.comparing((APKFileDetails d) -> d.getVersionCode() != 0)
+                        .thenComparing(APKFileDetails::isBaseApk))
+                .orElse(null);
+        if (metadata != null && StringUtil.isEmpty(metadata.getName())) {
+            partMetadata.stream()
+                    .filter(d -> d != null && metadata.getPkg().equals(d.getPkg()) && !StringUtil.isEmpty(d.getName()))
+                    .findFirst()
+                    .ifPresent(d -> metadata.setName(d.getName()));
+        }
+        return metadata;
+    }
+
+    /**
+     * A bundle's name: its label, else its package name. The archive's filename is never used, as it is a transport
+     * artifact, not the app's identity.
+     */
+    static String bundleName(APKFileDetails metadata) {
+        return StringUtil.isEmpty(metadata.getName()) ? metadata.getPkg() : metadata.getName().trim();
     }
 
     /** The most a bundle's APK entries may unpack to in total: 4 GiB, Google Play's limit for an app's whole download.

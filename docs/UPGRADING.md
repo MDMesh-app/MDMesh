@@ -114,6 +114,11 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 - **Unattended (`--update`, `-y`):** never erases unless you set `REPLACE_DATA=yes`. It keeps the current port unless you set
   `HTTP_PORT`.
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.
+- **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
+  anything changes; a host that can't reach it stops there, unchanged. Its `conf/`, `logs/`, `bin/setenv.sh` and any
+  jars you added are kept.
+- **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
+  the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old

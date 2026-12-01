@@ -119,6 +119,9 @@ Dependabot opens grouped PRs every Monday ([`.github/dependabot.yml`](.github/de
 - **One JDK, one Node line.** The server is **JDK 17** everywhere. Node is the current LTS (today **24**); every place
   that names it (`web/package.json` `engines`, `@types/node`, both Node images, the native installer's `NODE_VER`)
   moves in one PR, a few months after the next even line becomes LTS.
+- **Native Tomcat.** `TOMCAT_VER` in install/install-native.sh moves with docker/server.Dockerfile's `tomcat` tag
+  (t0-fast fails until it does): push it into the Dependabot PR, with `TOMCAT_SHA` from Apache's own `.sha512`, checked
+  first with `gpg --verify apache-tomcat-X.tar.gz.asc` against downloads.apache.org/tomcat/tomcat-9/KEYS.
 - **Base images float**, so rebuilds pick up patches. The edge's `caddy` image is pinned, so the Caddyfile parser only
   changes through a Dependabot PR that T0's `edge` check has passed.
 - **Vendored CI actions** (`.github/actions/ci-kit/`) change only by re-running `scripts/vendor.sh` in the

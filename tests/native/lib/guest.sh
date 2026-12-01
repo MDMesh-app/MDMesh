@@ -28,6 +28,10 @@
 #   counts                         configurations / devices / users counts (psql as postgres)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
+#   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
+#   plant-extras / extras          an operator's jar, conf/ edits and log in Tomcat's tree / their owners and md5s
+#   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
+#   old-jars save|restore          two Tomcat jars copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
 #   initialized                    the server's initialized.txt
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
@@ -314,9 +318,10 @@ cmd_counts() {
 
 # What Tomcat serves is this checkout's build: the exploded webapp holds the checkout's server/target/launcher.war (files
 # the console build overlays excepted) and the checkout's console (web/dist). Prints "match" or the differences.
+unit_java_home() { systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p'; }
 cmd_deployed() {
   local war=$CHECKOUT/server/target/launcher.war dist=$CHECKOUT/web/dist root=$CATALINA/webapps/ROOT tmp jar f bad=""
-  jar=$(systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p')/bin/jar
+  jar=$(unit_java_home)/bin/jar
   if [ ! -f "$war" ] || [ ! -d "$dist" ] || [ ! -x "$jar" ]; then
     echo "nothing to compare (WAR, console build or the unit's jar tool missing)"; return 0
   fi
@@ -345,10 +350,31 @@ cmd_port() {
 # The server JVM's UseBASE64Intrinsics, as jcmd reads it from the live process as the service user: its value and where
 # it came from ("false {command line}" once the installer sets -XX:-UseBASE64Intrinsics).
 cmd_base64_flag() {
-  local jh
-  jh=$(systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p')
-  (cd / && runuser -u mdmesh -- "$jh/bin/jcmd" org.apache.catalina.startup.Bootstrap VM.flags -all 2>/dev/null) \
+  (cd / && runuser -u mdmesh -- "$(unit_java_home)/bin/jcmd" org.apache.catalina.startup.Bootstrap VM.flags -all 2>/dev/null) \
     | sed -nE 's/^[[:space:]]*bool[[:space:]]+UseBASE64Intrinsics[[:space:]]+= ([a-z]+)[[:space:]].*(\{[^}]*\})[[:space:]]*$/\1 \2/p'
+}
+
+cmd_tomcat() {
+  local v
+  v=$(cd / && runuser -u mdmesh -- "$(unit_java_home)/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo \
+      | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || v=''
+  echo "${v:-none} $(stat -c %U "$CATALINA/bin/catalina.sh") $(cd "$CATALINA" && ls -d temp work webapps/* .tc-new.* /opt/mdmesh-runtime/apache-tomcat-* 2>/dev/null | paste -sd, -)"
+}
+EXTRAS="lib/t2-operator.jar conf/server.xml conf/catalina.properties logs/t2-keep.log"
+cmd_plant_extras() {
+  # shellcheck disable=SC2016  # the inner shell's positional
+  runuser -u mdmesh -- sh -c 'cd "$1" && echo t2 > lib/t2-operator.jar && echo t2 > logs/t2-keep.log \
+    && echo "# t2: an operator line" >> conf/catalina.properties && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
+}
+# shellcheck disable=SC2086  # EXTRAS is a list
+cmd_extras() { cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum $EXTRAS; }
+cmd_block_apache() {
+  local h; h=$(grep -v ' archive\.apache\.org$' /etc/hosts); [ "$1" != on ] || h+=$'\n0.0.0.0 archive.apache.org\n:: archive.apache.org'
+  printf '%s\n' "$h" > /etc/hosts
+}
+cmd_old_jars() {
+  if [ "$1" = save ]; then mkdir -p /t2/old-jars && cp "$CATALINA"/lib/{catalina,tomcat-coyote}.jar /t2/old-jars/; return; fi
+  systemctl stop mdmesh-server && cp /t2/old-jars/*.jar "$CATALINA/lib/" && rm -rf "$CATALINA/temp" "$CATALINA/work"
 }
 
 cmd_initialized() { cat "$BASE_DIR/initialized.txt" 2>/dev/null || echo "(no $BASE_DIR/initialized.txt)"; }
@@ -388,7 +414,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

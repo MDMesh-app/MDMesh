@@ -9,6 +9,9 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- Native installs: updates now bring Tomcat up to date (9.0.124).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

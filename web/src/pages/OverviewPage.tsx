@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { forceSync } from '../api/commands';
 import type { ConfigSyncSummary } from '../api/configSync';
@@ -6,6 +6,7 @@ import type { ConfigurationLookup, DeviceView } from '../api/devices';
 import type { ActiveRollout } from '../api/rollout';
 import { isOnline, notConnected } from '../data/presence';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
+import { useNow } from '../data/useNow';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { CoreOverviewProvider } from '../ext/core/overview';
 import { OverviewRows, OverviewStats, useHasExtensionStats } from '../ext/hosts/OverviewCards';
@@ -67,16 +68,6 @@ interface Counts {
   offline: number;
   /** Not in the fleet bar: a wiped device no longer reports (#137). */
   wiped: number;
-}
-
-/** Re-render on an interval so online/attention/offline decay while the page is open (classic: 30 s). */
-function useNow(ms: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
 }
 
 /** Overview. Classic: pages/DashboardPage.tsx. */

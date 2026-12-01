@@ -18,7 +18,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DecodeLimits
 import com.mdmesh.agent.ui.DialogSlot
@@ -175,9 +174,7 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                // The agent's own app is never shown or opened in its kiosk: its status screen closes there.
-                store.flow().map { it?.withoutApp(packageName) }
-                    .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
+                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
             }
         }
     }
@@ -274,7 +271,13 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /** The single-app kiosk's app is installed and enabled (PackageManager has a launch intent for it). */
     private fun pinnedLaunchable(p: KioskApplyPayload): Boolean =
-        p.pinPackage?.let(::launchIntentFor) != null
+        drawn(p).pinPackage?.let(::launchIntentFor) != null
+
+    /**
+     * [p] as drawn and opened: the agent's own app is never shown or opened in its kiosk, as its status screen closes
+     * there ([withoutApp]). [active] keeps the kiosk as saved, which the exit and every same-kiosk check compare.
+     */
+    private fun drawn(p: KioskApplyPayload): KioskApplyPayload = p.withoutApp(packageName)
 
     /**
      * How [pkg] is opened: its launcher entry, else its Leanback (TV) entry. The kiosk configuration names no
@@ -297,7 +300,7 @@ class KioskLauncherActivity : ComponentActivity() {
         // Only the look changed (colours, icon size, image, fit, focal point): redrawn in place, below; the kiosk
         // itself is unchanged, so nothing is entered, pinned or opened again for it.
         val restyled = restyledOnly(previous, p)
-        when (resumeGate.onDelivery(KioskDelivery.of(previous, p))) {
+        when (resumeGate.onDelivery(KioskDelivery.of(previous?.let(::drawn), p?.let(::drawn)))) {
             HomeResumeGate.Step.IDLE -> {
                 dialogs.dismiss()
                 // The kiosk ended: a crash-loop hold ends with it, so a kiosk entered later starts afresh.
@@ -359,12 +362,12 @@ class KioskLauncherActivity : ComponentActivity() {
 
     private fun show(p: KioskApplyPayload): LauncherScreen {
         holding = false
-        return if (p.mode == "single" && p.pinPackage != null) launchPinned(p) else showGrid(p)
+        return if (p.mode == "single" && drawn(p).pinPackage != null) launchPinned(p) else showGrid(p)
     }
 
     /** Launch + show the pinned app (single mode), with a themed splash behind it. */
     private fun launchPinned(p: KioskApplyPayload): LauncherScreen {
-        val pkg = p.pinPackage
+        val pkg = drawn(p).pinPackage
         // Resolved here, not in the background: the app opens in the same step that decided to open it.
         val intent = pkg?.let(::launchIntentFor)
         if (pkg == null || intent == null) {
@@ -381,10 +384,10 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /** The app grid: drawn at once (with the apps already loaded for this allowlist), then refreshed off Main. */
     private fun showGrid(p: KioskApplyPayload): LauncherScreen {
-        val packages = p.allowedPackages.distinct()
+        val packages = drawn(p).allowedPackages.distinct()
         val known = (screen as? KioskScreen.Grid)?.takeIf { it.packages == packages }?.apps
         // Single-app kiosk whose app can't be opened: the grid says so (and its other apps stay usable).
-        val missing = p.pinPackage?.takeIf { p.mode == "single" && !pinnedLaunchable(p) }
+        val missing = drawn(p).pinPackage?.takeIf { p.mode == "single" && !pinnedLaunchable(p) }
         val grid = KioskScreen.Grid(palette(p), exitFor(p), IconSize.of(p.theme.iconSize), packages, known, missing)
         render(grid)
         load {
@@ -630,4 +633,4 @@ class KioskLauncherActivity : ComponentActivity() {
  */
 internal fun KioskApplyPayload.withoutApp(pkg: String): KioskApplyPayload =
     if (pkg !in allowedPackages && pinPackage != pkg) this
-    else copy(allowedPackages = allowedPackages - pkg, pinPackage = pinPackage?.takeIf { it != pkg })
+    else copy(allowedPackages = allowedPackages.filter { it != pkg }, pinPackage = pinPackage?.takeIf { it != pkg })

@@ -9,43 +9,44 @@ Unreleased.
 
 ## Unreleased
 
-Fixes
-- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
-  failure while storing its state only). A failure while sending the commands can still show it Online.
-- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
-  saved, instead of being left half applied until the server sent it again (up to an hour later).
-- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
-  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK until later. The
-  installers now retry any failed release download for up to a minute.
-- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
-  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
-  device. Needs this release's agent (thanks @alessfi).
+## v0.6.2 — 2026-12-01
+
+Upgrading
+- Roll out this release's agent for the kiosk and enrollment fixes below; older agents keep working. A device whose
+  kiosk covers a setup wizard that never finished shows the wizard again once its agent is updated: finish setup on
+  it and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v062)).
+
+Security
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
   configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
   this release's agent (thanks @alessfi for the report).
-- A newly enrolled device applies its configuration before it downloads the configuration's apps, so a kiosk starts
-  at once instead of after the downloads. Enrollment itself no longer queues the apps: the first check-in does, right
-  after the configuration. Until the download finishes, the kiosk shows the app marked not installed, then opens it.
-  A configuration with app permission rules shows its first apply as failed (app not installed), and the device under
-  Needs attention, until the app finishes installing, then in sync, as it already does when an app is added to a
-  configuration.
-- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
-  <server>" instead of "HTTP 302".
-- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
-  longer shows in the console.
-- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
-  keys (`policies.screenshots` …).
+
+Fixes
+- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which brought the wizard back
+  at every boot. The kiosk waits for setup to finish (at most 30 to about 45 minutes, or three restarts); **Enter
+  kiosk** and **Return to kiosk** still enter at once. The configuration panel shows the kiosk as deferred until the
+  next configuration change, also once it runs; the device's **Kiosk** row shows whether it runs. Needs this
+  release's agent (#295, thanks @alessfi).
+- Enrollment: a new device applies its configuration before it downloads the configuration's apps, so its kiosk
+  starts at once and shows an app marked not installed until it arrives. A configuration with app permission rules
+  shows that first apply as failed, and the device under Needs attention, until the app installs, as it already does
+  when an app is added to a configuration.
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
 - Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
   instead of reporting it applied.
-- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which left setup unrecorded
-  and brought the wizard back at every boot. The kiosk waits and starts by itself when the wizard finishes. A device
-  whose setup never reports finished still starts its kiosk, after 30 to about 45 minutes of waiting or at its third
-  restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
-  configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
-  kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
-  the wizard shows the wizard again once its agent is updated: finish setup and the kiosk enters by itself
-  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)). Needs this
-  release's agent (#295, thanks @alessfi).
+- Agent: a failed app download names only its server, so a signed link's token no longer shows in the console, and
+  one an HTTPS server redirects to plain HTTP says "refused redirect from HTTPS to <server>" instead of "HTTP 302".
+- Agent: an app install logs its progress in logcat (how much it downloaded, how long that took, and how it ended),
+  so a slow install can be told from a stuck one. Needs this release's agent (thanks @alessfi).
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
+- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
+  keys (`policies.screenshots` …).
+- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
+  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK. With curl 7.71 or
+  newer, the installers retry any failed release download for up to a minute.
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.

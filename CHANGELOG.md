@@ -10,6 +10,8 @@ Unreleased.
 ## Unreleased
 
 Fixes
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
 - Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it

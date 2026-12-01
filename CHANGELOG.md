@@ -32,8 +32,8 @@ Fixes
   whose setup never reports finished still starts its kiosk, after 30 to about 45 minutes of waiting or at its third
   restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
   configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
-  kiosk** from the console and **Return to kiosk** on the device enter at once. Needs this release's agent (#295,
-  thanks @alessfi).
+  kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
+  the wizard shows the wizard again once its agent is updated. Needs this release's agent (#295, thanks @alessfi).
 
 ## v0.6.0 — 2026-11-27
 

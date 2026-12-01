@@ -61,16 +61,12 @@ class SetupWaitTest {
         assertEquals(0, check())
     }
 
-    @Test fun `a reboot seen by its uptime and then by its boot count is one reboot`() {
-        now = 4 * min
+    @Test fun `a new BOOT_COUNT is a new boot, even with uptime not gone backwards`() {
+        now = 5 * min
         check()
-        now = 1 * min // the new boot, checked before BOOT_COUNT has moved
-        check()
-        boot++
-        now = 2 * min
-        check()
-        boot++; now = 0
-        assertEquals("two reboots, not three: 2 min of the second boot waited", CAP_MS - 2 * min, check())
+        boot++; now = 6 * min // checked later in the new boot than in the last
+
+        assertEquals("waited only this boot's 6 min", CAP_MS - 6 * min, check())
     }
 
     @Test fun `without BOOT_COUNT, reboots are counted from uptime going backwards`() {

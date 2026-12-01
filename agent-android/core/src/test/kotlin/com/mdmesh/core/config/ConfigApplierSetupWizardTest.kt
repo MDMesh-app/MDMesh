@@ -50,6 +50,7 @@ class ConfigApplierSetupWizardTest {
     private val config = InMemoryConfigStateStore()
     private val saved = InMemoryKioskStateStore()
     private val controller = FakeController(KioskResult.Ok)
+    private val home = FakeHome()
     private var boot = 1L
     private var now = 0L
     private var locked = false
@@ -65,15 +66,15 @@ class ConfigApplierSetupWizardTest {
     /** One process of the agent: a new one after a reboot or a kill, sharing the device's storage. */
     private fun setup() = AndroidUserSetup(context, bootCount = { boot }, elapsed = { now })
 
-    /** The applier and its kiosk, wired as in AgentModule: an entry ends the wait. */
-    private fun appliers(userSetup: UserSetup = setup()): Pair<ConfigApplier, KioskApplier> {
+    /** The applier and its kiosk, wired as in AgentModule: an entry ends the wait, an exit forgets it. */
+    private fun appliers(userSetup: AndroidUserSetup = setup()): Pair<ConfigApplier, KioskApplier> {
         val wifi = object : TogglePolicy {
             override val capabilityKey = "wifi"
             override fun isSupported() = true
             override fun setEnabled(enabled: Boolean) = PolicyOutcome.Applied
         }
-        val kiosk = KioskApplier(controller, saved, FakeHome(), ComponentName("a", "b"),
-            onEntered = { userSetup.endWait() }) { locked }
+        val kiosk = KioskApplier(controller, saved, home, ComponentName("a", "b"), onEntered = { userSetup.endWait() },
+            onExited = { userSetup.kioskExited() }, userSetup = userSetup) { locked }
         val toggles = fixedToggles("wifi" to wifi)
         return ConfigApplier(toggles, kiosk, {}, config, setPowerMode = {}, userSetup = userSetup) to kiosk
     }
@@ -177,6 +178,30 @@ class ConfigApplierSetupWizardTest {
 
         assertEquals(1, followUps().size)
         assertFalse("cleared once the follow-up is queued", waiting())
+    }
+
+    @Test fun `a kiosk an older agent saved over the wizard isn't shown again after the update, and waits`() = runTest {
+        saved.save(kioskDoc.kiosk!!) // #295: entered over the wizard, lock task gone with the replaced process
+        val (_, kiosk) = appliers()
+
+        assertFalse(kiosk.returnToKiosk())
+        assertTrue("not launched", home.log.isEmpty())
+        setupComplete(true)
+        assertEquals("the re-apply enters it", 1, followUps().size)
+    }
+
+    @Test fun `after Exit kiosk over the wizard, the next apply waits afresh`() = runTest {
+        val (a, kiosk) = appliers()
+        a.apply(kioskDoc)
+        now = SetupWait.CAP_MS
+        assertEquals("the cap: entered over the wizard", ConfigOutcome.APPLIED, a.apply(kioskDoc).outcomes["kiosk"])
+        assertTrue("after a reboot too", kiosk.returnToKiosk())
+
+        kiosk.exit()
+
+        assertEquals(waits, a.apply(kioskDoc).outcomes["kiosk"])
+        setupComplete(true)
+        assertEquals(1, followUps().size)
     }
 
     @Test fun `a start with no wait watches nothing`() = runTest {

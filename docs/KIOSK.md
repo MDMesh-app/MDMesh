@@ -40,7 +40,7 @@ device's third restart. **Enter kiosk** from the console doesn't wait.
 
 While it waits, the configuration panel shows the kiosk as **deferred: setup wizard not finished**. That stays after
 the kiosk starts, until the next configuration change or agent update. The device's **Kiosk** row shows whether the
-kiosk is running.
+kiosk is running, from the device's next check-in.
 
 ### One app or a grid of apps
 
@@ -199,7 +199,7 @@ admin ends it from the console.
 |---|---|
 | Kiosk doesn't start | The device page's configuration panel: the device must be in sync and Device Owner. The device's agent must support configuration sync (**Agent too old** means it doesn't). |
 | Kiosk **deferred: setup wizard not finished** | Check the device's **Kiosk** row: if the kiosk is running, the message stays until the next configuration change. Otherwise finish setup on the device; the kiosk starts by itself, or after the wait. |
-| The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk** and finish setup on the device; the kiosk comes back by itself. |
+| The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk**, finish setup on the device, then select **Return to configured kiosk** or restart the device. |
 | **Return to configured kiosk** is missing or unavailable | The hint under the **Kiosk & apps** buttons says why: for example no configuration, kiosk off in the configuration, no app set to Install and shown in kiosk, or the device is already in that kiosk. |
 | Grid instead of the main app | The main app isn't installed yet, or more than one app is shown in kiosk. Use **Install configuration apps** on the device page. |
 | Home or notifications still available | Check **Home button** and **Notifications**. A custom kiosk always allows them. |

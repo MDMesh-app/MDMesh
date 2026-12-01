@@ -80,7 +80,7 @@ class AndroidUserSetup(
     override fun kioskWaits(): Boolean {
         val waits = when {
             isComplete() -> false.also { wait.end() }
-            wait.check() == 0L -> false.also { Log.w(TAG, "setup wizard not finished after the wait: kiosk enters") }
+            capped() -> false
             else -> true
         }
         if (waits) {
@@ -91,11 +91,21 @@ class AndroidUserSetup(
         return waits
     }
 
+    /** Also forgets the time waited, unless the wait reached its cap: the kiosk then keeps entering over the wizard. */
     @Synchronized
     override fun endWait() {
         observer?.let { context.contentResolver.unregisterContentObserver(it) }
         observer = null
         if (prefs.contains(KEY_WAITING)) prefs.edit().remove(KEY_WAITING).commit()
+        wait.end(overToo = false)
+    }
+
+    /** The kiosk was left (Exit kiosk, kiosk off): a kiosk entered again while setup isn't finished waits afresh. */
+    fun kioskExited() = wait.end()
+
+    /** The wait is over its cap; logged once, as the wait that was running ends. */
+    private fun capped(): Boolean = (wait.check() == 0L).also {
+        if (it && prefs.getBoolean(KEY_WAITING, false)) Log.w(TAG, "setup wizard unfinished at the cap: kiosk enters")
     }
 
     /**
@@ -105,7 +115,7 @@ class AndroidUserSetup(
     fun resume() {
         if (!prefs.getBoolean(KEY_WAITING, false)) return
         watch()
-        if (isComplete() || wait.check() == 0L) release()
+        if (isComplete() || capped()) release()
     }
 
     /** Registered before the caller's own check, so a completion between the two is not missed. */

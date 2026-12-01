@@ -392,8 +392,12 @@ object AgentModule {
                 userSetup.endWait()
                 KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage)
             },
-            onExited = { KioskBackgroundPrefetchWorker.cancel(context) },
+            onExited = {
+                userSetup.kioskExited()
+                KioskBackgroundPrefetchWorker.cancel(context)
+            },
             bootId = { Boot.count(context) },
+            userSetup = userSetup,
             guard = guard,
             isLockTaskActive = { kiosk.isLocked(context) },
         )

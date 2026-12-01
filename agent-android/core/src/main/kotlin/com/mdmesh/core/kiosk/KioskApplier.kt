@@ -77,6 +77,8 @@ class KioskApplier(
     private val onExited: () -> Unit = {},
     /** Which boot this is (Settings.Global.BOOT_COUNT): written into a journal entry, for the logs. */
     private val bootId: () -> Long = { 0L },
+    /** The setup wizard, which [returnToKiosk] leaves a configured kiosk waiting for. The default is for tests. */
+    private val userSetup: UserSetup = UserSetup.Complete,
     /** Answers permission requests and protects the kiosk apps while in kiosk. The default is for tests: none. */
     private val guard: KioskGuard = KioskGuard.none(),
     /** Whether lock task is active now ([KioskController.isLocked]). Last, so a trailing lambda can only be this. */
@@ -372,10 +374,15 @@ class KioskApplier(
      * A kiosk is saved but lock task is off (an agent update replaced the process that held it, or the device was
      * left on another screen): start the kiosk HOME, which arms the guard and locks again. A Device Owner may start
      * it from the background. True when it was started. Run right after an agent update and at boot.
+     *
+     * Not while the configuration sets a kiosk and setup isn't finished: that kiosk waits for the wizard ([UserSetup]),
+     * also one saved by an agent from before the wait, which covered the wizard (#295).
      */
     suspend fun returnToKiosk(): Boolean = withContext(io) {
         mutex.withLock {
-            val away = store.load() != null && !isLockTaskActive()
+            val saved = store.load() != null && !isLockTaskActive()
+            val away = saved && !(desiredKioskOn() && runCatching { userSetup.kioskWaits() }.getOrDefault(false))
+            if (saved && !away) warn("kiosk saved but the setup wizard isn't finished: the kiosk waits for it")
             if (away) {
                 warn("kiosk saved but lock task is off: showing the kiosk again")
                 home.setClaimEnabled(true)

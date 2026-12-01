@@ -13,7 +13,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_ok">OK</string>
 
-    <!-- Status screen (MainActivity). Eyebrow labels are shown in caps (the text stays sentence case for TalkBack). -->
+    <!-- Status screen (StatusActivity). Eyebrow labels are shown in caps (the text stays sentence case for TalkBack). -->
     <string name="status_subtitle">Device agent</string>
     <string name="status_placeholder" translatable="false">…</string>
     <string name="status_label_device_id">Device ID</string>
@@ -40,7 +40,7 @@
     <string name="status_credentials_lost">The server no longer accepts this device\'s credentials and can\'t restore them. Factory-reset the device and scan a new QR code to enroll it again.</string>
     <string name="kiosk_return_failed_title">Couldn\'t return to the kiosk</string>
 
-    <!-- Return to kiosk (MainActivity + KioskReturnPrompt). OfflineKioskReturnTest finds these by text. -->
+    <!-- Return to kiosk (StatusActivity + KioskReturnPrompt). OfflineKioskReturnTest finds these by text. -->
     <string name="kiosk_return_action">Return to kiosk</string>
     <string name="kiosk_return_busy">Returning…</string>
     <string name="kiosk_return_title">Return to kiosk?</string>

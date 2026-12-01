@@ -3,7 +3,7 @@ package com.mdmesh.agent.stress
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Intent
-import com.mdmesh.agent.MainActivity
+import com.mdmesh.agent.StatusActivity
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +24,7 @@ class KioskStatusScreenTaskTest : KioskHarness() {
         )
     }
 
-    private val status = task(MainActivity::class.java.name)
+    private val status = task(StatusActivity::class.java.name)
     private val otherTask = task("com.mdmesh.agent.provisioning.AdminPolicyComplianceActivity")
 
     private fun removed(t: ActivityManager.AppTask) = shadowOf(t).isFinishedAndRemoved
@@ -42,6 +42,21 @@ class KioskStatusScreenTaskTest : KioskHarness() {
 
         assertTrue(removed(status))
         assertFalse(removed(otherTask))
+    }
+
+    @Test fun aTaskFromTheLauncherEntryIsRemovedToo() {
+        val legacy = task("com.mdmesh.agent.MainActivity") // an older agent's status screen, or the entry's own task
+        appTasks(legacy)
+        launch(grid)
+        assertTrue(removed(legacy))
+    }
+
+    @Test fun screenPinningIsNoKioskAndLeavesTheStatusScreen() {
+        appTasks(status)
+        shadowOf(app.getSystemService(ActivityManager::class.java))
+            .setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_PINNED)
+        launch(grid)
+        assertFalse(removed(status))
     }
 
     @Test fun aStatusScreenOpenedBehindARunningKioskIsRemovedWhenTheKioskComesBack() {

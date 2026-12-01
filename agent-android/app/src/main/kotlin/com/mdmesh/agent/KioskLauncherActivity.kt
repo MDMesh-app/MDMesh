@@ -18,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DecodeLimits
 import com.mdmesh.agent.ui.DialogSlot
@@ -174,7 +175,9 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
+                // The agent's own app is never shown or opened in its kiosk: its status screen closes there.
+                store.flow().map { it?.withoutApp(packageName) }
+                    .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
             }
         }
     }
@@ -450,7 +453,11 @@ class KioskLauncherActivity : ComponentActivity() {
             val am = getSystemService(ActivityManager::class.java)
             if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
         }
-        runCatching { MainActivity.removeTasks(this) }.onFailure { Log.w(TAG, "status screen task not removed", it) }
+        // Only once the kiosk has the screen: a refused or failed start, or screen pinning, is no kiosk.
+        if (StatusActivity.inKiosk(this)) {
+            runCatching { StatusActivity.removeTasks(this) }
+                .onFailure { Log.w(TAG, "status screen task not removed", it) }
+        }
     }
 
     private fun stopLockTaskSafely() {
@@ -616,3 +623,11 @@ class KioskLauncherActivity : ComponentActivity() {
         const val UNAVAILABLE_FOR_KEY = "exitUnavailableFor"
     }
 }
+
+/**
+ * This kiosk without [pkg] (the agent's own app, which a configuration can list): not in the grid, not the app a
+ * single-app kiosk opens. Opening it would only close it again, a tile that does nothing or a reopen loop.
+ */
+internal fun KioskApplyPayload.withoutApp(pkg: String): KioskApplyPayload =
+    if (pkg !in allowedPackages && pinPackage != pkg) this
+    else copy(allowedPackages = allowedPackages - pkg, pinPackage = pinPackage?.takeIf { it != pkg })

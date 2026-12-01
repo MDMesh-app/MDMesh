@@ -59,10 +59,29 @@ class ManifestTest {
 
     /**
      * The status screen never starts lock task itself: with if_whitelisted, a kiosk entered while it is in front
-     * locks its task as the kiosk's root, and MainActivity could no longer close itself there.
+     * locks its task as the kiosk's root, and StatusActivity could no longer close itself there.
      */
     @Test fun `the status screen keeps the default lock-task mode`() {
-        assertEquals("", component("activity", ".MainActivity").getAttributeNS(ANDROID, "lockTaskMode"))
+        assertEquals("", component("activity", ".StatusActivity").getAttributeNS(ANDROID, "lockTaskMode"))
+    }
+
+    /** The launcher entry keeps its name (home-screen icons survive an update) and draws no window, not even a
+     * starting window, so a launch inside a kiosk shows nothing. */
+    @Test fun `the launcher entry draws no window`() {
+        val entry = component("activity-alias", ".MainActivity")
+        assertEquals(".LaunchActivity", entry.getAttributeNS(ANDROID, "targetActivity"))
+        assertEquals("true", entry.getAttributeNS(ANDROID, "exported"))
+        val launch = component("activity", ".LaunchActivity")
+        assertEquals("@android:style/Theme.NoDisplay", launch.getAttributeNS(ANDROID, "theme"))
+    }
+
+    /** Only the launcher entry opens the status screen, and it is always the root of its own task (a kiosk finds and
+     * removes that task by its root). */
+    @Test fun `the status screen is the root of its own task and opens only through the entry`() {
+        val status = component("activity", ".StatusActivity")
+        assertEquals("false", status.getAttributeNS(ANDROID, "exported"))
+        assertEquals("singleTask", status.getAttributeNS(ANDROID, "launchMode"))
+        assertEquals(":status", status.getAttributeNS(ANDROID, "taskAffinity"))
     }
 
     private companion object {

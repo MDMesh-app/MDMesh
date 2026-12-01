@@ -14,9 +14,10 @@ New
   fleet, and cancelling or finishing it are recorded, with who did it (#265).
 
 Fixes
-- The console now shows a device offline after 30 minutes without a check-in instead of 10, so healthy devices no
-  longer flicker offline between their 15-minute check-ins. The Deploy dialog, which called a device online for two
-  hours, now uses the same rule (#185).
+- The console now shows a device offline after 30 minutes without a check-in instead of 10. The agent checks in
+  about every 10 minutes, later when Android's Doze holds it back, so healthy devices flickered offline (#185). The
+  Deploy dialog, which called a device online for two hours, now uses the same rule and shows wiped devices as
+  Wiped. The Enroll page watches for new devices for 60 minutes instead of 30.
 
 ## v0.6.0 — 2026-11-27
 

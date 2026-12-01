@@ -4,7 +4,8 @@ import { listConfigurationNames, type ConfigurationSummary } from '../api/config
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
 import { installApp } from '../api/commands';
 import type { DeployModes, DeploySubject } from '../data/apps';
-import { isOnline } from '../data/presence';
+import { presenceOf } from '../data/fleetHealth';
+import { useNow } from '../data/useNow';
 import { useToast } from './toast';
 import { Button } from './Button';
 import { Field } from './Field';
@@ -12,7 +13,7 @@ import { Checkbox, SearchInput, Select } from './Input';
 import { Modal } from './Modal';
 import { RelativeTime } from './RelativeTime';
 import { SkeletonRows } from './Skeleton';
-import { StatusDot } from './Status';
+import { STATUS_META, StatusDot } from './Status';
 import { TabPanel, Tabs } from './Tabs';
 import './DeployModal.css';
 
@@ -53,6 +54,7 @@ export function DeployModal({
   const [runAfter, setRunAfter] = useState(false);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
+  const now = useNow(30_000);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,13 +250,14 @@ export function DeployModal({
                   </li>
                 ) : (
                   shown.map((d) => {
-                    const online = isOnline(d.lastUpdate);
+                    // As on the Devices page, without its configuration check (this dialog doesn't load it).
+                    const presence = STATUS_META[presenceOf(d.lastUpdate, false, now, d.wipedAt)];
                     return (
                       <li key={d.id}>
                         <label className="v2-deploy__row">
                           <Checkbox checked={picked.has(d.number)} onChange={() => toggle(d.number)} />
-                          <StatusDot tone={online ? 'ok' : 'idle'} />
-                          <span className="v2-visually-hidden">{online ? 'Online' : 'Offline'}, </span>
+                          <StatusDot tone={presence.tone} shape={presence.shape} />
+                          <span className="v2-visually-hidden">{presence.label}, </span>
                           <span className="v2-deploy__num">{d.number || '—'}</span>
                           <span className="v2-deploy__desc">{d.description}</span>
                           <RelativeTime className="v2-deploy__seen" value={d.lastUpdate} />

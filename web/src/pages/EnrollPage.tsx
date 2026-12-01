@@ -5,7 +5,7 @@ import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { Link } from 'react-router';
-import { ARRIVAL_LABEL, arrivalNews, useArrivals, type Arrival } from '../enroll/arrivals';
+import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
 import { agentApkUrl, buildProvisioningPayload, serverBaseUrl, type WifiSecurity } from '../enroll/provisioning';
 import {
@@ -51,6 +51,7 @@ const SECURITY_VALUES: WifiSecurity[] = ['WPA', 'WEP', 'NONE', 'EAP'];
 const RELEASE_BUILD = !!(import.meta.env as Record<string, string | undefined>).VITE_AGENT_CHECKSUM;
 const SERVER_SETTING = 'Use the server default';
 const METHOD_TABS = 'v2-enroll-method';
+const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
 type Method = 'qr' | 'token';
 interface Minted {
@@ -204,7 +205,7 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
     if (!active) return;
     const lines = arrivalNews(seen.current, arrivals);
     seen.current = arrivals;
-    if (wasWatching.current && !watching) lines.push('Stopped looking for new devices after 30 minutes.');
+    if (wasWatching.current && !watching) lines.push(STOPPED_LOOKING);
     wasWatching.current = watching;
     if (!lines.length) return;
     const id = ++seq.current;
@@ -778,7 +779,7 @@ export function EnrollPage() {
       </div>
       {!watching ? (
         <span className="v2-enroll__help">
-          Stopped looking for new devices after 30 minutes.{' '}
+          {STOPPED_LOOKING}{' '}
           <LinkButton tone="inline" onClick={lookAgain}>
             Look again
           </LinkButton>

@@ -16,7 +16,7 @@ describe('presenceOf', () => {
     expect(presenceOf(RECENT, false, NOW)).toBe('online');
   });
 
-  // #185: the agent checks in every 15 minutes and Android often runs that late, so one late check-in stays online.
+  // #185: the 10-minute heartbeat can run late in Doze (the 15-minute fallback too), so one late check-in stays online.
   it('stays online through a late check-in, and offline after two missed ones', () => {
     expect(presenceOf(NOW - 25 * 60_000, false, NOW)).toBe('online');
     expect(presenceOf(NOW - 30 * 60_000, false, NOW)).toBe('online');

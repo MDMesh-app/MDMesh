@@ -37,6 +37,8 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
 
 Under the hood
 - Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl

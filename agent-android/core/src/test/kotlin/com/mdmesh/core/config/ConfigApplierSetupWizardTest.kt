@@ -123,6 +123,7 @@ class ConfigApplierSetupWizardTest {
 
         assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
         assertNull(controller.entered)
+        assertEquals("HOME released: the kiosk HOME can't lock over the wizard", listOf("claim:false"), home.log)
     }
 
     @Test fun `setup finishing queues one follow-up, which enters and leaves the revision alone`() = runTest {
@@ -182,12 +183,16 @@ class ConfigApplierSetupWizardTest {
 
     @Test fun `a kiosk an older agent saved over the wizard isn't shown again after the update, and waits`() = runTest {
         saved.save(kioskDoc.kiosk!!) // #295: entered over the wizard, lock task gone with the replaced process
-        val (_, kiosk) = appliers()
+        config.save(kioskDoc)
+        val (a, kiosk) = appliers()
 
         assertFalse(kiosk.returnToKiosk())
-        assertTrue("not launched", home.log.isEmpty())
+        assertEquals("not launched, and HOME released", listOf("claim:false"), home.log)
         setupComplete(true)
-        assertEquals("the re-apply enters it", 1, followUps().size)
+        assertEquals(1, followUps().size)
+        assertEquals("the re-apply enters it", ConfigOutcome.APPLIED, a.reapplyPersisted()?.outcomes?.get("kiosk"))
+        assertTrue("HOME claimed again before the launcher shows",
+            home.log.lastIndexOf("claim:true") in 1 until home.log.lastIndexOf("launcher"))
     }
 
     @Test fun `after Exit kiosk over the wizard, the next apply waits afresh`() = runTest {

@@ -372,7 +372,7 @@ class ConfigApplier(
 
     /** [applyKiosk], unless the kiosk [waits] for the setup wizard ([kioskWaits]): reported then, not entered. */
     private suspend fun kioskOutcome(doc: ConfigApplyPayload, previousKiosk: Boolean, waits: Boolean): String? =
-        if (waits) KIOSK_WAITS else applyKiosk(doc, previousKiosk)
+        if (waits) KIOSK_WAITS.also { kiosk.holdForSetup() } else applyKiosk(doc, previousKiosk)
 
     /** @return the kiosk outcome, or null when nothing was asserted or exited (the key is then omitted). */
     private suspend fun applyKiosk(doc: ConfigApplyPayload, previousConfigHadKiosk: Boolean): String? {

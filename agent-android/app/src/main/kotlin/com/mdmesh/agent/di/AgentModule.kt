@@ -389,11 +389,11 @@ object AgentModule {
             io = Dispatchers.IO,
             onEntered = { p ->
                 // Entered (kiosk.enter, Return, a configuration): nothing waits for the setup wizard any more.
-                userSetup.endWait()
+                runCatching { userSetup.endWait() }
                 KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage)
             },
             onExited = {
-                userSetup.kioskExited()
+                runCatching { userSetup.kioskExited() }
                 KioskBackgroundPrefetchWorker.cancel(context)
             },
             bootId = { Boot.count(context) },

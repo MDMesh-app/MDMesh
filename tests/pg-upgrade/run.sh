@@ -259,6 +259,8 @@ phase_quick() {
   check "PostgreSQL 18 runs with the same rows, sequence and password; --check has nothing to ask" moved_ok "$c0"
   check "the role's password and its hash were on no docker command line" \
     eval '[ -s "$PGU_ARGS_LOG" ] && ! grep -qE "pgu-secret|SCRAM-SHA-256" "$PGU_ARGS_LOG"'
+  check "the container that reads the settings (the password among them) keeps no log" \
+    eval 'grep -q -- "--entrypoint perl" "$PGU_ARGS_LOG" && ! grep -- "--entrypoint perl" "$PGU_ARGS_LOG" | grep -qv -- "--log-driver none"'
   check "the compose file the script wrote runs the release's postgres service, guard included" \
     same_service docker-compose.yml "$ROOT/docker-compose.release.yml"
   check "the dump and the old compose file are kept" \

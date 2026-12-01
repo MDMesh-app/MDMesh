@@ -85,7 +85,7 @@ CONFIG=$(docker compose config --format json) \
   || die "docker compose can't load this install's configuration (above): nothing was changed."
 SETTINGS=()
 while IFS= read -r -d '' v; do SETTINGS+=("$v"); done < <(printf '%s' "$CONFIG" \
-  | docker run --rm -i --network none --entrypoint perl "$NEW_IMAGE" -MJSON::PP -0777 -ne '
+  | docker run --rm -i --network none --log-driver none --entrypoint perl "$NEW_IMAGE" -MJSON::PP -0777 -ne '
 my $c = decode_json($_); my $n = $c->{name} // "";
 my $pg = ($c->{services} // {})->{postgres} // {}; my $e = $pg->{environment} // {};
 my $vol = sub { (($c->{volumes} // {})->{$_[0]} // {})->{name} || "${n}_$_[0]" };

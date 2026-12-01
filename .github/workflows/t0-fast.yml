@@ -281,10 +281,13 @@ jobs:
         name: setup.sh --update (signed release tags)
         run: tests/setup-update/run.sh
       # The T2 rig's Maven repository seed and save (tests/native/lib/host.sh) against a docker stub: a failed copy or
-      # cleanup leaves the cache and writes no marker (so CI uploads nothing), and never fails a passing run.
+      # cleanup leaves the cache and writes no marker (so CI uploads nothing), and never fails a passing run. And its
+      # release-APK check: only GitHub's rate limit or its CDN's HTTP 618 turns a failed fetch into a skip.
       - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).native)
-        name: T2 rig Maven cache helpers
-        run: tests/native/m2-cache-test.sh
+        name: T2 rig helpers
+        run: |
+          tests/native/m2-cache-test.sh
+          tests/native/apk-check-test.sh
       # Both installer suites again with the tools of the distributions the installers support, not the runner's: mawk
       # (Debian 12's 1.3.4-20200120 has no regex intervals), and busybox's awk. Throwaway containers (--rm), unprivileged,
       # the checkout mounted read-only.

@@ -38,6 +38,8 @@
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
 #   collect <dir>                  copy logs and journals into <dir> (inside the container)
+#   install-log                    the last installer run's part of /var/log/mdmesh-install.log (T2_INSTALL_LOG), or nothing
+#   mark-install-log               end the log's last run there, as every installer run here does first
 set -euo pipefail
 unset CDPATH
 
@@ -45,6 +47,8 @@ CHECKOUT=/home/t2user/MDMesh
 CATALINA=/opt/mdmesh-tc
 BASE_DIR=/opt/mdmesh
 ROOT_XML=$CATALINA/conf/Catalina/localhost/ROOT.xml
+INSTALL_LOG=${T2_INSTALL_LOG:-/var/log/mdmesh-install.log}
+INSTALL_LOG_MARK='=== t2: an installer run starts ==='
 
 as_user() { runuser -u t2user -- "$@"; }
 
@@ -130,6 +134,7 @@ installer_pgid() {
 
 cmd_install() {
   local out=$1 point=${2:-} spec="" marker cond delay late rc=0 pid pg i
+  cmd_mark_install_log
   # T2_BASE_URL / T2_HTTP_PORT empty: the command without BASE_URL / HTTP_PORT (a re-run must keep the base URL and
   # the port the install has). The values are the rig's own (no quotes in them).
   local env_args=""
@@ -248,6 +253,7 @@ cmd_update_release() {
 # updater setting the install has; --update can't read a repo from the local origin). Output to OUT.
 cmd_update() {
   local out=$1 repo=$2 rc=0
+  cmd_mark_install_log
   : > "$out"
   setsid runuser -l t2user -c "cd MDMesh && exec sudo env PATH=/t2/stub:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GITHUB_REPO='$repo' ./setup.sh --update --native" \
     < /dev/null > "$out" 2>&1 || rc=$?
@@ -269,6 +275,7 @@ cmd_move_clone() {
 # MDMESH_UPDATING, so the installer asks), answered "no". Output to OUT.
 cmd_decline() {
   local out=$1 rc=0
+  cmd_mark_install_log
   : > "$out"
   printf 'no\n' | setsid runuser -l t2user -c "cd MDMesh && exec sudo ./setup.sh --native" > "$out" 2>&1 || rc=$?
   echo "T2 decline rc=$rc"
@@ -411,6 +418,14 @@ cmd_state() {
   echo "--- installer processes"; pgrep -af 'install-native|mvn|npm|vite' || true
 }
 
+# The installer empties its log once it starts changing the host, but a run that stops sooner appends to the last
+# one's. So each run here first marks the log (when there is one), and install-log prints what follows the last mark.
+cmd_mark_install_log() { [ ! -f "$INSTALL_LOG" ] || printf '%s\n' "$INSTALL_LOG_MARK" >> "$INSTALL_LOG"; }
+cmd_install_log() {
+  [ ! -f "$INSTALL_LOG" ] || awk -v m="$INSTALL_LOG_MARK" 'NR == FNR { if ($0 == m) n = FNR; next } FNR > n' \
+    "$INSTALL_LOG" "$INSTALL_LOG"
+}
+
 cmd_collect() {
   local d=$1 u
   mkdir -p "$d"
@@ -426,7 +441,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

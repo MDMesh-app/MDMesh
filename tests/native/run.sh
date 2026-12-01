@@ -147,8 +147,8 @@ install_with_settings() {
 
 # settings_kept LABEL: after the run LABEL, base.url, proxy.addresses, GITHUB_REPO and GITHUB_TOKEN are what they were
 # before, the repo is marked as a setting, supervisor.env is root-only in /etc/mdmesh, and that run fetched the release
-# APK (without the refused token, which it reported when it had read it in time). GitHub's anonymous rate limit is not
-# the change's doing: when the run says it hit it, the fetch check is skipped with a WARN instead of failing.
+# APK (without the refused token, which it reported when it had read it in time; apk_fetch_check in lib/host.sh, which
+# skips the fetch check with a WARN when GitHub's rate limit or its asset CDN stopped it).
 settings_kept() {
   local label=$1 k
   guest settings > "$OUT/$label.settings"
@@ -160,12 +160,8 @@ settings_kept() {
   check "installed-version in /etc/mdmesh, root-only, after $label" "$(sed -n 's/^installed-version=//p' "$OUT/$label.settings")" "root:root 600"
   if [ "${rel_key:-}" = rig-key ] && [ "$label" = update ]; then
     log "  SKIP $label fetched and verified the release APK: the release carries the rig's key, not the one GitHub's APK is signed with"
-  elif grep -q 'release agent APK fetched' "$OUT/$label.out"; then
-    check "$label fetched and verified the release APK" yes yes
-  elif grep -q 'rate limit' "$OUT/$label.out"; then
-    log "  WARN SKIP $label fetched and verified the release APK: GitHub's rate limit stopped the lookup ($(grep -m1 'rate limit' "$OUT/$label.out" | sed 's/^ *//'))"
   else
-    check "$label fetched and verified the release APK" "no: $(grep -m1 -E 'No published release|Could not|not trusted|refused the release' "$OUT/$label.out" | sed 's/^ *//')" yes
+    apk_fetch_check "$label"
   fi
   if grep -q 'GitHub refused GITHUB_TOKEN' "$OUT/$label.out"; then log "  INFO $label reported the refused token"; fi
 }

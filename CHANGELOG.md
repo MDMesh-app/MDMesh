@@ -9,6 +9,10 @@ Unreleased.
 
 ## Unreleased
 
+New
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling or finishing it are recorded, with who did it (#265).
+
 Fixes
 - Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
   characters no longer breaks the code.

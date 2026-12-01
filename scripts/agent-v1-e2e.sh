@@ -10,6 +10,8 @@
 # "admin" (or DEV_ADMIN_PASSWORD; pass the same value as ADMIN_PW). (See docs/DEV.md "End-to-end agent loop".)
 #
 # Usage: [ADMIN_PW=<admin password>] scripts/agent-v1-e2e.sh [BASE_URL]      (defaults: admin, http://localhost:8080)
+# With E2E_SECRETS_FILE set, the secrets the run handles are appended to it as name=value lines, for T1's log canary
+# (scripts/secret-canary.sh).
 set -euo pipefail
 BASE="${1:-${BASE_URL:-http://localhost:8080}}"
 CJ="$(mktemp)"; OJ=""
@@ -43,8 +45,11 @@ chk(){ if [ "$2" = "$3" ]; then echo "  PASS: $1"; PASS=$((PASS+1)); else echo "
 # Extract a field from a JSON response on stdin. First arg is python code operating on `d`.
 # (Not eval — fixed expressions passed by this script only.)
 field(){ python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+# secret NAME VALUE: export a secret for the canary. An empty one is left out, so the default password "admin" is too.
+secret(){ [ -z "${E2E_SECRETS_FILE:-}" ] || [ -z "$2" ] || (umask 077; printf '%s=%s\n' "$1" "$2" >> "$E2E_SECRETS_FILE"); }
 
 MD5=$(printf '%s' "${ADMIN_PW:-admin}" | md5sum | awk '{print toupper($1)}')
+secret adminPassword "${ADMIN_PW:-}"; secret adminPasswordMd5 "$MD5"
 
 echo "== login =="
 chk "login OK" "$(curl -s -c "$CJ" -H 'Content-Type: application/json' \
@@ -53,11 +58,13 @@ chk "login OK" "$(curl -s -c "$CJ" -H 'Content-Type: application/json' \
 echo "== mint enrollment token =="
 TOK=$(curl -s -b "$CJ" -X POST "$BASE/rest/private/agent/v1/token" | field "d['data']['token']")
 [ -n "$TOK" ] || { echo "  FAIL: no token"; exit 1; }
+secret enrollToken "$TOK"
 
 echo "== enroll =="
 ENR=$(curl -s -X POST -H 'Content-Type: application/json' -d "{\"enrollToken\":\"$TOK\",\"agent\":{\"version\":\"0.1.0\",\"package\":\"com.mdmesh.agent\"},\"device\":{\"androidSdkInt\":34,\"isDeviceOwner\":true},\"capabilities\":{\"policy\":[\"wifi\"],\"appManagement\":[],\"remoteControl\":{\"tier\":\"none\"},\"oem\":{\"vendor\":\"samsung\",\"knox\":false}}}" "$BASE/rest/public/agent/v1/enroll")
 chk "enroll OK" "$(echo "$ENR" | field "d['status']")" "OK"
 DID=$(echo "$ENR" | field "d['data']['deviceId']"); SEC=$(echo "$ENR" | field "d['data']['deviceSecret']")
+secret deviceSecret "$SEC"
 
 echo "== queue wifi command (requires policy.wifi) =="
 QRES=$(curl -s -b "$CJ" -X POST -H 'Content-Type: application/json' \
@@ -169,6 +176,7 @@ echo "== desired-state: kiosk (mainAppId is an application VERSION id) =="
 # kiosked. The main app is picked from the device configuration's install apps; its
 # applications.id and applicationVersions.id differ, so matching by the wrong id fails here.
 KCFG_SRC=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/$CFG_ID")
+secret qrKey "$(echo "$KCFG_SRC" | field "d['data'].get('qrCodeKey') or ''")"
 KAPPS=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/applications/$CFG_ID")
 KPICK=$(echo "$KAPPS" | field "' '.join(str(x) for x in next((a['id'],a['usedVersionId'],a['pkg']) for a in d['data'] if a.get('selected') and a.get('action')==1 and a.get('usedVersionId') and a.get('pkg') and a['id']!=a['usedVersionId']))")
 read -r KAPP_ID KVID KPKG <<<"$KPICK"

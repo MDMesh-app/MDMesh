@@ -21,6 +21,8 @@ New
 Fixes
 - Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
   characters no longer breaks the code.
+- Library: an uploaded split APK bundle is named after the app label in its base APK, or its package name when it
+  has no label, not the archive's filename, and shows the base APK's version name.
 - Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), rate limit or timeout while
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A stalled download now times out.

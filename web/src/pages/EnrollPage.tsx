@@ -4,8 +4,9 @@ import { getConfigurations, type Configuration } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
+import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
-import { ARRIVAL_LABEL, arrivalNews, useArrivals, type Arrival } from '../enroll/arrivals';
+import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
 import { agentApkUrl, buildProvisioningPayload, serverBaseUrl, type WifiSecurity } from '../enroll/provisioning';
 import {
@@ -51,6 +52,7 @@ const SECURITY_VALUES: WifiSecurity[] = ['WPA', 'WEP', 'NONE', 'EAP'];
 const RELEASE_BUILD = !!(import.meta.env as Record<string, string | undefined>).VITE_AGENT_CHECKSUM;
 const SERVER_SETTING = 'Use the server default';
 const METHOD_TABS = 'v2-enroll-method';
+const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
 type Method = 'qr' | 'token';
 interface Minted {
@@ -148,20 +150,17 @@ function untilText(ms: number, now: number): string {
 }
 
 /** The clock, every `everyMs`, and also right at `at` (a code's expiry), so an expired code is never left up. */
-function useNow(everyMs: number, at?: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(t);
-  }, [everyMs]);
+function useNowUntil(everyMs: number, at?: number): number {
+  const ticking = useNow(everyMs);
+  const [expired, setExpired] = useState(0);
   useEffect(() => {
     if (at == null) return;
     const ms = at - Date.now();
     if (ms <= 0 || ms > 2 ** 31 - 1) return;
-    const t = setTimeout(() => setNow(Date.now()), ms + 50);
+    const t = setTimeout(() => setExpired(Date.now()), ms + 50);
     return () => clearTimeout(t);
   }, [at]);
-  return now;
+  return Math.max(ticking, expired);
 }
 
 /** How long a configuration choice must settle before a token is minted for it (arrowing through the select). */
@@ -204,7 +203,7 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
     if (!active) return;
     const lines = arrivalNews(seen.current, arrivals);
     seen.current = arrivals;
-    if (wasWatching.current && !watching) lines.push('Stopped looking for new devices after 30 minutes.');
+    if (wasWatching.current && !watching) lines.push(STOPPED_LOOKING);
     wasWatching.current = watching;
     if (!lines.length) return;
     const id = ++seq.current;
@@ -257,7 +256,7 @@ export function EnrollPage() {
   const [stopOpen, setStopOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
-  const now = useNow(30_000, token?.expiresAt);
+  const now = useNowUntil(30_000, token?.expiresAt);
   /** Server time of the first code made on this visit: devices enrolled since then show up on the page. */
   const [since, setSince] = useState<number | undefined>(undefined);
   const { arrivals, watching, unsupported: arrivalsUnsupported, watchAgain } = useArrivals(since);
@@ -778,7 +777,7 @@ export function EnrollPage() {
       </div>
       {!watching ? (
         <span className="v2-enroll__help">
-          Stopped looking for new devices after 30 minutes.{' '}
+          {STOPPED_LOOKING}{' '}
           <LinkButton tone="inline" onClick={lookAgain}>
             Look again
           </LinkButton>

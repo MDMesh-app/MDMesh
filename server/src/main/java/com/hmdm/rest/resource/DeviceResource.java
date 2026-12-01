@@ -62,7 +62,7 @@ import org.slf4j.LoggerFactory;
 @Path("/private/devices")
 public class DeviceResource {
 
-    /** Headwind's permission for a device's application settings: read and write, as a value can be a secret. */
+    /** The upstream project's permission for a device's app settings, read and write: a value can be a secret. */
     static final String APP_SETTINGS_PERMISSION = "edit_device_app_settings";
 
     private static final Logger log = LoggerFactory.getLogger(DeviceResource.class);

@@ -10,6 +10,8 @@ Unreleased.
 ## Unreleased
 
 Fixes
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
 - Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
@@ -18,6 +20,12 @@ Fixes
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
   configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
   this release's agent (thanks @alessfi for the report).
+- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
+  longer shows in the console.
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.

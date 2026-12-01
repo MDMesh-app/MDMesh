@@ -17,6 +17,16 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` waits for it ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+Fixes
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
+  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
+  device. Needs this release's agent (thanks @alessfi).
+
+Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+
 ## v0.6.1 — 2026-12-01
 
 Upgrading

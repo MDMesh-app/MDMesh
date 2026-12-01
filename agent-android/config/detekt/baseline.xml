@@ -105,7 +105,7 @@
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = 0L))</ID>
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = 10L))</ID>
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = null))</ID>
-    <ID>NestedBlockDepth:InstallManager.kt$InstallManager$suspend fun install(req: InstallRequest): InstallOutcome</ID>
+    <ID>NestedBlockDepth:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
     <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun protectAgentProcess(context: Context)</ID>
     <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun setStableOrganizationId(context: Context)</ID>
     <ID>ReturnCount:AppIconsHandler.kt$AppIconsHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
@@ -118,7 +118,7 @@
     <ID>ReturnCount:CrashLoopGuard.kt$CrashLoopGuard$fun isCrashLoopDetected(): Boolean</ID>
     <ID>ReturnCount:DeviceRebootHandler.kt$DeviceRebootHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:DynamicStateCollector.kt$DynamicStateCollector$@Suppress("DEPRECATION") @SuppressLint("MissingPermission") // ACCESS_NETWORK_STATE is declared in the app manifest private fun networkInfo(): Net</ID>
-    <ID>ReturnCount:InstallManager.kt$InstallManager$suspend fun install(req: InstallRequest): InstallOutcome</ID>
+    <ID>ReturnCount:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
     <ID>ReturnCount:LocationCollector.kt$LocationCollector$@SuppressLint("MissingPermission") // gated by collect()'s hasPermission() check private fun currentFix(lm: LocationManager): Location?</ID>
     <ID>ReturnCount:LocationCollector.kt$LocationCollector$fun collect(): LocationDto?</ID>
     <ID>ReturnCount:PolicyApplyHandler.kt$PolicyApplyHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>

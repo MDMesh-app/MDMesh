@@ -26,6 +26,8 @@ Fixes
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
 
 ## v0.6.1 — 2026-12-01
 

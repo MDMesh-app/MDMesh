@@ -13,6 +13,11 @@ New
 - Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
   fleet, and cancelling or finishing it are recorded, with who did it (#265).
 
+Fixes
+- The console now shows a device offline after 30 minutes without a check-in instead of 10, so healthy devices no
+  longer flicker offline between their 15-minute check-ins. The Deploy dialog, which called a device online for two
+  hours, now uses the same rule (#185).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

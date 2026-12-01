@@ -79,7 +79,7 @@
   "src/ui/BulkSelectionBar.tsx": 6,
   "src/ui/ColourInput.tsx": 2,
   "src/ui/CopyField.tsx": 4,
-  "src/ui/DeployModal.tsx": 32,
+  "src/ui/DeployModal.tsx": 30,
   "src/ui/DeviceCells.tsx": 4,
   "src/ui/ErrorState.tsx": 3,
   "src/ui/Files.tsx": 3,

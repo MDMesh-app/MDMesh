@@ -88,6 +88,6 @@ describe('arrivalNews', () => {
 
   it('ends every state label as a whole phrase (the pill and the announcement read it)', () => {
     for (const label of Object.values(ARRIVAL_LABEL)) expect(label).not.toMatch(/\b(since|but|and|from)$/);
-    expect(ARRIVAL_LABEL.offline).toBe('Enrolled, but not heard from in the last 10 minutes');
+    expect(ARRIVAL_LABEL.offline).toBe('Enrolled, but not heard from in the last 30 minutes');
   });
 });

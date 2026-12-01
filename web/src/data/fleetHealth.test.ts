@@ -16,6 +16,13 @@ describe('presenceOf', () => {
     expect(presenceOf(RECENT, false, NOW)).toBe('online');
   });
 
+  // #185: the agent checks in every 15 minutes and Android often runs that late, so one late check-in stays online.
+  it('stays online through a late check-in, and offline after two missed ones', () => {
+    expect(presenceOf(NOW - 25 * 60_000, false, NOW)).toBe('online');
+    expect(presenceOf(NOW - 30 * 60_000, false, NOW)).toBe('online');
+    expect(presenceOf(NOW - 31 * 60_000, false, NOW)).toBe('offline');
+  });
+
   // #137: the phone erases itself before it can report, so its last check-in says nothing.
   it('is wiped once the server delivered a factory reset, whatever the last check-in and configuration say', () => {
     const wipedAt = NOW - 2 * 3600_000;

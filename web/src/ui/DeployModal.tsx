@@ -4,6 +4,7 @@ import { listConfigurationNames, type ConfigurationSummary } from '../api/config
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
 import { installApp } from '../api/commands';
 import type { DeployModes, DeploySubject } from '../data/apps';
+import { isOnline } from '../data/presence';
 import { useToast } from './toast';
 import { Button } from './Button';
 import { Field } from './Field';
@@ -11,19 +12,11 @@ import { Checkbox, SearchInput, Select } from './Input';
 import { Modal } from './Modal';
 import { RelativeTime } from './RelativeTime';
 import { SkeletonRows } from './Skeleton';
-import { StatusDot, type StatusTone } from './Status';
+import { StatusDot } from './Status';
 import { TabPanel, Tabs } from './Tabs';
 import './DeployModal.css';
 
 type Mode = 'device' | 'config';
-
-/** Device check-in recency (the server's statusCode colour) as a shape-coded mark + word. */
-const PRESENCE: Record<string, { tone: StatusTone; label: string }> = {
-  green: { tone: 'ok', label: 'Online' },
-  yellow: { tone: 'idle', label: 'Idle' },
-  red: { tone: 'idle', label: 'Offline' },
-};
-const UNKNOWN = { tone: 'idle' as StatusTone, label: 'Unknown' };
 
 /**
  * Deploy dialog (classic components/DeployModal): push the app to any number of devices now, or add it to a
@@ -255,13 +248,13 @@ export function DeployModal({
                   </li>
                 ) : (
                   shown.map((d) => {
-                    const p = (d.statusCode && PRESENCE[d.statusCode]) || UNKNOWN;
+                    const online = isOnline(d.lastUpdate);
                     return (
                       <li key={d.id}>
                         <label className="v2-deploy__row">
                           <Checkbox checked={picked.has(d.number)} onChange={() => toggle(d.number)} />
-                          <StatusDot tone={p.tone} />
-                          <span className="v2-visually-hidden">{p.label}, </span>
+                          <StatusDot tone={online ? 'ok' : 'idle'} />
+                          <span className="v2-visually-hidden">{online ? 'Online' : 'Offline'}, </span>
                           <span className="v2-deploy__num">{d.number || '—'}</span>
                           <span className="v2-deploy__desc">{d.description}</span>
                           <RelativeTime className="v2-deploy__seen" value={d.lastUpdate} />

@@ -35,6 +35,8 @@ Fixes
   saved, instead of being left half applied until the server sent it again (up to an hour later).
 - Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
   <server>" instead of "HTTP 302".
+- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
+  longer shows in the console.
 - Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
   instead of reporting it applied.
 

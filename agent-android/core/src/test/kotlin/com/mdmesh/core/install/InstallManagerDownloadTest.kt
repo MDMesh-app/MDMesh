@@ -141,6 +141,21 @@ class InstallManagerDownloadTest {
     }
 
     @Test
+    fun `a redirect to another scheme is unfollowable, not a move to HTTP`() = runBlocking {
+        val outcome = manager { chain ->
+            respond(chain, 302, ByteArray(0)).newBuilder().header("Location", "market://details?id=x").build()
+        }.install(request().copy(url = "https://lan/app.apk"))
+        assertEquals("apk fetch failed: unfollowable redirect (HTTP 302)", (outcome as InstallOutcome.Failure).reason)
+    }
+
+    @Test
+    fun `a failed fetch names the address without its query`() = runBlocking {
+        val outcome = manager { chain -> respond(chain, 403, ByteArray(0)) }
+            .install(request().copy(url = "http://lan/app.apk?X-Amz-Signature=secret"))
+        assertEquals("apk fetch failed: HTTP 403 for http://lan/...", (outcome as InstallOutcome.Failure).reason)
+    }
+
+    @Test
     fun `an install cancelled while it waits for the platform releases its file`() = runBlocking {
         // No result broadcast comes here, so the install waits on the platform until the timeout cancels it (or
         // fails at the session, which also ends it).

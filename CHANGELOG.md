@@ -23,6 +23,12 @@ Fixes
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
   configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
   this release's agent (thanks @alessfi for the report).
+- A newly enrolled device applies its configuration before it downloads the configuration's apps, so a kiosk starts
+  at once instead of after the downloads. Enrollment itself no longer queues the apps: the first check-in does, right
+  after the configuration. Until the download finishes, the kiosk shows the app marked not installed, then opens it.
+  A configuration with app permission rules shows its first apply as failed (app not installed), and the device under
+  Needs attention, until the app finishes installing, then in sync, as it already does when an app is added to a
+  configuration.
 - Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
   <server>" instead of "HTTP 302".
 - Agent: a failed app download names only the server, not the full address, so a signed download link's token no

@@ -13,7 +13,6 @@ import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.AgentCheckInRequest;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
-import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskAlertLimits;
@@ -97,7 +96,6 @@ public class AgentCheckInKioskAlertTest {
         KioskLockoutAlert alert = new KioskLockoutAlert(users.mapper, email, "https://mdm.example.com",
                 executor, new KioskAlertLimits(System::currentTimeMillis), System::currentTimeMillis);
         return new AgentResource(new FakeUnsecureDAO(), null, commands,
-                new ConfigAppInstaller(null, null, null, null),
                 new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
                     @Override public boolean reconcile(Device d, Set<String> t, String rev, String av, String cav,
                                                        long now, long receivedAt) { return false; }

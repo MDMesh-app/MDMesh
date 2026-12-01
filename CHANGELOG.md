@@ -34,8 +34,9 @@ Fixes
 - A newly enrolled device applies its configuration before it downloads the configuration's apps, so a kiosk starts
   at once instead of after the downloads. Enrollment itself no longer queues the apps: the first check-in does, right
   after the configuration. Until the download finishes, the kiosk shows the app marked not installed, then opens it.
-  A configuration with app permission rules shows its first apply as failed (app not installed) until the app finishes
-  installing, then in sync, as it already does when an app is added to a configuration.
+  A configuration with app permission rules shows its first apply as failed (app not installed), and the device under
+  Needs attention, until the app finishes installing, then in sync, as it already does when an app is added to a
+  configuration.
 
 ## v0.6.0 — 2026-11-27
 

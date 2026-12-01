@@ -86,10 +86,55 @@ import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
 import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
+import {
+  extrasUnchecked,
+  parseExtraQrParameters,
+  qrParametersLeftOut,
+  QR_EXTRA_PREFIX,
+  storedQrParameters,
+} from '../enroll/provisioning';
+import { defineMessage, defineMessages, useIntl } from 'react-intl';
+
 import { AppPickerModal, CopyConfigModal, DeleteConfigModal, KioskConfirmModal } from './configurations/modals';
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
+
+const qrInvalid = defineMessages({
+  note: { id: 'configEditor.enrollment.qrInvalid', defaultMessage: 'Not one JSON object yet. Fix it to save.' },
+  stored: {
+    id: 'configEditor.enrollment.qrInvalidStored',
+    defaultMessage: "Not one JSON object, so the Enroll page's code leaves it out. It is kept as it is until it is fixed.",
+  },
+  toastTitle: { id: 'configEditor.enrollment.qrInvalidTitle', defaultMessage: 'Check the Extra QR parameters' },
+  toastBody: {
+    id: 'configEditor.enrollment.qrInvalidBody',
+    defaultMessage: 'They are not one JSON object, with values JSON can hold: fix them, or clear the field.',
+  },
+});
+const qrUnused = {
+  wifi: defineMessage<{ keys: string }>({
+    id: 'configEditor.enrollment.qrUnusedWifi',
+    defaultMessage: "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page.",
+  }),
+  protected: defineMessage<{ keys: string }>({
+    id: 'configEditor.enrollment.qrUnusedProtected',
+    defaultMessage: "{keys}: left out of the Enroll page's code. MDMesh decides these itself: the agent, how it enrolls, and its setup defaults.",
+  }),
+  unsupported: defineMessage<{ keys: string }>({
+    id: 'configEditor.enrollment.qrUnusedUnsupported',
+    defaultMessage: "{keys}: left out of the Enroll page's code. A provisioning entry is named android.app.extra.NAME, in capitals.",
+  }),
+  invalid: defineMessage<{ keys: string }>({
+    id: 'configEditor.enrollment.qrUnusedInvalid',
+    defaultMessage: "{keys}: left out of the Enroll page's code. The value isn't one this entry takes.",
+  }),
+};
+const qrUnchecked = defineMessage<{ keys: string }>({
+  id: 'configEditor.enrollment.qrUnchecked',
+  defaultMessage:
+    "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
+});
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -279,7 +324,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
   ],
   network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
   security: ['camera', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
-  enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType'],
+  enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
   const placed = new Set(items.filter((i): i is string => typeof i === 'string'));
@@ -380,6 +425,7 @@ function Editor({
   crumbs: (label: string) => ReactNode;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
   const isNew = initial.id == null;
@@ -456,6 +502,7 @@ function Editor({
   const defaultPin = hasDefaultPin(draft) && (draft.password ?? '') === (baseline.password ?? '');
   const noPin = hasNoPin(draft);
   // A new or changed PIN must follow the rule; one saved before it may stay as it is (a copy is new: it may not).
+  const qrEdited = norm(draft.qrParameters) !== norm(baseline.qrParameters);
   const pinProblem = readOnly ? null : exitPinProblem(draft.password, isNew ? null : baseline.password);
   const legacyPin = !pinProblem && hasLegacyPin(draft);
 
@@ -571,6 +618,13 @@ function Editor({
       document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`)?.focus({ preventScroll: true });
       return;
     }
+    // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
+    if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
+      toast.push('err', intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
+      focusSection('enrollment');
+      document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const invalid = host.validate();
     if (invalid) {
       toast.push('err', `Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
@@ -592,7 +646,12 @@ function Editor({
       // The whole configuration goes back (the server replaces every column and list), with the name as validated.
       // Its `extensions` are the loaded ones, with the namespaces the sections changed on top (saveConfiguration).
       const name = String(draft.name ?? '').trim();
-      await saveConfiguration({ ...draft, name, extensions: baseline.extensions }, host.changed);
+      // Edited Extra QR parameters go as one JSON object (save() stops typed text that can't be read as one), and so
+      // do stored ones still in the members form. Otherwise the stored text goes back as it is: an object untouched,
+      // unreadable text for the Enroll page to leave out and say so.
+      const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
+      const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
+      await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
       toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
       const watch: ConfigWatch | undefined =
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
@@ -643,6 +702,25 @@ function Editor({
     // A PIN that stops the save stays editable with kiosk off, so it can be fixed or cleared without turning kiosk on.
     const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null);
     const help = HELP[key] ?? def.help;
+    let qrNote: { tone: 'alert' | 'warn'; text: string } | null = null;
+    if (key === 'qrParameters') {
+      const parsed = parseExtraQrParameters(draft.qrParameters);
+      const unused = qrParametersLeftOut(draft.qrParameters);
+      const unchecked = extrasUnchecked(parsed.entries, true).map((k) => k.slice(QR_EXTRA_PREFIX.length));
+      const notes = [
+        ...(['wifi', 'protected', 'unsupported', 'invalid'] as const).map((why) =>
+          unused[why].length ? intl.formatMessage(qrUnused[why], { keys: unused[why].join(', ') }) : null,
+        ),
+        unchecked.length ? intl.formatMessage(qrUnchecked, { keys: unchecked.join(', ') }) : null,
+      ].filter((x): x is string => !!x);
+      // "Fix it to save" only when the save is stopped: stored text nobody edited is saved back as it is.
+      if (parsed.error) {
+        qrNote = qrEdited && !readOnly
+          ? { tone: 'alert', text: intl.formatMessage(qrInvalid.note) }
+          : { tone: 'warn', text: intl.formatMessage(qrInvalid.stored) };
+      }
+      else if (notes.length) qrNote = { tone: 'warn', text: notes.join(' ') };
+    }
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
     return (
@@ -667,6 +745,10 @@ function Editor({
             <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
               {pinWarn}
             </Callout>
+          ) : qrNote ? (
+            <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
+              {qrNote.text}
+            </Callout>
           ) : undefined
         }
       >
@@ -681,7 +763,7 @@ function Editor({
             helpId={helpId}
             apps={apps}
             assigned={allowed}
-            tone={showPinWarn ? (pinProblem ? 'invalid' : 'warn') : undefined}
+            tone={showPinWarn ? (pinProblem ? 'invalid' : 'warn') : qrNote ? (qrNote.tone === 'alert' ? 'invalid' : 'warn') : undefined}
           />
         )}
       </FieldRow>

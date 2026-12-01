@@ -8,7 +8,7 @@ import type { AuthUser } from '../../api/auth';
 import type { Configuration } from '../../api/configurations';
 import { AppRoutes } from '../../App';
 import { ConfigEditorPage } from '../../pages/ConfigEditorPage';
-import { ROLES, registryOf, renderInConsole } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -835,5 +835,116 @@ describe('configuration editor: the exit PIN', () => {
     // The save goes back to the list: let its load finish inside the test.
     await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/configurations/search'))).toBe(true));
     await screen.findByRole('link', { name: /Warehouse/ });
+  });
+});
+
+describe('Extra QR parameters', () => {
+  const LOCALE = '"android.app.extra.PROVISIONING_LOCALE"';
+  const field = async () => (await screen.findByRole('textbox', { name: 'Extra QR parameters' })) as HTMLTextAreaElement;
+
+  it('saves what was typed as one JSON object, from the members form too', async () => {
+    const { puts } = open({ config: { qrParameters: null } });
+    fireEvent.change(await field(), { target: { value: `${LOCALE}: "fr_FR",\n"android.app.extra.PROVISIONING_ALLOW_OFFLINE": true,` } });
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].qrParameters).toBe(`{\n  ${LOCALE}: "fr_FR",\n  "android.app.extra.PROVISIONING_ALLOW_OFFLINE": true\n}`);
+  });
+
+  it('does not save typed text that is not valid JSON, and says so', async () => {
+    const { puts } = open({ config: { qrParameters: null } });
+    fireEvent.change(await field(), { target: { value: `${LOCALE}: fr_FR` } });
+    expect(screen.getByText(/Not one JSON object yet\. Fix it to save\./)).toBeTruthy();
+    expect((await field()).getAttribute('aria-invalid')).toBe('true');
+    await save();
+    expect(await screen.findByText('Check the Extra QR parameters')).toBeTruthy();
+    // The cursor goes to the field to fix, not to the section's first one.
+    expect(document.activeElement).toBe(await field());
+    await settled();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('keeps stored text it cannot read as it is when something else is saved, and does not say the save is stopped', async () => {
+    const stored = `${LOCALE}: fr_FR`;
+    const { puts } = open({ config: { qrParameters: stored } });
+    expect(await screen.findByText(/Not one JSON object, so the Enroll page's code leaves it out\. It is kept as it is/)).toBeTruthy();
+    expect(screen.queryByText(/Fix it to save/)).toBeNull();
+    await typeDescription('Back room');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].qrParameters).toBe(stored);
+  });
+
+  it('saves stored members as one object when something else is saved', async () => {
+    const { puts } = open({ config: { qrParameters: `${LOCALE}: "fr_FR",` } });
+    await typeDescription('Back room');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].qrParameters).toBe(`{\n  ${LOCALE}: "fr_FR"\n}`);
+  });
+
+  it('leaves a stored object exactly as it is when something else is saved', async () => {
+    const compact = `{${LOCALE}:"fr_FR", ${LOCALE}:"de_DE"}`;
+    const { puts } = open({ config: { qrParameters: compact } });
+    await typeDescription('Back room');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].qrParameters).toBe(compact);
+  });
+
+  it('does not save a number it could not store as typed', async () => {
+    const { puts } = open({ config: { qrParameters: null } });
+    fireEvent.change(await field(), { target: { value: '{"android.app.extra.PROVISIONING_LOCAL_TIME": 12345678901234567890}' } });
+    expect(screen.getByText(/Not one JSON object yet\. Fix it to save\./)).toBeTruthy();
+    await save();
+    expect(await screen.findByText('Check the Extra QR parameters')).toBeTruthy();
+    await settled();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('says on a built-in template, which cannot be edited, that unreadable text is left out, not to fix it', async () => {
+    open({ config: { id: 1, name: 'Managed Launcher', qrParameters: `${LOCALE}: fr_FR` } });
+    expect(await screen.findByText(/Not one JSON object, so the Enroll page's code leaves it out/)).toBeTruthy();
+    expect(screen.queryByText(/Fix it to save/)).toBeNull();
+    expect((await field()).disabled).toBe(true);
+  });
+
+  it('saves a cleared field as none', async () => {
+    const { puts } = open({ config: { qrParameters: `{${LOCALE}: "fr_FR"}` } });
+    fireEvent.change(await field(), { target: { value: ' {} ' } });
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].qrParameters).toBeNull();
+  });
+
+  it('points out entries that are never used, and the ones it adds without a check', async () => {
+    open({
+      config: {
+        qrParameters: '{"android.app.extra.PROVISIONING_WIFI_SSID": "other", "x.y": 1, "android.app.extra.PROVISIONING_FUTURE": true}',
+      },
+    });
+    expect(await screen.findByText(/PROVISIONING_WIFI_SSID: left out of the Enroll page's code\. Wi-Fi comes from the setup Wi-Fi above/)).toBeTruthy();
+    expect(screen.getByText(/x\.y: left out of the Enroll page's code\. A provisioning entry is named android\.app\.extra\.NAME, in capitals\./)).toBeTruthy();
+    expect(screen.getByText(/PROVISIONING_FUTURE: added to the code as typed\. MDMesh doesn't know these entries/)).toBeTruthy();
+    expect(screen.queryByText(/Not one JSON object/)).toBeNull();
+  });
+
+  it('points out entries MDMesh decides itself, and values an entry does not take', async () => {
+    open({
+      config: {
+        qrParameters:
+          '{"android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": {}, "android.app.extra.PROVISIONING_DEVICE_ADMIN_MINIMUM_VERSION_CODE": 1, "android.app.extra.PROVISIONING_LOCALE": "fr-FR"}',
+      },
+    });
+    expect(
+      await screen.findByText(/PROVISIONING_ADMIN_EXTRAS_BUNDLE, PROVISIONING_DEVICE_ADMIN_MINIMUM_VERSION_CODE: left out of the Enroll page's code\. MDMesh decides these itself/),
+    ).toBeTruthy();
+    expect(screen.getByText(/PROVISIONING_LOCALE: left out of the Enroll page's code\. The value isn't one this entry takes\./)).toBeTruthy();
+  });
+
+  it('opens a configuration whose field holds keys named like object members, and leaves them out', async () => {
+    open({ config: { qrParameters: '"android.app.extra.__proto__": "x",\n"android.app.extra.constructor": 1' } });
+    expect(
+      await screen.findByText(/android\.app\.extra\.__proto__, android\.app\.extra\.constructor: left out of the Enroll page's code/),
+    ).toBeTruthy();
   });
 });

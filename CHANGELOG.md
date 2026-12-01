@@ -14,7 +14,21 @@ Upgrading
   edit device app settings, as the role editor says (thanks @jzelez, #221;
   [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
 
+Heads-up
+- Configurations carried over from the upstream project with **Extra QR parameters**: the enrollment QR now uses them
+  (Enrollment section). Check that field before making codes; the editor points out the entries it leaves out and
+  the ones it can't check. A configuration saved from now on keeps the field as one JSON object, which the legacy
+  launcher's QR of an earlier release can't read
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
 New
+- Enroll: the enrollment QR now carries the configuration's **Extra QR parameters** (Enrollment section): any Android
+  provisioning entry, such as `PROVISIONING_LOCALE`, `PROVISIONING_TIME_ZONE` or `PROVISIONING_ALLOW_OFFLINE`, kept as
+  one JSON object. The entries MDMesh knows are checked (a value an entry doesn't take is left out); the others go in
+  as typed, and the editor and the Enroll page point them out. Entries about the agent's package or a role holder's,
+  the enrollment extras, and MDMesh's defaults (system apps stay enabled, no encryption step), are never taken from
+  this field; Wi-Fi comes from the setup Wi-Fi and the Enroll page only. The Enroll page sums up what the code adds. The legacy
+  launcher's QR reads the field in both forms.
 - Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
   fleet, and cancelling or finishing it are recorded, with who did it (#265).
 

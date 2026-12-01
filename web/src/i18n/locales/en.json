@@ -11,5 +11,68 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "configEditor.enrollment.qrInvalid": {
+    "defaultMessage": "Not one JSON object yet. Fix it to save."
+  },
+  "configEditor.enrollment.qrInvalidBody": {
+    "defaultMessage": "They are not one JSON object, with values JSON can hold: fix them, or clear the field."
+  },
+  "configEditor.enrollment.qrInvalidStored": {
+    "defaultMessage": "Not one JSON object, so the Enroll page's code leaves it out. It is kept as it is until it is fixed."
+  },
+  "configEditor.enrollment.qrInvalidTitle": {
+    "defaultMessage": "Check the Extra QR parameters"
+  },
+  "configEditor.enrollment.qrUnchecked": {
+    "defaultMessage": "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup."
+  },
+  "configEditor.enrollment.qrUnusedInvalid": {
+    "defaultMessage": "{keys}: left out of the Enroll page's code. The value isn't one this entry takes."
+  },
+  "configEditor.enrollment.qrUnusedProtected": {
+    "defaultMessage": "{keys}: left out of the Enroll page's code. MDMesh decides these itself: the agent, how it enrolls, and its setup defaults."
+  },
+  "configEditor.enrollment.qrUnusedUnsupported": {
+    "defaultMessage": "{keys}: left out of the Enroll page's code. A provisioning entry is named android.app.extra.NAME, in capitals."
+  },
+  "configEditor.enrollment.qrUnusedWifi": {
+    "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
+  },
+  "enroll.setup.hiddenWifi": {
+    "defaultMessage": "hidden Wi-Fi"
+  },
+  "enroll.setup.label": {
+    "defaultMessage": "Setup"
+  },
+  "enroll.setup.loading": {
+    "defaultMessage": "Loading the configurations…"
+  },
+  "enroll.setup.mobileData": {
+    "defaultMessage": "mobile data"
+  },
+  "enroll.setup.notLoaded": {
+    "defaultMessage": "Not added: the configurations didn't load, so the code has no configuration's setup entries"
+  },
+  "enroll.setup.nothing": {
+    "defaultMessage": "Nothing added"
+  },
+  "enroll.setup.others": {
+    "defaultMessage": "{count, plural, one {# other entry} other {# other entries}}{unchecked, plural, =0 {} other { (# not checked by MDMesh)}}"
+  },
+  "enroll.setup.protectedLeftOut": {
+    "defaultMessage": "{summary} ({count} protected left out)"
+  },
+  "enroll.setup.serverDefault": {
+    "defaultMessage": "Not added: choose a configuration to add its setup entries (the page can't tell which one is the server default)"
+  },
+  "enroll.setup.unreadable": {
+    "defaultMessage": "{summary} (Extra QR parameters left out: they are not one JSON object)"
+  },
+  "enroll.setup.unsupported": {
+    "defaultMessage": "{count, plural, one {# entry left out} other {# entries left out}}: not a provisioning entry's name, or a value the entry doesn't take"
+  },
+  "enroll.setup.wifiLeftOut": {
+    "defaultMessage": "{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration's setup Wi-Fi)"
   }
 }

@@ -3,17 +3,12 @@ package com.mdmesh.agent.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import androidx.core.content.ContextCompat
 import com.mdmesh.core.kiosk.KioskApplier
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.telemetry.EventLog
@@ -59,30 +54,16 @@ class BootReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun returnToKiosk(context: Context) {
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                EntryPointAccessors.fromApplication(context.applicationContext, Kiosk::class.java)
-                    .kioskApplier().returnToKiosk()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                Log.w(TAG, "returning to the kiosk after an update failed; the re-apply tries again", e)
-            } finally {
-                pending.finish()
-            }
+    private fun returnToKiosk(context: Context) =
+        runAsync("returning to the kiosk after an update (the re-apply tries again)") {
+            EntryPointAccessors.fromApplication(context.applicationContext, Kiosk::class.java)
+                .kioskApplier().returnToKiosk()
         }
-    }
 
     /** The kiosk applier, for a receiver Hilt doesn't inject. */
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Kiosk {
         fun kioskApplier(): KioskApplier
-    }
-
-    private companion object {
-        const val TAG = "BootReceiver"
     }
 }

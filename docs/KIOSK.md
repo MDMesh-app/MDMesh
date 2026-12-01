@@ -32,6 +32,17 @@ the configuration gets the same kiosk.
 Devices apply the change at their next check-in, usually within seconds
 ([how configurations are applied](CONFIGURATIONS.md#how-a-configuration-reaches-devices)).
 
+A device enrolled with a QR code enrolls while Android's setup wizard is still on its last pages. Its configuration's
+kiosk waits for the wizard to finish, then starts by itself (agent 0.6.2 or later). A wizard covered by the kiosk
+would never record setup as finished and would come back at every restart. If setup never reports finished, the kiosk
+starts anyway after 30 to about 45 minutes of waiting (later on some phones that hold back background work) or at the
+device's third restart. **Enter kiosk** from the console enters at once, but if the device restarts or its agent is
+updated while setup is still unfinished, the wait applies again.
+
+While it waits, the configuration panel shows the kiosk as **deferred: setup wizard not finished**. That stays after
+the kiosk starts, until the next configuration change or agent update. The device's **Kiosk** row shows whether the
+kiosk is running, from the device's next check-in.
+
 ### One app or a grid of apps
 
 You don't choose the kind of kiosk directly. It follows from the apps:
@@ -188,6 +199,8 @@ admin ends it from the console.
 | What you see | What to check |
 |---|---|
 | Kiosk doesn't start | The device page's configuration panel: the device must be in sync and Device Owner. The device's agent must support configuration sync (**Agent too old** means it doesn't). |
+| Kiosk **deferred: setup wizard not finished** | Check the device's **Kiosk** row: if the kiosk is running, the message stays until the next configuration change. Otherwise finish setup on the device; the kiosk starts by itself, or after the wait. |
+| The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk**, finish setup on the device, then select **Return to configured kiosk** or restart the device. |
 | **Return to configured kiosk** is missing or unavailable | The hint under the **Kiosk & apps** buttons says why: for example no configuration, kiosk off in the configuration, no app set to Install and shown in kiosk, or the device is already in that kiosk. |
 | Grid instead of the main app | The main app isn't installed yet, or more than one app is shown in kiosk. Use **Install configuration apps** on the device page. |
 | Home or notifications still available | Check **Home button** and **Notifications**. A custom kiosk always allows them. |

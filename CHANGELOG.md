@@ -37,6 +37,15 @@ Fixes
   keys (`policies.screenshots` …).
 - Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
   instead of reporting it applied.
+- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which left setup unrecorded
+  and brought the wizard back at every boot. The kiosk waits and starts by itself when the wizard finishes. A device
+  whose setup never reports finished still starts its kiosk, after 30 to about 45 minutes of waiting or at its third
+  restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
+  configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
+  kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
+  the wizard shows the wizard again once its agent is updated: finish setup and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)). Needs this
+  release's agent (#295, thanks @alessfi).
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.

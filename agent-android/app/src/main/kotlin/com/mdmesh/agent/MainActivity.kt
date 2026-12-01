@@ -1,6 +1,7 @@
 package com.mdmesh.agent
 
 import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -75,12 +76,12 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Closes this screen when the device is locked in a kiosk. Locked only: screen pinning is not a kiosk. This screen
-     * is its own task (singleTask), so finishing it hands the front back to the kiosk.
+     * is its own task (singleTask), so closing it and its task hands the front back to the kiosk.
      */
     private fun closedOverKiosk(): Boolean {
         val state = getSystemService(ActivityManager::class.java)?.lockTaskModeState
         val locked = state == ActivityManager.LOCK_TASK_MODE_LOCKED
-        if (locked) finish()
+        if (locked) finishAndRemoveTask()
         // A finish the platform refuses (the task is the kiosk's root) draws the screen rather than an empty window.
         return locked && isFinishing
     }
@@ -117,7 +118,25 @@ class MainActivity : ComponentActivity() {
         dialogs.show(DIALOG_RETURN, dialog)
     }
 
-    private companion object {
-        const val DIALOG_RETURN = "return"
+    companion object {
+        private const val DIALOG_RETURN = "return"
+
+        /**
+         * Removes this screen's tasks; for a kiosk taking the screen ([KioskLauncherActivity]). A task left behind the
+         * kiosk is brought forward by the next launch of this screen (an app drawer, an OEM sidebar) with its old
+         * window, which shows until [onResume] closes it: about a second on Android 11. Without one, a launch starts
+         * afresh and closes in [onCreate], before anything is drawn.
+         */
+        fun removeTasks(context: Context) {
+            val tasks = context.getSystemService(ActivityManager::class.java)?.appTasks ?: return
+            for (task in tasks) {
+                // A task that ended meanwhile throws; it's gone either way.
+                runCatching {
+                    if (task.taskInfo.baseIntent?.component?.className == MainActivity::class.java.name) {
+                        task.finishAndRemoveTask()
+                    }
+                }
+            }
+        }
     }
 }

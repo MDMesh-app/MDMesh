@@ -444,11 +444,13 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Which boot this is: a saved crash-loop hold belongs to the boot it started in. */
     private fun bootCount(): Long = Boot.count(this)
 
+    /** Locks this task as the kiosk, and closes the status screen's task, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
             if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
         }
+        runCatching { MainActivity.removeTasks(this) }.onFailure { Log.w(TAG, "status screen task not removed", it) }
     }
 
     private fun stopLockTaskSafely() {

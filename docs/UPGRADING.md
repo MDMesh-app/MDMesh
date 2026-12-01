@@ -278,6 +278,12 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
+### Unreleased
+
+- **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
+  shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
+  itself.
+
 ### v0.6.1
 
 - **API clients: a device's app settings need their permission.** `GET` and
@@ -286,9 +292,6 @@ exited or credentials cleared while the older agent ran.
   Observer or a custom role) and uses these routes needs that permission added to the role.
 - **Native installs download Tomcat 9.0.124** from `archive.apache.org` during the update. A host that can't reach it
   stops before the server or its data change; allow it and run the update again ([Native installs](#native-installs)).
-- **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
-  shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
-  itself.
 
 ### v0.6.0
 

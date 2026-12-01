@@ -9,6 +9,16 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
+  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
+  device. Needs this release's agent (thanks @alessfi).
+
+Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+
 ## v0.6.1 — 2026-12-01
 
 Upgrading
@@ -37,17 +47,12 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
-- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
-  saved, instead of being left half applied until the server sent it again (up to an hour later).
 
 Under the hood
 - Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl
   12.2.2, react-router 8.5.3 (console).
 
 0.7.0 is a longer cycle, with patches in between.
-
-Under the hood
-- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
 
 ## v0.6.0 — 2026-11-27
 

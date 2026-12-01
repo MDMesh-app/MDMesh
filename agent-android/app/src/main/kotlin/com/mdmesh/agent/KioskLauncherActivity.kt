@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -100,6 +101,10 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /** The kiosk's background image: fetched and decoded off Main, painted by the renderer behind every screen. */
     private lateinit var backdrop: KioskBackdrop
+
+    /** [KioskBackdrop.busy], for tests that wait until the launcher is quiet. */
+    @get:VisibleForTesting
+    internal val backdropBusy: Boolean get() = ::backdrop.isInitialized && backdrop.busy
 
     /** The screen showing now. */
     private var screen: KioskScreen = KioskScreen.Idle

@@ -37,6 +37,7 @@ import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -194,7 +195,10 @@ class InstallManager @Inject constructor(
         try {
             for (part in parts) {
                 fetched += runCatching { obtainPart(part, downloaded) }
-                    .getOrElse { return InstallOutcome.Failure(null, "apk fetch failed: ${it.message}") }
+                    .getOrElse {
+                        if (it is CancellationException) throw it
+                        return InstallOutcome.Failure(null, "apk fetch failed: ${it.message}")
+                    }
             }
             // Before hashing, and only what was downloaded: a caller-provided APK is already on the device.
             val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
@@ -212,7 +216,10 @@ class InstallManager @Inject constructor(
             // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
             Log.i(TAG, "install ${req.packageName}: committing")
             val outcome = runCatching { commitInstall(req.packageName, fetched) }
-                .getOrElse { return InstallOutcome.Failure(null, "install session error: ${it.message}") }
+                .getOrElse {
+                    if (it is CancellationException) throw it
+                    return InstallOutcome.Failure(null, "install session error: ${it.message}")
+                }
 
             // 4. Optionally launch the app on success.
             if (outcome is InstallOutcome.Success && req.runAfterInstall) {
@@ -251,6 +258,8 @@ class InstallManager @Inject constructor(
             packageInstaller.uninstall(packageName, resultSender(sessionId).intentSender)
             resultBus.await(sessionId, RESULT_TIMEOUT_MS)?.let(::mapResult)
                 ?: InstallOutcome.Failure(null, "uninstall result timed out")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             InstallOutcome.Failure(null, "uninstall error: ${e.message}")
         }

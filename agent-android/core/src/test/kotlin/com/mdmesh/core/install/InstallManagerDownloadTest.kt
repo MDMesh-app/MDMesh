@@ -79,6 +79,7 @@ class InstallManagerDownloadTest {
         proceed.countDown() // the blocking download finishes and writes its file; then the cancellation lands
         job.join()
         assertEquals(emptyList<java.io.File>(), leftovers())
+        assertEquals(listOf("stopped"), endings()) // the cancellation goes on, not "apk fetch failed"
     }
 
     @Test

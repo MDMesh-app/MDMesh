@@ -49,7 +49,8 @@ Fixes
   keys (`policies.screenshots` …).
 - Native installs, `./setup.sh` and the update service try again a release download that GitHub's file servers refuse
   (HTTP 618), instead of leaving the install without the agent APK until later. The installers need curl 7.71 or newer
-  for this, and with it retry any failed release download for up to a minute.
+  for this, and with it retry any failed release download for up to a minute. Quick-start installs get the update
+  service's retry after `docker compose pull && docker compose up -d`, since updates never replace it.
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.

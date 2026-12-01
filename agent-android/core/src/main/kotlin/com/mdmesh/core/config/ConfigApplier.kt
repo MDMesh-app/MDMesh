@@ -21,6 +21,7 @@ import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,7 +38,8 @@ import kotlinx.coroutines.withContext
  * Serialized: a boot re-apply ([reapplyPersisted]) and a freshly delivered `config.apply` never interleave —
  * otherwise an older persisted document could finish last and overwrite the newer one. Each runs to the end once it
  * holds the lock, even when its caller is cancelled ([locked]), so a section must not wait without bound: one that
- * waits on something outside (a download, a person) needs its own `withTimeout`.
+ * waits on something outside (a download, a person) bounds the wait with `withTimeout`, and a timeout is that
+ * section's failure ([section]).
  *
  * @param toggles the toggle policies supported right now (`CapabilityRegistry.togglePolicies`), read once per
  *   operation and never kept: Device-Owner status flips to true partway through QR provisioning, after this
@@ -87,8 +89,8 @@ class ConfigApplier(
      * Runs [block] under the lock. Waiting for a held lock can be cancelled; the body, once started, cannot. A document
      * cut off midway (a stopped check-in) was recorded as delivered, half applied and never saved. A caller cancelled
      * meanwhile gets the document's result, so its command reports what was applied; the cancellation reaches it at
-     * its next suspension point. A free lock is taken without suspending, so a caller cancelled before it calls (a
-     * cancelled batch keeps dispatching) still applies the whole document: on purpose, don't add an `ensureActive()`.
+     * its next suspension point. A free lock is taken without suspending, so a caller cancelled before it calls (the
+     * rest of a cancelled check-in's batch) still applies the whole document: on purpose, no `ensureActive()`.
      */
     private suspend fun <T> locked(block: suspend () -> T): T =
         mutex.withLock { withContext(NonCancellable) { block() } }
@@ -316,16 +318,24 @@ class ConfigApplier(
      * Runs one section of the document. One that throws (a storage error in the kiosk state, a policy's own bug) is
      * that section's failure, reported and retried with the re-sent document; the sections after it still apply and
      * the result still reaches the server. Thrown out instead, it ended the document midway, after it was recorded
-     * as delivered (#220). Cancellation still propagates.
+     * as delivered (#220). Its own timeout is its failure too ([rethrowCancellation]).
      */
     // T is String or String?: a failed outcome is either. Exceptions only: an Error (out of memory) is not a section's.
     @Suppress("UNCHECKED_CAST", "TooGenericExceptionCaught")
     private inline fun <T : String?> section(what: String, apply: () -> T): T = try {
         apply()
-    } catch (e: CancellationException) {
-        throw e
     } catch (e: Exception) {
+        rethrowCancellation(e)
         ConfigOutcome.failed(e.message ?: "$what threw ${e.javaClass.simpleName}") as T
+    }
+
+    /**
+     * A section's `withTimeout` that expires is that section's failure: thrown on, it would end the document midway.
+     * It can only be the section's own, since the caller's cancellation doesn't reach a body under [locked]. Any other
+     * cancellation propagates.
+     */
+    private fun rethrowCancellation(e: Exception) {
+        if (e is CancellationException && e !is TimeoutCancellationException) throw e
     }
 
     /**
@@ -340,9 +350,8 @@ class ConfigApplier(
         val r = try {
             // A document with a kiosk armed the guard through its entry just now: that result. Any other settles it.
             if (doc.kiosk != null) kiosk.lastGuardResult() else kiosk.reconcileGuard()
-        } catch (e: CancellationException) {
-            throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            rethrowCancellation(e)
             KioskResult.Failed(e.message ?: e.javaClass.simpleName)
         }
         if (r is KioskResult.Failed) outcomes[KIOSK_GUARD] = ConfigOutcome.deferred(r.reason)

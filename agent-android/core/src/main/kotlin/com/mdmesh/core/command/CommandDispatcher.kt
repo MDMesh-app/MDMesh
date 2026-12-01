@@ -4,6 +4,7 @@ import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.DeviceAction
+import kotlinx.coroutines.CancellationException
 
 /**
  * Routes a [CommandEnvelope] to the [CommandHandler] registered for its `type`.
@@ -12,7 +13,8 @@ import com.mdmesh.proto.DeviceAction
  *  - **Unknown type -> `unsupported`.** This is how an old agent tells a new server
  *    it doesn't know a command, instead of crashing.
  *  - **Expired -> `expired`.** Commands past their TTL are dropped politely.
- *  - **Thrown error -> `failed`.** A handler exception never escapes the loop.
+ *  - **Thrown error -> `failed`.** A handler exception never escapes the loop. Cancellation does:
+ *    the command is not reported and not counted as run.
  *
  * Idempotency: the dispatcher dedupes by `commandId` for this process's lifetime, so a command
  * fetched twice (e.g. a push wake and the reconcile floor racing within the delivered->done
@@ -52,8 +54,14 @@ class CommandDispatcher(
         val handler = handlersByType[command.type]
             ?: return CommandResults.unsupported(command, "unknown command type: ${command.type}")
 
-        return runCatching { handler.handle(command) }
-            .getOrElse { CommandResults.failed(command, it.message ?: "handler threw") }
+        return runCatching { handler.handle(command) }.getOrElse {
+            if (it is CancellationException) {
+                // Cut off (a stopped check-in): no result to report, and a re-fetch runs it rather than ignoring it.
+                executed.remove(command.commandId)
+                throw it
+            }
+            CommandResults.failed(command, it.message ?: "handler threw")
+        }
     }
 
     private fun isExpired(command: CommandEnvelope): Boolean {

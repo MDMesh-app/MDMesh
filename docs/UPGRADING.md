@@ -114,6 +114,11 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 - **Unattended (`--update`, `-y`):** never erases unless you set `REPLACE_DATA=yes`. It keeps the current port unless you set
   `HTTP_PORT`.
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.
+- **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
+  the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
+  jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
+- **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
+  the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
@@ -391,6 +396,15 @@ exited or credentials cleared while the older agent ran.
   that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
+
+### v0.6.1
+
+- **API clients: a device's app settings need their permission.** `GET` and
+  `POST /rest/private/devices/{id}/applicationSettings` now answer `PERMISSION_DENIED` unless the user's role has
+  `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with any other role (User,
+  Observer or a custom role) and uses these routes needs that permission added to the role.
+- **Native installs download Tomcat 9.0.124** from `archive.apache.org` during the update. A host that can't reach it
+  stops before the server or its data change; allow it and run the update again ([Native installs](#native-installs)).
 
 ### v0.6.0
 
@@ -873,7 +887,7 @@ Where they went (paths under `web/src/`):
 | `components/UpdateBanner.tsx`, `ReloadPrompt.tsx` | `ui/Sidebar.tsx` (the update card), `pages/settings/UpdatesSection.tsx` (Update and its progress), `ui/ReloadPrompt.tsx` | — |
 | `pages/EnrollPage.tsx`, `components/QrCanvas.tsx` | `pages/EnrollPage.tsx` (rewritten), `ui/QrCode.tsx`, `ui/QrPanel.tsx` | — |
 | `pages/LoginPage.tsx`, `SetPasswordPage.tsx`, `ui/Wordmark.tsx` | `pages/LoginPage.tsx`, `SetPasswordPage.tsx` (rewritten), `pages/authCommon.ts`, `ui/AuthLayout.tsx`, `ui/Sidebar.tsx` (`Wordmark`) | — |
-| `ui/status.ts` | `data/presence.ts` (`isOnline`), `ui/Status.tsx` (status pills); `statusMeta` is gone, and only `ui/DeployModal.tsx` still reads a device's `statusCode` | — |
+| `ui/status.ts` | `data/presence.ts` (`isOnline`), `ui/Status.tsx` (status pills); `statusMeta` is gone, and the console no longer reads a device's `statusCode` (presence is `data/fleetHealth.ts` `presenceOf`) | — |
 | `styles.css` | `tokens.css`, one CSS file per page | the design tokens, `x-<id>-` classes |
 
 **Port a page or tab onto slots:**

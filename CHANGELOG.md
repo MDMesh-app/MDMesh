@@ -9,7 +9,7 @@ Unreleased.
 
 ## Unreleased
 
-## v0.6.1 — YYYY-MM-DD
+## v0.6.1 — 2026-12-01
 
 Upgrading
 - Device app settings: reading or saving a device's own app settings through the API now needs the role permission to

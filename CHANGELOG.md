@@ -33,7 +33,9 @@ Fixes
   restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
   configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
   kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
-  the wizard shows the wizard again once its agent is updated. Needs this release's agent (#295, thanks @alessfi).
+  the wizard shows the wizard again once its agent is updated: finish setup and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)). Needs this
+  release's agent (#295, thanks @alessfi).
 
 ## v0.6.0 — 2026-11-27
 

@@ -36,7 +36,8 @@ A device enrolled with a QR code enrolls while Android's setup wizard is still o
 kiosk waits for the wizard to finish, then starts by itself (agent 0.6.2 or later). A wizard covered by the kiosk
 would never record setup as finished and would come back at every restart. If setup never reports finished, the kiosk
 starts anyway after 30 to about 45 minutes of waiting (later on some phones that hold back background work) or at the
-device's third restart. **Enter kiosk** from the console doesn't wait.
+device's third restart. **Enter kiosk** from the console enters at once, but if the device restarts or its agent is
+updated while setup is still unfinished, the wait applies again.
 
 While it waits, the configuration panel shows the kiosk as **deferred: setup wizard not finished**. That stays after
 the kiosk starts, until the next configuration change or agent update. The device's **Kiosk** row shows whether the

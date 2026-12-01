@@ -279,6 +279,9 @@ exited or credentials cleared while the older agent ran.
   `POST /rest/private/devices/{id}/applicationSettings` now answer `PERMISSION_DENIED` unless the user's role has
   `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with any other role (User,
   Observer or a custom role) and uses these routes needs that permission added to the role.
+- **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
+  shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
+  itself.
 
 ### v0.6.0
 

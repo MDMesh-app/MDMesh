@@ -31,8 +31,8 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
-- A device whose check-in fails while storing what the device reported is no longer shown as Online (0.6.0 covered a failure
-  while storing its state only).
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
 
 ## v0.6.0 — 2026-11-27
 

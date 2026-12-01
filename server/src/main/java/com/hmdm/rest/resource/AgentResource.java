@@ -557,9 +557,10 @@ public class AgentResource {
         // A staged agent update whose command expired (its result was lost) or was never queued: queue it again here.
         rolloutRequeuer.requeue(device, now);
 
-        // Stamp last-seen so the admin UI shows the device online: after every write above, so a check-in that fails
-        // on one doesn't; before the delivery, so a stamp that fails can't lose commands already claimed. It also ends
-        // the enrollment retry window (markCheckedIn), so that now closes only after a check-in gets this far.
+        // Stamp last-seen so the admin UI shows the device online: after the writes above, so a check-in that fails
+        // before the server picks the device's commands doesn't (one that fails delivering them below still can);
+        // before the delivery, so a stamp that fails can't lose commands already claimed. It also ends the enrollment
+        // retry window (markCheckedIn), so that now closes only after a check-in gets this far.
         commandDAO.touchLastUpdate(deviceNumber);
 
         List<AgentCommand> pending = commandDAO.listPending(deviceNumber);

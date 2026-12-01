@@ -7,6 +7,7 @@ import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.AgentEnrollmentDAO;
 import com.hmdm.persistence.AgentEnrollmentKey;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
+import com.hmdm.persistence.RolloutDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
@@ -16,6 +17,11 @@ import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.AgentEnrollRequest;
+import com.hmdm.rest.resource.support.AppReconciler;
+import com.hmdm.rest.resource.support.ConfigAppInstaller;
+import com.hmdm.rest.resource.support.ConfigReconciler;
+import com.hmdm.rest.resource.support.RolloutRequeuer;
+import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.Fakes.FakeMapper;
 import org.apache.ibatis.exceptions.PersistenceException;
 
@@ -39,7 +45,7 @@ final class EnrollFixture {
     final Map<String, String> secretHashes = new HashMap<>();
     /** Attempt hash → device, while its enrollment can be resumed (until the device checks in). */
     final Map<String, String> retryable = new HashMap<>();
-    /** Every command queued for any device. */
+    /** Every command queued for any device, by AgentCommandDAO.insert or RolloutDAO.insertIfNotInFlight. */
     final List<AgentCommand> queued = new ArrayList<>();
     /** The hardware id each completed enrollment stored. */
     final List<String> hardwareIds = new ArrayList<>();
@@ -110,7 +116,17 @@ final class EnrollFixture {
         AgentCommandDAO commands = new AgentCommandDAO(null, null, null, null) {
             @Override public void insert(AgentCommand command) { queued.add(command); }
         };
-        resource = new AgentResource(unsecure, tokenDAO, commands, null, null, null, null, null, enrollments);
+        RolloutDAO rollouts = new RolloutDAO(null) {
+            @Override public boolean insertIfNotInFlight(AgentCommand command) {
+                queued.add(command);
+                return true;
+            }
+        };
+        // The real queueing paths, so an enrollment that queued through any of them would show in queued.
+        resource = new AgentResource(unsecure, tokenDAO, commands,
+                new ConfigReconciler(unsecure, commands, Fakes.noExtensionPoints()),
+                new AppReconciler(unsecure, commands, rollouts, new ConfigAppInstaller(unsecure, commands, null, null)),
+                new RolloutRequeuer(rollouts), null, null, enrollments);
     }
 
     /** As AgentEnrollmentTokenMapper.claim: one use if any is left, it isn't stopped or expired, used with the last. */

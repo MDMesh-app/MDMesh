@@ -213,8 +213,8 @@ public class AgentCheckInAppReconcileTest {
 
     @Test
     public void the_first_check_in_sends_the_configuration_before_the_apps() throws Exception {
-        // The order proto/registry.md promises: config.apply, then the apps. That enrollment queues nothing is
-        // AgentEnrollAtomicTest's subject.
+        // A new device gets its configuration's whole set, after config.apply (a stand-in here). With the real
+        // ConfigReconciler: AgentCheckInConfigResyncTest. Enrollment queueing nothing: AgentEnrollAtomicTest.
         addApp(11, "com.b");
         state = null;
         configDrifted = true;

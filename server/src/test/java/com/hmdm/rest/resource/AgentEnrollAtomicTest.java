@@ -50,7 +50,7 @@ public class AgentEnrollAtomicTest {
     @Test
     public void enrollment_queues_nothing() {
         // The first check-in queues config.apply and then the configuration's apps, in that order
-        // (AgentCheckInAppReconcileTest): installs queued here would run before the kiosk.
+        // (AgentCheckInConfigResyncTest): installs queued here would run before the kiosk.
         EnrollFixture f = new EnrollFixture();
 
         assertEquals(Response.ResponseStatus.OK, f.enroll(null).getStatus());

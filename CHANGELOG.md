@@ -44,6 +44,9 @@ Under the hood
 
 0.7.0 is a longer cycle, with patches in between.
 
+Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

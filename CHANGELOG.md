@@ -23,6 +23,8 @@ Security
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front. A kiosk configuration that lists the
   MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs this release's agent (thanks
   @alessfi for the report).
+- Agent: a failed app download names only its server, so a signed download link's token no longer shows in the
+  console. Needs this release's agent.
 
 Fixes
 - Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which brought the wizard back
@@ -38,9 +40,8 @@ Fixes
   saved, instead of being left half applied until the server sent it again (up to an hour later).
 - Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
   instead of reporting it applied.
-- Agent: a failed app download names only its server, so a signed link's token no longer shows in the console, and a
-  download an HTTPS server redirects to plain HTTP fails with "refused redirect from HTTPS to <server>" instead of
-  "HTTP 302".
+- Agent: an app download that an HTTPS server redirects to plain HTTP fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
 - Agent: an app install logs its progress in logcat (how much it downloaded, how long that took, and how it ended),
   so a slow install can be told from a stuck one. Needs this release's agent (thanks @alessfi).
 - Devices: a device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0

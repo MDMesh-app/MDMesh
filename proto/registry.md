@@ -87,7 +87,10 @@ string, except `configApply` and `kioskClearPinLockout`.
 Order: the server delivers a device's pending commands in the order it queued them, and the agent runs a batch in
 delivery order, one at a time. Enrollment queues nothing. Each check-in queues `config.apply` (when the device's
 configuration changed or it has none applied) before the `app.install` commands its configuration's apps need, so on
-the first check-in the configuration, and with it the kiosk, comes before the downloads.
+the first check-in the configuration, and with it the kiosk, usually comes before the downloads. This is best effort,
+not a guarantee: when building or queueing `config.apply` fails, when a concurrent check-in queued it first (and so
+delivers it in its own response), or when a command is held back at delivery and sent on a later check-in, the apps
+can arrive first or alone. Agents must not rely on the order: each command stands on its own.
 
 | type | requiresCapability | payload (sketch) |
 |------|--------------------|------------------|

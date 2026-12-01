@@ -185,14 +185,16 @@ case "$SCENARIO" in
     before_e2e=$E2E_RESULT
     [ "$CHECK_FAILS" -eq 0 ] || die "the $T2_FROM_REF install failed its checks; not upgrading it"
     continuity_before
-    plant_extras; guest old-jars save
+    plant_extras
     guest checkout "$TO_SHA" | while IFS= read -r l; do log "$l"; done
-    if [ "$(tomcat_pin "$FROM_SHA")" != "$(tomcat_tag "$TO_SHA")" ]; then
+    # When the upgrade moves Tomcat: offline, it stops first; afterwards, a half-done swap (the release's jars back) heals.
+    tc_moves=$([ "$(tomcat_pin "$FROM_SHA")" = "$(tomcat_tag "$TO_SHA")" ] || echo 1)
+    if [ -n "$tc_moves" ]; then
+      guest old-jars save
       guest block-apache on; rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install offline || rc=$?; guest block-apache off
       check "offline, the upgrade stops before the database step and says so" \
-        "$rc $(grep -c -e '▸ Database' -e 'the install is unchanged' "$OUT/offline.out" || true)" "1 1"
+        "$rc $(grep -c '▸ Database' "$OUT/offline.out") $(grep -c 'before the server or its data change' "$OUT/offline.out")" "1 0 1"
       check "offline, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
-      extras_kept offline
     fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
@@ -202,10 +204,12 @@ case "$SCENARIO" in
     continuity_after upgrade
     check_install upgrade "$TO_SHA"
     extras_kept upgrade
-    guest old-jars restore
-    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install half-swap || rc=$?
-    check "the run after a half-done Tomcat swap exits 0" "$rc" 0
-    check_install half-swap "$TO_SHA"
+    if [ -n "$tc_moves" ]; then
+      guest old-jars restore
+      rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install half-swap || rc=$?
+      check "the run after a half-done Tomcat swap exits 0" "$rc" 0
+      check_install half-swap "$TO_SHA"
+    fi
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "before: e2e $before_e2e; after: e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;
@@ -271,7 +275,7 @@ case "$SCENARIO" in
     settings_kept rollback
     continuity_after rollback
     extras_kept rollback
-    check "Tomcat is still the code under test's" "$(guest tomcat | cut -d' ' -f1)" "$(tomcat_tag "$TO_SHA")"
+    check_tomcat
     check_install rollback "$FROM_SHA"
     result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;

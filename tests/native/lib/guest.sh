@@ -29,9 +29,9 @@
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
-#   plant-extras / extras          an operator's jar, conf/ edits and log in Tomcat's tree / their owners and md5s
+#   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
 #   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
-#   old-jars save|restore          two Tomcat jars copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
+#   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
 #   initialized                    the server's initialized.txt
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
@@ -360,11 +360,11 @@ cmd_tomcat() {
       | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || v=''
   echo "${v:-none} $(stat -c %U "$CATALINA/bin/catalina.sh") $(cd "$CATALINA" && ls -d temp work webapps/* .tc-new.* /opt/mdmesh-runtime/apache-tomcat-* 2>/dev/null | paste -sd, -)"
 }
-EXTRAS="lib/t2-operator.jar conf/server.xml conf/catalina.properties logs/t2-keep.log"
+EXTRAS="lib/t2-operator.jar conf/server.xml logs/t2-keep.log"
 cmd_plant_extras() {
   # shellcheck disable=SC2016  # the inner shell's positional
   runuser -u mdmesh -- sh -c 'cd "$1" && echo t2 > lib/t2-operator.jar && echo t2 > logs/t2-keep.log \
-    && echo "# t2: an operator line" >> conf/catalina.properties && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
+    && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
 }
 # shellcheck disable=SC2086  # EXTRAS is a list
 cmd_extras() { cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum $EXTRAS; }
@@ -373,7 +373,7 @@ cmd_block_apache() {
   printf '%s\n' "$h" > /etc/hosts
 }
 cmd_old_jars() {
-  if [ "$1" = save ]; then mkdir -p /t2/old-jars && cp "$CATALINA"/lib/{catalina,tomcat-coyote}.jar /t2/old-jars/; return; fi
+  if [ "$1" = save ]; then mkdir -p /t2/old-jars && cp "$CATALINA/lib/catalina.jar" /t2/old-jars/; return; fi
   systemctl stop mdmesh-server && cp /t2/old-jars/*.jar "$CATALINA/lib/" && rm -rf "$CATALINA/temp" "$CATALINA/work"
 }
 

@@ -315,10 +315,9 @@ check_install() {
   if git -C "$REPO" show "$ref:install/install-native.sh" 2>/dev/null | grep -- '-XX:-UseBASE64Intrinsics' > /dev/null; then
     check "server JVM runs with -XX:-UseBASE64Intrinsics" "$(guest base64-flag)" "false {command line}"
   fi
-  # The code under test, or a release whose installer pins Tomcat's hash, runs its image's Tomcat, the rewrite rule works.
-  if [ "$ref" = "$TO_SHA" ] || git -C "$REPO" show "$ref:install/install-native.sh" 2>/dev/null | grep '^TOMCAT_SHA=' > /dev/null; then
-    check "Tomcat $(tomcat_tag "$ref"), the service user's, temp/ work/ webapps/ROOT only, no copy left" \
-      "$(guest tomcat)" "$(tomcat_tag "$ref") mdmesh temp,webapps/ROOT,work"
+  # The code under test runs its image's Tomcat, and the rewrite rule works (a rollback checks the Tomcat it leaves itself).
+  if [ "$ref" = "$TO_SHA" ]; then
+    check_tomcat
     check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
   fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
@@ -340,6 +339,10 @@ check_install() {
 # tomcat_tag REF: the Tomcat version of REF's server image; tomcat_pin REF: the one REF's native installer pins.
 tomcat_tag() { git -C "$REPO" show "$1:docker/server.Dockerfile" 2>/dev/null | sed -n 's/^FROM tomcat:\([0-9.]*\)-.*/\1/p'; }
 tomcat_pin() { git -C "$REPO" show "$1:install/install-native.sh" 2>/dev/null | sed -n 's/^TOMCAT_VER=//p'; }
+check_tomcat() {
+  check "Tomcat $(tomcat_tag "$TO_SHA"), the service user's, temp/ work/ webapps/ROOT only, no copy left" \
+    "$(guest tomcat)" "$(tomcat_tag "$TO_SHA") mdmesh temp,webapps/ROOT,work"
+}
 plant_extras() { guest plant-extras; guest extras > "$OUT/extras.before"; }
 extras_kept() { check "an operator's Tomcat files kept by $1 (owner, md5)" "$(guest extras)" "$(cat "$OUT/extras.before")"; }
 

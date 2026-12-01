@@ -771,20 +771,21 @@ if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&
     "$c_yel" "$c_reset"
   printf '    a mitigation; updating the JDK to 17.0.21.1 or later is still recommended.\n'
 fi
-# Tomcat TOMCAT_VER is fetched now, before this run changes anything (the next step rotates the role's password), when
+# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), when
 # the install has none or an older one (sort -V: never a downgrade), or lacks bin/catalina.sh. The deploy step lays it
 # over $CATALINA. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh.
-tc_java() { if id -u "$SVC_USER" >/dev/null 2>&1; then as_svc_user "$@"; else (cd / && "$@"); fi; }
-TC_HAVE=$(tc_java "$JAVA_HOME/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo 2>/dev/null \
+TC_HAVE=$(as_svc_user "$JAVA_HOME/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo 2>/dev/null \
   | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || TC_HAVE=
 TC_STAGED=
 if [ "$(printf '%s\n' "$TC_HAVE" "$TOMCAT_VER" | sort -V | tail -n 1)" = "$TOMCAT_VER" ] \
    && { [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ ! -x "$CATALINA/bin/catalina.sh" ]; }; then
-  info "Apache Tomcat ${TC_HAVE:-(none)} → $TOMCAT_VER, from archive.apache.org. If the download fails, the installer stops here and the install is unchanged"
+  [ -n "$TC_HAVE" ] || [ ! -e "$CATALINA/lib/catalina.jar" ] || TC_HAVE="(version unreadable)"
+  info "Apache Tomcat ${TC_HAVE:-(none)} → $TOMCAT_VER, from archive.apache.org. If the download fails, the installer stops here, before the server or its data change"
   fetch_runtime "apache-tomcat-$TOMCAT_VER" \
     "https://archive.apache.org/dist/tomcat/tomcat-9/v$TOMCAT_VER/bin/apache-tomcat-$TOMCAT_VER.tar.gz" "$TOMCAT_SHA"
   TC_STAGED=$RUNTIME_DIR/apache-tomcat-$TOMCAT_VER
 elif [ "$TC_HAVE" != "$TOMCAT_VER" ]; then
+  [ -x "$CATALINA/bin/catalina.sh" ] || _fail "Apache Tomcat $TC_HAVE in $CATALINA has no bin/catalina.sh. Restore it and re-run."
   info "Apache Tomcat $TC_HAVE in $CATALINA is newer than $TOMCAT_VER: left as it is"
 fi
 
@@ -1046,7 +1047,8 @@ tc_in() {   # tc_in NAME: $TC_NEW/NAME into $CATALINA
 if [ -n "$TC_STAGED" ]; then
   mkdir -p "$CATALINA"; tc_guard lib   # mode 700: umask 077
   { rm -rf "$CATALINA"/.tc-new.?????? && TC_NEW=$(mktemp -d "$CATALINA/.tc-new.XXXXXX") && cp -a "$TC_STAGED/." "$TC_NEW/" \
-    && chmod -R go= "$TC_NEW" && sync -f "$TC_NEW"; } || _fail "Could not copy Apache Tomcat $TOMCAT_VER into $CATALINA"
+    && chmod -R go= "$TC_NEW" && sync -f "$TC_NEW"; } \
+    || { rm -rf "$CATALINA"/.tc-new.??????; _fail "Could not copy Apache Tomcat $TOMCAT_VER into $CATALINA"; }
   [ -e "$CATALINA/conf" ] || TC_FRESH=1
   for _e in "$TC_NEW"/*; do [ "${_e##*/}" = lib ] || tc_in "${_e##*/}"; done
   tc_in lib
@@ -1054,7 +1056,7 @@ if [ -n "$TC_STAGED" ]; then
 else
   info "Apache Tomcat $TC_HAVE already in $CATALINA"
 fi
-rm -rf "$CATALINA"/.tc-new.?????? "$RUNTIME_DIR"/apache-tomcat-*   # this run's copy, or what a killed run left
+rm -rf "$CATALINA"/.tc-new.??????; [ -L "$RUNTIME_DIR" ] || rm -rf "$RUNTIME_DIR"/apache-tomcat-*   # this run's copy, or a killed run's
 # Point Tomcat's HTTP connector at the chosen port. Idempotent across re-runs: rewrite whatever numeric
 # port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched).
 # The file is read first, as $SVC_USER (svc_cat: root never opens a file in that account's tree), unless root unpacked

@@ -277,8 +277,8 @@ exited or credentials cleared while the older agent ran.
 
 - **API clients: a device's app settings need their permission.** `GET` and
   `POST /rest/private/devices/{id}/applicationSettings` now answer `PERMISSION_DENIED` unless the user's role has
-  `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with a custom role and uses
-  these routes needs that permission added to the role.
+  `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with any other role (User,
+  Observer or a custom role) and uses these routes needs that permission added to the role.
 
 ### v0.6.0
 

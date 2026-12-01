@@ -62,6 +62,9 @@ import org.slf4j.LoggerFactory;
 @Path("/private/devices")
 public class DeviceResource {
 
+    /** Headwind's permission for a device's application settings: read and write, as a value can be a secret. */
+    static final String APP_SETTINGS_PERMISSION = "edit_device_app_settings";
+
     private static final Logger log = LoggerFactory.getLogger(DeviceResource.class);
 
     /** A bulk configuration change names no configuration. */
@@ -416,6 +419,11 @@ public class DeviceResource {
     @Path("/{id}/applicationSettings")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getDeviceApplicationSettings(@PathParam("id") @ApiParam("Device ID") Integer id) {
+        if (!SecurityContext.get().hasPermission(APP_SETTINGS_PERMISSION)) {
+            log.error("Unauthorized attempt to read the application settings of device #{} by user {}", id,
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
+        }
         try {
             final List<ApplicationSetting> deviceApplicationSettings = this.deviceDAO.getDeviceApplicationSettings(id);
             return Response.OK(deviceApplicationSettings);
@@ -435,6 +443,11 @@ public class DeviceResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response saveDeviceApplicationSettings(@PathParam("id") @ApiParam("Device ID") Integer id,
                                                   List<ApplicationSetting> applicationSettings) {
+        if (!SecurityContext.get().hasPermission(APP_SETTINGS_PERMISSION)) {
+            log.error("Unauthorized attempt to save the application settings of device #{} by user {}", id,
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
+        }
         try {
             this.deviceDAO.saveDeviceApplicationSettings(id, applicationSettings);
             return Response.OK();

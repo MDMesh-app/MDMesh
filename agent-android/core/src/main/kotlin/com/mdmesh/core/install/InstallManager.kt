@@ -33,6 +33,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
@@ -156,13 +157,13 @@ class InstallManager @Inject constructor(
      * time once, also when it throws ("stopped").
      */
     suspend fun install(req: InstallRequest): InstallOutcome {
-        val started = System.currentTimeMillis()
+        val started = SystemClock.elapsedRealtime()
         var outcome: InstallOutcome? = null
         try {
             return installOnce(req).also { outcome = it }
         } finally {
             val ended = outcome?.let(::logName) ?: "stopped"
-            Log.i(TAG, "install ${req.packageName}: $ended after ${System.currentTimeMillis() - started} ms")
+            Log.i(TAG, "install ${req.packageName}: $ended after ${SystemClock.elapsedRealtime() - started} ms")
         }
     }
 
@@ -181,20 +182,25 @@ class InstallManager @Inject constructor(
                 )
         }
 
-        // 2. Obtain every part (single APK, or base + splits of a bundle), verifying each
-        // part's checksum. All parts install together in one session (step 3).
+        // 2. Obtain every part (single APK, or base + splits of a bundle), then verify each part's checksum. All parts
+        // install together in one session (step 3).
         val parts = req.apkParts
         val fetched = ArrayList<File>(parts.size)
         // Every file we download, recorded as soon as it is named, so it is released even when this is cancelled
         // between the download and the line that would have kept it. Never a caller-provided APK.
         val downloaded: MutableList<File> = Collections.synchronizedList(mutableListOf())
-        val started = System.currentTimeMillis()
+        val started = SystemClock.elapsedRealtime()
         Log.i(TAG, "install ${req.packageName}: fetching ${parts.size} part(s)")
         try {
             for (part in parts) {
-                val file = runCatching { obtainPart(part, downloaded) }
+                fetched += runCatching { obtainPart(part, downloaded) }
                     .getOrElse { return InstallOutcome.Failure(null, "apk fetch failed: ${it.message}") }
-                fetched += file
+            }
+            // Before hashing, and only what was downloaded: a caller-provided APK is already on the device.
+            val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
+            val fetchMs = SystemClock.elapsedRealtime() - started
+            Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms")
+            for ((part, file) in parts.zip(fetched)) {
                 part.sha256?.trim()?.let { expected ->
                     val actual = sha256Of(file)
                     if (!actual.equals(expected, ignoreCase = true)) {
@@ -204,9 +210,7 @@ class InstallManager @Inject constructor(
             }
 
             // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
-            val bytes = fetched.sumOf { it.length() }
-            val fetchMs = System.currentTimeMillis() - started
-            Log.i(TAG, "install ${req.packageName}: fetched $bytes bytes in $fetchMs ms, committing")
+            Log.i(TAG, "install ${req.packageName}: committing")
             val outcome = runCatching { commitInstall(req.packageName, fetched) }
                 .getOrElse { return InstallOutcome.Failure(null, "install session error: ${it.message}") }
 

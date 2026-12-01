@@ -106,9 +106,12 @@ class InstallManagerDownloadTest {
         assertEquals(emptyList<java.io.File>(), leftovers())
     }
 
+    /** The first group of [pattern] in each log line that has it. */
+    private fun logged(pattern: String) = ShadowLog.getLogsForTag("InstallManager")
+        .mapNotNull { Regex(pattern).find(it.msg)?.groupValues?.get(1) }
+
     /** How each install ended, from its log line ("installed", "skipped", "failed" or "stopped"). */
-    private fun endings() = ShadowLog.getLogsForTag("InstallManager").map { it.msg }
-        .mapNotNull { Regex(""": (\w+) after \d+ ms$""").find(it)?.groupValues?.get(1) }
+    private fun endings() = logged(""": (\w+) after \d+ ms$""")
 
     @Test
     fun `an install logs how it ended once, also when it returns early or throws`() = runBlocking {
@@ -119,6 +122,15 @@ class InstallManagerDownloadTest {
         val thrown = runCatching { manager { error("no network here") }.install(missing) }.exceptionOrNull()
         assertTrue(thrown is IOException)
         assertEquals(listOf("failed", "stopped"), endings())
+    }
+
+    @Test
+    fun `the download line counts only what was downloaded`() = runBlocking {
+        val local = context.cacheDir.resolve("split.apk").apply { writeText("already on the device") }
+        val parts = listOf(ApkPart(localPath = local.path, sha256 = sha), ApkPart("http://lan/a.apk", sha256 = sha))
+        manager { chain -> respond(chain, 200, apk) }
+            .install(InstallRequest(packageName = "com.example.absent", parts = parts))
+        assertEquals(listOf("${apk.size}"), logged("""downloaded (\d+) bytes"""))
     }
 
     /** Installs from an [https] (else HTTP) address that redirects to the other kind: was that one asked? */

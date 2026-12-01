@@ -23,7 +23,7 @@ import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.agent.KioskLauncherActivity
-import com.mdmesh.agent.MainActivity
+import com.mdmesh.agent.StatusActivity
 import com.mdmesh.agent.R
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.ui.KioskApp
@@ -47,7 +47,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Every agent screen and dialog, put in a given state for the accessibility tests: the status screen (real
- * MainActivity, drawn from a [StatusUiState]), the kiosk launcher screens (a [KioskRenderer] on a themed activity)
+ * StatusActivity, drawn from a [StatusUiState]), the kiosk launcher screens (a [KioskRenderer] on a themed activity)
  * and the exit dialogs (real KioskLauncherActivity).
  *
  * Every activity started here is destroyed, and every dialog dismissed, by [close]. The audit harness this grew
@@ -112,10 +112,10 @@ class A11yScreens {
     // ---- status screen ----
 
     /** The status screen with [kiosk] configured, drawn from [state] (null: the screen's own state). */
-    fun status(kiosk: KioskApplyPayload?, state: StatusUiState?): MainActivity {
+    fun status(kiosk: KioskApplyPayload?, state: StatusUiState?): StatusActivity {
         val store = SharedPrefsConfigStateStore(app)
         if (kiosk == null) store.clear() else store.save(ConfigApplyPayload(revision = "a".repeat(64), kiosk = kiosk))
-        val a = start(Robolectric.buildActivity(MainActivity::class.java))
+        val a = start(Robolectric.buildActivity(StatusActivity::class.java))
         if (state != null) {
             // The screen's own state loads from storage on other threads; drawn after [state], it would undo it.
             val model = ViewModelProvider(a)[StatusViewModel::class.java]

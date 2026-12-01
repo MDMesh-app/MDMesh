@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import com.mdmesh.agent.StatusActivity
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.core.config.ServerConfigStore
 import com.mdmesh.core.location.LocationPermissions
@@ -78,6 +79,9 @@ class AdminReceiver : DeviceAdminReceiver() {
     override fun onLockTaskModeEntering(context: Context, intent: Intent, pkg: String) {
         super.onLockTaskModeEntering(context, intent, pkg)
         KioskGuardWorker.schedule(context)
+        // Android 9+ sets the lock a moment after the kiosk launcher asks, so the status screen's tasks are closed
+        // here. Only that launcher starts lock task on this agent, so the lock's root is its task, never one of these.
+        if (StatusActivity.inKiosk(context)) StatusActivity.removeTasks(context)
     }
 
     /** Lock task left: the guard is disarmed once nothing keeps the device in kiosk (an exit may wait on this). */

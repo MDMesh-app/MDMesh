@@ -17,6 +17,9 @@ Fixes
 - Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
   installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
   device. Needs this release's agent (thanks @alessfi).
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
+  configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
+  this release's agent (thanks @alessfi for the report).
 - Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
   <server>" instead of "HTTP 302".
 - Agent: a failed app download names only the server, not the full address, so a signed download link's token no

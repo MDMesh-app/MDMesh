@@ -45,20 +45,20 @@
     <ID>MagicNumber:KioskLauncherActivity.kt$KioskLauncherActivity$6</ID>
     <ID>MagicNumber:KioskLauncherActivity.kt$KioskLauncherActivity$72</ID>
     <ID>MagicNumber:KioskLauncherActivity.kt$KioskLauncherActivity$96</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$0.10f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$11f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$12f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$13f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$14f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$15f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$16</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$16f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$20</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$24</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$28</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$30f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$4</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$40</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$0.10f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$11f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$12f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$13f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$14f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$15f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$16</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$16f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$20</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$24</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$28</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$30f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$4</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$40</ID>
     <ID>MagicNumber:ResetPasswordTokenStore.kt$ResetPasswordTokenStore$32</ID>
     <ID>MagicNumber:TransportManager.kt$TransportManager$1_000L</ID>
     <ID>MagicNumber:TransportManager.kt$TransportManager$5</ID>
@@ -136,7 +136,7 @@
     <ID>TooManyFunctions:AgentModule.kt$AgentModule</ID>
     <ID>TooManyFunctions:InstallManager.kt$InstallManager</ID>
     <ID>TooManyFunctions:KioskLauncherActivity.kt$KioskLauncherActivity : ComponentActivity</ID>
-    <ID>TooManyFunctions:MainActivity.kt$MainActivity : ComponentActivity</ID>
+    <ID>TooManyFunctions:StatusActivity.kt$StatusActivity : ComponentActivity</ID>
     <ID>UseCheckOrError:CommandDispatcherTest.kt$CommandDispatcherTest.&lt;no name provided&gt;$throw IllegalStateException("kaboom")</ID>
     <ID>WildcardImport:ConfigApplierTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:KioskApplierTest.kt$import org.junit.Assert.*</ID>

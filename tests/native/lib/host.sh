@@ -338,6 +338,11 @@ check_install() {
   if git -C "$REPO" show "$ref:install/install-native.sh" 2>/dev/null | grep -- '-XX:-UseBASE64Intrinsics' > /dev/null; then
     check "server JVM runs with -XX:-UseBASE64Intrinsics" "$(guest base64-flag)" "false {command line}"
   fi
+  # The code under test runs its image's Tomcat, and the rewrite rule works (a rollback checks the Tomcat it leaves itself).
+  if [ "$ref" = "$TO_SHA" ]; then
+    check_tomcat
+    check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
+  fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
   check "admin can sign in (status:passwordReset)" "$(admin_login_ok)" "OK:False"
   e2e="$WORK/e2e-$label.sh"
@@ -353,6 +358,21 @@ check_install() {
     E2E_RESULT="skipped (none in $ref)"
   fi
 }
+
+# tomcat_tag REF: the Tomcat version of REF's server image; tomcat_pin REF: the one REF's native installer pins.
+tomcat_tag() { "$REPO/scripts/tomcat-pin.sh" "$1" | cut -d' ' -f1; }
+tomcat_pin() { "$REPO/scripts/tomcat-pin.sh" "$1" | cut -d' ' -f2; }
+check_tomcat() {
+  check "Tomcat $(tomcat_tag "$TO_SHA"), the service user's, temp/ work/ webapps/ROOT only, no copy left" \
+    "$(guest tomcat)" "$(tomcat_tag "$TO_SHA") mdmesh temp,webapps/ROOT,work"
+}
+# rerun LABEL WHAT: the installer again over the install, keeping its port and base URL: it exits 0 and passes the checks.
+rerun() {
+  local rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "$1" || rc=$?
+  check "the run after $2 exits 0" "$rc" 0; check_install "$1" "$TO_SHA"
+}
+plant_extras() { guest plant-extras; guest extras > "$OUT/extras.before"; }
+extras_kept() { check "an operator's Tomcat files kept by $1 (owner, md5)" "$(guest extras)" "$(cat "$OUT/extras.before")"; }
 
 # --- continuity across an upgrade ------------------------------------------------------------------------------------
 # continuity_before: enroll a device through /agent/v1 (as scripts/agent-v1-e2e.sh does) and record its credentials,

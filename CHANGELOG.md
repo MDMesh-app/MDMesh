@@ -9,7 +9,25 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
+  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
+  device. Needs this release's agent (thanks @alessfi).
+- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
+  longer shows in the console.
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
+
 Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
 

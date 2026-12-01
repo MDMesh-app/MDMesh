@@ -458,30 +458,16 @@ public class AgentResource {
             row.setTelemetry(telJson);
             row.setReportedImeis(reportedImeis(tel));
             row.setUpdatedAt(System.currentTimeMillis());
-            try {
-                commandDAO.upsertState(row);
-                // Mirror the Android version into the device row (infojson) so the device LIST — which
-                // reads infojson->>'androidVersion', not the state table — shows it.
-                if (androidRelease != null && !androidRelease.isEmpty()) {
-                    commandDAO.updateAndroidVersion(deviceNumber, androidRelease);
-                }
-            } catch (PersistenceException ex) {
-                // A state the database refuses is skipped (the last one stored stays): the device would send it again
-                // on every check-in and never get a command. Outside any transaction, so a refused statement leaves
-                // the rest of the check-in alone. An error that isn't the state's fault fails the check-in.
-                if (!isDataError(ex)) {
-                    throw ex;
-                }
-                warnIgnored("Device " + deviceNumber, "state", "refused by the database (SQL state "
-                        + sqlState(ex).orElse(null) + ")");
+            unlessRefused(deviceNumber, "state", () -> commandDAO.upsertState(row));
+            // Mirror the Android version into the device row (infojson) so the device LIST — which
+            // reads infojson->>'androidVersion', not the state table — shows it.
+            if (androidRelease != null && !androidRelease.isEmpty()) {
+                unlessRefused(deviceNumber, "androidRelease",
+                        () -> commandDAO.updateAndroidVersion(deviceNumber, androidRelease));
             }
             // Append the reported location (dynamic.location) to the device's breadcrumb trail.
             recordLocation(deviceNumber, tel);
         }
-
-        // Stamp last-seen so the admin UI shows the device online: after the state, so a check-in that fails on its
-        // write doesn't.
-        commandDAO.touchLastUpdate(deviceNumber);
 
         int eventsAccepted = ingestEvents(device, request.getEvents(),
                 AgentProtocol.atLeast(request.getProtocolVersion(), 1, 12));
@@ -570,6 +556,12 @@ public class AgentResource {
         appReconciler.reconcile(device, deviceTokens, appsRevision, now);
         // A staged agent update whose command expired (its result was lost) or was never queued: queue it again here.
         rolloutRequeuer.requeue(device, now);
+
+        // Stamp last-seen so the admin UI shows the device online: after the writes above, so a check-in that fails
+        // before the server picks the device's commands doesn't (one that fails delivering them below still can);
+        // before the delivery, so a stamp that fails can't lose commands already claimed. It also ends the enrollment
+        // retry window (markCheckedIn), so that now closes only after a check-in gets this far.
+        commandDAO.touchLastUpdate(deviceNumber);
 
         List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
@@ -717,6 +709,24 @@ public class AgentResource {
         row.setTs(e.getTs() == null ? System.currentTimeMillis() : e.getTs());
         row.setDetail(withoutNul(detail));
         return row;
+    }
+
+    /**
+     * Runs a check-in's write of a value the device reported. One the database refuses (SQL state class 22 or 23) is
+     * skipped with a logged reason and the stored value stays: the device would send it again on every check-in and
+     * never get a command. Outside any transaction, so a refused statement leaves the rest of the check-in alone. An
+     * error that isn't the value's fault fails the check-in.
+     */
+    private static void unlessRefused(String deviceNumber, String field, Runnable write) {
+        try {
+            write.run();
+        } catch (PersistenceException ex) {
+            if (!isDataError(ex)) {
+                throw ex;
+            }
+            warnIgnored("Device " + deviceNumber, field, "refused by the database (SQL state "
+                    + sqlState(ex).orElse(null) + ")");
+        }
     }
 
     /** The database refused the data itself (SQL state class 22 or 23): retrying the same values fails the same way. */

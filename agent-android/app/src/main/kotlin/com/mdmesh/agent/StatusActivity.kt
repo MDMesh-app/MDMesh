@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -121,16 +122,20 @@ class StatusActivity : ComponentActivity() {
 
     companion object {
         private const val DIALOG_RETURN = "return"
+        private const val TAG = "StatusActivity"
 
         /**
          * Removes this screen's tasks; for a kiosk that has taken the screen ([KioskLauncherActivity]). A task left
          * behind the kiosk is brought forward by the next launch (an app drawer, an OEM sidebar) with its old window,
          * which shows until [onResume] closes it: about a second on Android 11. Without one, a launch shows nothing
          * ([LaunchActivity]). Matched by the task's root: this screen, or the launcher entry (a task from an agent
-         * before this screen had its own affinity).
+         * before this screen had its own affinity). Only under a lock the kiosk launcher started: removing the lock's
+         * root task ends the lock.
          */
         fun removeTasks(context: Context) {
-            val tasks = context.getSystemService(ActivityManager::class.java)?.appTasks ?: return
+            val tasks = runCatching { context.getSystemService(ActivityManager::class.java)?.appTasks }
+                .onFailure { Log.w(TAG, "status screen tasks not listed", it) }
+                .getOrNull() ?: return
             for (task in tasks) {
                 // A task that ended meanwhile throws; it's gone either way.
                 runCatching {

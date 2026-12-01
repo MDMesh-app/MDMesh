@@ -31,6 +31,31 @@ class KioskOwnAppTest : KioskHarness() {
         assertFalse(holdShowing())
     }
 
+    /** Pinned to the agent, with other apps: the grid says why it opens nothing, like a pinned app that is missing. */
+    @Test fun aSingleAppKioskOfTheAgentWithOtherAppsSaysWhy() {
+        launch(single.copy(allowedPackages = listOf(own, other), pinPackage = own))
+        assertEquals(0, ownStarts())
+        assertNotNull(findText(decor, s(R.string.kiosk_app_is_agent)))
+        assertNotNull(findText(decor, "scanner"))
+    }
+
+    /** Adding the agent changes nothing drawn, so a change that also recolours is only a restyle. */
+    @Test fun addingTheAgentWithNewColoursOnlyRestyles() {
+        launch(single)
+        bounce(4)
+        assertTrue(holdShowing())
+        tapExitKiosk()
+        edit(pinDialog()!!.window!!.decorView)!!.setText("48")
+        drainStarts()
+        val white = single.theme.copy(backgroundColor = "#FFFFFF")
+        saveKiosk(single.copy(allowedPackages = single.allowedPackages + own, theme = white))
+        settle()
+        assertEquals("prompt and typed PIN kept", "48", edit(pinDialog()!!.window!!.decorView)!!.text.toString())
+        assertEquals("not opened again", 0, pinnedStarts())
+        val title = findText(decor, s(R.string.kiosk_hold_title))!!
+        assertEquals("drawn in the new palette", 0xFF1B2230.toInt(), title.currentTextColor)
+    }
+
     @Test fun theAgentIsNoTileInAGridKiosk() {
         ownIconDraws()
         launch(grid.copy(allowedPackages = listOf(own, other)))

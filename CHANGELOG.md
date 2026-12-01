@@ -28,7 +28,8 @@ Fixes
   Deploy dialog, which called a device online for two hours, now uses the same rule and shows wiped devices as
   Wiped, and no longer lets you pick them. The Enroll page watches for new devices for 60 minutes instead of 30.
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
-  configuration that lists the MDMesh app leaves it out. Needs this release's agent (thanks @alessfi for the report).
+  configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
+  this release's agent (thanks @alessfi for the report).
 
 ## v0.6.0 — 2026-11-27
 

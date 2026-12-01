@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Intent
 import com.mdmesh.agent.StatusActivity
+import com.mdmesh.agent.admin.AdminReceiver
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,9 @@ class KioskStatusScreenTaskTest : KioskHarness() {
     private fun appTasks(vararg tasks: ActivityManager.AppTask) =
         shadowOf(app.getSystemService(ActivityManager::class.java)).setAppTasks(tasks.toList())
 
+    private fun lockTask(state: Int) =
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setLockTaskModeState(state)
+
     @Test fun enteringAKioskRemovesTheStatusScreenTaskOnly() {
         appTasks(status, otherTask)
         launch(null)
@@ -51,10 +55,38 @@ class KioskStatusScreenTaskTest : KioskHarness() {
         assertTrue(removed(legacy))
     }
 
+    /**
+     * Upgrade: an older agent's status screen could enter lock task itself, so a lock this launcher finds already on
+     * may have that task at its root. Removing it would end the kiosk.
+     */
+    @Test fun aLockFromAnOlderAgentKeepsItsStatusScreenTask() {
+        val legacy = task("com.mdmesh.agent.MainActivity")
+        appTasks(legacy)
+        lockTask(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        launch(grid)
+        coverAndReturn()
+        assertFalse(removed(legacy))
+    }
+
+    /** Android 9+ sets the lock after startLockTask returns: the tasks go once the entering broadcast comes. */
+    @Test fun theTasksGoOnceLockTaskIsEntered() {
+        appTasks(status, otherTask)
+        lockTask(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        AdminReceiver().onLockTaskModeEntering(app, Intent(), app.packageName)
+        assertTrue(removed(status))
+        assertFalse(removed(otherTask))
+    }
+
+    @Test fun screenPinningEnteredLeavesTheStatusScreen() {
+        appTasks(status)
+        lockTask(ActivityManager.LOCK_TASK_MODE_PINNED)
+        AdminReceiver().onLockTaskModeEntering(app, Intent(), app.packageName)
+        assertFalse(removed(status))
+    }
+
     @Test fun screenPinningIsNoKioskAndLeavesTheStatusScreen() {
         appTasks(status)
-        shadowOf(app.getSystemService(ActivityManager::class.java))
-            .setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_PINNED)
+        lockTask(ActivityManager.LOCK_TASK_MODE_PINNED)
         launch(grid)
         assertFalse(removed(status))
     }

@@ -119,6 +119,9 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Acts once per return to the front, whichever of onResume and the kiosk delivery comes first. */
     private val resumeGate = HomeResumeGate()
 
+    /** This task started the lock task, so it is the lock's root. */
+    private var lockedHere = false
+
     /** The display density the grid's icons were loaded for. */
     private var densityDpi = 0
 
@@ -275,7 +278,7 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /**
      * [p] as drawn and opened: the agent's own app is never shown or opened in its kiosk, as its status screen closes
-     * there ([withoutApp]). [active] keeps the kiosk as saved, which the exit and every same-kiosk check compare.
+     * there ([withoutApp]). Every same-kiosk check compares these; [active] keeps the kiosk as saved for the exit.
      */
     private fun drawn(p: KioskApplyPayload): KioskApplyPayload = p.withoutApp(packageName)
 
@@ -291,16 +294,19 @@ class KioskLauncherActivity : ComponentActivity() {
         val restored = dialogs.takeRestored()
         val previous = active
         active = p
+        // Compared as drawn: a change that only adds or drops the agent's own app changes nothing on screen.
+        val was = previous?.let(::drawn)
+        val now = p?.let(::drawn)
         // On every kiosk state (each HomeResumeGate step, so a failed image is retried when HOME comes back): the
         // image only repaints the backdrop, it never reopens the pinned app or clears a hold.
         showBackdrop(p)
         // The kiosk an exit dialog was opened for is gone or replaced (a remote exit or re-entry, also one that
         // arrived while the launcher was stopped): close it rather than leave it on a kiosk it wasn't for.
-        if (previous != null && p?.sameKioskAs(previous) != true) dialogs.dismiss()
+        if (was != null && now?.sameKioskAs(was) != true) dialogs.dismiss()
         // Only the look changed (colours, icon size, image, fit, focal point): redrawn in place, below; the kiosk
         // itself is unchanged, so nothing is entered, pinned or opened again for it.
-        val restyled = restyledOnly(previous, p)
-        when (resumeGate.onDelivery(KioskDelivery.of(previous?.let(::drawn), p?.let(::drawn)))) {
+        val restyled = restyledOnly(was, now)
+        when (resumeGate.onDelivery(KioskDelivery.of(was, now))) {
             HomeResumeGate.Step.IDLE -> {
                 dialogs.dismiss()
                 // The kiosk ended: a crash-loop hold ends with it, so a kiosk entered later starts afresh.
@@ -320,7 +326,7 @@ class KioskLauncherActivity : ComponentActivity() {
                 val kiosk = p ?: return
                 // Pin first: a held device (a loop that tripped just before a reboot) is still in kiosk.
                 startLockTaskSafely()
-                val changed = previous != null && !kiosk.sameKioskAs(previous)
+                val changed = was != null && now?.sameKioskAs(was) != true
                 val held = returns.onApplied(changed) == KioskReturnPolicy.Action.HOLD
                 val shown = if (held) hold(kiosk) else show(kiosk)
                 KioskExitDialogs.reopenOn(shown, restored)?.let { reopenExitDialog(it, kiosk) }
@@ -387,7 +393,7 @@ class KioskLauncherActivity : ComponentActivity() {
         val packages = drawn(p).allowedPackages.distinct()
         val known = (screen as? KioskScreen.Grid)?.takeIf { it.packages == packages }?.apps
         // Single-app kiosk whose app can't be opened: the grid says so (and its other apps stay usable).
-        val missing = drawn(p).pinPackage?.takeIf { p.mode == "single" && !pinnedLaunchable(p) }
+        val missing = p.pinPackage?.takeIf { p.mode == "single" && !pinnedLaunchable(p) }
         val grid = KioskScreen.Grid(palette(p), exitFor(p), IconSize.of(p.theme.iconSize), packages, known, missing)
         render(grid)
         load {
@@ -450,20 +456,23 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Which boot this is: a saved crash-loop hold belongs to the boot it started in. */
     private fun bootCount(): Long = Boot.count(this)
 
-    /** Locks this task as the kiosk, and closes the status screen's task, which must not stay behind a kiosk. */
+    /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
+            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
+                startLockTask()
+                lockedHere = true
+            }
         }
-        // Only once the kiosk has the screen: a refused or failed start, or screen pinning, is no kiosk.
-        if (StatusActivity.inKiosk(this)) {
-            runCatching { StatusActivity.removeTasks(this) }
-                .onFailure { Log.w(TAG, "status screen task not removed", it) }
-        }
+        // Only once the kiosk has the screen (a refused start, or screen pinning, is no kiosk; Android 9+ sets it a
+        // moment later, when AdminReceiver closes them), and under a lock this task started, so it is the lock's root:
+        // removing the root task ends the lock, and an older agent's status screen could be one.
+        if (lockedHere && StatusActivity.inKiosk(this)) StatusActivity.removeTasks(this)
     }
 
     private fun stopLockTaskSafely() {
+        lockedHere = false
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
             if (am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()

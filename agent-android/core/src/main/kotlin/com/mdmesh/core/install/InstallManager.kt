@@ -44,6 +44,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Collections
@@ -155,16 +156,20 @@ class InstallManager @Inject constructor(
     /**
      * Downloads (or reads) the APK, applies the version policy, then performs a silent
      * install and awaits the platform's result. Returns the mapped [InstallOutcome]. Logs how it ended and the total
-     * time once, also when it throws ("stopped").
+     * time once: "stopped" when cancelled, and only the class of anything else it throws, never the message.
      */
     suspend fun install(req: InstallRequest): InstallOutcome {
         val started = SystemClock.elapsedRealtime()
-        var outcome: InstallOutcome? = null
-        try {
-            return installOnce(req).also { outcome = it }
-        } finally {
-            val ended = outcome?.let(::logName) ?: "stopped"
-            Log.i(TAG, "install ${req.packageName}: $ended after ${SystemClock.elapsedRealtime() - started} ms")
+        fun ended(how: String) =
+            Log.i(TAG, "install ${req.packageName}: $how after ${SystemClock.elapsedRealtime() - started} ms")
+        return try {
+            installOnce(req).also { ended(logName(it)) }
+        } catch (e: CancellationException) {
+            ended("stopped")
+            throw e
+        } catch (e: Exception) {
+            ended("error: ${e.javaClass.simpleName}")
+            throw e
         }
     }
 
@@ -183,28 +188,26 @@ class InstallManager @Inject constructor(
                 )
         }
 
-        // 2. Obtain every part (single APK, or base + splits of a bundle), then verify each part's checksum. All parts
-        // install together in one session (step 3).
+        // 2. Obtain every part (single APK, or base + splits of a bundle), verifying each
+        // part's checksum. All parts install together in one session (step 3).
         val parts = req.apkParts
         val fetched = ArrayList<File>(parts.size)
         // Every file we download, recorded as soon as it is named, so it is released even when this is cancelled
         // between the download and the line that would have kept it. Never a caller-provided APK.
         val downloaded: MutableList<File> = Collections.synchronizedList(mutableListOf())
-        val started = SystemClock.elapsedRealtime()
+        var fetchMs = 0L
         Log.i(TAG, "install ${req.packageName}: fetching ${parts.size} part(s)")
         try {
             for (part in parts) {
-                fetched += runCatching { obtainPart(part, downloaded) }
+                val partStarted = SystemClock.elapsedRealtime()
+                val file = runCatching { obtainPart(part, downloaded) }
                     .getOrElse {
                         if (it is CancellationException) throw it
-                        return InstallOutcome.Failure(null, "apk fetch failed: ${it.message}")
+                        val what = if (part.localPath != null) "read" else "fetch"
+                        return InstallOutcome.Failure(null, "apk $what failed: ${it.message}")
                     }
-            }
-            // Before hashing, and only what was downloaded: a caller-provided APK is already on the device.
-            val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
-            val fetchMs = SystemClock.elapsedRealtime() - started
-            Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms")
-            for ((part, file) in parts.zip(fetched)) {
+                fetchMs += SystemClock.elapsedRealtime() - partStarted
+                fetched += file
                 part.sha256?.trim()?.let { expected ->
                     val actual = sha256Of(file)
                     if (!actual.equals(expected, ignoreCase = true)) {
@@ -214,7 +217,9 @@ class InstallManager @Inject constructor(
             }
 
             // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
-            Log.i(TAG, "install ${req.packageName}: committing")
+            // Downloaded bytes only (a caller-provided APK is already on the device); fetchMs leaves out the hashing.
+            val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
+            Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms, committing")
             val outcome = runCatching { commitInstall(req.packageName, fetched) }
                 .getOrElse {
                     if (it is CancellationException) throw it
@@ -345,7 +350,11 @@ class InstallManager @Inject constructor(
         }
 
     private suspend fun obtainPart(part: ApkPart, downloaded: MutableList<File>): File {
-        part.localPath?.let { return File(it) }
+        part.localPath?.let { path ->
+            val file = File(path)
+            if (!file.isFile || !file.canRead()) throw FileNotFoundException("$path is missing or unreadable")
+            return file
+        }
         val url = requireNotNull(part.url) { "install part needs either url or localPath" }
         return withContext(Dispatchers.IO) { download(url, downloaded) }
     }

@@ -86,6 +86,7 @@ import {
 } from '../data/kiosk';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
+import { useNow } from '../data/useNow';
 import {
   DASH,
   cleanFixes,
@@ -107,16 +108,6 @@ import './DeviceDetailPage.css';
 
 const POLL_MS = 5000;
 const DAY = 24 * 3600 * 1000;
-
-/** Re-render on an interval so relative times ("checked in 3m ago") and presence stay current. */
-function useNow(ms: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
 
 /* ===============================================================================================================
    Name (description) editing, in the rail header

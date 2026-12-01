@@ -75,6 +75,9 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.SYNC_DEVICE_APPS, "POST", "/rest/private/agent/v1/devices/h0001/syncApps");
         route(ResourceAuditInfo.RETRY_DEVICE_CONFIG, "POST", "/rest/private/agent/v1/devices/h0001/retryConfig");
         route(ResourceAuditInfo.MINT_ENROLL_TOKEN, "POST", "/rest/private/agent/v1/token");
+        route(ResourceAuditInfo.START_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout");
+        route(ResourceAuditInfo.PROMOTE_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/promote");
+        route(ResourceAuditInfo.CANCEL_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/cancel");
     }
 
     /** Rules that store no body: it is mostly secret, or there is none. */
@@ -189,18 +192,20 @@ public class AuditBodyMaskingTest {
 
     @Test
     public void secretKeysAreMaskedOnEveryOtherRouteAtAnyDepthAndInAnyCase() throws IOException, ServletException {
+        // Digit-only secrets are longer than the 13-digit createTime in toLogString(), so they can't turn up in it.
         String body = "{\"id\":3,\"name\":\"Acme app\",\"pinPackage\":\"com.acme\",\"kioskKeyguard\":true,"
                 + "\"keyCode\":66,\"url\":\"https://ops:url-1@cdn.example/a.apk\","
                 + "\"PASSWORD\":\"upper-2\",\"WiFiPassWord\":\"mixed-3\","
                 + "\"deep\":[{\"x\":{\"ApiKey\":\"key-4\",\"deviceSecret\":\"dev-5\",\"enrollToken\":\"enr-6\"}}],"
-                + "\"authData\":\"auth-7\",\"kioskPin\":\"8642\",\"pin\":1357,\"token\":{\"v\":\"tok-8\"},"
+                + "\"authData\":\"auth-7\",\"kioskPin\":\"86428642864286\",\"pin\":13579135791357,"
+                + "\"token\":{\"v\":\"tok-8\"},"
                 + "\"Secret\":\"sec-9\",\"twoFactorSecret\":\"totp-10\",\"authToken\":\"at-11\","
                 + "\"passwordResetToken\":\"prt-12\",\"signupToken\":\"st-13\"}";
-        String[] secrets = {"url-1", "upper-2", "mixed-3", "key-4", "dev-5", "enr-6", "auth-7", "8642", "1357",
-                "tok-8", "sec-9", "totp-10", "at-11", "prt-12", "st-13"};
+        String[] secrets = {"url-1", "upper-2", "mixed-3", "key-4", "dev-5", "enr-6", "auth-7",
+                "86428642864286", "13579135791357", "tok-8", "sec-9", "totp-10", "at-11", "prt-12", "st-13"};
         for (ResourceAuditInfo rule : new ResourceAuditInfo[]{ResourceAuditInfo.UPDATE_APP,
                 ResourceAuditInfo.UPDATE_GROUP, ResourceAuditInfo.UPDATE_DESIGN, ResourceAuditInfo.MINT_ENROLL_TOKEN,
-                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK}) {
+                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
             AuditLogRecord record = audit(rule, body);
             assertNoSecret(record, secrets);
 
@@ -552,7 +557,7 @@ public class AuditBodyMaskingTest {
         return record;
     }
 
-    private static JsonNode storedBody(AuditLogRecord record) throws IOException {
+    static JsonNode storedBody(AuditLogRecord record) throws IOException {
         String payload = record.getPayload();
         int start = payload.indexOf("\nBody: ") + "\nBody: ".length();
         int end = payload.lastIndexOf("\nUser-Agent: ");

@@ -182,8 +182,8 @@ to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still
 From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier releases ran, reached its end of life in
 November 2026). A new major version can't open an older one's data, so an existing install moves its database once,
 with `scripts/pg-upgrade-18.sh`. Run it in the install directory, as the user who runs `docker compose` there. It needs
-`python3`, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the
-size of the PostgreSQL 14 volume. It:
+Docker Compose 2.3 or newer, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about
+2.5 times the size of the PostgreSQL 14 volume (measured on the 14 volume's disk). It:
 
 1. checks the volumes, the compose file and the free space, and pulls the PostgreSQL 14 image the install ran and
    `postgres:18`, before it changes anything;
@@ -204,7 +204,9 @@ it stops and changes nothing. When it stops after the stack stopped, it says how
 `docker compose start` (or `docker compose up -d`, as it says); on a from-source install, check out the release you ran
 before and run `./setup.sh`. The 14 volume keeps using its disk space until you remove it (Afterwards, below). Only the
 database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the restore, and
-changes nothing, so move those by hand.
+changes nothing, so move those by hand. A database the postgres service keeps outside the volumes (a bind mount) is
+not the script's either: move it by hand (`pg_dump` from 14, restore into 18 with its data mounted on
+`/var/lib/postgresql`); with PostgreSQL 18's data mounted there, the script and `./setup.sh` leave it alone.
 
 The move is a dump and restore, not `pg_upgrade`: the official images hold one major version each, and a restore
 builds every index anew under PostgreSQL 18 and its image's text sort order, where a copied data directory would keep
@@ -260,9 +262,9 @@ stops next to it, naming it.
 leaves that to you. To keep a copy, dump it (`mdmesh_pgdata18` is your `COMPOSE_PROJECT_NAME_pgdata18`):
 
 ```bash
-docker run -d --name pgdata18-copy --network none -v mdmesh_pgdata18:/var/lib/postgresql postgres:18
+docker run -d --name pgdata18-copy --network none -v mdmesh_pgdata18:/var/lib/postgresql postgres:18  # or the pinned image
 docker exec pgdata18-copy pg_isready      # again until it says "accepting connections"
-docker exec pgdata18-copy pg_dump -U mdmesh -d mdmesh -Fc > pgdata18-before-going-back.dump
+(umask 077; docker exec pgdata18-copy pg_dump -U mdmesh -d mdmesh -Fc > pgdata18-before-going-back.dump)
 docker rm -f pgdata18-copy
 ```
 

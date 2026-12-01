@@ -17,6 +17,10 @@ Security
 - Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
   issues. Docker installs have run 9.0.124 since v0.6.0.
 
+New
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling or finishing it are recorded, with who did it (#265).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

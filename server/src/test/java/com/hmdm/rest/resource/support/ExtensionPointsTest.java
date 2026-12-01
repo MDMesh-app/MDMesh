@@ -9,11 +9,8 @@ import com.hmdm.extension.DesiredConfigContributor;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.LogCapture;
 import com.hmdm.util.DesiredConfigBuilder;
-import org.apache.log4j.AppenderSkeleton;
-import org.apache.log4j.Level;
-import org.apache.log4j.Logger;
-import org.apache.log4j.spi.LoggingEvent;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -35,24 +32,16 @@ import static org.junit.Assert.assertTrue;
 /** How the server plugins' extension points are gathered at start: the ids they run under, and what is logged. */
 public class ExtensionPointsTest {
 
-    private final List<String> warnings = new ArrayList<>();
-    private AppenderSkeleton capture;
+    private LogCapture log;
 
     @Before
-    public void captureWarnings() {
-        capture = new AppenderSkeleton() {
-            @Override protected void append(LoggingEvent event) {
-                if (event.getLevel().isGreaterOrEqual(Level.WARN)) warnings.add(event.getRenderedMessage());
-            }
-            @Override public void close() {}
-            @Override public boolean requiresLayout() { return false; }
-        };
-        Logger.getLogger(ExtensionPoints.class).addAppender(capture);
+    public void captureLog() {
+        log = LogCapture.of(ExtensionPoints.class);
     }
 
     @After
-    public void releaseWarnings() {
-        Logger.getLogger(ExtensionPoints.class).removeAppender(capture);
+    public void releaseLog() {
+        log.close();
     }
 
     private static ConfigurationExtensionValidator validator(String id) {
@@ -81,6 +70,7 @@ public class ExtensionPointsTest {
         new ExtensionPoints(new LinkedHashSet<>(Arrays.asList(validator("netaccess"), validator("netaccess-server"))),
                 new LinkedHashSet<>(Collections.singletonList(contributor("netaccess"))),
                 Fakes.pluginStatus((plugin, customer) -> !installed.contains(plugin)));
+        List<String> warnings = log.warnings();
         assertEquals(2, warnings.size());
         assertTrue(warnings.get(0), warnings.get(0).contains("validator \"netaccess\" runs for no customer"));
         assertTrue(warnings.get(0), warnings.get(0).contains("installed and on"));
@@ -91,7 +81,7 @@ public class ExtensionPointsTest {
     public void installedPluginsStartWithoutAWarning() {
         Fakes.extensionPoints(Collections.singletonList(validator("netaccess")),
                 Collections.singletonList(contributor("netaccess")));
-        assertEquals(Collections.emptyList(), warnings);
+        assertEquals(Collections.emptyList(), log.warnings());
     }
 
     /**

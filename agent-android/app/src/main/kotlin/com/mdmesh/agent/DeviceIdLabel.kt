@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * What the status screen's DEVICE ID area shows, decided from the persisted state (pure, so it is tested with the state
- * production shows it in). The words are string resources; MainActivity formats them.
+ * production shows it in). The words are string resources; StatusActivity formats them.
  */
 object DeviceIdLabel {
 

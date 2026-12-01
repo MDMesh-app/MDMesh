@@ -9,16 +9,51 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
+  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
+  device. Needs this release's agent (thanks @alessfi).
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
+  configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
+  this release's agent (thanks @alessfi for the report).
+- A newly enrolled device applies its configuration before it downloads the configuration's apps, so a kiosk starts
+  at once instead of after the downloads. Enrollment itself no longer queues the apps: the first check-in does, right
+  after the configuration. Until the download finishes, the kiosk shows the app marked not installed, then opens it.
+  A configuration with app permission rules shows its first apply as failed (app not installed), and the device under
+  Needs attention, until the app finishes installing, then in sync, as it already does when an app is added to a
+  configuration.
+- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
+  longer shows in the console.
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
+
+Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
+
+## v0.6.1 — 2026-12-01
+
 Upgrading
 - Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
   edit device app settings, as the role editor says (thanks @jzelez, #221;
-  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
+- Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
 
-New
-- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
-  fleet, and cancelling or finishing it are recorded, with who did it (#265).
+Security
+- Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
+  issues. Docker installs have run 9.0.124 since v0.6.0.
 
 Fixes
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling it (Finish in the console) are now recorded, with who did it (#265).
 - Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
   characters no longer breaks the code.
 - Library: an uploaded split APK bundle is named after the app label in its base APK, or its package name when it
@@ -31,12 +66,12 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
-- A newly enrolled device applies its configuration before it downloads the configuration's apps, so a kiosk starts
-  at once instead of after the downloads. Enrollment itself no longer queues the apps: the first check-in does, right
-  after the configuration. Until the download finishes, the kiosk shows the app marked not installed, then opens it.
-  A configuration with app permission rules shows its first apply as failed (app not installed), and the device under
-  Needs attention, until the app finishes installing, then in sync, as it already does when an app is added to a
-  configuration.
+
+Under the hood
+- Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl
+  12.2.2, react-router 8.5.3 (console).
+
+0.7.0 is a longer cycle, with patches in between.
 
 ## v0.6.0 — 2026-11-27
 

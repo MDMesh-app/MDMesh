@@ -11,7 +11,7 @@ Unreleased.
 
 Upgrading
 - Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
-  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
 
 Security
 - Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat

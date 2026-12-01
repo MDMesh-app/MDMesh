@@ -278,7 +278,7 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
-### v0.6.3
+### Unreleased
 
 - **Native installs download Tomcat 9.0.124** from `archive.apache.org` during the update. A host that can't reach it
   stops before the server or its data change; allow it and run the update again ([Native installs](#native-installs)).

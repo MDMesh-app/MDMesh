@@ -73,14 +73,15 @@
             android:launchMode="singleTask"
             android:taskAffinity=":status" />
 
-        <!-- Opens the status screen outside a kiosk. No window at all (Theme.NoDisplay draws no starting window or
-             splash), so a launch inside a kiosk (an app drawer, an OEM sidebar, am start) shows nothing. -->
+        <!-- Opens the status screen outside a kiosk. Draws nothing, with no starting window or splash
+             (Theme.MdmAgent.Launch), so a launch inside a kiosk (an app drawer, an OEM sidebar, am start) shows
+             nothing. -->
         <activity
             android:name=".LaunchActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:theme="@android:style/Theme.NoDisplay" />
+            android:theme="@style/Theme.MdmAgent.Launch" />
 
         <!-- The launcher entry, under its old name: home-screen icons and shortcuts keep working after an update. -->
         <activity-alias

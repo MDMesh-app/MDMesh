@@ -15,6 +15,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /** The status screen never stays open inside a kiosk. */
 @RunWith(RobolectricTestRunner::class)
@@ -62,5 +63,17 @@ class StatusActivityKioskTest {
             assertTrue(outside.isFinishing)
             assertEquals(StatusActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
         }
+    }
+
+    /**
+     * Android refuses the finish when the entry's task is the root of a lock (an older agent's status screen could
+     * lock it). The entry then stays open, drawing nothing, behind the kiosk; a window-less one would crash on resume.
+     */
+    @Test fun `a refused finish leaves the entry open behind the kiosk`() {
+        lockTask(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        val controller = Robolectric.buildActivity(LaunchActivity::class.java).create()
+        ReflectionHelpers.setField(controller.get(), "mFinished", false) // what a refused finish leaves
+        controller.start().resume()
+        assertEquals(KioskLauncherActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
     }
 }

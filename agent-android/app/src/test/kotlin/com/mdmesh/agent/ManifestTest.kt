@@ -65,14 +65,14 @@ class ManifestTest {
         assertEquals("", component("activity", ".StatusActivity").getAttributeNS(ANDROID, "lockTaskMode"))
     }
 
-    /** The launcher entry keeps its name (home-screen icons survive an update) and draws no window, not even a
+    /** The launcher entry keeps its name (home-screen icons survive an update) and draws nothing, not even a
      * starting window, so a launch inside a kiosk shows nothing. */
     @Test fun `the launcher entry draws no window`() {
         val entry = component("activity-alias", ".MainActivity")
         assertEquals(".LaunchActivity", entry.getAttributeNS(ANDROID, "targetActivity"))
         assertEquals("true", entry.getAttributeNS(ANDROID, "exported"))
         val launch = component("activity", ".LaunchActivity")
-        assertEquals("@android:style/Theme.NoDisplay", launch.getAttributeNS(ANDROID, "theme"))
+        assertEquals("@style/Theme.MdmAgent.Launch", launch.getAttributeNS(ANDROID, "theme"))
     }
 
     /** Only the launcher entry opens the status screen, and it is always the root of its own task (a kiosk finds and

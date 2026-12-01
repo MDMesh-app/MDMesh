@@ -366,8 +366,16 @@ class InstallManager @Inject constructor(
         val request = Request.Builder().url(url).build()
         val client = if (request.isHttps) httpsClient else httpClient
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("HTTP ${response.code} for $url")
-            val body = response.body ?: error("empty response body for $url")
+            // httpsClient follows redirects except to plain HTTP, or to an address it can't follow (another scheme,
+            // malformed). Scheme and host only, here and below: a presigned URL carries its token in the query.
+            val refused = response.header("Location")?.takeIf { request.isHttps && response.isRedirect }
+            if (refused != null) {
+                val target = response.request.url.resolve(refused)
+                if (target?.scheme == "http") error("refused redirect from HTTPS to ${target.redact()}")
+                error("unfollowable redirect (HTTP ${response.code})")
+            }
+            if (!response.isSuccessful) error("HTTP ${response.code} for ${request.url.redact()}")
+            val body = response.body ?: error("empty response body for ${request.url.redact()}")
             body.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
         }
         return dest

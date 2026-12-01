@@ -156,8 +156,8 @@ class InstallManagerDownloadTest {
         assertEquals(listOf("${apk.size}"), logged("""downloaded (\d+) bytes"""))
     }
 
-    /** Installs from an [https] (else HTTP) address that redirects to the other kind: was that one asked? */
-    private fun followsRedirect(https: Boolean): Boolean = runBlocking {
+    /** Installs from an [https] (else HTTP) address redirecting to the other kind: its outcome, and was that asked? */
+    private fun followRedirect(https: Boolean): Pair<InstallOutcome, Boolean> = runBlocking {
         val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
         val tls = HandshakeCertificates.Builder().heldCertificate(cert).addTrustedCertificate(cert.certificate).build()
         MockWebServer().use { secure ->
@@ -165,20 +165,45 @@ class InstallManagerDownloadTest {
                 secure.useHttps(tls.sslSocketFactory(), false)
                 val (from, to) = if (https) secure to plain else plain to secure
                 to.enqueue(MockResponse().setBody("not the APK"))
-                from.enqueue(MockResponse().setResponseCode(302).setHeader("Location", to.url("/app.apk")))
+                from.enqueue(MockResponse().setResponseCode(302).setHeader("Location", to.url("/app.apk?token=secret")))
                 val client = OkHttpClient.Builder().sslSocketFactory(tls.sslSocketFactory(), tls.trustManager).build()
                 val outcome = InstallManager(context, InstallResultBus(), client, InstallIntegrityPolicy())
                     .install(request().copy(url = from.url("/app.apk").toString()))
-                assertTrue(outcome is InstallOutcome.Failure)
-                to.requestCount > 0
+                outcome to (to.requestCount > 0)
             }
         }
     }
 
     @Test
     fun `an APK named over HTTPS is not fetched over HTTP after a redirect, one named over HTTP may move to HTTPS`() {
-        assertFalse(followsRedirect(https = true))
-        assertTrue(followsRedirect(https = false))
+        val (secure, toPlain) = followRedirect(https = true)
+        assertTrue(secure is InstallOutcome.Failure)
+        assertFalse(toPlain)
+        val (plain, toSecure) = followRedirect(https = false)
+        assertTrue(plain is InstallOutcome.Failure)
+        assertTrue(toSecure)
+    }
+
+    @Test
+    fun `a refused redirect says so and where it led, without the target's path and query`() {
+        val reason = (followRedirect(https = true).first as InstallOutcome.Failure).reason
+        val expected = Regex("apk fetch failed: refused redirect from HTTPS to http://[^/ ]+/\\.\\.\\.")
+        assertTrue(reason, expected.matches(reason))
+    }
+
+    @Test
+    fun `a redirect to another scheme is unfollowable, not a move to HTTP`() = runBlocking {
+        val outcome = manager { chain ->
+            respond(chain, 302, ByteArray(0)).newBuilder().header("Location", "market://details?id=x").build()
+        }.install(request().copy(url = "https://lan/app.apk"))
+        assertEquals("apk fetch failed: unfollowable redirect (HTTP 302)", (outcome as InstallOutcome.Failure).reason)
+    }
+
+    @Test
+    fun `a failed fetch names the address without its query`() = runBlocking {
+        val outcome = manager { chain -> respond(chain, 403, ByteArray(0)) }
+            .install(request().copy(url = "http://lan/app.apk?X-Amz-Signature=secret"))
+        assertEquals("apk fetch failed: HTTP 403 for http://lan/...", (outcome as InstallOutcome.Failure).reason)
     }
 
     @Test

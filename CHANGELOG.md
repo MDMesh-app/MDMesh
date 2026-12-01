@@ -15,6 +15,12 @@ Fixes
 - Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
   installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
   device. Needs this release's agent (thanks @alessfi).
+- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
+  longer shows in the console.
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.

@@ -68,11 +68,20 @@ jobs:
           if [ "$base" = "$commit" ] || ! on "$maint" "$base" || ! git merge-base --is-ancestor "$base" "$commit"; then
             die "$REF_NAME must descend from $prev ($base) on the first-parent history of $maint."
           fi
-          # What it shares with main must be in $prev already: main's later work can't come in through $maint.
+          # Main's later work can't come in through $maint: what the tag shares with main must be in $prev already, or
+          # be $maint's own first-parent history after it (main merged a later $maint commit, or $maint itself).
           shared=$(git merge-base --all "$commit" refs/remotes/origin/main) || die "$REF_NAME and main are unrelated"
           for c in $shared; do
-            git merge-base --is-ancestor "$c" "$base" || die "$REF_NAME holds work from main after $prev ($c)."
+            git merge-base --is-ancestor "$c" "$base" && continue
+            on "$maint" "$c" && git merge-base --is-ancestor "$base" "$c" && continue
+            die "$REF_NAME shares $c with main, which is neither in $prev nor on $maint's first-parent history after it: it came from main into $maint."
           done
+          # Such a merge from $maint can hide an earlier merge of main into $maint, so no commit of main's first-parent
+          # history may be new in this tag either.
+          from_main=$(git rev-list "$base..$commit" | grep -Fx -m 1 -f <(git rev-list --first-parent refs/remotes/origin/main)) || true
+          [ -z "$from_main" ] || die "$REF_NAME holds $from_main, a commit of main's first-parent history merged into $maint after $prev."
+          # Only that these rule types are active for the branch name, not which ruleset holds them or its check list:
+          # the release reviewer checks those (RELEASING.md, Patch releases).
           rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$maint?per_page=100" --jq '.[].type') \
             || die "could not read the rulesets of $maint"
           for r in creation deletion non_fast_forward pull_request required_status_checks; do

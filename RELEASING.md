@@ -21,8 +21,8 @@
   So `./setup.sh --update --newflag` fails on every older clone; write `./setup.sh --update`, then `./setup.sh
   --newflag`.
 
-1. **Freeze and release PR.** Branch `release/vX.Y.Z` from `main` and open a PR. Rebase it onto any fix that
-   lands during the freeze.
+1. **Freeze and release PR.** Branch `release/vX.Y.Z` from the release's branch (`main` or `maint/vX.Y`) and open a
+   PR into it. Rebase it onto any fix that lands during the freeze.
 2. **Move Unreleased to `## vX.Y.Z — YYYY-MM-DD`** in CHANGELOG.md, with a new empty `## Unreleased` above it.
    Remove every `<!-- pending … -->` marker, and the whole line if its PR didn't merge; the script refuses a released
    section with any HTML comment left. Sum up the Dependabot bumps in Under the hood. Then trim it to
@@ -109,15 +109,17 @@ Patches are tagged from `main`, like every release, unless an urgent fix has to 
   theirs, and the next patch is checked against what `main` and the branch share.
 
 The `gate` job accepts a tag on `maint/vX.Y` only for a patch (never `.0`), on the branch's first-parent history,
-descending from the previous patch on that same history, sharing nothing with `main` after that patch, and while
-rulesets protect the branch. Those are guards against mistakes, not the boundary: the gate runs from the tagged commit,
+descending from the previous patch on that same history, holding nothing from `main` after that patch (what `main`
+merged from the branch is fine), and while rulesets protect the branch. Those are guards against mistakes, not the boundary: the gate runs from the tagged commit,
 so a commit can carry a workflow without one. **The boundary is the `v*` tag ruleset and the `release` environment's
 reviewer** (setup step 4), so before approving a patch from `maint/vX.Y` the reviewer also checks that:
 
 - the tag is the one expected, its commit is the release PR's merge commit, and `.github/workflows/` there is `main`'s
   reviewed code or the last tag's plus reviewed changes;
 - `git diff <previous tag> <tag>` is the fix and its notes, and nothing of `main`'s unreleased work;
-- the branch's ruleset is active, and T0 and T1 were green on the release PR.
+- the branch's ruleset is active, and T0 and T1 were green on the release PR. On a `maint/vX.Y` PR, T1's
+  `rollback-e2e` compares against `main`, not the previous patch, so it isn't meaningful there: read T0 and T1's other
+  jobs.
 
 **The `maint/*` ruleset** (Settings → Rules → Rulesets → New branch ruleset), made before the first push to such a
 branch; without it the gate refuses the tag:
@@ -230,8 +232,8 @@ untagged image builds were pushed, which nothing pulls; just before
 publishing (the tag changed during the run) the `:VERSION` images are tagged but there is no Release, and the new
 tag's run tags them again. Delete the tag and tag again from the changelog (deleting a `v*` tag
 needs the tag ruleset's bypass). Take the commit from the release PR's merge commit, not from the tag, which may be
-the stale or the moved one. If the section itself is wrong, fix it in a PR to `main` first and tag that PR's merge
-commit instead.
+the stale or the moved one. If the section itself is wrong, fix it in a PR to the release's branch (`main` or
+`maint/vX.Y`) first and tag that PR's merge commit instead.
 
 ```bash
 git fetch origin

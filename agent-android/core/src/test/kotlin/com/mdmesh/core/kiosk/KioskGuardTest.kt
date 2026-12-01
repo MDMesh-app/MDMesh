@@ -323,9 +323,11 @@ class KioskGuardTest : GuardTestBase() {
     @Test fun `a lost record disarms what it can and asks again`() {
         val d = device()
         guard(d).arm(setOf("com.kiosk"))
+        d.requestUnderPolicy("com.other", camera)
         val fresh = guard(d, LoggedRecords(d)) // the record is gone
         assertEquals(KioskResult.Ok, fresh.disarm(alsoUnblock = setOf("com.kiosk")))
         assertEquals(PERMISSION_POLICY_PROMPT, d.policy)
+        assertNull("the kiosk's grants released", d.fixed[KioskGuard.pair("com.other", camera)])
         assertTrue(d.uninstallBlocked.isEmpty())
         assertFalse(appsControl in d.restrictions)
         assertTrue("not managed and unknown before: left as it is", reset in d.restrictions)

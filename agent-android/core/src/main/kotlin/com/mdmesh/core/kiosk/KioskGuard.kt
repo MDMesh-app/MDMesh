@@ -273,7 +273,7 @@ class KioskGuard(
             pkg to perms.associateWith { control.grantState(pkg, it) }
         }
         val unknown = states == null || states.any { (_, s) -> s.values.any { it == null } }
-        if (unknown) warn("fixed grants not snapshotted (something couldn't be read): none are released after kiosk")
+        if (unknown) warn("fixed grants not snapshotted (something couldn't be read): all are released after kiosk")
         return states?.takeUnless { unknown }?.flatMap { (pkg, s) ->
             s.filterValues { it != PERMISSION_GRANT_STATE_DEFAULT }.keys.map { pair(pkg, it) }
         }?.toSet()

@@ -12,6 +12,13 @@ Unreleased.
 Fixes
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), HTTP 429 or a timeout while
+  looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
+  for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403 on the
+  lookup, or a Retry-After longer than a minute, is not waited out. A stalled download now times out.
+- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
+  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK until later. The
+  installers now retry any failed release download for up to a minute.
 - Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
   installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
   device. Needs this release's agent (thanks @alessfi).
@@ -45,11 +52,8 @@ Fixes
   Wiped, and no longer lets you pick them. The Enroll page watches for new devices for 60 minutes instead of 30.
 - Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), HTTP 429 or a timeout while
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
-  for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403 on the
-  lookup, or a Retry-After longer than a minute, is not waited out. A stalled download now times out.
-- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
-  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK until later. The
-  installers now retry any failed release download for up to a minute.
+  for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
+  Retry-After longer than a minute, is not waited out. A stalled download now times out.
 
 Under the hood
 - Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl

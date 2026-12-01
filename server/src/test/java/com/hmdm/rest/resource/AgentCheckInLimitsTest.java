@@ -81,7 +81,12 @@ public class AgentCheckInLimitsTest {
         @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
         int lastSeenStamps;
         @Override public void touchLastUpdate(String n) { lastSeenStamps++; }
+        /** Set: the database fails a result's write with this SQL state. */
+        String resultWriteFails;
         @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
+            if (resultWriteFails != null) {
+                throw new PersistenceException(new SQLException("failed", resultWriteFails));
+            }
             details.add(detail);
             statuses.add(status);
         }
@@ -270,9 +275,58 @@ public class AgentCheckInLimitsTest {
         }
         assertEquals(Response.ResponseStatus.OK, r.getStatus());
         assertTrue(logged.toString(), logged.contains(
-                "Device dev-1: androidVersion ignored, refused by the database (SQL state 22023)"));
+                "Device dev-1: androidRelease ignored, refused by the database (SQL state 22023)"));
         assertFalse(logged.toString(), logged.stream().anyMatch(line -> line.contains("state ignored")));
         assertEquals("16", commands.state.getAndroidRelease());
+    }
+
+    @Test
+    public void aStateTheDatabaseRefusesStillStoresTheAndroidVersion() {
+        commands.stateWriteFails = "22001";
+        AgentCheckInRequest req = stateAndAnEvent();
+        req.getState().setAndroidRelease("16");
+        checkin(req);
+        assertEquals(Collections.singletonList("16"), commands.androidVersions);
+    }
+
+    @Test
+    public void aDatabaseErrorInTheAndroidVersionWriteFailsTheCheckInBeforeItsLastSeenStamp() {
+        commands.androidVersionWriteFails = "08006";
+        AgentCheckInRequest req = stateAndAnEvent();
+        req.getState().setAndroidRelease("16");
+        try {
+            checkin(req);
+            fail("an outage is not the version's fault");
+        } catch (PersistenceException expected) {
+            assertEquals(0, commands.lastSeenStamps);
+        }
+    }
+
+    @Test
+    public void aDatabaseErrorInTheEventsWriteFailsTheCheckInBeforeItsLastSeenStamp() {
+        commands.rejectedType = "boot";
+        commands.rejectedState = "08006";
+        AgentCheckInRequest req = stateAndAnEvent();
+        req.setProtocolVersion("1.11");
+        try {
+            checkin(req);
+            fail("an outage is not the event's fault");
+        } catch (PersistenceException expected) {
+            assertEquals(0, commands.lastSeenStamps);
+        }
+    }
+
+    @Test
+    public void aDatabaseErrorInAResultsWriteFailsTheCheckInBeforeItsLastSeenStamp() {
+        commands.resultWriteFails = "08006";
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setResults(Collections.singletonList(result(1, null)));
+        try {
+            checkin(req);
+            fail("an outage while storing a result fails the check-in");
+        } catch (PersistenceException expected) {
+            assertEquals(0, commands.lastSeenStamps);
+        }
     }
 
     @Test

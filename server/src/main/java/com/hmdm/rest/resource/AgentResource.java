@@ -462,7 +462,7 @@ public class AgentResource {
             // Mirror the Android version into the device row (infojson) so the device LIST — which
             // reads infojson->>'androidVersion', not the state table — shows it.
             if (androidRelease != null && !androidRelease.isEmpty()) {
-                unlessRefused(deviceNumber, "androidVersion",
+                unlessRefused(deviceNumber, "androidRelease",
                         () -> commandDAO.updateAndroidVersion(deviceNumber, androidRelease));
             }
             // Append the reported location (dynamic.location) to the device's breadcrumb trail.

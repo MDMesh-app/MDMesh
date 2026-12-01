@@ -9,7 +9,15 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
+  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
+  device. Needs this release's agent (thanks @alessfi).
+
 Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
 - Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
   ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
 

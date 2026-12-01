@@ -32,8 +32,8 @@
 #   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
 #   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
 #   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
-#   tc-break jar|conf              server stopped, then lib/catalina.jar root's (mode 600), or bin/catalina.sh,
-#                                  conf/web.xml and conf/context.xml gone; tc-files: which of those three are there
+#   tc-break jar|webxml|conf       server stopped, then lib/catalina.jar root's (mode 600), or conf/web.xml gone, or
+#                                  bin/catalina.sh, conf/web.xml and conf/context.xml gone; tc-files: which of those three are there
 #   initialized                    the server's initialized.txt
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
@@ -384,6 +384,7 @@ cmd_old_jars() {
 cmd_tc_break() {
   systemctl stop mdmesh-server
   if [ "$1" = jar ]; then chown root:root "$CATALINA/lib/catalina.jar" && chmod 600 "$CATALINA/lib/catalina.jar"
+  elif [ "$1" = webxml ]; then rm -f "$CATALINA/conf/web.xml"
   else rm -f "$CATALINA/bin/catalina.sh" "$CATALINA/conf/web.xml" "$CATALINA/conf/context.xml"; fi
 }
 cmd_tc_files() { cd "$CATALINA" && ls -d bin/catalina.sh conf/context.xml conf/web.xml 2>/dev/null | paste -sd, -; }

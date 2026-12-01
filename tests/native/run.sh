@@ -24,8 +24,8 @@
 #                      (a clone on it verifies the release with its own key), so its agent APK is not verified
 #             rollback the code under test, then T2_FROM_REF's installer over it: it must keep data, settings, Tomcat
 #
-# Environment (all optional):
-#   T2_FROM_REF   the release to upgrade from (default v0.3.1). CI passes the latest GitHub release.
+# Environment (optional unless said):
+#   T2_FROM_REF   the release to upgrade from (required by upgrade, killed and rollback). CI passes the latest release.
 #   T2_TO_REF     the code under test (default HEAD)
 #   T2_KILL_POINTS  comma-separated kill points for `killed` (default: all; `bash tests/native/lib/guest.sh kill-points`)
 #   T2_OUT        where logs and results go (default ${TMPDIR:-/tmp}/mdmesh-t2); each run writes <T2_OUT>/<container name>/
@@ -58,7 +58,7 @@ DISTRO=${1:-}; SCENARIO=${2:-}
 if [ -z "$DISTRO" ] || [ -z "$SCENARIO" ]; then usage; fi
 case "$SCENARIO" in fresh|upgrade|killed|update|update-resumed|rollback) ;; *) usage ;; esac
 
-T2_FROM_REF=${T2_FROM_REF:-v0.3.1}
+T2_FROM_REF=${T2_FROM_REF:-}
 T2_TO_REF=${T2_TO_REF:-HEAD}
 T2_ORIGIN_URL=${T2_ORIGIN_URL:-https://github.com/MDMesh-app/MDMesh.git}
 RAND=$(python3 -c 'import secrets; print(secrets.token_hex(3))')
@@ -96,6 +96,7 @@ for c in git curl python3 md5sum; do command -v "$c" > /dev/null || die "$c is r
 TO_SHA=$(git -C "$REPO" rev-parse --verify "$T2_TO_REF^{commit}") || die "T2_TO_REF=$T2_TO_REF is not a commit here"
 FROM_SHA=""
 if [ "$SCENARIO" = upgrade ] || [ "$SCENARIO" = killed ] || [ "$SCENARIO" = rollback ]; then
+  [ -n "$T2_FROM_REF" ] || die "set T2_FROM_REF to the release to start from (the latest: gh release view --json tagName)"
   FROM_SHA=$(git -C "$REPO" rev-parse --verify "$T2_FROM_REF^{commit}") \
     || die "T2_FROM_REF=$T2_FROM_REF is not a commit here (fetch the release tags: git fetch --tags origin)"
 fi
@@ -188,7 +189,7 @@ case "$SCENARIO" in
     plant_extras
     guest checkout "$TO_SHA" | while IFS= read -r l; do log "$l"; done
     # When the upgrade moves Tomcat: offline, it stops first; afterwards, a half-done swap (the release's jars back) heals.
-    tc_moves=$([ "$(tomcat_pin "$FROM_SHA")" = "$(tomcat_tag "$TO_SHA")" ] || echo 1)
+    tc_moves=$([ "$(tomcat_pin "$FROM_SHA")" = "$(tomcat_pin "$TO_SHA")" ] || echo 1)
     if [ -n "$tc_moves" ]; then
       guest old-jars save
       guest block-apache on; rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install offline || rc=$?; guest block-apache off
@@ -205,11 +206,14 @@ case "$SCENARIO" in
     check_install upgrade "$TO_SHA"
     extras_kept upgrade
     if [ -n "$tc_moves" ]; then guest old-jars restore; rerun half-swap "a half-done Tomcat swap"; fi
-    # A swap killed before the tree was handed back leaves catalina.jar root's: that Tomcat is kept, with no download.
-    guest tc-break jar; guest block-apache on; rerun unreadable-jar "a swap killed before the chown, offline"; guest block-apache off
+    # A version the service user can't read (a swap killed before the chown) or a missing file: the release is laid over
+    # again. With bin/catalina.sh there, conf/ keeps its files; without it, the extraction never finished: conf/ is replaced.
+    guest tc-break jar; rerun unreadable-jar "a swap killed before the chown"
+    guest tc-break webxml; rerun webxml "losing conf/web.xml"
+    check "conf/web.xml is back" "$(guest tc-files)" "bin/catalina.sh,conf/context.xml,conf/web.xml"
+    extras_kept webxml
     guest tc-break conf; rerun partial-conf "losing bin/catalina.sh, conf/web.xml and conf/context.xml"
     check "the missing Tomcat files are back" "$(guest tc-files)" "bin/catalina.sh,conf/context.xml,conf/web.xml"
-    extras_kept partial-conf
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "before: e2e $before_e2e; after: e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;

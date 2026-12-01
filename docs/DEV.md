@@ -166,7 +166,7 @@ so "the newest tag" is not the last MDMesh release.
 
 | Setting | Effect |
 |---------|--------|
-| `T2_FROM_REF` | Release to upgrade from (default `v0.3.1`). |
+| `T2_FROM_REF` | Release to upgrade from. Required by `upgrade`, `killed` and `rollback`. |
 | `T2_MIN_FREE_GB` | Refuses to start with less free space under the Docker root (default 8). |
 | `T2_CACHE=1` | Shares Maven and npm caches between runs in the volumes `mdmesh-t2-cache-m2` and `mdmesh-t2-cache-npm` (remove them with `docker volume rm`). |
 | `T2_M2_REPO` | A dedicated host directory holding a Maven repository. Never point it at your real `~/.m2`: the rig rewrites it. It is copied (not mounted) into the first container as root's `~/.m2/repository` before any install. After a converged install, the guest's repository replaces it and the rig writes the marker `<dir>.t2-saved`. Both directions are best-effort. CI keeps it with `actions/cache`, because Maven Central rate-limits GitHub's runners, so a warm guest rarely needs Central. A cache entry is uploaded only on a key miss with that marker. The nightly run and a manual run on `main` refresh main's entries, which pull requests start from; run t2-native by hand on `main` to prime them after a pom change or a release. The nightly `debian-13 / fresh` cell runs without the cache, as a cold VPS would. |

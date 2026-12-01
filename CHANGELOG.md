@@ -9,22 +9,22 @@ Unreleased.
 
 ## Unreleased
 
+## v0.6.1 — 2026-12-01
+
 Upgrading
 - Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
   edit device app settings, as the role editor says (thanks @jzelez, #221;
-  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
 - Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
-  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
 
 Security
 - Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
   issues. Docker installs have run 9.0.124 since v0.6.0.
 
-New
-- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
-  fleet, and cancelling or finishing it are recorded, with who did it (#265).
-
 Fixes
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling it (Finish in the console) are now recorded, with who did it (#265).
 - Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
   characters no longer breaks the code.
 - Library: an uploaded split APK bundle is named after the app label in its base APK, or its package name when it
@@ -37,6 +37,12 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
+
+Under the hood
+- Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl
+  12.2.2, react-router 8.5.3 (console).
+
+0.7.0 is a longer cycle, with patches in between.
 
 ## v0.6.0 — 2026-11-27
 

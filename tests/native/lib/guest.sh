@@ -293,11 +293,13 @@ sup_param() { sed -n "s/^$1=//p" "$(sup_env_file)" 2>/dev/null | tail -n 1; }
 # A hand edit, not GITHUB_TOKEN= on the install command: an installer from before v0.3.2 aborts when GitHub refuses the
 # release lookup (as it does for a dummy token). GNU sed -i keeps the file's owner and mode.
 cmd_set_token() { sed -i "s/^GITHUB_TOKEN=.*/GITHUB_TOKEN=$1/" "$(sup_env_file)"; }
-# Rewritten in place (not sed -i, which would make it root's): the installer reads ROOT.xml as the service user.
+# Rewritten in place (not sed -i, which would make it root's): the installer reads ROOT.xml as the service user. Its
+# mtime is kept: a newer one makes Tomcat redeploy the running server ~10 s later, under the checks that follow.
 cmd_set_proxy() {
-  local xml
+  local xml t
+  t=$(stat -c %y "$ROOT_XML")
   xml=$(grep -v 'name="proxy.addresses"' "$ROOT_XML" | sed "s#</Context>#    <Parameter name=\"proxy.addresses\" value=\"$1\"/>\n</Context>#")
-  printf '%s\n' "$xml" > "$ROOT_XML"
+  printf '%s\n' "$xml" > "$ROOT_XML" && touch -d "$t" "$ROOT_XML"
 }
 
 cmd_settings() {

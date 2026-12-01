@@ -7,11 +7,12 @@
 # mdm_gh_curl ARGS...: curl, sending GITHUB_TOKEN (when set) as an Authorization header read from stdin (-H @-, curl
 # 7.55+), never on curl's command line, which every local user can read (ps, /proc/<pid>/cmdline). It retries what
 # curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK, for up
-# to 60 seconds: an answer whose Retry-After asks for longer, and anything else (a 403 rate limit, say), is not retried.
-# Callers add their own time limit (-m, or a stall guard for a large download): curl gives up on it with a timeout,
-# which it retries too. The asset downloads below add --retry-all-errors when curl has it (7.71+), so a download
-# GitHub's file servers refuse (HTTP 618 on the signed URL github.com redirects to) is retried as well: each try starts
-# again at github.com, which signs a new URL. A missing asset (404) then fails after the retries, about 7 seconds.
+# to 60 seconds; an answer whose Retry-After asks for longer is not retried. Callers add their own time limit (-m, or a
+# stall guard for a large download): curl gives up on it with a timeout, which it retries too. The release lookup
+# retries nothing else (a 403 rate limit, say). The asset downloads below add --retry-all-errors when curl has it
+# (7.71+), so they retry every error within those 60 seconds: a 401, 403 or 404, a TLS or write error, and a download
+# GitHub's file servers refuse (HTTP 618 on the signed URL github.com redirects to). Each try starts again at
+# github.com, which signs a new URL. A missing asset (404) then fails after about 7 seconds of retries.
 mdm_gh_curl() {
   local opts=(--retry 3 --retry-max-time 60 --connect-timeout 10)
   if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl "${opts[@]}" -H @- "$@"

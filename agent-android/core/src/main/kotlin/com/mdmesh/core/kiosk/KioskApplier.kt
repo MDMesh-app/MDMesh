@@ -92,6 +92,9 @@ class KioskApplier(
 
     suspend fun enter(p: KioskApplyPayload): KioskResult = mutex.withLock { enterLocked(p) }
 
+    /** Whether lock task is active now, whatever entered it (a read, outside the lock). */
+    fun lockTaskActive(): Boolean = isLockTaskActive()
+
     /** [reassert]: skip the "already in this kiosk" short-circuit (a relock after a cut-off exit). */
     private suspend fun enterLocked(p: KioskApplyPayload, reassert: Boolean = false): KioskResult {
         val current = store.load()

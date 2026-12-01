@@ -7,7 +7,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.kiosk.KioskApplier
@@ -20,13 +19,11 @@ import com.mdmesh.proto.EventType
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
-import java.util.concurrent.TimeUnit
 
 /**
  * Re-asserts the newest delivered desired-state document with no network: after boot / self-update BEFORE the first
- * check-in, so restrictions and kiosk are back even if the network is not, and as a [scheduleFollowUp]: when a wipe
- * hold ends mid-uptime, which puts Factory reset: Block back, and when the setup wizard a kiosk waited for finishes.
- * No network constraint; runs once.
+ * check-in, so restrictions and kiosk are back even if the network is not, and when a wipe hold ends mid-uptime
+ * ([scheduleAfterHold]), which puts Factory reset: Block back. No network constraint; runs once.
  * First reads every store ([AgentDataStores.check]: a corrupt one is recovered now, before the kiosk is settled from
  * it) and drops a stale kiosk volume lock (it survives reboots and mutes the device) when no kiosk asks for it;
  * [KioskApplier] serializes that with kiosk enter/exit, so a concurrent config.apply or kiosk.enter keeps its lock.
@@ -63,51 +60,26 @@ class ConfigReapplyWorker @AssistedInject constructor(
     companion object {
         private const val TAG = "ConfigReapplyWorker"
         internal const val UNIQUE_NAME = "config-reapply"
-        internal const val FOLLOW_UP_NAME = "config-reapply-follow-up"
-        internal const val TIMER_NAME = "config-reapply-timer"
+        internal const val AFTER_HOLD_NAME = "config-reapply-after-hold"
 
         /** A re-apply unless one is waiting or running: for boot and self-update, which a running one already sees. */
         fun scheduleNow(context: Context) = enqueue(context, UNIQUE_NAME, ExistingWorkPolicy.KEEP)
 
         /**
-         * The re-apply for something that waited and is over: a wipe hold that ended, a setup wizard that finished. A
-         * re-apply already running may have deferred what waited, so KEEP on its name would drop this one (PR #227
-         * review). Under its own name, a running boot re-apply that fails or is cancelled can't take it down with it;
-         * the configuration lock in [ConfigApplier] still orders it after any apply that deferred. Appended to one of
-         * its own that is running.
+         * The re-apply for a wipe hold that ended, and for a kiosk's wait for the setup wizard that ended
+         * ([com.mdmesh.core.kiosk.UserSetup]). A re-apply already running may have deferred the block while the
+         * hold was on, so KEEP on its name would drop this one (PR #227 review). Under its own name, a running boot
+         * re-apply that fails or is cancelled can't take it down with it; the configuration lock in [ConfigApplier]
+         * still orders it after any apply that deferred the block. Appended to one of its own that is running.
          */
-        fun scheduleFollowUp(context: Context) =
-            enqueue(context, FOLLOW_UP_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE)
-
-        /**
-         * A [scheduleFollowUp] in [delayMs], replacing the one set before. Through [FollowUpTimer]: a re-apply under
-         * REPLACE could cancel itself when it sets the next one, possibly in the middle of entering a kiosk.
-         */
-        fun scheduleFollowUpIn(context: Context, delayMs: Long) {
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                TIMER_NAME, ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<FollowUpTimer>().setInitialDelay(delayMs, TimeUnit.MILLISECONDS).build(),
-            )
-        }
-
-        /** Drops the [scheduleFollowUpIn] timer: what it waited for is over. */
-        fun cancelFollowUpTimer(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(TIMER_NAME)
-        }
+        fun scheduleAfterHold(context: Context) =
+            enqueue(context, AFTER_HOLD_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE)
 
         private fun enqueue(context: Context, name: String, policy: ExistingWorkPolicy) {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 name, policy, OneTimeWorkRequestBuilder<ConfigReapplyWorker>().build(),
             )
         }
-    }
-}
-
-/** Only schedules a follow-up re-apply ([ConfigReapplyWorker.scheduleFollowUpIn]): replacing it cancels no re-apply. */
-class FollowUpTimer(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result {
-        ConfigReapplyWorker.scheduleFollowUp(applicationContext)
-        return Result.success()
     }
 }
 

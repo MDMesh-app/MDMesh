@@ -2,9 +2,6 @@ package com.mdmesh.core.kiosk
 
 import android.content.Context
 import android.database.ContentObserver
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -24,48 +21,49 @@ import com.mdmesh.kiosk.Boot
  */
 interface UserSetup {
     /**
-     * Whether a configuration's kiosk waits for the setup wizard rather than enter now. While it waits, the saved
-     * configuration is re-applied the moment setup finishes, even across a process restart.
+     * Whether a configuration's kiosk, with lock task off, waits for the setup wizard rather than enter now. While it
+     * waits, the configuration is re-applied the moment setup finishes or the wait reaches its cap ([SetupWait]), even
+     * across a process restart.
      */
     fun kioskWaits(): Boolean
+
+    /** No wait any more: the kiosk entered or runs, the configuration has none, or it no longer waits. */
+    fun endWait()
 
     /** A device whose setup is always complete: tests, and callers that never wait. */
     object Complete : UserSetup {
         override fun kioskWaits() = false
+        override fun endWait() = Unit
     }
 
     companion object {
-        /**
-         * The reason reported for a kiosk waiting on the setup wizard. Its start, "setup wizard not finished", is in
-         * the contract (config-apply-result.schema.json): the server re-sends at once for it, not after its backoff.
-         */
+        /** The reason reported for a kiosk waiting on the setup wizard. */
         const val INCOMPLETE = "setup wizard not finished: kiosk enters when it is"
     }
 }
 
 /**
- * [UserSetup] from `Settings.Secure.USER_SETUP_COMPLETE` (hidden, but `@Readable`, so any app may read it). The wait
- * is remembered in preferences, so a process killed before setup finishes picks it up again in [resume], which the
- * application calls at every start. It is capped ([SetupWait]): past the cap the kiosk enters over the wizard.
- * Releasing the kiosk only schedules a re-apply: that re-apply reports the kiosk entered ([ConfigApplier]).
+ * [UserSetup] from `Settings.Secure.USER_SETUP_COMPLETE` (hidden, but `@Readable`, so any app may read it). A wait is
+ * remembered by a flag in preferences, so a process killed before setup finishes picks it up again in [resume], which
+ * runs at every process start and every heartbeat. It is capped ([SetupWait]): past the cap the kiosk enters over the
+ * wizard.
  *
- * @param bootCount [Boot.count], [agentBoots] [Boot.agentCount], [elapsed] the uptime clock: for [SetupWait], set by
- *   tests.
- * @param looper where [resume] and the setup observer run: storage, Settings and WorkManager, never the main thread.
+ * The flag only keeps the watch for setup and the cap going. Whether the kiosk waits is decided by each apply and
+ * re-apply, under the configuration lock ([com.mdmesh.core.config.ConfigApplier]): a flag set or cleared out of turn
+ * (a `kiosk.enter` racing an apply) is put right by the re-apply every release schedules.
+ *
+ * @param bootCount [Boot.count], [elapsed] the uptime clock: for [SetupWait], set by tests.
  */
 class AndroidUserSetup(
     context: Context,
     private val bootCount: () -> Long = { Boot.count(context) },
-    private val agentBoots: () -> Long = { Boot.agentCount(context) },
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
-    looper: Looper? = null,
 ) : UserSetup {
     private val context = context.applicationContext
-    private val handler by lazy { Handler(looper ?: HandlerThread(TAG).apply { start() }.looper) }
 
     /** Opened on first use: building this object reads no storage. */
     private val prefs by lazy { this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    private val wait by lazy { SetupWait(SharedPrefsSetupWaitStore(prefs), bootCount, agentBoots, elapsed) }
+    private val wait by lazy { SetupWait(SharedPrefsSetupWaitStore(prefs), bootCount, elapsed) }
     private var observer: ContentObserver? = null // guarded by this
 
     /**
@@ -80,63 +78,62 @@ class AndroidUserSetup(
     }
 
     override fun kioskWaits(): Boolean {
-        if (isComplete()) {
-            wait.end()
-            return false
+        val waits = when {
+            isComplete() -> false.also { wait.end() }
+            wait.check() == 0L -> false.also { Log.w(TAG, "setup wizard not finished after the wait: kiosk enters") }
+            else -> true
         }
-        val left = wait.check()
-        if (left > 0L) {
+        if (waits) {
             prefs.edit().putBoolean(KEY_WAITING, true).commit()
-            ConfigReapplyWorker.scheduleFollowUpIn(context, left) // the cap, if setup is still not finished then
-            resume()
-        } else {
-            Log.w(TAG, "setup wizard still not finished after the wait: the kiosk enters over it")
+            watch()
+            if (isComplete()) release() // finished before the watch: the follow-up re-apply enters
         }
-        return left > 0L
+        return waits
+    }
+
+    @Synchronized
+    override fun endWait() {
+        observer?.let { context.contentResolver.unregisterContentObserver(it) }
+        observer = null
+        if (prefs.contains(KEY_WAITING)) prefs.edit().remove(KEY_WAITING).commit()
     }
 
     /**
-     * Re-arm a wait left by an earlier process, or re-apply now if setup finished while nothing was watching. Returns
-     * at once; the work runs on the setup thread (the application calls it from the main thread at every start).
+     * A wait left by an earlier process, at every process start and heartbeat (off the main thread): watched again, or
+     * released if setup finished while nothing watched or the cap has passed. Nothing at all when no kiosk waits.
      */
     fun resume() {
-        handler.post(::resumeNow)
-    }
-
-    private fun resumeNow() {
         if (!prefs.getBoolean(KEY_WAITING, false)) return
-        synchronized(this) {
-            if (observer == null) {
-                // Registered before the check below, so a completion between the two is not missed.
-                observer = object : ContentObserver(handler) {
-                    override fun onChange(selfChange: Boolean) {
-                        if (isComplete()) reapply()
-                    }
-                }.also {
-                    val resolver = context.contentResolver
-                    resolver.registerContentObserver(Settings.Secure.getUriFor(USER_SETUP_COMPLETE), false, it)
-                    val provisioned = Settings.Global.getUriFor(Settings.Global.DEVICE_PROVISIONED)
-                    resolver.registerContentObserver(provisioned, false, it)
-                }
-            }
-        }
-        if (isComplete()) reapply()
+        watch()
+        if (isComplete() || wait.check() == 0L) release()
     }
 
-    private fun reapply() {
-        synchronized(this) {
-            val o = observer ?: return // already fired
-            context.contentResolver.unregisterContentObserver(o)
-            observer = null
+    /** Registered before the caller's own check, so a completion between the two is not missed. */
+    @Synchronized
+    private fun watch() {
+        if (observer != null) return
+        // No handler: called on a binder thread, never the main one.
+        observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                if (isComplete()) release()
+            }
+        }.also {
+            val resolver = context.contentResolver
+            resolver.registerContentObserver(Settings.Secure.getUriFor(USER_SETUP_COMPLETE), false, it)
+            resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.DEVICE_PROVISIONED), false, it)
         }
-        // The re-apply enters the kiosk now, network or not, and has the server re-send the configuration so the
-        // console sees it entered: it checks in once it has (ConfigApplier.reapplyPersisted), as a check-in started
-        // here would report the state from before. It is a follow-up, never dropped for a boot re-apply that is
-        // running (and may have deferred the kiosk just before setup finished). The cap timer has nothing left to do.
-        ConfigReapplyWorker.scheduleFollowUp(context)
-        ConfigReapplyWorker.cancelFollowUpTimer(context)
-        // Only once all of that is scheduled: a process killed before here still finds the wait at its next start.
-        prefs.edit().remove(KEY_WAITING).commit()
+    }
+
+    /**
+     * The re-apply decides now (it enters the kiosk, network or not). A follow-up, never dropped for a boot re-apply
+     * that is running (and may have deferred the kiosk just before). Scheduled first and the flag cleared last, so a
+     * process killed in between still finds the wait at its next start.
+     */
+    @Synchronized
+    private fun release() {
+        if (!prefs.getBoolean(KEY_WAITING, false)) return // released already
+        ConfigReapplyWorker.scheduleAfterHold(context)
+        endWait()
     }
 
     private companion object {

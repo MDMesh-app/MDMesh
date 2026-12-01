@@ -50,7 +50,6 @@ import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
-import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.LastCheckIn
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
@@ -364,19 +363,21 @@ object AgentModule {
     private fun kioskHomeAlias(context: Context): ComponentName =
         ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
 
-    /** One instance: the kiosk's wait for the setup wizard and its resumption at app start share one observer. */
+    /** One instance: the kiosk's wait for the setup wizard, its resumption and its clock share one lock. */
     @Provides
     @Singleton
     fun provideUserSetup(@ApplicationContext context: Context): AndroidUserSetup = AndroidUserSetup(context)
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings make this wiring auditable.
     fun provideKioskApplier(
         kiosk: KioskController,
         store: KioskStateStore,
         configStore: ConfigStateStore,
         @ApplicationContext context: Context,
         guard: KioskGuard,
+        userSetup: AndroidUserSetup,
     ): KioskApplier {
         val home = kioskHomeAlias(context)
         return KioskApplier(
@@ -386,7 +387,11 @@ object AgentModule {
             // An exit cut off midway is never finished while the configuration says kiosk on.
             desiredKioskOn = { configStore.configuredKiosk() != null },
             io = Dispatchers.IO,
-            onEntered = { p -> KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage) },
+            onEntered = { p ->
+                // Entered (kiosk.enter, Return, a configuration): nothing waits for the setup wizard any more.
+                userSetup.endWait()
+                KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage)
+            },
             onExited = { KioskBackgroundPrefetchWorker.cancel(context) },
             bootId = { Boot.count(context) },
             guard = guard,
@@ -486,7 +491,6 @@ object AgentModule {
     @Singleton
     @Suppress("LongParameterList") // Hilt's explicit configuration-section bindings make this wiring auditable.
     fun provideConfigApplier(
-        @ApplicationContext context: Context,
         registry: CapabilityRegistry,
         kiosk: KioskApplier,
         location: LocationModeStore,
@@ -496,8 +500,7 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, location::set, store,
-        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup,
-        checkInAfter = { CheckInWorker.scheduleAfterCurrent(context) })
+        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

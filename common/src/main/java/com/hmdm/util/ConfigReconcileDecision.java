@@ -13,13 +13,6 @@ public final class ConfigReconcileDecision {
     public enum Action { NONE, ENQUEUE }
     /** After a terminal attempt (done/failed/unsupported/expired) for the SAME revision, wait this long before retrying. */
     public static final long RETRY_BACKOFF_MS = 60L * 60L * 1000L;
-
-    /**
-     * The start of the kiosk outcome of an agent waiting for the setup wizard; the agent's string
-     * (UserSetup.INCOMPLETE) and config-apply-result.schema.json keep it.
-     */
-    public static final String KIOSK_SETUP_WIZARD = "deferred: setup wizard not finished";
-
     /**
      * Detail of a config.apply the server ended because the device checked in again without its result. The agent
      * runs commands inside its check-in and reports them on the next one, so such a command is not running: the
@@ -51,7 +44,7 @@ public final class ConfigReconcileDecision {
      * @param previous the config.apply before {@code latest} (null when none or unknown). An {@link #abandoned}
      *                 latest attempt is sent again at once, unless the one before it was abandoned for the same
      *                 revision too: a document that kills the agent then gets the normal backoff, not a re-send per
-     *                 check-in. So is one that {@link #kioskWaited}.
+     *                 check-in.
      */
     public static Action decide(Set<String> deviceTokens, String currentRevision, String appliedRevision,
                                 boolean hasOpenCommand, AgentCommand latest, AgentCommand previous, long now,
@@ -62,8 +55,7 @@ public final class ConfigReconcileDecision {
         if (hasOpenCommand) return Action.NONE;
         boolean doneByOldAgent = agentChanged && latest != null && "done".equals(latest.getStatus());
         boolean firstAbandoned = abandoned(latest) && !(abandoned(previous) && currentRevision.equals(revisionOf(previous)));
-        if (latest != null && currentRevision.equals(revisionOf(latest)) && !doneByOldAgent && !firstAbandoned
-                && !kioskWaited(latest)) {
+        if (latest != null && currentRevision.equals(revisionOf(latest)) && !doneByOldAgent && !firstAbandoned) {
             Long done = latest.getCompletedAt();
             long ref = done != null ? done : (latest.getCreatedAt() == null ? 0L : latest.getCreatedAt());
             if (now - ref < RETRY_BACKOFF_MS) return Action.NONE;
@@ -88,23 +80,6 @@ public final class ConfigReconcileDecision {
     /** True when the server ended this command because the device checked in without its result. */
     public static boolean abandoned(AgentCommand cmd) {
         return cmd != null && "expired".equals(cmd.getStatus()) && ABANDONED_DETAIL.equals(cmd.getDetail());
-    }
-
-    /**
-     * True when {@code cmd} came back done with its kiosk waiting for the setup wizard (agent 0.6.2,
-     * {@link #KIOSK_SETUP_WIZARD}): the agent enters the kiosk by itself once setup finishes, or at its cap, then
-     * reports the revision stale. That report asks for a result with the kiosk entered, so it is answered at once
-     * rather than after the backoff. The new result has the kiosk entered, or deferred and the revision saved again,
-     * so this re-sends once per report. Any other deferral keeps the backoff.
-     */
-    public static boolean kioskWaited(AgentCommand cmd) {
-        if (cmd == null || !"done".equals(cmd.getStatus()) || cmd.getDetail() == null) return false;
-        try {
-            return MAPPER.readTree(cmd.getDetail()).path("outcomes").path("kiosk").asText("")
-                    .startsWith(KIOSK_SETUP_WIZARD);
-        } catch (Exception e) {
-            return false;
-        }
     }
 
     /** True when both versions are known and differ; an unknown baseline is recorded, never treated as a change. */

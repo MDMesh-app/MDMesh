@@ -2,7 +2,6 @@ package com.mdmesh.core.config
 
 import android.content.ComponentName
 import android.content.Context
-import android.os.Looper
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -20,10 +19,8 @@ import com.mdmesh.core.kiosk.FakeHome
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.SetupWait
 import com.mdmesh.core.kiosk.UserSetup
-import com.mdmesh.core.store.ConfigStateStore.Companion.STALE_REVISION
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
-import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
@@ -34,13 +31,13 @@ import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** A configuration's kiosk and the setup wizard ([UserSetup]), with the agent's real [AndroidUserSetup]. */
@@ -55,9 +52,9 @@ class ConfigApplierSetupWizardTest {
     private val controller = FakeController(KioskResult.Ok)
     private var boot = 1L
     private var now = 0L
+    private var locked = false
 
-    /** The revision each check-in the applier asked for would report, read when it asked. */
-    private val checkIns = mutableListOf<String?>()
+    private val waits = ConfigOutcome.deferred(UserSetup.INCOMPLETE)
 
     private val kioskDoc = ConfigApplyPayload(
         revision = "k1",
@@ -66,29 +63,32 @@ class ConfigApplierSetupWizardTest {
     )
 
     /** One process of the agent: a new one after a reboot or a kill, sharing the device's storage. */
-    private fun setup() =
-        AndroidUserSetup(context, bootCount = { boot }, elapsed = { now }, looper = Looper.getMainLooper())
+    private fun setup() = AndroidUserSetup(context, bootCount = { boot }, elapsed = { now })
 
-    private fun applier(userSetup: UserSetup = setup()): ConfigApplier {
+    /** The applier and its kiosk, wired as in AgentModule: an entry ends the wait. */
+    private fun appliers(userSetup: UserSetup = setup()): Pair<ConfigApplier, KioskApplier> {
         val wifi = object : TogglePolicy {
             override val capabilityKey = "wifi"
             override fun isSupported() = true
             override fun setEnabled(enabled: Boolean) = PolicyOutcome.Applied
         }
-        val kiosk = KioskApplier(controller, saved, FakeHome(), ComponentName("a", "b")) { false }
-        return ConfigApplier(fixedToggles("wifi" to wifi), kiosk, {}, config, setPowerMode = {}, userSetup = userSetup,
-            checkInAfter = { checkIns += config.revision() })
+        val kiosk = KioskApplier(controller, saved, FakeHome(), ComponentName("a", "b"),
+            onEntered = { userSetup.endWait() }) { locked }
+        val toggles = fixedToggles("wifi" to wifi)
+        return ConfigApplier(toggles, kiosk, {}, config, setPowerMode = {}, userSetup = userSetup) to kiosk
     }
+
+    private fun applier() = appliers().first
 
     @Before
     fun setUp() {
-        // The re-apply and check-in only need to be enqueued here; the timer runs for real.
+        // The re-apply only needs to be enqueued here.
         val factory = object : WorkerFactory() {
             override fun createWorker(context: Context, name: String, params: WorkerParameters): ListenableWorker? =
-                when (name) {
-                    ConfigReapplyWorker::class.java.name, CheckInWorker::class.java.name ->
-                        object : Worker(context, params) { override fun doWork() = Result.success() }
-                    else -> null
+                if (name == ConfigReapplyWorker::class.java.name) {
+                    object : Worker(context, params) { override fun doWork() = Result.success() }
+                } else {
+                    null
                 }
         }
         WorkManagerTestInitHelper.initializeTestWorkManager(
@@ -98,132 +98,120 @@ class ConfigApplierSetupWizardTest {
         setupComplete(false)
     }
 
-    @Test fun `a kiosk from no kiosk waits for the wizard, and the rest of the configuration applies`() = runTest {
+    @Test fun `a kiosk waits for the wizard, and the rest of the configuration applies and is saved`() = runTest {
         val result = applier().apply(kioskDoc)
 
-        assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), result.outcomes["kiosk"])
+        assertEquals(waits, result.outcomes["kiosk"])
         assertEquals(ConfigOutcome.APPLIED, result.outcomes["policies.wifi"])
-        assertTrue("the start the server matches (ConfigReconcileDecision.KIOSK_SETUP_WIZARD)",
-            result.outcomes["kiosk"].orEmpty().startsWith("deferred: setup wizard not finished"))
         assertNull("not entered", controller.entered)
         assertEquals("saved, for the re-apply when setup finishes", "k1", config.load()?.revision)
-        assertEquals("the cap is set", SetupWait.CAP_MS, timers().single().initialDelayMillis)
+        assertTrue(waiting())
     }
 
-    @Test fun `a device already in a kiosk gets the configuration's kiosk at once`() = runTest {
+    @Test fun `with lock task on, the configuration's kiosk applies at once, and a wait left behind ends`() = runTest {
+        applier().apply(kioskDoc)
+        locked = true
+
+        assertEquals(ConfigOutcome.APPLIED, applier().apply(kioskDoc).outcomes["kiosk"])
+        assertTrue(controller.enters.isNotEmpty())
+        assertFalse(waiting())
+    }
+
+    @Test fun `with lock task off, a saved kiosk still waits, whatever the kiosk store says`() = runTest {
         saved.save(KioskApplyPayload(mode = "single", pinPackage = "com.b"))
 
-        val result = applier().apply(kioskDoc)
-
-        assertEquals(ConfigOutcome.APPLIED, result.outcomes["kiosk"])
-        assertTrue(controller.enters.isNotEmpty())
-        assertTrue("no wait", timers().isEmpty())
+        assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
+        assertNull(controller.entered)
     }
 
-    @Test fun `setup finishing re-applies as a follow-up, so a running boot re-apply can't drop it`() = runTest {
-        applier().apply(kioskDoc)
-        ConfigReapplyWorker.scheduleNow(context) // a boot re-apply on its own name, KEEP
+    @Test fun `setup finishing queues one follow-up, which enters and leaves the revision alone`() = runTest {
+        val a = applier()
+        a.apply(kioskDoc)
+        setupComplete(true)
         setupComplete(true)
 
-        assertEquals(1, followUps().size)
-        assertEquals("the cap timer is dropped", WorkInfo.State.CANCELLED, timers().single().state)
-        assertTrue("no check-in alongside the re-apply: it would report the kiosk still deferred",
-            workManager.getWorkInfosByTag(CheckInWorker::class.java.name).get().isEmpty())
-        setupComplete(true)
         assertEquals("one follow-up, not one per change", 1, followUps().size)
-    }
-
-    @Test fun `the re-apply after setup finishes enters the saved configuration's kiosk`() = runTest {
-        val a = applier()
-        a.apply(kioskDoc)
-        setupComplete(true)
-
-        val result = a.reapplyPersisted()
-
-        assertEquals(ConfigOutcome.APPLIED, result?.outcomes?.get("kiosk"))
-        assertEquals(1, controller.enters.size)
-        assertEquals("the server re-sends: the console sees the kiosk entered", STALE_REVISION, config.revision())
-        assertEquals("one check-in, after the mark", listOf(STALE_REVISION), checkIns)
-    }
-
-    @Test fun `setup finishing while an apply defers the kiosk still has the server re-send`() = runTest {
-        // The apply asks just before setup finishes, and saves its document after the observer has already fired.
-        var waits = true
-        val a = applier(object : UserSetup {
-            override fun kioskWaits() = waits.also { waits = false }
-        })
-        assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), a.apply(kioskDoc).outcomes["kiosk"])
+        assertFalse(waiting())
+        assertEquals(ConfigOutcome.APPLIED, a.reapplyPersisted()?.outcomes?.get("kiosk"))
+        assertEquals(listOf(listOf("com.a")), controller.enters)
         assertEquals("k1", config.revision())
-
-        a.reapplyPersisted() // the follow-up re-apply
-
-        assertEquals(1, controller.enters.size)
-        assertEquals(STALE_REVISION, config.revision())
     }
 
-    @Test fun `a re-apply over a kiosk already entered leaves the revision alone`() = runTest {
+    @Test fun `the configuration sent again once the kiosk runs reports it applied`() = runTest {
         val a = applier()
-        setupComplete(true)
         a.apply(kioskDoc)
-
+        setupComplete(true)
         a.reapplyPersisted()
+        locked = true
 
-        assertEquals("k1", config.revision())
-        assertTrue("nothing new to report", checkIns.isEmpty())
+        assertEquals(ConfigOutcome.APPLIED, a.apply(kioskDoc).outcomes["kiosk"])
     }
 
-    @Test fun `kiosk turned off during the wait leaves nothing to enter when setup finishes`() = runTest {
+    @Test fun `kiosk enter during the wait ends it`() = runTest {
+        val (a, kiosk) = appliers()
+        a.apply(kioskDoc)
+
+        kiosk.enter(KioskApplyPayload(mode = "single", pinPackage = "com.b"))
+        setupComplete(true)
+
+        assertFalse(waiting())
+        assertTrue("nothing left to re-apply", followUps().isEmpty())
+    }
+
+    @Test fun `kiosk turned off during the wait ends it`() = runTest {
         val a = applier()
         a.apply(kioskDoc)
         a.apply(ConfigApplyPayload(revision = "k2"))
         setupComplete(true)
 
-        a.reapplyPersisted()
-
-        assertTrue(controller.enters.isEmpty())
+        assertFalse(waiting())
+        assertTrue(followUps().isEmpty())
+        assertNull(controller.entered)
     }
 
-    @Test fun `a process killed during the wait picks it up at the next start`() = runTest {
+    @Test fun `a start after setup finished unwatched queues one follow-up, then clears the flag`() = runTest {
         applier().apply(kioskDoc)
-        Settings.Secure.putInt(context.contentResolver, USER_SETUP_COMPLETE, 1) // while no process watches
+        Settings.Secure.putInt(context.contentResolver, USER_SETUP_COMPLETE, 1) // no notification: nothing watched
 
         setup().resume()
-        assertTrue("not on the caller's thread (the main thread at every start)", followUps().isEmpty())
-        shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(1, followUps().size)
+        assertFalse("cleared once the follow-up is queued", waiting())
     }
 
-    @Test fun `the cap within one boot enters over the wizard`() = runTest {
-        applier().apply(kioskDoc)
+    @Test fun `a start with no wait watches nothing`() = runTest {
+        setup().resume()
+        setupComplete(true)
+
+        assertTrue(followUps().isEmpty())
+    }
+
+    @Test fun `the heartbeat releases the wait at its cap`() = runTest {
+        val a = applier()
+        a.apply(kioskDoc)
+        val heartbeat = setup()
+        now = SetupWait.CAP_MS - 1
+        heartbeat.resume()
+        assertTrue(followUps().isEmpty())
+
         now = SetupWait.CAP_MS
+        heartbeat.resume()
 
-        val result = applier().reapplyPersisted() // what the cap timer's follow-up runs
-
-        assertEquals(ConfigOutcome.APPLIED, result?.outcomes?.get("kiosk"))
-        assertEquals("the server re-sends: the console sees the kiosk entered", STALE_REVISION, config.revision())
-        assertEquals("reported now, not at the next periodic check-in", listOf(STALE_REVISION), checkIns)
+        assertEquals(1, followUps().size)
+        assertFalse(waiting())
+        assertEquals("the re-apply enters over the wizard", ConfigOutcome.APPLIED,
+            a.reapplyPersisted()?.outcomes?.get("kiosk"))
     }
 
     @Test fun `two reboots still wait, the third enters`() = runTest {
         applier().apply(kioskDoc)
         repeat(2) {
             boot++; now = 0
-            assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), applier().apply(kioskDoc).outcomes["kiosk"])
+            assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
         }
-        boot++
+        boot++; now = 0
 
         assertEquals(ConfigOutcome.APPLIED, applier().apply(kioskDoc).outcomes["kiosk"])
-    }
-
-    @Test fun `the cap timer only schedules a follow-up re-apply`() = runTest {
-        applier().apply(kioskDoc)
-        val timer = timers().single()
-
-        requireNotNull(WorkManagerTestInitHelper.getTestDriver(context)).setInitialDelayMet(timer.id)
-
-        assertEquals(WorkInfo.State.SUCCEEDED, workManager.getWorkInfoById(timer.id).get()?.state)
-        assertEquals(1, followUps().size)
     }
 
     @Test fun `neither setup signal readable reads as complete, and the kiosk enters`() = runTest {
@@ -237,19 +225,18 @@ class ConfigApplierSetupWizardTest {
         Settings.Secure.putString(context.contentResolver, USER_SETUP_COMPLETE, null)
         Settings.Global.putInt(context.contentResolver, Settings.Global.DEVICE_PROVISIONED, 0)
 
-        assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), applier().apply(kioskDoc).outcomes["kiosk"])
+        assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
     }
 
     private fun setupComplete(done: Boolean) {
         Settings.Secure.putInt(context.contentResolver, USER_SETUP_COMPLETE, if (done) 1 else 0)
         context.contentResolver.notifyChange(Settings.Secure.getUriFor(USER_SETUP_COMPLETE), null)
-        shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun followUps(): List<WorkInfo> =
-        workManager.getWorkInfosForUniqueWork(ConfigReapplyWorker.FOLLOW_UP_NAME).get()
+    private fun waiting() = context.getSharedPreferences("user_setup", 0).getBoolean("kiosk_waiting", false)
 
-    private fun timers(): List<WorkInfo> = workManager.getWorkInfosForUniqueWork(ConfigReapplyWorker.TIMER_NAME).get()
+    private fun followUps(): List<WorkInfo> =
+        workManager.getWorkInfosForUniqueWork(ConfigReapplyWorker.AFTER_HOLD_NAME).get()
 
     private companion object {
         const val USER_SETUP_COMPLETE = "user_setup_complete"

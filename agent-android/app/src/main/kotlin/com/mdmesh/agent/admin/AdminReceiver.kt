@@ -77,13 +77,29 @@ class AdminReceiver : DeviceAdminReceiver() {
      */
     override fun onLockTaskModeEntering(context: Context, intent: Intent, pkg: String) {
         super.onLockTaskModeEntering(context, intent, pkg)
-        KioskGuardWorker.schedule(context)
+        lockTaskChanged(context)
     }
 
     /** Lock task left: the guard is disarmed once nothing keeps the device in kiosk (an exit may wait on this). */
     override fun onLockTaskModeExiting(context: Context, intent: Intent) {
         super.onLockTaskModeExiting(context, intent)
+        lockTaskChanged(context)
+    }
+
+    /**
+     * The kiosk guard follows lock task, and so does the console: a check-in reports the kiosk running or not now,
+     * not at the next periodic one. A burst of changes (a relock loop) gives one check-in.
+     */
+    private fun lockTaskChanged(context: Context) {
         KioskGuardWorker.schedule(context)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                runCatching { CheckInWorker.scheduleAfterCurrentOnce(context) }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     /**

@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.telemetry.EventLog
-import com.mdmesh.kiosk.Boot
 import com.mdmesh.proto.EventType
 
 /**
@@ -28,7 +27,6 @@ import com.mdmesh.proto.EventType
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            runCatching { Boot.counted(context) } // before the re-apply below, which may read it
             runCatching { EventLog(context).record(EventType.BOOT) }
         }
         // First: replacing the agent ends the lock task its process held. The kiosk comes back now, not at the

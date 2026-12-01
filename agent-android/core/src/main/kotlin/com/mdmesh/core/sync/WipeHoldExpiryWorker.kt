@@ -55,7 +55,7 @@ class WipeHoldExpiryWorker @AssistedInject constructor(
          * store: it runs inside a read of the hold, possibly under the configuration lock. Each step on its own.
          */
         fun holdEnded(context: Context, config: ConfigStateStore) {
-            runCatching { ConfigReapplyWorker.scheduleFollowUp(context) }
+            runCatching { ConfigReapplyWorker.scheduleAfterHold(context) }
                 .onFailure { Log.w(TAG, "re-apply not scheduled", it) }
             runCatching { config.markStale() }
                 .onFailure { Log.w(TAG, "configuration not marked stale", it) }

@@ -3,7 +3,6 @@ package com.mdmesh.core.config
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.ConfigStateStore
-import com.mdmesh.core.store.StoreUnavailableException
 import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.PolicyOutcome
@@ -43,9 +42,7 @@ import kotlinx.coroutines.sync.withLock
  *   never unsupported, so the document is not saved and the server re-sends it; it is never applied or released.
  * @param setPowerMode sets the live-connection mode for the `connectivity` section (1.5), as `device.powerMode` does.
  *   Only called with a mode this agent knows; another one is reported unsupported.
- * @param userSetup the setup wizard, which a kiosk waits for ([UserSetup]). The default is for tests only.
- * @param checkInAfter asks for a check-in after any one already running, so a stale mark [reapplyPersisted] makes
- *   reaches the server now; a check-in started alongside the re-apply could report the state from before it.
+ * @param userSetup the setup wizard, which a configuration's kiosk waits for ([UserSetup]). The default is for tests.
  */
 // Coordinator for independently releasable desired-state sections; each collaborator is one section's device side.
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -59,7 +56,6 @@ class ConfigApplier(
     /** Shared with the kiosk guard, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
     private val userSetup: UserSetup = UserSetup.Complete,
-    private val checkInAfter: () -> Unit = {},
 ) {
     private val mutex = Mutex()
 
@@ -176,10 +172,11 @@ class ConfigApplier(
             unreleased.filter { it.startsWith(POLICIES) }.map { it.removePrefix(POLICIES) }
         releaseUnmanaged(doc, toggles, previousKeys.toSet(), outcomes)
         val previousKiosk = previous.any { it.kiosk != null } || KIOSK in unreleased
-        section(KIOSK) { applyKiosk(doc, previousKiosk) }?.let { outcomes[KIOSK] = it }
-        // The guard, on its own key: a document with a kiosk has just armed it through its entry; one without settles
-        // it here, whatever left it (an exit just now, an ad-hoc kiosk, a past failure).
-        reconcileKioskGuard(doc, outcomes)
+        val waits = kioskWaits(doc)
+        section(KIOSK) { kioskOutcome(doc, previousKiosk, waits) }?.let { outcomes[KIOSK] = it }
+        // The guard, on its own key: a document whose kiosk entered has just armed it through its entry; any other
+        // settles it here, whatever left it (an exit just now, an ad-hoc kiosk, a past failure, a kiosk that waits).
+        reconcileKioskGuard(doc, waits, outcomes)
         reportHeldFactoryReset(doc, toggles, outcomes)
         // Last: the policies and the kiosk are now what this document says, so Safe Mode can follow both. The
         // setting is the delivered document's (ConfiguredSafeModeSetting): this one on a normal apply (recorded as
@@ -329,12 +326,13 @@ class ConfigApplier(
      * for a document with a kiosk: its kiosk is up whatever the guard could set. It is tried again at every apply,
      * at boot, after an agent update and at every lock-task change.
      */
-    private suspend fun reconcileKioskGuard(doc: ConfigApplyPayload, outcomes: MutableMap<String, String>) {
+    private suspend fun reconcileKioskGuard(
+        doc: ConfigApplyPayload,
+        waits: Boolean,
+        outcomes: MutableMap<String, String>,
+    ) {
         val r = try {
-            // A document whose kiosk entered armed the guard through its entry just now: that result. Any other,
-            // one whose kiosk waits for the setup wizard too, settles it.
-            val entered = doc.kiosk != null && outcomes[KIOSK] != ConfigOutcome.deferred(UserSetup.INCOMPLETE)
-            if (entered) kiosk.lastGuardResult() else kiosk.reconcileGuard()
+            if (doc.kiosk != null && !waits) kiosk.lastGuardResult() else kiosk.reconcileGuard()
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -359,6 +357,23 @@ class ConfigApplier(
         outcomes[key] = section(key) { toOutcome(toggles[name]?.setEnabled(true)) }
     }
 
+    /**
+     * Whether [doc]'s kiosk waits for the setup wizard rather than enter now ([UserSetup]): only with lock task off,
+     * as a running kiosk has nothing to wait for. Not waiting ends a wait. Decided here, under the configuration lock,
+     * at every apply and re-apply: whatever flag a wait left is only the watch for setup and the cap. A check that
+     * throws waits for nothing: the kiosk enters, as it always has.
+     */
+    private fun kioskWaits(doc: ConfigApplyPayload): Boolean {
+        val waits = doc.kiosk != null &&
+            runCatching { !kiosk.lockTaskActive() && userSetup.kioskWaits() }.getOrDefault(false)
+        if (!waits) runCatching { userSetup.endWait() }
+        return waits
+    }
+
+    /** [applyKiosk], unless the kiosk [waits] for the setup wizard ([kioskWaits]): reported then, not entered. */
+    private suspend fun kioskOutcome(doc: ConfigApplyPayload, previousKiosk: Boolean, waits: Boolean): String? =
+        if (waits) KIOSK_WAITS else applyKiosk(doc, previousKiosk)
+
     /** @return the kiosk outcome, or null when nothing was asserted or exited (the key is then omitted). */
     private suspend fun applyKiosk(doc: ConfigApplyPayload, previousConfigHadKiosk: Boolean): String? {
         // Absent kiosk = "configuration does not assert kiosk". Exit only when a PREVIOUS CONFIG (last saved or last
@@ -366,15 +381,15 @@ class ConfigApplier(
         // kiosk.enter is never lifted here — otherwise the first apply after upgrading would drop every
         // manually-kiosked device.
         val desiredKiosk = doc.kiosk
-        // Not over an unfinished setup wizard, which would come back at every boot (UserSetup). Deferred, so this
-        // document is still saved and replayed when the wizard finishes. Only entry waits: a device already in a
-        // kiosk (saved, whether lock task runs right now or not) gets this one at once, and a kiosk-off document exits.
-        return when {
-            desiredKiosk != null && !kiosk.isPersisted() && userSetup.kioskWaits() ->
-                ConfigOutcome.deferred(UserSetup.INCOMPLETE)
-            desiredKiosk != null -> toOutcome(kiosk.enter(desiredKiosk))
-            previousConfigHadKiosk && kiosk.isPersisted() -> toOutcome(kiosk.exit())
-            else -> null
+        val r = when {
+            desiredKiosk != null -> kiosk.enter(desiredKiosk)
+            previousConfigHadKiosk && kiosk.isPersisted() -> kiosk.exit()
+            else -> return null
+        }
+        return when (r) {
+            KioskResult.Ok -> ConfigOutcome.APPLIED
+            KioskResult.Unsupported -> ConfigOutcome.UNSUPPORTED
+            is KioskResult.Failed -> ConfigOutcome.failed(r.reason)
         }
     }
 
@@ -390,25 +405,12 @@ class ConfigApplier(
      * longer matches its revision, so the server sees the drift and re-sends it rather than taking the device as
      * converged. An unsaved delivered one needs no mark: its revision differs from the saved one, so the check-in
      * reports it stale anyway (`reportedRevision`).
-     *
-     * A kiosk this re-apply entered from none (it waited for the setup wizard, [UserSetup]) is marked stale too: the
-     * server's last result says the kiosk is deferred, so it re-sends and the new result has it entered. Marked here,
-     * under the lock, so an apply that deferred it just before cannot save over the mark.
-     *
-     * A mark is reported by a check-in that starts after it ([checkInAfter]), not left to the next periodic one.
      */
     suspend fun reapplyPersisted(): ConfigApplyResult? = mutex.withLock {
         val saved = store.load()
         val doc = store.delivered ?: saved ?: return@withLock null
-        // Unreadable: the kiosk section fails on the same read, and a failure is marked below.
-        val hadKiosk = try { kiosk.isPersisted() } catch (ignored: StoreUnavailableException) { true }
-        applyLocked(doc, toggles(), listOfNotNull(saved, doc).distinct(), persist = false).also {
-            val entered = doc.kiosk != null && !hadKiosk && it.outcomes[KIOSK] == ConfigOutcome.APPLIED
-            if (entered || (!succeeded(it) && doc.revision == saved?.revision)) {
-                store.markStale()
-                checkInAfter()
-            }
-        }
+        applyLocked(doc, toggles(), listOfNotNull(saved, doc).distinct(), persist = false)
+            .also { if (!succeeded(it) && doc.revision == saved?.revision) store.markStale() }
     }
 
     /**
@@ -430,6 +432,9 @@ class ConfigApplier(
     companion object {
         private const val POLICIES = "policies."
         private const val KIOSK = "kiosk"
+
+        /** What a kiosk waiting for the setup wizard reports: chosen here only. */
+        private val KIOSK_WAITS = ConfigOutcome.deferred(UserSetup.INCOMPLETE)
 
         /** The kiosk guard's own outcome, apart from [KIOSK]: never a configured kiosk's, never in `unreleased`. */
         const val KIOSK_GUARD = "kiosk.guard"
@@ -461,10 +466,4 @@ private fun toOutcome(o: PolicyOutcome?): String = when (o) {
     PolicyOutcome.Applied -> ConfigOutcome.APPLIED
     is PolicyOutcome.Failed -> ConfigOutcome.failed(o.reason)
     is PolicyOutcome.Deferred -> ConfigOutcome.deferred(o.reason)
-}
-
-private fun toOutcome(r: KioskResult): String = when (r) {
-    KioskResult.Ok -> ConfigOutcome.APPLIED
-    KioskResult.Unsupported -> ConfigOutcome.UNSUPPORTED
-    is KioskResult.Failed -> ConfigOutcome.failed(r.reason)
 }

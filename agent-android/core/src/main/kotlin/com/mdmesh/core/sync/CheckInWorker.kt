@@ -11,6 +11,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
@@ -145,6 +146,18 @@ class CheckInWorker @AssistedInject constructor(
                 ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
+        }
+
+        /**
+         * [scheduleAfterCurrent], unless a check-in that hasn't started yet is queued already: that one reports this
+         * change too. For changes the system makes, which can come in bursts (lock task entered or left): one
+         * check-in, not one each. Reads WorkManager's database: never on the main thread.
+         */
+        @Synchronized
+        fun scheduleAfterCurrentOnce(context: Context) {
+            val waiting = WorkManager.getInstance(context).getWorkInfosForUniqueWork(NOW_NAME).get()
+                .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+            if (!waiting) scheduleAfterCurrent(context)
         }
 
         /** A one-time check-in that waits for a network; shared by [scheduleNow] and [scheduleAfterCurrent]. */

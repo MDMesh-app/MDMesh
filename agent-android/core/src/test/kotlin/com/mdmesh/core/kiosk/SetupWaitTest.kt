@@ -14,11 +14,10 @@ class SetupWaitTest {
 
     private val store = MemStore()
     private var boot = 7L // BOOT_COUNT; 0: the ROM keeps none
-    private var agent = 3L // the agent's own count, moved at BOOT_COMPLETED
     private var now = 0L
 
     /** A new [SetupWait] for each check, as each re-apply reads the clock afresh. */
-    private fun check(): Long = SetupWait(store, { boot }, { agent }, { now }).check()
+    private fun check(): Long = SetupWait(store, { boot }, { now }).check()
 
     private fun reboot(uptime: Long = 0L) { boot++; now = uptime }
 
@@ -62,50 +61,48 @@ class SetupWaitTest {
         assertEquals(0, check())
     }
 
-    @Test fun `without BOOT_COUNT, a reboot seen by its uptime is not counted again when the agent counts it`() {
-        boot = 0
-        now = 2 * min
-        check()
+    @Test fun `a reboot seen by its uptime and then by its boot count is one reboot`() {
         now = 4 * min
         check()
-        now = 1 * min // the agent checks before BOOT_COMPLETED has moved its own count
-        assertEquals("2 min before, 1 min this boot", CAP_MS - 3 * min, check())
-        agent++ // BOOT_COMPLETED, the same boot
+        now = 1 * min // the new boot, checked before BOOT_COUNT has moved
+        check()
+        boot++
         now = 2 * min
-        assertEquals(CAP_MS - 4 * min, check())
-        assertEquals(1, store.clock?.reboots)
+        check()
+        boot++; now = 0
+        assertEquals("two reboots, not three: 2 min of the second boot waited", CAP_MS - 2 * min, check())
     }
 
-    @Test fun `without BOOT_COUNT, the agent's count finds a reboot that uptime misses`() {
+    @Test fun `without BOOT_COUNT, reboots are counted from uptime going backwards`() {
         boot = 0
         now = 2 * min
         check()
-        agent++
-        now = 5 * min // a reboot, checked later in its boot than the last check of the one before
+        now = 0
+        assertEquals("counted from the first wait", CAP_MS, check())
+        now = min
         check()
-        assertEquals(1, store.clock?.reboots)
+        now = 0
+        assertEquals(CAP_MS - min, check())
+        now = min
+        check()
+        now = 0
+        assertEquals("the third reboot", 0, check())
     }
 
-    @Test fun `BOOT_COUNT coming or going is no reboot, and a reboot across it counts once`() {
+    @Test fun `BOOT_COUNT unreadable for a moment is no reboot`() {
         check()
-        boot = 0 // unreadable for a moment
-        check()
-        boot = 57
-        check()
-        assertEquals(0, store.clock?.reboots)
         boot = 0
-        agent++
-        now = 0 // a real reboot, on the agent's count
+        now = min
         check()
-        boot = 90
-        check()
-        assertEquals(1, store.clock?.reboots)
+        boot = 7
+        now = 2 * min
+        assertEquals(CAP_MS - 2 * min, check())
     }
 
     @Test fun `ending forgets the wait`() {
         check()
         reboot(); reboot()
-        SetupWait(store, { boot }, { agent }, { now }).end()
+        SetupWait(store, { boot }, { now }).end()
         reboot()
         assertEquals("a fresh wait", CAP_MS, check())
     }

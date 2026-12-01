@@ -53,7 +53,7 @@ class ConfigApplierKioskGuardTest {
 
     @Test fun `a document whose kiosk waits for the setup wizard settles the guard as one with no kiosk`() = runTest {
         guard.arm(setOf("com.a"))
-        val waiting = object : UserSetup { override fun kioskWaits() = true }
+        val waiting = object : UserSetup { override fun kioskWaits() = true; override fun endWait() = Unit }
         val a = ConfigApplier(fixedToggles(), kiosk, {}, store, setPowerMode = {}, userSetup = waiting)
         val doc = ConfigApplyPayload(revision = "r1", kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.a"))
         val r = a.apply(doc)

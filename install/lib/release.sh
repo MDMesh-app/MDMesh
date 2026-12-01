@@ -9,7 +9,9 @@
 # curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK, for up
 # to 60 seconds: an answer whose Retry-After asks for longer, and anything else (a 403 rate limit, say), is not retried.
 # Callers add their own time limit (-m, or a stall guard for a large download): curl gives up on it with a timeout,
-# which it retries too.
+# which it retries too. The asset downloads below add --retry-all-errors when curl has it (7.71+), so a download
+# GitHub's file servers refuse (HTTP 618 on the signed URL github.com redirects to) is retried as well: each try starts
+# again at github.com, which signs a new URL. A missing asset (404) then fails after the retries, about 7 seconds.
 mdm_gh_curl() {
   local opts=(--retry 3 --retry-max-time 60 --connect-timeout 10)
   if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl "${opts[@]}" -H @- "$@"
@@ -85,8 +87,10 @@ mdm_fetch_release_apk() {
   if [ ! -r "$pubkey" ]; then
     MDM_RELEASE_PROBLEM="The release signing key ${pubkey} is missing, so the manifest cannot be verified"; return 1
   fi
-  if ! mdm_gh_curl -fsSL -m 30 "$man_url" -o "$d/manifest.json" 2>>"$log" \
-     || ! mdm_gh_curl -fsSL -m 30 "$sig_url" -o "$d/manifest.json.minisig" 2>>"$log"; then
+  local get=(mdm_gh_curl -fsSL)
+  case "$(curl --help all 2>/dev/null)" in *--retry-all-errors*) get+=(--retry-all-errors) ;; esac
+  if ! "${get[@]}" -m 30 "$man_url" -o "$d/manifest.json" 2>>"$log" \
+     || ! "${get[@]}" -m 30 "$sig_url" -o "$d/manifest.json.minisig" 2>>"$log"; then
     MDM_RELEASE_PROBLEM="Could not download the release manifest or its signature${details}"; return 1
   fi
   if ! "$ms" -V -p "$pubkey" -m "$d/manifest.json" >> "$log" 2>&1; then
@@ -103,7 +107,7 @@ mdm_fetch_release_apk() {
     MDM_AGENT_CK=""; MDM_RELEASE_PROBLEM="The signed release manifest names no agent APK checksum or sha256"; return 1
   fi
   # The APK is large: no time limit on a slow link, but one that stalls (under 1 KB/s for 30 s) is given up on.
-  if ! mdm_gh_curl -fsSL --speed-limit 1024 --speed-time 30 "$apk_url" -o "$d/agent.apk" 2>>"$log"; then
+  if ! "${get[@]}" --speed-limit 1024 --speed-time 30 "$apk_url" -o "$d/agent.apk" 2>>"$log"; then
     MDM_AGENT_CK=""; MDM_RELEASE_PROBLEM="Could not download the release APK${details}"; return 1
   fi
   if [ "$(sha256sum "$d/agent.apk" | awk '{print $1}')" != "$want_sha" ]; then

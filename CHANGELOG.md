@@ -31,6 +31,8 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
+- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
+  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK until later.
 
 ## v0.6.0 — 2026-11-27
 

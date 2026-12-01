@@ -267,17 +267,20 @@ python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); a=m["components"]["
   || fail "the installers' fields changed"
 # install/lib/release.sh fetches the agent of the checkout's release (the native installer passes it), never a newer
 # one; the latest release's only without a version, or when that release isn't published (404). curl stubbed: GitHub
-# answers HTTP 503 to the first FAKE_5XX requests for a URL matching FAKE_5XX_ON (default: the release lookups), and
-# the stub tries again only when given --retry, as curl does.
+# answers HTTP FAKE_CODE (default 503) to the first FAKE_5XX requests for a URL matching FAKE_5XX_ON (default: the
+# release lookups), and the stub tries again only when given --retry, and for a code curl doesn't count as transient
+# only with --retry-all-errors too, as curl does. Its --help lists --retry-all-errors, as a current curl's does.
 mkdir -p "$T/bin" "$T/fetch"
 printf '{"tag_name":"v9.8.7","assets":[{"name":"mdmesh-agent.apk","browser_download_url":"https://dl/agent.apk"},{"name":"manifest.json","browser_download_url":"https://dl/manifest.json"},{"name":"manifest.json.minisig","browser_download_url":"https://dl/manifest.json.minisig"}]}' > "$T/rel.json"
 # shellcheck disable=SC2016  # the stub expands them when it runs
-printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""; tries=1' \
-  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; --retry) tries=$((1 + $2)); shift ;; https://*) url=$1 ;; esac; shift; done' \
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""; tries=1; all=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; --retry) tries=$((1 + $2)); shift ;;' \
+  '  --retry-all-errors) all=1 ;; --help) echo --retry-all-errors; exit 0 ;; https://*) url=$1 ;; esac; shift; done' \
   'echo "$url" >> "$FAKE_T/fetch.urls"' \
   'case "$url" in ${FAKE_5XX_ON:-*/releases/*}) while [ "$(wc -c < "$FAKE_T/fetch.5xx")" -lt "${FAKE_5XX:-0}" ]; do' \
   '  printf x >> "$FAKE_T/fetch.5xx"; tries=$((tries - 1))' \
-  '  [ "$tries" -gt 0 ] || { [ -z "$w" ] || { : > "$out"; printf 503; exit 0; }; exit 22; }' \
+  '  [ "$tries" -gt 0 ] && { [ "${FAKE_CODE:-503}" = 503 ] || [ -n "$all" ]; } && continue' \
+  '  [ -z "$w" ] || { : > "$out"; printf %s "${FAKE_CODE:-503}"; exit 0; }; exit 22' \
   'done ;; esac' \
   'case "$url" in' \
   '  */releases/tags/v9.8.7|*/releases/latest) src=$FAKE_T/rel.json ;;' \
@@ -309,4 +312,7 @@ if FAKE_5XX=99 fetch_for 9.8.7 >/dev/null || ! grep -q 'GitHub kept failing the 
 fi
 # So is a 5xx on a download (curl -f: exit 22).
 FAKE_5XX=1 FAKE_5XX_ON=https://dl/agent.apk fetch_for 9.8.7 >/dev/null || fail "release.sh did not retry a GitHub 5xx on the APK download"
+# And a download GitHub's file servers refuse once (HTTP 618: they rejected the signed URL github.com redirected to).
+FAKE_5XX=1 FAKE_CODE=618 FAKE_5XX_ON=https://dl/manifest.json fetch_for 9.8.7 >/dev/null \
+  || fail "release.sh did not retry a download GitHub's file servers refused (HTTP 618)"
 echo "release-manifest-check: ok"

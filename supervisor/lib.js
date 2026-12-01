@@ -225,13 +225,27 @@ function assetRequest(asset, token) {
   return { url: (asset && asset.browser_download_url) || null, headers };
 }
 
+/** Cancel a response's unread body, freeing its connection. */
+async function discard(r) {
+  try { await (r.body && r.body.cancel()); } catch { /* already consumed or closed */ }
+}
+
 /** Download a release asset (manifest, signature or APK) per assetRequest, following redirects by hand. Every URL,
  *  the first and each redirect hop, must be https: nothing (least of all the token) goes over plain http. The asset
  *  API answers 302 to a short-lived signed CDN URL on another host: the token must never go there, so Authorization
  *  is dropped as soon as a redirect changes origin, and never re-added. (Node's fetch strips it too on a cross-origin
  *  redirect, but that is an implementation detail; this makes the rule explicit and testable.) `fetchImpl` is
- *  injected so tests can script the responses. Returns the final Response; the caller checks `ok`. */
+ *  injected so tests can script the responses. Returns the final Response; the caller checks `ok`.
+ *  GitHub's file servers sometimes refuse the signed URL a redirect leads to (HTTP 618, "jwt:signature-fail"): the
+ *  download is then tried once more from the first URL, which signs a new one. */
 async function fetchAsset(asset, token, fetchImpl = globalThis.fetch, maxRedirects = 5, signal = undefined) {
+  const r = await fetchAssetOnce(asset, token, fetchImpl, maxRedirects, signal);
+  if (r.status !== 618) return r;
+  await discard(r);
+  return fetchAssetOnce(asset, token, fetchImpl, maxRedirects, signal);
+}
+
+async function fetchAssetOnce(asset, token, fetchImpl, maxRedirects, signal) {
   const req = assetRequest(asset, token);
   if (!req.url) throw new Error('asset has no download URL');
   const httpsOnly = (u) => {
@@ -245,7 +259,7 @@ async function fetchAsset(asset, token, fetchImpl = globalThis.fetch, maxRedirec
     const r = await fetchImpl(cur.href, { headers, redirect: 'manual', ...(signal ? { signal } : {}) });
     const loc = r.status >= 300 && r.status < 400 && r.headers.get('location');
     if (!loc) return r;
-    try { await (r.body && r.body.cancel()); } catch { /* already consumed or closed */ } // free the connection
+    await discard(r);
     const next = httpsOnly(new URL(loc, cur).href);
     if (next.origin !== cur.origin && headers.Authorization) {
       const { Authorization, ...rest } = headers; // eslint-disable-line no-unused-vars

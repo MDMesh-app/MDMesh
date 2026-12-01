@@ -82,6 +82,8 @@ public class ConfigReconcileDecisionTest {
         assertEquals("never stacks on an open command", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, true, null, NOW));
         assertEquals("another deferral keeps the backoff (Wi-Fi off held on)", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1",
                 stale, false, withOutcomes("r1", "done", "{\"kiosk\":\"applied\",\"policies.wifiRadio\":\"deferred: x\"}"), NOW));
+        assertEquals("a kiosk deferred for another reason keeps the backoff", NONE, ConfigReconcileDecision.decide(CAPABLE,
+                "r1", stale, false, withOutcomes("r1", "done", "{\"kiosk\":\"deferred: lock task refused\"}"), NOW));
         assertEquals("a failure keeps the backoff", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, false,
                 withOutcomes("r1", "failed", "{\"kiosk\":\"deferred: x\",\"location\":\"failed: y\"}"), NOW));
         assertEquals("an unreadable result keeps the backoff", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, false,

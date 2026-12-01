@@ -331,8 +331,10 @@ class ConfigApplier(
      */
     private suspend fun reconcileKioskGuard(doc: ConfigApplyPayload, outcomes: MutableMap<String, String>) {
         val r = try {
-            // A document with a kiosk armed the guard through its entry just now: that result. Any other settles it.
-            if (doc.kiosk != null) kiosk.lastGuardResult() else kiosk.reconcileGuard()
+            // A document whose kiosk entered armed the guard through its entry just now: that result. Any other,
+            // one whose kiosk waits for the setup wizard too, settles it.
+            val entered = doc.kiosk != null && outcomes[KIOSK] != ConfigOutcome.deferred(UserSetup.INCOMPLETE)
+            if (entered) kiosk.lastGuardResult() else kiosk.reconcileGuard()
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {

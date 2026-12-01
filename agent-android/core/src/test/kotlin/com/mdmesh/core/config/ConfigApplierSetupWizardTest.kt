@@ -66,7 +66,8 @@ class ConfigApplierSetupWizardTest {
     )
 
     /** One process of the agent: a new one after a reboot or a kill, sharing the device's storage. */
-    private fun setup() = AndroidUserSetup(context, bootId = { boot }, elapsed = { now })
+    private fun setup() =
+        AndroidUserSetup(context, bootCount = { boot }, elapsed = { now }, looper = Looper.getMainLooper())
 
     private fun applier(userSetup: UserSetup = setup()): ConfigApplier {
         val wifi = object : TogglePolicy {
@@ -102,6 +103,8 @@ class ConfigApplierSetupWizardTest {
 
         assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), result.outcomes["kiosk"])
         assertEquals(ConfigOutcome.APPLIED, result.outcomes["policies.wifi"])
+        assertTrue("the start the server matches (ConfigReconcileDecision.KIOSK_SETUP_WIZARD)",
+            result.outcomes["kiosk"].orEmpty().startsWith("deferred: setup wizard not finished"))
         assertNull("not entered", controller.entered)
         assertEquals("saved, for the re-apply when setup finishes", "k1", config.load()?.revision)
         assertEquals("the cap is set", SetupWait.CAP_MS, timers().single().initialDelayMillis)
@@ -185,6 +188,8 @@ class ConfigApplierSetupWizardTest {
         Settings.Secure.putInt(context.contentResolver, USER_SETUP_COMPLETE, 1) // while no process watches
 
         setup().resume()
+        assertTrue("not on the caller's thread (the main thread at every start)", followUps().isEmpty())
+        shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(1, followUps().size)
     }

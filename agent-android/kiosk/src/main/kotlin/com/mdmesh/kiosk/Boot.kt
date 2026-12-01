@@ -11,10 +11,10 @@ object Boot {
         runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong() }
             .getOrDefault(0L)
 
-    /** [count], or where the ROM doesn't keep one, the agent's own count of boots ([counted]). */
-    fun id(context: Context): Long = count(context).takeIf { it > 0 } ?: prefs(context).getLong(KEY_BOOTS, 0L)
+    /** The agent's own count of boots ([counted]), for a ROM that keeps no [count]. */
+    fun agentCount(context: Context): Long = prefs(context).getLong(KEY_BOOTS, 0L)
 
-    /** One more boot, for [id]: called once per BOOT_COMPLETED. Committed at once, before anything reads it. */
+    /** One more boot, for [agentCount]: called once per BOOT_COMPLETED. Committed at once, before anything reads it. */
     fun counted(context: Context) {
         val p = prefs(context)
         p.edit().putLong(KEY_BOOTS, p.getLong(KEY_BOOTS, 0L) + 1).commit()

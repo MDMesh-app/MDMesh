@@ -10,29 +10,43 @@ import android.content.SharedPreferences
  *
  * Time is uptime ([elapsed]), never the wall clock: the wizard's date page moves that. This boot counts from the first
  * wait; a later boot counts from its start, as the wizard shows from boot. The time between the last [check] of a boot
- * and its end isn't seen, which the reboot limit bounds. A new boot is a new [bootId] or uptime going backwards.
+ * and its end isn't seen, which the reboot limit bounds.
+ *
+ * Reboots: from [bootCount] (Settings.Global.BOOT_COUNT) when it was readable at both checks, which counts boots the
+ * agent didn't see too. Otherwise one at most, from uptime going backwards or [agentBoots] (counted at
+ * BOOT_COMPLETED) going up; BOOT_COUNT coming or going is no reboot by itself. A reboot seen by its uptime before
+ * its count moved is recorded as counted, so the count moving later in the same boot isn't a second reboot.
  */
 class SetupWait(
     private val store: SetupWaitStore,
-    private val bootId: () -> Long,
+    private val bootCount: () -> Long,
+    private val agentBoots: () -> Long,
     private val elapsed: () -> Long,
 ) {
     /** Records this check and returns how much longer the kiosk waits, in ms; 0: no longer. */
     fun check(): Long {
         val now = elapsed()
-        val boot = bootId()
+        val count = bootCount()
+        val agent = agentBoots()
         val last = store.load()
         val clock = when {
-            last == null -> SetupWaitStore.Clock(boot = boot, reboots = 0, waitedMs = 0, since = now, seen = now)
-            boot != last.boot || now < last.seen -> SetupWaitStore.Clock(
-                boot = boot,
-                // One reboot, or all of them when both are boot counts; a boot id that went down counts as one.
-                reboots = last.reboots + (boot - last.boot).coerceIn(1, MAX_REBOOTS.toLong()).toInt(),
-                waitedMs = last.waitedMs + (last.seen - last.since),
-                since = 0,
-                seen = now,
-            )
-            else -> last.copy(seen = now)
+            last == null -> SetupWaitStore.Clock(count, agent, reboots = 0, waitedMs = 0, since = now, seen = now)
+            else -> {
+                val byUptime = now < last.seen
+                val rebooted = when {
+                    count > 0 && last.bootCount > 0 -> (count - last.bootCount).coerceAtLeast(0)
+                    agent > last.agentBoots -> 1
+                    else -> 0
+                }.coerceAtLeast(if (byUptime) 1 else 0).coerceAtMost(MAX_REBOOTS.toLong()).toInt()
+                SetupWaitStore.Clock(
+                    bootCount = if (count > 0) seen(count, last.bootCount, byUptime) else 0,
+                    agentBoots = seen(agent, last.agentBoots, byUptime),
+                    reboots = last.reboots + rebooted,
+                    waitedMs = if (rebooted > 0) last.waitedMs + (last.seen - last.since) else last.waitedMs,
+                    since = if (rebooted > 0) 0 else last.since,
+                    seen = now,
+                )
+            }
         }
         store.save(clock)
         if (clock.reboots >= MAX_REBOOTS) return 0
@@ -41,6 +55,13 @@ class SetupWait(
 
     /** Setup finished: the next wait, after a factory reset, starts from nothing. */
     fun end() = store.clear()
+
+    /**
+     * A boot counter as recorded: what it reads, never lower than before, and one more than before when uptime shows a
+     * reboot it hasn't counted yet (it moves to that later, in this same boot).
+     */
+    private fun seen(reads: Long, before: Long, byUptime: Boolean): Long =
+        if (byUptime && reads <= before) before + 1 else maxOf(reads, before)
 
     companion object {
         /** Room for a system update and its reboot during the wizard, an estimated 10 to 30 minutes. */
@@ -54,13 +75,21 @@ class SetupWait(
 /** Where [SetupWait] keeps its clock. Writes commit at once: the clock must survive the reboot it counts. */
 interface SetupWaitStore {
     /**
-     * @param boot the boot id last seen
+     * @param bootCount BOOT_COUNT as recorded ([SetupWait.check]), 0 when it couldn't be read
+     * @param agentBoots the agent's own boot count as recorded
      * @param reboots reboots counted since the first wait
      * @param waitedMs time waited in earlier boots
      * @param since uptime this boot's waiting is counted from
      * @param seen uptime at the last check
      */
-    data class Clock(val boot: Long, val reboots: Int, val waitedMs: Long, val since: Long, val seen: Long)
+    data class Clock(
+        val bootCount: Long,
+        val agentBoots: Long,
+        val reboots: Int,
+        val waitedMs: Long,
+        val since: Long,
+        val seen: Long,
+    )
 
     fun load(): Clock?
     fun save(clock: Clock)
@@ -70,9 +99,10 @@ interface SetupWaitStore {
 /** [SetupWaitStore] in [prefs], next to [AndroidUserSetup]'s waiting flag. */
 class SharedPrefsSetupWaitStore(private val prefs: SharedPreferences) : SetupWaitStore {
     override fun load(): SetupWaitStore.Clock? {
-        if (!prefs.contains(KEY_BOOT)) return null
+        if (!prefs.contains(KEY_SEEN)) return null
         return SetupWaitStore.Clock(
-            boot = prefs.getLong(KEY_BOOT, 0),
+            bootCount = prefs.getLong(KEY_BOOT_COUNT, 0),
+            agentBoots = prefs.getLong(KEY_AGENT_BOOTS, 0),
             reboots = prefs.getInt(KEY_REBOOTS, 0),
             waitedMs = prefs.getLong(KEY_WAITED, 0),
             since = prefs.getLong(KEY_SINCE, 0),
@@ -82,7 +112,8 @@ class SharedPrefsSetupWaitStore(private val prefs: SharedPreferences) : SetupWai
 
     override fun save(clock: SetupWaitStore.Clock) {
         prefs.edit()
-            .putLong(KEY_BOOT, clock.boot)
+            .putLong(KEY_BOOT_COUNT, clock.bootCount)
+            .putLong(KEY_AGENT_BOOTS, clock.agentBoots)
             .putInt(KEY_REBOOTS, clock.reboots)
             .putLong(KEY_WAITED, clock.waitedMs)
             .putLong(KEY_SINCE, clock.since)
@@ -91,12 +122,16 @@ class SharedPrefsSetupWaitStore(private val prefs: SharedPreferences) : SetupWai
     }
 
     override fun clear() {
-        if (!prefs.contains(KEY_BOOT)) return
-        prefs.edit().remove(KEY_BOOT).remove(KEY_REBOOTS).remove(KEY_WAITED).remove(KEY_SINCE).remove(KEY_SEEN).commit()
+        if (!prefs.contains(KEY_SEEN)) return
+        val edit = prefs.edit()
+        for (key in KEYS) edit.remove(key)
+        edit.commit()
     }
 
     private companion object {
-        const val KEY_BOOT = "wait_boot"
+        val KEYS get() = listOf(KEY_BOOT_COUNT, KEY_AGENT_BOOTS, KEY_REBOOTS, KEY_WAITED, KEY_SINCE, KEY_SEEN)
+        const val KEY_BOOT_COUNT = "wait_boot_count"
+        const val KEY_AGENT_BOOTS = "wait_agent_boots"
         const val KEY_REBOOTS = "wait_reboots"
         const val KEY_WAITED = "wait_waited_ms"
         const val KEY_SINCE = "wait_since"

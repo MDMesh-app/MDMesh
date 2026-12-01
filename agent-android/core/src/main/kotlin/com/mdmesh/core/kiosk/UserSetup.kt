@@ -3,6 +3,7 @@ package com.mdmesh.core.kiosk
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -34,7 +35,10 @@ interface UserSetup {
     }
 
     companion object {
-        /** The reason reported for a kiosk waiting on the setup wizard. */
+        /**
+         * The reason reported for a kiosk waiting on the setup wizard. Its start, "setup wizard not finished", is in
+         * the contract (config-apply-result.schema.json): the server re-sends at once for it, not after its backoff.
+         */
         const val INCOMPLETE = "setup wizard not finished: kiosk enters when it is"
     }
 }
@@ -45,18 +49,23 @@ interface UserSetup {
  * application calls at every start. It is capped ([SetupWait]): past the cap the kiosk enters over the wizard.
  * Releasing the kiosk only schedules a re-apply: that re-apply reports the kiosk entered ([ConfigApplier]).
  *
- * @param bootId [Boot.id]; [elapsed] the uptime clock. Both for [SetupWait], set by tests.
+ * @param bootCount [Boot.count], [agentBoots] [Boot.agentCount], [elapsed] the uptime clock: for [SetupWait], set by
+ *   tests.
+ * @param looper where [resume] and the setup observer run: storage, Settings and WorkManager, never the main thread.
  */
 class AndroidUserSetup(
     context: Context,
-    private val bootId: () -> Long = { Boot.id(context) },
+    private val bootCount: () -> Long = { Boot.count(context) },
+    private val agentBoots: () -> Long = { Boot.agentCount(context) },
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    looper: Looper? = null,
 ) : UserSetup {
     private val context = context.applicationContext
+    private val handler by lazy { Handler(looper ?: HandlerThread(TAG).apply { start() }.looper) }
 
     /** Opened on first use: building this object reads no storage. */
     private val prefs by lazy { this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    private val wait by lazy { SetupWait(SharedPrefsSetupWaitStore(prefs), bootId, elapsed) }
+    private val wait by lazy { SetupWait(SharedPrefsSetupWaitStore(prefs), bootCount, agentBoots, elapsed) }
     private var observer: ContentObserver? = null // guarded by this
 
     /**
@@ -86,13 +95,20 @@ class AndroidUserSetup(
         return left > 0L
     }
 
-    /** Re-arm a wait left by an earlier process, or re-apply now if setup finished while nothing was watching. */
+    /**
+     * Re-arm a wait left by an earlier process, or re-apply now if setup finished while nothing was watching. Returns
+     * at once; the work runs on the setup thread (the application calls it from the main thread at every start).
+     */
     fun resume() {
+        handler.post(::resumeNow)
+    }
+
+    private fun resumeNow() {
         if (!prefs.getBoolean(KEY_WAITING, false)) return
         synchronized(this) {
             if (observer == null) {
                 // Registered before the check below, so a completion between the two is not missed.
-                observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                observer = object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
                         if (isComplete()) reapply()
                     }

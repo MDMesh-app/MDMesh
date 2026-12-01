@@ -8,6 +8,6 @@
   "properties": {
     "revision": { "type": "string" },
     "outcomes": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^(applied|unsupported|not-requested|deferred: .*|failed(: .*)?)$" },
-                  "description": "keys: policies.<key>, kiosk, location, connectivity (1.5; unsupported for a mode the agent doesn't know), appPermissions.<package>.<permission> (1.7). kiosk deferred (agent 0.6.2: waiting for the setup wizard): the agent enters it by itself later and then reports appliedConfigRevision as 64 zeros; the server re-sends config.apply at once, not after its backoff, so the result shows the kiosk entered" }
+                  "description": "keys: policies.<key>, kiosk, location, connectivity (1.5; unsupported for a mode the agent doesn't know), appPermissions.<package>.<permission> (1.7). kiosk \"deferred: setup wizard not finished...\" (agent 0.6.2, that exact start): the agent enters it by itself later and then reports appliedConfigRevision as 64 zeros; the server re-sends config.apply at once, not after its backoff, so the result shows the kiosk entered" }
   }
 }

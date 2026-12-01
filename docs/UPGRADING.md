@@ -115,7 +115,7 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
   `HTTP_PORT`.
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.
 - **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
-  anything changes; a host that can't reach it stops there, unchanged. Its `conf/`, `logs/`, `bin/setenv.sh` and any
+  the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
   jars you added are kept.
 - **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
   the newer version, which older releases run on too.
@@ -277,6 +277,11 @@ Downgrading the agent below 0.5.1 and upgrading again can bring back agent state
 exited or credentials cleared while the older agent ran.
 
 ## Version notes
+
+### v0.6.3
+
+- **Native installs download Tomcat 9.0.124** from `archive.apache.org` during the update. A host that can't reach it
+  stops before the server or its data change; allow it and run the update again ([Native installs](#native-installs)).
 
 ### v0.6.0
 

@@ -9,8 +9,13 @@ Unreleased.
 
 ## Unreleased
 
-Fixes
-- Native installs: updates now bring Tomcat up to date (9.0.124).
+Upgrading
+- Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
+Security
+- Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
+  issues. Docker installs have run 9.0.124 since v0.6.0.
 
 ## v0.6.0 — 2026-11-27
 

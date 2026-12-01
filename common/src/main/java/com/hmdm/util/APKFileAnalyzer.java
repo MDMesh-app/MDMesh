@@ -98,25 +98,38 @@ public class APKFileAnalyzer {
      *         error.
      */
     private APKFileDetails analyzeApkFile(String filePath) {
-        try (ApkFile apkFile = new ApkFile(new File(filePath))) {
-            ApkMeta apkMeta = apkFile.getApkMeta();
-            APKFileDetails result = new APKFileDetails();
-            result.setPkg(apkMeta.getPackageName());
-            String label = apkMeta.getLabel();
-            result.setName(label != null ? label : "");
-            // A base APK has no split name. A standalone APK and bundletool's universal APK have the same form.
-            String splitName = apkMeta.getSplit();
-            result.setBaseApk(splitName == null || splitName.trim().isEmpty());
-            result.setVersion(apkMeta.getVersionName());
-            Long versionCode = apkMeta.getVersionCode();
-            result.setVersionCode(versionCode != null ? versionCode.intValue() : 0);
+        try {
+            APKFileDetails result = analyzeBundlePart(filePath);
             result.setArch(getArchByApkLibs(filePath));
-            result.setRequestedPermissions(apkMeta.getUsesPermissions());
             return result;
         } catch (IOException e) {
             log.error("Failed to analyze APK-file: {}", filePath, e);
             throw new APKFileAnalyzerException("Failed to analyze APK-file", e);
         }
+    }
+
+    /**
+     * Reads one APK of a split bundle: the manifest only, with no native-code scan and no logging, as a configuration
+     * split may not parse on its own.
+     */
+    public APKFileDetails analyzeBundlePart(String filePath) throws IOException {
+        try (ApkFile apkFile = new ApkFile(new File(filePath))) {
+            return fromApkMeta(apkFile.getApkMeta());
+        }
+    }
+
+    static APKFileDetails fromApkMeta(ApkMeta apkMeta) {
+        APKFileDetails result = new APKFileDetails();
+        result.setPkg(apkMeta.getPackageName());
+        String label = apkMeta.getLabel();
+        result.setName(label != null ? label : "");
+        // A base APK has no split name. A standalone APK and bundletool's universal APK have the same form.
+        result.setBaseApk(StringUtil.isEmpty(apkMeta.getSplit()));
+        result.setVersion(apkMeta.getVersionName());
+        Long versionCode = apkMeta.getVersionCode();
+        result.setVersionCode(versionCode != null ? versionCode.intValue() : 0);
+        result.setRequestedPermissions(apkMeta.getUsesPermissions());
+        return result;
     }
 
     /**

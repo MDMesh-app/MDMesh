@@ -817,14 +817,21 @@ public class FilesResource {
                 }
             }
 
-            // Every part is read: the package and version code are shared, but the label and version name belong to
-            // the base/universal APK, and configuration splits may lack them.
+            // Parts are read until the base/universal APK with a package, version code and label turns up: the package
+            // and version code are shared, but the label and version name belong to it, and configuration splits may
+            // lack them.
             List<APKFileDetails> partMetadata = new LinkedList<>();
             for (File part : partTmps) {
                 try {
-                    APKFileDetails d = apkFileAnalyzer.analyzeFile(part.getAbsolutePath());
-                    if (d != null) partMetadata.add(d);
-                } catch (Exception ignored) { /* a config split may not parse standalone — try the next */ }
+                    APKFileDetails d = apkFileAnalyzer.analyzeBundlePart(part.getAbsolutePath());
+                    partMetadata.add(d);
+                    if (d.isBaseApk() && !StringUtil.isEmpty(d.getPkg()) && d.getVersionCode() != 0
+                            && !StringUtil.isEmpty(d.getName())) {
+                        break;
+                    }
+                } catch (Exception e) {
+                    logger.debug("Bundle part {} does not parse on its own; trying the next", part.getName(), e);
+                }
             }
             APKFileDetails meta = selectBundleMetadata(partMetadata);
             if (meta == null || meta.getPkg() == null) {

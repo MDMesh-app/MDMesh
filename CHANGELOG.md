@@ -13,6 +13,11 @@ New
 - Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
   fleet, and cancelling or finishing it are recorded, with who did it (#265).
 
+Fixes
+- Native installs and `./setup.sh`: a brief GitHub error (HTTP 5xx) or timeout while looking up or downloading the
+  release no longer leaves the install without the agent APK: the download is tried again, and if GitHub keeps failing
+  the installer says so.
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

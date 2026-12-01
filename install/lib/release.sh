@@ -5,10 +5,11 @@
 # (not a replayed older one), and the APK must match its sha256. Source this file; do not execute it.
 
 # mdm_gh_curl ARGS...: curl, sending GITHUB_TOKEN (when set) as an Authorization header read from stdin (-H @-, curl
-# 7.55+), never on curl's command line, which every local user can read (ps, /proc/<pid>/cmdline).
+# 7.55+), never on curl's command line, which every local user can read (ps, /proc/<pid>/cmdline). It retries what
+# curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK.
 mdm_gh_curl() {
-  if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl -H @- "$@"
-  else curl "$@"; fi
+  if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl --retry 3 -H @- "$@"
+  else curl --retry 3 "$@"; fi
 }
 
 # _mdm_rel_get NAME: the download URL of release asset NAME (or the tag) in the release JSON on stdin; empty (and
@@ -61,6 +62,7 @@ mdm_fetch_release_apk() {
          else MDM_RELEASE_PROBLEM="GitHub refused the release lookup for ${repo} (HTTP 403: a rate limit; a GITHUB_TOKEN raises it)"; fi; return 1 ;;
     429) MDM_RELEASE_PROBLEM="GitHub's rate limit stopped the release lookup for ${repo} (HTTP 429$([ -n "${GITHUB_TOKEN:-}" ] || echo '; a GITHUB_TOKEN raises it'))"; return 1 ;;
     000|'') MDM_RELEASE_PROBLEM="Could not reach GitHub to look up the latest release of ${repo}${details}"; return 1 ;;
+    5??) MDM_RELEASE_PROBLEM="GitHub failed the release lookup for ${repo} (HTTP ${code}, still after retries: try again later)"; return 1 ;;
     404) if [ -n "${GITHUB_TOKEN:-}" ]; then MDM_RELEASE_PROBLEM="No published release found for ${repo}, or GITHUB_TOKEN has no access to it (HTTP 404)"
          else MDM_RELEASE_PROBLEM="No published release found for ${repo}"; fi; return 1 ;;
     *) MDM_RELEASE_PROBLEM="No published release found for ${repo} (HTTP ${code:-000})"; return 1 ;;

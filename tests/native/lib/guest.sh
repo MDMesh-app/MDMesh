@@ -32,6 +32,7 @@
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
 #   collect <dir>                  copy logs and journals into <dir> (inside the container)
+#   install-log                    the last installer run's log (/var/log/mdmesh-install.log), or nothing
 set -euo pipefail
 unset CDPATH
 
@@ -373,6 +374,8 @@ cmd_state() {
   echo "--- installer processes"; pgrep -af 'install-native|mvn|npm|vite' || true
 }
 
+cmd_install_log() { cat /var/log/mdmesh-install.log 2>/dev/null || true; }
+
 cmd_collect() {
   local d=$1 u
   mkdir -p "$d"
@@ -388,7 +391,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|initialized|units|state|collect|install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

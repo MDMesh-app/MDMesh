@@ -18,6 +18,26 @@ check() {
   if [ "$2" = "$3" ]; then log "  PASS $1"
   else log "  FAIL $1 (got '$2', want '$3')"; CHECK_FAILS=$((CHECK_FAILS + 1)); fi
 }
+# apk_fetch_check LABEL: the run LABEL fetched and verified the release APK ($OUT/LABEL.out). GitHub stopping the fetch
+# is not the change's doing and gives a WARN SKIP instead of a FAIL: its anonymous rate limit on the release lookup, or
+# its asset CDN answering HTTP 618 (it refused the signed download URL's token, for a few percent of downloads from
+# Actions runners), which only curl's error in the guest's install log shows. Any other failure is a FAIL.
+apk_fetch_check() {
+  local label=$1 cdn
+  if grep -q 'release agent APK fetched' "$OUT/$label.out"; then
+    check "$label fetched and verified the release APK" yes yes; return
+  fi
+  if grep -q 'rate limit' "$OUT/$label.out"; then
+    log "  WARN SKIP $label fetched and verified the release APK: GitHub's rate limit stopped the lookup ($(grep -m1 'rate limit' "$OUT/$label.out" | sed 's/^ *//'))"
+    return
+  fi
+  cdn=$(guest install-log | grep -m1 'returned error: 618$' || true)
+  if [ -n "$cdn" ]; then
+    log "  WARN SKIP $label fetched and verified the release APK: GitHub's asset CDN refused the download (CDN 618 jwt; $cdn)"
+  else
+    check "$label fetched and verified the release APK" "no: $(grep -m1 -E 'No published release|Could not|not trusted|refused the release' "$OUT/$label.out" | sed 's/^ *//')" yes
+  fi
+}
 result() {   # result POINT VERDICT DETAIL — one row of $OUT/results.tsv
   printf '%s\t%s\t%s\t%s\t%s\n' "$DISTRO" "$SCENARIO" "$1" "$2" "$3" >> "$OUT/results.tsv"
 }

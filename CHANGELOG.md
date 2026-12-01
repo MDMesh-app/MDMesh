@@ -32,6 +32,10 @@ Fixes
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
 
+Under the hood
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

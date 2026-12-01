@@ -106,13 +106,16 @@ Patches are tagged from `main`, like every release, unless an urgent fix has to 
   and named for the tag's own version. The fix and its section are cherry-picked there (never a merge of `main`)
   through PRs with CI, and the release PR goes into that branch. After the tag, merge the tagged commit itself (not a
   later commit of the branch) into `main` with one merge commit: until then clones of `main` don't count the patch as
-  theirs, and the next patch is checked against what `main` and the branch share.
+  theirs, and the next patch is checked against what `main` and the branch share. Once `maint/vX.Y` exists, every
+  later vX.Y patch is tagged from it, never from `main`: a patch tagged from `main` isn't on the branch's first-parent
+  history, so the branch could never release again.
 
 The `gate` job accepts a tag on `maint/vX.Y` only for a patch (never `.0`), on the branch's first-parent history,
 descending from the previous patch on that same history, holding nothing from `main` after that patch (what `main`
-merged from the branch is fine), and while rulesets protect the branch. Those are guards against mistakes, not the boundary: the gate runs from the tagged commit,
-so a commit can carry a workflow without one. **The boundary is the `v*` tag ruleset and the `release` environment's
-reviewer** (setup step 4), so before approving a patch from `maint/vX.Y` the reviewer also checks that:
+merged from the branch is fine), and while rulesets protect the branch. Those are guards against mistakes, not the
+boundary: the gate runs from the tagged commit, so a commit can carry a workflow without one. **The boundary is the
+`v*` tag ruleset and the `release` environment's reviewer** (setup step 4), so before approving a patch from
+`maint/vX.Y` the reviewer also checks that:
 
 - the tag is the one expected, its commit is the release PR's merge commit, and `.github/workflows/` there is `main`'s
   reviewed code or the last tag's plus reviewed changes;

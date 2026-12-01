@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EnrolledDevice } from '../api/enroll';
+import { ONLINE_WINDOW_MS } from '../data/presence';
 import {
   ARRIVAL_LABEL,
   ARRIVALS_WATCH_MS,
@@ -30,7 +31,8 @@ describe('arrivalsSince', () => {
     expect(arrivalsSince([dev('a', NOW, NOW + 2_000)], NOW, NOW + 60 * 60_000)[0].state).toBe('offline');
   });
 
-  it('shows a device that checked in and went quiet as offline before the page stops looking', () => {
+  it('can show a device that checked in and went quiet as offline before the page stops looking', () => {
+    expect(ARRIVALS_WATCH_MS).toBeGreaterThan(ONLINE_WINDOW_MS);
     const quiet = [dev('a', NOW, NOW + 1_000)];
     expect(arrivalsSince(quiet, NOW, NOW + ARRIVALS_WATCH_MS - 1)[0].state).toBe('offline');
   });

@@ -9,10 +9,10 @@ import { isOnline, ONLINE_WINDOW_MS } from '../data/presence';
 /** How often the page looks for new devices while it is visible. */
 export const ARRIVALS_POLL_MS = 5_000;
 /**
- * The page stops looking after this long (a code left open on a screen), until asked to look again: twice the online
- * window, so a device that checked in and then went quiet is seen going offline.
+ * The page stops looking after this long (a code left open on a screen), until asked to look again. Longer than the
+ * online window, so a device that checks in and goes quiet early in the watch can show as offline.
  */
-export const ARRIVALS_WATCH_MS = 2 * ONLINE_WINDOW_MS;
+export const ARRIVALS_WATCH_MS = 60 * 60_000;
 /** A device enrolled this long ago that hasn't checked in is no longer "getting its configuration". */
 export const SETTING_UP_MS = 10 * 60_000;
 /** Newest enrollments asked for on each look (the server bounds it at 50). */

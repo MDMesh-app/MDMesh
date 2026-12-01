@@ -16,8 +16,8 @@ describe('presenceOf', () => {
     expect(presenceOf(RECENT, false, NOW)).toBe('online');
   });
 
-  // #185: the 10-minute heartbeat can run late in Doze (the 15-minute fallback too), so one late check-in stays online.
-  it('stays online through a late check-in, and offline after two missed ones', () => {
+  // #185: offline after 30 minutes with nothing, about three heartbeats, so a late heartbeat (Doze) stays online.
+  it('stays online through a late check-in, and is offline after 30 minutes with nothing', () => {
     expect(presenceOf(NOW - 25 * 60_000, false, NOW)).toBe('online');
     expect(presenceOf(NOW - 30 * 60_000, false, NOW)).toBe('online');
     expect(presenceOf(NOW - 31 * 60_000, false, NOW)).toBe('offline');

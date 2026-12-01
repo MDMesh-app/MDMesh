@@ -66,6 +66,9 @@ public class APKFileAnalyzer {
      */
     Pattern pattern = Pattern.compile("(\\w+)=\\'([^\\']*)\\'");
 
+    /** How apk-parser writes a resource reference it could not resolve. */
+    private static final String UNRESOLVED_RESOURCE = "resourceId:0x";
+
     /**
      * <p>Constructs new <code>APKFileAnalyzer</code> instance. This implementation does nothing.</p>
      */
@@ -121,8 +124,9 @@ public class APKFileAnalyzer {
     static APKFileDetails fromApkMeta(ApkMeta apkMeta) {
         APKFileDetails result = new APKFileDetails();
         result.setPkg(apkMeta.getPackageName());
+        // apk-parser gives "resourceId:0x7f..." for a label it can't resolve, which is no name at all.
         String label = apkMeta.getLabel();
-        result.setName(label != null ? label : "");
+        result.setName(label != null && !label.startsWith(UNRESOLVED_RESOURCE) ? label : "");
         // A base APK has no split name. A standalone APK and bundletool's universal APK have the same form.
         result.setBaseApk(StringUtil.isEmpty(apkMeta.getSplit()));
         result.setVersion(apkMeta.getVersionName());

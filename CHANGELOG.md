@@ -9,6 +9,11 @@ Unreleased.
 
 ## Unreleased
 
+Upgrading
+- Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
+  edit device app settings, as the role editor says (thanks @jzelez, #221;
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
 New
 - Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
   fleet, and cancelling or finishing it are recorded, with who did it (#265).

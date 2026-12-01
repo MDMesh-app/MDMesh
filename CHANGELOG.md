@@ -13,6 +13,12 @@ Upgrading
 - Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
   edit device app settings, as the role editor says (thanks @jzelez, #221;
   [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+- Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
+Security
+- Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
+  issues. Docker installs have run 9.0.124 since v0.6.0.
 
 New
 - Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
@@ -27,6 +33,10 @@ Fixes
   about every 10 minutes, later when Android's Doze holds it back, so healthy devices flickered offline (#185). The
   Deploy dialog, which called a device online for two hours, now uses the same rule and shows wiped devices as
   Wiped, and no longer lets you pick them. The Enroll page watches for new devices for 60 minutes instead of 30.
+- Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), HTTP 429 or a timeout while
+  looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
+  for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
+  Retry-After longer than a minute, is not waited out. A stalled download now times out.
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
   configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
   this release's agent (thanks @alessfi for the report).

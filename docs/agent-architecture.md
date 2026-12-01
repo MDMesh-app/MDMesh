@@ -19,7 +19,7 @@ bug. We keep the design, drop the implementation:
 OSS only has an overlay hack; the COSU engine is stubbed in `ProUtils`. We build it the native way:
 - `setLockTaskPackages` + `setLockTaskFeatures(HOME | OVERVIEW | NOTIFICATIONS | …)`,
   `android:lockTaskMode="if_whitelisted"` on the kiosk activity, `addPersistentPreferredActivity`
-  for HOME, and a kiosk guard held for as long as lock task may be active (permission auto-grant, kiosk apps
+  for HOME, and a kiosk guard held for as long as lock task may be active (permissions answered in kiosk, kiosk apps
   protected, factory reset and overlays blocked; see `agent-android/kiosk/README.md`).
 - **Take from upstream:** the default-launcher claim pattern (`addPersistentPreferredActivity` +
   HOME/LEANBACK manifest filters) and the **crash-loop protection** algorithm (SharedPreferences
@@ -30,7 +30,7 @@ OSS only has an overlay hack; the COSU engine is stubbed in `ProUtils`. We build
 Use `Utils.java`'s DevicePolicyManager catalog as a checklist for a typed Kotlin policy layer behind the
 existing capability-abstraction (`:policy`), porting some calls and adding others: user restrictions (`DISALLOW_*`), `setCameraDisabled`,
 `setScreenCaptureDisabled`, `setStatusBarDisabled`, `setKeyguardDisabled`, wifi/bluetooth/usb,
-`setPermissionPolicy(AUTO_GRANT)`, `setSystemUpdatePolicy`, suspend/hide packages, `setUninstallBlocked`.
+`setPermissionPolicy`, `setSystemUpdatePolicy`, suspend/hide packages, `setUninstallBlocked`.
 Keep the SDK-guard discipline; drop reflection hacks. Each policy advertises a capability key and is
 applied via a `policy.apply` command or the enroll baseline.
 
@@ -113,9 +113,9 @@ agents use both colours as sent.
   lock the setting while managed; Not managed (NULL, the upgrade value) lifts the lock and leaves the switch as it is.
   It is separate from `requestUpdates`. Agents without it, and Android 10 and older, report `unsupported`.
 - **1.7:** the `appPermissions` section: per app the configuration installs, runtime permissions set to `grant` or
-  `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default, the
-  device-wide auto-grant set at enrollment. An empty list releases every override the agent set; an absent section
-  (an older server) leaves them. The agent applies a rule only to an installed app that requests the permission
+  `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default: granted
+  for an app MDMesh installed, otherwise Android asks. An empty list releases every override the agent set; an absent
+  section (an older server) leaves them. The agent applies a rule only to an installed app that requests the permission
   (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, and the
   agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,

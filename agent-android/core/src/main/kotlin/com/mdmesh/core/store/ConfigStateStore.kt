@@ -54,6 +54,14 @@ interface ConfigStateStore {
      */
     var holdEndedFor: String?
 
+    /** Whether the kiosk guard grants every app the agent installed or only [installedByAgent]; null: undecided. */
+    val grantAllManaged: Boolean?
+    fun saveGrantAllManaged(all: Boolean): Boolean // durable when true, as below
+
+    /** The apps this agent installed or updated (`app.install`). */
+    val installedByAgent: Set<String>
+    fun addInstalledByAgent(pkg: String): Boolean
+
     companion object {
         /** Well-formed (64 hex) but never a real revision, so it never matches the configuration. */
         val STALE_REVISION = "0".repeat(64)
@@ -131,11 +139,20 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
     override var holdEndedFor: String?
         get() = prefs.getString(KEY_HOLD_ENDED, null)
         set(v) { prefs.edit().putString(KEY_HOLD_ENDED, v).commit() }
+    override val grantAllManaged: Boolean?
+        get() = if (prefs.contains(KEY_GRANT_ALL)) prefs.getBoolean(KEY_GRANT_ALL, false) else null
+    override fun saveGrantAllManaged(all: Boolean) = prefs.edit().putBoolean(KEY_GRANT_ALL, all).commit()
+    override val installedByAgent: Set<String>
+        get() = prefs.getStringSet(KEY_INSTALLED, null)?.toSet().orEmpty()
+    override fun addInstalledByAgent(pkg: String) =
+        prefs.edit().putStringSet(KEY_INSTALLED, installedByAgent + pkg).commit()
     private companion object {
         const val KEY_DOC = "doc"; const val KEY_REV = "revision"; const val KEY_DELIVERED = "deliveredDoc"
         const val KEY_UNRELEASED = "unreleased"
         const val KEY_APP_PERMISSIONS = "appPermissions"
         const val KEY_HOLD_ENDED = "holdEndedFor"
+        const val KEY_GRANT_ALL = "grantAllManaged"
+        const val KEY_INSTALLED = "installedByAgent"
     }
 }
 
@@ -164,4 +181,8 @@ class InMemoryConfigStateStore : ConfigStateStore {
     override var unreleased: Set<String> = emptySet()
     override var activeAppPermissions: List<ConfigAppPermissions> = emptyList()
     override var holdEndedFor: String? = null
+    override var grantAllManaged: Boolean? = null
+    override fun saveGrantAllManaged(all: Boolean): Boolean { grantAllManaged = all; return true }
+    override var installedByAgent: Set<String> = emptySet()
+    override fun addInstalledByAgent(pkg: String): Boolean { installedByAgent += pkg; return true }
 }

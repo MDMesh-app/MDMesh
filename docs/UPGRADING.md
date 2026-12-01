@@ -280,6 +280,12 @@ exited or credentials cleared while the older agent ran.
 
 ### Unreleased
 
+- **App permissions outside kiosk.** Outside kiosk, apps MDMesh didn't install now show Android's permission question
+  for any permission they don't have yet. On a device nobody uses, the app then waits on that question while the
+  console shows the device in sync. To have MDMesh grant an app's permissions, MDMesh must install it: its APK must be
+  newer than the version on the device, or remove the app first. An app Google Play updates afterwards may ask again
+  for permissions added by the update. Preinstalled apps can't be given permissions this way: run them in a kiosk
+  ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
 - **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
   shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
   itself.

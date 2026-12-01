@@ -1,5 +1,8 @@
 package com.mdmesh.core.config
 
+import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT
+import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED
+import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
 import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_PROMPT
 import android.content.ComponentName
 import com.mdmesh.core.kiosk.FakeController
@@ -108,6 +111,42 @@ class ConfigApplierKioskGuardTest {
         )))
         a.apply(ConfigApplyPayload(revision = "p2", appPermissions = emptyList())) // released
         assertEquals(listOf(true, true), held)
+    }
+
+    @Test fun `a Deny rule removed from MDMesh's app gives it the permission in the same apply`() = runTest {
+        val camera = "android.permission.CAMERA"
+        val d = FakeGuardDevice(apps = mutableMapOf("com.a" to listOf(camera))).apply {
+            installers["com.a"] = "com.mdmesh.agent"
+        }
+        store.saveGrantAllManaged(true)
+        val rules = {
+            ((store.delivered ?: store.load())?.appPermissions.orEmpty() + store.activeAppPermissions)
+                .flatMap { e -> e.permissions.keys.map { KioskGuard.pair(e.packageName, it) } }.toSet()
+        }
+        val guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", permissionRules = rules, managed = store) {
+            false
+        }
+        val kiosk = KioskApplier(
+            FakeController(KioskResult.Ok), InMemoryKioskStateStore(), FakeHome(),
+            ComponentName("com.mdmesh.agent", "b"), guard = guard,
+        ) { false }
+        val states = mapOf(
+            AppRuntimePermissions.DENY to PERMISSION_GRANT_STATE_DENIED,
+            AppRuntimePermissions.DEFAULT to PERMISSION_GRANT_STATE_DEFAULT,
+        )
+        val permissions = object : AppRuntimePermissions {
+            override fun set(packageName: String, permission: String, state: String): AppPermissionOutcome {
+                d.setGrantState(packageName, permission, states.getValue(state))
+                return AppPermissionOutcome.Applied
+            }
+        }
+        val a = ConfigApplier(fixedToggles(), kiosk, {}, store, setPowerMode = {}, appPermissions = permissions)
+        a.apply(ConfigApplyPayload(revision = "p1", appPermissions = listOf(
+            ConfigAppPermissions("com.a", mapOf(camera to AppRuntimePermissions.DENY)),
+        )))
+        assertEquals(PERMISSION_GRANT_STATE_DENIED, d.fixed[KioskGuard.pair("com.a", camera)])
+        a.apply(ConfigApplyPayload(revision = "p2", appPermissions = emptyList()))
+        assertEquals(PERMISSION_GRANT_STATE_GRANTED, d.fixed[KioskGuard.pair("com.a", camera)])
     }
 
     @Test fun `an Allow on the document that enters kiosk is reported deferred, not applied`() = runTest {

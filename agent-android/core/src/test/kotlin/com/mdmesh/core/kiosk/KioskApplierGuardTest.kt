@@ -259,6 +259,29 @@ class KioskApplierGuardTest {
         assertEquals("the pinned app afresh, then HOME", listOf("claim:true", "cleared:com.a", "launcher"), h.log)
     }
 
+    @Test fun `a device that auto-granted asks after its kiosk, and what kiosk fixed is released`() = runTest {
+        d.policy = PERMISSION_POLICY_AUTO_GRANT
+        d.apps["com.other"] = listOf(CAMERA)
+        val app = applier(controller())
+        app.enter(a)
+        d.requestUnderPolicy("com.other", CAMERA)
+        locked = true
+        assertEquals(KioskResult.Ok, app.exitAfterUnlock())
+        assertEquals(PERMISSION_POLICY_PROMPT, d.policy)
+        assertEquals(null, d.fixed[KioskGuard.pair("com.other", CAMERA)])
+        assertEquals(0, askedWhileLocked)
+    }
+
+    @Test fun `the device is never made to ask while anything could lock it`() = runTest {
+        for (why in listOf("allowlist unreadable", "lock task on")) {
+            d.policy = PERMISSION_POLICY_AUTO_GRANT
+            val c = controller().apply { allowlistUnreadable = why == "allowlist unreadable" }
+            locked = why == "lock task on"
+            applier(c).reconcileGuard()
+            assertFalse(why, "policy:$PERMISSION_POLICY_PROMPT" in d.log)
+        }
+    }
+
     @Test fun `an allowlist that can't be read keeps an armed guard armed`() = runTest {
         KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a"))
         val c = controller().apply { allowlistUnreadable = true }

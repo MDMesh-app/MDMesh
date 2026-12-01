@@ -9,22 +9,54 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
+  failure while storing its state only). A failure while sending the commands can still show it Online.
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
+  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
+  device. Needs this release's agent (thanks @alessfi).
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
+  configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
+  this release's agent (thanks @alessfi for the report).
+- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
+  longer shows in the console.
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
+- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which left setup unrecorded
+  and brought the wizard back at every boot. The kiosk waits and starts by itself when the wizard finishes. A device
+  whose setup never reports finished still starts its kiosk, after 30 to about 45 minutes of waiting or at its third
+  restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
+  configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
+  kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
+  the wizard shows the wizard again once its agent is updated: finish setup and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)). Needs this
+  release's agent (#295, thanks @alessfi).
+
+Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
+
+## v0.6.1 — 2026-12-01
+
 Upgrading
 - Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
   edit device app settings, as the role editor says (thanks @jzelez, #221;
-  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
 - Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
-  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
 
 Security
 - Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
   issues. Docker installs have run 9.0.124 since v0.6.0.
 
-New
-- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
-  fleet, and cancelling or finishing it are recorded, with who did it (#265).
-
 Fixes
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling it (Finish in the console) are now recorded, with who did it (#265).
 - Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
   characters no longer breaks the code.
 - Library: an uploaded split APK bundle is named after the app label in its base APK, or its package name when it
@@ -37,15 +69,12 @@ Fixes
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
   Retry-After longer than a minute, is not waited out. A stalled download now times out.
-- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which left setup unrecorded
-  and brought the wizard back at every boot. The kiosk waits and starts by itself when the wizard finishes. A device
-  whose setup never reports finished still starts its kiosk, after 30 to about 45 minutes of waiting or at its third
-  restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
-  configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
-  kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
-  the wizard shows the wizard again once its agent is updated: finish setup and the kiosk enters by itself
-  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)). Needs this
-  release's agent (#295, thanks @alessfi).
+
+Under the hood
+- Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl
+  12.2.2, react-router 8.5.3 (console).
+
+0.7.0 is a longer cycle, with patches in between.
 
 ## v0.6.0 — 2026-11-27
 

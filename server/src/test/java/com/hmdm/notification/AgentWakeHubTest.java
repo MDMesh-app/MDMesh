@@ -2,10 +2,7 @@ package com.hmdm.notification;
 
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.domain.AgentCommand;
-import org.apache.log4j.AppenderSkeleton;
-import org.apache.log4j.Level;
-import org.apache.log4j.Logger;
-import org.apache.log4j.spi.LoggingEvent;
+import com.hmdm.testsupport.LogCapture;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -33,35 +30,17 @@ public class AgentWakeHubTest {
     private static final String DEVICE = "dev-1";
 
     private final List<String> sent = new ArrayList<>();
-    private final List<LoggingEvent> warnings = new ArrayList<>();
     private boolean closed;
-    private AppenderSkeleton capture;
+    private LogCapture log;
 
     @Before
-    public void captureWarnings() {
-        capture = new AppenderSkeleton() {
-            @Override
-            protected void append(LoggingEvent event) {
-                if (event.getLevel().isGreaterOrEqual(Level.WARN)) {
-                    warnings.add(event);
-                }
-            }
-
-            @Override
-            public void close() {
-            }
-
-            @Override
-            public boolean requiresLayout() {
-                return false;
-            }
-        };
-        Logger.getLogger(AgentWakeHub.class).addAppender(capture);
+    public void captureLog() {
+        log = LogCapture.of(AgentWakeHub.class);
     }
 
     @After
-    public void releaseWarnings() {
-        Logger.getLogger(AgentWakeHub.class).removeAppender(capture);
+    public void releaseLog() {
+        log.close();
     }
 
     /** An open session that records what is sent on it and whether it was closed. */
@@ -141,6 +120,6 @@ public class AgentWakeHubTest {
         assertFalse("the session was closed", closed);
         assertTrue("the device is no longer registered", hub.isOnline(DEVICE));
         assertTrue("unexpected wake: " + sent, sent.isEmpty());
-        assertEquals("warnings logged", 1, warnings.size());
+        assertEquals("warnings logged", 1, log.warnings().size());
     }
 }

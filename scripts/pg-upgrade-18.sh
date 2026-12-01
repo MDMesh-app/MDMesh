@@ -27,8 +27,7 @@
 #
 # Run it in the install directory (the one with .env and docker-compose.yml), as the user who runs docker compose there.
 # It takes the PostgreSQL 18 service from the release's docker-compose.release.yml, one directory up from the script:
-# a clone's own, or the one downloaded and checked with it (docs/UPGRADING.md, PostgreSQL 18). Needs python3 (it reads
-# `docker compose config --format json`).
+# a clone's own, or the one downloaded and checked with it (docs/UPGRADING.md, PostgreSQL 18).
 # Usage: scripts/pg-upgrade-18.sh [-y]       -y: don't ask before stopping the stack
 #        scripts/pg-upgrade-18.sh --check    exit 10 when this install still has to move (setup.sh asks), 0 when it
 #                                            doesn't; anything else: it could not tell (the reason is printed)
@@ -60,7 +59,6 @@ die()  { printf '✗ %s\n' "$*" >&2; exit 1; }
 [ -f .env ] && [ -f docker-compose.yml ] || die "run this in the install directory (the one with .env and docker-compose.yml)"
 command -v docker >/dev/null || die "docker is not on PATH"
 docker compose version >/dev/null 2>&1 || die "docker compose is not available"
-command -v python3 >/dev/null || die "python3 is required (it reads docker compose's configuration): install it, then run this again"
 # compose would read the files COMPOSE_ENV_FILES names instead of this install's .env (as setup.sh, it is ignored).
 unset COMPOSE_ENV_FILES
 
@@ -79,34 +77,38 @@ release_service() { # the lines the move needs from it, once each
 [ -n "$NEW_IMAGE" ] && release_service \
   || die "no PostgreSQL 18 service in $REL_COMPOSE: run the script from a clone of a 0.7.0 or later release, or with that release's docker-compose.release.yml as docs/UPGRADING.md (PostgreSQL 18) downloads them. Nothing was changed."
 
-# The install's settings as compose resolves them (.env, the shell's environment over it), from its own JSON: the
-# project, the database volumes' names, and the postgres service's role, database, password and image. A
-# configuration that doesn't load stops here, with compose's own words: nothing is guessed, as the volumes are found
-# by it. A database kept elsewhere than the pgdata (or pgdata18) volume is not this script's to move.
+# The install's settings as compose resolves them (.env, the shell's environment over it), from its own JSON, read
+# with Perl's JSON::PP in the PostgreSQL 18 image (no parser needed on the host): the project, the database volumes'
+# names, and the postgres service's role, database, password and image. A configuration that doesn't load stops here,
+# with compose's own words: nothing is guessed, as the volumes are found by it.
 CONFIG=$(docker compose config --format json) \
   || die "docker compose can't load this install's configuration (above): nothing was changed."
 SETTINGS=()
-while IFS= read -r -d '' v; do SETTINGS+=("$v"); done < <(printf '%s' "$CONFIG" | python3 -Ic '
-import json, sys
-c = json.load(sys.stdin)
-name, vols = c.get("name") or "", c.get("volumes") or {}
-pg = (c.get("services") or {}).get("postgres") or {}
-env = pg.get("environment") or {}
-ours = {"/var/lib/postgresql/data": "pgdata", "/var/lib/postgresql": "pgdata18"}
-other = [m["target"] for m in pg.get("volumes") or [] if m.get("target") in ours
-         and (m.get("type") != "volume" or m.get("source") != ours[m["target"]])]
-vol = lambda k: (vols.get(k) or {}).get("name") or name + "_" + k
-for v in (name, vol("pgdata"), vol("pgdata18"), env.get("POSTGRES_USER") or "mdmesh",
-          env.get("POSTGRES_DB") or "mdmesh", env.get("POSTGRES_PASSWORD") or "", pg.get("image") or "", " ".join(other)):
-    sys.stdout.write(v + "\0")
-')
+while IFS= read -r -d '' v; do SETTINGS+=("$v"); done < <(printf '%s' "$CONFIG" \
+  | docker run --rm -i --network none --entrypoint perl "$NEW_IMAGE" -MJSON::PP -0777 -ne '
+my $c = decode_json($_); my $n = $c->{name} // "";
+my $pg = ($c->{services} // {})->{postgres} // {}; my $e = $pg->{environment} // {};
+my $vol = sub { (($c->{volumes} // {})->{$_[0]} // {})->{name} || "${n}_$_[0]" };
+my %ours = ("/var/lib/postgresql/data" => "pgdata", "/var/lib/postgresql" => "pgdata18");
+my %elsewhere = map { $_->{target} => 1 } grep { $ours{$_->{target} // ""}
+  && (($_->{type} // "") ne "volume" || ($_->{source} // "") ne $ours{$_->{target}}) } @{$pg->{volumes} // []};
+print map { "$_\0" } $n, $vol->("pgdata"), $vol->("pgdata18"), $e->{POSTGRES_USER} || "mdmesh",
+  $e->{POSTGRES_DB} || "mdmesh", $e->{POSTGRES_PASSWORD} // "", $pg->{image} // "",
+  $elsewhere{"/var/lib/postgresql/data"} ? 1 : "", $elsewhere{"/var/lib/postgresql"} ? 1 : "";')
 CONFIG=
-[ "${#SETTINGS[@]}" = 8 ] && [ -n "${SETTINGS[0]}" ] \
-  || die "could not read this install's configuration from docker compose config --format json: nothing was changed."
+[ "${#SETTINGS[@]}" = 9 ] && [ -n "${SETTINGS[0]}" ] \
+  || die "could not read this install's configuration from docker compose config --format json (Docker Compose 2.3 or newer is needed): nothing was changed."
 PROJECT=${SETTINGS[0]}; OLD_VOL=${SETTINGS[1]}; NEW_VOL=${SETTINGS[2]}
 DB_USER=${SETTINGS[3]}; DB_NAME=${SETTINGS[4]}; DB_PASSWORD=${SETTINGS[5]}; COMPOSE_IMAGE=${SETTINGS[6]}
+# A database kept outside the volumes (a bind mount, another volume) is not this script's. PostgreSQL 14 data there
+# stops it: it can't tell what is there. PostgreSQL 18's data there is an install moved by hand (as the stop below
+# asks): nothing for this script, and --check says so, so that setup.sh goes on.
 [ -z "${SETTINGS[7]}" ] \
-  || die "this install keeps its database outside the pgdata volume (the postgres service mounts something else at ${SETTINGS[7]}): move it by hand (docs/UPGRADING.md, PostgreSQL 18). Nothing was changed."
+  || die "this install keeps its PostgreSQL 14 database outside the pgdata volume (the postgres service mounts something else at /var/lib/postgresql/data): move it by hand (docs/UPGRADING.md, PostgreSQL 18). Nothing was changed."
+if [ -n "${SETTINGS[8]}" ]; then
+  [ "$CHECK" = 1 ] && exit 0
+  die "this install keeps PostgreSQL 18's data outside the pgdata18 volume (the postgres service mounts something else at /var/lib/postgresql): this script does not move into it (docs/UPGRADING.md, PostgreSQL 18). Nothing was changed."
+fi
 
 # What the volumes hold is read here, before anything is decided. A docker that fails at it stops the script: an error
 # taken for "no such volume" or "no mark" would have the move restore into, or remove, a volume that is in use.
@@ -196,7 +198,8 @@ edit_compose() { # OLD_VER
   say "Moving docker-compose.yml's postgres service to ${NEW_IMAGE}"
   BAK="$WORKDIR/docker-compose.yml.pg$1"
   cp -p docker-compose.yml "$BAK"
-  mv -f "$NEW_COMPOSE" docker-compose.yml
+  cat "$NEW_COMPOSE" > docker-compose.yml   # in place: the file keeps its mode, owner and links
+  rm -f -- "$NEW_COMPOSE"
   if ! docker compose config -q; then
     cp -p "$BAK" docker-compose.yml
     die "the edited compose file does not load (above); the original is back. ${NEW_VOL} holds the moved database: make the postgres service the one of a 0.7.0 or later release's docker-compose.release.yml by hand (image, entrypoint, command, its two volumes, pgdata18 under volumes:), then docker compose up -d."
@@ -211,6 +214,7 @@ start_stack() {
     docker compose up -d
     say "Done: the database runs on PostgreSQL 18."
   fi
+  STARTED=1
 }
 
 # Done: pgdata18 is marked as moved, or there is no older data to move (a new install, or the 14 volume was removed).
@@ -219,10 +223,42 @@ if [ "$CHECK" = 1 ]; then
   exit 0
 fi
 
+# Every exit from here on goes through cleanup (below).
+STAMP=$(date +%Y%m%d-%H%M%S)
+C_OLD="${PROJECT}-pgupgrade-old"; C_NEW="${PROJECT}-pgupgrade-new"
+ENVF="$WORKDIR/.init-env"
+NEW_OURS=0; DONE=0; STOPPED=0; STARTED=0; DUMP=
+# drop_new: remove pgdata18, with the stopped containers that reference it (a postgres container compose created from
+# an 18 compose file, which can't run next to the old data anyway). Fails if a running one still uses it.
+drop_new() {
+  docker ps -aq --filter "volume=${NEW_VOL}" --filter status=exited --filter status=created | xargs -r docker rm >/dev/null 2>&1 || true
+  docker volume rm "$NEW_VOL" >/dev/null 2>&1
+}
+cleanup() {
+  docker stop -t 60 "$C_OLD" "$C_NEW" >/dev/null 2>&1 || true
+  docker rm "$C_OLD" "$C_NEW" >/dev/null 2>&1 || true
+  rm -f -- "$ENVF" ${DUMP:+"$DUMP.partial"}
+  # The stack stopped and did not start again: whatever ended the run (an error, Ctrl-C), say where things are.
+  if [ "$STOPPED" = 1 ] && [ "$DONE" = 0 ]; then
+    printf '  The move did not finish. The PostgreSQL %s database and the compose file are unchanged: %s.\n' "$OLD_VER" "$AS_IT_WAS" >&2
+  elif [ "$STOPPED" = 1 ] && [ "$STARTED" = 0 ]; then
+    printf '  The database is moved: %s holds it on PostgreSQL 18, marked as moved. The stack is stopped: run this script again to finish (docs/UPGRADING.md, PostgreSQL 18).\n' "$NEW_VOL" >&2
+  fi
+  # Stopped part way (an error, Ctrl-C): pgdata18 is unfinished and unmarked, so remove it. If this doesn't run (the
+  # machine went down), the missing mark still keeps it from being used, and the next run starts over.
+  if [ "$NEW_OURS" = 1 ] && [ "$DONE" = 0 ] && drop_new; then
+    printf '  (%s, unfinished, was removed)\n' "$NEW_VOL" >&2
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM
+
 say "MDMesh · PostgreSQL 14 → 18 (project ${PROJECT}, database ${DB_NAME}, role ${DB_USER})"
 if [ "$MOVED" = 1 ]; then
   if compose_on_18; then
     ok "${NEW_VOL} already holds the moved database (PostgreSQL ${NEW_VER:-18}): nothing to move."
+    # A run that stopped after the move, before the stack started again: start it.
+    [ -n "$(docker compose ps -q)" ] || start_stack
     exit 0
   fi
   # A run that stopped between marking pgdata18 and editing the compose file: finish the edit.
@@ -231,6 +267,7 @@ if [ "$MOVED" = 1 ]; then
   [ -w . ] || die "can't write in $(pwd) (the compose backup goes there): run as the install's owner"
   compose_check_old "$OLD_VER"
   build_compose "$OLD_VER"
+  DONE=1; STOPPED=1
   docker compose stop
   edit_compose "$OLD_VER"
   start_stack
@@ -326,43 +363,16 @@ The unfinished ${NEW_VOL} that an earlier run of this script left is deleted and
   case "$ans" in y|Y|yes|YES) ;; *) echo "Nothing was changed."; exit 1 ;; esac
 fi
 
-STAMP=$(date +%Y%m%d-%H%M%S)
 umask 077
 mkdir -p "$WORKDIR"
 DUMP="$WORKDIR/${DB_NAME}-pg${OLD_VER}-${STAMP}.dump"
-C_OLD="${PROJECT}-pgupgrade-old"; C_NEW="${PROJECT}-pgupgrade-new"
-ENVF="$WORKDIR/.init-env"
-NEW_OURS=0; DONE=0; STOPPED=0
-# drop_new: remove pgdata18, with the stopped containers that reference it (a postgres container compose created from
-# an 18 compose file, which can't run next to the old data anyway). Fails if a running one still uses it.
-drop_new() {
-  docker ps -aq --filter "volume=${NEW_VOL}" --filter status=exited --filter status=created | xargs -r docker rm >/dev/null 2>&1 || true
-  docker volume rm "$NEW_VOL" >/dev/null 2>&1
-}
-cleanup() {
-  docker stop -t 60 "$C_OLD" "$C_NEW" >/dev/null 2>&1 || true
-  docker rm "$C_OLD" "$C_NEW" >/dev/null 2>&1 || true
-  rm -f -- "$ENVF" "$DUMP.partial"
-  # The stack stopped and the move did not finish: whatever ended the run (an error, Ctrl-C), say how to get back.
-  if [ "$STOPPED" = 1 ] && [ "$DONE" = 0 ]; then
-    printf '  The move did not finish. The PostgreSQL %s database and the compose file are unchanged: %s.\n' "$OLD_VER" "$AS_IT_WAS" >&2
-  fi
-  # Stopped part way (an error, Ctrl-C): pgdata18 is unfinished and unmarked, so remove it. If this doesn't run (the
-  # machine went down), the missing mark still keeps it from being used, and the next run starts over.
-  if [ "$NEW_OURS" = 1 ] && [ "$DONE" = 0 ] && drop_new; then
-    printf '  (%s, unfinished, was removed)\n' "$NEW_VOL" >&2
-  fi
-}
-trap cleanup EXIT
-trap 'exit 130' INT; trap 'exit 143' TERM
-
 say "Stopping the stack"
 STOPPED=1
 docker compose stop
 # Left over by a run that was killed: this script's own throwaway containers.
 docker rm -f "$C_OLD" "$C_NEW" >/dev/null 2>&1 || true
 [ -z "$(docker ps -q --filter "volume=${OLD_VOL}")" ] \
-  || die "a running container still uses ${OLD_VOL} ($(docker ps --filter "volume=${OLD_VOL}" --format '{{.Names}}' | tr '\n' ' ')): stop it, then run this again. Nothing was changed: ${AS_IT_WAS}."
+  || die "a running container still uses ${OLD_VOL} ($(docker ps --filter "volume=${OLD_VOL}" --format '{{.Names}}' | tr '\n' ' ')): stop it, then run this again. Nothing was changed."
 
 # wait_ready CONTAINER: until the server answers after the image's start-up. On an empty volume the image first runs
 # a temporary server to initialize it (pg_isready would answer during that), so wait for the line that ends it.
@@ -390,10 +400,10 @@ ORDER BY 1;"
 
 say "Dumping the PostgreSQL ${OLD_VER} database"
 docker run -d --name "$C_OLD" --network none -v "${OLD_VOL}:/var/lib/postgresql/data" "$OLD_IMAGE" >/dev/null
-wait_ready "$C_OLD" || die "PostgreSQL ${OLD_VER} did not start on ${OLD_VOL} (above). Nothing was changed: ${AS_IT_WAS}."
+wait_ready "$C_OLD" || die "PostgreSQL ${OLD_VER} did not start on ${OLD_VOL} (above). Nothing was changed."
 # Under a temporary name until it is complete: a dump that failed part way leaves nothing named like a good one.
 { docker exec "$C_OLD" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc > "$DUMP.partial" && mv -f -- "$DUMP.partial" "$DUMP"; } \
-  || die "pg_dump failed (above). Nothing was changed: ${AS_IT_WAS}."
+  || die "pg_dump failed (above). Nothing was changed."
 OLD_COUNTS=$(psql_in "$C_OLD" -tA -c "$COUNTS_SQL")
 ROLE_HASH=$(psql_in "$C_OLD" -tA -v r="$DB_USER" <<'SQL'
 SELECT rolpassword FROM pg_authid WHERE rolname = :'r';
@@ -402,18 +412,18 @@ SQL
 docker stop -t 60 "$C_OLD" >/dev/null; docker rm "$C_OLD" >/dev/null
 # The old cluster as it was moved (see MARKER): nothing starts PostgreSQL on it from here on.
 OLD_CONTROL=$(docker run --rm --network none -v "${OLD_VOL}:/o:ro" --entrypoint sh "$NEW_IMAGE" -c 'sha256sum /o/global/pg_control' | cut -c1-64)
-case "$OLD_CONTROL" in *[!0-9a-f]*|'') die "could not read ${OLD_VOL}'s global/pg_control. Nothing was changed: ${AS_IT_WAS}." ;; esac
-[ "${#OLD_CONTROL}" = 64 ] || die "could not read ${OLD_VOL}'s global/pg_control. Nothing was changed: ${AS_IT_WAS}."
+case "$OLD_CONTROL" in *[!0-9a-f]*|'') die "could not read ${OLD_VOL}'s global/pg_control. Nothing was changed." ;; esac
+[ "${#OLD_CONTROL}" = 64 ] || die "could not read ${OLD_VOL}'s global/pg_control. Nothing was changed."
 ok "dump: $DUMP ($(du -h "$DUMP" | cut -f1)), $(printf '%s\n' "$OLD_COUNTS" | grep -c .) tables"
 
 say "Creating PostgreSQL 18 in ${NEW_VOL}"
 if [ "$REDO" = 1 ]; then
-  drop_new || die "could not remove ${NEW_VOL} to start the move over (a running container uses it: docker ps --filter volume=${NEW_VOL}). ${AS_IT_WAS}."
+  drop_new || die "could not remove ${NEW_VOL} to start the move over (a running container uses it: docker ps --filter volume=${NEW_VOL}). Nothing was changed."
   STATE=absent
 fi
 if [ "$STATE" = absent ]; then
   # Made here, so that it is this run's own: one that appeared meanwhile is someone else's.
-  ! vol_exists "$NEW_VOL" || die "the volume ${NEW_VOL} was made by something else while this ran: not touching it. The PostgreSQL ${OLD_VER} database and the compose file are unchanged: ${AS_IT_WAS}."
+  ! vol_exists "$NEW_VOL" || die "the volume ${NEW_VOL} was made by something else while this ran: not touching it. Nothing was changed."
   docker volume create \
     --label "com.docker.compose.project=${PROJECT}" --label com.docker.compose.volume=pgdata18 \
     --label "com.docker.compose.version=$(docker compose version --short 2>/dev/null || echo 2)" "$NEW_VOL" >/dev/null
@@ -425,7 +435,7 @@ fail_new() {
   docker stop -t 60 "$C_NEW" >/dev/null 2>&1 || true; docker rm "$C_NEW" >/dev/null 2>&1 || true
   drop_new || gone="could not be removed (a running container uses it: docker ps --filter volume=${NEW_VOL}); it has no mark, so nothing will start on it, and the next run starts over"
   NEW_OURS=0
-  die "$1 ${NEW_VOL} ${gone}; the PostgreSQL ${OLD_VER} database and the compose file are unchanged: ${AS_IT_WAS}. The dump is kept: $DUMP"
+  die "$1 ${NEW_VOL} ${gone}. The dump is kept: $DUMP"
 }
 docker run --rm --network none -v "${NEW_VOL}:/v" --entrypoint sh "$NEW_IMAGE" -c ': > "/v/$1"' sh "$IN_PROGRESS" \
   || fail_new "could not write to ${NEW_VOL} (above)."
@@ -474,8 +484,6 @@ DONE=1
 
 if [ "$EDIT_COMPOSE" = 1 ]; then edit_compose "$OLD_VER"; fi
 start_stack
-if [ "$EDIT_COMPOSE" = 1 ]; then back="cp $WORKDIR/docker-compose.yml.pg${OLD_VER} docker-compose.yml"
-else back="check out the release you ran before"; fi
 cat <<EOF
 
   Kept: the PostgreSQL ${OLD_VER} volume ${OLD_VOL} (unchanged) and the dump ${DUMP}.
@@ -483,7 +491,6 @@ cat <<EOF
   read-only, so take the stack down first, without -v; compose then creates an empty pgdata again, as on a new install):
       docker compose down && docker volume rm ${OLD_VOL} && docker compose up -d
       rm -r ${WORKDIR}
-  To go back to ${OLD_VER} meanwhile (losing what was written since): docker compose stop, then ${back},
-  then docker compose up -d. Once ${OLD_VER} has run again, ${NEW_VOL} is out of date: the postgres container of an 18
-  compose file won't start on it, and this script stops next to it (docs/UPGRADING.md, PostgreSQL 18).
+  To go back to ${OLD_VER} meanwhile (what was written since is not carried over): docs/UPGRADING.md, PostgreSQL 18,
+  "Going back to 14".
 EOF

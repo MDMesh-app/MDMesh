@@ -572,6 +572,18 @@ bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
 { [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
   || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
 ok
+# PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
+# check has nothing for the script, and the run goes on.
+bk_clone bk-pg18bind 9.0.0; bk_upd bk-pg18bind PGDATA_VOL=mdmesh_pgdata PG18_BIND=1
+{ [ "$(bk_steps)" = "dump up " ] && ! grep -qF 'Could not check' "$WORK/out"; } \
+  || { fail "--update over an install with PostgreSQL 18 on a directory does not go on"; show; }
+ok
+# No working python3 on the host: the check still tells (here: the move is due), as compose's JSON is read in the image.
+mkdir -p "$WORK/stubs-nopy"; printf '#!/bin/sh\nexit 127\n' > "$WORK/stubs-nopy/python3"; chmod +x "$WORK/stubs-nopy/python3"
+bk_clone bk-nopy 9.0.0; bk_upd bk-nopy PGDATA_VOL=mdmesh_pgdata PG14=1 PATH="$WORK/stubs-nopy:$WORK/stubs-stack:$WORK/stubs:$PATH"
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out"; } \
+  || { fail "--update with no python3 does not tell that the move is due"; show; }
+ok
 # An older .env with no CURRENT_VERSION: the version is SERVER_VERSION's, without the digest a one-click update pinned.
 bk_clone bk-old 9.0.0; sed -i 's/^CURRENT_VERSION=.*/SERVER_VERSION=9.0.0@sha256:0123/' "$WORK/bk-old/.env"
 bk_upd bk-old PGDATA_VOL=mdmesh_pgdata

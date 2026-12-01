@@ -13,7 +13,9 @@
 #   PGDATA_VOL    the project's pgdata volume (default none)
 #   PG_STOPPED    1: postgres is not running (its stopped container mounts PG_MOUNTS, default /var/lib/postgresql)
 #   PG18_IMAGE    the image `compose config --images postgres` names
-#   `compose config --format json` is an install on 18 (project mdmesh, its pgdata and pgdata18 volumes)
+#   `compose config --format json` is an install on 18 (project mdmesh, its pgdata and pgdata18 volumes), read by this
+#                 machine's perl as the image's would (`run … --entrypoint perl IMAGE ARGS`)
+#   PG18_BIND     1: its postgres service mounts a directory, not pgdata18, at /var/lib/postgresql
 #   PG14          1: the pgdata volume holds a PostgreSQL 14 database, and there is no pgdata18; fail: Docker can't read it
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
@@ -24,7 +26,10 @@ case "$*" in
   "volume ls"*com.docker.compose.volume=pgdata) [ -z "${PGDATA_VOL:-}" ] || echo "$PGDATA_VOL" ;;
   compose*" config --images postgres") echo "${PG18_IMAGE:-}" ;;
   "compose config --format json")
-    echo '{"name":"mdmesh","services":{"postgres":{"image":"postgres:18","environment":{"POSTGRES_USER":"mdmesh","POSTGRES_DB":"mdmesh","POSTGRES_PASSWORD":"x"},"volumes":[{"type":"volume","source":"pgdata18","target":"/var/lib/postgresql"}]}},"volumes":{"pgdata":{"name":"mdmesh_pgdata"},"pgdata18":{"name":"mdmesh_pgdata18"}}}' ;;
+    m='{"type":"volume","source":"pgdata18","target":"/var/lib/postgresql"}'
+    [ "${PG18_BIND:-}" != 1 ] || m='{"type":"bind","source":"/srv/pg18","target":"/var/lib/postgresql"}'
+    echo '{"name":"mdmesh","services":{"postgres":{"image":"postgres:18","environment":{"POSTGRES_USER":"mdmesh","POSTGRES_DB":"mdmesh","POSTGRES_PASSWORD":"x"},"volumes":['"$m"']}},"volumes":{"pgdata":{"name":"mdmesh_pgdata"},"pgdata18":{"name":"mdmesh_pgdata18"}}}' ;;
+  run*" --entrypoint perl "*) while [ "$1" != perl ]; do shift; done; shift 2; exec perl "$@" ;;
   "volume ls -q --filter name=mdmesh_pgdata") [ -z "${PG14:-}" ] || echo mdmesh_pgdata ;;
   run*PG_VERSION*)
     [ "${PG14:-}" != fail ] || { echo 'docker: Error response from daemon: no' >&2; exit 125; }

@@ -346,8 +346,9 @@ phase_source() {
 
   move -- -y
   [ "$RC" = 0 ] || show
-  check "the move finishes, and leaves the start to ./setup.sh" \
-    eval '[ "$RC" = 0 ] && grep -q "re-run ./setup.sh" "$OUT" && [ -z "$(docker compose ps -q --status running)" ] && marked'
+  check "the move finishes, leaves the start to ./setup.sh, and points to UPGRADING for going back" \
+    eval '[ "$RC" = 0 ] && grep -q "re-run ./setup.sh" "$OUT" && [ -z "$(docker compose ps -q --status running)" ] && marked \
+      && grep -q "Going back to 14" "$OUT"'
   check "--check has nothing to ask (0)" need 0
   check "the stopped PostgreSQL 14 container is still there" eval '[ "$(docker compose ps -aq postgres)" = "$ctr" ]'
 

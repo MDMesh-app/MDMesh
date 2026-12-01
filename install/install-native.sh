@@ -773,20 +773,27 @@ if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&
 fi
 # TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), when
 # the install has none or an older one (sort -V: never a downgrade), or lacks bin/catalina.sh. The deploy step lays it
-# over $CATALINA. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh.
+# over $CATALINA. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh, as
+# $SVC_USER. A jar that account can't read is never taken for "no Tomcat": it is root's, from a run that stopped after
+# the swap (catalina.jar moves last) and before the tree was handed back, which this run's deploy step does. Without the
+# account (a fresh host, or an install from before v0.2.9 whose Tomcat ran as root) nothing is read: it is replaced.
 TC_HAVE=$(as_svc_user "$JAVA_HOME/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo 2>/dev/null \
   | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || TC_HAVE=
-TC_STAGED=
-if [ "$(printf '%s\n' "$TC_HAVE" "$TOMCAT_VER" | sort -V | tail -n 1)" = "$TOMCAT_VER" ] \
-   && { [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ ! -x "$CATALINA/bin/catalina.sh" ]; }; then
-  [ -n "$TC_HAVE" ] || [ ! -e "$CATALINA/lib/catalina.jar" ] || TC_HAVE="(version unreadable)"
-  info "Apache Tomcat ${TC_HAVE:-(none)} → $TOMCAT_VER, from archive.apache.org. If the download fails, the installer stops here, before the server or its data change"
+TC_STAGED=; tc_keep=   # tc_keep: why the Tomcat in $CATALINA is left as it is
+if [ -z "$TC_HAVE" ] && id -u "$SVC_USER" >/dev/null 2>&1 \
+   && { [ -e "$CATALINA/lib/catalina.jar" ] || [ -L "$CATALINA/lib/catalina.jar" ]; }; then
+  TC_HAVE="(version unreadable)"; tc_keep="$SVC_USER can't read lib/catalina.jar (an earlier run was interrupted)"
+elif [ "$TC_HAVE" != "$TOMCAT_VER" ] && [ "$(printf '%s\n' "$TC_HAVE" "$TOMCAT_VER" | sort -V | tail -n 1)" = "$TC_HAVE" ]; then
+  tc_keep="it is newer than $TOMCAT_VER"
+fi
+if [ -n "$tc_keep" ]; then
+  [ -x "$CATALINA/bin/catalina.sh" ] || _fail "Apache Tomcat $TC_HAVE in $CATALINA has no bin/catalina.sh, and $tc_keep. Restore it and re-run."
+  info "Apache Tomcat $TC_HAVE in $CATALINA left as it is: $tc_keep"
+elif [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ ! -x "$CATALINA/bin/catalina.sh" ]; then
+  TC_STAGED=$RUNTIME_DIR/apache-tomcat-$TOMCAT_VER
+  [ -d "$TC_STAGED" ] || info "Apache Tomcat ${TC_HAVE:-(none)} → $TOMCAT_VER, from archive.apache.org. If the download fails, the installer stops here, before the server or its data change"
   fetch_runtime "apache-tomcat-$TOMCAT_VER" \
     "https://archive.apache.org/dist/tomcat/tomcat-9/v$TOMCAT_VER/bin/apache-tomcat-$TOMCAT_VER.tar.gz" "$TOMCAT_SHA"
-  TC_STAGED=$RUNTIME_DIR/apache-tomcat-$TOMCAT_VER
-elif [ "$TC_HAVE" != "$TOMCAT_VER" ]; then
-  [ -x "$CATALINA/bin/catalina.sh" ] || _fail "Apache Tomcat $TC_HAVE in $CATALINA has no bin/catalina.sh. Restore it and re-run."
-  info "Apache Tomcat $TC_HAVE in $CATALINA is newer than $TOMCAT_VER: left as it is"
 fi
 
 step "Database"
@@ -1032,13 +1039,15 @@ fi
 # Tomcat: the release fetched above (TC_STAGED) is laid over $CATALINA, never put in its place, so conf/, webapps/, logs/,
 # bin/setenv.sh and any jar an operator added stay, and an older installer (a rollback) still finds bin/catalina.sh. It is
 # copied beside the tree (same filesystem: each mv below is a rename) and synced to disk, then moved in: what $CATALINA
-# lacks whole, top-level files over theirs, bin/ and lib/ file by file, lib/ last and lib/catalina.jar (the version read
-# above) last of all. A run killed midway reads the old version, and the next run redoes the swap.
-TC_FRESH=0   # 1 when conf/ comes from the copy: root's own, mode 600 (see the server.xml read)
+# lacks whole, top-level files over theirs, the conf/ files it lacks, bin/ and lib/ file by file, lib/ last and
+# lib/catalina.jar (the version read above) last of all. A run killed midway reads the old version, and the next run redoes the swap.
+TC_FRESH=0   # 1 when conf/server.xml comes from the copy: root's own, mode 600 (see the server.xml read)
 tc_mv() { tc_guard "$1"; mv -fT "$TC_NEW/$1" "$CATALINA/$1" || _fail "Could not move Tomcat's $1 into $CATALINA"; }
 tc_in() {   # tc_in NAME: $TC_NEW/NAME into $CATALINA
   local f
   if [ ! -e "$CATALINA/$1" ] || [ -f "$TC_NEW/$1" ]; then tc_mv "$1"
+  elif [ "$1" = conf ]; then   # only what conf/ lacks: the install's own files stay
+    for f in "$TC_NEW/conf"/*; do [ -e "$CATALINA/conf/${f##*/}" ] || tc_mv "conf/${f##*/}"; done
   elif [ "$1" = bin ] || [ "$1" = lib ]; then
     for f in "$TC_NEW/$1"/*; do [ "${f##*/}" = catalina.jar ] || tc_mv "$1/${f##*/}"; done
     [ ! -e "$TC_NEW/$1/catalina.jar" ] || tc_mv "$1/catalina.jar"
@@ -1049,7 +1058,7 @@ if [ -n "$TC_STAGED" ]; then
   { rm -rf "$CATALINA"/.tc-new.?????? && TC_NEW=$(mktemp -d "$CATALINA/.tc-new.XXXXXX") && cp -a "$TC_STAGED/." "$TC_NEW/" \
     && chmod -R go= "$TC_NEW" && sync -f "$TC_NEW"; } \
     || { rm -rf "$CATALINA"/.tc-new.??????; _fail "Could not copy Apache Tomcat $TOMCAT_VER into $CATALINA"; }
-  [ -e "$CATALINA/conf" ] || TC_FRESH=1
+  [ -e "$CATALINA/conf/server.xml" ] || TC_FRESH=1
   for _e in "$TC_NEW"/*; do [ "${_e##*/}" = lib ] || tc_in "${_e##*/}"; done
   tc_in lib
   ok "Apache Tomcat $TOMCAT_VER in $CATALINA"

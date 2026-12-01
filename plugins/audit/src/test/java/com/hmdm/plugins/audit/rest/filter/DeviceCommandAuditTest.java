@@ -122,13 +122,14 @@ public class DeviceCommandAuditTest {
 
     @Test
     public void auditRecordForOneDeviceHoldsNoSecret() throws IOException, ServletException {
-        String body = "{\"type\":\"device.passcodereset\",\"payload\":\"{\\\"newPassword\\\":\\\"4711\\\"}\"}";
+        // Longer than the 13-digit createTime in toLogString(), so the password can't turn up in it by chance.
+        String body = "{\"type\":\"device.passcodereset\",\"payload\":\"{\\\"newPassword\\\":\\\"47114711471147\\\"}\"}";
         AuditLogRecord record = audit("/rest/private/agent/v1/devices/h0001/commands", body);
 
         assertEquals("plugin.audit.action.device.command", record.getAction());
         assertTrue(record.getPayload(), record.getPayload().contains("device.passcodereset"));
-        assertFalse(record.getPayload(), record.getPayload().contains("4711"));
-        assertFalse(record.toLogString(), record.toLogString().contains("4711"));
+        assertFalse(record.getPayload(), record.getPayload().contains("47114711471147"));
+        assertFalse(record.toLogString(), record.toLogString().contains("47114711471147"));
     }
 
     @Test

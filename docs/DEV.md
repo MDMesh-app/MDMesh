@@ -184,7 +184,8 @@ Everything a run creates is named `mdmesh-t2-…` and removed on exit; see the h
 
 CI runs the rig as tier T2 (see [CI](../CONTRIBUTING.md#ci)).
 The rig's Maven cache helpers have a quick test of their own, `tests/native/m2-cache-test.sh` (a docker stub, no root,
-no network), which T0 runs when `tests/native/` changes.
+no network), and so does its release-APK check, `tests/native/apk-check-test.sh`. T0 runs both when `tests/native/`
+changes.
 
 ## Behind your own proxy (Docker), end to end
 

@@ -14,9 +14,9 @@ New
   fleet, and cancelling or finishing it are recorded, with who did it (#265).
 
 Fixes
-- Native installs and `./setup.sh`: a brief GitHub error (HTTP 5xx) or timeout while looking up or downloading the
-  release no longer leaves the install without the agent APK: the download is tried again, and if GitHub keeps failing
-  the installer says so.
+- Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), rate limit or timeout while
+  looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
+  for up to a minute, and if GitHub keeps failing the installer says so. A stalled download now times out.
 
 ## v0.6.0 — 2026-11-27
 

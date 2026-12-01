@@ -6,10 +6,13 @@
 
 # mdm_gh_curl ARGS...: curl, sending GITHUB_TOKEN (when set) as an Authorization header read from stdin (-H @-, curl
 # 7.55+), never on curl's command line, which every local user can read (ps, /proc/<pid>/cmdline). It retries what
-# curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK.
+# curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK, but
+# starts no retry after 60 seconds, however long a Retry-After asks for. Callers add their own time limit (-m, or a
+# stall guard for a large download): curl gives up on it with a timeout, which it retries too.
 mdm_gh_curl() {
-  if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl --retry 3 -H @- "$@"
-  else curl --retry 3 "$@"; fi
+  local opts=(--retry 3 --retry-max-time 60 --connect-timeout 10)
+  if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl "${opts[@]}" -H @- "$@"
+  else curl "${opts[@]}" "$@"; fi
 }
 
 # _mdm_rel_get NAME: the download URL of release asset NAME (or the tag) in the release JSON on stdin; empty (and
@@ -44,17 +47,17 @@ mdm_fetch_release_apk() {
   MDM_AGENT_CK=""; MDM_RELEASE_PROBLEM=""; MDM_RELEASE_NOTE=""
   [ "$log" = /dev/null ] || details=" (details in $log)"
   # The HTTP status says why a lookup failed (curl prints 000 when GitHub could not be reached).
-  code=$(mdm_gh_curl -sSL -o "$d/release.json" -w '%{http_code}' "$api" 2>>"$log" || true)
+  code=$(mdm_gh_curl -sSL -m 30 -o "$d/release.json" -w '%{http_code}' "$api" 2>>"$log" || true)
   if [ "$code" = 401 ] && [ -n "${GITHUB_TOKEN:-}" ]; then
     MDM_RELEASE_NOTE="GitHub refused GITHUB_TOKEN (HTTP 401: expired or revoked?), so the release was fetched without it"
     # Shadows the caller's GITHUB_TOKEN for the rest of this function (and mdm_gh_curl, which it calls) only.
     local GITHUB_TOKEN=""
-    code=$(mdm_gh_curl -sSL -o "$d/release.json" -w '%{http_code}' "$api" 2>>"$log" || true)
+    code=$(mdm_gh_curl -sSL -m 30 -o "$d/release.json" -w '%{http_code}' "$api" 2>>"$log" || true)
   fi
   if [ "$code" = 404 ] && [ "${api%/releases/latest}" = "$api" ]; then
     # No such release (a tag that was never published): the latest one's agent, as the supervisor offers it then.
     api="https://api.github.com/repos/${repo}/releases/latest"
-    code=$(mdm_gh_curl -sSL -o "$d/release.json" -w '%{http_code}' "$api" 2>>"$log" || true)
+    code=$(mdm_gh_curl -sSL -m 30 -o "$d/release.json" -w '%{http_code}' "$api" 2>>"$log" || true)
   fi
   case "$code" in
     200) rel=$(cat -- "$d/release.json" 2>/dev/null || true) ;;
@@ -62,7 +65,8 @@ mdm_fetch_release_apk() {
          else MDM_RELEASE_PROBLEM="GitHub refused the release lookup for ${repo} (HTTP 403: a rate limit; a GITHUB_TOKEN raises it)"; fi; return 1 ;;
     429) MDM_RELEASE_PROBLEM="GitHub's rate limit stopped the release lookup for ${repo} (HTTP 429$([ -n "${GITHUB_TOKEN:-}" ] || echo '; a GITHUB_TOKEN raises it'))"; return 1 ;;
     000|'') MDM_RELEASE_PROBLEM="Could not reach GitHub to look up the latest release of ${repo}${details}"; return 1 ;;
-    5??) MDM_RELEASE_PROBLEM="GitHub failed the release lookup for ${repo} (HTTP ${code}, still after retries: try again later)"; return 1 ;;
+    500|502|503|504) MDM_RELEASE_PROBLEM="GitHub failed the release lookup for ${repo} (HTTP ${code}, still after retries: try again later)"; return 1 ;;
+    5??) MDM_RELEASE_PROBLEM="GitHub failed the release lookup for ${repo} (HTTP ${code}: try again later)"; return 1 ;;
     404) if [ -n "${GITHUB_TOKEN:-}" ]; then MDM_RELEASE_PROBLEM="No published release found for ${repo}, or GITHUB_TOKEN has no access to it (HTTP 404)"
          else MDM_RELEASE_PROBLEM="No published release found for ${repo}"; fi; return 1 ;;
     *) MDM_RELEASE_PROBLEM="No published release found for ${repo} (HTTP ${code:-000})"; return 1 ;;
@@ -80,8 +84,8 @@ mdm_fetch_release_apk() {
   if [ ! -r "$pubkey" ]; then
     MDM_RELEASE_PROBLEM="The release signing key ${pubkey} is missing, so the manifest cannot be verified"; return 1
   fi
-  if ! mdm_gh_curl -fsSL "$man_url" -o "$d/manifest.json" 2>>"$log" \
-     || ! mdm_gh_curl -fsSL "$sig_url" -o "$d/manifest.json.minisig" 2>>"$log"; then
+  if ! mdm_gh_curl -fsSL -m 30 "$man_url" -o "$d/manifest.json" 2>>"$log" \
+     || ! mdm_gh_curl -fsSL -m 30 "$sig_url" -o "$d/manifest.json.minisig" 2>>"$log"; then
     MDM_RELEASE_PROBLEM="Could not download the release manifest or its signature${details}"; return 1
   fi
   if ! "$ms" -V -p "$pubkey" -m "$d/manifest.json" >> "$log" 2>&1; then
@@ -97,7 +101,8 @@ mdm_fetch_release_apk() {
   if [ -z "$MDM_AGENT_CK" ] || [ -z "$want_sha" ]; then
     MDM_AGENT_CK=""; MDM_RELEASE_PROBLEM="The signed release manifest names no agent APK checksum or sha256"; return 1
   fi
-  if ! mdm_gh_curl -fsSL "$apk_url" -o "$d/agent.apk" 2>>"$log"; then
+  # The APK is large: no time limit on a slow link, but one that stalls (under 1 KB/s for 30 s) is given up on.
+  if ! mdm_gh_curl -fsSL --speed-limit 1024 --speed-time 30 "$apk_url" -o "$d/agent.apk" 2>>"$log"; then
     MDM_AGENT_CK=""; MDM_RELEASE_PROBLEM="Could not download the release APK${details}"; return 1
   fi
   if [ "$(sha256sum "$d/agent.apk" | awk '{print $1}')" != "$want_sha" ]; then

@@ -4,8 +4,12 @@ import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.CommandStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CommandDispatcherTest {
@@ -136,5 +140,33 @@ class CommandDispatcherTest {
 
         assertEquals(CommandStatus.FAILED, result.status)
         assertEquals("kaboom", result.detail)
+    }
+
+    /** A config.apply cancelled while it waits for the lock applied nothing: not "failed", nor "duplicate" later. */
+    @Test
+    fun `a cancelled handler is not reported and runs again when fetched again`() = runTest {
+        var runs = 0
+        val lock = CompletableDeferred<Unit>()
+        val waiting = object : CommandHandler {
+            override val type = "config.apply"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                runs++
+                lock.await()
+                return CommandResults.done(command)
+            }
+        }
+        val dispatcher = CommandDispatcher(listOf(waiting))
+        var cancelled: CommandResult? = null
+        val checkIn = launch { cancelled = dispatcher.dispatch(envelope("config.apply")) }
+        advanceUntilIdle()
+        checkIn.cancel()
+        advanceUntilIdle()
+        lock.complete(Unit)
+
+        val again = dispatcher.dispatch(envelope("config.apply"))
+
+        assertNull(cancelled)
+        assertEquals(CommandStatus.DONE, again.status)
+        assertEquals(2, runs)
     }
 }

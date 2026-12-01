@@ -28,6 +28,12 @@
 #   counts                         configurations / devices / users counts (psql as postgres)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
+#   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
+#   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
+#   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
+#   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
+#   tc-break jar|webxml|conf       server stopped, then lib/catalina.jar root's (mode 600), or conf/web.xml gone, or
+#                                  bin/catalina.sh, conf/web.xml and conf/context.xml gone; tc-files: which of those three are there
 #   initialized                    the server's initialized.txt
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
@@ -296,11 +302,13 @@ sup_param() { sed -n "s/^$1=//p" "$(sup_env_file)" 2>/dev/null | tail -n 1; }
 # A hand edit, not GITHUB_TOKEN= on the install command: an installer from before v0.3.2 aborts when GitHub refuses the
 # release lookup (as it does for a dummy token). GNU sed -i keeps the file's owner and mode.
 cmd_set_token() { sed -i "s/^GITHUB_TOKEN=.*/GITHUB_TOKEN=$1/" "$(sup_env_file)"; }
-# Rewritten in place (not sed -i, which would make it root's): the installer reads ROOT.xml as the service user.
+# Rewritten in place (not sed -i, which would make it root's): the installer reads ROOT.xml as the service user. Its
+# mtime is kept: a newer one makes Tomcat redeploy the running server ~10 s later, under the checks that follow.
 cmd_set_proxy() {
-  local xml
+  local xml t
+  t=$(stat -c %y "$ROOT_XML")
   xml=$(grep -v 'name="proxy.addresses"' "$ROOT_XML" | sed "s#</Context>#    <Parameter name=\"proxy.addresses\" value=\"$1\"/>\n</Context>#")
-  printf '%s\n' "$xml" > "$ROOT_XML"
+  printf '%s\n' "$xml" > "$ROOT_XML" && touch -d "$t" "$ROOT_XML"
 }
 
 cmd_settings() {
@@ -321,9 +329,10 @@ cmd_counts() {
 
 # What Tomcat serves is this checkout's build: the exploded webapp holds the checkout's server/target/launcher.war (files
 # the console build overlays excepted) and the checkout's console (web/dist). Prints "match" or the differences.
+unit_java_home() { systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p'; }
 cmd_deployed() {
   local war=$CHECKOUT/server/target/launcher.war dist=$CHECKOUT/web/dist root=$CATALINA/webapps/ROOT tmp jar f bad=""
-  jar=$(systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p')/bin/jar
+  jar=$(unit_java_home)/bin/jar
   if [ ! -f "$war" ] || [ ! -d "$dist" ] || [ ! -x "$jar" ]; then
     echo "nothing to compare (WAR, console build or the unit's jar tool missing)"; return 0
   fi
@@ -352,11 +361,40 @@ cmd_port() {
 # The server JVM's UseBASE64Intrinsics, as jcmd reads it from the live process as the service user: its value and where
 # it came from ("false {command line}" once the installer sets -XX:-UseBASE64Intrinsics).
 cmd_base64_flag() {
-  local jh
-  jh=$(systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p')
-  (cd / && runuser -u mdmesh -- "$jh/bin/jcmd" org.apache.catalina.startup.Bootstrap VM.flags -all 2>/dev/null) \
+  (cd / && runuser -u mdmesh -- "$(unit_java_home)/bin/jcmd" org.apache.catalina.startup.Bootstrap VM.flags -all 2>/dev/null) \
     | sed -nE 's/^[[:space:]]*bool[[:space:]]+UseBASE64Intrinsics[[:space:]]+= ([a-z]+)[[:space:]].*(\{[^}]*\})[[:space:]]*$/\1 \2/p'
 }
+
+cmd_tomcat() {
+  local v
+  v=$(cd / && runuser -u mdmesh -- "$(unit_java_home)/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo \
+      | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || v=''
+  echo "${v:-none} $(stat -c %U "$CATALINA/bin/catalina.sh") $(cd "$CATALINA" && ls -d temp work webapps/* .tc-new.* /opt/mdmesh-runtime/apache-tomcat-* 2>/dev/null | paste -sd, -)"
+}
+EXTRAS="lib/t2-operator.jar conf/server.xml logs/t2-keep.log"
+cmd_plant_extras() {
+  # shellcheck disable=SC2016  # the inner shell's positional
+  runuser -u mdmesh -- sh -c 'cd "$1" && echo t2 > lib/t2-operator.jar && echo t2 > logs/t2-keep.log \
+    && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
+}
+# shellcheck disable=SC2086  # EXTRAS is a list
+cmd_extras() { cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum $EXTRAS; }
+cmd_block_apache() {
+  local h; h=$(grep -v ' archive\.apache\.org$' /etc/hosts); [ "$1" != on ] || h+=$'\n0.0.0.0 archive.apache.org\n:: archive.apache.org'
+  printf '%s\n' "$h" > /etc/hosts
+}
+cmd_old_jars() {
+  if [ "$1" = save ]; then mkdir -p /t2/old-jars && cp "$CATALINA/lib/catalina.jar" /t2/old-jars/; return; fi
+  systemctl stop mdmesh-server && cp /t2/old-jars/*.jar "$CATALINA/lib/" && rm -rf "$CATALINA/temp" "$CATALINA/work"
+}
+
+cmd_tc_break() {
+  systemctl stop mdmesh-server
+  if [ "$1" = jar ]; then chown root:root "$CATALINA/lib/catalina.jar" && chmod 600 "$CATALINA/lib/catalina.jar"
+  elif [ "$1" = webxml ]; then rm -f "$CATALINA/conf/web.xml"
+  else rm -f "$CATALINA/bin/catalina.sh" "$CATALINA/conf/web.xml" "$CATALINA/conf/context.xml"; fi
+}
+cmd_tc_files() { cd "$CATALINA" && ls -d bin/catalina.sh conf/context.xml conf/web.xml 2>/dev/null | paste -sd, -; }
 
 cmd_initialized() { cat "$BASE_DIR/initialized.txt" 2>/dev/null || echo "(no $BASE_DIR/initialized.txt)"; }
 
@@ -403,7 +441,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

@@ -8,7 +8,8 @@
 #             upgrade  T2_FROM_REF (the last release) installed with GITHUB_REPO (and a dummy GITHUB_TOKEN put in its
 #                      supervisor.env, which GitHub refuses), then T2_TO_REF over it (`git pull` + the same command,
 #                      without HTTP_PORT, BASE_URL, GITHUB_REPO or GITHUB_TOKEN:
-#                      the upgrade must keep the port, the base URL and the updater settings the install has)
+#                      the upgrade must keep the port, the base URL and the updater settings the install has). First
+#                      offline, when it moves Tomcat: it must stop, changing nothing. Then a half Tomcat swap is redone
 #             killed   the same upgrade, SIGKILLed at each kill point (tests/native/lib/guest.sh), then re-run: it must
 #                      converge, keep the same settings and pass every check (the re-run also leaves HTTP_PORT and
 #                      BASE_URL out)
@@ -21,9 +22,10 @@
 #                      the install as it was and say so. The update then names the release the install runs, not the
 #                      clone's ("A → 99.0.0", never "99.0.0 → 99.0.0"). Its v99.0.0 carries the rig's release key
 #                      (a clone on it verifies the release with its own key), so its agent APK is not verified
+#             rollback the code under test, then T2_FROM_REF's installer over it: it must keep data, settings, Tomcat
 #
-# Environment (all optional):
-#   T2_FROM_REF   the release to upgrade from (default v0.3.1). CI passes the latest GitHub release.
+# Environment (optional unless said):
+#   T2_FROM_REF   the release to upgrade from (required by upgrade, killed and rollback). CI passes the latest release.
 #   T2_TO_REF     the code under test (default HEAD)
 #   T2_KILL_POINTS  comma-separated kill points for `killed` (default: all; `bash tests/native/lib/guest.sh kill-points`)
 #   T2_OUT        where logs and results go (default ${TMPDIR:-/tmp}/mdmesh-t2); each run writes <T2_OUT>/<container name>/
@@ -54,9 +56,9 @@ REPO=$(cd -P -- "$HERE/../.." && pwd)
 usage() { sed -n '/^# Usage:/,/^# Needs:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 DISTRO=${1:-}; SCENARIO=${2:-}
 if [ -z "$DISTRO" ] || [ -z "$SCENARIO" ]; then usage; fi
-case "$SCENARIO" in fresh|upgrade|killed|update|update-resumed) ;; *) usage ;; esac
+case "$SCENARIO" in fresh|upgrade|killed|update|update-resumed|rollback) ;; *) usage ;; esac
 
-T2_FROM_REF=${T2_FROM_REF:-v0.3.1}
+T2_FROM_REF=${T2_FROM_REF:-}
 T2_TO_REF=${T2_TO_REF:-HEAD}
 T2_ORIGIN_URL=${T2_ORIGIN_URL:-https://github.com/MDMesh-app/MDMesh.git}
 RAND=$(python3 -c 'import secrets; print(secrets.token_hex(3))')
@@ -93,7 +95,8 @@ command -v docker > /dev/null || die "docker is required"
 for c in git curl python3 md5sum; do command -v "$c" > /dev/null || die "$c is required"; done
 TO_SHA=$(git -C "$REPO" rev-parse --verify "$T2_TO_REF^{commit}") || die "T2_TO_REF=$T2_TO_REF is not a commit here"
 FROM_SHA=""
-if [ "$SCENARIO" = upgrade ] || [ "$SCENARIO" = killed ]; then
+if [ "$SCENARIO" = upgrade ] || [ "$SCENARIO" = killed ] || [ "$SCENARIO" = rollback ]; then
+  [ -n "$T2_FROM_REF" ] || die "set T2_FROM_REF to the release to start from (the latest: gh release view --json tagName)"
   FROM_SHA=$(git -C "$REPO" rev-parse --verify "$T2_FROM_REF^{commit}") \
     || die "T2_FROM_REF=$T2_FROM_REF is not a commit here (fetch the release tags: git fetch --tags origin)"
 fi
@@ -179,7 +182,17 @@ case "$SCENARIO" in
     before_e2e=$E2E_RESULT
     [ "$CHECK_FAILS" -eq 0 ] || die "the $T2_FROM_REF install failed its checks; not upgrading it"
     continuity_before
+    plant_extras
     guest checkout "$TO_SHA" | while IFS= read -r l; do log "$l"; done
+    # When the upgrade moves Tomcat: offline, it stops first; afterwards, a half-done swap (the release's jars back) heals.
+    tc_moves=$([ "$(tomcat_pin "$FROM_SHA")" = "$(tomcat_pin "$TO_SHA")" ] || echo 1)
+    if [ -n "$tc_moves" ]; then
+      guest old-jars save
+      guest block-apache on; rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install offline || rc=$?; guest block-apache off
+      check "offline, the upgrade stops before the database step and says so" \
+        "$rc $(grep -c '▸ Database' "$OUT/offline.out") $(grep -c '✗ Downloading apache-tomcat-' "$OUT/offline.out")" "1 0 1"
+      check "offline, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+    fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
     rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?
@@ -187,6 +200,16 @@ case "$SCENARIO" in
     settings_kept upgrade
     continuity_after upgrade
     check_install upgrade "$TO_SHA"
+    extras_kept upgrade
+    if [ -n "$tc_moves" ]; then guest old-jars restore; rerun half-swap "a half-done Tomcat swap"; fi
+    # A version the service user can't read (a swap killed before the chown) or a missing file: the release is laid over
+    # again. With bin/catalina.sh there, conf/ keeps its files; without it, the extraction never finished: conf/ is replaced.
+    guest tc-break jar; rerun unreadable-jar "a swap killed before the chown"
+    guest tc-break webxml; rerun webxml "losing conf/web.xml"
+    check "conf/web.xml is back" "$(guest tc-files)" "bin/catalina.sh,conf/context.xml,conf/web.xml"
+    extras_kept webxml
+    guest tc-break conf; rerun partial-conf "losing bin/catalina.sh, conf/web.xml and conf/context.xml"
+    check "the missing Tomcat files are back" "$(guest tc-files)" "bin/catalina.sh,conf/context.xml,conf/web.xml"
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "before: e2e $before_e2e; after: e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;
@@ -237,6 +260,24 @@ case "$SCENARIO" in
     check_install update "$TO_SHA"
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "e2e ${E2E_RESULT}; $(minutes "$T0") min"
+    ;;
+
+  rollback)
+    start_container "$NAME" "$IMAGE"
+    prepare_checkout "$TO_SHA"
+    install_with_settings install "$TO_SHA"
+    [ "$CHECK_FAILS" -eq 0 ] || die "the install failed its checks; not rolling it back"
+    continuity_before
+    plant_extras
+    guest checkout "$FROM_SHA" | while IFS= read -r l; do log "$l"; done
+    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install rollback || rc=$?
+    check "the $T2_FROM_REF installer exits 0" "$rc" 0
+    settings_kept rollback
+    continuity_after rollback
+    extras_kept rollback
+    check_tomcat
+    check_install rollback "$FROM_SHA"
+    result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;
 
   killed)

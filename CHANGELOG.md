@@ -14,6 +14,9 @@ Fixes
   failure while storing its state only). A failure while sending the commands can still show it Online.
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
+  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK until later. The
+  installers now retry any failed release download for up to a minute.
 - Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
   installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
   device. Needs this release's agent (thanks @alessfi).

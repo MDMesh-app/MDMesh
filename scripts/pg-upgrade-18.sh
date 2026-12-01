@@ -97,7 +97,7 @@ print map { "$_\0" } $n, $vol->("pgdata"), $vol->("pgdata18"), $e->{POSTGRES_USE
   $elsewhere{"/var/lib/postgresql/data"} ? 1 : "", $elsewhere{"/var/lib/postgresql"} ? 1 : "";')
 CONFIG=
 [ "${#SETTINGS[@]}" = 9 ] && [ -n "${SETTINGS[0]}" ] \
-  || die "could not read this install's configuration from docker compose config --format json (Docker Compose 2.3 or newer is needed): nothing was changed."
+  || die "could not read this install's configuration from docker compose config --format json (above): it needs Docker Compose 2.3 or newer and the image $NEW_IMAGE, pulled if it is not here. Nothing was changed."
 PROJECT=${SETTINGS[0]}; OLD_VOL=${SETTINGS[1]}; NEW_VOL=${SETTINGS[2]}
 DB_USER=${SETTINGS[3]}; DB_NAME=${SETTINGS[4]}; DB_PASSWORD=${SETTINGS[5]}; COMPOSE_IMAGE=${SETTINGS[6]}
 # A database kept outside the volumes (a bind mount, another volume) is not this script's. PostgreSQL 14 data there

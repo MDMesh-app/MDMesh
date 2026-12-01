@@ -43,7 +43,8 @@ class SetupWait(
     fun end() = store.clear()
 
     companion object {
-        const val CAP_MS = 10 * 60 * 1000L
+        /** Room for a system update and its reboot during the wizard, an estimated 10 to 30 minutes. */
+        const val CAP_MS = 30 * 60 * 1000L
 
         /** Two reboots still wait (a wizard may reboot for an update); the third enters. */
         const val MAX_REBOOTS = 3

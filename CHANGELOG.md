@@ -13,7 +13,7 @@ Fixes
 - Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which left setup unrecorded
   and brought the wizard back at every boot. The device shows the kiosk as deferred until the wizard finishes, then
   enters it by itself and reports it entered. A device whose setup never reports finished still ends up in its kiosk:
-  after 10 minutes of waiting or at its third restart. **Enter kiosk** from the console and **Return to kiosk** on
+  after 30 minutes of waiting or at its third restart. **Enter kiosk** from the console and **Return to kiosk** on
   the device enter at once. Needs this release's agent (#295, thanks @alessfi).
 
 ## v0.6.0 — 2026-11-27

@@ -67,6 +67,26 @@ public class ConfigReconcileDecisionTest {
         assertEquals("still capability-gated", NONE,
                 ConfigReconcileDecision.decide(Collections.<String>emptySet(), "r1", "r1", false, null, NOW, true));
     }
+    private static AgentCommand withOutcomes(String revision, String status, String outcomes) {
+        AgentCommand c = cmd(revision, status, NOW - 1000L);
+        c.setDetail("{\"revision\":\"" + revision + "\",\"outcomes\":" + outcomes + "}");
+        return c;
+    }
+    @Test public void a_kiosk_that_waited_for_the_setup_wizard_is_sent_again_at_once() {
+        // The agent entered it when setup finished and reports the revision stale: the console must see it entered.
+        String stale = "0000000000000000000000000000000000000000000000000000000000000000";
+        AgentCommand waited = withOutcomes("r1", "done",
+                "{\"kiosk\":\"deferred: setup wizard not finished: kiosk enters when it is\",\"policies.wifi\":\"applied\"}");
+        assertEquals(ENQUEUE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, false, waited, NOW));
+        assertEquals("in sync while it waits", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", "r1", false, waited, NOW));
+        assertEquals("never stacks on an open command", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, true, null, NOW));
+        assertEquals("another deferral keeps the backoff (Wi-Fi off held on)", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1",
+                stale, false, withOutcomes("r1", "done", "{\"kiosk\":\"applied\",\"policies.wifiRadio\":\"deferred: x\"}"), NOW));
+        assertEquals("a failure keeps the backoff", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, false,
+                withOutcomes("r1", "failed", "{\"kiosk\":\"deferred: x\",\"location\":\"failed: y\"}"), NOW));
+        assertEquals("an unreadable result keeps the backoff", NONE, ConfigReconcileDecision.decide(CAPABLE, "r1", stale, false,
+                withOutcomes("r1", "done", "{\"kiosk\":\"deferred: cut off"), NOW));
+    }
     private static AgentCommand abandoned(String revision, long at) {
         AgentCommand c = cmd(revision, "expired", at);
         c.setDetail(ConfigReconcileDecision.ABANDONED_DETAIL);

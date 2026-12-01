@@ -56,6 +56,9 @@ class ConfigApplierSetupWizardTest {
     private var boot = 1L
     private var now = 0L
 
+    /** The revision each check-in the applier asked for would report, read when it asked. */
+    private val checkIns = mutableListOf<String?>()
+
     private val kioskDoc = ConfigApplyPayload(
         revision = "k1",
         policies = mapOf("wifi" to true),
@@ -72,7 +75,8 @@ class ConfigApplierSetupWizardTest {
             override fun setEnabled(enabled: Boolean) = PolicyOutcome.Applied
         }
         val kiosk = KioskApplier(controller, saved, FakeHome(), ComponentName("a", "b")) { false }
-        return ConfigApplier(fixedToggles("wifi" to wifi), kiosk, {}, config, setPowerMode = {}, userSetup = userSetup)
+        return ConfigApplier(fixedToggles("wifi" to wifi), kiosk, {}, config, setPowerMode = {}, userSetup = userSetup,
+            checkInAfter = { checkIns += config.revision() })
     }
 
     @Before
@@ -120,6 +124,8 @@ class ConfigApplierSetupWizardTest {
 
         assertEquals(1, followUps().size)
         assertEquals("the cap timer is dropped", WorkInfo.State.CANCELLED, timers().single().state)
+        assertTrue("no check-in alongside the re-apply: it would report the kiosk still deferred",
+            workManager.getWorkInfosByTag(CheckInWorker::class.java.name).get().isEmpty())
         setupComplete(true)
         assertEquals("one follow-up, not one per change", 1, followUps().size)
     }
@@ -134,6 +140,7 @@ class ConfigApplierSetupWizardTest {
         assertEquals(ConfigOutcome.APPLIED, result?.outcomes?.get("kiosk"))
         assertEquals(1, controller.enters.size)
         assertEquals("the server re-sends: the console sees the kiosk entered", STALE_REVISION, config.revision())
+        assertEquals("one check-in, after the mark", listOf(STALE_REVISION), checkIns)
     }
 
     @Test fun `setup finishing while an apply defers the kiosk still has the server re-send`() = runTest {
@@ -159,6 +166,7 @@ class ConfigApplierSetupWizardTest {
         a.reapplyPersisted()
 
         assertEquals("k1", config.revision())
+        assertTrue("nothing new to report", checkIns.isEmpty())
     }
 
     @Test fun `kiosk turned off during the wait leaves nothing to enter when setup finishes`() = runTest {
@@ -189,6 +197,7 @@ class ConfigApplierSetupWizardTest {
 
         assertEquals(ConfigOutcome.APPLIED, result?.outcomes?.get("kiosk"))
         assertEquals("the server re-sends: the console sees the kiosk entered", STALE_REVISION, config.revision())
+        assertEquals("reported now, not at the next periodic check-in", listOf(STALE_REVISION), checkIns)
     }
 
     @Test fun `two reboots still wait, the third enters`() = runTest {

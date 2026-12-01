@@ -28,10 +28,15 @@ class SetupWaitTest {
         assertEquals(CAP_MS, check())
         now = 9 * min
         assertEquals(CAP_MS - 4 * min, check())
-        now = 15 * min
+        now = 5 * min + CAP_MS
         assertEquals(0, check())
-        now = 16 * min
+        now += min
         assertEquals("over stays over", 0, check())
+    }
+
+    @Test fun `the cap leaves room for an update during the wizard`() {
+        assertEquals(30 * min, CAP_MS)
+        assertEquals(3, SetupWait.MAX_REBOOTS)
     }
 
     @Test fun `a later boot counts from its start and adds the time waited before`() {

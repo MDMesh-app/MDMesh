@@ -50,6 +50,7 @@ import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
+import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.LastCheckIn
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
@@ -485,6 +486,7 @@ object AgentModule {
     @Singleton
     @Suppress("LongParameterList") // Hilt's explicit configuration-section bindings make this wiring auditable.
     fun provideConfigApplier(
+        @ApplicationContext context: Context,
         registry: CapabilityRegistry,
         kiosk: KioskApplier,
         location: LocationModeStore,
@@ -494,7 +496,8 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, location::set, store,
-        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup)
+        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup,
+        checkInAfter = { CheckInWorker.scheduleAfterCurrent(context) })
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

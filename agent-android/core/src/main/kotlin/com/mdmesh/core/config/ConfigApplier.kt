@@ -44,6 +44,8 @@ import kotlinx.coroutines.sync.withLock
  * @param setPowerMode sets the live-connection mode for the `connectivity` section (1.5), as `device.powerMode` does.
  *   Only called with a mode this agent knows; another one is reported unsupported.
  * @param userSetup the setup wizard, which a kiosk waits for ([UserSetup]). The default is for tests only.
+ * @param checkInAfter asks for a check-in after any one already running, so a stale mark [reapplyPersisted] makes
+ *   reaches the server now; a check-in started alongside the re-apply could report the state from before it.
  */
 // Coordinator for independently releasable desired-state sections; each collaborator is one section's device side.
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -57,6 +59,7 @@ class ConfigApplier(
     /** Shared with the kiosk guard, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
     private val userSetup: UserSetup = UserSetup.Complete,
+    private val checkInAfter: () -> Unit = {},
 ) {
     private val mutex = Mutex()
 
@@ -389,6 +392,8 @@ class ConfigApplier(
      * A kiosk this re-apply entered from none (it waited for the setup wizard, [UserSetup]) is marked stale too: the
      * server's last result says the kiosk is deferred, so it re-sends and the new result has it entered. Marked here,
      * under the lock, so an apply that deferred it just before cannot save over the mark.
+     *
+     * A mark is reported by a check-in that starts after it ([checkInAfter]), not left to the next periodic one.
      */
     suspend fun reapplyPersisted(): ConfigApplyResult? = mutex.withLock {
         val saved = store.load()
@@ -397,7 +402,10 @@ class ConfigApplier(
         val hadKiosk = try { kiosk.isPersisted() } catch (ignored: StoreUnavailableException) { true }
         applyLocked(doc, toggles(), listOfNotNull(saved, doc).distinct(), persist = false).also {
             val entered = doc.kiosk != null && !hadKiosk && it.outcomes[KIOSK] == ConfigOutcome.APPLIED
-            if (entered || (!succeeded(it) && doc.revision == saved?.revision)) store.markStale()
+            if (entered || (!succeeded(it) && doc.revision == saved?.revision)) {
+                store.markStale()
+                checkInAfter()
+            }
         }
     }
 

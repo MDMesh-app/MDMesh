@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.kiosk.Boot
 
@@ -115,11 +114,11 @@ class AndroidUserSetup(
             observer = null
         }
         // The re-apply enters the kiosk now, network or not, and has the server re-send the configuration so the
-        // console sees it entered. It is a follow-up, never dropped for a boot re-apply that is running (and may have
-        // deferred the kiosk just before setup finished). The cap timer has nothing left to do.
+        // console sees it entered: it checks in once it has (ConfigApplier.reapplyPersisted), as a check-in started
+        // here would report the state from before. It is a follow-up, never dropped for a boot re-apply that is
+        // running (and may have deferred the kiosk just before setup finished). The cap timer has nothing left to do.
         ConfigReapplyWorker.scheduleFollowUp(context)
         ConfigReapplyWorker.cancelFollowUpTimer(context)
-        CheckInWorker.scheduleNow(context)
         // Only once all of that is scheduled: a process killed before here still finds the wait at its next start.
         prefs.edit().remove(KEY_WAITING).commit()
     }

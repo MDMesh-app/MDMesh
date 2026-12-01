@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/secret-canary.sh on logs of the test's own, with fake values: a planted secret fails and is named with its
-# file, clean logs and the Tomcat access log (until X2) pass, and a missing secrets file or log path fails. No case's
-# output ever contains a secret's value.
+# file, clean logs and Tomcat's access log (which the server image still writes) pass, and a missing secrets file, log
+# path or a log path with nothing to search fails. No case's output ever contains a secret's value.
 #
 # Usage: tests/secret-canary/run.sh
 # Needs bash and coreutils; no docker, no network, no root.
@@ -32,10 +32,12 @@ logs() { rm -rf -- "$OUT/logs"; mkdir -p "$OUT/logs/tomcat-logs"; printf 'server
 
 logs
 case_ clean 0 'none of 3 secrets in'
-logs; printf 'auth for fakeXpw*1 and fake.pw-1\n' >> "$OUT/logs/compose.log"
+logs; printf 'auth for fakeXpwww1\n' >> "$OUT/logs/compose.log"
 case_ regex-chars-are-text 0 'none of 3 secrets in'
 logs; printf 'INFO login body {"password":"fake.pw*1"}\n' > "$OUT/logs/tomcat-logs/catalina.2026-12-01.log"
 case_ planted 1 "adminPassword is in $OUT/logs/tomcat-logs/catalina.2026-12-01.log"
+logs; printf 'login body {"password":"FAKE.PW*1"}\n' >> "$OUT/logs/compose.log"
+case_ any-case 1 "adminPassword is in $OUT/logs/compose.log"
 logs; printf 'checkin Bearer -fakeDeviceSecret42\n' >> "$OUT/logs/compose.log"
 case_ leading-dash 1 "deviceSecret is in $OUT/logs/compose.log"
 logs; printf 'Authorization: fake.jwt.sig==\n' >> "$OUT/logs/compose.log"
@@ -44,9 +46,13 @@ logs; printf 'GET /rest/public/qr/fake.jwt.sig== HTTP/1.1\n' > "$OUT/logs/tomcat
 case_ access-log-skipped 0 'none of 3 secrets in'
 logs; : > "$OUT/empty"
 case_ no-secrets 1 'no secrets in' "$OUT/empty"
-case_ no-logs 1 "no logs at $OUT/missing" "$OUT/secrets" "$OUT/logs" "$OUT/missing"
-printf 'no-equals-sign\n' > "$OUT/bad"
+case_ no-logs 1 "no logs to search at $OUT/missing" "$OUT/secrets" "$OUT/logs" "$OUT/missing"
+: > "$OUT/logs/compose.log"
+case_ empty-log 1 "no logs to search at $OUT/logs/compose.log" "$OUT/secrets" "$OUT/logs/compose.log"
+printf 'GET /qr/x HTTP/1.1\n' > "$OUT/logs/tomcat-logs/localhost_access_log.2026-12-01.txt"
+case_ access-log-only 1 "no logs to search at $OUT/logs/tomcat-logs" "$OUT/secrets" "$OUT/logs/tomcat-logs"
+logs; printf 'no-equals-sign\n' > "$OUT/bad"
 case_ not-name-value 1 'line 1 of' "$OUT/bad"
 
 [ "$FAILS" = 0 ] || exit 1
-echo "secret-canary test: 9 cases passed"
+echo "secret-canary test: 12 cases passed"

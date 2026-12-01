@@ -378,7 +378,7 @@ public class QRCodeResource {
 
             if (!unsecureDAO.isSingleCustomer()) {
                 Customer customer = customerDAO.findById(configuration.getCustomerId());
-                customerEntry = "\"com.hmdm.CUSTOMER\":\"" + StringUtil.jsonEscape(customer.getName()) + "\",\n";
+                customerEntry = "\"com.hmdm.CUSTOMER\":" + JSONObject.quote(customer.getName()) + ",\n";
             }
         }
 
@@ -389,7 +389,7 @@ public class QRCodeResource {
 
         String useIdEntry = "";
         if (useId != null) {
-            useIdEntry = "\"com.hmdm.DEVICE_ID_USE\":\"" + StringUtil.jsonEscape(useId) + "\",\n";
+            useIdEntry = "\"com.hmdm.DEVICE_ID_USE\":" + JSONObject.quote(useId) + ",\n";
         }
 
 

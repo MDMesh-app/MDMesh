@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 /** The legacy QR's admin extras keep a device ID and groups as plain string values, whatever characters they hold. */
 public class QRCodeExtrasQuoteTest {
@@ -21,21 +22,23 @@ public class QRCodeExtrasQuoteTest {
     private static final String KEY = "qr-key-quote-1";
 
     private static JSONObject extras(String deviceId, List<String> groups) throws Exception {
-        UnsecureDAO dao = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, "/nonexistent-mdmesh-test-files", 2, "com.hmdm.launcher") {
-            @Override
-            public Configuration getLegacyConfigurationByQRCodeKey(String id) {
-                return KEY.equals(id) ? new Configuration() : null;
-            }
-        };
+        return extras(deviceId, null, groups);
+    }
+
+    private static JSONObject extras(String deviceId, String useId, List<String> groups) throws Exception {
+        return new JSONObject(raw(deviceId, useId, groups));
+    }
+
+    private static String raw(String deviceId, String useId, List<String> groups) throws Exception {
+        UnsecureDAO dao = QrKeyDao.of(id -> KEY.equals(id) ? new Configuration() : null);
         HttpServletRequest req = (HttpServletRequest) Proxy.newProxyInstance(HttpServletRequest.class.getClassLoader(),
                 new Class<?>[]{HttpServletRequest.class},
                 (p, m, a) -> "getContextPath".equals(m.getName()) ? "/launcher" : null);
         QRCodeResource resource = new QRCodeResource(dao, null, "/nonexistent-mdmesh-test-files",
                 "https://mdm.example.test");
-        javax.ws.rs.core.Response r = resource.generateJSON(KEY, deviceId, null, null, groups, req);
+        javax.ws.rs.core.Response r = resource.generateJSON(KEY, deviceId, null, useId, groups, req);
         assertEquals(200, r.getStatus());
-        return new JSONObject((String) r.getEntity());
+        return (String) r.getEntity();
     }
 
     @Test
@@ -49,6 +52,14 @@ public class QRCodeExtrasQuoteTest {
         assertEquals("https://mdm.example.test", json.getString("com.hmdm.BASE_URL"));
         assertEquals("launcher", json.getString("com.hmdm.SERVER_PROJECT"));
         assertEquals(json.keySet().toString(), 4, json.length());
+    }
+
+    @Test
+    public void aControlCharacterInUseIdStaysInsideTheValue() throws Exception {
+        String raw = raw(null, "imei\u0001\b", null);
+        // Strict JSON (RFC 8259) has no raw control characters in a string; the lines between entries may stay.
+        assertFalse(raw, raw.matches("(?s).*[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f].*"));
+        assertEquals("imei\u0001\b", new JSONObject(raw).getString("com.hmdm.DEVICE_ID_USE"));
     }
 
     @Test

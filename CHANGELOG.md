@@ -9,11 +9,18 @@ Unreleased.
 
 ## Unreleased
 
+Upgrading
+- Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
+  edit device app settings, as the role editor says (thanks @jzelez, #221;
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
 New
 - Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
   fleet, and cancelling or finishing it are recorded, with who did it (#265).
 
 Fixes
+- Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
+  characters no longer breaks the code.
 - Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), rate limit or timeout while
   looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
   for up to a minute, and if GitHub keeps failing the installer says so. A stalled download now times out.

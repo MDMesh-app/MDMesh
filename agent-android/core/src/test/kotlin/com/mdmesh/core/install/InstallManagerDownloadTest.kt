@@ -148,11 +148,11 @@ class InstallManagerDownloadTest {
     fun `the download line counts only what was downloaded`() = runBlocking {
         val local = context.cacheDir.resolve("split.apk").apply { writeBytes(apk) }
         val parts = listOf(ApkPart(localPath = local.path, sha256 = sha), ApkPart("http://lan/a.apk", sha256 = sha))
-        // Both parts pass their checks; no result comes back for the commit here, so stop waiting for it.
-        withTimeoutOrNull(2_000) {
-            manager { chain -> respond(chain, 200, apk) }
-                .install(InstallRequest(packageName = "com.example.absent", parts = parts))
-        }
+        // Both parts pass their checks. The local one is gone by the commit, which then fails at once (no result would
+        // ever come back for a real commit here).
+        val outcome = manager { chain -> respond(chain, apk) { local.delete(); -1 } }
+            .install(InstallRequest(packageName = "com.example.absent", parts = parts))
+        assertTrue("$outcome", (outcome as InstallOutcome.Failure).reason.startsWith("install session error"))
         assertEquals(listOf("${apk.size}"), logged("""downloaded (\d+) bytes"""))
     }
 

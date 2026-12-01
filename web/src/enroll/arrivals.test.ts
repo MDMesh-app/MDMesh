@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { EnrolledDevice } from '../api/enroll';
-import { ARRIVAL_LABEL, arrivalChanges, arrivalNews, arrivalsSince, SETTING_UP_MS, type Arrival } from './arrivals';
+import { ONLINE_WINDOW_MS } from '../data/presence';
+import {
+  ARRIVAL_LABEL,
+  ARRIVALS_WATCH_MS,
+  arrivalChanges,
+  arrivalNews,
+  arrivalsSince,
+  SETTING_UP_MS,
+  type Arrival,
+} from './arrivals';
 
 const NOW = 1_700_000_000_000;
 const dev = (number: string, enrollTime: number, lastUpdate?: number, description?: string): EnrolledDevice => ({
@@ -20,6 +29,12 @@ describe('arrivalsSince', () => {
     expect(arrivalsSince([dev('a', NOW, NOW)], NOW, NOW + 1_000)[0].state).toBe('settingUp');
     expect(arrivalsSince([dev('a', NOW, NOW + 2_000)], NOW, NOW + 3_000)[0].state).toBe('online');
     expect(arrivalsSince([dev('a', NOW, NOW + 2_000)], NOW, NOW + 60 * 60_000)[0].state).toBe('offline');
+  });
+
+  it('can show a device that checked in and went quiet as offline before the page stops looking', () => {
+    expect(ARRIVALS_WATCH_MS).toBeGreaterThan(ONLINE_WINDOW_MS);
+    const quiet = [dev('a', NOW, NOW + 1_000)];
+    expect(arrivalsSince(quiet, NOW, NOW + ARRIVALS_WATCH_MS - 1)[0].state).toBe('offline');
   });
 
   it('says so when a device that enrolled never checked in', () => {
@@ -88,6 +103,6 @@ describe('arrivalNews', () => {
 
   it('ends every state label as a whole phrase (the pill and the announcement read it)', () => {
     for (const label of Object.values(ARRIVAL_LABEL)) expect(label).not.toMatch(/\b(since|but|and|from)$/);
-    expect(ARRIVAL_LABEL.offline).toBe('Enrolled, but not heard from in the last 10 minutes');
+    expect(ARRIVAL_LABEL.offline).toBe('Enrolled, but not heard from in the last 30 minutes');
   });
 });

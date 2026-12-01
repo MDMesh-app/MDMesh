@@ -82,18 +82,18 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
     act(async () => {
       await vi.advanceTimersByTimeAsync(ARRIVALS_POLL_MS);
     });
-  const after30min = () =>
+  const afterWatch = () =>
     act(async () => {
       vi.setSystemTime(Date.now() + ARRIVALS_WATCH_MS);
       // Two polls: a look still answering when the clock jumps schedules the next one only once it has its answer.
       await vi.advanceTimersByTimeAsync(ARRIVALS_POLL_MS);
       await vi.advanceTimersByTimeAsync(ARRIVALS_POLL_MS);
     });
-  const STOP = 'Stopped looking for new devices after 30 minutes.';
+  const STOP = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
   it('says it stopped looking, clears that on Look again with focus on the list, and says it again next time', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    // Looks so far: the clock jumps only once the page is looking (its 30 minutes start with the first look).
+    // Looks so far: the clock jumps only once the page is looking (its watch starts with the first look).
     let looks = 0;
     stubApi(
       api(() => {
@@ -106,7 +106,7 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
     await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy(), LOAD);
     await waitFor(() => expect(looks).toBeGreaterThan(0), LOAD);
 
-    await after30min();
+    await afterWatch();
     await waitFor(() => expect(said()).toEqual([STOP]), LOAD);
     const first = saidNodes()[0];
 
@@ -119,7 +119,7 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
     const looked = looks;
     await waitFor(() => expect(looks).toBeGreaterThan(looked), LOAD);
 
-    await after30min();
+    await afterWatch();
     await waitFor(() => expect(said()).toEqual([STOP]), LOAD);
     // A new node: a live region reads an addition, not a text that stayed the same.
     const second = saidNodes()[0];

@@ -86,20 +86,16 @@ public class QRCodeKeyLogTest {
 
     /** A DAO with no database: one key has no configuration, one a configuration with no main app, one fails. */
     private static UnsecureDAO configurations() {
-        return new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                "/nonexistent-mdmesh-test-files", 2, "com.hmdm.launcher") {
-            @Override
-            public Configuration getLegacyConfigurationByQRCodeKey(String id) {
-                if (BROKEN.equals(id)) {
-                    throw new IllegalStateException("lookup failed for key " + CryptoUtil.logFingerprint(id));
-                }
-                if (NO_MAIN_APP.equals(id)) {
-                    Configuration configuration = new Configuration();
-                    configuration.setId(4);
-                    return configuration;
-                }
-                return null;
+        return QrKeyDao.of(id -> {
+            if (BROKEN.equals(id)) {
+                throw new IllegalStateException("lookup failed for key " + CryptoUtil.logFingerprint(id));
             }
-        };
+            if (NO_MAIN_APP.equals(id)) {
+                Configuration configuration = new Configuration();
+                configuration.setId(4);
+                return configuration;
+            }
+            return null;
+        });
     }
 }

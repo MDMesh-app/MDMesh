@@ -17,7 +17,7 @@ const DEVICES = [
   { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: NOW },
   { id: 2, number: 'WH-2', description: 'Back office', lastUpdate: NOW - 2 * HOUR },
   { id: 3, number: 'WH-3', description: 'Dock', lastUpdate: NOW },
-  // Wiped a minute ago: by its last check-in alone it would show online for nine more minutes.
+  // Wiped a minute ago: by its last check-in alone it would show online for the rest of ONLINE_WINDOW_MS.
   { id: 9, number: 'WH-9', description: 'Old scanner', configurationId: 3, lastUpdate: NOW - 60_000, wipedAt: NOW - 60_000 },
 ];
 

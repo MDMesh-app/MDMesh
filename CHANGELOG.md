@@ -9,7 +9,7 @@ Unreleased.
 
 ## Unreleased
 
-Fixes
+Upgrading
 - Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
   edit device app settings, as the role editor says (thanks @jzelez, #221;
   [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).

@@ -18,6 +18,27 @@ check() {
   if [ "$2" = "$3" ]; then log "  PASS $1"
   else log "  FAIL $1 (got '$2', want '$3')"; CHECK_FAILS=$((CHECK_FAILS + 1)); fi
 }
+# apk_fetch_check LABEL: the run LABEL fetched and verified the release APK ($OUT/LABEL.out). GitHub stopping the fetch
+# is not the change's doing and gives a WARN SKIP instead of a FAIL: its anonymous rate limit on the release lookup, or
+# its asset CDN answering HTTP 618 (it refused the signed download URL's token, for a few percent of downloads from
+# Actions runners), which only curl's error in that run's part of the guest's install log shows ($OUT/LABEL.install-log,
+# saved by run_install / run_update). Any other failure is a FAIL.
+apk_fetch_check() {
+  local label=$1 cdn
+  if grep -q 'release agent APK fetched' "$OUT/$label.out"; then
+    check "$label fetched and verified the release APK" yes yes; return
+  fi
+  if grep -q 'rate limit' "$OUT/$label.out"; then
+    log "  WARN SKIP $label fetched and verified the release APK: GitHub's rate limit stopped the lookup ($(grep -m1 'rate limit' "$OUT/$label.out" | sed 's/^ *//'))"
+    return
+  fi
+  cdn=$(grep -m1 'returned error: 618$' "$OUT/$label.install-log" 2>/dev/null || true)
+  if [ -n "$cdn" ]; then
+    log "  WARN SKIP $label fetched and verified the release APK: GitHub's asset CDN refused the download (CDN 618 jwt; $cdn)"
+  else
+    check "$label fetched and verified the release APK" "no: $(grep -m1 -E 'No published release|Could not|not trusted|refused the release' "$OUT/$label.out" | sed 's/^ *//')" yes
+  fi
+}
 result() {   # result POINT VERDICT DETAIL — one row of $OUT/results.tsv
   printf '%s\t%s\t%s\t%s\t%s\n' "$DISTRO" "$SCENARIO" "$1" "$2" "$3" >> "$OUT/results.tsv"
 }
@@ -232,6 +253,7 @@ run_install() {
     bash /t2/guest.sh install "/t2/out/$label.out" ${point:+"$point"} > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 install timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true
+  guest install-log > "$OUT/$label.install-log" 2>/dev/null || true   # before the next run marks the log
   while IFS= read -r l; do log "  $l"; done < "$OUT/$label.result"
   log "install [$label] rc=$rc in $(( ($(date +%s) - t0) / 60 ))m$(( ($(date +%s) - t0) % 60 ))s"
   return "$rc"
@@ -247,6 +269,7 @@ run_update() {
     > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 update timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true
+  guest install-log > "$OUT/$label.install-log" 2>/dev/null || true   # before the next run marks the log
   while IFS= read -r l; do log "  $l"; done < "$OUT/$label.result"
   log "update [$label] rc=$rc in $(( ($(date +%s) - t0) / 60 ))m$(( ($(date +%s) - t0) % 60 ))s"
   return "$rc"
@@ -315,6 +338,11 @@ check_install() {
   if git -C "$REPO" show "$ref:install/install-native.sh" 2>/dev/null | grep -- '-XX:-UseBASE64Intrinsics' > /dev/null; then
     check "server JVM runs with -XX:-UseBASE64Intrinsics" "$(guest base64-flag)" "false {command line}"
   fi
+  # The code under test runs its image's Tomcat, and the rewrite rule works (a rollback checks the Tomcat it leaves itself).
+  if [ "$ref" = "$TO_SHA" ]; then
+    check_tomcat
+    check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
+  fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
   check "admin can sign in (status:passwordReset)" "$(admin_login_ok)" "OK:False"
   e2e="$WORK/e2e-$label.sh"
@@ -330,6 +358,21 @@ check_install() {
     E2E_RESULT="skipped (none in $ref)"
   fi
 }
+
+# tomcat_tag REF: the Tomcat version of REF's server image; tomcat_pin REF: the one REF's native installer pins.
+tomcat_tag() { "$REPO/scripts/tomcat-pin.sh" "$1" | cut -d' ' -f1; }
+tomcat_pin() { "$REPO/scripts/tomcat-pin.sh" "$1" | cut -d' ' -f2; }
+check_tomcat() {
+  check "Tomcat $(tomcat_tag "$TO_SHA"), the service user's, temp/ work/ webapps/ROOT only, no copy left" \
+    "$(guest tomcat)" "$(tomcat_tag "$TO_SHA") mdmesh temp,webapps/ROOT,work"
+}
+# rerun LABEL WHAT: the installer again over the install, keeping its port and base URL: it exits 0 and passes the checks.
+rerun() {
+  local rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "$1" || rc=$?
+  check "the run after $2 exits 0" "$rc" 0; check_install "$1" "$TO_SHA"
+}
+plant_extras() { guest plant-extras; guest extras > "$OUT/extras.before"; }
+extras_kept() { check "an operator's Tomcat files kept by $1 (owner, md5)" "$(guest extras)" "$(cat "$OUT/extras.before")"; }
 
 # --- continuity across an upgrade ------------------------------------------------------------------------------------
 # continuity_before: enroll a device through /agent/v1 (as scripts/agent-v1-e2e.sh does) and record its credentials,

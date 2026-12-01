@@ -152,7 +152,8 @@ again without `BASE_URL` and `HTTP_PORT`, which it must keep.
 | Scenario | What it proves |
 |----------|----------------|
 | `fresh` | The change installs on a clean host and the admin can sign in. |
-| `upgrade` | The release in `T2_FROM_REF`, then the change over it. The upgrade succeeds and keeps the data: a device enrolled before checks in after with its original secret; secrets, counts and the admin password are unchanged. Run without `HTTP_PORT`, `BASE_URL`, `GITHUB_REPO` or `GITHUB_TOKEN`, it keeps the port, the base URL and the updater settings. |
+| `upgrade` | The release in `T2_FROM_REF`, then the change over it. The upgrade succeeds and keeps the data: a device enrolled before checks in after with its original secret; secrets, counts and the admin password are unchanged. Run without `HTTP_PORT`, `BASE_URL`, `GITHUB_REPO` or `GITHUB_TOKEN`, it keeps the port, the base URL and the updater settings. When the change moves Tomcat, the upgrade first runs offline (it must stop before the database step, the release still serving), and after it a half-done Tomcat swap must heal on a re-run; an operator's Tomcat files are kept. |
+| `rollback` | The change installed, then the `T2_FROM_REF` release's installer over it: it succeeds, keeps settings, data and an operator's Tomcat files, and leaves the change's Tomcat in place. |
 | `killed` | The same upgrade, SIGKILLed at each kill point and re-run once without `HTTP_PORT` or `BASE_URL`: it must converge, keep the base URL and the updater settings, and pass every check. The points are listed in `tests/native/lib/guest.sh` (`bash tests/native/lib/guest.sh kill-points`). |
 | `update` | The change installed, then `sudo ./setup.sh --update --native` over it, without `-y` and with stdin closed: it asks nothing, says it is an update, and keeps the port, the base URL, the data and the updater settings. The release it finds is the change itself as `v99.0.0`, from a local origin, signed with a throwaway key. |
 | `update-resumed` | The same update after one that stopped halfway: the clone is already on `v99.0.0` and "no" is answered to the installer's question, which must leave the install as it was and say so. The update then names the release the install runs (its `installed-version` record), never the clone's tag. |
@@ -165,7 +166,7 @@ so "the newest tag" is not the last MDMesh release.
 
 | Setting | Effect |
 |---------|--------|
-| `T2_FROM_REF` | Release to upgrade from (default `v0.3.1`). |
+| `T2_FROM_REF` | Release to upgrade from. Required by `upgrade`, `killed` and `rollback`. |
 | `T2_MIN_FREE_GB` | Refuses to start with less free space under the Docker root (default 8). |
 | `T2_CACHE=1` | Shares Maven and npm caches between runs in the volumes `mdmesh-t2-cache-m2` and `mdmesh-t2-cache-npm` (remove them with `docker volume rm`). |
 | `T2_M2_REPO` | A dedicated host directory holding a Maven repository. Never point it at your real `~/.m2`: the rig rewrites it. It is copied (not mounted) into the first container as root's `~/.m2/repository` before any install. After a converged install, the guest's repository replaces it and the rig writes the marker `<dir>.t2-saved`. Both directions are best-effort. CI keeps it with `actions/cache`, because Maven Central rate-limits GitHub's runners, so a warm guest rarely needs Central. A cache entry is uploaded only on a key miss with that marker. The nightly run and a manual run on `main` refresh main's entries, which pull requests start from; run t2-native by hand on `main` to prime them after a pom change or a release. The nightly `debian-13 / fresh` cell runs without the cache, as a cold VPS would. |
@@ -184,7 +185,8 @@ Everything a run creates is named `mdmesh-t2-…` and removed on exit; see the h
 
 CI runs the rig as tier T2 (see [CI](../CONTRIBUTING.md#ci)).
 The rig's Maven cache helpers have a quick test of their own, `tests/native/m2-cache-test.sh` (a docker stub, no root,
-no network), which T0 runs when `tests/native/` changes.
+no network), and so does its release-APK check, `tests/native/apk-check-test.sh`. T0 runs both when `tests/native/`
+changes.
 
 ## Behind your own proxy (Docker), end to end
 

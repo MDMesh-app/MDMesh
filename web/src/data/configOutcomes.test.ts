@@ -10,6 +10,12 @@ describe('outcomeKeyLabel', () => {
     expect(outcomeKeyLabel('connectivity')).toBe('Connectivity');
   });
 
+  it('names an inverted policy by its field, though its key is not the field’s', () => {
+    expect(outcomeKeyLabel('policies.screenshots')).toBe('Screenshots');
+    expect(outcomeKeyLabel('policies.factoryReset')).toBe('Factory reset');
+    expect(outcomeKeyLabel('policies.safeBoot')).toBe('Safe Mode');
+  });
+
   it('names a server plugin’s key (policies.x.<plugin>.<key>) by its plugin and its key in words', () => {
     expect(outcomeKeyLabel('policies.x.netaccess.vpn')).toBe('netaccess: vpn');
     expect(outcomeKeyLabel('policies.x.net-access.blockTethering')).toBe('net-access: block tethering');

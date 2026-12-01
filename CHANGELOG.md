@@ -33,6 +33,8 @@ Fixes
   <server>" instead of "HTTP 302".
 - Agent: a failed app download names only the server, not the full address, so a signed download link's token no
   longer shows in the console.
+- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
+  keys (`policies.screenshots` …).
 - Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
   instead of reporting it applied.
 

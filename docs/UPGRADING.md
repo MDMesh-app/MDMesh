@@ -116,7 +116,7 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.
 - **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
   the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
-  jars you added are kept.
+  jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
 - **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
   the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase

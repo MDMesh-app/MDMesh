@@ -9,7 +9,24 @@ Unreleased.
 
 ## Unreleased
 
+Upgrading
+- Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
+  edit device app settings, as the role editor says (thanks @jzelez, #221;
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
+New
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling or finishing it are recorded, with who did it (#265).
+
 Fixes
+- Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
+  characters no longer breaks the code.
+- Library: an uploaded split APK bundle is named after the app label in its base APK, or its package name when it
+  has no label, not the archive's filename, and shows the base APK's version name.
+- The console now shows a device offline after 30 minutes without a check-in instead of 10. The agent checks in
+  about every 10 minutes, later when Android's Doze holds it back, so healthy devices flickered offline (#185). The
+  Deploy dialog, which called a device online for two hours, now uses the same rule and shows wiped devices as
+  Wiped, and no longer lets you pick them. The Enroll page watches for new devices for 60 minutes instead of 30.
 - Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
   configuration that lists the MDMesh app leaves it out. Needs this release's agent (thanks @alessfi for the report).
 

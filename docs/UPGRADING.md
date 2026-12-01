@@ -273,6 +273,13 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
+### Unreleased
+
+- **API clients: a device's app settings need their permission.** `GET` and
+  `POST /rest/private/devices/{id}/applicationSettings` now answer `PERMISSION_DENIED` unless the user's role has
+  `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with any other role (User,
+  Observer or a custom role) and uses these routes needs that permission added to the role.
+
 ### v0.6.0
 
 - **From source, setup.sh backs up the database before an update** (this one included), to `backups/` in the clone. It
@@ -753,7 +760,7 @@ Where they went (paths under `web/src/`):
 | `components/UpdateBanner.tsx`, `ReloadPrompt.tsx` | `ui/Sidebar.tsx` (the update card), `pages/settings/UpdatesSection.tsx` (Update and its progress), `ui/ReloadPrompt.tsx` | — |
 | `pages/EnrollPage.tsx`, `components/QrCanvas.tsx` | `pages/EnrollPage.tsx` (rewritten), `ui/QrCode.tsx`, `ui/QrPanel.tsx` | — |
 | `pages/LoginPage.tsx`, `SetPasswordPage.tsx`, `ui/Wordmark.tsx` | `pages/LoginPage.tsx`, `SetPasswordPage.tsx` (rewritten), `pages/authCommon.ts`, `ui/AuthLayout.tsx`, `ui/Sidebar.tsx` (`Wordmark`) | — |
-| `ui/status.ts` | `data/presence.ts` (`isOnline`), `ui/Status.tsx` (status pills); `statusMeta` is gone, and only `ui/DeployModal.tsx` still reads a device's `statusCode` | — |
+| `ui/status.ts` | `data/presence.ts` (`isOnline`), `ui/Status.tsx` (status pills); `statusMeta` is gone, and the console no longer reads a device's `statusCode` (presence is `data/fleetHealth.ts` `presenceOf`) | — |
 | `styles.css` | `tokens.css`, one CSS file per page | the design tokens, `x-<id>-` classes |
 
 **Port a page or tab onto slots:**

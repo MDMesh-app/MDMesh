@@ -367,7 +367,7 @@ public class QRCodeResource {
         String deviceIdEntry = "";
         if (deviceID != null && !deviceID.trim().isEmpty()) {
             deviceID = deviceID.trim();
-            deviceIdEntry = "\"com.hmdm.DEVICE_ID\":\"" + deviceID + "\",";
+            deviceIdEntry = "\"com.hmdm.DEVICE_ID\":" + JSONObject.quote(deviceID) + ",";
         }
 
 
@@ -384,17 +384,7 @@ public class QRCodeResource {
 
         String groupEntry = "";
         if (groups != null && groups.size() > 0) {
-            groupEntry = "\"com.hmdm.GROUP\":\"";
-            boolean needComma = false;
-            for (String group : groups) {
-                if (needComma) {
-                    groupEntry += ",";
-                } else {
-                    needComma = true;
-                }
-                groupEntry += group;
-            }
-            groupEntry += "\",\n";
+            groupEntry = "\"com.hmdm.GROUP\":" + JSONObject.quote(String.join(",", groups)) + ",\n";
         }
 
         String useIdEntry = "";

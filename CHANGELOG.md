@@ -9,6 +9,9 @@ Unreleased.
 
 ## Unreleased
 
+Fixes
+- Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID or group with quotes no longer breaks the code.
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

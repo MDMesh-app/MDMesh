@@ -78,7 +78,10 @@ jobs:
           done
           # Such a merge from $maint can hide an earlier merge of main into $maint, so no commit of main's first-parent
           # history may be new in this tag either.
-          from_main=$(git rev-list "$base..$commit" | grep -Fx -m 1 -f <(git rev-list --first-parent refs/remotes/origin/main)) || true
+          main_fp="$RUNNER_TEMP/main-first-parent"
+          git rev-list --first-parent refs/remotes/origin/main > "$main_fp" && [ -s "$main_fp" ] \
+            || die "could not list main's first-parent history"
+          from_main=$(git rev-list "$base..$commit" | grep -Fx -m 1 -f "$main_fp") || true
           [ -z "$from_main" ] || die "$REF_NAME holds $from_main, a commit of main's first-parent history merged into $maint after $prev."
           # Only that these rule types are active for the branch name, not which ruleset holds them or its check list:
           # the release reviewer checks those (RELEASING.md, Patch releases).

@@ -110,7 +110,7 @@ final class EnrollFixture {
         AgentCommandDAO commands = new AgentCommandDAO(null, null, null, null) {
             @Override public void insert(AgentCommand command) { queued.add(command); }
         };
-        // No reconcilers: they queue on check-in, and an enrollment that called one would fail here.
+        // No reconcilers: they queue on check-in, not at enrollment (the queued list shows what enrollment queues).
         resource = new AgentResource(unsecure, tokenDAO, commands, null, null, null, null, null, enrollments);
     }
 

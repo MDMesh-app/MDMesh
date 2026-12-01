@@ -855,9 +855,7 @@ public class FilesResource {
             partTmps.clear(); // moved/reused into the files area — nothing left to clean up
 
             java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
-            // A manifest label is optional. The package name is a stable useful fallback; the archive filename is
-            // intentionally not used because it is a transport artifact, not an application identity.
-            out.put("name", hasText(meta.getName()) ? meta.getName().trim() : meta.getPkg());
+            out.put("name", bundleName(meta));
             out.put("packageName", meta.getPkg());
             out.put("version", meta.getVersion());
             out.put("versionCode", meta.getVersionCode());
@@ -879,23 +877,29 @@ public class FilesResource {
 
     /**
      * The bundle's metadata: a part with a version code before one without, and among those the base/universal APK,
-     * as it holds the label and version name. A missing label is taken from another part.
+     * as it holds the label and version name. A missing label is taken from another part of the same package.
      */
     static APKFileDetails selectBundleMetadata(List<APKFileDetails> partMetadata) {
         APKFileDetails metadata = partMetadata.stream()
-                .filter(d -> d != null && hasText(d.getPkg()))
+                .filter(d -> d != null && !StringUtil.isEmpty(d.getPkg()))
                 .max(Comparator.comparing((APKFileDetails d) -> d.getVersionCode() != 0)
                         .thenComparing(APKFileDetails::isBaseApk))
                 .orElse(null);
-        if (metadata != null && !hasText(metadata.getName())) {
-            partMetadata.stream().filter(d -> d != null && hasText(d.getName())).findFirst()
+        if (metadata != null && StringUtil.isEmpty(metadata.getName())) {
+            partMetadata.stream()
+                    .filter(d -> d != null && metadata.getPkg().equals(d.getPkg()) && !StringUtil.isEmpty(d.getName()))
+                    .findFirst()
                     .ifPresent(d -> metadata.setName(d.getName()));
         }
         return metadata;
     }
 
-    private static boolean hasText(String value) {
-        return value != null && !value.trim().isEmpty();
+    /**
+     * A bundle's name: its label, else its package name. The archive's filename is never used, as it is a transport
+     * artifact, not the app's identity.
+     */
+    static String bundleName(APKFileDetails metadata) {
+        return StringUtil.isEmpty(metadata.getName()) ? metadata.getPkg() : metadata.getName().trim();
     }
 
     /** The most a bundle's APK entries may unpack to in total: 4 GiB, Google Play's limit for an app's whole download.

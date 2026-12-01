@@ -96,6 +96,25 @@ public class FilesResourceTest {
         Assert.assertEquals("Example App", selected.getName());
     }
 
+    @Test
+    public void testBundleMetadataTakesNoLabelFromAnotherPackage() {
+        APKFileDetails base = details("org.example.app", "", true);
+        APKFileDetails other = details("org.example.other", "Other App", true);
+        other.setVersionCode(0);
+
+        APKFileDetails selected = FilesResource.selectBundleMetadata(java.util.Arrays.asList(base, other));
+
+        Assert.assertSame(base, selected);
+        Assert.assertEquals("", selected.getName());
+    }
+
+    @Test
+    public void testBundleNameFallsBackToPackage() {
+        Assert.assertEquals("Example App", FilesResource.bundleName(details("org.example.app", " Example App ", true)));
+        Assert.assertEquals("org.example.app", FilesResource.bundleName(details("org.example.app", " ", true)));
+        Assert.assertEquals("org.example.app", FilesResource.bundleName(details("org.example.app", null, true)));
+    }
+
     private APKFileDetails details(String pkg, String name, boolean baseApk) {
         APKFileDetails details = new APKFileDetails();
         details.setPkg(pkg);

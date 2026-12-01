@@ -21,7 +21,8 @@ check() {
 # apk_fetch_check LABEL: the run LABEL fetched and verified the release APK ($OUT/LABEL.out). GitHub stopping the fetch
 # is not the change's doing and gives a WARN SKIP instead of a FAIL: its anonymous rate limit on the release lookup, or
 # its asset CDN answering HTTP 618 (it refused the signed download URL's token, for a few percent of downloads from
-# Actions runners), which only curl's error in the guest's install log shows. Any other failure is a FAIL.
+# Actions runners), which only curl's error in that run's part of the guest's install log shows ($OUT/LABEL.install-log,
+# saved by run_install / run_update). Any other failure is a FAIL.
 apk_fetch_check() {
   local label=$1 cdn
   if grep -q 'release agent APK fetched' "$OUT/$label.out"; then
@@ -31,7 +32,7 @@ apk_fetch_check() {
     log "  WARN SKIP $label fetched and verified the release APK: GitHub's rate limit stopped the lookup ($(grep -m1 'rate limit' "$OUT/$label.out" | sed 's/^ *//'))"
     return
   fi
-  cdn=$(guest install-log | grep -m1 'returned error: 618$' || true)
+  cdn=$(grep -m1 'returned error: 618$' "$OUT/$label.install-log" 2>/dev/null || true)
   if [ -n "$cdn" ]; then
     log "  WARN SKIP $label fetched and verified the release APK: GitHub's asset CDN refused the download (CDN 618 jwt; $cdn)"
   else
@@ -252,6 +253,7 @@ run_install() {
     bash /t2/guest.sh install "/t2/out/$label.out" ${point:+"$point"} > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 install timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true
+  guest install-log > "$OUT/$label.install-log" 2>/dev/null || true   # before the next run marks the log
   while IFS= read -r l; do log "  $l"; done < "$OUT/$label.result"
   log "install [$label] rc=$rc in $(( ($(date +%s) - t0) / 60 ))m$(( ($(date +%s) - t0) % 60 ))s"
   return "$rc"
@@ -267,6 +269,7 @@ run_update() {
     > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 update timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true
+  guest install-log > "$OUT/$label.install-log" 2>/dev/null || true   # before the next run marks the log
   while IFS= read -r l; do log "  $l"; done < "$OUT/$label.result"
   log "update [$label] rc=$rc in $(( ($(date +%s) - t0) / 60 ))m$(( ($(date +%s) - t0) % 60 ))s"
   return "$rc"

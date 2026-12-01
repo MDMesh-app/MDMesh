@@ -288,7 +288,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""; tries=1' \
   '[ -z "$w" ] || { : > "$out"; printf 404; exit 0; }; exit 22' > "$T/bin/curl"
 chmod +x "$T/bin/curl"
 fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one per line; fails when it fails
-  : > "$T/fetch.urls"; : > "$T/fetch.5xx"; rm -f -- "$T/fetch/"*
+  : > "$T/fetch.urls"; : > "$T/fetch.5xx"; rm -f -- "$T/fetch/"* "$T/fetch.problem"
   ( PATH="$T/bin:$PATH" FAKE_T="$T"; export FAKE_T
     # shellcheck source=../install/lib/release.sh
     . "$ROOT/install/lib/release.sh"
@@ -304,7 +304,7 @@ fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one
 # A GitHub 5xx on the lookup is retried; when GitHub keeps failing, the reason says so.
 [ "$(FAKE_5XX=1 fetch_for 9.8.7)" = "https://api.github.com/repos/o/r/releases/tags/v9.8.7" ] \
   || fail "release.sh did not retry a GitHub 5xx on the release lookup"
-if FAKE_5XX=99 fetch_for 9.8.7 >/dev/null || ! grep -q '(HTTP 503, still after retries' "$T/fetch.problem"; then
+if FAKE_5XX=99 fetch_for 9.8.7 >/dev/null || ! grep -q 'GitHub kept failing the release lookup for o/r (HTTP 503)' "$T/fetch.problem"; then
   fail "release.sh did not say GitHub failed the release lookup"
 fi
 # So is a 5xx on a download (curl -f: exit 22).

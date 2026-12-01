@@ -6,9 +6,10 @@
 
 # mdm_gh_curl ARGS...: curl, sending GITHUB_TOKEN (when set) as an Authorization header read from stdin (-H @-, curl
 # 7.55+), never on curl's command line, which every local user can read (ps, /proc/<pid>/cmdline). It retries what
-# curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK, but
-# starts no retry after 60 seconds, however long a Retry-After asks for. Callers add their own time limit (-m, or a
-# stall guard for a large download): curl gives up on it with a timeout, which it retries too.
+# curl counts as transient (a timeout, HTTP 408, 429, 500, 502, 503 or 504), so one GitHub hiccup costs no APK, for up
+# to 60 seconds: an answer whose Retry-After asks for longer, and anything else (a 403 rate limit, say), is not retried.
+# Callers add their own time limit (-m, or a stall guard for a large download): curl gives up on it with a timeout,
+# which it retries too.
 mdm_gh_curl() {
   local opts=(--retry 3 --retry-max-time 60 --connect-timeout 10)
   if [ -n "${GITHUB_TOKEN:-}" ]; then printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" | curl "${opts[@]}" -H @- "$@"
@@ -65,7 +66,7 @@ mdm_fetch_release_apk() {
          else MDM_RELEASE_PROBLEM="GitHub refused the release lookup for ${repo} (HTTP 403: a rate limit; a GITHUB_TOKEN raises it)"; fi; return 1 ;;
     429) MDM_RELEASE_PROBLEM="GitHub's rate limit stopped the release lookup for ${repo} (HTTP 429$([ -n "${GITHUB_TOKEN:-}" ] || echo '; a GITHUB_TOKEN raises it'))"; return 1 ;;
     000|'') MDM_RELEASE_PROBLEM="Could not reach GitHub to look up the latest release of ${repo}${details}"; return 1 ;;
-    500|502|503|504) MDM_RELEASE_PROBLEM="GitHub failed the release lookup for ${repo} (HTTP ${code}, still after retries: try again later)"; return 1 ;;
+    500|502|503|504) MDM_RELEASE_PROBLEM="GitHub kept failing the release lookup for ${repo} (HTTP ${code}): try again later"; return 1 ;;
     5??) MDM_RELEASE_PROBLEM="GitHub failed the release lookup for ${repo} (HTTP ${code}: try again later)"; return 1 ;;
     404) if [ -n "${GITHUB_TOKEN:-}" ]; then MDM_RELEASE_PROBLEM="No published release found for ${repo}, or GITHUB_TOKEN has no access to it (HTTP 404)"
          else MDM_RELEASE_PROBLEM="No published release found for ${repo}"; fi; return 1 ;;

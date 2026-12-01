@@ -8,8 +8,11 @@ import { isOnline, ONLINE_WINDOW_MS } from '../data/presence';
 
 /** How often the page looks for new devices while it is visible. */
 export const ARRIVALS_POLL_MS = 5_000;
-/** The page stops looking after this long (a code left open on a screen), until asked to look again. */
-export const ARRIVALS_WATCH_MS = 30 * 60_000;
+/**
+ * The page stops looking after this long (a code left open on a screen), until asked to look again. Longer than the
+ * online window, so a device that checks in and goes quiet early in the watch can show as offline.
+ */
+export const ARRIVALS_WATCH_MS = 60 * 60_000;
 /** A device enrolled this long ago that hasn't checked in is no longer "getting its configuration". */
 export const SETTING_UP_MS = 10 * 60_000;
 /** Newest enrollments asked for on each look (the server bounds it at 50). */
@@ -27,7 +30,8 @@ export interface Arrival {
 /**
  * The devices enrolled at or after `since` (server time: the code's creation), newest first. Enrollment stamps
  * last-seen with the enrollment time itself, so a later last-seen means the device has checked in: it got its
- * configuration, and is online while that is recent. One that hasn't checked in within a few minutes is said so.
+ * configuration, and is online while that is recent. One that hasn't checked in within {@link SETTING_UP_MS} is
+ * said so.
  */
 export function arrivalsSince(devices: EnrolledDevice[] | null | undefined, since: number, now: number = Date.now()): Arrival[] {
   return (devices ?? [])
@@ -82,7 +86,7 @@ export function useArrivals(since: number | undefined): ArrivalsWatch {
         const res = await listEnrolledSince(since, PAGE, ctrl.signal);
         if (on) {
           setDevices(res.devices);
-          // The server's clock, so the 10-minute "hasn't checked in" rule holds whatever the browser's clock says.
+          // The server's clock, so the SETTING_UP_MS "hasn't checked in" rule holds whatever the browser's clock says.
           setNow(res.serverTime);
         }
       } catch (e) {

@@ -14,6 +14,7 @@ import com.mdmesh.agent.ui.Focal
 import com.mdmesh.agent.ui.KioskBackdrop
 import com.mdmesh.agent.ui.KioskScrim
 import com.mdmesh.agent.ui.TextPlate
+import com.mdmesh.core.kiosk.KioskBackgroundImageStore.Obtained
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.KioskBackgroundImageDto
 import com.mdmesh.proto.KioskThemeDto
@@ -233,6 +234,8 @@ class KioskBackdropStressTest : KioskHarness() {
                 shadowOf(Looper.getMainLooper()).idle()
                 Thread.sleep(25)
             }
+            val obtained = runBlocking { activity.backgroundImages.obtain(image) }
+            assertTrue("the first load is in its retry wait, not finished", obtained is Obtained.Retry)
             other.want(image.copy(sha256 = "ab".repeat(32)), 800, Color.BLACK)
             assertTrue("the new image is on its way", other.busy)
         } finally {

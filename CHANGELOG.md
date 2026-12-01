@@ -9,14 +9,16 @@ Unreleased.
 
 ## Unreleased
 
+Upgrading
+- Agent: apps that need background location or background body sensors need a Grant rule for it in their
+  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
 Security
-- Agent: apps MDMesh doesn't install now ask before they get permissions such as camera, location, contacts or SMS,
-  as Android does by default. Before, devices set up with the QR code on Android 12 or later granted them to every app
-  without asking. Apps MDMesh installs are given all the permissions they declare, except background location and
-  background body sensors, without a prompt: on devices that already asked, for apps it installs or updates from this
-  release on. Kiosks still answer permission requests themselves. Permissions apps already have stay granted, and
-  people can now turn them off in Android settings. Needs this release's agent. New enrollments need the updated
-  server, so they get the new agent.
+- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
+  default. Apps MDMesh installs are still granted what they declare, except background location and background body
+  sensors (add a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already
+  have stay granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments
+  need the updated server, so they get the new agent.
 
 Fixes
 - A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a

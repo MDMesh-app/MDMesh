@@ -26,8 +26,8 @@ import java.io.IOException
  * @property releasing a disarm has put factory reset back and stopped holding it; the record stays only for steps a
  *   later run still has to finish.
  *
- * An AUTO_DENY prior is put back as it was, without releasing grants fixed in kiosk. Any other prior ends asking
- * (PROMPT): an AUTO_GRANT one is never put back. No 0.5.x path leaves a device on AUTO_DENY.
+ * An AUTO_DENY prior is put back as it was. Any other prior ends asking (PROMPT): an AUTO_GRANT one is never put
+ * back. No 0.5.x path leaves a device on AUTO_DENY.
  */
 data class GuardRecord(
     val priorPolicy: Int,

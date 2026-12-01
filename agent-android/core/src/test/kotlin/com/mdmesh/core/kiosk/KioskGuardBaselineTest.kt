@@ -54,7 +54,7 @@ class KioskGuardBaselineTest : GuardTestBase() {
 
     @Test fun `a kiosk record left behind still has its grants released, the device already asking`() {
         for (leftover in listOf("disarm not finished", "record unreadable")) {
-            val d = device(PERMISSION_POLICY_AUTO_GRANT) // no snapshot: the disarm releases nothing
+            val d = device(PERMISSION_POLICY_AUTO_GRANT) // no snapshot
             val records = LoggedRecords(d)
             guard(d, records).arm(setOf("com.kiosk"))
             d.requestUnderPolicy("com.other", camera)
@@ -69,6 +69,24 @@ class KioskGuardBaselineTest : GuardTestBase() {
             guard(d, records).settleBaseline() // the next process: no disarm ran in it
             assertNull(leftover, fixedState(d, "com.other", camera))
         }
+    }
+
+    @Test fun `what kiosk fixed is released before the disarm forgets the kiosk, so a death after it leaves none`() {
+        val d = device(PERMISSION_POLICY_AUTO_GRANT)
+        val records = LoggedRecords(d)
+        guard(d, records).arm(setOf("com.kiosk"))
+        d.requestUnderPolicy("com.other", camera)
+        assertEquals(KioskResult.Ok, guard(d, records).disarm())
+        guard(d, records).settleBaseline() // the next process: no disarm ran in it
+        assertNull(fixedState(d, "com.other", camera))
+    }
+
+    @Test fun `an app MDMesh didn't install is never granted, even where all of MDMesh's apps are`() {
+        val d = managedDevice(PERMISSION_POLICY_PROMPT).apply { installers["com.other"] = "com.android.vending" }
+        guard(d, managed = InMemoryConfigStateStore().apply { saveGrantAllManaged(true) }).settleBaseline()
+        assertEquals(PERMISSION_GRANT_STATE_GRANTED, fixedState(d, "com.kiosk", camera))
+        assertNull(fixedState(d, "com.other", camera))
+        assertFalse(KioskGuard.pair("com.other", camera) in d.granted)
     }
 
     @Test fun `a device that asks and has nothing to grant is left untouched`() {
@@ -129,16 +147,19 @@ class KioskGuardBaselineTest : GuardTestBase() {
         }
     }
 
-    @Test fun `a device that asked before its kiosk is decided by that, not by the kiosk's auto-grant`() {
-        val d = managedDevice(PERMISSION_POLICY_PROMPT)
-        val records = LoggedRecords(d)
-        guard(d, records).arm(setOf("com.kiosk")) // by the agent before the update
-        val managed = InMemoryConfigStateStore()
-        val g = guard(d, records, managed = managed)
-        g.disarm()
-        g.settleBaseline()
-        assertEquals(false, managed.grantAllManaged)
-        assertNull(fixedState(d, "com.kiosk", camera))
+    @Test fun `a device in kiosk at the update is decided by its policy before the kiosk, not by the kiosk's`() {
+        for (asked in listOf(true, false)) {
+            val d = managedDevice(if (asked) PERMISSION_POLICY_PROMPT else PERMISSION_POLICY_AUTO_GRANT)
+            val records = LoggedRecords(d)
+            guard(d, records).arm(setOf("com.kiosk")) // by the agent before the update
+            val managed = InMemoryConfigStateStore()
+            val g = guard(d, records, managed = managed)
+            g.disarm()
+            g.settleBaseline()
+            assertEquals("$asked", !asked, managed.grantAllManaged)
+            val granted = if (asked) null else PERMISSION_GRANT_STATE_GRANTED
+            assertEquals("$asked", granted, fixedState(d, "com.kiosk", camera))
+        }
     }
 
     @Test fun `a choice that can't be saved grants nothing this time`() {

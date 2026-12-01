@@ -452,10 +452,7 @@ class KioskApplier(
         return firstFailure(guarded { disarm(kioskApps) }, baseline())
     }
 
-    /**
-     * The device-wide baseline ([KioskGuard.settleBaseline]), only where nothing can lock the device: no kiosk saved,
-     * lock task off, and the allowlist read and empty. Whatever the guard's record says.
-     */
+    /** [KioskGuard.settleBaseline], only with no kiosk saved, lock task off, and the allowlist read and empty. */
     private suspend fun baseline(): KioskResult {
         val outside = store.load() == null && !isLockTaskActive() && kiosk.allowedPackages()?.isEmpty() == true
         return if (outside) guarded { settleBaseline() } else KioskResult.Ok

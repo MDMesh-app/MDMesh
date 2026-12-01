@@ -226,7 +226,7 @@ class KioskGuardTest : GuardTestBase() {
         assertEquals(emptyList<String>(), unlocked)
     }
 
-    @Test fun `a snapshot that can't be taken releases no grant after kiosk`() {
+    @Test fun `a snapshot that can't be taken releases every grant after kiosk, as after an auto-grant`() {
         for (fault in listOf("unlistable", "unreadable state")) {
             val d = device()
             d.fixed[KioskGuard.pair("com.other", camera)] = PERMISSION_GRANT_STATE_DENIED // fixed before kiosk
@@ -243,9 +243,9 @@ class KioskGuardTest : GuardTestBase() {
             d.unreadableStates.clear()
             d.requestUnderPolicy("com.kiosk", camera)
             g.disarm()
-            assertEquals(fault, PERMISSION_GRANT_STATE_DENIED, d.fixed[KioskGuard.pair("com.other", camera)])
-            val kept = d.fixed[KioskGuard.pair("com.kiosk", camera)]
-            assertEquals("kept fixed, the safe side", PERMISSION_GRANT_STATE_GRANTED, kept)
+            assertNull(fault, d.fixed[KioskGuard.pair("com.other", camera)])
+            assertNull(fault, d.fixed[KioskGuard.pair("com.kiosk", camera)])
+            assertTrue("never revoked", KioskGuard.pair("com.kiosk", camera) in d.granted)
         }
     }
 

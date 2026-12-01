@@ -108,9 +108,10 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 
 When kiosk mode ends, Android asks again before an app gets a permission (a device that denied them before denies
 them again). The permissions granted in kiosk stay granted, but can be turned off in Android settings. Apps MDMesh
-installed keep theirs fixed, as outside kiosk (see below). The apps can be managed again, and **Factory reset** follows the configuration again. A device already in kiosk when
-its agent updates to 0.6.0 gets all of this at once. An agent update while in kiosk briefly takes the device out of
-lock task; from 0.6.0 it returns to the kiosk by itself within seconds.
+installed keep theirs fixed, as outside kiosk (see below). The apps can be managed again, and **Factory reset**
+follows the configuration again. A device already in kiosk when its agent updates to 0.6.0 gets all of this at once.
+An agent update while in kiosk briefly takes the device out of lock task; from 0.6.0 it returns to the kiosk by
+itself within seconds.
 
 ### App permissions outside kiosk
 
@@ -124,6 +125,8 @@ then on. An app permission rule always wins.
   ask for permissions the update adds. An app taken out of a configuration but left installed stays MDMesh's.
 - Preinstalled apps and apps from Google Play ask for permissions they don't have yet. On a device nobody uses, run
   the app in a kiosk, which answers its requests.
+- A device with a kiosk that hasn't started yet (waiting for the setup wizard, for example) keeps its permission
+  setting until the kiosk starts or is removed.
 - On Android 11 and 12, Android may take back permissions from an app left unused for months, as it does for any app.
 
 ## Leaving kiosk mode

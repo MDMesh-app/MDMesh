@@ -86,7 +86,8 @@ loop. `:app` is responsible for (done there, not here):
    (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are
    blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk. Disarming makes the device
    ask again (deny, if it denied before), the grants made in kiosk released to revocable ones (not those of apps the
-   agent installed, which `KioskGuard.settleBaseline` keeps granted outside kiosk), and sets Factory reset to what the configuration says (or, when it doesn't manage it, what the device had).
+   agent installed, which `KioskGuard.settleBaseline` keeps granted outside kiosk), and sets Factory reset to what
+   the configuration says (or, when it doesn't manage it, what the device had).
    `AdminReceiver`'s
    `onLockTaskModeEntering`/`onLockTaskModeExiting` reconcile it whatever started or stopped lock task.
    `KioskGuardControl` (here) is its device seam. After an agent update and at boot, a kiosk saved with lock task off

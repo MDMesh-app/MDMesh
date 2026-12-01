@@ -34,9 +34,8 @@ import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
  * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk).
  *
  * When kiosk ends ([disarm]) the device asks again (or denies again, if it denied before), and the grants made in
- * kiosk are released to ordinary grants the user can revoke (not the configuration's own rules, not the agent's, not
- * MDMesh's apps': [settleBaseline]). Factory reset goes back to what the configuration says, or, when it doesn't
- * manage it, to what it was before.
+ * kiosk are released to ordinary grants the user can revoke (not the rules', the agent's or MDMesh's apps'). Factory
+ * reset goes back to what the configuration says, or, when it doesn't manage it, to what it was before.
  *
  * Every operation makes the device so and reads it back; none toggles, so each can run again any time. A [GuardRecord]
  * is saved before the device is changed and cleared only when everything is put back: a failure, or a death between
@@ -64,7 +63,7 @@ class KioskGuard(
     private val wiping: () -> Boolean = { false },
     /** Shared with the configuration's rules, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
-    /** Where the baseline's choice of MDMesh's apps is kept ([settleBaseline]); the default is for tests. */
+    /** Keeps the baseline's choice of MDMesh's apps ([settleBaseline]); the default is for tests. */
     private val managed: ConfigStateStore = InMemoryConfigStateStore(),
     /**
      * Whether lock task is active now. A record marked releasing whose re-arm couldn't be saved still holds Factory
@@ -101,9 +100,6 @@ class KioskGuard(
     /** Set while an arm runs over an unreadable record: nothing is saved (an older record must not be overwritten). */
     private var transientArm = false
 
-    /** A disarm ran: [settleBaseline] releases what the auto-grant fixed in kiosk. */
-    private var sweepDue = false
-
     /** Grants Android refused this process: left to Android, not tried again ([grantApp]). */
     private val refused = mutableSetOf<String>()
 
@@ -129,7 +125,6 @@ class KioskGuard(
      */
     fun arm(apps: Set<String>): KioskResult {
         if (!control.isDeviceOwner()) return KioskResult.Unsupported
-        decideGrantAll() // before the policy it reads is changed
         val current = record()
         // Unreadable: the device is still protected, from a record held only for this arm (never saved over the
         // one that couldn't be read), and the failure is reported.
@@ -183,7 +178,6 @@ class KioskGuard(
     fun disarm(alsoUnblock: Set<String> = emptySet()): KioskResult {
         if (!control.isDeviceOwner()) return KioskResult.Unsupported
         decideGrantAll() // before the record it reads is cleared
-        sweepDue = true
         val rec = record()
         // Unknown (unreadable): nothing is undone yet.
         return if (rec == null && unreadable) result(listOf(RECORD_NOT_READ)) else disarmSteps(rec, alsoUnblock)
@@ -195,10 +189,11 @@ class KioskGuard(
             restorePermissions(rec, failures)
             rec.packages + alsoUnblock
         } else {
-            // Lost: the device asks again, as after any kiosk ([settleBaseline] releases the grants). Every app this
-            // admin blocks is unblocked: only the guard blocks uninstalls.
+            // Lost: the device asks again, its grants released. Every app this admin blocks is unblocked: only the
+            // guard blocks uninstalls.
             warn("disarmed without its record")
             setPolicy(PERMISSION_POLICY_PROMPT, failures)
+            releaseFixedSince(emptySet(), emptySet(), failures, ::mdmeshApp)
             val blocked = blockedApps()
             if (blocked == null) failures += APPS_NOT_LISTED
             alsoUnblock + blocked.orEmpty()
@@ -235,14 +230,16 @@ class KioskGuard(
         otherApps()?.filter { control.isUninstallBlocked(it) == true }?.toSet()
 
     /**
-     * Asking again (denying, if it denied), the grants made in kiosk released if it asked, the guard's denials
-     * released. An auto-grant prior is never put back: [settleBaseline] releases its grants.
+     * Asks again (denies, if it denied), and releases the grants made in kiosk (all but MDMesh's apps' without a
+     * snapshot) and the guard's denials, before the record is cleared: a death in between runs it again.
      */
     private fun restorePermissions(rec: GuardRecord, failures: MutableList<String>) {
         val denying = rec.priorPolicy == PERMISSION_POLICY_AUTO_DENY
         setPolicy(if (denying) PERMISSION_POLICY_AUTO_DENY else PERMISSION_POLICY_PROMPT, failures)
         if (rec.priorPolicy == PERMISSION_POLICY_PROMPT && rec.fixedBefore != null) {
             releaseFixedSince(rec.fixedBefore, rec.denied, failures)
+        } else {
+            releaseFixedSince(emptySet(), rec.denied, failures, ::mdmeshApp)
         }
         rec.denied.filterNot(::releaseDenial).forEach { failures += "$it could not be released" }
     }
@@ -255,7 +252,7 @@ class KioskGuard(
     }
 
     private fun firstRecord(target: Set<String>): GuardRecord {
-        // Unreadable: taken as auto-grant, so no snapshot is taken and [settleBaseline] releases the grants instead.
+        // Unreadable: taken as auto-grant, so no snapshot is taken and the disarm releases every grant instead.
         val prior = control.permissionPolicy() ?: PERMISSION_POLICY_AUTO_GRANT
         return GuardRecord(
             priorPolicy = prior,
@@ -352,38 +349,37 @@ class KioskGuard(
     }
 
     /**
-     * Outside kiosk, where nothing can lock the device ([KioskApplier] checks), whatever the record says: MDMesh's apps
-     * are granted ([grantManaged]), the device asks, and the grants auto-grant fixed for other apps become revocable
-     * (also after a disarm, and while a record is left). Only the policy's write is reported; the rest is logged.
+     * Outside kiosk ([KioskApplier] checks), whatever the record says: MDMesh's apps are granted, an auto-granting
+     * device asks, and other apps' fixed grants are released (also while a record is left). Reports the policy write.
      */
     fun settleBaseline(): KioskResult {
         if (!control.isDeviceOwner()) return KioskResult.Unsupported
         decideGrantAll()?.let(::grantManaged)
-        val policy = control.permissionPolicy()
-        val granting = policy != PERMISSION_POLICY_PROMPT && policy != PERMISSION_POLICY_AUTO_DENY
-        if (granting || sweepDue || armed()) sweep()
+        val granting = control.permissionPolicy() == PERMISSION_POLICY_AUTO_GRANT
+        if (granting || armed()) sweep()
         val failures = mutableListOf<String>()
         if (granting) {
             setPolicy(PERMISSION_POLICY_PROMPT, failures)
             sweep() // what the auto-grant fixed in between
         }
-        sweepDue = false
         val failed = failures.joinToString("; ")
         if (failed.isNotEmpty()) warn(failed)
         return if (failed.isEmpty()) KioskResult.Ok else KioskResult.Failed("app permissions: $failed")
     }
 
-    /** Releases every pair fixed by policy but the rules', the agent's and MDMesh's apps'. */
+    /** Releases every pair fixed by policy but the rules', the agent's and MDMesh's apps'; failures are logged. */
     private fun sweep() {
         val failures = mutableListOf<String>()
-        releaseFixedSince(emptySet(), emptySet(), failures) { pkg -> control.installerOf(pkg) == ownPackage }
+        releaseFixedSince(emptySet(), emptySet(), failures, ::mdmeshApp)
         if (failures.isNotEmpty()) warn("grants not released: ${failures.joinToString("; ")}")
     }
 
+    /** One of MDMesh's apps: the agent is its installer of record. */
+    private fun mdmeshApp(pkg: String) = control.installerOf(pkg) == ownPackage
+
     /**
-     * All of MDMesh's apps, or only those this agent installed or updated: decided once, before the guard changes what
-     * it reads. All where the device auto-granted: the record's prior (an arm sets auto-grant), else the device's
-     * policy; an unreadable record counts. Null when not decided and saved: nothing is granted this time.
+     * All of MDMesh's apps (where the device auto-granted: the record's prior, unreadable counts, else its policy), or
+     * only those the agent installs or updates. Decided once, before a disarm clears the record; null: not saved.
      */
     private fun decideGrantAll(): Boolean? = runCatching {
         managed.grantAllManaged?.let { return@runCatching it }
@@ -393,7 +389,6 @@ class KioskGuard(
         all.takeIf { managed.saveGrantAllManaged(it) }
     }.getOrNull()
 
-    /** MDMesh's apps, [all] of them or those this agent installed or updated; each on its own. */
     private fun grantManaged(all: Boolean) {
         val apps = if (all) {
             otherAppsPermissions().orEmpty()
@@ -403,15 +398,12 @@ class KioskGuard(
             }
         }
         val skipped = if (control.canAdminGrantSensors()) UNANSWERABLE else ADMIN_RESTRICTED
-        apps.filter { (pkg, _) -> control.installerOf(pkg) == ownPackage }.forEach { (pkg, perms) ->
+        apps.filter { (pkg, _) -> mdmeshApp(pkg) }.forEach { (pkg, perms) ->
             runCatching { grantApp(pkg, perms - skipped) }.onFailure { warn("$pkg not granted: $it") }
         }
     }
 
-    /**
-     * Grants each of [perms] no rule owns and nothing fixed yet, under [grantLock]. One Android refuses is left to
-     * Android (never left fixed denied) and not tried again in this process.
-     */
+    /** Grants [perms] no rule owns and not fixed yet. One Android refuses is left to it (never fixed denied). */
     private fun grantApp(pkg: String, perms: List<String>) = grantLock.withLock {
         val skip = permissionRules() + refused
         perms.filter { pair(pkg, it) !in skip && control.grantState(pkg, it) == PERMISSION_GRANT_STATE_DEFAULT }
@@ -536,10 +528,7 @@ class KioskGuard(
         /** Held while armed, lifted when kiosk ends (nothing else in the agent sets them). */
         private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CREATE_WINDOWS)
 
-        /**
-         * Sensor permissions an auto-grant can't answer where the admin can't grant sensors: denied in kiosk. Never
-         * granted by [settleBaseline] either: a Grant rule gives them to the apps that need them.
-         */
+        /** Sensors an auto-grant can't answer where the admin can't grant them: denied in kiosk, never auto-granted. */
         private val UNANSWERABLE = listOf(
             Manifest.permission.ACCESS_BACKGROUND_LOCATION,
             "android.permission.BODY_SENSORS_BACKGROUND", // Manifest.permission's is API 33

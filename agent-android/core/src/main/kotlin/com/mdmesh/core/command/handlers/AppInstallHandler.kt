@@ -24,8 +24,7 @@ import kotlinx.serialization.Serializable
  * @param afterInstall called with the package after a successful install or update, before the result is reported:
  *   the configuration's permission rules for it are applied then (ConfigApplier.applyAfterInstall). Its failure never
  *   fails the install.
- * @param launch starts the app (`runAfterInstall`), after [afterInstall]: started first, it would ask for permissions
- *   its rules and the kiosk guard are about to set. Whatever [afterInstall] did.
+ * @param launch starts the app (`runAfterInstall`) after [afterInstall], so it doesn't ask for what that grants.
  */
 class AppInstallHandler(
     private val install: suspend (InstallRequest) -> InstallOutcome,
@@ -73,12 +72,9 @@ class AppInstallHandler(
         return when (outcome) {
             InstallOutcome.Success -> {
                 // The install succeeded whatever the follow-up does; the server's re-send applies the rules later.
-                try {
-                    runCatching { afterInstall(p.packageName) }
-                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                } finally {
-                    if (p.runAfterInstall) launch(p.packageName)
-                }
+                runCatching { afterInstall(p.packageName) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                if (p.runAfterInstall) launch(p.packageName)
                 CommandResults.done(command)
             }
             is InstallOutcome.Skipped -> CommandResults.done(command, "skipped: ${outcome.reason}")

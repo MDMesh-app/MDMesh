@@ -272,6 +272,17 @@ class KioskApplierGuardTest {
         assertEquals(0, askedWhileLocked)
     }
 
+    @Test fun `a guard record that can't be read still has an auto-granting device ask, with no kiosk`() = runTest {
+        for (exit in listOf(false, true)) {
+            d.policy = PERMISSION_POLICY_AUTO_GRANT
+            records.unreadable = true
+            store.save(if (exit) a else null)
+            val app = applier(controller())
+            if (exit) app.exit() else app.reconcileGuard()
+            assertEquals("exit: $exit", PERMISSION_POLICY_PROMPT, d.policy)
+        }
+    }
+
     @Test fun `the device is never made to ask while anything could lock it`() = runTest {
         for (why in listOf("allowlist unreadable", "lock task on")) {
             d.policy = PERMISSION_POLICY_AUTO_GRANT

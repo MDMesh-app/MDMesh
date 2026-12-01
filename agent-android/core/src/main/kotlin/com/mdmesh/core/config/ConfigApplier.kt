@@ -248,8 +248,7 @@ class ConfigApplier(
         ) {
             store.activeAppPermissions = desired
         }
-        // A released rule was still one at the guard's settle in applyLocked: settled again, so MDMesh's app gets its
-        // permission now. Best effort, never an outcome.
+        // The guard settled while the released rules still held: again, so MDMesh's app is granted now (best effort).
         if (released.isNotEmpty()) section(KIOSK_GUARD) { kiosk.reconcileGuard(); null }
     }
 

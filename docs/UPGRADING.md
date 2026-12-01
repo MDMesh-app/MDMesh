@@ -286,6 +286,8 @@ exited or credentials cleared while the older agent ran.
   newer than the version on the device, or remove the app first. An app Google Play updates afterwards may ask again
   for permissions added by the update. Preinstalled apps can't be given permissions this way: run them in a kiosk
   ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
+- **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
+  either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
 - **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
   shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
   itself.

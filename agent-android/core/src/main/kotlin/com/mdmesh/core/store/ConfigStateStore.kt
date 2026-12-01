@@ -58,7 +58,7 @@ interface ConfigStateStore {
     val grantAllManaged: Boolean?
     fun saveGrantAllManaged(all: Boolean): Boolean // durable when true, as below
 
-    /** The apps this agent installed or updated (`app.install`). */
+    /** The apps this agent installed or updated (`app.install`, one at a time). Both kept by [clear]. */
     val installedByAgent: Set<String>
     fun addInstalledByAgent(pkg: String): Boolean
 

@@ -9,6 +9,10 @@ Unreleased.
 
 ## Unreleased
 
+New
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling or finishing it are recorded, with who did it (#265).
+
 ## v0.6.0 — 2026-11-27
 
 Upgrading

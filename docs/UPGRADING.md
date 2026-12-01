@@ -273,7 +273,7 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
-### Unreleased
+### v0.6.1
 
 - **API clients: a device's app settings need their permission.** `GET` and
   `POST /rest/private/devices/{id}/applicationSettings` now answer `PERMISSION_DENIED` unless the user's role has

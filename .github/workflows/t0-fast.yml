@@ -65,7 +65,7 @@ jobs:
             # The installer scripts, and the signed manifest they and the supervisor read. Only the edge entry's cheap
             # quickstart.sh checks run on these, not its image work. README.md and DEPLOY.md carry the install commands
             # release-manifest-check.sh checks. setup.sh sources supervisor/mode-guard.sh (--update's version rule).
-            installers: README.md, DEPLOY.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, release/**, supervisor/lib.js, supervisor/mode-guard.sh, scripts/release-manifest-check.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
+            installers: README.md, DEPLOY.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, scripts/release-manifest-check.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
             # The T2 native rig's own helpers (the rig itself runs in t2-native.yml).
             native: tests/native/**
 
@@ -244,12 +244,20 @@ jobs:
           done
           exit "$rc"
       # The native installer's Tomcat moves with the server image's (a Dependabot bump of the image goes red here until
-      # TOMCAT_VER and TOMCAT_SHA follow it; CONTRIBUTING.md, "Native Tomcat").
+      # TOMCAT_VER and TOMCAT_SHA follow it; CONTRIBUTING.md, "Native Tomcat"), and a new TOMCAT_VER has a new SHA-512.
       - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
         name: Native Tomcat pin matches the server image
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          img=$(sed -n 's/^FROM tomcat:\([0-9.]*\)-.*/\1/p' docker/server.Dockerfile); pin=$(sed -n 's/^TOMCAT_VER=//p' install/install-native.sh)
-          [ -n "$img" ] && [ "$img" = "$pin" ] || { echo "::error file=install/install-native.sh::TOMCAT_VER=$pin, server image Tomcat $img"; exit 1; }
+          e() { echo "::error file=install/install-native.sh::$1"; exit 1; }
+          read -r img pin sha <<< "$(scripts/tomcat-pin.sh)"
+          [ "$img" != - ] && [ "$img" = "$pin" ] || e "TOMCAT_VER=$pin, server image Tomcat $img"
+          [[ $sha =~ ^[0-9a-f]{128}$ ]] || e "TOMCAT_SHA is not a SHA-512 (128 hex digits)"
+          if git fetch -q --depth=1 origin "$BASE" 2>/dev/null; then
+            read -r _ bpin bsha <<< "$(scripts/tomcat-pin.sh FETCH_HEAD)"
+            [ "$bpin" = "$pin" ] || [ "$bsha" != "$sha" ] || e "TOMCAT_VER moved from $bpin to $pin, but TOMCAT_SHA did not"
+          else echo "::notice::no base commit to compare the Tomcat pin with"; fi
       # install/options.json is the installers' answers contract, which the website's install wizard reads: every question
       # has an entry and every entry a question, with the same variable, rule, default and prompt text, and a full set of
       # answers runs without asking. Dry runs only (MDMESH_DRY_RUN=1), in a temporary copy: nothing is installed.

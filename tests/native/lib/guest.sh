@@ -32,6 +32,8 @@
 #   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
 #   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
 #   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
+#   tc-break jar|conf              server stopped, then lib/catalina.jar root's (mode 600), or bin/catalina.sh,
+#                                  conf/web.xml and conf/context.xml gone; tc-files: which of those three are there
 #   initialized                    the server's initialized.txt
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
@@ -379,6 +381,13 @@ cmd_old_jars() {
   systemctl stop mdmesh-server && cp /t2/old-jars/*.jar "$CATALINA/lib/" && rm -rf "$CATALINA/temp" "$CATALINA/work"
 }
 
+cmd_tc_break() {
+  systemctl stop mdmesh-server
+  if [ "$1" = jar ]; then chown root:root "$CATALINA/lib/catalina.jar" && chmod 600 "$CATALINA/lib/catalina.jar"
+  else rm -f "$CATALINA/bin/catalina.sh" "$CATALINA/conf/web.xml" "$CATALINA/conf/context.xml"; fi
+}
+cmd_tc_files() { cd "$CATALINA" && ls -d bin/catalina.sh conf/context.xml conf/web.xml 2>/dev/null | paste -sd, -; }
+
 cmd_initialized() { cat "$BASE_DIR/initialized.txt" 2>/dev/null || echo "(no $BASE_DIR/initialized.txt)"; }
 
 cmd_units() {
@@ -416,7 +425,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

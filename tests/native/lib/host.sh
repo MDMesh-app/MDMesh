@@ -337,11 +337,16 @@ check_install() {
 }
 
 # tomcat_tag REF: the Tomcat version of REF's server image; tomcat_pin REF: the one REF's native installer pins.
-tomcat_tag() { git -C "$REPO" show "$1:docker/server.Dockerfile" 2>/dev/null | sed -n 's/^FROM tomcat:\([0-9.]*\)-.*/\1/p'; }
-tomcat_pin() { git -C "$REPO" show "$1:install/install-native.sh" 2>/dev/null | sed -n 's/^TOMCAT_VER=//p'; }
+tomcat_tag() { "$REPO/scripts/tomcat-pin.sh" "$1" | cut -d' ' -f1; }
+tomcat_pin() { "$REPO/scripts/tomcat-pin.sh" "$1" | cut -d' ' -f2; }
 check_tomcat() {
   check "Tomcat $(tomcat_tag "$TO_SHA"), the service user's, temp/ work/ webapps/ROOT only, no copy left" \
     "$(guest tomcat)" "$(tomcat_tag "$TO_SHA") mdmesh temp,webapps/ROOT,work"
+}
+# rerun LABEL WHAT: the installer again over the install, keeping its port and base URL: it exits 0 and passes the checks.
+rerun() {
+  local rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "$1" || rc=$?
+  check "the run after $2 exits 0" "$rc" 0; check_install "$1" "$TO_SHA"
 }
 plant_extras() { guest plant-extras; guest extras > "$OUT/extras.before"; }
 extras_kept() { check "an operator's Tomcat files kept by $1 (owner, md5)" "$(guest extras)" "$(cat "$OUT/extras.before")"; }

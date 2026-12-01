@@ -193,7 +193,7 @@ case "$SCENARIO" in
       guest old-jars save
       guest block-apache on; rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install offline || rc=$?; guest block-apache off
       check "offline, the upgrade stops before the database step and says so" \
-        "$rc $(grep -c '▸ Database' "$OUT/offline.out") $(grep -c 'before the server or its data change' "$OUT/offline.out")" "1 0 1"
+        "$rc $(grep -c '▸ Database' "$OUT/offline.out") $(grep -c '✗ Downloading apache-tomcat-' "$OUT/offline.out")" "1 0 1"
       check "offline, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
     fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
@@ -204,12 +204,12 @@ case "$SCENARIO" in
     continuity_after upgrade
     check_install upgrade "$TO_SHA"
     extras_kept upgrade
-    if [ -n "$tc_moves" ]; then
-      guest old-jars restore
-      rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install half-swap || rc=$?
-      check "the run after a half-done Tomcat swap exits 0" "$rc" 0
-      check_install half-swap "$TO_SHA"
-    fi
+    if [ -n "$tc_moves" ]; then guest old-jars restore; rerun half-swap "a half-done Tomcat swap"; fi
+    # A swap killed before the tree was handed back leaves catalina.jar root's: that Tomcat is kept, with no download.
+    guest tc-break jar; guest block-apache on; rerun unreadable-jar "a swap killed before the chown, offline"; guest block-apache off
+    guest tc-break conf; rerun partial-conf "losing bin/catalina.sh, conf/web.xml and conf/context.xml"
+    check "the missing Tomcat files are back" "$(guest tc-files)" "bin/catalina.sh,conf/context.xml,conf/web.xml"
+    extras_kept partial-conf
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "before: e2e $before_e2e; after: e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;

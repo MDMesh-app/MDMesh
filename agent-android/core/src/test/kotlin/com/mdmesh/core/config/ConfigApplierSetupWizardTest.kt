@@ -209,6 +209,18 @@ class ConfigApplierSetupWizardTest {
         assertEquals(1, followUps().size)
     }
 
+    @Test fun `an exit while the kiosk waits ends the wait, so setup finishing enters nothing`() = runTest {
+        val (a, kiosk) = appliers()
+        a.apply(kioskDoc)
+
+        assertEquals(KioskResult.Ok, kiosk.exit())
+        setupComplete(true)
+
+        assertFalse(waiting())
+        assertTrue("no re-apply queued", followUps().isEmpty())
+        assertNull("nothing entered", controller.entered)
+    }
+
     @Test fun `a start with no wait watches nothing`() = runTest {
         setup().resume()
         setupComplete(true)

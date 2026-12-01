@@ -100,8 +100,14 @@ class AndroidUserSetup(
         wait.end(overToo = false)
     }
 
-    /** The kiosk was left (Exit kiosk, kiosk off): a kiosk entered again while setup isn't finished waits afresh. */
-    fun kioskExited() = wait.end()
+    /**
+     * The kiosk was left (Exit kiosk, `kiosk.exit`, kiosk off), also while it waited: setup finishing enters nothing,
+     * and a kiosk entered again while setup isn't finished waits afresh.
+     */
+    fun kioskExited() {
+        endWait()
+        wait.end()
+    }
 
     /** The wait is over its cap; logged once, as the wait that was running ends. */
     private fun capped(): Boolean = (wait.check() == 0L).also {

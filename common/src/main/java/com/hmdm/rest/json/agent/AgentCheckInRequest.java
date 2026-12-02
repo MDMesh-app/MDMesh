@@ -38,6 +38,9 @@ public class AgentCheckInRequest {
     /** Protocol 1.13: accept this acknowledgement batch but deliberately do not deliver new commands. */
     private Boolean resultOnly;
 
+    /** Protocol 1.13: maximum app.install commands this agent can stage in one response (one or two). */
+    private Integer appInstallWindow;
+
     private AgentDeviceState state;
 
     /** Full device census (opaque JSON tree, stored as-is). */

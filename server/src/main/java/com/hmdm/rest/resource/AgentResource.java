@@ -571,13 +571,15 @@ public class AgentResource {
                 .thenComparing(AgentCommand::getId, Comparator.nullsLast(Comparator.naturalOrder())));
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
         int appInstalls = 0;
+        int appInstallLimit = request.getAppInstallWindow() == null ? 1
+                : Math.max(1, Math.min(MAX_APP_INSTALLS_PER_CHECKIN, request.getAppInstallWindow()));
         boolean moreCommands = false;
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
                 continue;
             }
             boolean appInstall = InstallIntegrity.INSTALL_TYPE.equals(stored.getType());
-            if (commands.size() >= MAX_COMMANDS_PER_CHECKIN || (appInstall && appInstalls >= MAX_APP_INSTALLS_PER_CHECKIN)) {
+            if (commands.size() >= MAX_COMMANDS_PER_CHECKIN || (appInstall && appInstalls >= appInstallLimit)) {
                 moreCommands = true;
                 continue;
             }

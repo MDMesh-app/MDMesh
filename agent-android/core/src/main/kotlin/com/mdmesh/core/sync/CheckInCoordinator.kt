@@ -293,7 +293,7 @@ class CheckInCoordinator @Inject constructor(
         installIntegrity.update(data.installIntegrity)
         moreCommandsRequested = data.moreCommands
 
-        for (result in dispatcher.dispatchBatch(data.commands)) {
+        dispatcher.dispatchBatch(data.commands) { result ->
             // Saved one by one: a later command can end the process (an agent self-update does), and the results
             // before it must still reach the server.
             pending.add(listOf(result))

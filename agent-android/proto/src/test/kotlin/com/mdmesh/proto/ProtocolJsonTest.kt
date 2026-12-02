@@ -35,6 +35,7 @@ class ProtocolJsonTest {
             AgentCheckInRequest(deviceId = "d", capabilities = Capabilities()),
         )
         assertTrue(encoded, "\"protocolVersion\":\"${ProtocolJson.PROTOCOL_VERSION}\"" in encoded)
+        assertTrue(encoded, "\"appInstallWindow\":2" in encoded)
         assertFalse(encoded, "\"resultOnly\"" in encoded)
     }
 
@@ -45,6 +46,7 @@ class ProtocolJsonTest {
             AgentCheckInRequest(deviceId = "d", capabilities = Capabilities(), resultOnly = true),
         )
         assertTrue(encoded, "\"resultOnly\":true" in encoded)
+        assertTrue(encoded, "\"appInstallWindow\":2" in encoded)
     }
 
     @Test

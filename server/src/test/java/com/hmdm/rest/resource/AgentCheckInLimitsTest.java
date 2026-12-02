@@ -703,6 +703,61 @@ public class AgentCheckInLimitsTest {
     }
 
     @Test
+    public void aTwoAppWindowGetsTwoAdjacentAppInstallsAndLeavesTheRestPending() {
+        commands.pending.add(appInstall(1));
+        commands.pending.add(appInstall(2));
+        commands.pending.add(appInstall(3));
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+
+        Response response = checkin(request);
+
+        com.hmdm.rest.json.agent.AgentCheckInResponse data =
+                (com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData();
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertEquals(2, data.getCommands().size());
+        assertEquals("app.install", data.getCommands().get(0).getType());
+        assertEquals("app.install", data.getCommands().get(1).getType());
+        assertTrue(data.getMoreCommands());
+    }
+
+    @Test
+    public void aTwoAppWindowStillDeliversConfigurationBeforeBothApps() {
+        commands.pending.add(appInstall(1));
+        commands.pending.add(command(2, "config.apply"));
+        commands.pending.add(appInstall(3));
+        commands.pending.add(appInstall(4));
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+
+        Response response = checkin(request);
+
+        com.hmdm.rest.json.agent.AgentCheckInResponse data =
+                (com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData();
+        assertEquals(Arrays.asList("config.apply", "app.install", "app.install"),
+                data.getCommands().stream().map(com.hmdm.rest.json.agent.AgentCommand::getType)
+                        .collect(java.util.stream.Collectors.toList()));
+        assertTrue(data.getMoreCommands());
+    }
+
+    @Test
+    public void anAppInstallWindowIsClampedToTheSafeOneOrTwoRange() {
+        for (int requested : Arrays.asList(0, -5, 99)) {
+            setUp();
+            commands.pending.add(appInstall(1));
+            commands.pending.add(appInstall(2));
+            commands.pending.add(appInstall(3));
+            AgentCheckInRequest request = new AgentCheckInRequest();
+            request.setAppInstallWindow(requested);
+
+            Response response = checkin(request);
+            int expected = requested > 2 ? 2 : 1;
+            assertEquals("window " + requested, expected,
+                    ((com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData()).getCommands().size());
+        }
+    }
+
+    @Test
     public void logsADeviceSentTypeOnOneLineWithoutSplittingACharacter() {
         assertEquals("a?b?c?d", AgentResource.loggable("a\nb\u2028c\u2029d", 40));
         String emoji = "\uD83D\uDE00";

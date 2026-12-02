@@ -54,6 +54,14 @@ class InstallManagerDownloadTest {
         InstallIntegrityPolicy(),
     )
 
+    private fun manager(interceptor: Interceptor, committer: InstallManager.SessionCommitter) = InstallManager(
+        context,
+        InstallResultBus(),
+        OkHttpClient.Builder().addInterceptor(interceptor).build(),
+        InstallIntegrityPolicy(),
+        committer,
+    )
+
     private fun respond(chain: Interceptor.Chain, code: Int, body: ByteArray) = Response.Builder()
         .request(chain.request())
         .protocol(Protocol.HTTP_1_1)
@@ -78,6 +86,14 @@ class InstallManagerDownloadTest {
 
     private fun request(sha256: String = sha) =
         InstallRequest(url = "http://lan/app.apk", packageName = "com.example.absent", sha256 = sha256)
+
+    private fun request(url: String, packageName: String, sha256: String = sha) =
+        InstallRequest(url = url, packageName = packageName, sha256 = sha256)
+
+    private val succeedsImmediately = InstallManager.SessionCommitter { _, _, committed ->
+        committed()
+        InstallOutcome.Success
+    }
 
     @Test
     fun `an install cancelled mid-download releases its file`() = runBlocking {
@@ -211,6 +227,119 @@ class InstallManagerDownloadTest {
         // No result broadcast comes here, so the install waits on the platform until the timeout cancels it (or
         // fails at the session, which also ends it).
         withTimeoutOrNull(3_000L) { manager { chain -> respond(chain, 200, apk) }.install(request()) }
+        assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `the following verified APK is prefetched after the first session commits and then reused`() = runBlocking {
+        val urls = mutableListOf<String>()
+        var committed = false
+        val committer = InstallManager.SessionCommitter { _, _, afterCommit ->
+            committed = true
+            afterCommit()
+            InstallOutcome.Success
+        }
+        val manager = manager({ chain ->
+            urls += chain.request().url.toString()
+            if (chain.request().url.toString().endsWith("second.apk")) assertTrue(committed)
+            respond(chain, 200, apk)
+        }, committer)
+        val first = request("http://lan/first.apk", "com.example.first")
+        val second = request("http://lan/second.apk", "com.example.second")
+
+        assertEquals(InstallOutcome.Success, manager.install(first, second))
+        assertEquals(InstallOutcome.Success, manager.install(second))
+
+        assertEquals(listOf("http://lan/first.apk", "http://lan/second.apk"), urls)
+        assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `a cancelled prefetch releases its staged download`() = runBlocking {
+        val entered = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val manager = manager({ chain ->
+            if (chain.request().url.toString().endsWith("second.apk")) {
+                entered.countDown()
+                proceed.await(10, TimeUnit.SECONDS)
+            }
+            respond(chain, 200, apk)
+        }, succeedsImmediately)
+        val first = request("http://lan/first.apk", "com.example.first")
+        val second = request("http://lan/second.apk", "com.example.second")
+
+        val job = launch(Dispatchers.Default) { manager.install(first, second) }
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+        job.cancel()
+        proceed.countDown()
+        job.join()
+
+        assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `a mismatched following command releases staged bytes and downloads the requested command`() = runBlocking {
+        val urls = mutableListOf<String>()
+        val manager = manager({ chain ->
+            urls += chain.request().url.toString()
+            respond(chain, 200, apk)
+        }, succeedsImmediately)
+        val first = request("http://lan/first.apk", "com.example.first")
+        val stagedButNeverRun = request("http://lan/staged.apk", "com.example.staged")
+        val actualNext = request("http://lan/actual.apk", "com.example.actual")
+
+        assertEquals(InstallOutcome.Success, manager.install(first, stagedButNeverRun))
+        assertEquals(InstallOutcome.Success, manager.install(actualNext))
+
+        assertEquals(listOf("http://lan/first.apk", "http://lan/staged.apk", "http://lan/actual.apk"), urls)
+        assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `a failed prefetch is discarded and the command later reports its own checksum failure`() = runBlocking {
+        val urls = mutableListOf<String>()
+        val manager = manager({ chain ->
+            urls += chain.request().url.toString()
+            respond(chain, 200, apk)
+        }, succeedsImmediately)
+        val first = request("http://lan/first.apk", "com.example.first")
+        val badSecond = request("http://lan/second.apk", "com.example.second", "0".repeat(64))
+
+        assertEquals(InstallOutcome.Success, manager.install(first, badSecond))
+        val second = manager.install(badSecond)
+
+        assertTrue(second is InstallOutcome.Failure)
+        assertEquals(listOf("http://lan/first.apk", "http://lan/second.apk", "http://lan/second.apk"), urls)
+        assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `a prefetched split bundle is reused as one serial install session`() = runBlocking {
+        val urls = mutableListOf<String>()
+        val partCounts = mutableListOf<Int>()
+        val committer = InstallManager.SessionCommitter { _, apks, committed ->
+            partCounts += apks.size
+            committed()
+            InstallOutcome.Success
+        }
+        val manager = manager({ chain ->
+            urls += chain.request().url.toString()
+            respond(chain, 200, apk)
+        }, committer)
+        val first = request("http://lan/first.apk", "com.example.first")
+        val split = InstallRequest(
+            packageName = "com.example.split",
+            parts = listOf(
+                ApkPart(url = "http://lan/base.apk", sha256 = sha),
+                ApkPart(url = "http://lan/config.apk", sha256 = sha),
+            ),
+        )
+
+        assertEquals(InstallOutcome.Success, manager.install(first, split))
+        assertEquals(InstallOutcome.Success, manager.install(split))
+
+        assertEquals(listOf(1, 2), partCounts)
+        assertEquals(listOf("http://lan/first.apk", "http://lan/base.apk", "http://lan/config.apk"), urls)
         assertEquals(emptyList<java.io.File>(), leftovers())
     }
 }

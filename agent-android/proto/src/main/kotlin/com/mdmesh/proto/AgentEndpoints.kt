@@ -63,6 +63,9 @@ data class AgentCheckInRequest(
     val results: List<CommandResult> = emptyList(),
     /** Accept/report only: do not pull another command in this cycle (protocol 1.13). */
     val resultOnly: Boolean = false,
+    /** This agent can stage one following app while the preceding app installs (protocol 1.13). */
+    @EncodeDefault
+    val appInstallWindow: Int = 2,
     /** Compact device-state snapshot piggybacked on each check-in (powers the admin console). */
     val state: AgentDeviceStateDto? = null,
     /** Full device census (supersedes [state], which stays for one version for back-compat). */

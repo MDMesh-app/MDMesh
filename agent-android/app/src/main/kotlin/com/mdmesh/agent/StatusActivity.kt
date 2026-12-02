@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.mdmesh.agent.provisioning.FileProvisioning
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DialogSlot
 import com.mdmesh.agent.ui.MdmDialog
@@ -73,6 +74,8 @@ class StatusActivity : ComponentActivity() {
         super.onResume()
         if (closedOverKiosk()) return
         model.refresh()
+        // `adb shell am start` after pushing enroll.json reaches a running agent here (Application.onCreate is past).
+        FileProvisioning.importInBackground(this)
     }
 
     /**

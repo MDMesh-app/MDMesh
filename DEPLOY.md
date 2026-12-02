@@ -476,6 +476,37 @@ address or not `BASE_URL`, since devices keep it until a factory reset), the APK
 devices and 30 days (the API allows up to 1000 devices). **Stop all codes** on the same page ends every code that
 still works.
 
+### Enrolling over adb
+
+A device that can't scan the QR code (an AOSP box with no camera or no Google setup wizard, GrapheneOS, embedded
+hardware) enrolls over adb. It must have no accounts (fresh or factory-reset) and USB or network debugging on. On the
+**Enroll** page, the **JSON (adb)** tab downloads the code as `enroll.json`, with the Wi-Fi chosen in step 1, and shows
+the commands. The file is the QR code's content, or just these keys (the Wi-Fi ones optional, as in the QR):
+
+```json
+{
+  "com.mdmesh.SERVER_URL": "https://mdm.example.com",
+  "com.mdmesh.ENROLL_TOKEN": "<token>",
+  "android.app.extra.PROVISIONING_WIFI_SSID": "Office",
+  "android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE": "WPA",
+  "android.app.extra.PROVISIONING_WIFI_PASSWORD": "<password>"
+}
+```
+
+Then:
+
+```bash
+adb install mdmesh-agent.apk
+adb shell dpm set-device-owner com.mdmesh.agent/.admin.AdminReceiver
+adb push enroll.json /sdcard/Android/data/com.mdmesh.agent/files/enroll.json
+adb shell am start -n com.mdmesh.agent/.MainActivity
+```
+
+The agent reads the file once, joins its Wi-Fi (WPA, WEP or open; not EAP), deletes the file (it holds the token)
+and enrolls within seconds. It reads it only while it is
+Device Owner and not enrolled: an enrolled device ignores the file. A batch token enrolls up to 100 devices with the
+same `enroll.json`.
+
 ## Updates, recovery and logs
 
 - **Updates** and version notes: [docs/UPGRADING.md](docs/UPGRADING.md).

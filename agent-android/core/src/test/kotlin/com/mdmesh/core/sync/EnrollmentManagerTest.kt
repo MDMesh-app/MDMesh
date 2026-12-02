@@ -400,6 +400,50 @@ class EnrollmentManagerTest {
         assertEquals("credentials must be persisted once", 1, identity.saveCount)
     }
 
+    private fun locked(identity: FakeIdentity, api: FakeMdmApi, lock: EnrollmentLock) =
+        EnrollmentManager(api = api, identity = identity, tokenProvider = FakeTokenProvider("tok-123"),
+            capabilitySource = FakeCapabilitySource(), eventSink = NoopEventSink,
+            environment = EnrollmentEnvironment(lock = lock))
+
+    @Test
+    fun `a block under the enrollment lock waits for an enroll in flight, and sees what it saved`() = runTest {
+        // enroll.json over adb: the import checks the device id and writes the server under this lock.
+        val api = FakeMdmApi().apply { enrollGate = CompletableDeferred() }
+        val identity = FakeIdentity(initialId = null)
+        val lock = EnrollmentLock()
+        val manager = locked(identity, api, lock)
+
+        val enroll = async { manager.ensureEnrolled() }
+        testScheduler.advanceUntilIdle() // the POST is in flight
+        val seen = async { lock.withLock { identity.current() } }
+        testScheduler.advanceUntilIdle()
+        assertFalse("the block must wait for the enroll and its save", seen.isCompleted)
+
+        api.enrollGate!!.complete(Unit)
+        assertEquals("srv-1", enroll.await())
+        assertEquals("the block sees the device as enrolled", "srv-1", seen.await())
+    }
+
+    @Test
+    fun `an enroll waits for a block under the enrollment lock`() = runTest {
+        val identity = FakeIdentity(initialId = null)
+        val api = FakeMdmApi()
+        val lock = EnrollmentLock()
+        val manager = locked(identity, api, lock)
+        val release = CompletableDeferred<Unit>()
+
+        val block = async { lock.withLock { release.await() } }
+        testScheduler.advanceUntilIdle()
+        val enroll = async { manager.ensureEnrolled() }
+        testScheduler.advanceUntilIdle()
+        assertTrue("no enroll is posted while the block runs", api.enrollRequests.isEmpty())
+
+        release.complete(Unit)
+        block.await()
+        assertEquals("srv-1", enroll.await())
+        assertEquals(1, api.enrollRequests.size)
+    }
+
     @Test
     fun `throws when no enrollment token is available`() = runTest {
         try {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { ApiError } from '../api/client';
 import { getConfigurations, type Configuration } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
@@ -8,7 +9,13 @@ import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
 import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
-import { agentApkUrl, buildProvisioningPayload, serverBaseUrl, type WifiSecurity } from '../enroll/provisioning';
+import {
+  agentApkUrl,
+  buildEnrollJson,
+  buildProvisioningPayload,
+  serverBaseUrl,
+  type WifiSecurity,
+} from '../enroll/provisioning';
 import {
   Button,
   Callout,
@@ -40,6 +47,7 @@ import {
 import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
 import { QrPanel } from '../ui/QrPanel';
+import { EnrollJsonPanel, jsonMessages } from './EnrollJsonPanel';
 import './EnrollPage.css';
 
 /** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
@@ -54,7 +62,7 @@ const SERVER_SETTING = 'Use the server default';
 const METHOD_TABS = 'v2-enroll-method';
 const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
-type Method = 'qr' | 'token';
+type Method = 'qr' | 'token' | 'json';
 interface Minted {
   value: string;
   expiresAt?: number;
@@ -223,6 +231,7 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
 
 /** Enroll. Classic: pages/EnrollPage.tsx. */
 export function EnrollPage() {
+  const intl = useIntl();
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
 
@@ -456,6 +465,14 @@ export function EnrollPage() {
         : null,
     [token, wifiInCode, wifiSsid, wifiPass, wifiSec],
   );
+  // The same code and Wi-Fi as a file, for enrollment over adb (the JSON tab).
+  const enrollJson = useMemo(
+    () =>
+      token
+        ? buildEnrollJson(token.value, wifiInCode ? { ssid: wifiSsid, password: wifiPass, security: wifiSec } : undefined)
+        : null,
+    [token, wifiInCode, wifiSsid, wifiPass, wifiSec],
+  );
 
   let expiresValue: ReactNode = busy ? (
     <>
@@ -671,6 +688,7 @@ export function EnrollPage() {
             items={[
               { key: 'qr', label: 'QR code' },
               { key: 'token', label: 'Token' },
+              { key: 'json', label: intl.formatMessage(jsonMessages.tab) },
             ]}
           />
         }
@@ -723,6 +741,15 @@ export function EnrollPage() {
               <NumberedSteps steps={qrSteps(wifiInCode)} />
             </details>
           </div>
+        ) : method === 'json' ? (
+          <EnrollJsonPanel
+            json={enrollJson}
+            busy={busy}
+            expired={expired}
+            wifiPassword={wifiInCode && wifiSec !== 'NONE' && !!wifiPass}
+            facts={facts(true)}
+            onNewCode={newCode}
+          />
         ) : (
           <div className="v2-enroll__token">
             {token && !expired ? (

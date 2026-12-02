@@ -8,12 +8,14 @@ import com.mdmesh.core.kiosk.FakeHome
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.LoggedRecords
+import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigAppPermissions
+import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
@@ -47,6 +49,16 @@ class ConfigApplierKioskGuardTest {
         assertTrue(ConfigApplier.succeeded(r))
         assertFalse(guard.held())
         assertEquals(PERMISSION_POLICY_PROMPT, d.policy)
+    }
+
+    @Test fun `a document whose kiosk waits for the setup wizard settles the guard as one with no kiosk`() = runTest {
+        guard.arm(setOf("com.a"))
+        val waiting = object : UserSetup { override fun kioskWaits() = true; override fun endWait() = Unit }
+        val a = ConfigApplier(fixedToggles(), kiosk, {}, store, setPowerMode = {}, userSetup = waiting)
+        val doc = ConfigApplyPayload(revision = "r1", kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.a"))
+        val r = a.apply(doc)
+        assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), r.outcomes["kiosk"])
+        assertFalse("the guard from before is settled, not left on an old result", guard.held())
     }
 
     @Test fun `a guard that can't be put back is reported on its own key, deferred, and the document is saved`() =

@@ -18,6 +18,14 @@
         <item name="alertDialogTheme">@style/ThemeOverlay.MdmAgent.Dialog</item>
     </style>
 
+    <!-- The launcher entry (LaunchActivity): draws nothing, with no starting window or animation, so a launch inside a
+         kiosk shows nothing. Not Theme.NoDisplay: Android refuses the finish of a lock's root task, and a window-less
+         activity that isn't finished crashes on resume. -->
+    <style name="Theme.MdmAgent.Launch" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- The dialog window (androidx.appcompat AlertDialog): v2 Modal surface, 16dp corners, scrim. Its content is
          our own layout, mdm_dialog.xml (MdmDialog), not AppCompat's alert template; this overlay themes its field. -->
     <style name="ThemeOverlay.MdmAgent.Dialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">

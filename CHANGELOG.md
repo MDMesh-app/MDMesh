@@ -17,15 +17,58 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` waits for it ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+Under the hood
+- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
+  used shows up in the server's or the database's logs.
+
+## v0.6.2 — 2026-12-01
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**: the kiosk fixes and the Agent lines
+  below need it, and older agents keep working. This is a security release for kiosk devices, so it doesn't wait for
+  0.7.0.
+- A device whose kiosk covers a setup wizard that never finished shows the wizard again once its agent is updated:
+  finish setup on it and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v062)).
+
+Security
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front. A kiosk configuration that lists the
+  MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs this release's agent (thanks
+  @alessfi for the report).
+- Agent: a failed app download names only its server, so a signed download link's token no longer shows in the
+  console. Needs this release's agent.
+
 Fixes
+- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which brought the wizard back
+  at every boot. The kiosk waits for setup to finish, then starts by itself; if setup never reports finished, after
+  30 to about 45 minutes or at the third restart. **Enter kiosk** and **Return to kiosk** still enter at once. The
+  configuration panel keeps showing the kiosk as deferred, also once it runs, until the next configuration change or
+  agent update; the device's **Kiosk** row shows whether it runs. Needs this release's agent (#295, thanks @alessfi).
+- Enrollment: a new device applies its configuration before it downloads the configuration's apps, so its kiosk no
+  longer waits for the downloads: it shows an app marked not installed until it arrives. A configuration with app
+  permission rules shows that first apply as failed (app not installed), and the device under Needs attention, until
+  the app installs, as it already does when an app is added to a configuration. No new agent needed.
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
-- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
-  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
-  device. Needs this release's agent (thanks @alessfi).
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
+- Agent: an app download that an HTTPS server redirects to plain HTTP fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: an app install logs its progress in logcat (how much it downloaded, how long that took, and how it ended),
+  so a slow install can be told from a stuck one. Needs this release's agent (thanks @alessfi).
+- Devices: a device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0
+  covered a failure while storing its state only). A failure while sending the commands can still show it Online.
+- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
+  keys (`policies.screenshots` …).
+- Native installs, `./setup.sh` and the update service try again a release download that GitHub's file servers refuse
+  (HTTP 618), instead of leaving the install without the agent APK until later. The installers need curl 7.71 or newer
+  for this, and with it retry any failed release download for up to a minute. Quick-start installs get the update
+  service's retry after `docker compose pull && docker compose up -d`, since updates never replace it.
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
 
 ## v0.6.1 — 2026-12-01
 

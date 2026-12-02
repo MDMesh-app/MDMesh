@@ -397,6 +397,12 @@ exited or credentials cleared while the older agent ran.
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
 
+### v0.6.2
+
+- **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
+  shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
+  itself.
+
 ### v0.6.1
 
 - **API clients: a device's app settings need their permission.** `GET` and

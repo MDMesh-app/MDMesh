@@ -61,17 +61,38 @@
         android:theme="@style/Theme.MdmAgent"
         tools:targetApi="35">
 
-        <!-- App-drawer status screen (real managed state). Not HOME — the kiosk launcher owns HOME. -->
+        <!-- The status screen (real managed state). Not HOME: the kiosk launcher owns HOME. Not exported: every launch
+             comes through the .MainActivity entry below, which draws nothing inside a kiosk.
+             lockTaskMode stays the default: if_whitelisted would let a kiosk entered while this screen is in front
+             lock its task as the kiosk's root, which can't be closed. With the default it is never the root, and
+             StatusActivity closes itself when opened inside a kiosk. Its own taskAffinity keeps it the root of its
+             own task, never on top of another of the agent's tasks, so a kiosk can find and remove that task. -->
         <activity
-            android:name=".MainActivity"
-            android:exported="true"
+            android:name=".StatusActivity"
+            android:exported="false"
             android:launchMode="singleTask"
-            android:lockTaskMode="if_whitelisted">
+            android:taskAffinity=":status" />
+
+        <!-- Opens the status screen outside a kiosk. Draws nothing, with no starting window or splash
+             (Theme.MdmAgent.Launch), so a launch inside a kiosk (an app drawer, an OEM sidebar, am start) shows
+             nothing. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.MdmAgent.Launch" />
+
+        <!-- The launcher entry, under its old name: home-screen icons and shortcuts keep working after an update. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- Custom kiosk launcher. NOT a permanent HOME — the HOME claim lives on the alias below,
              which is toggled on only while in kiosk, so the device uses its normal OEM launcher the

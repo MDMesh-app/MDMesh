@@ -189,16 +189,16 @@ device shows isn't reported yet.
 
 `config.apply` carries no app list: the apps a configuration marks Install reach a device as `app.install` commands.
 
-- **Enrollment** queues all of them (`ConfigAppInstaller`).
+- **First check-in:** enrollment queues nothing. A new device's first check-in queues `config.apply`, then the
+  configuration's apps (as below), so the kiosk is up before the downloads.
 - **Check-in** (`AppReconciler`, agents that advertise `app.silentInstall`) compares the configuration's install set
   (its id and Install version ids) with the one stored for the device in `device_state.appsRevision`. Unchanged,
   that's the whole cost: one indexed select. When a save or Deploy's "Add to a configuration" adds an app or a new
   version, each version added gets an `app.install` in the same response. When the device was moved to another
-  configuration, or has no set stored (enrolled after the update), its configuration's whole set is decided. Either
-  way an app is skipped when the device's command history shows it installed (an install of that version or a newer
-  one done, with no `app.uninstall` since) or in flight (pending, delivered or accepted), so enrollment's installs
-  aren't sent twice. Saves and moves wake the devices, so this happens in seconds; a missed wake waits for the next
-  regular check-in.
+  configuration, or has no set stored (a new device), its configuration's whole set is decided. Either way an app is
+  skipped when the device's command history shows it installed (an install of that version or a newer one done, with
+  no `app.uninstall` since) or in flight (pending, delivered or accepted), so no install is sent twice. Saves and
+  moves wake the devices, so this happens in seconds; a missed wake waits for the next regular check-in.
 - **Retries:** an install that reached the device and didn't come back done (failed, or its result was lost) is sent
   again 15 minutes and then an hour later, three attempts in all (`AppReconcileDecision`). One the server refused (no
   SHA-256 for the APK) is recorded once. Only attempts from the last 24 hours count, so an app that failed long ago

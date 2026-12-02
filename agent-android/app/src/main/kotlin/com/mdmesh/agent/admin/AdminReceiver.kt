@@ -7,15 +7,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import com.mdmesh.agent.StatusActivity
 import com.mdmesh.agent.service.CheckInService
+import com.mdmesh.agent.service.runAsync
 import com.mdmesh.core.config.ServerConfigStore
 import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.KioskGuardWorker
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * Device-admin / Device-Owner receiver — the component named when binding the DPC
@@ -59,14 +58,12 @@ class AdminReceiver : DeviceAdminReceiver() {
             return
         }
         // EnrollTokenStore.save is suspend; keep the receiver alive while it persists.
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        runAsync("saving the enrollment token") {
             try {
                 AgentDataStores.stores(context).enrollTokenStore().save(token)
             } finally {
                 CheckInWorker.scheduleNow(context)
                 CheckInService.start(context)
-                pending.finish()
             }
         }
     }
@@ -77,13 +74,25 @@ class AdminReceiver : DeviceAdminReceiver() {
      */
     override fun onLockTaskModeEntering(context: Context, intent: Intent, pkg: String) {
         super.onLockTaskModeEntering(context, intent, pkg)
-        KioskGuardWorker.schedule(context)
+        lockTaskChanged(context)
+        // Android 9+ sets the lock a moment after the kiosk launcher asks, so the status screen's tasks are closed
+        // here. Only that launcher starts lock task on this agent, so the lock's root is its task, never one of these.
+        if (StatusActivity.inKiosk(context)) StatusActivity.removeTasks(context)
     }
 
     /** Lock task left: the guard is disarmed once nothing keeps the device in kiosk (an exit may wait on this). */
     override fun onLockTaskModeExiting(context: Context, intent: Intent) {
         super.onLockTaskModeExiting(context, intent)
+        lockTaskChanged(context)
+    }
+
+    /**
+     * The kiosk guard follows lock task, and so does the console: the kiosk running or not is reported at the next
+     * check-in, queued here. A burst of changes (a relock loop) gives one check-in.
+     */
+    private fun lockTaskChanged(context: Context) {
         KioskGuardWorker.schedule(context)
+        runAsync("queuing a check-in") { CheckInWorker.scheduleAfterCurrentOnce(context) }
     }
 
     /**

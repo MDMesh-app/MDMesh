@@ -570,7 +570,10 @@ export function EnrollPage() {
                   spellCheck={false}
                 />
               </Field>
-              <Field label="Security">
+              <Field
+                label="Security"
+                help="WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it. A WPA3-only network can’t go in a QR code: Android’s setup doesn’t support it."
+              >
                 <Select
                   value={wifiSec}
                   aria-describedby={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}

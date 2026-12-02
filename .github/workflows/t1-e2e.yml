@@ -44,7 +44,7 @@ jobs:
           # suite itself. Listed explicitly: the kit's fail-closed **/Dockerfile* does not match
           # docker/server.Dockerfile (.github/** and docker-compose* fail closed anyway).
           filters: |
-            e2e: pom.xml, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh
+            e2e: pom.xml, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh
             # The install lifecycle in docker:dind (tests/proxy-e2e, tests/rollback-e2e): the installers, the edge, the
             # updater, the compose files and the ready proxy configurations, the database migrations (rollback-e2e
             # rolls back across a schema change), the docs whose restore commands rollback-e2e runs as written, and the
@@ -90,9 +90,11 @@ jobs:
           ADMIN_PW=$(openssl rand -hex 24)
           echo "::add-mask::$ADMIN_PW"
           echo "ADMIN_PW=$ADMIN_PW" >> "$GITHUB_ENV"
+          echo "E2E_SECRETS_FILE=$RUNNER_TEMP/t1-secrets" >> "$GITHUB_ENV"   # the canary's list (outside e2e-logs)
           DEV_ADMIN_PASSWORD=$ADMIN_PW scripts/dev-seed.sh
 
       - name: Agent v1 end-to-end suite
+        id: suite
         run: |
           API=$(docker compose --env-file docker/dev.env port server 8080)
           scripts/agent-v1-e2e.sh "http://$API"
@@ -126,16 +128,24 @@ jobs:
           curl -fsS -b "$RUNNER_TEMP/cj" -o "$RUNNER_TEMP/console" "$API/rest/private/users/current"
           TOKEN=$(curl -fsS -H 'Content-Type: application/json' -d "$BODY" "$API/rest/public/jwt/login" \
             | python3 -c 'import sys,json; print(json.load(sys.stdin)["id_token"])')
+          echo "jwt=$TOKEN" >> "$E2E_SECRETS_FILE"
           curl -fsS -H "Authorization: Bearer $TOKEN" -o "$RUNNER_TEMP/api" "$API/rest/private/users/current"
 
       - name: Collect logs
-        if: failure() || cancelled()   # cancelled covers the job timeout
+        if: always()   # the secret canary reads them; on a failure they are uploaded, also after a timeout (cancelled)
         run: |
           mkdir -p e2e-logs
           docker compose --env-file docker/dev.env ps -a > e2e-logs/ps.txt 2>&1 || true
-          docker compose --env-file docker/dev.env logs --no-color --timestamps > e2e-logs/compose.log 2>&1 || true
+          # stderr apart: if compose can't give the logs, compose.log stays empty and the canary fails, not passes
+          docker compose --env-file docker/dev.env logs --no-color --timestamps > e2e-logs/compose.log 2> e2e-logs/compose.err || true
           sid=$(docker compose --env-file docker/dev.env ps -aq server 2>/dev/null) || true
           [ -z "$sid" ] || docker cp "$sid":/usr/local/tomcat/logs e2e-logs/tomcat-logs || true
+      # No secret the suite sent may reach a log: compose's (server and postgres) and Tomcat's files. It names the secret
+      # and the file, never the value; the logs uploaded below on a failure do hold it (per-run values, gone at teardown).
+      # Only when the suite ran, also partway: after a build or seed failure there is nothing to check.
+      - name: Secret canary
+        if: ${{ !cancelled() && steps.suite.outcome != 'skipped' }}
+        run: scripts/secret-canary.sh "$E2E_SECRETS_FILE" e2e-logs/compose.log e2e-logs/tomcat-logs
       - if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

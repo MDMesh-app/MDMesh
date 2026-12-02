@@ -68,6 +68,8 @@ jobs:
             installers: README.md, DEPLOY.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, scripts/release-manifest-check.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
             # The T2 native rig's own helpers (the rig itself runs in t2-native.yml).
             native: tests/native/**
+            # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).
+            canary: scripts/secret-canary.sh, tests/secret-canary/**
 
   build:
     name: ${{ matrix.name }}
@@ -288,6 +290,10 @@ jobs:
         run: |
           tests/native/m2-cache-test.sh
           tests/native/apk-check-test.sh
+      # T1's secret canary on logs of its own, with fake values: a planted secret is named, never shown.
+      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).canary)
+        name: Secret canary test
+        run: tests/secret-canary/run.sh
       # Both installer suites again with the tools of the distributions the installers support, not the runner's: mawk
       # (Debian 12's 1.3.4-20200120 has no regex intervals), and busybox's awk. Throwaway containers (--rm), unprivileged,
       # the checkout mounted read-only.

@@ -9,6 +9,10 @@ Unreleased.
 
 ## Unreleased
 
+Under the hood
+- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
+  used shows up in the server's or the database's logs.
+
 ## v0.6.2 — 2026-12-01
 
 Upgrading

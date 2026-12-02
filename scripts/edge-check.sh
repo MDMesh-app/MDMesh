@@ -1015,14 +1015,29 @@ edge 1 7 && {
   check "  and its user:password@ dropped, an @ in the password too" logged 'HTTP://mdm.example.com:80/REDACTED'
   check "  the request refused at the edge: one line, cut at its ';' segment, status 400" \
     test "$(status_of /rest/REDACTED)" = 400
+  check "  saying so at start" says "access log on: /data/access-log/access.log, kept 7 days"
+  # Every name the audit plugin masks (AUDIT_NAMES, read from AuditBody.java below), as sent and after a prefix.
+  : > "$LOG"
+  sent=0   # sig is the one name matched only whole, as in AuditBody
+  for w in $AUDIT_NAMES X-Goog-Credential; do
+    req "/x?$w=NAMESECRET&a=b"; sent=$((sent + 1))
+    [ "$w" = sig ] || { req "/x?a=b&kiosk$w=PREFIXSECRET"; sent=$((sent + 1)); }
+  done
+  sleep 1
+  check "  no secret under any name the audit log masks" sh -c "! grep -q SECRET '$LOG'"
+  check "  the other parameters kept" test "$(grep -c 'a=b' "$LOG")" = "$sent"
 }
 caddy stop >/dev/null 2>&1 || true
 exit "$F"
 PROBE
 )"
 echo "Access log (EDGE_ACCESS_LOG, docker/edge-peers.sh as at start):"
+# The secret names the audit plugin masks, so a name added there and not to the Caddyfile fails here.
+AUDIT_BODY="$ROOT/plugins/audit/src/main/java/com/hmdm/plugins/audit/rest/filter/AuditBody.java"
+AUDIT_NAMES="$(sed -n '/ SECRET_\(KEYS\|ENDINGS\|PARAMETERS\) = /,/));/p' "$AUDIT_BODY" | grep -o '"[a-z_-]*"' | tr -d '"' | tr '\n' ' ')"
+[ "$(wc -w <<<"$AUDIT_NAMES")" -ge 40 ] || fail "access log: found only $(wc -w <<<"$AUDIT_NAMES") secret names in $AUDIT_BODY"
 out="$(docker run --rm --network none --add-host server:127.0.0.1 --add-host supervisor:127.0.0.1 \
-    -e SITE_ADDRESS=:80 -e ACME_EMAIL= -e COMPOSE_PROFILES= -v "$CADDYFILE:/etc/caddy/Caddyfile:ro" \
+    -e AUDIT_NAMES="$AUDIT_NAMES" -e SITE_ADDRESS=:80 -e ACME_EMAIL= -e COMPOSE_PROFILES= -v "$CADDYFILE:/etc/caddy/Caddyfile:ro" \
     -v "$EDGE_PEERS:/edge-peers.sh:ro" "$CADDY_IMAGE" sh -c "$ACCESS_LOG_PROBE" 2>&1)" && rc=0 || rc=$?
 printf '%s\n' "$out"
 n="$(grep -c '^  FAIL' <<<"$out" || true)"

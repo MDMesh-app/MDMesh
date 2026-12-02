@@ -11,12 +11,12 @@
 #   SITE_ADDRESS, EDGE_TLS, EDGE_ORIGIN_NAME
 #                          ":8080", or with MDMESH_ORIGIN_TLS=1 "https://<BASE_URL's host>:8080" with a certificate
 #                          from Caddy's own CA (EDGE_TLS=internal; EDGE_ORIGIN_NAME is that host).
-# In every mode, EDGE_LOG (on or off), EDGE_LOG_KEEP and EDGE_LOG_FILES: the access log (edge_access_log, below).
 #   Cloudflare tunnel  any private peer, CF-Connecting-IP. cloudflared's address on the stack's network is not fixed,
 #                      and the mode publishes no port, so only the stack's own containers reach the listener.
 #   anything else      TRUSTED_PROXIES (unset or empty: loopback, which no Docker peer is), X-Forwarded-For. A forged
 #                      CF-Connecting-IP is never believed. This covers the dev stack and a proxy of your own in front.
 #                      `host` in it (left from the proxy mode) is dropped, saying so: only the proxy mode reads it.
+# In every mode, EDGE_LOG (on or off), EDGE_LOG_KEEP and EDGE_LOG_FILES: the access log (edge_access_log, below).
 # Tunnel mode is COMPOSE_PROFILES listing "cloudflare": the compose files pass it from .env, which setup.sh and
 # quickstart.sh write. A compose file from before v0.3.5 passes no COMPOSE_PROFILES (updates keep a quick-start
 # install's compose file, and in a quick start only tunnel mode serves :80). Then, for a :80 site only, tunnel mode is
@@ -302,6 +302,7 @@ edge_access_log() {
   EDGE_LOG_KEEP="$((_days * 24))h"
   EDGE_LOG_FILES=$((_days * 24))
   export EDGE_LOG_KEEP EDGE_LOG_FILES
+  echo "MDMesh edge: access log on: /data/access-log/access.log, kept $_days days." >&2
 }
 edge_access_log
 export EDGE_LOG

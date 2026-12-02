@@ -198,7 +198,8 @@ EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
 
 - **Where:** `/data/access-log/` in the edge's `caddy_data` volume, so an update, which recreates the edge, keeps it.
   `access.log` holds one JSON line per request. A new file starts at 00:00 UTC, and at 100 MB; earlier ones are
-  gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 a day are kept. That limits how long the log is
+  gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 × `EDGE_ACCESS_LOG_DAYS` files are kept in all, so
+  a flood of requests shortens what is kept. That limits how long the log is
   kept and how many files it has, not how much room they take under heavy traffic, and they share the volume with the
   edge's certificates and CA: watch the free space on Docker's disk. Read it with
   `docker compose exec caddy cat /data/access-log/access.log`; list the earlier files with
@@ -206,7 +207,8 @@ EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
 - **What it leaves out:** every header but the user agent (no cookie, `Authorization` or `Referer`). Secrets in a URL
   are replaced with `REDACTED`: the QR key (`/rest/public/qr/<key>`), the password-reset token and login
   (`/rest/public/passwordReset/…`), and the value of a query parameter named like a secret (`sig`, `key`, `code`,
-  `X-Amz-…`, or one with `token`, `secret`, `password` or `signature` in its name) or with an encoded name. A path
+  `X-Amz-…`, `X-Goog-…`, or one with any name the audit log masks in it, such as `token`, `secret`, `password`, `pin`,
+  `apikey`, `credential` or `sessionid`) or with an encoded name. A path
   that isn't written plainly, which the server may still read as one of those (an encoded letter, digit, dot, slash or
   other ASCII sign, a `;`, `//`, or a `.` or `..` segment), is cut at that segment: `/rest/public/%71r/…` is logged as
   `/rest/public/REDACTED`. An encoded space or non-ASCII letter stays readable. A request line in absolute form
@@ -214,7 +216,8 @@ EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
   `http://host/REDACTED`, without any `user:password@`. The log still records who asked for
   what: keep it as private as the database, and keep it no longer than your retention rules allow.
 - **When it can't be written:** a value in `.env` the edge doesn't take, or a file it can't open, and the edge starts
-  without the log, saying why in `docker compose logs caddy`.
+  without the log, saying why in `docker compose logs caddy`. When the log is on, the edge says so there at each start
+  (`MDMesh edge: access log on: …`).
 - **Turning it off** (`EDGE_ACCESS_LOG=0`, then `docker compose up -d`) keeps what it wrote:
   `docker compose exec caddy rm -rf /data/access-log` deletes it.
 - **A quick start set up before 0.7.0** keeps its compose file, which doesn't pass these settings to the edge. Under

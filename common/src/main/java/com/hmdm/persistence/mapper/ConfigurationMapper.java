@@ -143,6 +143,7 @@ public interface ConfigurationMapper {
             "defaultFilePath=#{defaultFilePath}, " +
             "disableFactoryReset=#{disableFactoryReset}, " +
             "disableSafeBoot=#{disableSafeBoot}, " +
+            "disableAppUninstall=#{disableAppUninstall}, " +
             "wifiRadio=#{wifiRadio}, " +
             "locationServices=#{locationServices}, " +
             "kioskLockVolume=#{kioskLockVolume}, " +

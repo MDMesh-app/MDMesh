@@ -9,7 +9,7 @@ Unreleased.
 
 ## Unreleased
 
-Upgrading
+### Upgrading
 - Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
   install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
   offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
@@ -17,7 +17,10 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
-Under the hood
+### New
+- Security restrictions: add an "App uninstall" (Allow / Block) setting backed by `UserManager.DISALLOW_UNINSTALL_APPS`.
+
+### Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
 

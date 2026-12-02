@@ -554,7 +554,7 @@ ok
 bk_clone bk-pg14 9.0.0; before=$(cat "$WORK/bk-pg14/.env")
 bk_upd bk-pg14 PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG14=1
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0.' "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-pg14/.env")" = "$before" ] && [ ! -e "$WORK/bk-pg14/backups" ]; } \
   || { fail "--update over a PostgreSQL 14 database does not stop before the start, the dump and .env"; show; }
 ok
@@ -564,7 +564,7 @@ bk_clone bk-pgfail 9.0.0; before=$(cat "$WORK/bk-pgfail/.env")
 bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
   && grep -qF "Could not check whether this install's database still has to move from PostgreSQL 14 to 18" "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0.' "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-pgfail/.env")" = "$before" ] && [ ! -e "$WORK/bk-pgfail/backups" ]; } \
   || { fail "--update with a PostgreSQL 18 check that can't tell does not stop before the start, the dump and .env"; show; }
 ok

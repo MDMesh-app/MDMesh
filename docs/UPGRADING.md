@@ -206,8 +206,8 @@ part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the
 and running the script again starts the move over from the 14 volume. It removes a `pgdata18` only when that is its
 own unfinished move. Next to any other `pgdata18` with data in it, or when Docker can't tell it what the volumes hold,
 it stops and changes nothing. When it stops after the stack stopped, it says how to start it again: on a quick start
-`docker compose start` (or `docker compose up -d`, as it says); on a from-source install, check out the release you ran
-before and run `./setup.sh`. The 14 volume keeps using its disk space until you remove it (Afterwards, below). Only the
+`docker compose start` (or `docker compose up -d`, as it says); on a from-source install, `docker compose start` while
+the old 14 container is still there, otherwise check out the release you ran before and run `./setup.sh`. The 14 volume keeps using its disk space until you remove it (Afterwards, below). Only the
 database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the restore, and
 changes nothing, so move those by hand. A database the postgres service keeps outside the volumes (a bind mount) is
 not the script's either: move it by hand (`pg_dump` from 14, restore into 18 with its data mounted on
@@ -269,7 +269,7 @@ leaves that to you. To keep a copy, dump it (`mdmesh_pgdata18` is your `COMPOSE_
 ```bash
 docker run -d --name pgdata18-copy --network none -v mdmesh_pgdata18:/var/lib/postgresql postgres:18  # or the pinned image
 docker exec pgdata18-copy pg_isready      # again until it says "accepting connections"
-(umask 077; docker exec pgdata18-copy pg_dump -U mdmesh -d mdmesh -Fc > pgdata18-before-going-back.dump)
+(umask 077; docker exec pgdata18-copy pg_dump -U mdmesh -d mdmesh -Fc > pgdata18-before-going-back.dump)  # your DB_USER and DB_NAME
 docker rm -f pgdata18-copy
 ```
 

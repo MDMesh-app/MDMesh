@@ -15,7 +15,7 @@ Upgrading
   offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
-  `./setup.sh --update` waits for it ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+  `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they

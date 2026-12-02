@@ -436,18 +436,12 @@ pg18_preflight() {
   [ "$rc" != 0 ] || return 0
   if [ "$rc" = 10 ]; then
     err "This install's database is still PostgreSQL 14 (volume ${COMPOSE_PROJECT_NAME:-mdmesh}_pgdata), and this release runs PostgreSQL 18."
-    err "Move it once with scripts/pg-upgrade-18.sh: it stops the stack, copies the database to 18 and checks it, and keeps"
-    err "the 14 volume (docs/UPGRADING.md, PostgreSQL 18). Then run ./setup.sh again (it reuses your .env)."
-    err "The install was not changed: it still runs ${_running:-as it did}."
-    exit 1
+    _bk_stop "Move it once with scripts/pg-upgrade-18.sh: it stops the stack, copies the database to 18 and checks it, and keeps the 14 volume (docs/UPGRADING.md, PostgreSQL 18)."
   fi
   [ -z "$out" ] || printf '%s\n' "$out" >&2
   vol=$(project_volume pgdata) || vol=unknown
   if [ -n "$vol" ]; then
-    err "Could not check whether this install's database still has to move from PostgreSQL 14 to 18 (scripts/pg-upgrade-18.sh --check, above)."
-    err "Fix what it says, then run ./setup.sh again (docs/UPGRADING.md, PostgreSQL 18)."
-    err "The install was not changed: it still runs ${_running:-as it did}."
-    exit 1
+    _bk_stop "Could not check whether this install's database still has to move from PostgreSQL 14 to 18 (scripts/pg-upgrade-18.sh --check, above; docs/UPGRADING.md, PostgreSQL 18)."
   fi
   warn "Could not check the database's PostgreSQL version (above), but this install has no pgdata volume: nothing to move."
 }

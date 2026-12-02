@@ -17,6 +17,8 @@
     "state": { "type": "object", "additionalProperties": true, "description": "Compact device-state snapshot (AgentDeviceStateDto): battery, charging, locked, kioskActive, androidRelease, lastBootAt, and optional fields such as agentVersion and powerMode." },
     "telemetry": { "type": "object", "additionalProperties": true, "description": "Full device census (TelemetrySnapshot); supersedes state." },
     "events": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Buffered lifecycle events (TelemetryEventDto) flushed on this check-in, oldest first. The response's eventsAccepted (protocol 1.12) says how many the server consumed; a server without it stores the first 100 and drops the rest, so send at most 100 until a response carries it. A type outside ^[A-Za-z0-9._-]{1,64}$ is skipped." },
+    "resultOnly": { "type": "boolean", "description": "Protocol 1.13. When true, persist this request's results and telemetry but return no commands. Used immediately after a terminal command so its outcome is not held until the normal heartbeat." },
+    "appInstallWindow": { "type": "integer", "minimum": 1, "maximum": 2, "description": "Protocol 1.13. Maximum app.install commands this agent can safely stage from one response. Omitted agents receive the server's legacy one-app limit." },
     "hardwareId": { "type": "string", "description": "The same stable, permission-free device id as on enroll, so an enrolled device can backfill it." }
   }
 }

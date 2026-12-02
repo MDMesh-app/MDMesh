@@ -23,7 +23,7 @@ kotlinx.serialization + Retrofit.
 | `:kiosk` | android-lib | COSU lock-task: `KioskController`, its real impl `LockTaskKioskController` (+ `StubKioskController`), `CrashLoopGuard`, `ExitPinGate`. |
 | `:remote` | android-lib | Remote view/control skeleton: `RemoteControlSession`, `RemoteControlTierDetector`, and the **only** Accessibility surface (`InputInjectionService`). |
 | `:oem` | android-lib | `OemAdapter` + `GenericOemAdapter` (no-op) + `KnoxAdapter` (PARKED, no Knox dep). |
-| `:app` | android-app | Hilt `Application`, `AdminReceiver`, provisioning activities, `MainActivity`, `KioskLauncherActivity` (the kiosk HOME), `CheckInService`, manifest with the minimal permission set. |
+| `:app` | android-app | Hilt `Application`, `AdminReceiver`, provisioning activities, `LaunchActivity` (the launcher entry, no window), `StatusActivity`, `KioskLauncherActivity` (the kiosk HOME), `CheckInService`, manifest with the minimal permission set. |
 
 ### The capability-abstraction intent
 
@@ -128,3 +128,6 @@ manager, then re-run the enrollment loop.
 Production enrollment is via QR / NFC / zero-touch using the
 `GET_PROVISIONING_MODE` + `ADMIN_POLICY_COMPLIANCE` activities (already wired). The
 ADB loop above is for the dev inner loop only.
+
+A configuration's kiosk waits for the setup wizard's remaining pages, capped (`UserSetup`, `SetupWait`); see
+[KIOSK.md](../docs/KIOSK.md#set-up-a-kiosk).

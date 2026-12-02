@@ -152,7 +152,13 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
             ViewCompat.setAccessibilityHeading(header, true)
             addView(v.inGutter(header, 0))
             s.missingApp?.let { pkg ->
-                val notice = v.emptyNotice(activity.getString(R.string.kiosk_app_missing, pkg))
+                // The agent itself is installed, but never opened in its kiosk (its status screen closes there).
+                val text = if (pkg == activity.packageName) {
+                    activity.getString(R.string.kiosk_app_is_agent)
+                } else {
+                    activity.getString(R.string.kiosk_app_missing, pkg)
+                }
+                val notice = v.emptyNotice(text)
                 addView(v.inGutter(notice, v.dp(SPACE_16)))
             }
             addView(v.inGutter(empty, v.dp(SPACE_16)))

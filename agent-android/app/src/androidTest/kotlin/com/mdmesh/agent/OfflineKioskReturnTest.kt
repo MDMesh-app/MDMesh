@@ -163,7 +163,7 @@ class OfflineKioskReturnTest {
     }
 
     private fun openAgent() {
-        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(context, StatusActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun locked(): Boolean =

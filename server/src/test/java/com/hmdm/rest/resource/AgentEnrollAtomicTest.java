@@ -48,14 +48,13 @@ public class AgentEnrollAtomicTest {
     }
 
     @Test
-    public void config_apps_are_queued_after_the_enrollment_and_cannot_undo_it() {
+    public void enrollment_queues_nothing() {
+        // The first check-in queues config.apply and then the configuration's apps, in that order
+        // (AgentCheckInConfigResyncTest): installs queued here would run before the kiosk.
         EnrollFixture f = new EnrollFixture();
-        AgentEnrollResponse data = (AgentEnrollResponse) f.enroll(null).getData();
-        assertEquals(java.util.Collections.singletonList(data.getDeviceId()), f.configAppsQueuedFor);
 
-        EnrollFixture failing = new EnrollFixture();
-        failing.configAppsThrow = true;
-        assertEquals(Response.ResponseStatus.OK, failing.enroll(null).getStatus());
+        assertEquals(Response.ResponseStatus.OK, f.enroll(null).getStatus());
+        assertTrue(f.queued.isEmpty());
     }
 
     @Test

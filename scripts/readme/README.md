@@ -58,7 +58,7 @@ The steps, in `generate.sh`:
    keyframe helper.
 
 The phone shows the agent's own status screen, redrawn from its layout code
-(`agent-android/app/src/main/kotlin/com/mdmesh/agent/MainActivity.kt`, `buildUi`) with sample values for
+(`agent-android/app/src/main/kotlin/com/mdmesh/agent/StatusActivity.kt`, `buildUi`) with sample values for
 `WH-SCAN-07`. If that screen changes, update `agentScreen()` in `compose.mjs`. Once there are real device
 screenshots, they can replace it.
 

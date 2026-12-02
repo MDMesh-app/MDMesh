@@ -268,10 +268,12 @@ DB_PASSWORD=$(rand); HASH_SECRET=$(rand); ADMIN_PASSWORD=$(rand); RESET_TOKEN=$(
 JWT_SECRET=$(openssl rand -hex 64)   # jwt.secretkey: hex only (see the reuse rule below)
 BASE_DIR=/opt/mdmesh
 CATALINA=/opt/mdmesh-tc
-TOMCAT_VER=9.0.89
 # Runtimes the installer downloads when the distro's are missing or too old (Debian 12 / Ubuntu 24.04 ship Node 18; Debian
-# 13 packages no JDK 17). Pinned with their published SHA-256s, unpacked under $RUNTIME_DIR: root-owned and never handed
-# to $SVC_USER, since root runs them during the install. NODE_VER moves with web/package.json "engines".
+# 13 packages no JDK 17), and Tomcat. Pinned with their published SHA-256s (Tomcat: SHA-512), unpacked under $RUNTIME_DIR:
+# root-owned and never handed to $SVC_USER, since root runs them during the install. NODE_VER moves with web/package.json
+# "engines", TOMCAT_VER with docker/server.Dockerfile's Tomcat tag (t0-fast checks; CONTRIBUTING.md says how to bump it).
+TOMCAT_VER=9.0.124
+TOMCAT_SHA=925e4fefe25b2ecccd032acd0b4cb1b506455037ed0f8b0e51824bed839c5e92bf5e58982b990d2fdcbc790bcda1a533db7faffb325f8a7baee939fc8ae871c1
 RUNTIME_DIR=/opt/mdmesh-runtime
 NODE_VER=24.21.0
 JDK17_VER=17.0.21.1+2
@@ -635,11 +637,12 @@ host_node_ok() {
   id -u "$u" >/dev/null 2>&1 || u=nobody
   ( cd / && setpriv --reuid="$u" --regid="$(id -g "$u")" --init-groups "$(command -v node)" -e '' ) >/dev/null 2>&1
 }
-# fetch_runtime NAME URL SHA256: download URL, check it against the SHA-256 pinned above (never one fetched alongside it),
-# and unpack it as $RUNTIME_DIR/NAME. It is unpacked beside its final place and renamed into it, so NAME exists only once
-# the check passed, and a re-run reuses it.
+# fetch_runtime NAME URL SHA: download URL, check it against the SHA-256 (or 128-digit SHA-512) pinned above (never one
+# fetched alongside it), and unpack it as $RUNTIME_DIR/NAME. It is unpacked beside its final place and renamed into it,
+# so NAME exists only once the check passed, and a re-run reuses it.
 fetch_runtime() {
-  local name="$1" url="$2" sha="$3" t got
+  local name="$1" url="$2" sha="$3" t got sum=sha256sum
+  [ "${#sha}" != 128 ] || sum=sha512sum
   [ -d "$RUNTIME_DIR/$name" ] && { info "$name already in $RUNTIME_DIR"; return 0; }
   [ -n "$sha" ] || _fail "No pinned Node/JDK download for $(uname -m): install Node ${NODE_VER%%.*} / JDK 17 yourself and re-run."
   [ ! -L "$RUNTIME_DIR" ] || _fail "Refusing to use $RUNTIME_DIR: it is a symbolic link. Remove it and re-run."
@@ -647,16 +650,16 @@ fetch_runtime() {
     || _fail "Could not prepare $RUNTIME_DIR"   # the rm: what a killed run left behind
   t=$(mktemp -d "$RUNTIME_DIR/.fetch.XXXXXX") || _fail "Could not create a temporary directory in $RUNTIME_DIR"
   run "Downloading $name" curl -fsSL --retry 3 "$url" -o "$t/rt.tar.gz"
-  got=$(sha256sum "$t/rt.tar.gz" | awk '{print $1}') || _fail "Could not checksum the $name download"
+  got=$("$sum" "$t/rt.tar.gz" | awk '{print $1}') || _fail "Could not checksum the $name download"
   if [ "$got" != "$sha" ]; then
-    rm -rf "$t"; _fail "The $name download does not match its pinned SHA-256"
+    rm -rf "$t"; _fail "The $name download does not match its pinned checksum"
   fi
   mkdir "$t/rt" || _fail "Could not create $t/rt"
   run "Unpacking $name" tar -xzf "$t/rt.tar.gz" -C "$t/rt" --strip-components=1 --no-same-owner
   chmod -R a+rX,go-w "$t/rt" || _fail "Could not set permissions on $name"   # umask 077 above; $SVC_USER runs these too
   mv -T "$t/rt" "$RUNTIME_DIR/$name" || _fail "Could not move $name into $RUNTIME_DIR"
   rm -rf "$t"
-  ok "$name installed in $RUNTIME_DIR (SHA-256 verified)"
+  ok "$name installed in $RUNTIME_DIR (checksum verified)"
 }
 # Install only what is missing. Asking apt for packages the host already provides another way (Node
 # from nodesource, a JDK under /opt, Postgres from PGDG) is how "held broken packages" conflicts happen
@@ -767,6 +770,21 @@ if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&
   printf '  %s!%s This JDK is affected by CVE-2026-114938 (OpenJDK). The server runs with -XX:-UseBASE64Intrinsics as\n' \
     "$c_yel" "$c_reset"
   printf '    a mitigation; updating the JDK to 17.0.21.1 or later is still recommended.\n'
+fi
+# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), and the
+# deploy step lays it over $CATALINA, unless $CATALINA holds a newer Tomcat (sort -V: never a downgrade) or this one with
+# every file below. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh, as
+# $SVC_USER. One it can't read (no account yet, a jar a killed run left root's, no Tomcat) counts as older.
+TC_HAVE=$(as_svc_user "$JAVA_HOME/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo 2>/dev/null \
+  | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || TC_HAVE=
+TC_STAGED=; tc_lacks=
+for _f in bin/catalina.sh conf/server.xml conf/web.xml conf/context.xml lib/catalina.jar; do [ -e "$CATALINA/$_f" ] || tc_lacks=1; done
+if { [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ -n "$tc_lacks" ]; } \
+   && [ "$(printf '%s\n' "$TC_HAVE" "$TOMCAT_VER" | sort -V | tail -n 1)" = "$TOMCAT_VER" ]; then
+  TC_STAGED=$RUNTIME_DIR/apache-tomcat-$TOMCAT_VER
+  [ -d "$TC_STAGED" ] || info "Apache Tomcat ${TC_HAVE:+$TC_HAVE → }$TOMCAT_VER, from archive.apache.org. If the download fails, the installer stops here, before the server or its data change"
+  fetch_runtime "apache-tomcat-$TOMCAT_VER" \
+    "https://archive.apache.org/dist/tomcat/tomcat-9/v$TOMCAT_VER/bin/apache-tomcat-$TOMCAT_VER.tar.gz" "$TOMCAT_SHA"
 fi
 
 step "Database"
@@ -1009,29 +1027,37 @@ if [ "$_port_deferred" = 1 ]; then
   info "Keeping HTTP port ${HTTP_PORT} (read from server.xml after handing the tree back)"
   if [ "$(port_owner)" = foreign ]; then refuse_foreign_port; fi
 fi
-# Install Tomcat if it's missing OR a previous run left it partial/corrupt. Check for the actual launcher
-# script, not just the directory, so a broken /opt/mdmesh-tc self-heals instead of failing at startup.
-# archive.apache.org keeps every release permanently, so the pinned version URL never rots.
-TC_FRESH=0   # 1 when root unpacks Tomcat below (see the server.xml read)
-if [ ! -x "$CATALINA/bin/catalina.sh" ]; then
-  # A fresh private temp file (not a fixed /tmp name) and Apache's published SHA-512; extracted with root's own
-  # ownership and umask, never the archive's.
-  TC_URL="https://archive.apache.org/dist/tomcat/tomcat-9/v${TOMCAT_VER}/bin/apache-tomcat-${TOMCAT_VER}.tar.gz"
-  TC_TGZ=$(mktemp)
-  run "Downloading Apache Tomcat ${TOMCAT_VER}" curl -fsSL --retry 3 "$TC_URL" -o "$TC_TGZ"
-  TC_SHA=$(curl -fsSL --retry 3 "$TC_URL.sha512" | awk 'NR == 1 {print $1}') || TC_SHA=   # no early exit: SIGPIPE under pipefail
-  if [ -z "$TC_SHA" ] || [ "$(sha512sum "$TC_TGZ" | awk '{print $1}')" != "$TC_SHA" ]; then
-    rm -f "$TC_TGZ"; _fail "Tomcat download does not match Apache's published SHA-512"
+# Tomcat: the release fetched above (TC_STAGED) is laid over $CATALINA, never put in its place, so conf/, webapps/, logs/,
+# bin/setenv.sh and any jar an operator added stay, and an older installer (a rollback) still finds bin/catalina.sh. It is
+# copied beside the tree (same filesystem: each mv below is a rename) and synced to disk, then moved in: what $CATALINA
+# lacks whole, top-level files over theirs, the conf/ files it lacks, bin/ and lib/ file by file, lib/ last and
+# lib/catalina.jar (the version read above) last of all. A run killed midway reads the old version, and the next run redoes the swap.
+# A tree without bin/catalina.sh never finished extracting: its conf/ files are replaced as well.
+TC_FRESH=0   # 1 when conf/ comes from the copy: root's own, mode 600 (see the server.xml read)
+tc_mv() { tc_guard "$1"; mv -fT "$TC_NEW/$1" "$CATALINA/$1" || _fail "Could not move Tomcat's $1 into $CATALINA"; }
+tc_in() {   # tc_in NAME: $TC_NEW/NAME into $CATALINA
+  local f
+  if [ ! -e "$CATALINA/$1" ] || [ -f "$TC_NEW/$1" ]; then tc_mv "$1"
+  elif [ "$1" = conf ] && [ "$TC_FRESH" = 0 ]; then   # only what conf/ lacks: the install's own files stay
+    for f in "$TC_NEW/conf"/*; do [ -e "$CATALINA/conf/${f##*/}" ] || tc_mv "conf/${f##*/}"; done
+  elif [ "$1" = conf ] || [ "$1" = bin ] || [ "$1" = lib ]; then
+    for f in "$TC_NEW/$1"/*; do [ "${f##*/}" = catalina.jar ] || tc_mv "$1/${f##*/}"; done
+    [ ! -e "$TC_NEW/$1/catalina.jar" ] || tc_mv "$1/catalina.jar"
   fi
-  rm -rf "$CATALINA"; mkdir -p "$CATALINA"
-  tar xzf "$TC_TGZ" -C "$CATALINA" --strip-components=1 --no-same-owner --no-same-permissions
-  rm -f "$TC_TGZ"
-  [ -x "$CATALINA/bin/catalina.sh" ] || _fail "Tomcat extract (catalina.sh missing after unpack)"
-  TC_FRESH=1
-  ok "Apache Tomcat ${TOMCAT_VER} installed at $CATALINA"
+}
+if [ -n "$TC_STAGED" ]; then
+  mkdir -p "$CATALINA"; tc_guard lib   # mode 700: umask 077
+  { rm -rf "$CATALINA"/.tc-new.?????? && TC_NEW=$(mktemp -d "$CATALINA/.tc-new.XXXXXX") && cp -a "$TC_STAGED/." "$TC_NEW/" \
+    && chmod -R go= "$TC_NEW" && sync -f "$TC_NEW"; } \
+    || { rm -rf "$CATALINA"/.tc-new.??????; _fail "Could not copy Apache Tomcat $TOMCAT_VER into $CATALINA"; }
+  [ -e "$CATALINA/conf/server.xml" ] && [ -e "$CATALINA/bin/catalina.sh" ] || TC_FRESH=1
+  for _e in "$TC_NEW"/*; do [ "${_e##*/}" = lib ] || tc_in "${_e##*/}"; done
+  tc_in lib
+  ok "Apache Tomcat $TOMCAT_VER in $CATALINA"
 else
-  info "Apache Tomcat already present at $CATALINA"
+  info "Apache Tomcat $TC_HAVE already in $CATALINA"
 fi
+rm -rf "$CATALINA"/.tc-new.??????; [ -L "$RUNTIME_DIR" ] || rm -rf "$RUNTIME_DIR"/apache-tomcat-*   # this run's copy, or a killed run's
 # Point Tomcat's HTTP connector at the chosen port. Idempotent across re-runs: rewrite whatever numeric
 # port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched).
 # The file is read first, as $SVC_USER (svc_cat: root never opens a file in that account's tree), unless root unpacked
@@ -1064,7 +1090,7 @@ rm -rf "$CATALINA"/webapps/*
 mkdir -p "$CATALINA/webapps/ROOT"
 ( cd "$CATALINA/webapps/ROOT" && "$JAVA_HOME/bin/jar" -xf "$REPO/server/target/launcher.war" )
 cp -a "$REPO"/web/dist/. "$CATALINA/webapps/ROOT/"   # index.html + assets at / (server maps /rest,/files,/agent)
-# SPA fallback (verified on Tomcat 9.0.89): !-f serves real files (assets) as-is; the negative lookahead
+# SPA fallback (verified on Tomcat 9.0.124): !-f serves real files (assets) as-is; the negative lookahead
 # leaves the API paths (/rest,/files,/agent,/update) alone; everything else → index.html so client-side routes
 # survive a reload. /healthz and anything below it is left alone too, so it 404s here instead of returning the
 # console's 200: native has no health route (that's Docker's edge), and a monitor pointed at it must see a failure.

@@ -22,7 +22,6 @@ import com.hmdm.rest.json.agent.AgentCommandResult;
 import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
-import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
 import com.hmdm.util.CryptoUtil;
@@ -137,7 +136,7 @@ public class AgentEventIngestPgTest {
             }
         });
         resource = new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null,
-                injector.getInstance(AgentCommandDAO.class), new ConfigAppInstaller(null, null, null, null),
+                injector.getInstance(AgentCommandDAO.class),
                 new AgentCheckInLimitsTest.NoopReconciler(), new AppReconciler(null, null, null, null),
                 new AgentCheckInLimitsTest.NoopRequeuer(), new InstallHashes(null, null),
                 new KioskLockoutAlert(null, null, null), null);

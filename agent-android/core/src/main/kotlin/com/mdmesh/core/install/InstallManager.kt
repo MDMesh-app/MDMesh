@@ -33,15 +33,18 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Collections
@@ -152,9 +155,25 @@ class InstallManager @Inject constructor(
 
     /**
      * Downloads (or reads) the APK, applies the version policy, then performs a silent
-     * install and awaits the platform's result. Returns the mapped [InstallOutcome].
+     * install and awaits the platform's result. Returns the mapped [InstallOutcome]. Logs how it ended and the total
+     * time once: "stopped" when cancelled, and only the class of anything else it throws, never the message.
      */
     suspend fun install(req: InstallRequest): InstallOutcome {
+        val started = SystemClock.elapsedRealtime()
+        fun ended(how: String) =
+            Log.i(TAG, "install ${req.packageName}: $how after ${SystemClock.elapsedRealtime() - started} ms")
+        return try {
+            installOnce(req).also { ended(logName(it)) }
+        } catch (e: CancellationException) {
+            ended("stopped")
+            throw e
+        } catch (e: Exception) {
+            ended("error: ${e.javaClass.simpleName}")
+            throw e
+        }
+    }
+
+    private suspend fun installOnce(req: InstallRequest): InstallOutcome {
         // 0. Integrity gate (when the server guarantees hashes) — refuse before any network or session work.
         integrity.problem(req)?.let { return InstallOutcome.Failure(status = null, reason = it) }
 
@@ -176,10 +195,18 @@ class InstallManager @Inject constructor(
         // Every file we download, recorded as soon as it is named, so it is released even when this is cancelled
         // between the download and the line that would have kept it. Never a caller-provided APK.
         val downloaded: MutableList<File> = Collections.synchronizedList(mutableListOf())
+        var fetchMs = 0L
+        Log.i(TAG, "install ${req.packageName}: fetching ${parts.size} part(s)")
         try {
             for (part in parts) {
+                val partStarted = SystemClock.elapsedRealtime()
                 val file = runCatching { obtainPart(part, downloaded) }
-                    .getOrElse { return InstallOutcome.Failure(null, "apk fetch failed: ${it.message}") }
+                    .getOrElse {
+                        if (it is CancellationException) throw it
+                        val what = if (part.localPath != null) "read" else "fetch"
+                        return InstallOutcome.Failure(null, "apk $what failed: ${it.message}")
+                    }
+                fetchMs += SystemClock.elapsedRealtime() - partStarted
                 fetched += file
                 part.sha256?.trim()?.let { expected ->
                     val actual = sha256Of(file)
@@ -190,8 +217,14 @@ class InstallManager @Inject constructor(
             }
 
             // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
+            // Downloaded bytes only (a caller-provided APK is already on the device); fetchMs leaves out the hashing.
+            val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
+            Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms, committing")
             val outcome = runCatching { commitInstall(req.packageName, fetched) }
-                .getOrElse { return InstallOutcome.Failure(null, "install session error: ${it.message}") }
+                .getOrElse {
+                    if (it is CancellationException) throw it
+                    return InstallOutcome.Failure(null, "install session error: ${it.message}")
+                }
 
             // 4. Optionally launch the app on success.
             if (outcome is InstallOutcome.Success && req.runAfterInstall) {
@@ -230,6 +263,8 @@ class InstallManager @Inject constructor(
             packageInstaller.uninstall(packageName, resultSender(sessionId).intentSender)
             resultBus.await(sessionId, RESULT_TIMEOUT_MS)?.let(::mapResult)
                 ?: InstallOutcome.Failure(null, "uninstall result timed out")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             InstallOutcome.Failure(null, "uninstall error: ${e.message}")
         }
@@ -315,7 +350,11 @@ class InstallManager @Inject constructor(
         }
 
     private suspend fun obtainPart(part: ApkPart, downloaded: MutableList<File>): File {
-        part.localPath?.let { return File(it) }
+        part.localPath?.let { path ->
+            val file = File(path)
+            if (!file.isFile || !file.canRead()) throw FileNotFoundException("$path is missing or unreadable")
+            return file
+        }
         val url = requireNotNull(part.url) { "install part needs either url or localPath" }
         return withContext(Dispatchers.IO) { download(url, downloaded) }
     }
@@ -327,8 +366,16 @@ class InstallManager @Inject constructor(
         val request = Request.Builder().url(url).build()
         val client = if (request.isHttps) httpsClient else httpClient
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("HTTP ${response.code} for $url")
-            val body = response.body ?: error("empty response body for $url")
+            // httpsClient follows redirects except to plain HTTP, or to an address it can't follow (another scheme,
+            // malformed). Scheme and host only, here and below: a presigned URL carries its token in the query.
+            val refused = response.header("Location")?.takeIf { request.isHttps && response.isRedirect }
+            if (refused != null) {
+                val target = response.request.url.resolve(refused)
+                if (target?.scheme == "http") error("refused redirect from HTTPS to ${target.redact()}")
+                error("unfollowable redirect (HTTP ${response.code})")
+            }
+            if (!response.isSuccessful) error("HTTP ${response.code} for ${request.url.redact()}")
+            val body = response.body ?: error("empty response body for ${request.url.redact()}")
             body.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
         }
         return dest
@@ -374,6 +421,13 @@ class InstallManager @Inject constructor(
         PackageInstaller.STATUS_FAILURE_STORAGE -> "FAILURE_STORAGE"
         PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "FAILURE_INCOMPATIBLE"
         else -> "STATUS_$status"
+    }
+
+    /** Named here, not by class: a release build renames the classes. No reason: it can carry the APK's URL. */
+    private fun logName(outcome: InstallOutcome): String = when (outcome) {
+        InstallOutcome.Success -> "installed"
+        is InstallOutcome.Skipped -> "skipped"
+        is InstallOutcome.Failure -> "failed"
     }
 
     private companion object {

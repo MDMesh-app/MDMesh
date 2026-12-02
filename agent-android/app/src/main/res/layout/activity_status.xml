@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Status screen (MainActivity), v2 look on the DayNight theme: wordmark, a device card (managed callout, device
+    Status screen (StatusActivity), v2 look on the DayNight theme: wordmark, a device card (managed callout, device
     ID, agent version, server) and a kiosk card (status pill, Return to kiosk, failure callout).
     The screen colour is the window background (StatusScreen), so it fills behind the system bars on API 35 too
     and isn't drawn twice.

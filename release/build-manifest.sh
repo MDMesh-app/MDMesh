@@ -53,6 +53,8 @@ QUICKSTART_FILES = ["docker-compose.release.yml", "docker-compose.domain.yml", "
 files = {f: sha(os.path.join(root, f)) for f in QUICKSTART_FILES}
 # The release asset quickstart.sh (release.yml uploads this same file); the quick start itself never reads this entry.
 files["quickstart.sh"] = sha(os.path.join(root, "quickstart.sh"))
+# The PostgreSQL 14 -> 18 move, which a quick start downloads and checks by hand (docs/UPGRADING.md, PostgreSQL 18).
+files["scripts/pg-upgrade-18.sh"] = sha(os.path.join(root, "scripts/pg-upgrade-18.sh"))
 # The tagged commit this runs in (setup.sh --update refuses a tag that points elsewhere).
 import subprocess
 commit = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()

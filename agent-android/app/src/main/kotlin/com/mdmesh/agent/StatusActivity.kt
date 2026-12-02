@@ -1,7 +1,10 @@
 package com.mdmesh.agent
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -18,16 +21,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * MDMesh agent home / status screen. Doubles as the kiosk HOME surface
- * (`android:lockTaskMode="if_whitelisted"` + HOME intent filter), so when the agent's
- * package is lock-task-allowlisted the system auto-enters lock task here.
+ * MDMesh agent status screen. Never shown inside a kiosk: it opens through [LaunchActivity], which draws nothing and
+ * doesn't open it while a kiosk is active, and it closes itself when a kiosk is active anyway.
  *
  * Shows the real managed state — Device-Owner status, server-issued device id, kiosk state,
  * and the server URL — so a person looking at the device can see it's managed by MDMesh.
  * The state lives in [StatusViewModel] (one [com.mdmesh.agent.ui.StatusUiState]); [StatusScreen] draws it.
  */
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class StatusActivity : ComponentActivity() {
 
     @Inject lateinit var notificationPermission: NotificationPermissionAccess
 
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (closedOverKiosk()) return
         setContentView(R.layout.activity_status)
         val screen = StatusScreen(this, onReturn = ::confirmReturnToKiosk, onCopy = model::copy)
         screen.render(model.state.value)
@@ -68,7 +71,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (closedOverKiosk()) return
         model.refresh()
+    }
+
+    /**
+     * Closes this screen when the device is locked in a kiosk: a start from inside the app, or a kiosk entered while it
+     * opened. It runs before the content is drawn, though Android may have drawn the starting window by then; launches
+     * go through [LaunchActivity], which has none. This screen is the root of its own task (singleTask, own affinity),
+     * so closing it and its task hands the front back to the kiosk.
+     */
+    private fun closedOverKiosk(): Boolean {
+        val locked = inKiosk(this)
+        if (locked) finishAndRemoveTask()
+        // A finish the platform refuses (the task is the kiosk's root) draws the screen rather than an empty window.
+        return locked && isFinishing
     }
 
     override fun onStop() {
@@ -103,7 +120,36 @@ class MainActivity : ComponentActivity() {
         dialogs.show(DIALOG_RETURN, dialog)
     }
 
-    private companion object {
-        const val DIALOG_RETURN = "return"
+    companion object {
+        private const val DIALOG_RETURN = "return"
+        private const val TAG = "StatusActivity"
+
+        /**
+         * Removes this screen's tasks; for a kiosk that has taken the screen ([KioskLauncherActivity]). A task left
+         * behind the kiosk is brought forward by the next launch (an app drawer, an OEM sidebar) with its old window,
+         * which shows until [onResume] closes it: about a second on Android 11. Without one, a launch shows nothing
+         * ([LaunchActivity]). Matched by the task's root: this screen, or the launcher entry (a task from an agent
+         * before this screen had its own affinity). Only under a lock the kiosk launcher started: removing the lock's
+         * root task ends the lock.
+         */
+        fun removeTasks(context: Context) {
+            val tasks = runCatching { context.getSystemService(ActivityManager::class.java)?.appTasks }
+                .onFailure { Log.w(TAG, "status screen tasks not listed", it) }
+                .getOrNull() ?: return
+            for (task in tasks) {
+                // A task that ended meanwhile throws; it's gone either way.
+                runCatching {
+                    if (task.taskInfo.baseIntent?.component?.className in ROOTS) task.finishAndRemoveTask()
+                }
+            }
+        }
+
+        /** A kiosk is active: lock task LOCKED. Screen pinning (PINNED) is not a kiosk. */
+        fun inKiosk(context: Context): Boolean =
+            context.getSystemService(ActivityManager::class.java)?.lockTaskModeState ==
+                ActivityManager.LOCK_TASK_MODE_LOCKED
+
+        /** The activities a status-screen task can have at its root: this screen and the launcher entry's alias. */
+        private val ROOTS = setOf(StatusActivity::class.java.name, "com.mdmesh.agent.MainActivity")
     }
 }

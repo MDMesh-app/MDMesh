@@ -12,6 +12,7 @@
 #   - securityReleases is CHANGELOG.md's list (release/security-releases.py: a version with a Security heading), the
 #     release workflow's check refuses a manifest whose list differs, and the rule itself holds on a fixture changelog;
 #   - the manifest records quickstart.sh's own SHA-256, and release.yml publishes quickstart.sh as a release asset;
+#   - docs/UPGRADING.md's PostgreSQL 18 block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
 #   - DEPLOY.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
 #     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's.
 # Needs bash, python3, node, openssl and minisign. Run from anywhere: scripts/release-manifest-check.sh
@@ -23,8 +24,9 @@ cleanup() {
     "$T/agent.apk" "$T/tampered.json" "$T/qs.sh" "$T/changelog.md" "$T/sec.json" "$T/sec.out" "$T/inspect.json" \
     "$T/bin/docker" "$T/old.json" "$T/rc/apk-checksum.sh" "$T/rc/agent-signature-checksum" \
     "$T/bin/curl" "$T/rel.json" "$T/fetch.urls" "$T/fetch.log" "$T/fetch/agent.apk" "$T/fetch/manifest.json" \
-    "$T/fetch/manifest.json.minisig" "$T/fetch/release.json"
-  rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T" 2>/dev/null || true
+    "$T/fetch/manifest.json.minisig" "$T/fetch/release.json" "$T/fetch.5xx" "$T/fetch.problem" "$T/up/bin/curl" \
+    "$T/up/block.sh" "$T/up/out" "$T/up/pg-upgrade-18.sh" "$T/up/.env"
+  rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
 fail() { echo "release-manifest-check: $*" >&2; exit 1; }
@@ -216,7 +218,7 @@ mdm_manifest_has_platform "$T/old.json" linux/amd64 || fail "a manifest without 
 [ "$(mdm_manifest_platforms "$T/manifest.json")" = "$P2" ] || fail "the quick start does not print the manifest's platforms"
 [ "$(mdm_manifest_platforms "$T/old.json")" = linux/amd64 ] || fail "the quick start does not print linux/amd64 for a manifest without platforms"
 grep -q '^  "files": {$' "$T/manifest.json" || fail "quickstart.sh would not find the files block"
-for f in $MDM_QUICKSTART_FILES quickstart.sh; do
+for f in $MDM_QUICKSTART_FILES quickstart.sh scripts/pg-upgrade-18.sh; do
   [ "$(mdm_manifest_field "$T/manifest.json" "$f" "$MDM_SHA256_ERE")" = "$(mdm_sha256 "$ROOT/$f")" ] || fail "sha256 of $f not read or wrong"
 done
 # The release asset quickstart.sh, which README.md and DEPLOY.md's install block download, is in the files: list of
@@ -240,6 +242,9 @@ if len(checked) != 1 or len(shortcut) != 1:
     sys.exit(f"DEPLOY.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
 keys = re.findall(r"-P (\S+)", checked[0])
 if keys != [key]: sys.exit(f"install block key {keys} is not release/minisign.pub's {key}")
+pg = [b for b in bash_blocks("docs/UPGRADING.md") if "minisign -V -m" in b]
+if len(pg) != 1 or re.findall(r"-P (\S+)", pg[0]) != [key]:
+    sys.exit("docs/UPGRADING.md: expected one checked PostgreSQL 18 block, with release/minisign.pub's key")
 one_liner = "bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)\n"
 readme = [b for b in bash_blocks("README.md") if "quickstart.sh" in b]
 if readme != [one_liner]:
@@ -266,13 +271,24 @@ node -e '
 python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); a=m["components"]["apk"]; assert m["version"]=="9.8.7" and a["sha256"] and a["signatureChecksum"]=="CKSUM"' "$T/manifest.json" \
   || fail "the installers' fields changed"
 # install/lib/release.sh fetches the agent of the checkout's release (the native installer passes it), never a newer
-# one; the latest release's only without a version, or when that release isn't published (404). curl stubbed.
+# one; the latest release's only without a version, or when that release isn't published (404). curl stubbed: GitHub
+# answers HTTP FAKE_CODE (default 503) to the first FAKE_5XX requests for a URL matching FAKE_5XX_ON (default: the
+# release lookups), and the stub tries again only when given --retry, and for a code curl doesn't count as transient
+# only with -f and --retry-all-errors too, as curl does. Its --help lists --retry-all-errors, as a current curl's does;
+# with FAKE_OLD_CURL set it doesn't, and the stub refuses the option (exit 2), as curl before 7.71 does.
 mkdir -p "$T/bin" "$T/fetch"
 printf '{"tag_name":"v9.8.7","assets":[{"name":"mdmesh-agent.apk","browser_download_url":"https://dl/agent.apk"},{"name":"manifest.json","browser_download_url":"https://dl/manifest.json"},{"name":"manifest.json.minisig","browser_download_url":"https://dl/manifest.json.minisig"}]}' > "$T/rel.json"
 # shellcheck disable=SC2016  # the stub expands them when it runs
-printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""' \
-  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; https://*) url=$1 ;; esac; shift; done' \
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""; tries=1; all=""; f=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; --retry) tries=$((1 + $2)); shift ;;' \
+  '  -f*) f=1 ;; --retry-all-errors) [ -z "${FAKE_OLD_CURL:-}" ] || exit 2; all=1 ;;' \
+  '  --help) [ -n "${FAKE_OLD_CURL:-}" ] || echo --retry-all-errors; exit 0 ;; https://*) url=$1 ;; esac; shift; done' \
   'echo "$url" >> "$FAKE_T/fetch.urls"' \
+  'case "$url" in ${FAKE_5XX_ON:-*/releases/*}) while [ "$(wc -c < "$FAKE_T/fetch.5xx")" -lt "${FAKE_5XX:-0}" ]; do' \
+  '  printf x >> "$FAKE_T/fetch.5xx"; tries=$((tries - 1))' \
+  '  [ "$tries" -gt 0 ] && { [ "${FAKE_CODE:-503}" = 503 ] || { [ -n "$all" ] && [ -n "$f" ]; }; } && continue' \
+  '  [ -z "$w" ] || { : > "$out"; printf %s "${FAKE_CODE:-503}"; exit 0; }; exit 22' \
+  'done ;; esac' \
   'case "$url" in' \
   '  */releases/tags/v9.8.7|*/releases/latest) src=$FAKE_T/rel.json ;;' \
   '  https://dl/agent.apk) src=$FAKE_T/agent.apk ;; https://dl/manifest.json) src=$FAKE_T/manifest.json ;;' \
@@ -282,11 +298,12 @@ printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""' \
   '[ -z "$w" ] || { : > "$out"; printf 404; exit 0; }; exit 22' > "$T/bin/curl"
 chmod +x "$T/bin/curl"
 fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one per line; fails when it fails
-  : > "$T/fetch.urls"; rm -f -- "$T/fetch/"*
+  : > "$T/fetch.urls"; : > "$T/fetch.5xx"; rm -f -- "$T/fetch/"* "$T/fetch.problem"
   ( PATH="$T/bin:$PATH" FAKE_T="$T"; export FAKE_T
     # shellcheck source=../install/lib/release.sh
     . "$ROOT/install/lib/release.sh"
-    mdm_fetch_release_apk o/r "$T/k.pub" "$T/fetch" "$T/fetch.log" "$@" && [ "$MDM_AGENT_CK" = CKSUM ] ) || return 1
+    mdm_fetch_release_apk o/r "$T/k.pub" "$T/fetch" "$T/fetch.log" "$@" || { echo "$MDM_RELEASE_PROBLEM" > "$T/fetch.problem"; exit 1; }
+    [ "$MDM_AGENT_CK" = CKSUM ] ) || return 1
   grep releases/ "$T/fetch.urls"
 }
 [ "$(fetch_for 9.8.7)" = "https://api.github.com/repos/o/r/releases/tags/v9.8.7" ] || fail "release.sh did not fetch the checkout's release"
@@ -294,4 +311,54 @@ fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one
   || fail "release.sh did not fall back to the latest release for an unpublished version"
 [ "$(fetch_for)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh without a version did not fetch the latest"
 [ "$(fetch_for 0.0.0)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh looked up 0.0.0"
+# A GitHub 5xx on the lookup is retried; when GitHub keeps failing, the reason says so.
+[ "$(FAKE_5XX=1 fetch_for 9.8.7)" = "https://api.github.com/repos/o/r/releases/tags/v9.8.7" ] \
+  || fail "release.sh did not retry a GitHub 5xx on the release lookup"
+if FAKE_5XX=99 fetch_for 9.8.7 >/dev/null || ! grep -q 'GitHub kept failing the release lookup for o/r (HTTP 503)' "$T/fetch.problem"; then
+  fail "release.sh did not say GitHub failed the release lookup"
+fi
+# So is a 5xx on a download (curl -f: exit 22).
+FAKE_5XX=1 FAKE_5XX_ON=https://dl/agent.apk fetch_for 9.8.7 >/dev/null || fail "release.sh did not retry a GitHub 5xx on the APK download"
+# And a download GitHub's file servers refuse once (HTTP 618: they rejected the signed URL github.com redirected to).
+for u in https://dl/manifest.json https://dl/agent.apk; do
+  FAKE_5XX=1 FAKE_CODE=618 FAKE_5XX_ON=$u fetch_for 9.8.7 >/dev/null \
+    || fail "release.sh did not retry $u after GitHub's file servers refused it (HTTP 618)"
+done
+# A curl without --retry-all-errors (before 7.71) still fetches the release.
+FAKE_OLD_CURL=1 fetch_for 9.8.7 >/dev/null || fail "release.sh failed with a curl that has no --retry-all-errors"
+
+# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
+# runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
+# list. curl stubbed: the manifest built above, the checkout's files, or UP_SCRIPT for the script.
+mkdir -p "$T/up/bin"
+python3 -c '
+import re, sys
+b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b][0]
+b = b.replace(sys.argv[2], sys.argv[3])
+print("\n".join(l for l in b.splitlines() if not l.startswith("cd ")))
+' "$ROOT/docs/UPGRADING.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
+# shellcheck disable=SC2016  # the stub expands them when it runs
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
+  'case "$url" in' \
+  '  */releases/download/v9.8.7/manifest.json) src=$FAKE_T/manifest.json ;;' \
+  '  */releases/download/v9.8.7/manifest.json.minisig) src=$FAKE_T/manifest.json.minisig ;;' \
+  '  */raw/refs/tags/v9.8.7/docker-compose.release.yml) src=$FAKE_ROOT/docker-compose.release.yml ;;' \
+  '  */raw/refs/tags/v9.8.7/scripts/pg-upgrade-18.sh) src=${UP_SCRIPT:-$FAKE_ROOT/scripts/pg-upgrade-18.sh} ;;' \
+  '  *) exit 22 ;;' \
+  'esac' \
+  'cat "$src" > "$out"' > "$T/up/bin/curl"
+chmod +x "$T/up/bin/curl"
+echo CURRENT_VERSION=9.8.7 > "$T/up/.env"
+# up_block: the block, run in $T/up; its output in $T/up/out. Both runs below fail: at the block's check, or in the
+# script it runs, as $T/up is no install directory.
+up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT" bash block.sh ) > "$T/up/out" 2>&1; }
+{ up_block || :; } && grep -q 'run this in the install directory' "$T/up/out" \
+  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block did not run the script it checked"; }
+{ cat "$ROOT/scripts/pg-upgrade-18.sh"; echo '# changed'; } > "$T/up/pg-upgrade-18.sh"
+{ ! UP_SCRIPT="$T/up/pg-upgrade-18.sh" up_block && grep -q '^Not running pg-upgrade-18.sh' "$T/up/out" \
+  && ! grep -q 'run this in the install directory' "$T/up/out"; } \
+  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
+[ "$(ls -A "$T/up" | tr '\n' ' ')" = ".env bin block.sh out pg-upgrade-18.sh " ] \
+  || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
 echo "release-manifest-check: ok"

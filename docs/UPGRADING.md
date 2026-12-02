@@ -278,7 +278,7 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
-### Unreleased
+### v0.6.2
 
 - **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
   shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by

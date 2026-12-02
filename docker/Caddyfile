@@ -58,6 +58,49 @@
 	tls internal
 }
 
+# The access log (docs/OPERATIONS.md, Access log), on when .env says EDGE_ACCESS_LOG=1: docker/edge-peers.sh sets
+# EDGE_LOG=on only once it has opened the file as the user Caddy runs as, so a log that can't be opened never stops the
+# edge. One JSON line per request in the caddy_data volume (it outlives the container), a new file at 00:00 UTC and at
+# 100 MB, the old ones gzipped and deleted after EDGE_ACCESS_LOG_DAYS (EDGE_LOG_KEEP), at most 24 × days files in all
+# (EDGE_LOG_FILES), so a flood of requests shortens what is kept. That bounds how long logs are kept and how many files there are, not their size under heavy
+# traffic, and they share the caddy_data volume with the edge's certificates and CA. No header but the user agent (no
+# cookie, Authorization or Referer). Secrets in a URL are replaced, in this order:
+#   - a request target in absolute form (GET http://host/rest/…, which the edge serves like /rest/…; only a forward proxy
+#     gets these from a real client) is cut after its host, its user:password@ dropped up to the last @, as the server
+#     reads it (http://host/REDACTED);
+#   - a path that isn't plain is cut at its first such segment (/a/REDACTED), since the server may still read it as one
+#     of the paths below: a segment with an encoded ASCII character (%2E to %7F, which can spell a letter, a dot or a
+#     slash; an encoded space or non-ASCII letter stays readable), a malformed %, or a ";", an empty segment (//), or a
+#     . or .. segment;
+#   - the QR key (/rest/public/qr/<key>, /rest/public/qr/json/<key>, which fetches the QR, Wi-Fi password included);
+#   - what follows a password-reset path (/rest/public/passwordReset/settings/<token>, …/recover/<login>);
+#   - the value of a query parameter named like a secret, or with an encoded name (which the server decodes). The names
+#     are the audit plugin's (AuditBody's SECRET_KEYS, SECRET_ENDINGS and SECRET_PARAMETERS; scripts/edge-check.sh
+#     sends each one), matched anywhere in the name.
+(edge_log_off) {
+}
+(edge_log_on) {
+	log {
+		output file /data/access-log/access.log {
+			mode 0600
+			roll_at 00:00
+			roll_keep {$EDGE_LOG_FILES:720}
+			roll_keep_for {$EDGE_LOG_KEEP:720h}
+		}
+		format filter {
+			wrap json
+			request>headers delete
+			resp_headers delete
+			request>uri regexp "(?i)^([a-z][a-z0-9+.-]*://)(?:[^/?#]*@)?([^/?#]*)[^?]*" "${1}${2}/REDACTED"
+			request>uri regexp "(?i)^((?:/(?:[^/?%;]|%(?:[01][0-9a-f]|2[0-9a-d]|[89a-f][0-9a-f]))+)*?)/(?:(?:[^/?%;]|%(?:[01][0-9a-f]|2[0-9a-d]|[89a-f][0-9a-f]))*(?:%(?:2[ef]|[3-7][0-9a-f]|[0-9a-f]?(?:[^0-9a-f?]|$))|;)|/|\.\.?(?:/|\?|$))[^?]*" "${1}/REDACTED"
+			request>uri regexp "(?i)^(/rest/public/qr/(json/)?)[^?]*" "${1}REDACTED"
+			request>uri regexp "(?i)^(/rest/public/passwordReset/[^/?]+/)[^?]*" "${1}REDACTED"
+			request>uri regexp "(?i)([?&]([^=&]*(token|secret|passw|pwd|passphrase|passcode|credential|authoriz|authdata|confirm|psk|pin|signature|session[-_.]?id|(api|access|private|signing|encryption|server|license)[-_.]?key|%)[^=&]*|sig|key|code|x-(amz|goog)-[^=&]*)=)[^&]*" "${1}REDACTED"
+		}
+	}
+	log_append user_agent {http.request.header.User-Agent}
+}
+
 # Every reverse_proxy to the server imports this. The server reads the client's address from X-Forwarded-For (and
 # X-Real-IP, in inherited code), so send exactly one value, Caddy's {client_ip}, and drop a client-sent
 # CF-Connecting-IP. header_up runs after reverse_proxy's own X-Forwarded-For handling, so it wins.
@@ -96,6 +139,7 @@
 	@https expression `{http.request.scheme} == "https" || ({http.vars.trusted_proxy} == true && {http.request.header.X-Forwarded-Proto} == "https")`
 	import security_headers
 	import edge_tls_{$EDGE_TLS:off}
+	import edge_log_{$EDGE_LOG:off}
 
 	# A server path that the server's routing would read differently from its security filters: a ";" path
 	# parameter, or an encoded ";", "/" or "\" (or a raw "\"), anywhere in the path of /rest, /files or /agent (the

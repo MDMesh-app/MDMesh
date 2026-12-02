@@ -16,6 +16,7 @@
 #   anything else      TRUSTED_PROXIES (unset or empty: loopback, which no Docker peer is), X-Forwarded-For. A forged
 #                      CF-Connecting-IP is never believed. This covers the dev stack and a proxy of your own in front.
 #                      `host` in it (left from the proxy mode) is dropped, saying so: only the proxy mode reads it.
+# In every mode, EDGE_LOG (on or off), EDGE_LOG_KEEP and EDGE_LOG_FILES: the access log (edge_access_log, below).
 # Tunnel mode is COMPOSE_PROFILES listing "cloudflare": the compose files pass it from .env, which setup.sh and
 # quickstart.sh write. A compose file from before v0.3.5 passes no COMPOSE_PROFILES (updates keep a quick-start
 # install's compose file, and in a quick start only tunnel mode serves :80). Then, for a :80 site only, tunnel mode is
@@ -273,6 +274,39 @@ else
 fi
 export EDGE_SITE_D
 
+# The access log (docs/OPERATIONS.md, Access log): EDGE_LOG=on for docker/Caddyfile only when .env says
+# EDGE_ACCESS_LOG=1, EDGE_ACCESS_LOG_DAYS (default 30) is 1 to 3650, and the file opens for appending as the user Caddy
+# runs as (caddy, after web-entrypoint.sh's su-exec; whoever runs this, elsewhere). Caddy would refuse to start on a log
+# it can't open; this way the edge starts without the log, saying why.
+edge_log_say() { echo "MDMesh edge: $*: no access log (docs/OPERATIONS.md, Access log)." >&2; }
+edge_access_log() {
+  EDGE_LOG=off
+  case "${EDGE_ACCESS_LOG:-0}" in
+    0) return 0 ;;
+    1) ;;
+    *) edge_log_say "EDGE_ACCESS_LOG is \"$EDGE_ACCESS_LOG\", not 1 or 0"; return 0 ;;
+  esac
+  _days=${EDGE_ACCESS_LOG_DAYS:-30}
+  case "$_days" in
+    [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) [ "$_days" -le 3650 ] ;;
+    *) false ;;
+  esac || { edge_log_say "EDGE_ACCESS_LOG_DAYS is \"$_days\", not a number of days from 1 to 3650"; return 0; }
+  _as=''
+  if [ "$(id -u)" = 0 ] && command -v su-exec >/dev/null 2>&1 && grep -q '^caddy:' /etc/passwd; then _as='su-exec caddy'; fi
+  # shellcheck disable=SC2016,SC2086  # $1 is the inner shell's; $_as splits into su-exec and its user on purpose
+  if ! _err=$($_as sh -c 'mkdir -p "$1" && chmod 700 "$1" && : >> "$1/access.log" && chmod 600 "$1/access.log"' sh \
+      /data/access-log 2>&1); then
+    edge_log_say "could not open /data/access-log/access.log (${_err##*: })"; return 0
+  fi
+  EDGE_LOG=on
+  EDGE_LOG_KEEP="$((_days * 24))h"
+  EDGE_LOG_FILES=$((_days * 24))
+  export EDGE_LOG_KEEP EDGE_LOG_FILES
+  echo "MDMesh edge: access log on: /data/access-log/access.log, kept $_days days." >&2
+}
+edge_access_log
+export EDGE_LOG
+
 # What this start computed, for every later caddy command in the container: docker compose exec runs with the
 # container's configured environment, not this one, so a `caddy reload` (or validate, or adapt) there would read the
 # Caddyfile with the raw settings (trusted peers back to loopback, the HTTPS origin gone, site.d unchecked). The edge's
@@ -284,7 +318,7 @@ edge_env_save() {
   # An earlier start's file never stands in for this one's (/run is in the container's layer, kept across restarts):
   # gone first, so a failed write leaves none, and the wrapper uses this start's environment (and refuses a reload).
   rm -f /run/mdmesh-edge.env 2>/dev/null || true
-  for _k in TRUSTED_PROXIES HTTP_TRUSTED_PEERS HTTP_CLIENT_IP_HEADER PROXY_TRUSTED_PEERS SITE_ADDRESS EDGE_TLS EDGE_ORIGIN_NAME EDGE_SITE_D; do
+  for _k in TRUSTED_PROXIES HTTP_TRUSTED_PEERS HTTP_CLIENT_IP_HEADER PROXY_TRUSTED_PEERS SITE_ADDRESS EDGE_TLS EDGE_ORIGIN_NAME EDGE_SITE_D EDGE_LOG EDGE_LOG_KEEP EDGE_LOG_FILES; do
     _v=''; eval "_set=\${$_k+x}"
     [ -n "$_set" ] || continue
     eval "_v=\${$_k}"

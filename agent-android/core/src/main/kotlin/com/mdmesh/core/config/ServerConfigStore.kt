@@ -42,6 +42,8 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
             fallback = BuildConfig.MDM_BASE_URL,
         )
     }
+    
+    fun hasSavedUrl(): Boolean = saved() != null
 
     private data class Saved(val url: String, val rules: Int)
 

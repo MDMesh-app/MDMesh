@@ -20,6 +20,8 @@ Upgrading
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: newer agents may prefetch one verified APK while Android installs the preceding app; package installation
+  remains serial.
 
 ## v0.6.2 — 2026-12-01
 
@@ -67,8 +69,6 @@ Fixes
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
-- New enrollments apply their configuration before downloading a configuration's apps, and newer agents report
-  bounded app-install batches without waiting for the regular heartbeat.
 - Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
   ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
 

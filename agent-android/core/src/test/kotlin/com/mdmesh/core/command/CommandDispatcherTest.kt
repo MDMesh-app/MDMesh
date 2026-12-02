@@ -199,10 +199,11 @@ class CommandDispatcherTest {
         }
         val dispatcher = CommandDispatcher(listOf(EchoHandler("first"), second))
 
-        dispatcher.dispatchBatch(
+        val results = dispatcher.dispatchBatch(
             listOf(envelope("first").copy(commandId = "first"), envelope("second").copy(commandId = "second")),
         ) { result -> persisted += result.commandId }
 
         assertEquals(listOf("first", "second"), persisted)
+        assertEquals(listOf(CommandStatus.DONE, CommandStatus.DONE), results.map { it.status })
     }
 }

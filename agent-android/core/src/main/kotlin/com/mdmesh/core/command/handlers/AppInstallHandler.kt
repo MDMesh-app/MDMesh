@@ -62,6 +62,8 @@ class AppInstallHandler(
         return result(command, request.packageName, outcome)
     }
 
+    fun discardPrefetch() = installManager.discardPrefetch()
+
     private fun request(command: CommandEnvelope): Result<InstallRequest> = runCatching {
         val payload = requireNotNull(command.payload) { "app.install requires a payload" }
         val p =

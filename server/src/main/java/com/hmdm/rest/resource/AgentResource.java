@@ -613,11 +613,11 @@ public class AgentResource {
         return Response.OK(response);
     }
 
-    /** Apply desired policy before heavyweight APK work; within a tier retain FIFO command order. */
+    /** Apply desired policy first; all other commands retain their queue order. */
     private static int deliveryPriority(AgentCommand command) {
         if (command == null || command.getType() == null) return 1;
         if (DesiredConfigBuilder.COMMAND_TYPE.equals(command.getType())) return 0;
-        return InstallIntegrity.INSTALL_TYPE.equals(command.getType()) ? 2 : 1;
+        return 1;
     }
 
     /**

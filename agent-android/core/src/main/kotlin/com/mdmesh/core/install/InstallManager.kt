@@ -39,8 +39,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -175,10 +179,12 @@ class InstallManager @Inject constructor(
 
     private val downloads = DownloadCache({ context.cacheDir }, owner = Process.myPid())
     private val prefetchLock = Any()
-    private var prefetched: PrefetchedInstall? = null
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefetched: PrefetchJob? = null
 
     /** Verified private bytes retained only for the immediately following install command. */
     private data class PrefetchedInstall(val key: String, val files: List<File>, val downloaded: List<File>)
+    private data class PrefetchJob(val key: String, val deferred: Deferred<PrefetchedInstall?>)
 
     /**
      * Downloads (or reads) the APK, applies the version policy, then performs a silent
@@ -204,17 +210,25 @@ class InstallManager @Inject constructor(
         prefetchNext: InstallRequest?,
     ): InstallOutcome = coroutineScope {
         // 0. Integrity gate (when the server guarantees hashes) — refuse before any network or session work.
-        integrity.problem(req)?.let { return@coroutineScope InstallOutcome.Failure(status = null, reason = it) }
+        integrity.problem(req)?.let {
+            discardPrefetchFor(req)
+            return@coroutineScope InstallOutcome.Failure(status = null, reason = it)
+        }
 
         // 1. Version gate (pure) — skip / block before touching the network.
         when (val decision = VersionPolicy.shouldInstall(installedVersionCode(req.packageName), req.versionCode)) {
             VersionPolicy.Decision.Install -> Unit
-            is VersionPolicy.Decision.Skip -> return@coroutineScope InstallOutcome.Skipped(decision.reason)
-            VersionPolicy.Decision.DowngradeBlocked ->
+            is VersionPolicy.Decision.Skip -> {
+                discardPrefetchFor(req)
+                return@coroutineScope InstallOutcome.Skipped(decision.reason)
+            }
+            VersionPolicy.Decision.DowngradeBlocked -> {
+                discardPrefetchFor(req)
                 return@coroutineScope InstallOutcome.Failure(
                     status = null,
                     reason = "downgrade blocked for ${req.packageName}: uninstall the current version first",
                 )
+            }
         }
 
         // 2. Obtain every part (single APK, or base + splits of a bundle), verifying each
@@ -241,14 +255,14 @@ class InstallManager @Inject constructor(
                     }
                 fetchMs += SystemClock.elapsedRealtime() - partStarted
                 fetched += file
-                part.sha256?.trim()?.let { expected ->
-                    val actual = sha256Of(file)
-                    if (!actual.equals(expected, ignoreCase = true)) {
-                        return@coroutineScope InstallOutcome.Failure(
-                            null,
-                            "checksum mismatch: expected $expected got $actual",
-                        )
-                    }
+            }
+            // A staged localPath remains caller-owned and can change after prefetch. Re-verify every part immediately
+            // before it enters PackageInstaller; downloaded files are cheap to verify again and follow the same rule.
+            for ((index, part) in parts.withIndex()) {
+                val expected = part.sha256?.trim() ?: continue
+                val actual = sha256Of(fetched[index])
+                if (!actual.equals(expected, ignoreCase = true)) {
+                    return@coroutineScope InstallOutcome.Failure(null, "checksum mismatch: expected $expected got $actual")
                 }
             }
 
@@ -267,7 +281,7 @@ class InstallManager @Inject constructor(
         fetchMs: Long,
         usedPrefetched: Boolean,
         prefetchNext: InstallRequest?,
-    ): InstallOutcome = coroutineScope {
+    ): InstallOutcome {
         val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
         val fetchSummary = if (usedPrefetched) {
             "using prefetched $bytes bytes"
@@ -275,18 +289,17 @@ class InstallManager @Inject constructor(
             "downloaded $bytes bytes in $fetchMs ms"
         }
         Log.i(TAG, "install ${req.packageName}: $fetchSummary, committing")
-        var next: kotlinx.coroutines.Deferred<PrefetchedInstall?>? = null
         val outcome = try {
             commit(req.packageName, fetched) {
-                if (prefetchNext != null) next = async { prefetch(prefetchNext) }
+                if (prefetchNext != null) startPrefetch(prefetchNext)
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            return@coroutineScope InstallOutcome.Failure(null, "install session error: ${error.message}")
+            return InstallOutcome.Failure(null, "install session error: ${error.message}")
         }
-        next?.await()?.let(::storePrefetched)
-
+        // The speculative job belongs to the following install; never make this command's outcome, launch, rules, or
+        // kiosk reconciliation wait for a network download.
         if (outcome is InstallOutcome.Success && req.runAfterInstall) launchApp(req.packageName)
         outcome
     }
@@ -479,14 +492,47 @@ class InstallManager @Inject constructor(
             append(part.url).append('|').append(part.localPath).append('|').append(part.sha256).append('\n')
         }
     }
-    private fun takePrefetched(req: InstallRequest): PrefetchedInstall? = synchronized(prefetchLock) {
-        val value = prefetched ?: return@synchronized null
-        prefetched = null
-        if (value.key == requestKey(req)) value else { value.downloaded.forEach(downloads::release); null }
+    private suspend fun takePrefetched(req: InstallRequest): PrefetchedInstall? {
+        val value = synchronized(prefetchLock) {
+            val current = prefetched ?: return@synchronized null
+            prefetched = null
+            if (current.key == requestKey(req)) current else {
+                discard(current)
+                null
+            }
+        } ?: return null
+        return try {
+            value.deferred.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
     }
-    private fun storePrefetched(value: PrefetchedInstall) = synchronized(prefetchLock) {
-        prefetched?.downloaded?.forEach(downloads::release)
-        prefetched = value
+
+    /** Called when the following command is skipped, expires, or the batch is cancelled. */
+    fun discardPrefetch() = synchronized(prefetchLock) {
+        prefetched?.let(::discard)
+        prefetched = null
+    }
+    private fun discardPrefetchFor(req: InstallRequest) = synchronized(prefetchLock) {
+        if (prefetched?.key == requestKey(req)) {
+            prefetched?.let(::discard)
+            prefetched = null
+        }
+    }
+    private fun startPrefetch(req: InstallRequest) {
+        val value = PrefetchJob(requestKey(req), prefetchScope.async { prefetch(req) })
+        synchronized(prefetchLock) {
+            prefetched?.let(::discard)
+            prefetched = value
+        }
+    }
+    private fun discard(value: PrefetchJob) {
+        value.deferred.cancel()
+        prefetchScope.launch {
+            runCatching { value.deferred.await() }.getOrNull()?.downloaded?.forEach(downloads::release)
+        }
     }
 
     private fun installedVersionCode(packageName: String): Long? = runCatching {

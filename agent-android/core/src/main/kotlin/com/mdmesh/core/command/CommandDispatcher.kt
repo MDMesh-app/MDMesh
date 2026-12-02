@@ -78,9 +78,10 @@ class CommandDispatcher(
         onResult: suspend (CommandResult) -> Unit = {},
     ): List<CommandResult> {
         val results = ArrayList<CommandResult>(commands.size)
-        commands.forEachIndexed { index, command ->
-            val handler = handlersByType[command.type]
-            val result = if (handler is AppInstallHandler && command.type == handler.type) {
+        try {
+            commands.forEachIndexed { index, command ->
+                val handler = handlersByType[command.type]
+                val result = if (handler is AppInstallHandler && command.type == handler.type) {
                 // Let normal dispatch retain expiry/wipe/dedupe behaviour; only the actual install path gets a hint.
                 if (isExpired(command) || (command.type !in RUN_WHILE_WIPING && wiping())) dispatch(command)
                 else if (!executed.add(command.commandId)) CommandResults.done(command, "duplicate ignored")
@@ -93,11 +94,14 @@ class CommandDispatcher(
                 } catch (error: Throwable) {
                     CommandResults.failed(command, error.message ?: "handler threw")
                 }
-            } else {
-                dispatch(command)
+                } else {
+                    dispatch(command)
+                }
+                onResult(result)
+                results += result
             }
-            onResult(result)
-            results += result
+        } finally {
+            handlersByType.values.filterIsInstance<AppInstallHandler>().forEach { it.discardPrefetch() }
         }
         return results
     }

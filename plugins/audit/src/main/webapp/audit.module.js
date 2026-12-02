@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -76,11 +77,20 @@ angular.module('plugin-audit', ['ngResource', 'ui.bootstrap', 'ui.router', 'ngTa
             "plugin.audit.action.update.language",
             "plugin.audit.action.update.plugins",
             "plugin.audit.action.update.user",
+            "plugin.audit.action.update.user.details",
+            "plugin.audit.action.update.customer",
+            "plugin.audit.action.remove.customer",
             "plugin.audit.action.remove.user",
+            "plugin.audit.action.impersonate.user",
+            "plugin.audit.action.impersonate.customer",
+            "plugin.audit.action.update.role",
+            "plugin.audit.action.remove.role",
             "plugin.audit.action.update.group",
             "plugin.audit.action.remove.group",
             "plugin.audit.action.password.changed",
+            "plugin.audit.action.password.superadmin",
             "plugin.audit.action.password.reset",
+            "plugin.audit.action.password.reset.link",
             "plugin.audit.action.device.reset",
             "plugin.audit.action.device.lock"
         ];

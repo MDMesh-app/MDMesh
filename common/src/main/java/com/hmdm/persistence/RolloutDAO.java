@@ -1,22 +1,5 @@
 /*
- *
- * Headwind MDM: Open Source Android MDM Software
- * https://h-mdm.com
- *
- * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *       http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.persistence;
@@ -47,8 +30,9 @@ public class RolloutDAO {
         mapper.insertRollout(rollout);
     }
 
+    /** @throws DeviceGoneException the device was deleted meanwhile (after the statement's EXISTS check) */
     public void insertCanary(int rolloutId, String deviceNumber) {
-        mapper.insertCanary(rolloutId, deviceNumber);
+        DeviceGoneException.guard(deviceNumber, () -> mapper.insertCanary(rolloutId, deviceNumber));
     }
 
     public AgentRollout findActiveByCustomer(int customerId) {
@@ -90,9 +74,10 @@ public class RolloutDAO {
         return mapper.isCanary(rolloutId, deviceNumber);
     }
 
-    /** Queues {@code cmd} unless the same command is already in flight for the device. @return true when queued. */
+    /** Queues {@code cmd} unless the same command is already in flight for the device. @return true when queued.
+     *  @throws DeviceGoneException the device was deleted meanwhile */
     public boolean insertIfNotInFlight(AgentCommand cmd) {
-        return mapper.insertIfNotInFlight(cmd) > 0;
+        return DeviceGoneException.guard(cmd.getDeviceNumber(), () -> mapper.insertIfNotInFlight(cmd)) > 0;
     }
 
     /** The device's app.install commands created at or after {@code since}, newest first. */

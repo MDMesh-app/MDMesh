@@ -13,16 +13,23 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import okio.Buffer
 import okio.Source
 import okio.Timeout
 import okio.buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
@@ -55,6 +62,20 @@ class InstallManagerDownloadTest {
         .body(body.toResponseBody("application/octet-stream".toMediaType()))
         .build()
 
+    /** A 200 whose body is [bytes], then whatever [atEnd] does: -1 to end it, or throw. */
+    private fun respond(chain: Interceptor.Chain, bytes: ByteArray, atEnd: () -> Long): Response {
+        val left = Buffer().write(bytes)
+        val source = object : Source {
+            override fun read(sink: Buffer, byteCount: Long) =
+                if (left.size > 0) left.read(sink, byteCount) else atEnd()
+            override fun timeout() = Timeout.NONE
+            override fun close() = Unit
+        }
+        return respond(chain, 200, ByteArray(0)).newBuilder()
+            .body(source.buffer().asResponseBody("application/octet-stream".toMediaType()))
+            .build()
+    }
+
     private fun request(sha256: String = sha) =
         InstallRequest(url = "http://lan/app.apk", packageName = "com.example.absent", sha256 = sha256)
 
@@ -73,22 +94,14 @@ class InstallManagerDownloadTest {
         proceed.countDown() // the blocking download finishes and writes its file; then the cancellation lands
         job.join()
         assertEquals(emptyList<java.io.File>(), leftovers())
+        assertEquals(listOf("stopped"), endings()) // the cancellation goes on, not "apk fetch failed"
     }
 
     @Test
     fun `a download that fails part-way releases its file`() = runBlocking {
-        val partial = Buffer().write("half an apk".toByteArray())
-        val reset = object : Source {
-            override fun read(sink: Buffer, byteCount: Long): Long =
-                if (partial.size > 0) partial.read(sink, byteCount) else throw IOException("connection reset")
-            override fun timeout() = Timeout.NONE
-            override fun close() = Unit
-        }
-        val outcome = manager { chain ->
-            respond(chain, 200, ByteArray(0)).newBuilder()
-                .body(reset.buffer().asResponseBody("application/octet-stream".toMediaType()))
-                .build()
-        }.install(request())
+        val half = "half an apk".toByteArray()
+        val outcome = manager { chain -> respond(chain, half) { throw IOException("connection reset") } }
+            .install(request())
         assertEquals("apk fetch failed: connection reset", (outcome as InstallOutcome.Failure).reason)
         assertEquals(emptyList<java.io.File>(), leftovers())
     }
@@ -98,6 +111,99 @@ class InstallManagerDownloadTest {
         val outcome = manager { chain -> respond(chain, 200, apk) }.install(request(sha256 = "0".repeat(64)))
         assertTrue((outcome as InstallOutcome.Failure).reason.startsWith("checksum mismatch"))
         assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    /** The first group of [pattern] in each log line that has it. */
+    private fun logged(pattern: String) = ShadowLog.getLogsForTag("InstallManager")
+        .mapNotNull { Regex(pattern).find(it.msg)?.groupValues?.get(1) }
+
+    /** How each install ended, from its log line ("installed", "skipped", "failed", "stopped" or "error: <class>"). */
+    private fun endings() = logged(""": (\w+(?:: \w+)?) after \d+ ms$""")
+
+    @Test
+    fun `an install logs how it ended once, also when it returns early or throws`() = runBlocking {
+        manager { chain -> respond(chain, 200, apk) }.install(request(sha256 = "0".repeat(64)))
+
+        val missing = request().copy(url = null, localPath = context.cacheDir.resolve("missing.apk").path)
+        val unread = manager { error("no network here") }.install(missing)
+        assertTrue((unread as InstallOutcome.Failure).reason.startsWith("apk read failed"))
+
+        // The download is gone before its check, so hashing it throws.
+        val vanishing = manager { chain -> respond(chain, apk) { leftovers().forEach { it.delete() }; -1 } }
+        val thrown = runCatching { vanishing.install(request()) }.exceptionOrNull()
+        assertTrue("$thrown", thrown is FileNotFoundException)
+        assertEquals(listOf("failed", "failed", "error: FileNotFoundException"), endings())
+    }
+
+    @Test
+    fun `a part that fails its check stops the install before the next download`() = runBlocking {
+        val asked = mutableListOf<String>()
+        val parts = listOf(ApkPart("http://lan/base.apk", sha256 = "0".repeat(64)), ApkPart("http://lan/split.apk"))
+        manager { chain -> asked += chain.request().url.encodedPath; respond(chain, 200, apk) }
+            .install(InstallRequest(packageName = "com.example.absent", parts = parts))
+        assertEquals(listOf("/base.apk"), asked)
+    }
+
+    @Test
+    fun `the download line counts only what was downloaded`() = runBlocking {
+        val local = context.cacheDir.resolve("split.apk").apply { writeBytes(apk) }
+        val parts = listOf(ApkPart(localPath = local.path, sha256 = sha), ApkPart("http://lan/a.apk", sha256 = sha))
+        // Both parts pass their checks. The local one is gone by the commit, which then fails at once (no result would
+        // ever come back for a real commit here).
+        val outcome = manager { chain -> respond(chain, apk) { local.delete(); -1 } }
+            .install(InstallRequest(packageName = "com.example.absent", parts = parts))
+        assertTrue("$outcome", (outcome as InstallOutcome.Failure).reason.startsWith("install session error"))
+        assertEquals(listOf("${apk.size}"), logged("""downloaded (\d+) bytes"""))
+    }
+
+    /** Installs from an [https] (else HTTP) address redirecting to the other kind: its outcome, and was that asked? */
+    private fun followRedirect(https: Boolean): Pair<InstallOutcome, Boolean> = runBlocking {
+        val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        val tls = HandshakeCertificates.Builder().heldCertificate(cert).addTrustedCertificate(cert.certificate).build()
+        MockWebServer().use { secure ->
+            MockWebServer().use { plain ->
+                secure.useHttps(tls.sslSocketFactory(), false)
+                val (from, to) = if (https) secure to plain else plain to secure
+                to.enqueue(MockResponse().setBody("not the APK"))
+                from.enqueue(MockResponse().setResponseCode(302).setHeader("Location", to.url("/app.apk?token=secret")))
+                val client = OkHttpClient.Builder().sslSocketFactory(tls.sslSocketFactory(), tls.trustManager).build()
+                val outcome = InstallManager(context, InstallResultBus(), client, InstallIntegrityPolicy())
+                    .install(request().copy(url = from.url("/app.apk").toString()))
+                outcome to (to.requestCount > 0)
+            }
+        }
+    }
+
+    @Test
+    fun `an APK named over HTTPS is not fetched over HTTP after a redirect, one named over HTTP may move to HTTPS`() {
+        val (secure, toPlain) = followRedirect(https = true)
+        assertTrue(secure is InstallOutcome.Failure)
+        assertFalse(toPlain)
+        val (plain, toSecure) = followRedirect(https = false)
+        assertTrue(plain is InstallOutcome.Failure)
+        assertTrue(toSecure)
+    }
+
+    @Test
+    fun `a refused redirect says so and where it led, without the target's path and query`() {
+        val reason = (followRedirect(https = true).first as InstallOutcome.Failure).reason
+        val expected = Regex("apk fetch failed: refused redirect from HTTPS to http://[^/ ]+/\\.\\.\\.")
+        assertTrue(reason, expected.matches(reason))
+    }
+
+    @Test
+    fun `a redirect to another scheme is unfollowable, not a move to HTTP`() = runBlocking {
+        val outcome = manager { chain ->
+            respond(chain, 302, ByteArray(0)).newBuilder().header("Location", "market://details?id=x").build()
+        }.install(request().copy(url = "https://lan/app.apk"))
+        assertEquals("apk fetch failed: unfollowable redirect (HTTP 302)", (outcome as InstallOutcome.Failure).reason)
+    }
+
+    @Test
+    fun `a failed fetch names the address without its query`() = runBlocking {
+        val outcome = manager { chain -> respond(chain, 403, ByteArray(0)) }
+            .install(request().copy(url = "http://lan/app.apk?X-Amz-Signature=secret"))
+        assertEquals("apk fetch failed: HTTP 403 for http://lan/...", (outcome as InstallOutcome.Failure).reason)
     }
 
     @Test

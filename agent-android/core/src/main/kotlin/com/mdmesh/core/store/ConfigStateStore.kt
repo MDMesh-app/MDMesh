@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Last desired-state document the agent fully applied (see ConfigApplier). Its revision is reported in every
- * check-in so the server can tell drift from convergence; the document itself is re-applied after boot.
+ * check-in so the server can tell drift from convergence. After boot the newest [delivered] document is re-applied,
+ * this one only on a store from before that was kept.
  * Synchronous (SharedPreferences) on purpose: the state snapshot is built on a non-suspending path.
  */
 interface ConfigStateStore {
@@ -27,9 +28,10 @@ interface ConfigStateStore {
     fun configuredKioskFlow(): Flow<KioskApplyPayload?>
 
     /**
-     * Keep the document (for the boot re-apply) but report [STALE_REVISION], so the server sees drift and re-sends
-     * config.apply (used after the device undid part of it on its own, e.g. a Wi-Fi radio self-heal). A missing
-     * revision would not do: the server keeps the last one it stored.
+     * Keep the document but report [STALE_REVISION], so the server sees drift and re-sends config.apply (used after
+     * the device undid part of it on its own, e.g. a Wi-Fi radio self-heal, or a wipe lifted Factory reset: Block).
+     * The boot re-apply still replays the newest delivered document. A missing revision would not do: the server keeps
+     * the last one it stored.
      */
     fun markStale()
 
@@ -61,6 +63,26 @@ interface ConfigStateStore {
     }
 }
 
+/**
+ * The revision the check-in reports as applied: [ConfigStateStore.STALE_REVISION] while the newest delivered
+ * document is not the saved one (a section of it failed) or none is saved (or the saved one no longer reads, its
+ * revision intact), else the saved revision.
+ *
+ * Never null: the server keeps the last revision it stored for a missing one, so a device whose store was lost would
+ * show in sync with a configuration it no longer has and never be sent it again.
+ *
+ * The boot re-apply replays the newest delivered document, so the saved revision alone would claim a document the
+ * device no longer follows. After a revert to exactly the saved document the server would see it in sync and never
+ * re-send it, while every boot replayed the newer one. Stale, the server re-sends its current document: at once when
+ * that differs from the last config.apply it sent (a revert), after its usual backoff otherwise.
+ * [ConfigStateStore.revision] itself is left as it is.
+ */
+fun ConfigStateStore.reportedRevision(): String {
+    val saved = revision()?.takeIf { load() != null } ?: return ConfigStateStore.STALE_REVISION
+    val newest = delivered?.revision ?: saved
+    return if (newest == saved) saved else ConfigStateStore.STALE_REVISION
+}
+
 /** A newer document with kiosk disabled must win even if an unrelated section failed to apply. */
 fun ConfigStateStore.configuredKiosk(): KioskApplyPayload? = (delivered ?: load())?.kiosk
 
@@ -82,7 +104,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.distinctUntilChanged()
     override fun save(doc: ConfigApplyPayload) {
-        prefs.edit().putString(KEY_DOC, ConfigStateCodec.encode(doc)).putString(KEY_REV, doc.revision).apply()
+        prefs.edit().putString(KEY_DOC, ConfigStateCodec.encode(doc)).putString(KEY_REV, doc.revision).commit()
     }
     override fun load(): ConfigApplyPayload? = ConfigStateCodec.decode(prefs.getString(KEY_DOC, null))
     override fun revision(): String? = prefs.getString(KEY_REV, null)
@@ -94,7 +116,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
             .remove(KEY_UNRELEASED)
             .remove(KEY_APP_PERMISSIONS)
             .remove(KEY_HOLD_ENDED)
-            .apply()
+            .commit()
     }
     override fun markStale() { prefs.edit().putString(KEY_REV, ConfigStateStore.STALE_REVISION).commit() }
     override var delivered: ConfigApplyPayload?

@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 package com.hmdm.persistence;
 
@@ -10,6 +10,7 @@ import com.google.inject.name.Names;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
+import com.hmdm.testsupport.LogCapture;
 import com.hmdm.util.CryptoUtil;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
@@ -48,7 +49,7 @@ import static org.junit.Assert.fail;
  *
  * <p>Needs a database it may create a schema in; skipped without one. Run it with a throwaway container:</p>
  * <pre>
- * docker run -d --rm --name mdmesh-enroll-it -e POSTGRES_PASSWORD=x -p 127.0.0.1:55432:5432 postgres:14
+ * docker run -d --rm --name mdmesh-enroll-it -e POSTGRES_PASSWORD=x -p 127.0.0.1:55432:5432 postgres:18
  * MDMESH_TEST_PG_URL=jdbc:postgresql://127.0.0.1:55432/postgres MDMESH_TEST_PG_USER=postgres \
  *   MDMESH_TEST_PG_PASSWORD=x mvn -pl server -am test -Dtest=AgentEnrollmentTransactionTest \
  *   -Dsurefire.failIfNoSpecifiedTests=false
@@ -81,7 +82,7 @@ public class AgentEnrollmentTransactionTest {
 
     /**
      * A device added the way the console (DeviceDAO.insertDeviceWithinLimit) and on-demand creation
-     * (UnsecureDAO.createNewDeviceOnDemand) add one: the shared rule, then the insert, in one transaction.
+     * (UnsecureDAO.createLegacyDevice) add one: the shared rule, then the insert, in one transaction.
      */
     public static class ConsoleAdd {
         private final TestDeviceMapper mapper;
@@ -663,7 +664,7 @@ public class AgentEnrollmentTransactionTest {
             @Override public com.hmdm.persistence.domain.AgentEnrollmentToken findByToken(String v) { return t; }
         };
         com.hmdm.rest.resource.AgentResource resource = new com.hmdm.rest.resource.AgentResource(
-                null, tokens, null, null, null, null, null, null, null, enrollments);
+                null, tokens, null, null, null, null, null, null, enrollments);
         try (Connection c = connect(); Statement st = c.createStatement()) {
             c.setAutoCommit(false);
             st.executeQuery("SELECT id FROM " + schema + ".agentEnrollmentToken WHERE id = " + tokenId + " FOR UPDATE")
@@ -865,28 +866,15 @@ public class AgentEnrollmentTransactionTest {
     @Test
     public void the_enrollment_key_never_reaches_a_log_even_with_everything_at_trace() throws Exception {
         // As with the documented temporary DEBUG config, and finer: every logger at TRACE while the key is made.
-        org.apache.log4j.Logger root = org.apache.log4j.Logger.getRootLogger();
-        org.apache.log4j.Level before = root.getLevel();
-        StringBuilder logged = new StringBuilder();
-        org.apache.log4j.AppenderSkeleton capture = new org.apache.log4j.AppenderSkeleton() {
-            @Override protected void append(org.apache.log4j.spi.LoggingEvent e) {
-                logged.append(e.getRenderedMessage()).append('\n');
-            }
-            @Override public void close() { }
-            @Override public boolean requiresLayout() { return false; }
-        };
-        root.addAppender(capture);
-        root.setLevel(org.apache.log4j.Level.ALL);
         String key;
-        try {
+        String logged;
+        try (LogCapture log = LogCapture.root()) {
             Injector fresh = injectorFor();
             key = hex(fresh.getInstance(AgentEnrollmentKey.class).bytes()); // made now: the table is empty
             enroll(token(1), 1, "attempt-0123456789abcdef");
-        } finally {
-            root.setLevel(before);
-            root.removeAppender(capture);
+            logged = log.text();
         }
-        assertTrue("the run logged something (the capture works)", logged.length() > 0);
-        assertTrue("the key is not in any log line", !logged.toString().contains(key));
+        assertTrue("the run logged something (the capture works)", !logged.isEmpty());
+        assertTrue("the key is not in any log line", !logged.contains(key));
     }
 }

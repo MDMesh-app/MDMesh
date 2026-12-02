@@ -1,7 +1,7 @@
 # MDMesh agent (Android)
 
 A new, self-hosted **custom DPC** (Device Owner) Android MDM agent, with some parts ported from
-Headwind MDM's agent (see [NOTICE](../NOTICE)).
+the upstream project's agent (see [NOTICE](../NOTICE)).
 Modern Kotlin: coroutines/Flow, Hilt, Room, DataStore, WorkManager,
 kotlinx.serialization + Retrofit.
 
@@ -23,7 +23,7 @@ kotlinx.serialization + Retrofit.
 | `:kiosk` | android-lib | COSU lock-task: `KioskController`, its real impl `LockTaskKioskController` (+ `StubKioskController`), `CrashLoopGuard`, `ExitPinGate`. |
 | `:remote` | android-lib | Remote view/control skeleton: `RemoteControlSession`, `RemoteControlTierDetector`, and the **only** Accessibility surface (`InputInjectionService`). |
 | `:oem` | android-lib | `OemAdapter` + `GenericOemAdapter` (no-op) + `KnoxAdapter` (PARKED, no Knox dep). |
-| `:app` | android-app | Hilt `Application`, `AdminReceiver`, provisioning activities, `MainActivity`, `KioskLauncherActivity` (the kiosk HOME), `CheckInService`, manifest with the minimal permission set. |
+| `:app` | android-app | Hilt `Application`, `AdminReceiver`, provisioning activities, `LaunchActivity` (the launcher entry, no window), `StatusActivity`, `KioskLauncherActivity` (the kiosk HOME), `CheckInService`, manifest with the minimal permission set. |
 
 ### The capability-abstraction intent
 
@@ -55,7 +55,7 @@ to the same server without special-casing. Unknown command types degrade to
 
 ```bash
 ./gradlew assembleDebug                                      # app/build/outputs/apk/debug/app-debug.apk
-./gradlew detekt assembleDebug lintDebug testDebugUnitTest :proto:test   # what CI runs (T0)
+./gradlew detekt assembleDebug lintDebug testDebugUnitTest assembleDebugAndroidTest :proto:test   # what CI runs (T0)
 ```
 
 > The Gradle wrapper is committed (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`
@@ -104,9 +104,9 @@ adb shell am instrument -w -r -e class com.mdmesh.agent.OfflineKioskReturnTest \
   com.mdmesh.agent.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-CI neither compiles nor runs `OfflineKioskReturnTest`: build it with the first command above after changing the
-classes it uses. The tests skip unless running on an offline Device Owner Android emulator with no existing kiosk or
-saved/delivered configuration.
+CI builds the instrumented tests but doesn't run them, so run this after changing the classes they use. The tests
+skip unless running on an offline Device Owner Android emulator with no existing kiosk or saved/delivered
+configuration.
 
 ### Getting OFF Device Owner (dev cycle)
 
@@ -128,3 +128,6 @@ manager, then re-run the enrollment loop.
 Production enrollment is via QR / NFC / zero-touch using the
 `GET_PROVISIONING_MODE` + `ADMIN_POLICY_COMPLIANCE` activities (already wired). The
 ADB loop above is for the dev inner loop only.
+
+A configuration's kiosk waits for the setup wizard's remaining pages, capped (`UserSetup`, `SetupWait`); see
+[KIOSK.md](../docs/KIOSK.md#set-up-a-kiosk).

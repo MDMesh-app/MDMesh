@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { ARRIVALS_POLL_MS, ARRIVALS_WATCH_MS } from '../enroll/arrivals';
-import { renderInConsole, stubApi } from '../test/console';
+import { renderInConsole, settled, stubApi } from '../test/console';
 
 const LOAD = { timeout: 10_000 };
 const CREATED = 1_700_000_000_000;
@@ -45,6 +45,7 @@ describe('Enroll: devices enrolled while the page is open', () => {
     renderInConsole(<AppRoutes />, { path: '/enroll' });
     const main = within(await screen.findByRole('main', undefined, LOAD));
     await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy(), LOAD);
+    await settled();
   });
 });
 
@@ -58,7 +59,7 @@ describe('Enroll: what a screen reader hears about arrivals', () => {
     // The list is not live: a look every 5 s would re-read it.
     expect(link.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
     expect(main.getByRole('list', { name: 'Enrolled while this page is open' })).toBeTruthy();
-    expect(main.getByRole('heading', { level: 3, name: 'Enrolled while this page is open' })).toBeTruthy();
+    expect(main.getByRole('heading', { level: 2, name: 'Enrolled while this page is open' })).toBeTruthy();
     await waitFor(
       () =>
         expect(main.getAllByRole('status').some((s) => s.textContent === 'new-1: Enrolled, getting its configuration….')).toBe(
@@ -81,18 +82,18 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
     act(async () => {
       await vi.advanceTimersByTimeAsync(ARRIVALS_POLL_MS);
     });
-  const after30min = () =>
+  const afterWatch = () =>
     act(async () => {
       vi.setSystemTime(Date.now() + ARRIVALS_WATCH_MS);
       // Two polls: a look still answering when the clock jumps schedules the next one only once it has its answer.
       await vi.advanceTimersByTimeAsync(ARRIVALS_POLL_MS);
       await vi.advanceTimersByTimeAsync(ARRIVALS_POLL_MS);
     });
-  const STOP = 'Stopped looking for new devices after 30 minutes.';
+  const STOP = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
   it('says it stopped looking, clears that on Look again with focus on the list, and says it again next time', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    // Looks so far: the clock jumps only once the page is looking (its 30 minutes start with the first look).
+    // Looks so far: the clock jumps only once the page is looking (its watch starts with the first look).
     let looks = 0;
     stubApi(
       api(() => {
@@ -105,20 +106,20 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
     await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy(), LOAD);
     await waitFor(() => expect(looks).toBeGreaterThan(0), LOAD);
 
-    await after30min();
+    await afterWatch();
     await waitFor(() => expect(said()).toEqual([STOP]), LOAD);
     const first = saidNodes()[0];
 
     fireEvent.click(main.getByRole('button', { name: 'Look again' }));
     // Look again goes away: focus lands on the list's heading, not on the page.
-    expect(document.activeElement).toBe(main.getByRole('heading', { level: 3, name: 'Enrolled while this page is open' }));
+    expect(document.activeElement).toBe(main.getByRole('heading', { level: 2, name: 'Enrolled while this page is open' }));
     // The old news is gone, so browse mode doesn't find a stop that no longer holds.
     await waitFor(() => expect(said()).toEqual([]), LOAD);
     await waitFor(() => expect(main.queryByRole('button', { name: 'Look again' })).toBeNull(), LOAD);
     const looked = looks;
     await waitFor(() => expect(looks).toBeGreaterThan(looked), LOAD);
 
-    await after30min();
+    await afterWatch();
     await waitFor(() => expect(said()).toEqual([STOP]), LOAD);
     // A new node: a live region reads an addition, not a text that stayed the same.
     const second = saidNodes()[0];

@@ -5,9 +5,16 @@ describe('outcomeKeyLabel', () => {
   it('names core’s keys after their configuration fields', () => {
     expect(outcomeKeyLabel('policies.usbStorage')).toBe('USB storage');
     expect(outcomeKeyLabel('kiosk')).toBe('Kiosk mode');
+    expect(outcomeKeyLabel('kiosk.guard')).toBe('Kiosk protection');
     expect(outcomeKeyLabel('location')).toBe('Location reporting');
     expect(outcomeKeyLabel('connectivity')).toBe('Connectivity');
     expect(outcomeKeyLabel('systemUpdate')).toBe('System updates');
+  });
+
+  it('names an inverted policy by its field, though its key is not the field’s', () => {
+    expect(outcomeKeyLabel('policies.screenshots')).toBe('Screenshots');
+    expect(outcomeKeyLabel('policies.factoryReset')).toBe('Factory reset');
+    expect(outcomeKeyLabel('policies.safeBoot')).toBe('Safe Mode');
   });
 
   it('names a server plugin’s key (policies.x.<plugin>.<key>) by its plugin and its key in words', () => {

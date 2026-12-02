@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { changelogNotes } from './vite.changelog.ts';
+import { THIRD_PARTY, licences } from './vite.licences.ts';
 
 // Dev server. Every same-origin path the console calls is proxied to the dev stack's edge (Caddy on :8088, see
 // docker-compose.dev.yml), which routes it exactly as production does: /rest, /files and /agent/ws to the server,
@@ -14,7 +15,7 @@ export default defineConfig(({ mode }) => {
   const route = (ws = false) => ({ target, changeOrigin: true, cookieDomainRewrite: '', ws });
 
   return {
-    plugins: [react(), changelogNotes(env.VITE_APP_VERSION)],
+    plugins: [react(), changelogNotes(env.VITE_APP_VERSION), licences()],
     resolve: {
       // The public surface extensions import (web/src/sdk), and what their tests import; tsconfig.app.json maps the
       // same names for the compiler. Exact matches, so `@mdmesh/console/<anything else>` resolves to nothing.
@@ -33,17 +34,25 @@ export default defineConfig(({ mode }) => {
       fsModuleCache: false,
     },
     build: {
+      // The bundled packages and their licences, served at /licenses/THIRD-PARTY.json; licences() checks them.
+      license: { fileName: THIRD_PARTY },
       rolldownOptions: {
         output: {
           // Third-party code in its own chunks: the app chunk stays under Vite's 500 kB warning, and a console
           // upgrade that only changes app code leaves the browser's cached vendor chunks valid.
           codeSplitting: {
+            // A group takes only the modules its test names; what they import goes to its own group (vendor).
+            includeDependenciesRecursively: false,
             groups: [
               { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler|cookie|set-cookie-parser)[\\/]/, priority: 2 },
               { name: 'leaflet', test: /node_modules[\\/]leaflet[\\/]/, priority: 2 },
               // The QR encoder is imported on demand (ui/QrCode): its own chunk keeps it out of the
               // vendor chunk every page loads, so only Enroll downloads it.
               { name: 'qrcode', test: /node_modules[\\/](qrcode|dijkstrajs)[\\/]/, priority: 2 },
+              // Radix's Select and Popover are for forms and filters, not the shell: their own chunks load with the
+              // first page that shows one, so the shell (menus, dialogs, tooltips) doesn't carry them.
+              { name: 'radix-select', test: /node_modules[\\/]@radix-ui[\\/]react-select[\\/]/, priority: 2 },
+              { name: 'radix-popover', test: /node_modules[\\/]@radix-ui[\\/]react-popover[\\/]/, priority: 2 },
               { name: 'vendor', test: /node_modules[\\/]/, priority: 1 },
             ],
           },

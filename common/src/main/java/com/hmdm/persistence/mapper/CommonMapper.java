@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -152,17 +153,6 @@ public interface CommonMapper {
                     "idleLogout = EXCLUDED.idleLogout "
     })
     void saveMiscSettings(Settings settings);
-
-    @Insert({
-            "INSERT INTO settings (twoFactor, customerId" +
-                    ") VALUES (" +
-                    "#{twoFactor}, #{customerId} " +
-                    ") " +
-                    "ON CONFLICT ON CONSTRAINT settings_customer_unique DO " +
-                    "UPDATE SET " +
-                    "twoFactor = EXCLUDED.twoFactor "
-    })
-    void setTwoFactor(Settings settings);
 
     @Select({"SELECT COUNT(*) FROM settings"})
     int getSettingsCount();

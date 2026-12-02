@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -91,10 +92,6 @@ public class CommonDAO extends AbstractDAO<Settings> {
             }
             this.mapper.saveMiscSettings(s);
         });
-    }
-
-    public void setTwoFactor(Settings settings) {
-        insertRecord(settings, this.mapper::setTwoFactor);
     }
 
     /**

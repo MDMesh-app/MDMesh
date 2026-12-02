@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -43,6 +44,7 @@ import com.hmdm.rest.resource.support.KioskBackgroundImageAssets;
 import com.hmdm.rest.resource.support.KioskBackgroundImageInfo;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.DesiredConfigBuilder;
+import com.hmdm.util.KioskExitPin;
 import com.hmdm.util.FileUtil;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -213,19 +215,19 @@ public class ConfigurationResource {
     @ApiOperation(
             value = "Create or update configuration",
             notes = "Creates a new configuration (if id is not provided) or update existing one otherwise. " +
-                    "An update replaces the configuration: every column, and the applications list, are written " +
-                    "as sent, so a column left out becomes null and a missing applications list removes every app. " +
-                    "Only files, applicationSettings, extensions and managedAppPermissions left out (null) are kept; " +
+                    "An update replaces the configuration: every column is written as sent, so a column left out " +
+                    "becomes null. applications, files, applicationSettings, extensions and managedAppPermissions " +
+                    "left out (null) are kept; " +
                     "an empty list (or object) clears them. managedAppPermissions ({applicationId, permission, state}, " +
-                    "state grant or deny; absent = Default) keeps only the rules for apps the save installs; a " +
+                    "state grant or deny; absent = Default) keeps only the rules for apps the configuration installs; a " +
                     "malformed, duplicated or excess rule is refused with HTTP 400. extensions are checked once the user may save (com.hmdm.extension.ConfigurationExtensions), " +
                     "the plugins' validators on the namespaces the save changes: " +
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
-                    "An explicit \"applications\": null and a connectivityMode other than adaptive, alwaysOn or " +
-                    "null are refused with HTTP 400. So, on a save that changes systemUpdateType, systemUpdateFrom " +
-                    "or systemUpdateTo (or creates the configuration), are a systemUpdateType other than 0 to 3 and " +
-                    "a Scheduled (2) one without systemUpdateFrom and systemUpdateTo as two different HH:MM times. " +
+                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
+                    "So, on a save that changes systemUpdateType, systemUpdateFrom or systemUpdateTo (or creates the " +
+                    "configuration), are a systemUpdateType other than 0 to 3 and a Scheduled (2) one without " +
+                    "systemUpdateFrom and systemUpdateTo as two different HH:MM times. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -235,7 +237,10 @@ public class ConfigurationResource {
                     "with an ERROR whose message says why. backgroundImageFit and backgroundImageFocalX/Y left out " +
                     "keep the stored ones, except that a replace without a focal point centres it. " +
                     "locationServicesAction is keep (the default), on, off, or notManaged; " +
-                    "ordinary saves preserve the stored Location-services policy."
+                    "ordinary saves preserve the stored Location-services policy. " +
+                    "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
+                    "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
+                    "is refused with HTTP 400."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -247,17 +252,16 @@ public class ConfigurationResource {
                     ", user " + SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
-        if (configuration == null || configuration.getApplications() == null) {
-            // Saving needs the applications list (an empty one for none); null used to fail with a 500.
-            throw new BadRequestException("applications must be a list");
+        if (configuration == null) {
+            throw new BadRequestException("a configuration is required");
         }
         if (configuration.getConnectivityMode() != null
                 && DesiredConfigBuilder.connectivityMode(configuration.getConnectivityMode()) == null) {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
             throw new BadRequestException("connectivityMode must be adaptive, alwaysOn or null");
         }
-        normalizeManagedAppPermissions(configuration);
-        // Devices apply it now (config.apply systemUpdate, 1.11): a window they can't use would be sent as Default.
+        validateManagedAppPermissions(configuration);
+        // Devices apply it now (config.apply systemUpdate, 1.13): a window they can't use would be sent as Default.
         String systemUpdateError = systemUpdateError(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
@@ -277,6 +281,7 @@ public class ConfigurationResource {
                         return Response.PERMISSION_DENIED();
                     }
                     if (systemUpdateError != null) throw new BadRequestException(systemUpdateError);
+                    validateKioskPin(configuration, null);
                     imageApplied = canonicalizeBackgroundImage(configuration, null);
                     imageHeld = imageApplied;
                     applyLocationServicesUpdate(configuration, null);
@@ -289,11 +294,9 @@ public class ConfigurationResource {
                     this.configurationDAO.insertConfiguration(configuration);
                     // Saved: the copy is the configuration's now, whatever fails after this.
                     imageApplied = null;
-                    User user = SecurityContext.get().getCurrentUser().get();
-                    if (!user.isAllConfigAvailable()) {
+                    if (!SecurityContext.get().getCurrentUser().get().isAllConfigAvailable()) {
                         // User should get permissions to edit a configuration he created
-                        user.getConfigurations().add(new LookupItem(configuration.getId(), null));
-                        userDAO.updateUserMainDetails(user);
+                        userDAO.grantOwnAccessToNewConfiguration(configuration.getId());
                     }
                 } else {
                     if (!configurationDAO.hasConfigurationAccess(id)) {
@@ -307,6 +310,7 @@ public class ConfigurationResource {
                     if (systemUpdateError != null && systemUpdateChanges(configuration, stored)) {
                         throw new BadRequestException(systemUpdateError);
                     }
+                    validateKioskPin(configuration, stored);
                     imageApplied = canonicalizeBackgroundImage(configuration, stored);
                     imageHeld = imageApplied;
                     applyLocationServicesUpdate(configuration, stored);
@@ -347,24 +351,18 @@ public class ConfigurationResource {
             java.util.regex.Pattern.compile("android\\.permission\\.[A-Z][A-Z0-9_]*");
 
     /**
-     * Checks a save's managedAppPermissions and keeps only the rules for apps the save installs. A rule for an app
-     * the save leaves out or doesn't install is dropped, not refused: another path (the Applications page, a new
-     * version) can change a configuration's apps under the editor, and the console still holds that app's rules, so
-     * refusing would make the configuration unsaveable. Null (an older console or API client) keeps what is stored.
+     * Checks a save's managedAppPermissions, with or without its applications. Null (an older console or API client)
+     * keeps what is stored. The store keeps only the rules for apps the configuration installs (ConfigurationDAO).
      *
      * @throws BadRequestException for a malformed rule: a state other than grant or deny, a permission name that is
      *                             not android.permission.*, too long, duplicated, or more than
      *                             {@link #MAX_RULES_PER_APP} for one app
      */
-    static void normalizeManagedAppPermissions(Configuration configuration) {
+    static void validateManagedAppPermissions(Configuration configuration) {
         List<ManagedAppPermission> rules = configuration.getManagedAppPermissions();
         if (rules == null) return;
-        Set<Integer> eligibleApps = configuration.getApplications().stream()
-                .filter(app -> app != null && app.getId() != null && app.getAction() == DesiredConfigBuilder.ACTION_INSTALL)
-                .map(Application::getId).collect(Collectors.toSet());
         Set<String> seen = new HashSet<String>();
         java.util.Map<Integer, Integer> perApp = new java.util.HashMap<Integer, Integer>();
-        List<ManagedAppPermission> kept = new java.util.ArrayList<ManagedAppPermission>();
         for (ManagedAppPermission rule : rules) {
             if (rule == null || rule.getApplicationId() == null || rule.getPermission() == null
                     || rule.getPermission().length() > MAX_PERMISSION_LENGTH
@@ -375,9 +373,7 @@ public class ConfigurationResource {
                 throw new BadRequestException("managedAppPermissions must be unique android.permission.* names set to "
                         + "grant or deny, at most " + MAX_RULES_PER_APP + " per app");
             }
-            if (eligibleApps.contains(rule.getApplicationId())) kept.add(rule);
         }
-        configuration.setManagedAppPermissions(kept);
     }
 
     private void undo(KioskBackgroundImageAssets.Applied applied) {
@@ -400,6 +396,15 @@ public class ConfigurationResource {
                     .entity(Response.ERROR(e.getMessage()))
                     .build());
         }
+    }
+
+    /**
+     * A new or changed kiosk exit PIN must be 6 to 12 digits, or empty ({@link KioskExitPin}). A PIN saved before that
+     * rule and sent back unchanged is kept, so a configuration that has one stays editable and its devices keep it.
+     */
+    static void validateKioskPin(Configuration c, Configuration stored) {
+        String problem = KioskExitPin.problem(c.getPassword(), stored == null ? null : stored.getPassword());
+        if (problem != null) throw badRequest(problem);
     }
 
     /** fit is fill, fit or null; a focal coordinate is null or a number from 0 to 1 (NaN and infinities refused). */
@@ -552,11 +557,9 @@ public class ConfigurationResource {
             } finally {
                 if (held != null) held.release();
             }
-            User user = SecurityContext.get().getCurrentUser().get();
-            if (!user.isAllConfigAvailable()) {
+            if (!SecurityContext.get().getCurrentUser().get().isAllConfigAvailable()) {
                 // User should get permissions to edit a configuration he created
-                user.getConfigurations().add(new LookupItem(copy.getId(), null));
-                userDAO.updateUserMainDetails(user);
+                userDAO.grantOwnAccessToNewConfiguration(copy.getId());
             }
             return Response.OK();
         }

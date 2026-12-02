@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 package com.hmdm.rest.resource;
 
@@ -13,7 +13,6 @@ import com.hmdm.rest.json.agent.AgentCheckInResponse;
 import com.hmdm.rest.json.agent.AgentCommandResult;
 import com.hmdm.rest.resource.support.ApkHashResolver;
 import com.hmdm.rest.resource.support.AppReconciler;
-import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
@@ -99,7 +98,7 @@ public class AgentCheckInWipeTest {
         String files = Files.createTempDirectory("files").toString();
         InstallHashes hashes = new InstallHashes(new ApkHashResolver(files, "https://mdm.example.com"), unsecureDAO);
         resource = new AgentResource(unsecureDAO, null, commands,
-                new ConfigAppInstaller(null, null, null, null), reconciler, new AppReconciler(null, null, null, null),
+                reconciler, new AppReconciler(null, null, null, null),
                 requeuer, hashes, new KioskLockoutAlert(null, null, null), null);
     }
 

@@ -5,7 +5,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Configuration } from '../api/configurations';
 import { AppRoutes } from '../App';
-import { renderInConsole, stubApi } from '../test/console';
+import { renderInConsole, settled, stubApi } from '../test/console';
+import { chooseOption, selectValue } from '../test/select';
 
 const LOAD = { timeout: 10_000 };
 
@@ -20,6 +21,8 @@ function open(config: Partial<Configuration> = {}, route?: string) {
       puts.push(body);
       return { ...stored, ...body };
     }
+    // After a save the console goes back to the list.
+    if (p === '/private/configurations/search') return [stored];
     if (p === `/private/configurations/${stored.id}`) return stored;
     if (p === `/private/configurations/applications/${stored.id}`) return [];
     if (p.startsWith('/private/applications/search')) return [];
@@ -33,7 +36,14 @@ function open(config: Partial<Configuration> = {}, route?: string) {
   return puts;
 }
 
-const updates = () => screen.findByRole<HTMLSelectElement>('combobox', { name: 'System updates' }, LOAD);
+const updates = () => screen.findByRole('combobox', { name: 'System updates' }, LOAD);
+/** The Select's choices as its open list shows them; picking the current one closes it again. */
+function choicesOf(select: HTMLElement) {
+  fireEvent.click(select);
+  const names = screen.getAllByRole('option').map((o) => o.textContent);
+  fireEvent.click(document.querySelector<HTMLElement>('[role="option"][data-state="checked"]')!);
+  return names;
+}
 const from = () => screen.getByLabelText<HTMLInputElement>('Window from');
 const to = () => screen.getByLabelText<HTMLInputElement>('Window to');
 /** Whether the row's control sits in a disabled fieldset (FieldRow `disabled`). */
@@ -57,38 +67,40 @@ describe('configuration editor: System updates', () => {
     open();
     const select = await updates();
     expect(select.closest('section')?.id).toBe('network');
-    expect([...select.options].map((o) => o.textContent)).toEqual([
+    expect(choicesOf(select)).toEqual([
       'Device default', 'Install automatically', 'Install in a daily window', 'Postpone (up to 30 days)',
     ]);
-    expect(select.value).toBe('0');
+    expect(selectValue(select)).toBe('0');
     expect(rowOff(from())).toBe(true);
     expect(rowOff(to())).toBe(true);
 
-    fireEvent.change(select, { target: { value: '2' } });
+    chooseOption(select, { value: 2 });
     expect(rowOff(from())).toBe(false);
     expect(rowOff(to())).toBe(false);
+    await settled();
   });
 
   it('counts the type and the window as changes, Discard puts them back, and saves 0..3 and HH:MM', async () => {
     const puts = open();
-    fireEvent.change(await updates(), { target: { value: '2' } });
+    chooseOption(await updates(), { value: 2 });
     fireEvent.change(from(), { target: { value: '22:00' } });
     fireEvent.change(to(), { target: { value: '04:00' } });
     expect(within(saveBar()!).getByText('3 unsaved changes')).toBeTruthy();
     expect(network().textContent).toContain('3 changed');
 
     fireEvent.click(within(saveBar()!).getByRole('button', { name: 'Discard' }));
-    expect((await updates()).value).toBe('0');
+    expect(selectValue(await updates())).toBe('0');
     expect(from().value).toBe('');
     expect(saveBar()).toBeNull();
 
     // A window across midnight is fine.
-    fireEvent.change(await updates(), { target: { value: '2' } });
+    chooseOption(await updates(), { value: 2 });
     fireEvent.change(from(), { target: { value: '22:00' } });
     fireEvent.change(to(), { target: { value: '04:00' } });
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ systemUpdateType: 2, systemUpdateFrom: '22:00', systemUpdateTo: '04:00' });
+    await settled();
   });
 
   it.each([
@@ -98,18 +110,19 @@ describe('configuration editor: System updates', () => {
   ])('saves %s as %i, keeping the stored window times as they are', async (_label, type) => {
     const puts = open({ systemUpdateType: 2, systemUpdateFrom: '01:00', systemUpdateTo: '05:00' });
     const select = await updates();
-    expect(select.value).toBe('2');
+    expect(selectValue(select)).toBe('2');
     expect(from().value).toBe('01:00');
-    fireEvent.change(select, { target: { value: String(type) } });
+    chooseOption(select, { value: type });
     expect(rowOff(from())).toBe(true);
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ systemUpdateType: type, systemUpdateFrom: '01:00', systemUpdateTo: '05:00' });
+    await settled();
   });
 
   it('refuses a daily window without both times, or with equal ones, until it is fixed', async () => {
     const puts = open();
-    fireEvent.change(await updates(), { target: { value: '2' } });
+    chooseOption(await updates(), { value: 2 });
     // Nothing is flagged before a save.
     expect(alertIn('network')).toBeUndefined();
 
@@ -139,6 +152,7 @@ describe('configuration editor: System updates', () => {
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ systemUpdateType: 2, systemUpdateFrom: '22:00', systemUpdateTo: '06:00' });
+    await settled();
   });
 
   const editDescription = () => {
@@ -157,6 +171,7 @@ describe('configuration editor: System updates', () => {
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ systemUpdateType: 2, systemUpdateFrom: from, systemUpdateTo: to, description: 'Back room' });
+    await settled();
   });
 
   it.each([
@@ -170,6 +185,7 @@ describe('configuration editor: System updates', () => {
     fireEvent.click(create);
     await waitFor(() => expect(toastText()).toContain(`System updates: ${message}`));
     expect(puts).toHaveLength(0);
+    await settled();
   });
 
   it('checks a stored daily window once the save changes it', async () => {
@@ -179,28 +195,31 @@ describe('configuration editor: System updates', () => {
     await save();
     await waitFor(() => expect(toastText()).toContain('System updates: Set the time the daily window ends.'));
     expect(puts).toHaveLength(0);
+    await settled();
   });
 
   it('shows a stored type it has no choice for as unknown, and keeps it on an unrelated edit', async () => {
     const puts = open({ systemUpdateType: 5 });
     const select = await updates();
-    expect(select.value).toBe('5');
-    expect(select.selectedOptions[0].textContent).toBe('Unknown (5)');
+    expect(selectValue(select)).toBe('5');
+    expect(select.textContent).toContain('Unknown (5)');
 
     editDescription();
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ systemUpdateType: 5, description: 'Back room' });
+    await settled();
   });
 
   it('can replace a stored type it has no choice for', async () => {
     const puts = open({ systemUpdateType: 5 });
     const select = await updates();
-    fireEvent.change(select, { target: { value: '0' } });
-    expect(select.value).toBe('0');
-    expect([...select.options].map((o) => o.textContent)).not.toContain('Unknown (5)');
+    chooseOption(select, { value: 0 });
+    expect(selectValue(select)).toBe('0');
+    expect(choicesOf(select)).not.toContain('Unknown (5)');
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ systemUpdateType: 0 });
+    await settled();
   });
 });

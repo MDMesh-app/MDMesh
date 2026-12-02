@@ -1,22 +1,5 @@
 /*
- *
- * Headwind MDM: Open Source Android MDM Software
- * https://h-mdm.com
- *
- * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *       http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.util;
@@ -68,6 +51,67 @@ public class RolloutProgressTest {
         // A device already on target is UPDATED even if it no longer advertises the capability.
         assertEquals(RolloutProgress.Status.UPDATED,
                 RolloutProgress.classify("1.2.0", row("a", "1.2.0", CAPS_NONE), false));
+    }
+
+    @Test
+    public void aDeviceOnANewerAgentIsUpdatedAndNeverOutstanding() {
+        // Queuing it the target would be a downgrade the agent refuses, and the rollout would never complete.
+        assertEquals(RolloutProgress.Status.UPDATED,
+                RolloutProgress.classify("1.2.0", row("a", "1.3.0", CAPS_OK), false));
+        assertEquals(RolloutProgress.Status.UPDATED,
+                RolloutProgress.classify("1.2.0", row("a", "1.2.1", CAPS_OK), true));
+        assertEquals(RolloutProgress.Status.UPDATED,
+                RolloutProgress.classify("0.9.0", row("a", "0.10.0", CAPS_OK), false)); // numeric, not text
+        assertEquals(RolloutProgress.Status.UPDATED,
+                RolloutProgress.classify("1.2.0", row("a", "2.0.0", CAPS_NONE), false));
+        assertEquals(RolloutProgress.Status.OUTSTANDING,
+                RolloutProgress.classify("0.10.0", row("a", "0.9.0", CAPS_OK), false));
+        assertEquals(RolloutProgress.Status.OUTSTANDING,
+                RolloutProgress.classify("1.2.0", row("a", "1.1.9", CAPS_OK), false));
+    }
+
+    @Test
+    public void comparesVersionsTheWayReleasesAreNumbered() {
+        assertTrue(RolloutProgress.atOrAbove("1.2.0", "1.2.0"));
+        assertTrue(RolloutProgress.atOrAbove("1.2", "1.2.0"));          // a missing part is 0
+        assertTrue(RolloutProgress.atOrAbove("v1.2.0", "1.2.0"));
+        assertTrue(RolloutProgress.atOrAbove(" 1.2.0 ", "1.2.0"));
+        assertTrue(RolloutProgress.atOrAbove("1.2.0+42", "1.2.0"));     // build metadata doesn't count
+        assertTrue(RolloutProgress.atOrAbove("1.3.0-dev", "1.2.0"));
+        assertFalse(RolloutProgress.atOrAbove("1.2.0-rc1", "1.2.0"));   // a pre-release is below its release
+        assertTrue(RolloutProgress.atOrAbove("1.2.0-rc1", "1.2.0-rc1"));
+        assertFalse(RolloutProgress.atOrAbove("1.1.99", "1.2.0"));
+    }
+
+    @Test
+    public void anUnreadableOrMissingVersionIsNeverAtOrAboveTheTarget() {
+        // Unknown means "not shown to be current": the device stays in the rollout, as before, rather than being
+        // counted done on a guess.
+        assertFalse(RolloutProgress.atOrAbove(null, "1.2.0"));
+        assertFalse(RolloutProgress.atOrAbove("", "1.2.0"));
+        assertFalse(RolloutProgress.atOrAbove("   ", "1.2.0"));
+        assertFalse(RolloutProgress.atOrAbove("unknown", "1.2.0"));
+        assertFalse(RolloutProgress.atOrAbove("1..2", "1.2.0"));
+        assertFalse(RolloutProgress.atOrAbove("99999999999999999999.0", "1.2.0")); // no overflow into "newer"
+        assertFalse(RolloutProgress.atOrAbove("1.2.0", null));
+        assertFalse(RolloutProgress.atOrAbove("1.2.0", ""));
+        // A target that isn't a version still matches itself exactly, and nothing else.
+        assertTrue(RolloutProgress.atOrAbove("nightly", "nightly"));
+        assertFalse(RolloutProgress.atOrAbove("9.9.9", "nightly"));
+        assertEquals(RolloutProgress.Status.OUTSTANDING,
+                RolloutProgress.classify("1.2.0", row("a", "garbage", CAPS_OK), false));
+        assertEquals(RolloutProgress.Status.OUTSTANDING,
+                RolloutProgress.classify("1.2.0", row("a", null, CAPS_OK), false));
+    }
+
+    @Test
+    public void aCohortOnNewerAgentsIsComplete() {
+        RolloutProgress.Counts c = RolloutProgress.counts("1.2.0", Arrays.asList(
+                row("a", "1.2.0", CAPS_OK),
+                row("b", "1.3.0", CAPS_OK)), new HashSet<>(Collections.singletonList("b")));
+        assertEquals(2, c.getUpdated());
+        assertEquals(0, c.getPending());
+        assertTrue(RolloutProgress.isComplete(c));
     }
 
     @Test

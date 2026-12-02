@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { fetchCurrentUser } from '../../api/auth';
 import {
   getUser,
   listAccessConfigurations,
@@ -9,12 +10,26 @@ import {
   type ManagedUser,
   type UserRole,
 } from '../../api/users';
-import { Button, Callout, Checkbox, Field, Input, Modal, PasswordInput, RuleList, Select, type Rule } from '../../ui';
+import {
+  Button,
+  Callout,
+  Checkbox,
+  Field,
+  Input,
+  Modal,
+  PasswordInput,
+  RuleList,
+  Select,
+  Skeleton,
+  type Rule,
+} from '../../ui';
 import { MIN_LENGTH } from '../settings/ChangePasswordModal';
 
 export function AccessPicker({
   label,
   all,
+  allLocked = false,
+  allStored = false,
   onAll,
   items,
   selected,
@@ -22,6 +37,10 @@ export function AccessPicker({
 }: {
   label: string;
   all: boolean;
+  /** The caller doesn't reach all of these themselves, so the server would refuse to grant it. */
+  allLocked?: boolean;
+  /** The account had "all" when the editor opened: keeping it is no grant, so it can be checked again. */
+  allStored?: boolean;
   onAll: (all: boolean) => void;
   items: AccessItem[];
   selected: AccessItem[];
@@ -30,38 +49,67 @@ export function AccessPicker({
   // Keep a selected item even if a list no longer returns it; editing a name must not silently broaden access.
   const choices = [...items, ...selected.filter((s) => !items.some((i) => i.id === s.id))];
   return (
-    <fieldset className="users-scope">
+    <fieldset className="v2-users-scope">
       <legend>{label}</legend>
-      <label>
-        <Checkbox checked={all} onChange={(e) => onAll(e.target.checked)} /> All {label.toLowerCase()}
-      </label>
+      <Checkbox
+        className="v2-users-choice"
+        checked={all}
+        // Never a checked box greyed out: a stored "all" can still be cleared, and checked again in the same edit
+        disabled={allLocked && !all && !allStored}
+        onChange={(e) => onAll(e.target.checked)}
+        label={`All ${label.toLowerCase()}`}
+      />
+      {allLocked && !all && !allStored ? (
+        <p className="v2-users-help">Your own access is limited, so you can give only what you have.</p>
+      ) : null}
       {!all && (
-        <div className="users-choices">
-          {choices.map((item) => (
-            <label key={item.id}>
+        <>
+          <div className="v2-users-choices">
+            {choices.map((item) => (
               <Checkbox
+                key={item.id}
+                className="v2-users-choice"
                 checked={selected.some((s) => s.id === item.id)}
                 onChange={(e) =>
                   onSelect(e.target.checked ? [...selected, item] : selected.filter((s) => s.id !== item.id))
                 }
+                label={item.name}
               />
-              {item.name}
-            </label>
-          ))}
-          {!choices.length && <p>No {label.toLowerCase()} available.</p>}
-          <small>With none selected, this account has access to none.</small>
-        </div>
+            ))}
+          </div>
+          <p className="v2-users-help">
+            {choices.length ? 'With none selected, this account reaches none.' : `No ${label.toLowerCase()} to choose from.`}
+          </p>
+        </>
       )}
     </fieldset>
   );
 }
 
+/** Placeholder for the form while the account and its access options load. */
+function FormSkeleton({ fields }: { fields: number }) {
+  return (
+    <div className="v2-users-loading" role="status">
+      <span className="v2-visually-hidden">Loading the account and its access options</span>
+      {Array.from({ length: fields }, (_, i) => (
+        <div key={i} className="v2-users-loading__field" aria-hidden="true">
+          <Skeleton width="25%" />
+          <Skeleton height="control" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function UserEditor({
+  open = true,
   target,
   roles,
   onClose,
   onSaved,
 }: {
+  /** False while it animates closed (the caller keeps it mounted). */
+  open?: boolean;
   target: ManagedUser | 'new';
   roles: UserRole[];
   onClose: () => void;
@@ -74,8 +122,9 @@ export function UserEditor({
           name: '',
           email: '',
           userRole: { name: '', permissions: [] },
-          allDevicesAvailable: true,
-          allConfigAvailable: true,
+          // Nothing until chosen: "all" is a deliberate choice, and one the server refuses a limited admin
+          allDevicesAvailable: false,
+          allConfigAvailable: false,
           groups: [],
           configurations: [],
         }
@@ -88,6 +137,12 @@ export function UserEditor({
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  // The caller's own password, for the changes the server asks it for (see needsCurrentPassword)
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [askCurrent, setAskCurrent] = useState(false);
+  const [storedEmail, setStoredEmail] = useState('');
+  const [callerLimited, setCallerLimited] = useState({ devices: false, configs: false });
+  const [storedAll, setStoredAll] = useState({ devices: false, configs: false });
   const rulesId = useId();
   useEffect(() => {
     const controller = new AbortController();
@@ -95,10 +150,22 @@ export function UserEditor({
       target === 'new' ? Promise.resolve(null) : getUser(target.id!, controller.signal),
       listGroups(controller.signal),
       listAccessConfigurations(controller.signal),
+      // Only to grey out what the server would refuse: the editor opens without it, and the server still checks
+      fetchCurrentUser(controller.signal).catch(() => null),
     ])
-      .then(([user, g, c]) => {
+      .then(([user, g, c, caller]) => {
         if (controller.signal.aborted) return;
-        if (user) setDraft({ ...user, groups: user.groups ?? [], configurations: user.configurations ?? [] });
+        // The caller's access as the server has it now, not as it was at sign-in. The lists hold only what they reach.
+        const unlimited = !!(caller?.superAdmin || caller?.userRole?.superAdmin);
+        setCallerLimited({
+          devices: !unlimited && caller?.allDevicesAvailable === false,
+          configs: !unlimited && caller?.allConfigAvailable === false,
+        });
+        if (user) {
+          setDraft({ ...user, groups: user.groups ?? [], configurations: user.configurations ?? [] });
+          setStoredEmail(user.email ?? '');
+          setStoredAll({ devices: !!user.allDevicesAvailable, configs: !!user.allConfigAvailable });
+        }
         setGroups(g ?? []);
         setConfigs(c ?? []);
         setReady(true);
@@ -115,6 +182,10 @@ export function UserEditor({
   const matches = password === confirmation;
   const showRules = typed || target === 'new';
   const passwordValid = showRules ? longEnough && matches : true;
+  // Creating an account takes the caller's own password, and so does changing another account's email (recovery links
+  // go there) or password. askCurrent: the server asked for it anyway (the email changed meanwhile).
+  const needsCurrentPassword =
+    target === 'new' || typed || askCurrent || (draft?.email ?? '').trim() !== storedEmail.trim();
   const rules: Rule[] = [
     { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: password ? longEnough : null },
     { key: 'match', label: 'Both passwords match', met: confirmation ? matches : null },
@@ -126,19 +197,28 @@ export function UserEditor({
       setError(longEnough ? 'The passwords do not match.' : `Use a password of at least ${MIN_LENGTH} characters.`);
       return;
     }
+    if (needsCurrentPassword && !currentPassword) {
+      setError('Enter your current password.');
+      return;
+    }
     setBusy(true);
     try {
-      await saveUser(draft, password);
+      await saveUser(draft, password, needsCurrentPassword ? currentPassword : '');
       onSaved();
     } catch (e) {
-      setError(managementError(e));
+      if (e instanceof Error && e.message === 'error.password.wrong' && !needsCurrentPassword) {
+        setAskCurrent(true);
+        setError('Enter your current password to save this change.');
+      } else {
+        setError(managementError(e));
+      }
     } finally {
       setBusy(false);
     }
   };
   return (
     <Modal
-      open
+      open={open}
       title={target === 'new' ? 'New user' : `Edit ${target.login}`}
       onClose={() => {
         if (!busy) onClose();
@@ -147,14 +227,17 @@ export function UserEditor({
       description="Set the account’s role and the devices and configurations it can access."
       footer={
         <>
-          <Button disabled={busy} onClick={onClose}>
+          <Button size="lg" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button
+            size="lg"
             variant="primary"
             type="submit"
             form="user-form"
-            disabled={!ready || !draft?.userRole?.id || !passwordValid || busy}
+            disabled={
+              !ready || !draft?.userRole?.id || !passwordValid || (needsCurrentPassword && !currentPassword) || busy
+            }
           >
             {busy ? 'Saving…' : 'Save user'}
           </Button>
@@ -167,17 +250,17 @@ export function UserEditor({
         </Callout>
       )}
       {!ready || !draft ? (
-        <p role="status">{error ? 'Close this dialog and try again.' : 'Loading account and access options…'}</p>
+        error ? null : <FormSkeleton fields={4} />
       ) : (
         <form
           id="user-form"
-          className="users-form"
+          className="v2-users-form"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
-          <fieldset disabled={busy} className="users-fields">
+          <fieldset disabled={busy} className="v2-users-fields">
             <Field label="Login">
               <Input
                 value={draft.login}
@@ -240,9 +323,29 @@ export function UserEditor({
               />
             </Field>
             {showRules && <RuleList id={rulesId} rules={rules} />}
+            {needsCurrentPassword && (
+              <Field
+                label="Your current password"
+                help={
+                  target === 'new'
+                    ? 'Needed to create an account.'
+                    : 'Needed to change another account’s email or password.'
+                }
+              >
+                <PasswordInput
+                  value={currentPassword}
+                  required
+                  autoComplete="current-password"
+                  toggleLabel="Show your current password"
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </Field>
+            )}
             <AccessPicker
               label="Device groups"
               all={draft.allDevicesAvailable}
+              allLocked={callerLimited.devices}
+              allStored={storedAll.devices}
               onAll={(allDevicesAvailable) => update({ allDevicesAvailable })}
               items={groups}
               selected={draft.groups}
@@ -251,6 +354,8 @@ export function UserEditor({
             <AccessPicker
               label="Configurations"
               all={draft.allConfigAvailable}
+              allLocked={callerLimited.configs}
+              allStored={storedAll.configs}
               onAll={(allConfigAvailable) => update({ allConfigAvailable })}
               items={configs}
               selected={draft.configurations}

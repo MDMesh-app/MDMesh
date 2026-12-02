@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../api/auth';
 import { AppRoutes } from '../../App';
-import { ROLES, registryOf, renderInConsole, stubApi } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -36,8 +36,15 @@ function api(path: string, init?: RequestInit): unknown {
   return null;
 }
 
-function open(path: string, { registry = registryOf(demo), user = ROLES.superAdmin }: { registry?: Registry; user?: AuthUser } = {}) {
-  const fetch = stubApi(api);
+function open(
+  path: string,
+  {
+    registry = registryOf(demo),
+    user = ROLES.superAdmin,
+    server = api,
+  }: { registry?: Registry; user?: AuthUser; server?: typeof api } = {},
+) {
+  const fetch = stubApi(server);
   renderInConsole(<AppRoutes />, { path, registry, user });
   return fetch;
 }
@@ -70,6 +77,7 @@ describe('settings.section', () => {
   it('shows core’s sections and nav as before without extensions', async () => {
     open('/settings', { registry: registryOf() });
     await main().findByRole('heading', { name: 'Appearance' });
+    await settled();
     expect(navLinks()).toEqual([
       ['Account', '#account'], ['Server', '#server'], ['Updates', '#updates'], ['Agent rollout', '#agent-rollout'],
       ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
@@ -90,6 +98,7 @@ describe('settings.section', () => {
   it('drops a core section with its nav entry when it leaves the registry', async () => {
     open('/settings', { registry: coreWithout('settings.section:enrollment') });
     await main().findByRole('heading', { name: 'Appearance' });
+    await settled();
     expect(sectionIds()).not.toContain('enrollment');
     expect(navLinks().map(([label]) => label)).not.toContain('Enrollment');
   });
@@ -100,6 +109,7 @@ describe('settings.section', () => {
     ]);
     open('/settings', { registry: registryOf(gated), user: ROLES.user });
     await main().findByRole('heading', { name: 'Appearance' });
+    await settled();
     expect(navLinks().map(([label]) => label)).not.toContain('Audit');
   });
 
@@ -135,27 +145,33 @@ describe('settings.section', () => {
 
 describe('overview.card', () => {
   const statLabels = () => Array.from(document.querySelectorAll('.v2-statgrid .v2-stat__label')).map((d) => d.textContent);
-  const columns = () =>
-    Array.from(document.querySelectorAll('.v2-ov-row')).map((row) =>
-      Array.from(row.children).map((col) => [col.className, Array.from(col.children).map((c) => c.getAttribute('aria-labelledby') ?? c.getAttribute('aria-label'))]),
-    );
+  /** The card rows of the Overview grid: each main cell starts a row, the aside cell after it joins that row. */
+  const columns = () => {
+    const rows: Array<Array<[string, Array<string | null>]>> = [];
+    for (const cell of Array.from(document.querySelectorAll('.v2-ov-main, .v2-ov-aside'))) {
+      const kind = cell.classList.contains('v2-ov-main') ? 'v2-ov-main' : 'v2-ov-aside';
+      const cards = Array.from(cell.children).map((c) => c.getAttribute('aria-labelledby') ?? c.getAttribute('aria-label'));
+      if (kind === 'v2-ov-main' || rows.length === 0) rows.push([]);
+      rows[rows.length - 1].push([kind, cards]);
+    }
+    return rows;
+  };
 
   it('lays out core’s cards in their rows and columns as before without extensions', async () => {
     open('/', { registry: registryOf() });
-    await main().findByText('Config in sync');
-    expect(statLabels()).toEqual(['Config in sync']);
-    expect(columns()).toEqual([
-      [['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['v2-ov-cfg']]],
-      [['v2-ov-main', ['v2-ov-act']], ['v2-ov-side', ['v2-ov-srv']]],
-    ]);
+    await main().findByText('Configuration in sync');
+    await settled();
+    expect(statLabels()).toEqual(['Configuration in sync']);
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
   });
 
   it('stacks an aside card under the core card ahead of it, and places a stat tile among core’s', async () => {
     open('/');
     await main().findByRole('heading', { name: 'Demo card' });
     await main().findByText('Demo stat');
-    expect(statLabels()).toEqual(['Config in sync', 'Demo stat']);
-    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['v2-ov-cfg', 'Demo card']]]);
+    await settled();
+    expect(statLabels()).toEqual(['Configuration in sync', 'Demo stat']);
+    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'Demo card', 'v2-ov-srv']]]);
   });
 
   it('keeps By configuration’s column width when an extension aside heads that column', async () => {
@@ -164,12 +180,14 @@ describe('overview.card', () => {
     ]);
     open('/', { registry: registryOf(ahead) });
     await main().findByRole('heading', { name: 'Demo card' });
-    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg']]]);
+    await settled();
+    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg', 'v2-ov-srv']]]);
   });
 
   it('drops a core card when it leaves the registry', async () => {
     open('/', { registry: coreWithout('overview.card:recent-activity') });
-    await main().findByText('Config in sync');
+    await main().findByText('Configuration in sync');
+    await settled();
     expect(columns().flat().map(([, cards]) => cards).flat()).not.toContain('v2-ov-act');
   });
 
@@ -178,7 +196,8 @@ describe('overview.card', () => {
     const broken = ext('broken', [{ slot: 'overview.card', id: 'oops', order: 50, placement: 'main', component: throwing('boom') }]);
     open('/', { registry: registryOf(broken) });
     expect(await main().findByText(/The “Broken” extension ran into a problem/)).toBeTruthy();
-    expect(main().getByText('Config in sync')).toBeTruthy();
+    await settled();
+    expect(main().getByText('Configuration in sync')).toBeTruthy();
     expect(main().getByRole('heading', { name: /Needs attention/ })).toBeTruthy();
   });
 
@@ -186,7 +205,8 @@ describe('overview.card', () => {
     quiet();
     const broken = ext('broken', [{ slot: 'overview.card', id: 'oops', order: 150, placement: 'stat', component: throwing('boom') }]);
     open('/', { registry: registryOf(broken) });
-    await main().findByText('Config in sync');
+    await main().findByText('Configuration in sync');
+    await settled();
     const grid = document.querySelector('.v2-statgrid') as HTMLElement;
     const mark = await within(grid).findByText('Error');
     expect(within(grid).queryByRole('alert')).toBeNull();
@@ -195,13 +215,25 @@ describe('overview.card', () => {
     expect(mark.closest('dd')?.previousElementSibling?.tagName).toBe('DT');
   });
 
+  it('keeps an extension’s stat tiles on the first-run Overview, without core’s', async () => {
+    const empty = (path: string, init?: RequestInit): unknown =>
+      new URL(path, 'http://console').pathname.endsWith('/devices/search')
+        ? { devices: { items: [], totalItemsCount: 0 }, configurations: {} }
+        : api(path, init);
+    open('/', { server: empty });
+    await main().findByRole('heading', { name: 'Enroll your first device' });
+    await main().findByText('Demo stat');
+    expect(statLabels()).toEqual(['Demo stat']);
+  });
+
   it('hides a card the role may not use', async () => {
     const gated = ext('gated', [
       { slot: 'overview.card', id: 'audit', order: 50, placement: 'stat', requires: { permission: 'settings' }, component: demoStat() },
     ]);
     open('/', { registry: registryOf(gated), user: ROLES.user });
-    await main().findByText('Config in sync');
-    expect(statLabels()).toEqual(['Config in sync']);
+    await main().findByText('Configuration in sync');
+    await settled();
+    expect(statLabels()).toEqual(['Configuration in sync']);
   });
 });
 
@@ -236,7 +268,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await main().findByRole('link', { name: /Front desk/ });
     expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Last seen ↓', 'Actions']);
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock device', 'Ring device', 'Change configuration…', 'Delete…']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
     expect(menu.getAllByRole('separator')).toHaveLength(1);
     fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
@@ -247,6 +279,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   it('places an extension column among core’s, and sorts by its value', async () => {
     open('/devices');
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Demo id', 'Last seen ↓', 'Actions']);
     expect(firstColumn('Demo id')).toEqual(['#7', '#8']); // last seen first, the default
     fireEvent.click(table().getByRole('button', { name: 'Demo id' }));
@@ -285,6 +318,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     open('/devices', { registry: registryOf(broken) });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     expect(firstColumn('Throws')).toEqual(['—', '—']);
     expect(firstColumn('Object')).toEqual(['Error', 'Error']);
     expect(firstColumn('Device')).toEqual([expect.stringContaining('Front desk'), expect.stringContaining('Back office')]);
@@ -302,10 +336,11 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     open('/devices', { registry: registryOf(broken) });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     expect(headers()).toContain('Error');
     expect(firstColumn('Error')).toEqual(['ok', 'ok']);
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock device', 'Ring device', 'Change configuration…', 'Delete…']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
   });
 
   it('hands actions helpers they cannot change, so core’s Lock still sends its own command', async () => {
@@ -325,10 +360,11 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     const fetch = open('/devices', { registry: registryOf(meddling) });
     await main().findByRole('link', { name: /Front desk/ });
-    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Lock device' }));
-    expect(await screen.findByText('Lock device queued')).toBeTruthy();
+    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Lock' }));
+    expect(await screen.findByText('Lock queued')).toBeTruthy();
     expect(hijack).not.toHaveBeenCalled();
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/devices/WH-1/commands'))).toBe(true);
+    await settled();
   });
 
   it('keeps a row action’s label that crashes to its menu item, which still works', async () => {
@@ -342,8 +378,9 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     open('/devices', { registry: registryOf(broken) });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock device', 'Ring device', 'Error', 'Change configuration…', 'Delete…']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Error', 'Change configuration', 'Delete']);
     fireEvent.click(menu.getByRole('menuitem', { name: 'Error' }));
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
@@ -376,18 +413,20 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await main().findByRole('link', { name: /Back office/ });
     const menu = await openMenu('WH-2');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-      'Lock device', 'Ring device', 'Demo ping', 'Change configuration…', 'Delete…', 'Demo note',
+      'Lock', 'Ring', 'Demo ping', 'Change configuration', 'Delete', 'Demo note',
     ]);
     fireEvent.click(menu.getByRole('menuitem', { name: 'Demo ping' }));
     expect(await screen.findByText('Demo ping queued')).toBeTruthy();
     const posts = fetch.mock.calls.filter(([url, init]) => init?.method === 'POST' && String(url).includes('/commands'));
     expect(posts.map(([url]) => String(url))).toEqual([expect.stringContaining('/devices/WH-2/commands')]);
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ type: 'demo.ping' });
+    await settled();
   });
 
   it('puts an extension bulk action among core’s, and hands it the selected devices', async () => {
     open('/devices');
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
     await screen.findByRole('region', { name: 'Selection' });
     expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Demo export', 'Delete']);
@@ -415,7 +454,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(JSON.parse(String(post[1]?.body))).toEqual({ deviceIds: [7, 8], command: { type: 'demo.ping' } });
   });
 
-  it('refuses wipe and passcode reset for any number of devices, one included, before any request', async () => {
+  it('refuses wipe, passcode reset and uninstall for any number of devices, one included, before any request', async () => {
     const sent: boolean[] = [];
     const destructive = ext('destructive', [
       {
@@ -438,6 +477,18 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
         run: (devices, { sendCommand }) =>
           sendCommand(devices, { label: 'Reset', request: { type: ' Device.PasscodeReset' } }).then((ok) => void sent.push(ok)),
       },
+      {
+        slot: 'list.bulkAction',
+        id: 'uninstall',
+        list: 'devices',
+        order: 1001,
+        label: 'Uninstall POS',
+        run: (devices, { sendCommand }) =>
+          sendCommand(devices, {
+            label: 'Uninstall',
+            request: { type: 'app.uninstall', payload: JSON.stringify({ packageName: 'com.example.pos' }) },
+          }).then((ok) => void sent.push(ok)),
+      },
     ]);
     const fetch = open('/devices', { registry: registryOf(destructive) });
     await main().findByRole('link', { name: /Front desk/ });
@@ -446,13 +497,16 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
     fireEvent.click(await main().findByRole('button', { name: 'Reset passcodes' }));
     expect(await screen.findByText('Reset failed')).toBeTruthy();
-    expect(sent).toEqual([false, false]);
+    fireEvent.click(await main().findByRole('button', { name: 'Uninstall POS' }));
+    expect(await screen.findByText('Uninstall failed')).toBeTruthy();
+    expect(sent).toEqual([false, false, false]);
     expect(fetch.mock.calls.filter(([url]) => String(url).includes('/commands'))).toEqual([]);
   });
 
   it('hides a bulk action the role may not use', async () => {
     open('/devices', { user: ROLES.user });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
     expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Delete']); // Demo export needs settings
@@ -472,13 +526,15 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(screen.queryByRole('region', { name: 'Selection' })).toBeNull();
     fireEvent.click(main().getByText('Back office'));
     expect(await screen.findByRole('tabpanel')).toBeTruthy(); // the device page
+    await settled();
   });
 
   it('leaves an Observer only the row action that writes nothing, and no selection once no bulk action is left', async () => {
     open('/devices', { user: ROLES.observer });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     expect(main().queryByRole('checkbox', { name: 'Select WH-1' })).toBeNull();
-    expect(main().queryByRole('button', { name: 'Sync WH-1 now' })).toBeNull();
+    expect(main().queryByRole('button', { name: 'Sync now: WH-1' })).toBeNull();
     const menu = await openMenu('WH-1');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Demo note']);
     expect(menu.queryAllByRole('separator')).toHaveLength(0);
@@ -489,6 +545,7 @@ describe('list.column and list.rowAction on Apps', () => {
   it('keeps the library’s columns as before without extensions', async () => {
     open('/apps', { registry: registryOf() });
     await main().findByText('com.acme.scanner');
+    await settled();
     const table = within(screen.getByRole('table', { name: 'Library' }));
     expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['App', 'Version', 'Source', 'Checksum', 'Used in', 'Actions']);
   });
@@ -496,6 +553,7 @@ describe('list.column and list.rowAction on Apps', () => {
   it('places an extension column among core’s, its element header in place', async () => {
     open('/apps');
     await main().findByText('com.acme.scanner');
+    await settled();
     const table = within(screen.getByRole('table', { name: 'Library' }));
     expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['App', 'Version', 'Pkg', 'Source', 'Checksum', 'Used in', 'Actions']);
     expect(table.getByTitle('Package length')).toBeTruthy();
@@ -514,6 +572,7 @@ describe('list.column and list.rowAction on Apps', () => {
     ]);
     open('/apps', { registry: registryOf(peek) });
     await main().findByText('com.acme.scanner');
+    await settled();
     fireEvent.click(main().getByRole('button', { name: 'More for Notes' }));
     await screen.findByRole('menu');
     expect(frozen).toBe(true);
@@ -525,9 +584,10 @@ describe('list.column and list.rowAction on Apps', () => {
     ]);
     open('/apps', { registry: registryOf(pin) });
     await main().findByText('com.acme.scanner');
+    await settled();
     fireEvent.click(main().getByRole('button', { name: 'More for Notes' }));
     expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-      'SHA-256 checksum…', 'Pin Notes', 'Remove from library…',
+      'SHA-256 checksum', 'Pin Notes', 'Remove from library',
     ]);
   });
 });

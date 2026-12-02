@@ -10,6 +10,8 @@
 # "admin" (or DEV_ADMIN_PASSWORD; pass the same value as ADMIN_PW). (See docs/DEV.md "End-to-end agent loop".)
 #
 # Usage: [ADMIN_PW=<admin password>] scripts/agent-v1-e2e.sh [BASE_URL]      (defaults: admin, http://localhost:8080)
+# With E2E_SECRETS_FILE set, the secrets the run sent are appended to it as NAME=value lines on exit, for T1's log
+# canary (scripts/secret-canary.sh).
 set -euo pipefail
 BASE="${1:-${BASE_URL:-http://localhost:8080}}"
 CJ="$(mktemp)"; OJ=""
@@ -27,12 +29,18 @@ rid_of(){ curl -s -b "$CJ" "$BASE/rest/private/agent/v1/rollout/active" | python
 try: d=json.load(sys.stdin)['data'] or {}; print(d['id'] if d.get('targetVersion')==sys.argv[1] else '')
 except Exception: pass" "$1"; }
 cleanup(){
+  # Every secret the run sent, even after an abort; a new one joins this list. ADMIN_PW is empty unless set, so the
+  # default "admin" (in every line that names the admin) is left out.
+  [ -z "${E2E_SECRETS_FILE:-}" ] || (umask 077; for v in ADMIN_PW MD5 OPW QRKEY TOK TOK2 TOK3 TOK4 TOK5 TOK6 TOK7 TOK8 \
+    SEC OLDSEC RSEC SEC8; do [ -z "${!v:-}" ] || printf '%s=%s\n' "$v" "${!v}"; done >> "$E2E_SECRETS_FILE")
   # A rollout exists before its id is known: if the create's response was lost, find it again by its targetVersion.
   [ -n "$LIVE_RID" ] || [ -z "$LIVE_RVER" ] || LIVE_RID=$(rid_of "$LIVE_RVER" || true)
   [ -z "$LIVE_RID" ] || curl -s -b "$CJ" -X POST "$BASE/rest/private/agent/v1/rollout/$LIVE_RID/cancel" >/dev/null || true
   # The Observer exists before its id is known: if the id lookup itself aborted, find the user again by its login.
   [ -n "$LIVE_OID" ] || [ -z "$LIVE_OLOGIN" ] || LIVE_OID=$(uid_of "$LIVE_OLOGIN" || true)
-  [ -z "$LIVE_OID" ] || curl -s -b "$CJ" -X DELETE "$BASE/rest/private/users/other/$LIVE_OID" >/dev/null || true
+  # Deleting an account takes the caller's current password (the admin's MD5 below)
+  [ -z "$LIVE_OID" ] || curl -s -b "$CJ" -X DELETE -H 'Content-Type: application/json' \
+    -d "{\"oldPassword\":\"${MD5:-}\"}" "$BASE/rest/private/users/other/$LIVE_OID" >/dev/null || true
   rm -f "$CJ" ${OJ:+"$OJ"}
 }
 trap cleanup EXIT
@@ -167,6 +175,8 @@ echo "== desired-state: kiosk (mainAppId is an application VERSION id) =="
 # kiosked. The main app is picked from the device configuration's install apps; its
 # applications.id and applicationVersions.id differ, so matching by the wrong id fails here.
 KCFG_SRC=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/$CFG_ID")
+# shellcheck disable=SC2034  # for the log canary only: cleanup() reads it by name
+QRKEY=$(echo "$KCFG_SRC" | field "d['data'].get('qrCodeKey') or ''") || true
 KAPPS=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/applications/$CFG_ID")
 KPICK=$(echo "$KAPPS" | field "' '.join(str(x) for x in next((a['id'],a['usedVersionId'],a['pkg']) for a in d['data'] if a.get('selected') and a.get('action')==1 and a.get('usedVersionId') and a.get('pkg') and a['id']!=a['usedVersionId']))")
 read -r KAPP_ID KVID KPKG <<<"$KPICK"
@@ -250,7 +260,7 @@ OLOGIN="e2e-obs-$(date +%s)-$RANDOM" # users.login is varchar(30)
 OPW=$(printf '%s' "$OLOGIN-pw" | md5sum | awk '{print toupper($1)}')
 LIVE_OLOGIN="$OLOGIN"   # before the create call: from here on cleanup() can find the user even without its id
 chk "observer user created" "$(curl -s -b "$CJ" -X PUT -H 'Content-Type: application/json' \
-  -d "{\"login\":\"$OLOGIN\",\"name\":\"$OLOGIN\",\"email\":\"$OLOGIN@e2e.invalid\",\"userRole\":{\"id\":100},\"newPassword\":\"$OPW\",\"allDevicesAvailable\":true,\"allConfigAvailable\":true}" \
+  -d "{\"login\":\"$OLOGIN\",\"name\":\"$OLOGIN\",\"email\":\"$OLOGIN@e2e.invalid\",\"userRole\":{\"id\":100},\"newPassword\":\"$OPW\",\"allDevicesAvailable\":true,\"allConfigAvailable\":true,\"oldPassword\":\"$MD5\"}" \
   "$BASE/rest/private/users" | field "d['status']")" "OK"
 OID=$(uid_of "$OLOGIN" || true)   # a curl error must reach the FAIL below, not abort (cleanup() still finds the user)
 [ -n "$OID" ] || { echo "  FAIL: observer user id lookup"; exit 1; }
@@ -307,7 +317,8 @@ fi
 chk "observer: command history readable" "$(curl -s -b "$OJ" "$BASE/rest/private/agent/v1/devices/$DID/commands?since=0" | field "d['status']")" "OK"
 chk "observer: device state readable" "$(curl -s -b "$OJ" "$BASE/rest/private/agent/v1/devices/$DID/state" | field "str(d['status'])+':'+str(d['data']['battery'])")" "OK:77"
 chk "observer: active rollout readable" "$(curl -s -b "$OJ" "$BASE/rest/private/agent/v1/rollout/active" | field "d['status']")" "OK"
-DELETED=$(curl -s -b "$CJ" -X DELETE "$BASE/rest/private/users/other/$OID" | field "d['status']" || true)  # as CANCELLED
+DELETED=$(curl -s -b "$CJ" -X DELETE -H 'Content-Type: application/json' -d "{\"oldPassword\":\"$MD5\"}" \
+  "$BASE/rest/private/users/other/$OID" | field "d['status']" || true)  # as CANCELLED
 chk "observer user deleted" "$DELETED" "OK"
 if [ "$DELETED" = OK ]; then LIVE_OID=""; LIVE_OLOGIN=""; fi
 

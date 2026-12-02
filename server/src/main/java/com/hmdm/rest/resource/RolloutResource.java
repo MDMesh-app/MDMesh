@@ -1,28 +1,12 @@
 /*
- *
- * Headwind MDM: Open Source Android MDM Software
- * https://h-mdm.com
- *
- * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *       http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.rest.resource;
 
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.persistence.DeviceDAO;
+import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.RolloutDAO;
 import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
@@ -203,7 +187,14 @@ public class RolloutResource {
         }
 
         // Persist the canary set
-        for (String n : canary) rolloutDAO.insertCanary(r.getId(), n);
+        for (String n : canary) {
+            try {
+                rolloutDAO.insertCanary(r.getId(), n);
+            } catch (DeviceGoneException e) {
+                // Deleted since the canary set was read: not in the canary, and not queued below.
+                logger.warn("Rollout {}: canary device {} was deleted meanwhile, skipped", r.getId(), n);
+            }
+        }
 
         // Enqueue to the eligible canary devices (skips already-updated / pending / ineligible).
         Set<String> pending = rolloutDAO.listPendingInstallNumbers(cust, r.getPackageName());
@@ -317,7 +308,12 @@ public class RolloutResource {
         for (RolloutDeviceRow row : rows) {
             boolean hasPending = pending.contains(row.getDeviceNumber());
             if (RolloutProgress.classify(r.getTargetVersion(), row, hasPending) == RolloutProgress.Status.OUTSTANDING) {
-                if (enqueueInstall(r, row.getDeviceNumber())) n++;
+                try {
+                    if (enqueueInstall(r, row.getDeviceNumber())) n++;
+                } catch (DeviceGoneException e) {
+                    // Deleted since the device list was read: nothing to queue for it.
+                    logger.warn("Rollout {}: device {} was deleted meanwhile, skipped", r.getId(), e.deviceNumber);
+                }
             }
         }
         return n;

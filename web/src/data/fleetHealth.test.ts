@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ConfigSyncSummary } from '../api/configSync';
+import { DEVICE_RESET_LABEL, type ConfigSyncSummary } from '../api/configSync';
 import type { DeviceView } from '../api/devices';
-import { isCleanSummary, presenceOf, suspectDevices } from './fleetHealth';
+import { ISSUE_REASON, isCleanSummary, issueKind, presenceOf, suspectDevices } from './fleetHealth';
 import { ONLINE_WINDOW_MS } from './presence';
 
 const NOW = 1_800_000_000_000;
@@ -14,6 +14,13 @@ describe('presenceOf', () => {
     expect(presenceOf(undefined, true, NOW)).toBe('offline');
     expect(presenceOf(RECENT, true, NOW)).toBe('attention');
     expect(presenceOf(RECENT, false, NOW)).toBe('online');
+  });
+
+  // #185: offline after 30 minutes with nothing, about three heartbeats, so a late heartbeat (Doze) stays online.
+  it('stays online through a late check-in, and is offline after 30 minutes with nothing', () => {
+    expect(presenceOf(NOW - 25 * 60_000, false, NOW)).toBe('online');
+    expect(presenceOf(NOW - 30 * 60_000, false, NOW)).toBe('online');
+    expect(presenceOf(NOW - 31 * 60_000, false, NOW)).toBe('offline');
   });
 
   // #137: the phone erases itself before it can report, so its last check-in says nothing.
@@ -53,5 +60,12 @@ describe('suspectDevices', () => {
   it('leaves out wiped devices, even one whose last check-in is recent: they can’t need attention', () => {
     const list = [device(1), device(2, { wipedAt: RECENT }), device(3, { lastUpdate: QUIET })];
     expect(suspectDevices(list, summary, NOW).map((d) => d.id)).toEqual([1]);
+  });
+});
+
+describe('a configuration out of date on the device', () => {
+  it('is an issue with a neutral reason, not the Wi-Fi self-heal', () => {
+    expect(issueKind({ tone: 'warn', label: DEVICE_RESET_LABEL })).toBe('reset');
+    expect(ISSUE_REASON.reset).toBe('Configuration out of date on the device');
   });
 });

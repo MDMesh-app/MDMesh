@@ -12,6 +12,7 @@ package com.hmdm.rest.resource.support;
 
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.rest.json.InstallPayloadBuilder;
+import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
@@ -32,8 +33,8 @@ import java.util.List;
 /**
  * Turns a device's configuration app list into queued {@code app.install} commands — the piece
  * that makes a configuration a "golden image" for the command-driven agent (which never reads the
- * configuration itself). Used at enrollment, by the admin "sync apps" action (which re-sends every app), and by
- * {@link AppReconciler} at check-in (only the apps a device still needs).
+ * configuration itself). Used by {@link AppReconciler} at check-in (only the apps a device still needs; the first
+ * check-in decides a new device's whole set) and by the admin "sync apps" action (which re-sends every app).
  */
 @Singleton
 public class ConfigAppInstaller {
@@ -57,8 +58,9 @@ public class ConfigAppInstaller {
     /**
      * Queue an {@code app.install} for every action=install app of the device's configuration
      * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored) is recorded as
-     * a failed command saying so instead of being sent. Returns the number queued. Never throws — callers treat
-     * this as best-effort (enrollment must not fail because an app list is dirty).
+     * a failed command saying so instead of being sent. Returns the number queued. Throws nothing but
+     * {@link com.hmdm.persistence.DeviceGoneException} (the device was deleted meanwhile). Only the admin "sync apps"
+     * action calls this.
      */
     public int enqueueConfigApps(Device device) {
         if (device == null || device.getConfigurationId() == null) {
@@ -77,6 +79,8 @@ public class ConfigAppInstaller {
             if (queued > 0) {
                 wakeHub.wake(device.getNumber(), "commands");
             }
+        } catch (DeviceGoneException e) {
+            throw e; // the device was deleted meanwhile: its caller answers as for an unknown device
         } catch (Exception e) {
             logger.warn("Failed to queue configuration apps for device {}", device.getNumber(), e);
         }

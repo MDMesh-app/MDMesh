@@ -387,7 +387,7 @@ public class DesiredConfigBuilderTest {
 
     @Test
     public void system_update_is_sent_only_when_set_and_default_keeps_the_revision() {
-        // Existing configurations upgrade with systemUpdateType 0 (Default, protocol 1.11): no section, no revision moves.
+        // Existing configurations upgrade with systemUpdateType 0 (Default, protocol 1.13): no section, no revision moves.
         DesiredConfig byDefault = build(policiesConfig(), Collections.emptyList());
         assertNull("Default = not managed", byDefault.getSystemUpdate());
         assertFalse(DesiredConfigBuilder.canonicalJson(byDefault).contains("systemUpdate"));

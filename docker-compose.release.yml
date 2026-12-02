@@ -2,29 +2,54 @@
 # "no clone, no build" deploy. Easiest via quickstart.sh, or by hand:
 #
 #   curl -fsSLO https://raw.githubusercontent.com/MDMesh-app/MDMesh/refs/tags/vX.Y.Z/docker-compose.release.yml   # the release you run
-#   # write a .env (DB_PASSWORD, HASH_SECRET, BASE_URL, IMAGE_OWNER, …) — see quickstart.sh. For the tunnel, include
-#   # COMPOSE_PROFILES=cloudflare: --profile alone doesn't reach caddy, which then won't believe cloudflared's
-#   # CF-Connecting-IP (docker/edge-peers.sh)
-#   docker compose -f docker-compose.release.yml --profile cloudflare up -d                 # tunnel
-#   docker compose -f docker-compose.release.yml -f docker-compose.domain.yml up -d         # own domain
+#   # write a .env (DB_PASSWORD, HASH_SECRET, BASE_URL, IMAGE_OWNER, …) — see quickstart.sh — with the mode in it:
+#   #   COMPOSE_FILE=docker-compose.release.yml and COMPOSE_PROFILES=cloudflare          # tunnel
+#   #   COMPOSE_FILE=docker-compose.release.yml:docker-compose.domain.yml                # own domain
+#   #   COMPOSE_FILE=docker-compose.release.yml:docker-compose.proxy.yml                 # behind your own proxy
+#   # (not with -f and --profile: they don't reach the supervisor, whose updates and rollbacks then use another list,
+#   # nor caddy, which then won't believe cloudflared's CF-Connecting-IP: docker/edge-peers.sh)
+#   docker compose up -d
 #
 # Pin SERVER_VERSION/WEB_VERSION/SUPERVISOR_VERSION in .env for production; they default to :latest. The quick start
 # and every update pin them by digest from the signed release manifest (0.5.0@sha256:…: docker pulls by the digest).
 services:
+  # >>> postgres service >>> (docker-compose.yml keeps a verbatim copy; scripts/pg-upgrade-18.sh reads it)
   postgres:
-    image: postgres:14
+    # PostgreSQL 18. From 18 the image keeps the cluster in /var/lib/postgresql/18/docker, so the volume (pgdata18)
+    # mounts on /var/lib/postgresql. pgdata is the PostgreSQL 14 volume of installs from before 0.7.0: it is mounted
+    # read-only only so the entrypoint below refuses to start 18 next to it (the server would then create a new, empty
+    # database) until scripts/pg-upgrade-18.sh has moved the data and marked pgdata18 as done (.mdmesh-moved-from-pg14,
+    # with the old cluster's pg_control checksum: an unfinished move has no mark, and if 14 ran again on pgdata since,
+    # going back, the checksum no longer matches and pgdata18 is out of date). Such an install moves its data once with that script (docs/UPGRADING.md,
+    # PostgreSQL 18). On a new install pgdata stays empty.
+    # tag@sha256:<index digest>, the same in both compose files; Dependabot bumps both. The major (a data format) and
+    # the Debian release (text sort order) change only in a planned database migration.
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ -s /var/lib/mdmesh-pg14/PG_VERSION ] && ! grep -qsx "pg_control=$$(sha256sum /var/lib/mdmesh-pg14/global/pg_control 2>/dev/null | cut -c1-64)" /var/lib/postgresql/.mdmesh-moved-from-pg14; then
+          echo "MDMesh: the database is still in PostgreSQL $$(cat /var/lib/mdmesh-pg14/PG_VERSION) format (volume pgdata), and has not been moved to PostgreSQL 18 (or the move did not finish, or 14 ran on it again since). Not starting PostgreSQL 18 next to it: run scripts/pg-upgrade-18.sh in the install directory (docs/UPGRADING.md, PostgreSQL 18)." >&2
+          exit 1
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - pg-guard
+    command: ["postgres"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-mdmesh}
       POSTGRES_USER: ${DB_USER:-mdmesh}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata18:/var/lib/postgresql
+      - pgdata:/var/lib/mdmesh-pg14:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-mdmesh} -d ${DB_NAME:-mdmesh}"]
       interval: 5s
       timeout: 5s
       retries: 20
+  # <<< postgres service <<<
 
   server:
     image: ghcr.io/${IMAGE_OWNER:-mdmesh-app}/mdmesh-server:${SERVER_VERSION:-latest}
@@ -76,6 +101,10 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      # Your own edge rules (DEPLOY.md, "Your own edge rules"): .env's MDMESH_SITE_DIR, the install directory's site.d
+      # as an absolute path (so the updater's compose, run from inside its container, mounts the same directory).
+      # Unset: an empty volume.
+      - ${MDMESH_SITE_DIR:-caddy_site}:/etc/caddy/site.d:ro
 
   supervisor:
     image: ghcr.io/${IMAGE_OWNER:-mdmesh-app}/mdmesh-supervisor:${SUPERVISOR_VERSION:-latest}
@@ -84,6 +113,9 @@ services:
       GITHUB_REPO: ${GITHUB_REPO:-}
       UPDATE_CHANNEL: ${UPDATE_CHANNEL:-stable}
       POLL_INTERVAL_HOURS: ${POLL_INTERVAL_HOURS:-6}
+      # Seconds (at least 30) a new server gets to answer before an update is rolled back. apply.sh reads it from .env
+      # too, so a value set there counts without recreating the supervisor (docs/OPERATIONS.md).
+      HEALTH_TIMEOUT: ${HEALTH_TIMEOUT:-180}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       CURRENT_VERSION: ${CURRENT_VERSION:-0.0.0}
       AUTO_UPDATE: ${AUTO_UPDATE:-0}
@@ -100,7 +132,9 @@ services:
       - backups:/backups
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    # Pinned like postgres. Cloudflare supports releases up to a year old; quick starts keep this line
+    # (docs/UPGRADING.md).
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     restart: unless-stopped
     profiles: ["cloudflare"]
     depends_on:
@@ -110,8 +144,10 @@ services:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
 
 volumes:
-  pgdata:
+  pgdata18:
+  pgdata:     # PostgreSQL 14 data of installs from before 0.7.0, kept until removed by hand (docs/UPGRADING.md)
   mdmeshdata:
   caddy_data:
   caddy_config:
+  caddy_site:
   backups:

@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -131,6 +132,9 @@ public class JWTAuthResource {
             if (credentials.getLogin() == null || credentials.getPassword() == null) {
                 return Response.status(Response.Status.BAD_REQUEST).build();
             }
+            if (req != null) {
+                req.setAttribute(UserCredentials.REQUEST_LOGIN, credentials.getLogin());   // for the audit record
+            }
 
             // Shares the console's limit on failed sign-ins (LoginThrottle); nothing sleeps. A refusal is the same 429
             // and Retry-After whichever limit refused.
@@ -142,43 +146,40 @@ public class JWTAuthResource {
                         .build();
             }
             if (user == null) {
+                // As long as a check for a real account (one bcrypt), so the time taken does not tell it is unknown
+                PasswordUtil.passwordMatch(credentials.getPassword(), null);
                 return Response.status(Response.Status.UNAUTHORIZED).build();
-            } else if (!PasswordUtil.passwordMatch(credentials.getPassword(), user.getPassword())) {
+            } else if (!userDAO.checkPasswordUnsecure(user, credentials.getPassword())) {
+                // A legacy hash that matches is stored as bcrypt there.
                 // No lastLoginFail write: it would make a failure for a real account measurably slower (LocalAuth)
                 return Response.status(Response.Status.UNAUTHORIZED).build();
             }
             loginThrottle.succeeded(verdict.attempt());
-            if (userDAO.isTwoFactorRequired(user)) {
-                // A token is issued on the password alone, so it can't be issued where a second factor is required
-                log.warn("Token not issued for user {}: two-factor authentication is required", user.getLogin());
-                return Response.status(Response.Status.FORBIDDEN).build();
-            } else {
-                this.taskRunner.submitTask(() -> {
-                    this.customerDAO.recordLastLoginTime(user.getCustomerId(), System.currentTimeMillis());
-                });
+            this.taskRunner.submitTask(() -> {
+                this.customerDAO.recordLastLoginTime(user.getCustomerId(), System.currentTimeMillis());
+            });
 
-                if (user.getAuthToken() == null || user.getAuthToken().length() == 0) {
-                    user.setAuthToken(PasswordUtil.generateToken());
-                    userDAO.setAuthTokenUnsecure(user);
-                }
-                user.setPassword(null);
-
-                String token = tokenProvider.createToken(user, false);
-                if (req != null) {
-                    // The audit record of this sign-in names the user (public route: no context, no session)
-                    req.setAttribute(JWTFilter.REQUEST_USER, user);
-                }
-
-                JWTToken result = new JWTToken(token);
-
-                Response.ResponseBuilder response = Response.ok(result);
-                response.header(AUTHORIZATION_HEADER, "Bearer " + token);
-                // A full sign-in: this client and its address now know the account, as a console browser does, so
-                // someone failing sign-ins for it can't lock out a client that keeps cookies, or its host (LoginThrottle).
-                response.header("Set-Cookie", loginThrottle.signedIn(verdict.attempt(), user));
-
-                return response.build();
+            if (user.getAuthToken() == null || user.getAuthToken().length() == 0) {
+                user.setAuthToken(PasswordUtil.generateToken());
+                userDAO.setAuthTokenUnsecure(user);
             }
+            user.setPassword(null);
+
+            String token = tokenProvider.createToken(user, false);
+            if (req != null) {
+                // The audit record of this sign-in names the user (public route: no context, no session)
+                req.setAttribute(JWTFilter.REQUEST_USER, user);
+            }
+
+            JWTToken result = new JWTToken(token);
+
+            Response.ResponseBuilder response = Response.ok(result);
+            response.header(AUTHORIZATION_HEADER, "Bearer " + token);
+            // A full sign-in: this client and its address now know the account, as a console browser does, so
+            // someone failing sign-ins for it can't lock out a client that keeps cookies, or its host (LoginThrottle).
+            response.header("Set-Cookie", loginThrottle.signedIn(verdict.attempt(), user));
+
+            return response.build();
         } catch (Exception e) {
             log.error("Unexpected error when authenticating user", e);
             return Response.serverError().build();

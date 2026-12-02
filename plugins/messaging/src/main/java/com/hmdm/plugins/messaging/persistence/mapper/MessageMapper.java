@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -42,6 +43,9 @@ public interface MessageMapper {
     @SelectKey( statement = "SELECT currval('plugin_messaging_messages_id_seq')",
             keyColumn = "id", keyProperty = "id", before = false, resultType = int.class )
     int insertMessage(Message msg);
+
+    @Select("SELECT deviceId FROM plugin_messaging_messages WHERE id = #{id}")
+    Integer getMessageDeviceId(@Param("id") int id);
 
     @Update("UPDATE plugin_messaging_messages SET status = #{status} WHERE id = #{id}")
     int updateMessageStatus(@Param("id") int id, @Param("status") int status);

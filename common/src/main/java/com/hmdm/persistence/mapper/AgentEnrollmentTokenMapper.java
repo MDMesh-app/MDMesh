@@ -1,22 +1,5 @@
 /*
- *
- * Headwind MDM: Open Source Android MDM Software
- * https://h-mdm.com
- *
- * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *       http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.persistence.mapper;
@@ -32,6 +15,13 @@ import org.apache.ibatis.annotations.Update;
  * <p>MyBatis mapper for {@link AgentEnrollmentToken} (agent v1 enrollment tokens).</p>
  */
 public interface AgentEnrollmentTokenMapper {
+
+    /**
+     * A token that can still enroll a device at {@code #{now}}: a use left, not stopped, not expired. SQL over the
+     * table's unqualified columns, shared by {@link #claim} and DeviceMapper.isAgentConfiguration.
+     */
+    String LIVE = "(used = false AND useCount < maxUses AND revokedAt IS NULL " +
+            "AND (expiresAt IS NULL OR expiresAt > #{now}))";
 
     @Insert({"INSERT INTO agentEnrollmentToken (token, customerId, used, createdAt, expiresAt, configurationId, " +
             "maxUses, useCount) " +
@@ -52,8 +42,7 @@ public interface AgentEnrollmentTokenMapper {
      * row before the update).
      */
     @Update({"UPDATE agentEnrollmentToken SET useCount = useCount + 1, used = (useCount + 1 >= maxUses) " +
-            "WHERE id = #{id} AND used = false AND useCount < maxUses AND revokedAt IS NULL " +
-            "AND (expiresAt IS NULL OR expiresAt > #{now})"})
+            "WHERE id = #{id} AND " + LIVE})
     int claim(@Param("id") Integer id, @Param("now") long now);
 
     /**

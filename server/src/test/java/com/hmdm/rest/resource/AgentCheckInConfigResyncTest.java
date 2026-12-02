@@ -3,6 +3,7 @@ package com.hmdm.rest.resource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.extension.DesiredConfigContributor;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.RolloutDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
@@ -16,7 +17,9 @@ import com.hmdm.rest.json.agent.AgentCheckInRequest;
 import com.hmdm.rest.json.agent.AgentCheckInResponse;
 import com.hmdm.rest.json.agent.AgentCommandResult;
 import com.hmdm.rest.json.agent.AgentDeviceState;
+import com.hmdm.rest.resource.support.ApkHashResolver;
 import com.hmdm.rest.resource.support.AppReconciler;
+import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
@@ -65,6 +68,17 @@ public class AgentCheckInConfigResyncTest {
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer configurationId) {
             return Collections.emptyList();
         }
+        @Override public List<Application> getPlainConfigurationApplications(Integer customerId, Integer id) {
+            return apps;
+        }
+        @Override public List<Integer> getConfigurationInstallVersionIds(Integer id) {
+            List<Integer> ids = new ArrayList<>();
+            for (Application a : apps) if (a.getUsedVersionId() != null) ids.add(a.getUsedVersionId());
+            return ids;
+        }
+        @Override public com.hmdm.persistence.domain.ApplicationVersion findApplicationVersionById(Integer id) {
+            return null;
+        }
     }
 
     /** In-memory agentCommand + device_state with the production upsert/claim semantics. */
@@ -79,7 +93,7 @@ public class AgentCheckInConfigResyncTest {
         FakeCommandDAO() { this(new long[]{0L, -1L}); }
 
         private FakeCommandDAO(long[] kiosk) {
-            super(insertOnlyCommandMapper(), null, kioskStateMapper(kiosk), null);
+            super(insertOnlyCommandMapper(), presentDevices(), kioskStateMapper(kiosk), eventsDiscardedMapper());
             this.kiosk = kiosk;
         }
 
@@ -90,6 +104,28 @@ public class AgentCheckInConfigResyncTest {
                     new Class[]{com.hmdm.persistence.mapper.AgentCommandMapper.class}, (p, m, a) -> {
                         if (!"insert".equals(m.getName())) {
                             throw new AssertionError("unexpected AgentCommandMapper." + m.getName());
+                        }
+                        return null;
+                    });
+        }
+
+        /** The device exists: the kiosk-generation step locks its row first. */
+        private static com.hmdm.persistence.mapper.AgentDeviceMapper presentDevices() {
+            return (com.hmdm.persistence.mapper.AgentDeviceMapper) java.lang.reflect.Proxy.newProxyInstance(
+                    com.hmdm.persistence.mapper.AgentDeviceMapper.class.getClassLoader(),
+                    new Class[]{com.hmdm.persistence.mapper.AgentDeviceMapper.class}, (p, m, a) -> {
+                        if ("lockDeviceKeyShare".equals(m.getName())) return 1;
+                        throw new AssertionError("unexpected AgentDeviceMapper." + m.getName());
+                    });
+        }
+
+        /** Event rows go nowhere; the production event batch runs on top, for its kiosk-return statement. */
+        private static com.hmdm.persistence.mapper.DeviceEventMapper eventsDiscardedMapper() {
+            return (com.hmdm.persistence.mapper.DeviceEventMapper) java.lang.reflect.Proxy.newProxyInstance(
+                    com.hmdm.persistence.mapper.DeviceEventMapper.class.getClassLoader(),
+                    new Class[]{com.hmdm.persistence.mapper.DeviceEventMapper.class}, (p, m, a) -> {
+                        if (!"insertAll".equals(m.getName()) && !"insert".equals(m.getName())) {
+                            throw new AssertionError("unexpected DeviceEventMapper." + m.getName());
                         }
                         return null;
                     });
@@ -214,14 +250,25 @@ public class AgentCheckInConfigResyncTest {
             for (AgentCommand c : commands) if (type.equals(c.getType())) latest = c;
             return latest;
         }
+        @Override public List<AgentCommand> listLatestAppCommands(String n, int limit) {
+            List<AgentCommand> out = new ArrayList<>(commands);
+            Collections.reverse(out);
+            return out;
+        }
+        @Override public void updateAppsRevision(String n, String revision) {
+            if (state != null) state.setAppsRevision(revision);
+        }
     }
 
     private FakeCommandDAO commandDAO;
     private FakeUnsecureDAO unsecureDAO;
+    private ConfigReconciler reconciler;
     private AgentResource resource;
     private String revision;
     /** Results the "agent" sends on its next check-in. */
     private final List<AgentCommandResult> outbox = new ArrayList<>();
+    /** The capabilities the "agent" advertises. */
+    private String agentCaps = CAPS;
 
     @Before
     public void setUp() {
@@ -239,20 +286,24 @@ public class AgentCheckInConfigResyncTest {
         revision = DesiredConfigBuilder.build(cfg, Collections.<Application>emptyList(), NO_CONTRIBUTORS).getRevision();
 
         commandDAO = new FakeCommandDAO();
+        reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.noExtensionPoints());
+        resource = checkInResource(new AppReconciler(null, null, null, null), new InstallHashes(null, unsecureDAO));
+    }
+
+    /** The check-in path over these fakes, with the real {@link #reconciler}. */
+    private AgentResource checkInResource(AppReconciler apps, InstallHashes hashes) {
         RolloutRequeuer noRollout = new RolloutRequeuer(null) {
             @Override public boolean requeue(Device d, long now) { return false; }
         };
-        resource = new AgentResource(unsecureDAO, null, commandDAO, null,
-                new ConfigReconciler(unsecureDAO, commandDAO, Fakes.noExtensionPoints()),
-                new AppReconciler(null, null, null, null), noRollout,
-                new InstallHashes(null, unsecureDAO), new KioskLockoutAlert(null, null, null), null);
+        return new AgentResource(unsecureDAO, null, commandDAO, reconciler, apps, noRollout, hashes,
+                new KioskLockoutAlert(null, null, null), null);
     }
 
     /** One agent check-in; the agent acks every command it receives as done on the following check-in. */
     private List<com.hmdm.rest.json.agent.AgentCommand> checkIn(String agentVersion, String appliedRevision) throws Exception {
         AgentCheckInRequest req = new AgentCheckInRequest();
         req.setDeviceId(NUMBER);
-        req.setCapabilities(new AgentCapabilities(new ObjectMapper().readTree(CAPS)));
+        req.setCapabilities(new AgentCapabilities(new ObjectMapper().readTree(agentCaps)));
         AgentDeviceState s = new AgentDeviceState();
         s.setAgentVersion(agentVersion);
         s.setAppliedConfigRevision(appliedRevision);
@@ -375,6 +426,83 @@ public class AgentCheckInConfigResyncTest {
         assertEquals(DesiredConfigBuilder.COMMAND_TYPE, resent.get(0).getType());
         assertEquals(0, checkIn("0.3.4", revision).size());
         assertEquals(2, configApplies());
+    }
+
+    // --- Retry apply (the console) ------------------------------------------------------------------------------
+
+    /** The first config.apply comes back failed; returns it. */
+    private AgentCommand applyFails() throws Exception {
+        assertEquals(1, checkIn("0.5.0", null).size());
+        outbox.get(0).setStatus("failed");
+        assertEquals(0, checkIn("0.5.0", null).size()); // carries the failure
+        AgentCommand failed = commandDAO.commands.get(0);
+        assertEquals("failed", failed.getStatus());
+        return failed;
+    }
+
+    private ConfigReconciler.Retry retry() {
+        return reconciler.retryNow(unsecureDAO.device, System.currentTimeMillis());
+    }
+
+    @Test
+    public void retry_apply_sends_the_configuration_at_once_after_a_failure() throws Exception {
+        applyFails();
+        assertEquals("automatic: the hour's backoff", 0, checkIn("0.5.0", null).size());
+
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry());
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", null);
+        assertEquals("the next check-in (the wake) gets it", 1, got.size());
+        assertEquals(DesiredConfigBuilder.COMMAND_TYPE, got.get(0).getType());
+        checkIn("0.5.0", revision); // acked done
+        assertEquals(0, checkIn("0.5.0", revision).size());
+        assertEquals(2, configApplies());
+    }
+
+    @Test
+    public void a_retry_that_fails_again_keeps_the_automatic_backoff() throws Exception {
+        applyFails();
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry());
+        assertEquals(1, checkIn("0.5.0", null).size());
+        outbox.get(0).setStatus("failed");
+        for (int i = 0; i < 3; i++) assertEquals(0, checkIn("0.5.0", null).size());
+        assertEquals(2, configApplies());
+    }
+
+    @Test
+    public void retrying_again_and_again_queues_one_at_a_time() throws Exception {
+        applyFails();
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry());
+        for (int i = 0; i < 5; i++) assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
+        assertEquals(1, checkIn("0.5.0", null).size());
+        assertEquals("delivered, the device may be applying it: still not another", ConfigReconciler.Retry.ALREADY_QUEUED,
+                retry());
+        assertEquals(2, configApplies());
+    }
+
+    @Test
+    public void a_retry_racing_a_check_in_that_queued_first_queues_nothing_more() throws Exception {
+        applyFails();
+        commandDAO.nextInsertIsDuplicate = true; // the one-open-config.apply index refuses the second insert
+        assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
+        assertEquals(1, configApplies());
+    }
+
+    @Test
+    public void a_retry_on_a_device_in_sync_queues_nothing() throws Exception {
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", revision);
+        assertEquals(ConfigReconciler.Retry.IN_SYNC, retry());
+        assertEquals(1, configApplies());
+    }
+
+    @Test
+    public void a_retry_for_an_agent_without_configurations_queues_nothing() {
+        commandDAO.caps = "{\"device\":[\"lock\"]}";
+        assertEquals(ConfigReconciler.Retry.UNSUPPORTED, retry());
+        unsecureDAO.device.setConfigurationId(null);
+        commandDAO.caps = CAPS;
+        assertEquals(ConfigReconciler.Retry.NO_CONFIGURATION, retry());
+        assertEquals(0, configApplies());
     }
 
     @Test
@@ -559,8 +687,37 @@ public class AgentCheckInConfigResyncTest {
     public void app_links_are_not_part_of_a_configuration_without_kiosk() throws Exception {
         checkIn("0.3.5", null);
         unsecureDAO.apps.add(installed("com.example.shop"));
-        assertEquals("app installs go out as app.install (enrollment, Sync apps), not config.apply", 0,
+        assertEquals("app installs go out as app.install (check-in, Sync apps), not config.apply", 0,
                 checkIn("0.3.5", revision).size());
+    }
+
+    @Test
+    public void a_new_device_is_sent_its_configuration_before_its_apps() throws Exception {
+        // The order proto/registry.md describes, with both real reconcilers: nothing applied, no app set stored.
+        Application shop = installed("com.example.shop");
+        shop.setVersionCode(1);
+        shop.setUsedVersionId(10);
+        shop.setUrl("http://mdm.lan/files/shop.apk");
+        unsecureDAO.apps.add(shop);
+        ApkHashResolver hashes = new ApkHashResolver("/nonexistent", "http://mdm.lan") {
+            @Override public String sha256Hex(String url) { return "ab".repeat(32); }
+        };
+        RolloutDAO rollouts = new RolloutDAO(null) {
+            @Override public boolean insertIfNotInFlight(AgentCommand c) {
+                commandDAO.insert(c);
+                return true;
+            }
+        };
+        resource = checkInResource(new AppReconciler(unsecureDAO, commandDAO, rollouts,
+                new ConfigAppInstaller(unsecureDAO, commandDAO, null, hashes)), new InstallHashes(hashes, unsecureDAO));
+        agentCaps = "{\"device\":[\"configApply\"],\"appManagement\":[\"silentInstall\"]}";
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", null);
+
+        assertEquals(2, got.size());
+        assertEquals(DesiredConfigBuilder.COMMAND_TYPE, got.get(0).getType());
+        assertEquals("app.install", got.get(1).getType());
+        assertEquals("com.example.shop", got.get(1).getPayload().path("packageName").asText());
     }
 
     /** A check-in from an agent that (whatever its mode) still reports a location fix in its telemetry. */

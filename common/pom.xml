@@ -5,6 +5,7 @@
   ~ https://h-mdm.com
   ~
   ~ Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+  ~ Modified by the MDMesh contributors.
   ~
   ~ Licensed under the Apache License, Version 2.0 (the "License");
   ~ you may not use this file except in compliance with the License.
@@ -55,6 +56,13 @@
             <groupId>commons-codec</groupId>
             <artifactId>commons-codec</artifactId>
             <version>1.23.0</version>
+        </dependency>
+
+        <!-- bcrypt for stored password hashes (PasswordUtil). Apache-2.0, Java 7+, one small dependency (bytes) -->
+        <dependency>
+            <groupId>at.favre.lib</groupId>
+            <artifactId>bcrypt</artifactId>
+            <version>0.10.2</version>
         </dependency>
 
         <!-- The formatting of this line must be kept as is - a single line -->

@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -111,11 +112,6 @@ public class JWTFilter implements Filter {
             User dbUser = userDAO.findByLoginOrEmail(authUser.getLogin());
             if (dbUser == null || dbUser.getAuthToken() == null ||
                     !dbUser.getAuthToken().equals(authUser.getAuthToken())) {
-                ((HttpServletResponse)servletResponse).sendError(403);
-                return;
-            }
-            // Also covers the tokens issued before two-factor authentication was required
-            if (userDAO.isTwoFactorRequired(dbUser)) {
                 ((HttpServletResponse)servletResponse).sendError(403);
                 return;
             }

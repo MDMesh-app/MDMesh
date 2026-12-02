@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -75,7 +76,8 @@ public class DeviceCreateOptions implements Serializable {
     public String toString() {
         return "DeviceCreateOptions{" +
                 "customer='" + customer + '\'' +
-                ", configuration='" + configuration + '\'' +
+                // The QR-code key fetches the QR, which holds the Wi-Fi password: only its fingerprint
+                ", configuration=" + com.hmdm.util.CryptoUtil.logFingerprint(configuration) +
                 ", groups=" + groups +
                 '}';
     }

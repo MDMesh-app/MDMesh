@@ -11,10 +11,12 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
@@ -38,9 +40,11 @@ import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.kiosk.CrashLoopGuard
 import com.mdmesh.kiosk.Boot
+import com.mdmesh.kiosk.ExitPinFormat
 import com.mdmesh.kiosk.ExitPinGate
 import com.mdmesh.kiosk.HoldStore
 import com.mdmesh.kiosk.KioskController
+import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.KioskReturnPolicy
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
@@ -98,17 +102,30 @@ class KioskLauncherActivity : ComponentActivity() {
     /** The kiosk's background image: fetched and decoded off Main, painted by the renderer behind every screen. */
     private lateinit var backdrop: KioskBackdrop
 
+    /** [KioskBackdrop.busy], for tests that wait until the launcher is quiet. */
+    @get:VisibleForTesting
+    internal val backdropBusy: Boolean get() = ::backdrop.isInitialized && backdrop.busy
+
     /** The screen showing now. */
     private var screen: KioskScreen = KioskScreen.Idle
+
+    /**
+     * [KioskExitDialogs.identityOf] the kiosk the open (or restored, not yet reopened) "Exit isn't available" was
+     * shown for; saved with it, so a recreation reopens it only on that kiosk.
+     */
+    private var unavailableFor: String? = null
 
     /** Loads the grid's apps or the splash's app name for the screen showing; replaced with it. */
     private var loading: Job? = null
 
-    /** Exit PIN or Exit locked; reopened after the activity is recreated, once the kiosk state is back. */
+    /** Exit PIN, Exit locked or Exit unavailable; reopened after a recreation, once the kiosk state is back. */
     private val dialogs = DialogSlot("exitDialog")
 
     /** Acts once per return to the front, whichever of onResume and the kiosk delivery comes first. */
     private val resumeGate = HomeResumeGate()
+
+    /** This task started the lock task, so it is the lock's root. */
+    private var lockedHere = false
 
     /** The display density the grid's icons were loaded for. */
     private var densityDpi = 0
@@ -137,6 +154,7 @@ class KioskLauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dialogs.restore(savedInstanceState)
+        unavailableFor = savedInstanceState?.getString(UNAVAILABLE_FOR_KEY)
         // A kiosk device boots straight into HOME (this); keep the command channel alive even if
         // the user never opens the status screen.
         ContextCompat.startForegroundService(this, Intent(this, CheckInService::class.java))
@@ -157,6 +175,8 @@ class KioskLauncherActivity : ComponentActivity() {
                 runCatching { applier.resumeInterruptedExit() }
                     .onFailure { Log.w(TAG, "settling an interrupted kiosk exit failed", it) }
                     .getOrDefault(false)
+                    // Then the kiosk guard, before this HOME locks anything: armed for the kiosk saved now.
+                    .also { runCatching { applier.reconcileGuard() }.onFailure { Log.w(TAG, "kiosk guard", it) } }
             }
             if (finished) CheckInWorker.scheduleAfterCurrent(applicationContext)
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -221,6 +241,9 @@ class KioskLauncherActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         dialogs.save(outState)
+        if (dialogs.savedTag() == KioskExitDialogs.UNAVAILABLE) {
+            unavailableFor?.let { outState.putString(UNAVAILABLE_FOR_KEY, it) }
+        }
     }
 
     override fun onDestroy() {
@@ -256,7 +279,13 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /** The single-app kiosk's app is installed and enabled (PackageManager has a launch intent for it). */
     private fun pinnedLaunchable(p: KioskApplyPayload): Boolean =
-        p.pinPackage?.let(::launchIntentFor) != null
+        drawn(p).pinPackage?.let(::launchIntentFor) != null
+
+    /**
+     * [p] as drawn and opened: the agent's own app is never shown or opened in its kiosk, as its status screen closes
+     * there ([withoutApp]). Every same-kiosk check compares these; [active] keeps the kiosk as saved for the exit.
+     */
+    private fun drawn(p: KioskApplyPayload): KioskApplyPayload = p.withoutApp(packageName)
 
     /**
      * How [pkg] is opened: its launcher entry, else its Leanback (TV) entry. The kiosk configuration names no
@@ -270,16 +299,19 @@ class KioskLauncherActivity : ComponentActivity() {
         val restored = dialogs.takeRestored()
         val previous = active
         active = p
+        // Compared as drawn: a change that only adds or drops the agent's own app changes nothing on screen.
+        val was = previous?.let(::drawn)
+        val now = p?.let(::drawn)
         // On every kiosk state (each HomeResumeGate step, so a failed image is retried when HOME comes back): the
         // image only repaints the backdrop, it never reopens the pinned app or clears a hold.
         showBackdrop(p)
         // The kiosk an exit dialog was opened for is gone or replaced (a remote exit or re-entry, also one that
         // arrived while the launcher was stopped): close it rather than leave it on a kiosk it wasn't for.
-        if (previous != null && p?.sameKioskAs(previous) != true) dialogs.dismiss()
+        if (was != null && now?.sameKioskAs(was) != true) dialogs.dismiss()
         // Only the look changed (colours, icon size, image, fit, focal point): redrawn in place, below; the kiosk
         // itself is unchanged, so nothing is entered, pinned or opened again for it.
-        val restyled = restyledOnly(previous, p)
-        when (resumeGate.onDelivery(KioskDelivery.of(previous, p))) {
+        val restyled = restyledOnly(was, now)
+        when (resumeGate.onDelivery(KioskDelivery.of(was, now))) {
             HomeResumeGate.Step.IDLE -> {
                 dialogs.dismiss()
                 // The kiosk ended: a crash-loop hold ends with it, so a kiosk entered later starts afresh.
@@ -299,7 +331,7 @@ class KioskLauncherActivity : ComponentActivity() {
                 val kiosk = p ?: return
                 // Pin first: a held device (a loop that tripped just before a reboot) is still in kiosk.
                 startLockTaskSafely()
-                val changed = previous != null && !kiosk.sameKioskAs(previous)
+                val changed = was != null && now?.sameKioskAs(was) != true
                 val held = returns.onApplied(changed) == KioskReturnPolicy.Action.HOLD
                 val shown = if (held) hold(kiosk) else show(kiosk)
                 KioskExitDialogs.reopenOn(shown, restored)?.let { reopenExitDialog(it, kiosk) }
@@ -333,18 +365,20 @@ class KioskLauncherActivity : ComponentActivity() {
     private fun reopenExitDialog(tag: String, p: KioskApplyPayload, typed: CharSequence? = null) {
         when (tag) {
             KioskExitDialogs.PIN -> promptExit(p, typed)
-            KioskExitDialogs.LOCKED -> pinGate.remainingLockMs()?.let(::showExitLocked)
+            KioskExitDialogs.LOCKED -> pinGate.remainingLockMs(KioskExitDialogs.onDevicePin(p))?.let(::showExitLocked)
+            // Only on the kiosk it was shown for: another kiosk entered before a recreation doesn't get it.
+            KioskExitDialogs.UNAVAILABLE -> if (unavailableFor == KioskExitDialogs.identityOf(p)) showExitUnavailable(p)
         }
     }
 
     private fun show(p: KioskApplyPayload): LauncherScreen {
         holding = false
-        return if (p.mode == "single" && p.pinPackage != null) launchPinned(p) else showGrid(p)
+        return if (p.mode == "single" && drawn(p).pinPackage != null) launchPinned(p) else showGrid(p)
     }
 
     /** Launch + show the pinned app (single mode), with a themed splash behind it. */
     private fun launchPinned(p: KioskApplyPayload): LauncherScreen {
-        val pkg = p.pinPackage
+        val pkg = drawn(p).pinPackage
         // Resolved here, not in the background: the app opens in the same step that decided to open it.
         val intent = pkg?.let(::launchIntentFor)
         if (pkg == null || intent == null) {
@@ -361,7 +395,7 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /** The app grid: drawn at once (with the apps already loaded for this allowlist), then refreshed off Main. */
     private fun showGrid(p: KioskApplyPayload): LauncherScreen {
-        val packages = p.allowedPackages.distinct()
+        val packages = drawn(p).allowedPackages.distinct()
         val known = (screen as? KioskScreen.Grid)?.takeIf { it.packages == packages }?.apps
         // Single-app kiosk whose app can't be opened: the grid says so (and its other apps stay usable).
         val missing = p.pinPackage?.takeIf { p.mode == "single" && !pinnedLaunchable(p) }
@@ -427,14 +461,23 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Which boot this is: a saved crash-loop hold belongs to the boot it started in. */
     private fun bootCount(): Long = Boot.count(this)
 
+    /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
+            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
+                startLockTask()
+                lockedHere = true
+            }
         }
+        // Only once the kiosk has the screen (a refused start, or screen pinning, is no kiosk; Android 9+ sets it a
+        // moment later, when AdminReceiver closes them), and under a lock this task started, so it is the lock's root:
+        // removing the root task ends the lock, and an older agent's status screen could be one.
+        if (lockedHere && StatusActivity.inKiosk(this)) StatusActivity.removeTasks(this)
     }
 
     private fun stopLockTaskSafely() {
+        lockedHere = false
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
             if (am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
@@ -446,12 +489,13 @@ class KioskLauncherActivity : ComponentActivity() {
     private fun promptExit(p: KioskApplyPayload, typed: CharSequence? = null) {
         // No on-device exit (no PIN, or exit mode "remote"; the affordance isn't shown either): kiosk then ends only
         // from the console. A prompt restored or rebuilt onto such a kiosk doesn't open either.
-        if (KioskExitDialogs.onDevicePin(p) == null) return
-        pinGate.remainingLockMs()?.let { showExitLocked(it); return }
-        val prompt = ExitPinDialog.create(this, typed, ::onPinEntered)
+        val pin = KioskExitDialogs.onDevicePin(p) ?: return
+        pinGate.remainingLockMs(pin)?.let { showExitLocked(it); return }
+        // A number pad for a PIN of digits; a PIN saved before the digits-only rule keeps the full keyboard.
+        val prompt = ExitPinDialog.create(this, typed, ExitPinFormat.numeric(pin), ::onPinEntered)
         // "N more wrong PINs lock the exit" comes from the gate's saved count, so a rebuilt or reopened prompt says
         // it too, not only the one the last wrong PIN was typed into.
-        pinGate.attemptsLeft()?.let { prompt.render(ExitPinUiState.triesLeft(it)) }
+        pinGate.attemptsLeft(pin)?.let { prompt.render(ExitPinUiState.triesLeft(it)) }
         dialogs.show(KioskExitDialogs.PIN, prompt.dialog)
     }
 
@@ -491,7 +535,8 @@ class KioskLauncherActivity : ComponentActivity() {
     /**
      * "Exit locked, try again in N": N counts down while it is shown, and the dialog closes when the lockout ends (the
      * exit can be tried again) or, for a long lockout, after the PIN prompt's idle time, so it never stays over the
-     * kiosk for good. Both from the gate's own clock, so a rebuilt or restored dialog says the same.
+     * kiosk for good. Both from the gate's own clock, so a rebuilt or restored dialog says the same. It also closes
+     * as soon as the lockout is gone for another reason: cleared from the console, or the kiosk's PIN changed.
      */
     private fun showExitLocked(remainingMs: Long) {
         fun message(ms: Long) = getString(R.string.kiosk_exit_locked_message, ExitPinGate.describe(ms))
@@ -504,7 +549,7 @@ class KioskLauncherActivity : ComponentActivity() {
         val dialog = MdmDialog.create(this, spec) { it.dismiss() }
         val closeAt = SystemClock.elapsedRealtime() + ExitPinDialog.idleTimeoutMs(this)
         dialog.everyWhileShown(LOCKED_TICK_MS) {
-            val left = pinGate.remainingLockMs()
+            val left = pinGate.remainingLockMs(KioskExitDialogs.onDevicePin(active))
             if (left == null || SystemClock.elapsedRealtime() >= closeAt) {
                 dialog.dismiss()
             } else {
@@ -515,10 +560,30 @@ class KioskLauncherActivity : ComponentActivity() {
     }
 
     /**
+     * The right PIN, but the exit couldn't start (its journal entry couldn't be written: a full disk). The PIN prompt
+     * has already closed, so this says why nothing happened. Like Exit locked, it closes after the PIN prompt's idle
+     * time, so it never stays over the kiosk for good.
+     */
+    private fun showExitUnavailable(kiosk: KioskApplyPayload) {
+        unavailableFor = KioskExitDialogs.identityOf(kiosk)
+        val spec = MdmDialog.Spec(
+            title = getString(R.string.kiosk_exit_title),
+            message = getString(R.string.kiosk_exit_unavailable),
+            confirm = getString(R.string.action_ok),
+            icon = R.drawable.ic_v2_warning,
+        )
+        val dialog = MdmDialog.create(this, spec) { it.dismiss() }
+        dialog.everyWhileShown(ExitPinDialog.idleTimeoutMs(this)) { dialog.dismiss() }
+        dialogs.show(KioskExitDialogs.UNAVAILABLE, dialog)
+    }
+
+    /**
      * Exits [kiosk], the kiosk the PIN was checked against, and only it: the applier refuses inside its lock when
      * another kiosk was entered first (a `kiosk.enter` landing as the PIN was submitted), or when the exit's journal
      * entry can't be written (a full disk), and then nothing here changes either: lock task is left and the exit
      * recorded inside the applier's lock, only once the exit is going ahead, and only then does the launcher finish.
+     * Refused for a full disk, the launcher says so ([showExitUnavailable]); refused for another kiosk, it says
+     * nothing: that kiosk's delivery redraws the launcher.
      */
     private fun doExit(kiosk: KioskApplyPayload) {
         // Same exit as the remote kiosk.exit: releases the lock-task policy, the volume lock and the HOME claim,
@@ -526,23 +591,42 @@ class KioskLauncherActivity : ComponentActivity() {
         // NonCancellable: the launcher may be destroyed meanwhile (a recreate, the system); the exit still finishes,
         // or it would stop between its steps. A process death mid-exit is finished at the next start (ExitJournal).
         lifecycleScope.launch {
-            val exited = withContext(NonCancellable) {
+            // Null once the exit ran; otherwise why it was refused.
+            val refused = withContext(NonCancellable) {
                 var started = false
-                applier.exit(handBackHome = true, force = true, expected = kiosk) {
-                    started = true
-                    runCatching { if (isFinishing.not()) stopLockTask() }
-                    events.record("kioskExit", "exited on-device")
+                // A storage error (the kiosk state unreadable, #220) is the exit's failure, never a crash of HOME.
+                // Before its steps it is a refusal like any other; after them the exit is as far as it got, and the
+                // next start settles the rest from the journal.
+                val result = runCatching {
+                    applier.exit(handBackHome = true, force = true, expected = kiosk) {
+                        started = true
+                        runCatching { if (isFinishing.not()) stopLockTask() }
+                        // Lock task is already left: a failed log write must not throw out between the exit's steps
+                        // (the next start would settle the half-exited kiosk back in kiosk). The exit goes on.
+                        runCatching { events.record("kioskExit", "exited on-device") }
+                            .onFailure { Log.w(TAG, "recording the on-device kiosk exit failed", it) }
+                    }
+                }.getOrElse {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "on-device kiosk exit failed", it)
+                    KioskResult.Failed(it.message ?: "kiosk exit failed")
                 }
                 // Refused before it started: still in this kiosk (or the one that replaced it), still pinned.
-                if (!started) return@withContext false
+                if (!started) return@withContext result
                 // The launcher has already left lock task; publish that state without waiting for the periodic
                 // check-in.
                 CheckInWorker.scheduleAfterCurrent(applicationContext)
-                true
+                null
             }
-            // Superseded: the new kiosk's delivery redraws the launcher (and closes the prompt) as usual. Journal not
-            // writable: the device stays in this kiosk, on this launcher (the failure is logged by the applier).
-            if (exited) finish()
+            when {
+                refused == null -> finish()
+                // Superseded: the new kiosk's delivery redraws the launcher (and closes the prompt) as usual.
+                refused == KioskResult.Failed(KioskApplier.EXIT_SUPERSEDED) -> Unit
+                // Journal not writable (logged by the applier): the device stays in this kiosk, on this launcher. Said
+                // only while that kiosk is still the one applied: a remote exit or another kiosk delivered before the
+                // refusal got here means the message is about a kiosk that's gone (one delivered later closes it).
+                else -> if (active?.sameKioskAs(kiosk) == true) showExitUnavailable(kiosk)
+            }
         }
     }
 
@@ -551,5 +635,16 @@ class KioskLauncherActivity : ComponentActivity() {
 
         /** How often the "Exit locked" countdown is redrawn (its finest unit is a second). */
         const val LOCKED_TICK_MS = 1_000L
+
+        /** Saved-state key of [unavailableFor]. */
+        const val UNAVAILABLE_FOR_KEY = "exitUnavailableFor"
     }
 }
+
+/**
+ * This kiosk without [pkg] (the agent's own app, which a configuration can list): not in the grid, not the app a
+ * single-app kiosk opens. Opening it would only close it again, a tile that does nothing or a reopen loop.
+ */
+internal fun KioskApplyPayload.withoutApp(pkg: String): KioskApplyPayload =
+    if (pkg !in allowedPackages && pinPackage != pkg) this
+    else copy(allowedPackages = allowedPackages.filter { it != pkg }, pinPackage = pinPackage?.takeIf { it != pkg })

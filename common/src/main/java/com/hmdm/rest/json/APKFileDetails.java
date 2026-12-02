@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,6 +22,7 @@
 
 package com.hmdm.rest.json;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +61,9 @@ public class APKFileDetails implements Serializable {
      */
     private String name;
 
+    /** Whether this APK is the base (or a standalone/universal) APK rather than a split. */
+    private boolean baseApk = true;
+
     /** Permissions declared by the APK manifest. Stored with a library version so the console need not guess. */
     private List<String> requestedPermissions = new ArrayList<>();
 
@@ -82,6 +87,15 @@ public class APKFileDetails implements Serializable {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    @JsonIgnore
+    public boolean isBaseApk() {
+        return baseApk;
+    }
+
+    public void setBaseApk(boolean baseApk) {
+        this.baseApk = baseApk;
     }
 
     public String getVersion() {

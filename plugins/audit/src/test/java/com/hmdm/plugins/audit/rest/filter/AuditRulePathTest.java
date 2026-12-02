@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.plugins.audit.rest.filter;
@@ -63,6 +63,17 @@ public class AuditRulePathTest {
                 ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/token/"));
         assertEquals(Optional.of(ResourceAuditInfo.REVOKE_ENROLL_TOKENS),
                 ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/token/revoke-all"));
+    }
+
+    @Test
+    public void roleChangesAreAudited() {
+        assertEquals(Optional.of(ResourceAuditInfo.UPDATE_ROLE),
+                ResourceAuditInfo.findAuditInfo("PUT", "/rest/private/roles"));
+        assertEquals(Optional.of(ResourceAuditInfo.UPDATE_ROLE),
+                ResourceAuditInfo.findAuditInfo("PUT", "/rest/private/roles/"));
+        assertEquals(Optional.of(ResourceAuditInfo.REMOVE_ROLE),
+                ResourceAuditInfo.findAuditInfo("DELETE", "/rest/private/roles/7"));
+        assertEquals(Optional.empty(), ResourceAuditInfo.findAuditInfo("GET", "/rest/private/roles/all"));
     }
 
     @Test

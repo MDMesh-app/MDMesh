@@ -9,20 +9,37 @@
 #                                  HTTP_PORT out; T2_GITHUB_REPO / T2_GITHUB_TOKEN, when set, add GITHUB_REPO= /
 #                                  GITHUB_TOKEN=), output to <out>. With a kill point,
 #                                  SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
+#   update-release <sha> <version> [rig-key]  a signed release v<version> of <sha> that `./setup.sh --update` finds (a
+#                                  local origin, a throwaway release key committed into the checkout, a curl stub for
+#                                  the manifest); with rig-key the release itself carries that key too
+#   update <out> <repo>            the documented update, as t2user: `sudo ./setup.sh --update --native`, without -y and
+#                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
+#   move-clone <version>           as t2user, with sudo: the checkout detached at origin's v<version>, as an update that stopped
+#                                  after moving it leaves it (an older setup.sh's --update, then "no" at its question)
+#   decline <out>                  as t2user: `sudo ./setup.sh --native`, answering "no" to its question; output to <out>
 #   kill-points                    list the kill points, one per line
 #   admin-temp-password <out>      the temporary admin password a fresh install printed in <out>
 #   secrets                        a short fingerprint (sha256) of hash.secret / jwt.secretkey in ROOT.xml
 #   settings                       what a re-run must keep: base.url and proxy.addresses (ROOT.xml), GITHUB_REPO, a
 #                                  fingerprint of GITHUB_TOKEN, and the owner and mode of the supervisor.env they are in
+#                                  and of the installed-version record
 #   set-token <token>              GITHUB_TOKEN=<token> in the current supervisor.env, as an admin would edit it
 #   set-proxy <addresses>          proxy.addresses=<addresses> added to ROOT.xml, as an admin would edit it (docs/OPERATIONS.md)
 #   counts                         configurations / devices / users counts (psql as postgres)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
+#   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
+#   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
+#   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
+#   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
+#   tc-break jar|webxml|conf       server stopped, then lib/catalina.jar root's (mode 600), or conf/web.xml gone, or
+#                                  bin/catalina.sh, conf/web.xml and conf/context.xml gone; tc-files: which of those three are there
 #   initialized                    the server's initialized.txt
 #   units                          systemctl is-active of the MDMesh units that are installed
 #   state                          a diagnostic snapshot (units, ports, owners of the files a re-run must read)
 #   collect <dir>                  copy logs and journals into <dir> (inside the container)
+#   install-log                    the last installer run's part of /var/log/mdmesh-install.log (T2_INSTALL_LOG), or nothing
+#   mark-install-log               end the log's last run there, as every installer run here does first
 set -euo pipefail
 unset CDPATH
 
@@ -30,6 +47,8 @@ CHECKOUT=/home/t2user/MDMesh
 CATALINA=/opt/mdmesh-tc
 BASE_DIR=/opt/mdmesh
 ROOT_XML=$CATALINA/conf/Catalina/localhost/ROOT.xml
+INSTALL_LOG=${T2_INSTALL_LOG:-/var/log/mdmesh-install.log}
+INSTALL_LOG_MARK='=== t2: an installer run starts ==='
 
 as_user() { runuser -u t2user -- "$@"; }
 
@@ -115,6 +134,7 @@ installer_pgid() {
 
 cmd_install() {
   local out=$1 point=${2:-} spec="" marker cond delay late rc=0 pid pg i
+  cmd_mark_install_log
   # T2_BASE_URL / T2_HTTP_PORT empty: the command without BASE_URL / HTTP_PORT (a re-run must keep the base URL and
   # the port the install has). The values are the rig's own (no quotes in them).
   local env_args=""
@@ -179,6 +199,89 @@ cmd_install() {
   return 0
 }
 
+# cmd_update_release SHA VERSION: a signed release vVERSION of SHA for `./setup.sh --update` to find, with no GitHub
+# involved, shaped like a squash-merged release: origin a local bare repository whose tag vVERSION is a commit of its
+# own holding SHA's code (SHA's tree, on SHA's parent), so it is not an ancestor of the checkout; a throwaway release key
+# (minisign, which the install put in), committed as t2user into the checkout's release/minisign.pub (the key --update
+# checks with; the release keeps the real one, which its agent APK download needs), so the checkout is SHA plus a commit,
+# on SHA's release; and a curl in /t2/stub that answers the release's manifest downloads from /t2/rel, passing every
+# other call to the real one. Prints the release commit last ("release <commit>").
+# With rig-key, the release's own release/minisign.pub is the rig's key, as a real release carries the key that signs
+# it: a checkout ON the release (update-resumed moves the clone there before --update) can then verify it. Its agent APK
+# download, which needs the real key, is then not verified.
+cmd_update_release() {
+  local sha=$1 ver=$2 keyed=${3:-} rel tree
+  command -v minisign > /dev/null || { echo "no minisign in the guest (the install puts it in)" >&2; return 1; }
+  mkdir -p /t2/rel /t2/stub
+  git clone -q --bare /t2/repo.bundle /t2/origin.git
+  minisign -G -W -p /t2/rig.pub -s /t2/rig.key > /dev/null
+  tree=$(git -C /t2/origin.git rev-parse "$sha^{tree}")
+  if [ "$keyed" = rig-key ]; then
+    # SHA's tree with release/minisign.pub replaced (a scratch index, so the bare repository's own is untouched).
+    tree=$(export GIT_INDEX_FILE=/t2/rel/index
+           git -C /t2/origin.git read-tree "$tree" \
+             && git -C /t2/origin.git update-index --cacheinfo "100644,$(git -C /t2/origin.git hash-object -w /t2/rig.pub),release/minisign.pub" \
+             && git -C /t2/origin.git write-tree) || return 1
+    rm -f /t2/rel/index
+  fi
+  rel=$(git -C /t2/origin.git -c user.name=t2 -c user.email=t2@t2.test \
+          commit-tree "$tree" -p "$sha^" -m "v$ver (t2: the code under test, squash-merged)")
+  git -C /t2/origin.git tag "v$ver" "$rel"
+  printf '{\n  "version": "%s",\n  "channel": "stable",\n  "commit": "%s"\n}\n' "$ver" "$rel" > /t2/rel/manifest.json
+  minisign -S -s /t2/rig.key -m /t2/rel/manifest.json > /dev/null
+  as_user git -C "$CHECKOUT" remote set-url origin /t2/origin.git
+  as_user cp /t2/rig.pub "$CHECKOUT/release/minisign.pub"
+  as_user git -C "$CHECKOUT" -c user.name=t2 -c user.email=t2@t2.test commit -q -m "t2: the rig's release key" release/minisign.pub
+  # shellcheck disable=SC2016  # the stub's own variables
+  printf '%s\n' '#!/bin/sh' \
+    "# The rig's release v$ver: its manifest files from /t2/rel; anything else goes to the real curl." \
+    'f=""; out=""; prev=""' \
+    'for a; do' \
+    "  case \"\$a\" in https://github.com/*/releases/download/v$ver/*) f=/t2/rel/\${a##*/} ;; esac" \
+    '  [ "$prev" != -o ] || out=$a; prev=$a' \
+    'done' \
+    '[ -n "$f" ] || exec /usr/bin/curl "$@"' \
+    '[ -f "$f" ] || { printf 404; exit 0; }' \
+    'cp "$f" "$out" && printf 200' > /t2/stub/curl
+  chmod 755 /t2/stub/curl
+  as_user git -C "$CHECKOUT" log -1 --format='checked out %h %s'
+  echo "release $rel"
+}
+
+# cmd_update OUT REPO: the documented update, as t2user: `sudo ./setup.sh --update --native`, WITHOUT -y and with stdin
+# from /dev/null (any question reads end-of-file and stops it), with /t2/stub first on PATH and GITHUB_REPO=REPO (the
+# updater setting the install has; --update can't read a repo from the local origin). Output to OUT.
+cmd_update() {
+  local out=$1 repo=$2 rc=0
+  cmd_mark_install_log
+  : > "$out"
+  setsid runuser -l t2user -c "cd MDMesh && exec sudo env PATH=/t2/stub:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GITHUB_REPO='$repo' ./setup.sh --update --native" \
+    < /dev/null > "$out" 2>&1 || rc=$?
+  echo "T2 update rc=$rc"
+  return "$rc"
+}
+
+# cmd_move_clone VERSION: as an older setup.sh's --update moves it, under sudo from t2user (so as root, with SUDO_UID
+# set, which is how git accepts t2user's checkout): fetch the tag from origin, then a detached checkout of it. Not as
+# t2user: origin (/t2/origin.git, made by update-release) is root's, and git refuses another user's repository
+# ("dubious ownership").
+cmd_move_clone() {
+  setsid runuser -l t2user -c "cd MDMesh && sudo git fetch -q --no-tags origin 'refs/tags/v$1:refs/tags/v$1' \
+    && sudo git -c advice.detachedHead=false checkout -q --detach 'v$1'"
+  as_user git -C "$CHECKOUT" log -1 --format='checked out %h %s'
+}
+
+# cmd_decline OUT: what a 0.5.0 setup.sh's --update ends in once it has moved the clone (it hands over without
+# MDMESH_UPDATING, so the installer asks), answered "no". Output to OUT.
+cmd_decline() {
+  local out=$1 rc=0
+  cmd_mark_install_log
+  : > "$out"
+  printf 'no\n' | setsid runuser -l t2user -c "cd MDMesh && exec sudo ./setup.sh --native" > "$out" 2>&1 || rc=$?
+  echo "T2 decline rc=$rc"
+  return "$rc"
+}
+
 cmd_admin_temp_password() {
   sed -n 's/.*admin \/ \([0-9a-f]\{16,\}\).*/\1/p' "$1" | head -n 1
 }
@@ -199,11 +302,13 @@ sup_param() { sed -n "s/^$1=//p" "$(sup_env_file)" 2>/dev/null | tail -n 1; }
 # A hand edit, not GITHUB_TOKEN= on the install command: an installer from before v0.3.2 aborts when GitHub refuses the
 # release lookup (as it does for a dummy token). GNU sed -i keeps the file's owner and mode.
 cmd_set_token() { sed -i "s/^GITHUB_TOKEN=.*/GITHUB_TOKEN=$1/" "$(sup_env_file)"; }
-# Rewritten in place (not sed -i, which would make it root's): the installer reads ROOT.xml as the service user.
+# Rewritten in place (not sed -i, which would make it root's): the installer reads ROOT.xml as the service user. Its
+# mtime is kept: a newer one makes Tomcat redeploy the running server ~10 s later, under the checks that follow.
 cmd_set_proxy() {
-  local xml
+  local xml t
+  t=$(stat -c %y "$ROOT_XML")
   xml=$(grep -v 'name="proxy.addresses"' "$ROOT_XML" | sed "s#</Context>#    <Parameter name=\"proxy.addresses\" value=\"$1\"/>\n</Context>#")
-  printf '%s\n' "$xml" > "$ROOT_XML"
+  printf '%s\n' "$xml" > "$ROOT_XML" && touch -d "$t" "$ROOT_XML"
 }
 
 cmd_settings() {
@@ -213,6 +318,7 @@ cmd_settings() {
   echo "GITHUB_REPO_FROM=$(sup_param GITHUB_REPO_FROM)"
   echo "GITHUB_TOKEN=$(fp "$(sup_param GITHUB_TOKEN)")"
   echo "supervisor.env=$(stat -c '%U:%G %a' /etc/mdmesh/supervisor.env 2>/dev/null || echo missing)"
+  echo "installed-version=$(stat -c '%U:%G %a' /etc/mdmesh/installed-version 2>/dev/null || echo missing)"
 }
 
 psql_pg() { (cd / && runuser -u postgres -- psql -X -d mdmesh -tAc "$1"); }
@@ -223,9 +329,10 @@ cmd_counts() {
 
 # What Tomcat serves is this checkout's build: the exploded webapp holds the checkout's server/target/launcher.war (files
 # the console build overlays excepted) and the checkout's console (web/dist). Prints "match" or the differences.
+unit_java_home() { systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p'; }
 cmd_deployed() {
   local war=$CHECKOUT/server/target/launcher.war dist=$CHECKOUT/web/dist root=$CATALINA/webapps/ROOT tmp jar f bad=""
-  jar=$(systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p')/bin/jar
+  jar=$(unit_java_home)/bin/jar
   if [ ! -f "$war" ] || [ ! -d "$dist" ] || [ ! -x "$jar" ]; then
     echo "nothing to compare (WAR, console build or the unit's jar tool missing)"; return 0
   fi
@@ -251,6 +358,44 @@ cmd_port() {
   if [ -n "$port" ] && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE ":$port\$"; then echo "$port listening"; else echo "${port:-none} not-listening"; fi
 }
 
+# The server JVM's UseBASE64Intrinsics, as jcmd reads it from the live process as the service user: its value and where
+# it came from ("false {command line}" once the installer sets -XX:-UseBASE64Intrinsics).
+cmd_base64_flag() {
+  (cd / && runuser -u mdmesh -- "$(unit_java_home)/bin/jcmd" org.apache.catalina.startup.Bootstrap VM.flags -all 2>/dev/null) \
+    | sed -nE 's/^[[:space:]]*bool[[:space:]]+UseBASE64Intrinsics[[:space:]]+= ([a-z]+)[[:space:]].*(\{[^}]*\})[[:space:]]*$/\1 \2/p'
+}
+
+cmd_tomcat() {
+  local v
+  v=$(cd / && runuser -u mdmesh -- "$(unit_java_home)/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo \
+      | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || v=''
+  echo "${v:-none} $(stat -c %U "$CATALINA/bin/catalina.sh") $(cd "$CATALINA" && ls -d temp work webapps/* .tc-new.* /opt/mdmesh-runtime/apache-tomcat-* 2>/dev/null | paste -sd, -)"
+}
+EXTRAS="lib/t2-operator.jar conf/server.xml logs/t2-keep.log"
+cmd_plant_extras() {
+  # shellcheck disable=SC2016  # the inner shell's positional
+  runuser -u mdmesh -- sh -c 'cd "$1" && echo t2 > lib/t2-operator.jar && echo t2 > logs/t2-keep.log \
+    && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
+}
+# shellcheck disable=SC2086  # EXTRAS is a list
+cmd_extras() { cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum $EXTRAS; }
+cmd_block_apache() {
+  local h; h=$(grep -v ' archive\.apache\.org$' /etc/hosts); [ "$1" != on ] || h+=$'\n0.0.0.0 archive.apache.org\n:: archive.apache.org'
+  printf '%s\n' "$h" > /etc/hosts
+}
+cmd_old_jars() {
+  if [ "$1" = save ]; then mkdir -p /t2/old-jars && cp "$CATALINA/lib/catalina.jar" /t2/old-jars/; return; fi
+  systemctl stop mdmesh-server && cp /t2/old-jars/*.jar "$CATALINA/lib/" && rm -rf "$CATALINA/temp" "$CATALINA/work"
+}
+
+cmd_tc_break() {
+  systemctl stop mdmesh-server
+  if [ "$1" = jar ]; then chown root:root "$CATALINA/lib/catalina.jar" && chmod 600 "$CATALINA/lib/catalina.jar"
+  elif [ "$1" = webxml ]; then rm -f "$CATALINA/conf/web.xml"
+  else rm -f "$CATALINA/bin/catalina.sh" "$CATALINA/conf/web.xml" "$CATALINA/conf/context.xml"; fi
+}
+cmd_tc_files() { cd "$CATALINA" && ls -d bin/catalina.sh conf/context.xml conf/web.xml 2>/dev/null | paste -sd, -; }
+
 cmd_initialized() { cat "$BASE_DIR/initialized.txt" 2>/dev/null || echo "(no $BASE_DIR/initialized.txt)"; }
 
 cmd_units() {
@@ -273,6 +418,14 @@ cmd_state() {
   echo "--- installer processes"; pgrep -af 'install-native|mvn|npm|vite' || true
 }
 
+# The installer empties its log once it starts changing the host, but a run that stops sooner appends to the last
+# one's. So each run here first marks the log (when there is one), and install-log prints what follows the last mark.
+cmd_mark_install_log() { [ ! -f "$INSTALL_LOG" ] || printf '%s\n' "$INSTALL_LOG_MARK" >> "$INSTALL_LOG"; }
+cmd_install_log() {
+  [ ! -f "$INSTALL_LOG" ] || awk -v m="$INSTALL_LOG_MARK" 'NR == FNR { if ($0 == m) n = FNR; next } FNR > n' \
+    "$INSTALL_LOG" "$INSTALL_LOG"
+}
+
 cmd_collect() {
   local d=$1 u
   mkdir -p "$d"
@@ -288,7 +441,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|initialized|units|state|collect) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

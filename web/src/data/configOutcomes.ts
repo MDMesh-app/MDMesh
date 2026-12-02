@@ -2,7 +2,8 @@
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
 import { CONFIG_FIELDS } from './configFields';
 
-const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.key, f.label]));
+/** A field's label by the key its outcome carries. */
+const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.key, f.label]));
 
 /** A server plugin's policy key, `x.<plugin id>.<key>` (DesiredConfigContributor), as its plugin and its key. */
 const PLUGIN_KEY = /^x\.([a-z][a-z0-9-]*)\.([A-Za-z][A-Za-z0-9]*)$/;
@@ -35,8 +36,8 @@ function words(key: string): string {
 }
 
 /**
- * config.apply outcome key → label: `policies.usbStorage` → "USB storage", `kiosk` → "Kiosk mode", a server plugin's
- * `policies.x.netaccess.blockTethering` → "netaccess: block tethering".
+ * config.apply outcome key → label: `policies.usbStorage` → "USB storage", `kiosk` → "Kiosk mode", `kiosk.guard` →
+ * "Kiosk protection", a server plugin's `policies.x.netaccess.blockTethering` → "netaccess: block tethering".
  */
 export function outcomeKeyLabel(key: string): string {
   if (key.startsWith('appPermissions.')) {
@@ -46,10 +47,7 @@ export function outcomeKeyLabel(key: string): string {
     return `App permission: ${rest}`;
   }
   const k = key.startsWith('policies.') ? key.slice('policies.'.length) : key;
-  if (k === 'kiosk') return 'Kiosk mode';
-  if (k === 'location') return 'Location reporting';
-  if (k === 'connectivity') return 'Connectivity';
-  if (k === 'systemUpdate') return 'System updates';
+  if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;

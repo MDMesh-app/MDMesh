@@ -1,6 +1,6 @@
 const t = require('node:test');
 const a = require('node:assert');
-const { semverGt, pickRelease, shapeStatus, imageTags, nextPhase, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp,
+const { semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, missedSecurity, imageTags, nextPhase, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp,
   assetRequest, fetchAsset, envValue, applyLine, applyRefusal, imagePins, deploymentAdminVerdict,
   legacyDeploymentAdmin } = require('./lib');
 
@@ -9,6 +9,8 @@ const PIN = { server: 'ghcr.io/mdmesh-app/mdmesh-server@sha256:' + 'a'.repeat(64
   web: 'ghcr.io/mdmesh-app/mdmesh-web@sha256:' + 'b'.repeat(64),
   supervisor: 'ghcr.io/mdmesh-app/mdmesh-supervisor@sha256:' + 'c'.repeat(64) };
 const applyArgs = (v, pins = PIN) => [v, pins.server, pins.web, pins.supervisor];
+// components.platforms of a release with Arm64 images: the tests pass on either kind of host (CI runs them on both).
+const PLATFORMS = 'linux/amd64,linux/arm64';
 
 t.test('semverGt', () => {
   a.equal(semverGt('1.2.4', '1.2.3'), true);
@@ -16,6 +18,32 @@ t.test('semverGt', () => {
   a.equal(semverGt('v2.0.0', 'v1.9.9'), true);
   a.equal(semverGt('1.0.0', '2.0.0'), false);
   a.equal(semverGt('bad', '1.0.0'), false);
+  // Pre-releases order before their release, and among themselves by identifier (semver 2.0 precedence).
+  a.equal(semverGt('0.6.0', '0.6.0-rc.1'), true);
+  a.equal(semverGt('0.6.0-rc.1', '0.6.0'), false);
+  a.equal(semverGt('0.6.0-rc.2', '0.6.0-rc.1'), true);
+  a.equal(semverGt('0.6.0-rc.10', '0.6.0-rc.9'), true, 'numeric identifiers compare as numbers');
+  a.equal(semverGt('0.6.0-rc.1', '0.6.0-beta.2'), true, 'others as text');
+  a.equal(semverGt('0.6.0-rc.1.1', '0.6.0-rc.1'), true, 'more identifiers win when the rest are equal');
+  a.equal(semverGt('0.6.0-1', '0.6.0-rc'), false, 'numeric identifiers order before text');
+  a.equal(semverGt('0.6.0-rc.1', '0.5.9'), true);
+  a.equal(semverGt('0.6.0+build.7', '0.6.0'), false, 'build metadata is ignored');
+  a.equal(semverGt('1.2.3abc', '1.0.0'), false, 'not a version');
+});
+
+t.test('isReleaseVersion — a version a release can be published as (not 0.0.0, a -dev build or junk)', () => {
+  for (const v of ['0.6.0', '1.2.3', '0.6.0-rc.1']) a.equal(isReleaseVersion(v), true, v);
+  for (const v of ['0.0.0', '0.6.0-dev', 'latest', '', null, 'v0.6.0', '0.6']) a.equal(isReleaseVersion(v), false, String(v));
+});
+
+t.test('agentOffer — the running release\'s agent; the latest\'s only when the running version is unknown', () => {
+  const runningDesc = { version: '0.6.0', of: 'running' }, latestDesc = { version: '0.6.1', of: 'latest' };
+  a.equal(agentOffer({ kind: 'agent', desc: runningDesc }, latestDesc), runningDesc, 'never the newer one');
+  a.equal(agentOffer({ kind: 'unknown', why: 'no such release' }, latestDesc), latestDesc);
+  a.equal(agentOffer({ kind: 'unknown', why: 'x' }, null), null);
+  a.equal(agentOffer({ kind: 'failed', why: 'signature' }, latestDesc), null, 'a verification failure offers nothing');
+  a.equal(agentOffer({ kind: 'transient' }, latestDesc), null, 'not resolved yet: nothing, never the latest');
+  a.equal(agentOffer(null, latestDesc), null);
 });
 
 t.test('pickRelease — newest stable with a manifest', () => {
@@ -35,6 +63,93 @@ t.test('shapeStatus', () => {
   a.equal(shapeStatus({ current: '1.0.0', manifest: { version: '1.1.0' }, verified: true }).updateAvailable, true);
   a.equal(shapeStatus({ current: '1.1.0', manifest: { version: '1.1.0' }, verified: true }).updateAvailable, false);
   a.equal(shapeStatus({ current: '1.0.0', manifest: { version: '1.1.0' }, verified: false }).updateAvailable, false);
+  a.equal(shapeStatus({ current: '1.0.0', manifest: { version: '1.1.0' }, verified: true }).blocked, null);
+  // A newer release this install can't apply (updateBlocked): not offered as an update; the reason is shown instead.
+  const blocked = { code: 'platform', reason: 'no images for this host' };
+  const st = shapeStatus({ current: '1.0.0', manifest: { version: '1.1.0' }, verified: true, blocked });
+  a.equal(st.updateAvailable, false);
+  a.equal(st.blocked, 'no images for this host');
+  a.equal(st.blockedCode, 'platform');
+  a.equal(st.latest, '1.1.0');
+  a.equal(shapeStatus({ current: '1.0.0', manifest: { version: '1.1.0' }, verified: true }).blockedCode, null);
+});
+
+t.test('shapeStatus — a blocked release leaves its own security fixes missing too', () => {
+  const manifest = { version: '0.6.1', securityReleases: ['0.5.1', '0.6.0', '0.6.1'] };
+  const blocked = { code: 'owner', reason: 'r' };
+  a.deepEqual(shapeStatus({ current: '0.5.1', manifest, verified: true }).missedSecurity, ['0.6.0'], 'offered: its notes say so');
+  a.deepEqual(shapeStatus({ current: '0.5.1', manifest, verified: true, blocked }).missedSecurity, ['0.6.0', '0.6.1']);
+  a.deepEqual(shapeStatus({ current: '0.6.0', manifest: { version: '0.6.1', securityReleases: ['0.6.0'] }, verified: true, blocked })
+    .missedSecurity, [], 'no security release newer than the running one');
+});
+
+t.test('blockedLogLine — once per reason', () => {
+  const b = { code: 'owner', reason: 'r1' };
+  let x = blockedLogLine(null, b);
+  a.equal(x.line, '[update] not offered: r1');
+  x = blockedLogLine(x.lastReason, b);
+  a.equal(x.line, null, 'the next poll finds the same: nothing logged');
+  x = blockedLogLine(x.lastReason, { code: 'platform', reason: 'r2' });
+  a.equal(x.line, '[update] not offered: r2', 'another reason');
+  x = blockedLogLine(x.lastReason, null);
+  a.deepEqual(x, { line: null, lastReason: null }, 'installable again');
+  a.equal(blockedLogLine(x.lastReason, { code: 'platform', reason: 'r2' }).line, '[update] not offered: r2', 'blocked again: logged again');
+});
+
+t.test('updateBlocked — why a newer verified release can\'t be applied by this supervisor, or null', () => {
+  const m = (v, platforms = PLATFORMS) => ({ version: v, components: { images: PIN, platforms } });
+  const args = { current: '0.6.0', verified: true, imageOwner: 'mdmesh-app', platform: 'linux/arm64', applySupported: true };
+  a.equal(updateBlocked({ ...args, manifest: m('0.6.1') }), null);
+  a.deepEqual(updateBlocked({ ...args, manifest: m('0.6.1', 'linux/amd64') }), { code: 'platform',
+    reason: 'the signed release 0.6.1 has no images for this host (linux/arm64), only for linux/amd64, so it cannot be applied' });
+  const owner = updateBlocked({ ...args, manifest: m('0.6.1'), imageOwner: 'forkco' });
+  a.equal(owner.code, 'owner');
+  a.match(owner.reason, /this install pulls ghcr\.io\/forkco/);
+  const tags = updateBlocked({ ...args, manifest: { version: '0.6.1' } });
+  a.equal(tags.code, 'digests');
+  a.match(tags.reason, /names its images by tag only/);
+  a.equal(updateBlocked({ ...args, manifest: { version: '0.6.1', components: { images: { ...PIN, web: 'x' } } } }).code, 'digests');
+  // Only a newer, verified release on an install that applies updates itself can be blocked.
+  a.equal(updateBlocked({ ...args, manifest: m('0.6.0', 'linux/amd64') }), null, 'the running version');
+  a.equal(updateBlocked({ ...args, manifest: m('0.5.1', 'linux/amd64') }), null, 'an older one');
+  a.equal(updateBlocked({ ...args, manifest: m('0.6.1', 'linux/amd64'), verified: false }), null, 'unverified');
+  a.equal(updateBlocked({ ...args, manifest: null }), null);
+  a.equal(updateBlocked({ ...args, manifest: m('0.6.1', 'linux/amd64'), applySupported: false }), null,
+    'a native install builds from source: the images are not its concern');
+});
+
+t.test('missedSecurity — the security releases an update skips over', () => {
+  const m = (version, securityReleases) => ({ version, securityReleases });
+  // Boundaries: the running version and the offered one are both left out; only what lies strictly between counts.
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.12', '0.1.13', '0.1.15']), true, '0.1.12'), ['0.1.13']);
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.11']), true, '0.1.12'), []);           // older than current: has it
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.16']), true, '0.1.12'), []);           // newer than the offer
+  // Several, oldest first, whatever the manifest's order; duplicates once.
+  a.deepEqual(missedSecurity(m('0.5.2', ['0.5.1', '0.4.2', '0.3.8', '0.4.2']), true, '0.4.0'), ['0.4.2', '0.5.1']);
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.12', '0.1.13', '0.1.14']), true, '0.1.11'), ['0.1.12', '0.1.13', '0.1.14']);
+  // None missed: no security release in between, or already on the latest.
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.10']), true, '0.1.14'), []);
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.13']), true, '0.1.15'), []);
+  a.deepEqual(missedSecurity(m('0.1.15', []), true, '0.1.12'), []);
+  // The offered release is itself a security release: its notes say so; nothing missed.
+  a.deepEqual(missedSecurity(m('0.1.13', ['0.1.13']), true, '0.1.12'), []);
+  // A manifest from before the field (0.4.x release tooling), or with something else in it.
+  a.deepEqual(missedSecurity({ version: '0.5.2' }, true, '0.4.0'), []);
+  a.deepEqual(missedSecurity(m('0.5.2', '0.5.1'), true, '0.4.0'), []);
+  a.deepEqual(missedSecurity(m('0.5.2', [1, null, '0.5.1-beta.1', 'v0.5.1', '0.5.1']), true, '0.4.0'), ['0.5.1']);
+  // Only a verified manifest is trusted.
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.13']), false, '0.1.12'), []);
+  a.deepEqual(missedSecurity(null, true, '0.1.12'), []);
+  // A running version that isn't X.Y.Z can't be compared.
+  a.deepEqual(missedSecurity(m('0.1.15', ['0.1.13']), true, 'dev'), []);
+});
+
+t.test('shapeStatus — missedSecurity', () => {
+  const manifest = { version: '0.1.15', securityReleases: ['0.1.13', '0.1.15'] };
+  a.deepEqual(shapeStatus({ current: '0.1.12', manifest, verified: true }).missedSecurity, ['0.1.13']);
+  a.deepEqual(shapeStatus({ current: '0.1.12', manifest, verified: false }).missedSecurity, []);
+  a.deepEqual(shapeStatus({ current: '0.1.12', manifest: { version: '0.1.15' }, verified: true }).missedSecurity, []);
+  a.deepEqual(shapeStatus({ current: '0.1.12', manifest: null, verified: false }).missedSecurity, []);
 });
 
 t.test('imageTags', () => {
@@ -162,6 +277,25 @@ t.test('fetchAsset — no token: browser_download_url; non-redirect errors are r
   await a.rejects(fetchAsset({}, 'tok', mockFetch({})), /no download URL/);
 });
 
+t.test('fetchAsset — a 618 (the CDN refused its signed URL) is tried once more from the first URL, which signs a new one', async () => {
+  const bdu = 'https://github.com/dl/m.json';
+  const script = (refusals) => {
+    const f = async (url) => {
+      f.urls.push(url);
+      if (url === bdu) return new Response(null, { status: 302, headers: { location: 'https://cdn.example/s' + f.urls.length } });
+      return refusals-- > 0 ? { status: 618, ok: false, headers: new Headers(), body: null } : new Response('BYTES');
+    };
+    f.urls = [];
+    return f;
+  };
+  const once = script(1);
+  a.equal(await (await fetchAsset({ browser_download_url: bdu }, '', once)).text(), 'BYTES');
+  a.deepEqual(once.urls, [bdu, 'https://cdn.example/s1', bdu, 'https://cdn.example/s3']);
+  const twice = script(2);
+  a.equal((await fetchAsset({ browser_download_url: bdu }, '', twice)).status, 618, 'only once');
+  a.equal(twice.urls.length, 4);
+});
+
 t.test('envValue — reads KEY=value from .env text the way apply.sh get_env does (first match), tolerating quotes/CRLF', () => {
   const env = 'A=1\nCURRENT_VERSION=0.0.2\nCURRENT_VERSION=9.9.9\n# CURRENT_VERSION=bad\n';
   a.equal(envValue(env, 'CURRENT_VERSION'), '0.0.2');
@@ -174,7 +308,8 @@ t.test('envValue — reads KEY=value from .env text the way apply.sh get_env doe
 });
 
 t.test('imagePins — the three digest-pinned refs, under the owner this install pulls from, or why not', () => {
-  const m = (images, version = '0.5.0') => ({ version, components: { serverImage: 'ghcr.io/mdmesh-app/mdmesh-server:' + version, images } });
+  const m = (images, version = '0.5.0') => ({ version,
+    components: { serverImage: 'ghcr.io/mdmesh-app/mdmesh-server:' + version, images, platforms: PLATFORMS } });
   a.deepEqual(imagePins(m(PIN), 'mdmesh-app'), PIN);
   a.deepEqual(imagePins(m(PIN), null), PIN, 'no IMAGE_OWNER in .env: compose\'s default owner');
   // A release from tooling before digest pinning (tags only): refused, saying so.
@@ -197,8 +332,25 @@ t.test('imagePins — the three digest-pinned refs, under the owner this install
     /pins its web image at ghcr\.io\/mdmesh-app\/mdmesh-server/, 'each image must be its own repository');
 });
 
+t.test('imagePins — the release has images for this host\'s platform (components.platforms)', () => {
+  const m = (platforms) => ({ version: '0.6.0', components: { images: PIN, ...(platforms === undefined ? {} : { platforms }) } });
+  a.deepEqual(imagePins(m(PLATFORMS), 'mdmesh-app', 'linux/amd64'), PIN);
+  a.deepEqual(imagePins(m(PLATFORMS), 'mdmesh-app', 'linux/arm64'), PIN);
+  // A manifest from before Arm64 images has no platforms: linux/amd64 only.
+  a.deepEqual(imagePins(m(undefined), 'mdmesh-app', 'linux/amd64'), PIN);
+  a.equal(imagePins(m(undefined), 'mdmesh-app', 'linux/arm64').error,
+    'the signed release 0.6.0 has no images for this host (linux/arm64), only for linux/amd64, so it cannot be applied');
+  a.match(imagePins(m('linux/amd64'), 'mdmesh-app', 'linux/arm64').error, /no images for this host \(linux\/arm64\)/);
+  a.match(imagePins(m(PLATFORMS), 'mdmesh-app', 'linux/arm').error, /no images for this host \(linux\/arm\)/, 'a whole name, not a prefix');
+  for (const bad of [['linux/amd64'], 7, null, '']) {
+    a.match(imagePins(m(bad), 'mdmesh-app', 'linux/amd64').error, /no images for this host/, String(bad));
+  }
+  // Without a platform argument: the one this supervisor runs on (docker pulled it from the same kind of index).
+  a.deepEqual(imagePins(m(PLATFORMS), 'mdmesh-app'), PIN);
+});
+
 t.test('applyRefusal — the Update guard says what is actually true', () => {
-  const m = (v) => ({ version: v, components: { images: PIN } });
+  const m = (v) => ({ version: v, components: { images: PIN, platforms: PLATFORMS } });
   a.equal(applyRefusal({ manifest: m('0.0.3'), current: '0.0.2', skipVersion: null }), null, 'a newer verified release applies');
   a.equal(applyRefusal({ manifest: m('0.0.3'), current: '0.0.2', skipVersion: '0.0.3' }), null, 'the auto skip never blocks a manual Update');
   a.equal(applyRefusal({ manifest: null, current: '0.0.2' }), 'no verified update available');
@@ -220,6 +372,10 @@ t.test('applyRefusal — the Update guard says what is actually true', () => {
   a.match(applyRefusal({ manifest: m('0.0.5'), current: '0.0.4', imageOwner: 'forkco' }), /this install pulls ghcr\.io\/forkco/);
   a.equal(applyRefusal({ manifest: m('0.0.5'), current: '0.0.4', imageOwner: 'mdmesh-app' }), null);
   a.equal(applyRefusal({ manifest: { version: '0.0.4' }, current: '0.0.4' }), 'already running 0.0.4');
+  // ... and have images for this host's platform.
+  const amd64Only = { version: '0.0.5', components: { images: PIN, platforms: 'linux/amd64' } };
+  a.match(applyRefusal({ manifest: amd64Only, current: '0.0.4', platform: 'linux/arm64' }), /no images for this host \(linux\/arm64\)/);
+  a.equal(applyRefusal({ manifest: amd64Only, current: '0.0.4', platform: 'linux/amd64' }), null);
 });
 
 t.test('sha256Matches — the APK publish gate', () => {
@@ -452,7 +608,7 @@ function freePort() {
 }
 /** Spawn server.js with `env` (merged over a minimal safe base) and resolve once `until` appears in its output.
  *  Returns { child, port, log() }. The caller's tt.after must kill it (use stopChild). */
-async function spawnSupervisor(dir, env, until, extraArgs = []) {
+async function spawnSupervisor(dir, env, until, extraArgs = [], attempt = 1) {
   const path = require('path');
   const port = await freePort();
   const child = cp.spawn(process.execPath, [...extraArgs, path.join(__dirname, 'server.js')], {
@@ -478,6 +634,8 @@ async function spawnSupervisor(dir, env, until, extraArgs = []) {
     });
   } catch (e) {
     await stopChild(child); // never leave a supervisor running (it would keep the test runner alive)
+    // freePort() can't hold the port until the child binds it: another suite may take it first. Try another one.
+    if (attempt < 3 && /EADDRINUSE/.test(log)) return spawnSupervisor(dir, env, until, extraArgs, attempt + 1);
     throw e;
   }
   return { child, port, log: () => log };
@@ -519,58 +677,106 @@ globalThis.fetch = (u, o) => {
  *  logical origins: the API (https://api.github.com), the web (https://github.com, browser_download_url) and the CDN
  *  the asset API redirects to (https://cdn.test). opts.privateRepo: browser URLs 404 and the asset API needs
  *  `Bearer <opts.token>` + octet-stream; opts.apk: a Buffer published as mdmesh-agent.apk; opts.failAfter: the releases
- *  list answers 500 once it has been served that many times. The CDN refuses any request carrying Authorization. */
+ *  list answers 500 once it has been served that many times. opts.older: { version, apk, versionCode, unlisted,
+ *  otherKey } a second, older signed release listed after it (the running one, say), or only found by its tag
+ *  (unlisted), or signed with another key (otherKey). Every release is also served by tag (/releases/tags/<tag>).
+ *  `control` changes answers while the test runs (below). The CDN refuses any request carrying Authorization. */
 async function fakeGitHub(dir, opts) {
   const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
   const kd = fs.mkdtempSync(path.join(dir, 'gh-'));
-  // Pinned images under the default owner unless opts.images says otherwise (null: a manifest without digests).
-  const manifest = { version: opts.version, channel: 'stable', components: {} };
-  const images = opts.images === undefined ? PIN : opts.images;
-  if (images) manifest.components.images = images;
-  if (opts.apk) manifest.components.apk = { file: 'mdmesh-agent.apk', versionCode: 999, sha256: crypto.createHash('sha256').update(opts.apk).digest('hex') };
-  fs.writeFileSync(path.join(kd, 'manifest.json'), JSON.stringify(manifest));
   cp.execFileSync('minisign', ['-G', '-W', '-p', path.join(kd, 'k.pub'), '-s', path.join(kd, 'k.key')], { stdio: 'ignore' });
-  cp.execFileSync('minisign', ['-S', '-s', path.join(kd, 'k.key'), '-m', path.join(kd, 'manifest.json')], { stdio: 'ignore' });
-  const bytes = { 'manifest.json': fs.readFileSync(path.join(kd, 'manifest.json')),
-    'manifest.json.minisig': fs.readFileSync(path.join(kd, 'manifest.json.minisig')) };
-  if (opts.apk) bytes['mdmesh-agent.apk'] = opts.apk;
-  const hits = { releases: 0, api: [], web: 0, cdn: [] };
+  // One signed release: its tag and its assets' bytes. Pinned images under the default owner unless o.images says
+  // otherwise (null: a manifest without digests).
+  const release = (o, versionCode) => {
+    const manifest = { version: o.version, channel: 'stable', components: { platforms: o.platforms || PLATFORMS } };
+    const images = o.images === undefined ? PIN : o.images;
+    if (images) manifest.components.images = images;
+    if (o.apk) manifest.components.apk = { file: 'mdmesh-agent.apk', versionCode, sha256: crypto.createHash('sha256').update(o.apk).digest('hex') };
+    const f = path.join(kd, `manifest-${o.version}.json`);
+    fs.writeFileSync(f, JSON.stringify(manifest));
+    cp.execFileSync('minisign', ['-S', '-s', path.join(kd, 'k.key'), '-m', f], { stdio: 'ignore' });
+    const bytes = { 'manifest.json': fs.readFileSync(f), 'manifest.json.minisig': fs.readFileSync(f + '.minisig') };
+    if (o.apk) bytes['mdmesh-agent.apk'] = o.apk;
+    // Also signed by another key (a fork that rotated its key), served while control.otherKey holds its tag.
+    return { tag: 'v' + o.version, bytes, otherSig: o.otherKey === undefined ? null : otherKeySig(f) };
+  };
+  const otherKeySig = (f) => {
+    const k = path.join(kd, 'other');
+    cp.execFileSync('minisign', ['-G', '-W', '-p', k + '.pub', '-s', k + '.key'], { stdio: 'ignore' });
+    cp.execFileSync('minisign', ['-S', '-s', k + '.key', '-m', f, '-x', f + '.other'], { stdio: 'ignore' });
+    return fs.readFileSync(f + '.other');
+  };
+  const rels = [release(opts, 999), ...(opts.older ? [release(opts.older, opts.older.versionCode || 998)] : [])];
+  const tag = rels[0].tag;
+  const listed = rels.filter((x, i) => i === 0 || !opts.older.unlisted);
+  // control: down (every request answers 500), tagStatus (the by-tag lookup answers it), tagDelayMs (and only after
+  // that long), fail (a Set of <tag>/<name> assets whose downloads answer 500).
+  // hide: a Set of tags that aren't published yet (not listed, 404 by tag).
+  // otherKey: a Set of tags whose manifest is served with the other key's signature (opts.older.otherKey: from the start).
+  // listDelayMs: the release list answers only after that long; apkDelayMs: so do agent APK downloads.
+  const control = { down: false, tagStatus: null, tagDelayMs: 0, listDelayMs: 0, apkDelayMs: 0, fail: new Set(), hide: new Set(),
+    otherKey: new Set(opts.older && opts.older.otherKey ? ['v' + opts.older.version] : []) };
+  const relJson = (r) => ({ tag_name: r.tag, html_url: 'https://github.com/o/r/releases/tag/' + r.tag,
+    assets: Object.keys(r.bytes).map((name) => ({ name,
+      url: 'https://api.github.com/repos/o/r/releases/assets/' + encodeURIComponent(`${r.tag}/${name}`),
+      browser_download_url: `https://github.com/o/r/releases/download/${r.tag}/${name}` })) });
+  // An asset's id in the API and CDN URLs: <tag>/<name>, so two releases' manifest.json stay apart.
+  const byId = (id) => {
+    const [t, ...n] = id.split('/'); const r = rels.find((x) => x.tag === t);
+    return r && (n.join('/') === 'manifest.json.minisig' && control.otherKey.has(t) ? r.otherSig : r.bytes[n.join('/')]);
+  };
+  // tags: by-tag lookups; got: the <tag>/<name> of every asset download answered (CDN or web).
+  const hits = { releases: 0, api: [], web: 0, cdn: [], tags: 0, got: [] };
   const missing = new Set(opts.missing || []); // listed in the release, but 404 wherever it is downloaded
-  const tag = 'v' + opts.version;
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const u = req.url;
     const assetsPrefix = '/api/repos/o/r/releases/assets/';
-    if (u.startsWith(assetsPrefix)) {
-      const name = decodeURIComponent(u.slice(assetsPrefix.length));
+    if (control.down) { res.statusCode = 500; res.end(); return; }
+    if (u.startsWith('/api/repos/o/r/releases/tags/')) {
+      const t = decodeURIComponent(u.slice('/api/repos/o/r/releases/tags/'.length));
+      hits.tags++;
+      const found = rels.find((x) => x.tag === t && !control.hide.has(x.tag));
+      if (control.tagDelayMs) await new Promise((res2) => setTimeout(res2, control.tagDelayMs));
+      if (control.tagStatus) { res.statusCode = control.tagStatus; res.end(); return; }
+      if (!found) { res.statusCode = 404; res.end(); return; }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(relJson(found)));
+    } else if (u.startsWith(assetsPrefix)) {
+      const id = decodeURIComponent(u.slice(assetsPrefix.length));
       hits.api.push({ auth: req.headers.authorization || null, accept: req.headers.accept || null });
       if (opts.privateRepo && (req.headers.authorization !== 'Bearer ' + opts.token || req.headers.accept !== 'application/octet-stream')) {
         res.statusCode = 404; res.end(); return;
       }
-      res.writeHead(302, { location: `https://cdn.test/signed/${encodeURIComponent(name)}?X-Amz-Signature=abc` });
+      res.writeHead(302, { location: `https://cdn.test/signed/${encodeURIComponent(id)}?X-Amz-Signature=abc` });
       res.end('redirect body');
     } else if (u.startsWith('/api/repos/o/r/releases')) {
       hits.releases++;
+      if (control.listDelayMs) await new Promise((res2) => setTimeout(res2, control.listDelayMs));
       if (opts.failAfter != null && hits.releases > opts.failAfter) { res.statusCode = 500; res.end(); return; }
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify([{ tag_name: tag, html_url: 'https://github.com/o/r/releases/tag/' + tag, assets: Object.keys(bytes)
-        .map((name) => ({ name, url: 'https://api.github.com/repos/o/r/releases/assets/' + encodeURIComponent(name),
-          browser_download_url: `https://github.com/o/r/releases/download/${tag}/${name}` })) }]));
-    } else if (u.startsWith(`/web/o/r/releases/download/${tag}/`)) {
+      res.end(JSON.stringify(listed.filter((x) => !control.hide.has(x.tag)).map(relJson)));
+    } else if (u.startsWith('/web/o/r/releases/download/')) {
       hits.web++;
-      const name = decodeURIComponent(u.split('/').pop());
-      if (opts.privateRepo || !bytes[name] || missing.has(name)) { res.statusCode = 404; res.end(); return; }
-      res.end(bytes[name]);
+      const id = decodeURIComponent(u.slice('/web/o/r/releases/download/'.length));
+      const name = id.split('/').pop();
+      if (control.apkDelayMs && id.endsWith('.apk')) await new Promise((res2) => setTimeout(res2, control.apkDelayMs));
+      if (control.fail.has(id)) { res.statusCode = 500; res.end(); return; }
+      if (opts.privateRepo || !byId(id) || missing.has(name)) { res.statusCode = 404; res.end(); return; }
+      hits.got.push(id);
+      res.end(byId(id));
     } else if (u.startsWith('/cdn/signed/')) {
       hits.cdn.push({ auth: req.headers.authorization || null });
       if (req.headers.authorization) { res.statusCode = 400; res.end('auth header forwarded'); return; }
-      const name = decodeURIComponent(u.slice('/cdn/signed/'.length).replace(/\?.*$/, ''));
-      if (bytes[name] && !missing.has(name)) res.end(bytes[name]); else { res.statusCode = 404; res.end(); }
+      const id = decodeURIComponent(u.slice('/cdn/signed/'.length).replace(/\?.*$/, ''));
+      if (control.apkDelayMs && id.endsWith('.apk')) await new Promise((res2) => setTimeout(res2, control.apkDelayMs));
+      if (control.fail.has(id)) { res.statusCode = 500; res.end(); return; }
+      if (byId(id) && !missing.has(id.split('/').pop())) { hits.got.push(id); res.end(byId(id)); } else { res.statusCode = 404; res.end(); }
     } else { res.statusCode = 404; res.end(); }
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   return {
-    hits, pub: path.join(kd, 'k.pub'), preload: writePreload(dir),
+    hits, tag, control, pub: path.join(kd, 'k.pub'), preload: writePreload(dir),
     env: { GITHUB_REPO: 'o/r', MANIFEST_PUBKEY: path.join(kd, 'k.pub'),
       FAKE_ORIGINS: JSON.stringify({ 'https://api.github.com': base + '/api', 'https://github.com': base + '/web', 'https://cdn.test': base + '/cdn' }) },
     close: async () => { server.closeAllConnections(); await new Promise((r) => server.close(r)); },
@@ -759,8 +965,12 @@ t.test('an unverifiable release logs why (HTTP status / minisign), without secre
 // --- Stub docker + curl for driving apply.sh / rollback.sh without a daemon. The stub docker logs every call (one line
 // per call: its args) to $STUB_LOG and, for `compose exec -T postgres psql|pg_dump`, reads/writes stdio like the real
 // thing. Failure knobs (env): STUB_FAIL_RE (egrep on the args → exit 1), STUB_PSQL_FAIL=1 (the restore psql, the one
-// run with --single-transaction, prints an ERROR and exits 3, as psql -v ON_ERROR_STOP=1 does). curl succeeds unless
-// STUB_CURL_FAIL=1. ---
+// run with -c BEGIN, prints an ERROR and exits 3, as psql -v ON_ERROR_STOP=1 does). Like the real restore, the stub
+// psql fails when its input does not end with the COMMIT apply.sh/rollback.sh add after a complete dump (they send a
+// RAISE instead). curl succeeds unless STUB_CURL_FAIL=1. The edge (caddy) is up and stays up, unless STUB_EDGE says
+// otherwise: "restarting" (its config doesn't load), "flapping" (it restarted between two looks), "dies-late" (up for
+// the first two looks, then exited), or "gone" (no container); with STUB_EDGE_BAD_WEB, only while .env's WEB_VERSION starts with that value (an edge the new web image
+// can't start, the old one can). ---
 function makeStubs(dir) {
   const fs = require('fs'), path = require('path');
   const bin = path.join(dir, 'bin');
@@ -779,18 +989,36 @@ case "$*" in
   "image inspect "*)
     # RepoDigests of the image named by the last argument: that very ref, unless STUB_REPO_DIGESTS says otherwise.
     printf '%s\n' "\${STUB_REPO_DIGESTS:-\${@: -1}}";;
-  *" pg_dump "*) echo "-- stub dump"; echo "SELECT 1;";;
-  *" psql "*"--single-transaction"*)
+  "compose ps -a -q caddy")
+    edge=\${STUB_EDGE:-up}
+    if [ -n "\${STUB_EDGE_BAD_WEB:-}" ] && ! grep -q "^WEB_VERSION=\${STUB_EDGE_BAD_WEB}" .env; then edge=up; fi
+    [ "$edge" = gone ] || echo edge1;;
+  "inspect --format "*)
+    edge=\${STUB_EDGE:-up}
+    if [ -n "\${STUB_EDGE_BAD_WEB:-}" ] && ! grep -q "^WEB_VERSION=\${STUB_EDGE_BAD_WEB}" .env; then edge=up; fi
+    case "$edge" in
+      restarting) echo "restarting 2026-11-01T00:00:00Z";;
+      flapping) echo "running 2026-11-01T00:00:0$(grep -c '^inspect ' "$STUB_LOG")Z";;
+      dies-late) if [ "$(grep -c '^inspect ' "$STUB_LOG")" -le 2 ]; then echo "running 2026-11-01T00:00:00Z"; else echo "exited 2026-11-01T00:00:00Z"; fi;;
+      *) echo "running 2026-11-01T00:00:00Z";;
+    esac;;
+  *" pg_dump "*) echo "-- stub dump"; echo "SELECT 1;"; echo "-- PostgreSQL database dump complete";;
+  *" psql "*"-c BEGIN "*)
     cat > "$STUB_LOG.stdin"
-    if [ "\${STUB_PSQL_FAIL:-0}" = 1 ]; then echo 'psql:<stdin>:12: ERROR:  relation "x" does not exist' >&2; exit 3; fi;;
+    if [ "\${STUB_PSQL_FAIL:-0}" = 1 ]; then echo 'psql:<stdin>:12: ERROR:  relation "x" does not exist' >&2; exit 3; fi
+    if [ "$(tail -n1 "$STUB_LOG.stdin")" != "COMMIT;" ]; then echo 'psql:<stdin>:3: ERROR:  the backup is incomplete' >&2; exit 3; fi;;
 esac
 exit 0
 `, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'curl'), '#!/usr/bin/env bash\n[ "${STUB_CURL_FAIL:-0}" = 1 ] && exit 7\nexit 0\n', { mode: 0o755 });
+  // STUB_CURL_OK_TIMES=N: the first N calls succeed, then it fails (a server that stops answering).
+  fs.writeFileSync(path.join(bin, 'curl'), '#!/usr/bin/env bash\n[ "${STUB_CURL_FAIL:-0}" = 1 ] && exit 7\n'
+    + 'if [ -n "${STUB_CURL_OK_TIMES:-}${STUB_CURL_FAIL_AT:-}" ]; then n=0; [ ! -f "$STUB_LOG.curl" ] || n=$(cat "$STUB_LOG.curl"); n=$((n + 1)); echo "$n" > "$STUB_LOG.curl"; '
+    + '[ -z "${STUB_CURL_OK_TIMES:-}" ] || [ "$n" -le "$STUB_CURL_OK_TIMES" ] || exit 7; [ "$n" != "${STUB_CURL_FAIL_AT:-}" ] || exit 7; fi\nexit 0\n', { mode: 0o755 });
   return bin;
 }
 /** A deploy dir (project/.env) + backups dir + stubs under a fresh temp dir. HEALTH_TIMEOUT is 5, not 1: healthy()
- *  counts whole seconds, so with 1 a loaded machine can cross the deadline before the first (stubbed, instant) probe. */
+ *  counts whole seconds, so with 1 a loaded machine can cross the deadline before the first (stubbed, instant) probe.
+ *  HEALTH_TIMEOUT_MIN=0 lifts the scripts' 30 s floor, so a failing health check (HEALTH_TIMEOUT 0) ends at once. */
 function makeDeploy(envText) {
   const fs = require('fs'), os = require('os'), path = require('path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sup-sh-'));
@@ -801,7 +1029,7 @@ function makeDeploy(envText) {
   const log = path.join(dir, 'docker.log');
   fs.writeFileSync(log, '');
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, STUB_LOG: log, COMPOSE_PROJECT_DIR: project,
-    BACKUP_DIR: backups, HEALTH_TIMEOUT: '5', HEALTH_URL: 'http://stub/health' };
+    BACKUP_DIR: backups, HEALTH_TIMEOUT: '5', HEALTH_TIMEOUT_MIN: '0', HEALTH_URL: 'http://stub/health', EDGE_SETTLE: '0' };
   return { dir, project, backups, log, env,
     envFile: () => fs.readFileSync(path.join(project, '.env'), 'utf8'),
     calls: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
@@ -843,7 +1071,7 @@ t.test('rollback resets /update/status current to the version it restored', { ti
   const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
   fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
   fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-  fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n');
+  fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
@@ -884,13 +1112,96 @@ t.test('rollback.sh restores CURRENT_VERSION from the snapshot (not SERVER_VERSI
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
 });
 
+t.test('behind your own proxy, apply.sh and rollback.sh refuse a release before 0.6.0 and change nothing (mode-guard.sh)', () => {
+  const fs = require('fs'), path = require('path');
+  const proxyEnv = 'SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\n'
+    + 'COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml\n';
+  // apply.sh to 0.5.9: refused before the backup, .env untouched.
+  let d = makeDeploy(proxyEnv);
+  try {
+    const r = runScript('apply.sh', applyArgs('0.5.9'), d.env);
+    a.notEqual(r.code, 0, r.all);
+    a.match(r.all, /^ERR this install runs behind your own proxy .*came in 0\.6\.0, so it can't go to 0\.5\.9/m);
+    a.match(r.all, /^PHASE failed$/m);
+    a.ok(!d.calls().some((c) => c.includes('pg_dump') || c.includes(' up ')), 'nothing was backed up or recreated');
+    a.equal(d.envFile(), proxyEnv);
+    // Its own mode allows 0.6.1, and the same .env without the overlay allows 0.5.9.
+    a.equal(runScript('apply.sh', applyArgs('0.6.1'), d.env).code, 0);
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  // The overlay named as a hand edit might (./, a path ending in it, with a comment after it, or quoted) counts the same.
+  for (const cf of ['docker-compose.yml:./docker-compose.proxy.yml', '/srv/mdmesh/docker-compose.yml:/srv/mdmesh/docker-compose.proxy.yml',
+    'docker-compose.yml:docker-compose.proxy.yml # behind our nginx', '"docker-compose.yml:docker-compose.proxy.yml" # ok',
+    'docker-compose.yml:docker-compose.proxy.yml   ', 'docker-compose.yml:docker-compose.domain.yml\nCOMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml',
+    'docker-compose.yml:docker-compose.domain.yml\nexport COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml',
+    'docker-compose.yml:docker-compose.domain.yml\nCOMPOSE_FILE = docker-compose.yml:docker-compose.proxy.yml',
+    'docker-compose.yml:docker-compose.domain.yml\nCOMPOSE_FILE: docker-compose.yml:docker-compose.proxy.yml',
+    ' "docker-compose.yml:docker-compose.proxy.yml"']) {
+    // (trailing blanks; a later line wins, as compose reads .env; and an "export " before it)
+    d = makeDeploy(`SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\nCOMPOSE_FILE=${cf}\n`);
+    try {
+      const r = runScript('apply.sh', applyArgs('0.5.9'), d.env);
+      a.notEqual(r.code, 0, cf + ': ' + r.all);
+      a.match(r.all, /^ERR this install runs behind your own proxy/m);
+    } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  }
+  // A last "COMPOSE_FILE=" with no newline after it empties it for compose: not the proxy mode any more.
+  d = makeDeploy('SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\nCOMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml\nCOMPOSE_FILE=');
+  try {
+    const r = runScript('apply.sh', applyArgs('0.5.9'), d.env);
+    a.doesNotMatch(r.all, /behind your own proxy/, r.all);
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  // Moved out of the proxy mode with TRUSTED_PROXIES="host" left: an older edge would hand it to Caddy and not start.
+  for (const tp of ['"host"', 'host,192.0.2.10']) {
+    const envText = `SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\nCOMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml\nTRUSTED_PROXIES=${tp}\n`;
+    d = makeDeploy(envText);
+    try {
+      const r = runScript('apply.sh', applyArgs('0.5.9'), d.env);
+      a.notEqual(r.code, 0, tp + ': ' + r.all);
+      a.match(r.all, /^ERR TRUSTED_PROXIES in \.env still says host .*Set TRUSTED_PROXIES= in \.env/m);
+      a.ok(!d.calls().some((c) => c.includes('pg_dump') || c.includes(' up ')), 'nothing was backed up or recreated');
+      a.equal(d.envFile(), envText);
+      a.equal(runScript('apply.sh', applyArgs('0.6.1'), d.env).code, 0, 'a 0.6.x edge drops host: allowed');
+    } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  }
+  d = makeDeploy('SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\nTRUSTED_PROXIES="host"\n');
+  try {
+    fs.writeFileSync(path.join(d.backups, 'latest'), '20261101-120000\n');
+    fs.writeFileSync(path.join(d.backups, '20261101-120000.env'), 'SERVER_VERSION=0.5.1@sha256:aa\nWEB_VERSION=0.5.1@sha256:bb\nCURRENT_VERSION=0.5.1\n');
+    fs.writeFileSync(path.join(d.backups, '20261101-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+    const r = runScript('rollback.sh', [], d.env);
+    a.notEqual(r.code, 0, r.all);
+    a.match(r.all, /^ERR TRUSTED_PROXIES in \.env still says host/m);
+    a.ok(!d.calls().some((c) => c.includes('psql') || c.includes(' up ')), 'nothing was restored');
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  d = makeDeploy('SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\nCOMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml\n');
+  try {
+    a.equal(runScript('apply.sh', applyArgs('0.5.9'), d.env).code, 0, 'another mode is not held back');
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+
+  // rollback.sh to a 0.5.x snapshot: refused before the database is restored; the supervisor's own COMPOSE_FILE counts too.
+  for (const [envText, extra] of [[proxyEnv, {}],
+    ['SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\n', { COMPOSE_FILE: 'docker-compose.yml:docker-compose.proxy.yml' }]]) {
+    d = makeDeploy(envText);
+    try {
+      fs.writeFileSync(path.join(d.backups, 'latest'), '20261101-120000\n');
+      fs.writeFileSync(path.join(d.backups, '20261101-120000.env'), 'SERVER_VERSION=0.5.1@sha256:aa\nWEB_VERSION=0.5.1@sha256:bb\nCURRENT_VERSION=0.5.1\n');
+      fs.writeFileSync(path.join(d.backups, '20261101-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+      const r = runScript('rollback.sh', [], { ...d.env, ...extra });
+      a.notEqual(r.code, 0, r.all);
+      a.match(r.all, /^ERR this install runs behind your own proxy .*can't go to 0\.5\.1/m);
+      a.ok(!d.calls().some((c) => c.includes('psql') || c.includes('stop server') || c.includes(' up ')), 'nothing was restored');
+      a.equal(d.envFile(), envText);
+    } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  }
+});
+
 t.test('with AUTO_UPDATE on, a rollback is not undone by auto-applying the release just rolled away from',
   { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async (tt) => {
     const fs = require('fs'), path = require('path');
     const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
     fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
     fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-    fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n');
+    fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
     fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
     let gh = null, sup = null;
     tt.after(async () => { await stopChild(sup && sup.child); if (gh) await gh.close(); fs.rmSync(d.dir, { recursive: true, force: true }); });
@@ -923,7 +1234,7 @@ t.test('with AUTO_UPDATE on, a rollback is not undone by auto-applying the relea
 // to exit 0), and a failed restore must fail the script loudly, leaving the server stopped rather than running the
 // old version on the un-restored database. ---
 const idx = (calls, re) => calls.findIndex((c) => re.test(c));
-const PSQL_RE = /compose exec -T postgres psql .*--single-transaction/; // the restore itself
+const PSQL_RE = /compose exec -T postgres psql .*-c BEGIN /; // the restore itself
 
 function rollbackDeploy() {
   const fs = require('fs'), path = require('path');
@@ -931,7 +1242,7 @@ function rollbackDeploy() {
   fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
   fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   // Like a real pg_dump: its preamble resets lock_timeout to 0 (which would undo a bound set before it).
-  fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), '-- dump\nSET lock_timeout = 0;\nSELECT 1;\n');
+  fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), '-- dump\nSET lock_timeout = 0;\nSELECT 1;\n-- PostgreSQL database dump complete\n');
   return d;
 }
 
@@ -940,14 +1251,17 @@ function assertSafeRestoreOrder(calls, all) {
   a.ok(stop >= 0, 'the server is stopped before the restore:\n' + calls.join('\n') + '\n' + all);
   a.ok(psql > stop, 'psql runs after the server stopped:\n' + calls.join('\n'));
   // Ending the other sessions and the restore are ONE psql session and ONE transaction (no gap for a new lock to slip
-  // in), with a bounded lock_timeout set first: -c SET, -c terminate, then -f - (the dump), in that order.
+  // in), with a bounded lock_timeout set first: -c BEGIN, -c SET, -c terminate, -c the schema reset, then -f - (the
+  // dump, then the COMMIT), in that order. The reset drops public with everything in it (an object the update added can't block the restore) and
+  // makes it again with the owner and grants it had; in the same transaction, so a failed restore undoes it too.
   a.equal(calls.filter((c) => /compose exec -T postgres psql /.test(c)).length, 1, 'a single psql call:\n' + calls.join('\n'));
-  a.match(calls[psql], /-c SET lock_timeout = '60s' -c DO \$restore\$.*count\(pg_terminate_backend\(pid\)\).*datname = current_database\(\) AND pid <> pg_backend_pid\(\).*RAISE NOTICE 'ended % other session\(s\)'.*\$restore\$ -f -$/);
+  a.match(calls[psql], /-c BEGIN -c SET lock_timeout = '60s' -c DO \$restore\$.*count\(pg_terminate_backend\(pid\)\).*datname = current_database\(\) AND pid <> pg_backend_pid\(\).*RAISE NOTICE 'ended % other session\(s\)'.*\$restore\$ -c DO \$reset\$ .*SELECT nspowner::regrole, nspacl INTO o, a FROM pg_namespace WHERE nspname = 'public'; DROP SCHEMA public CASCADE; EXECUTE format\('CREATE SCHEMA public AUTHORIZATION %s', o\); .*aclexplode\(a\).*GRANT %s ON SCHEMA public TO %s.*\$reset\$ -f -$/);
   // Result rows (the dump's ~50 setval()s) go nowhere; errors and notices (stderr) still reach restore.log.
   a.match(calls[psql], / -o \/dev\/null /);
   a.ok(up > psql, 'the old server starts only after the restore:\n' + calls.join('\n'));
   a.match(calls[psql], /-v ON_ERROR_STOP=1/);
-  a.match(calls[psql], /--single-transaction/);
+  // Not --single-transaction: it commits whatever input arrived, and after the reset a cut-off stream is an empty database.
+  a.doesNotMatch(calls[psql], /--single-transaction/);
 }
 
 t.test('rollback.sh: stop server → restore (ON_ERROR_STOP, one transaction) → start → health', () => {
@@ -957,8 +1271,8 @@ t.test('rollback.sh: stop server → restore (ON_ERROR_STOP, one transaction) �
     const r = runScript('rollback.sh', [], d.env);
     a.equal(r.code, 0, r.all);
     assertSafeRestoreOrder(d.calls(), r.all);
-    a.equal(fs.readFileSync(d.log + '.stdin', 'utf8'), "-- dump\nSET lock_timeout = '60s';\nSELECT 1;\n",
-      "the dump is fed to psql, with its own SET lock_timeout = 0 rewritten to the bound");
+    a.equal(fs.readFileSync(d.log + '.stdin', 'utf8'), "-- dump\nSET lock_timeout = '60s';\nSELECT 1;\n-- PostgreSQL database dump complete\nCOMMIT;\n",
+      "the dump is fed to psql, with its own SET lock_timeout = 0 rewritten to the bound, then the COMMIT");
     a.match(r.out, /PHASE rolled_back/);
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
 });
@@ -984,6 +1298,26 @@ t.test('rollback.sh: a failed restore exits non-zero, says what state the stack 
       'the old server is not started on the un-restored database:\n' + calls.join('\n'));
     a.ok(fs.existsSync(path.join(d.backups, '20260927-120000.restore.log')), 'the full psql output is kept');
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+});
+
+t.test('rollback.sh: a backup cut short is never committed: the stream ends with a RAISE instead of COMMIT, the restore '
+  + 'fails and the server stays stopped', () => {
+  const fs = require('fs'), path = require('path');
+  for (const dump of ['-- dump\nSET lock_timeout = 0;\nSELECT 1;\n', '']) {
+    const d = rollbackDeploy();
+    try {
+      fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), dump || '-- dump\n');
+      const r = runScript('rollback.sh', [], d.env);
+      a.notEqual(r.code, 0, r.all);
+      a.match(r.out, /PHASE failed/);
+      const stdin = fs.readFileSync(d.log + '.stdin', 'utf8').trimEnd().split('\n');
+      a.match(stdin[stdin.length - 1], /^DO \$x\$ BEGIN RAISE EXCEPTION 'the backup is incomplete \(it does not end like a pg_dump\)'; END \$x\$;$/);
+      a.ok(!stdin.includes('COMMIT;'), stdin.join('\n'));
+      const calls = d.calls();
+      a.equal(calls.slice(idx(calls, PSQL_RE) + 1).filter((c) => /^compose up /.test(c)).length, 0, calls.join('\n'));
+      a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.2$/m, '.env still names the running version');
+    } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  }
 });
 
 t.test('rollback.sh: if the server cannot be stopped, nothing is restored and the script fails loudly', () => {
@@ -1015,6 +1349,78 @@ t.test('rollback.sh: restore ok but the old server does not start or stay health
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
 });
 
+t.test('HEALTH_TIMEOUT: .env wins over the supervisor environment, and an unusable value is ignored', () => {
+  const fs = require('fs'), path = require('path');
+  const timeoutWith = (envLine, envVar) => {
+    const d = rollbackDeploy();
+    try {
+      if (envLine !== null) fs.appendFileSync(path.join(d.project, '.env'), envLine + '\n');
+      const env = { ...d.env, STUB_CURL_FAIL: '1' };
+      if (envVar === null) delete env.HEALTH_TIMEOUT; else env.HEALTH_TIMEOUT = envVar;
+      const r = runScript('rollback.sh', [], env);
+      const m = /still unhealthy after rollback \((\d+)s\)/.exec(r.err);
+      a.ok(m, r.all);
+      return { seconds: Number(m[1]), err: r.err };
+    } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  };
+  // Set in .env (an existing install adds a line): used even when the container's environment says otherwise.
+  a.equal(timeoutWith('HEALTH_TIMEOUT=0', '600').seconds, 0);
+  a.equal(timeoutWith('HEALTH_TIMEOUT="0"\r', '600').seconds, 0, 'quotes and a CR are tolerated');
+  // Not in .env: the environment (compose passes it through).
+  a.equal(timeoutWith(null, '0').seconds, 0);
+  // Not a whole number: said, and the next source is used.
+  const bad = timeoutWith('HEALTH_TIMEOUT=ten', '0');
+  a.equal(bad.seconds, 0);
+  a.match(bad.err, /HEALTH_TIMEOUT=ten is not a whole number of seconds, at least 0; ignored/);
+});
+
+/** What the scripts' health_timeout() answers for this .env text and environment (the real 30 s floor unless set). */
+function resolveHealthTimeout(script, envText, extraEnv) {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sup-ht-'));
+  try {
+    const envFile = path.join(dir, '.env');
+    fs.writeFileSync(envFile, envText);
+    const src = fs.readFileSync(path.join(__dirname, script), 'utf8');
+    const fn = /health_timeout\(\) \{[\s\S]*?\n\}\n/.exec(src)[0];
+    const env = { PATH: process.env.PATH, ...extraEnv };
+    const guard = JSON.stringify(path.join(__dirname, 'mode-guard.sh'));
+    const r = cp.spawnSync('bash', ['-c', `. ${guard}\nENV_FILE=${JSON.stringify(envFile)}\n${fn}health_timeout`], { env, encoding: 'utf8' });
+    return { value: r.stdout.trim(), err: r.stderr };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+t.test('HEALTH_TIMEOUT: 180 by default; below 30 (0 included, not "no limit") is refused like any bad value', () => {
+  for (const script of ['apply.sh', 'rollback.sh']) {
+    a.equal(resolveHealthTimeout(script, '', {}).value, '180', script);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900\n', { HEALTH_TIMEOUT: '180' }).value, '900', script);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=30\n', {}).value, '30', script);
+    // Read as docker compose reads .env: an inline comment after whitespace is not part of the value, quoted or not
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900 # slow database update\n', {}).value, '900', script);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900\t#slow\r\n', {}).value, '900', script);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT="900" # slow\n', {}).value, '900', script);
+    a.equal(resolveHealthTimeout(script, "HEALTH_TIMEOUT='600' # slow\n", {}).value, '600', script);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900#slow\n', { HEALTH_TIMEOUT: '240' }).value, '240',
+      `${script}: no whitespace before # (compose keeps it in the value): not a number`);
+    a.equal(resolveHealthTimeout(script, '# HEALTH_TIMEOUT=900\n', {}).value, '180', `${script}: a commented-out line`);
+    // The other forms compose reads (supervisor/mode-guard.sh's _mode_env): "export ", blanks around =, KEY: v, the last line.
+    a.equal(resolveHealthTimeout(script, 'export HEALTH_TIMEOUT=900\n', {}).value, '900', `${script}: export`);
+    a.equal(resolveHealthTimeout(script, '  HEALTH_TIMEOUT = 900\n', {}).value, '900', `${script}: blanks`);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT: 900\n', {}).value, '900', `${script}: KEY: v`);
+    a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900\nHEALTH_TIMEOUT=', {}).value, '180',
+      `${script}: a last empty line with no newline after it`);
+    for (const low of ['0', '29']) {
+      const r = resolveHealthTimeout(script, `HEALTH_TIMEOUT=${low}\n`, { HEALTH_TIMEOUT: '240' });
+      a.equal(r.value, '240', `${script}: ${low} falls through to the environment`);
+      a.match(r.err, new RegExp(`HEALTH_TIMEOUT=${low} is not a whole number of seconds, at least 30; ignored`));
+      a.equal(resolveHealthTimeout(script, `HEALTH_TIMEOUT=${low}\n`, {}).value, '180', `${script}: then the default`);
+    }
+  }
+  const fs = require('fs'), path = require('path');
+  const fn = (f) => /health_timeout\(\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(__dirname, f), 'utf8'))[0];
+  a.equal(fn('apply.sh'), fn('rollback.sh'), 'apply.sh and rollback.sh agree');
+});
+
 t.test('apply.sh: a failed health check rolls back with the same safe restore; a failed restore fails the apply loudly', () => {
   const fs = require('fs');
   let d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
@@ -1040,6 +1446,71 @@ t.test('apply.sh: a failed health check rolls back with the same safe restore; a
     const c2 = d.calls();
     a.equal(c2.slice(idx(c2, PSQL_RE) + 1).filter((c) => /^compose up /.test(c)).length, 0, 'server left stopped:\n' + c2.join('\n'));
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+});
+
+t.test('apply.sh and rollback.sh: healthy means the edge stays up too; an edge the new release cannot start is rolled back', () => {
+  const fs = require('fs');
+  const base = 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n';
+  // The new web image's edge doesn't start (a site.d rule it refuses, say), the old one does: rolled back, and the reason
+  // names the edge and where to look.
+  for (const edge of ['restarting', 'flapping', 'gone']) {
+    const d = makeDeploy(base);
+    try {
+      const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_EDGE: edge, STUB_EDGE_BAD_WEB: '0.0.2' });
+      a.equal(r.code, 1, edge + ': ' + r.all);
+      a.match(r.err, /^ERR the edge \(caddy\) did not stay up.*docker compose logs caddy/m, edge);
+      a.match(r.out, /PHASE rollback/);
+      a.match(r.out, /PHASE rolled_back/, edge + ': the old edge starts: ' + r.all);
+      const calls = d.calls();
+      assertSafeRestoreOrder(calls.slice(idx(calls, /^compose up /) + 1), r.all);
+      a.match(d.envFile(), /^WEB_VERSION=0\.0\.1$/m);
+    } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  }
+  // An edge that stays up is healthy: the update is done (and the server's health alone is not enough: above).
+  let d = makeDeploy(base);
+  try {
+    const r = runScript('apply.sh', applyArgs('0.0.2'), d.env);
+    a.equal(r.code, 0, r.all);
+    a.match(r.out, /PHASE done/);
+    a.ok(d.calls().some((c) => c === 'compose ps -a -q caddy'), 'the edge was looked at');
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  // rollback.sh: an edge that doesn't stay up after the rollback fails it, saying so.
+  d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
+  try {
+    fs.writeFileSync(require('path').join(d.backups, 'latest'), '20261101-120000\n');
+    fs.writeFileSync(require('path').join(d.backups, '20261101-120000.env'), base);
+    fs.writeFileSync(require('path').join(d.backups, '20261101-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+    const r = runScript('rollback.sh', [], { ...d.env, STUB_EDGE: 'restarting' });
+    a.notEqual(r.code, 0, r.all);
+    a.match(r.err, /^ERR the edge \(caddy\) did not stay up/m);
+    a.match(r.out, /PHASE failed/);
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+});
+
+t.test('apply.sh: healthy means the server still answers after the edge settles', () => {
+  const fs = require('fs');
+  const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_CURL_OK_TIMES: '1', HEALTH_TIMEOUT: '5', HEALTH_RETRY_WAIT: '0' });
+    a.notEqual(r.code, 0, r.all);
+    a.match(r.err, /^ERR the server stopped answering /m);
+    a.match(r.out, /PHASE rollback/);
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+  // An edge that stops after it looked steady, while the server is rechecked: not healthy.
+  const d3 = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d3.env, STUB_EDGE: 'dies-late', HEALTH_RETRY_WAIT: '0' });
+    a.notEqual(r.code, 0, r.all);
+    a.match(r.err, /^ERR the edge \(caddy\) did not stay up \(exited /m);
+    a.doesNotMatch(r.out, /PHASE done/);
+  } finally { fs.rmSync(d3.dir, { recursive: true, force: true }); }
+  // One slow answer in that recheck (the next one fine) is no failure: the update is done.
+  const d2 = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d2.env, STUB_CURL_FAIL_AT: '2', HEALTH_TIMEOUT: '5', HEALTH_RETRY_WAIT: '0' });
+    a.equal(r.code, 0, r.all);
+    a.match(r.out, /PHASE done/);
+  } finally { fs.rmSync(d2.dir, { recursive: true, force: true }); }
 });
 
 t.test('apply.sh: a failed pull changed no container, so it resets .env only: no stop, no restore, no downtime', () => {
@@ -1410,22 +1881,35 @@ t.test('apply.sh: a compose file that does not resolve to the pinned refs is ref
   }
 });
 
-t.test('a release without digests, or pinned under another owner, is refused by Update with the reason; nothing runs',
+t.test('a release without digests, under another owner or without images for this host: shown as blocked with the reason, '
+  + 'not offered or auto-applied; Update refuses it; nothing runs',
   { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
     const fs = require('fs');
-    for (const [opts, envText, want] of [
-      [{ version: '0.0.2', images: null }, '', /names its images by tag only/],
-      [{ version: '0.0.2' }, 'IMAGE_OWNER=forkco\n', /this install pulls ghcr\.io\/forkco\/mdmesh-server \(IMAGE_OWNER=forkco in \.env\)/],
+    for (const [opts, envText, want, code] of [
+      [{ version: '0.0.2', images: null, apk: Buffer.from('agent 0.0.2') }, '', /names its images by tag only/, 'digests'],
+      [{ version: '0.0.2', apk: Buffer.from('agent 0.0.2') }, 'IMAGE_OWNER=forkco\n', /this install pulls ghcr\.io\/forkco\/mdmesh-server \(IMAGE_OWNER=forkco in \.env\)/, 'owner'],
+      [{ version: '0.0.2', platforms: 'linux/s390x', apk: Buffer.from('agent 0.0.2') }, '', /has no images for this host \(linux\/[a-z0-9]+\), only for linux\/s390x/, 'platform'],
     ]) {
       const d = makeDeploy(envText + 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
       let gh = null, sup = null, authz = null;
       try {
         gh = await fakeGitHub(d.dir, opts);
         authz = await fakeAuthz();
-        sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
+        sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
         const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
         const st = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll');
-        a.equal(st.updateAvailable, true, 'the release is still offered: Update says why it will not apply');
+        a.equal(st.updateAvailable, false, 'not offered as an update');
+        a.equal(st.latest, '0.0.2');
+        a.match(st.blocked, want, 'the status says why');
+        a.equal(st.blockedCode, code);
+        // The running release (0.0.1) has no release here, so enrollment keeps the latest's agent, never a 404.
+        a.equal(st.apk && st.apk.of, 'latest');
+        a.deepEqual(Buffer.from(await (await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk`)).arrayBuffer()), opts.apk);
+        await waitFor(async () => /\[apk\] running release v0\.0\.1 is unknown \(no such release\); offering the latest release's agent/.test(sup.log()), 'the fallback log line');
+        // The status is what auto-apply acts on: no apply started (not just no log line yet).
+        a.equal(st.apply, null, 'auto-apply leaves it alone');
+        await waitFor(async () => /\[update\] not offered: /.test(sup.log()), 'the not-offered log line');
+        a.doesNotMatch(sup.log(), /\[auto\]/, 'nor tries it');
         const r = await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN });
         a.equal(r.status, 400);
         a.match((await r.json()).error, want);
@@ -1437,6 +1921,592 @@ t.test('a release without digests, or pinned under another owner, is refused by 
     }
   });
 
+/** A supervisor on this deployment against `gh` (a fakeGitHub), as Docker runs it; `env` adds to or overrides it. */
+async function supervisorOn(d, gh, authz, env = {}) {
+  const path = require('path');
+  return spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', SERVER_BASE: authz.base,
+    APK_CACHE_DIR: path.join(d.dir, 'apk'), ...env }, /supervisor on/, ['--require', gh.preload]);
+}
+const envOf = (owner, current = '0.0.1') =>
+  `IMAGE_OWNER=${owner}\nSERVER_VERSION=${current}\nWEB_VERSION=${current}\nCURRENT_VERSION=${current}\n`;
+const NEW_AGENT = Buffer.from('agent 0.0.2'), RUNNING_AGENT = Buffer.from('agent 0.0.1');
+async function statusOf(sup, since = 0) {
+  return waitFor(async () => { const x = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    return x.checkedAt && x.checkedAt > since && x; }, 'a poll');
+}
+async function agentOf(sup) {
+  const r = await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk`);
+  return r.status === 200 ? Buffer.from(await r.arrayBuffer()) : r.status;
+}
+/** Runs `body(d, gh, authz)` on a new deployment (.env `envText`) and fake GitHub (`ghOpts`), and cleans up. */
+async function withDeploy(envText, ghOpts, body) {
+  const fs = require('fs');
+  const d = makeDeploy(envText);
+  let gh = null, authz = null;
+  try {
+    gh = await fakeGitHub(d.dir, ghOpts);
+    authz = await fakeAuthz();
+    await body(d, gh, authz);
+  } finally {
+    if (gh) await gh.close(); if (authz) await authz.close();
+    fs.rmSync(d.dir, { recursive: true, force: true });
+  }
+}
+
+const OLDER = { version: '0.0.1', apk: RUNNING_AGENT, versionCode: 1 };
+const GH = (older = {}) => ({ version: '0.0.2', apk: NEW_AGENT, older: { ...OLDER, ...older } });
+const FAST = { POLL_INTERVAL_HOURS: '0.0003' };   // a poll (and a retry) about every second
+const logCount = (sup, re) => (sup.log().match(new RegExp(re.source, 'g')) || []).length;
+
+t.test('an agent is never offered ahead of the server: the running release\'s, blocked or not; the latest\'s once the '
+  + 'server runs it', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('forkco'), GH(), async (d, gh, authz) => {
+      // Each phase rewrites .env and restarts the supervisor (as docker compose up -d does), with the same APK cache.
+      const phase = async (env, check) => {
+        fs.writeFileSync(path.join(d.project, '.env'), env);
+        const sup = await supervisorOn(d, gh, authz);
+        try { await check(await statusOf(sup), sup); } finally { await stopChild(sup.child); }
+      };
+      await phase(envOf('forkco'), async (st, sup) => {   // blocked
+        a.equal(st.blockedCode, 'owner');
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running']);
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      });
+      await phase(envOf('mdmesh-app'), async (st, sup) => {   // installable, not installed yet
+        a.equal(st.updateAvailable, true);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running'], 'update the server first');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      });
+      await phase(envOf('mdmesh-app', '0.0.2'), async (st, sup) => {   // the server runs the latest
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'running']);
+        a.deepEqual(await agentOf(sup), NEW_AGENT);
+        a.equal(st.apkServed, true, 'this supervisor serves /files/agent.apk');
+      });
+      await phase(envOf('forkco'), async (st, sup) => {   // back on 0.0.1: the mirrored 0.0.2 isn't offered
+        a.equal(st.apk && st.apk.version, '0.0.1');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      });
+    });
+  });
+
+t.test('the running release\'s agent is kept on disk: a restart with GitHub down offers it; a tampered kept manifest '
+  + 'or APK is refused and fetched again', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH({ unlisted: true }), async (d, gh, authz) => {
+      const run = async (check) => { const sup = await supervisorOn(d, gh, authz); try { await check(sup); } finally { await stopChild(sup.child); } };
+      await run(async (sup) => {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running']);
+        await waitFor(async () => (await statusOf(sup)).apk.available, 'agent 0.0.1 mirrored');
+      });
+      a.ok(fs.existsSync(path.join(d.dir, 'apk', 'v0.0.1.manifest.json')), 'its manifest is kept');
+      gh.control.down = true;
+      await run(async (sup) => {
+        const st = await statusOf(sup);
+        a.match(st.error, /github 500/);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running'], 'from disk, with GitHub down');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      });
+      // A kept manifest that no longer verifies: removed, nothing offered while GitHub is down, fetched again after.
+      fs.writeFileSync(path.join(d.dir, 'apk', 'v0.0.1.manifest.json'), '{"version":"0.0.1","components":{"apk":{"versionCode":1,"sha256":"' + 'b'.repeat(64) + '"}}}');
+      await run(async (sup) => {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null);
+        a.match(sup.log(), /the kept manifest of 0\.0\.1 is not usable \(minisign signature check failed/);
+        a.ok(!fs.existsSync(path.join(d.dir, 'apk', 'v0.0.1.manifest.json')));
+      });
+      gh.control.down = false;
+      const tags = gh.hits.tags;
+      fs.writeFileSync(path.join(d.dir, 'apk', 'agent-1.apk'), 'tampered');
+      await run(async (sup) => {
+        const st = await statusOf(sup);
+        a.equal(st.apk && st.apk.version, '0.0.1');
+        a.equal(gh.hits.tags, tags + 1, 'looked up again');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT, 'the tampered APK is downloaded again, not served');
+      });
+    });
+  });
+
+t.test('a failed lookup of the running release (403, 5xx) offers nothing, never the latest, and is retried; a 404 means '
+  + 'no such release, and the latest\'s agent is offered', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH({ unlisted: true }), async (d, gh, authz) => {
+      gh.control.tagStatus = 403;   // a rate limit: GitHub never says 403 for a missing release
+      const sup = await supervisorOn(d, gh, authz, FAST);
+      try {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null, 'not the latest release\'s agent');
+        a.equal(await agentOf(sup), 404);
+        await waitFor(async () => /could not be looked up yet; offering none, retrying/.test(sup.log()), 'the log line');
+        gh.control.tagStatus = null;
+        const ok = await waitFor(async () => { const x = await statusOf(sup); return x.apk && x; }, 'the retry');
+        a.deepEqual([ok.apk.version, ok.apk.of], ['0.0.1', 'running']);
+      } finally { await stopChild(sup.child); }
+    });
+    await withDeploy(envOf('mdmesh-app'), { version: '0.0.2', apk: NEW_AGENT }, async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz);   // no v0.0.1 release: the tag lookup answers 404
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'latest']);
+        a.deepEqual(await agentOf(sup), NEW_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a running release whose manifest doesn\'t verify (another key) offers nothing, saying why',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH({ otherKey: true }), async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null);
+        a.equal(await agentOf(sup), 404);
+        await waitFor(async () => /running release v0\.0\.1 has no verified agent \(manifest not verified: minisign signature check failed/.test(sup.log()), 'the log line');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('an unknown running version (a -dev build) offers the latest release\'s agent, logged once',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('forkco', '0.0.1-dev'), GH(), async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz, FAST);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'latest']);
+        a.deepEqual(await agentOf(sup), NEW_AGENT);
+        await statusOf(sup, st.checkedAt);
+        a.equal(logCount(sup, /\[apk\] running release v0\.0\.1-dev is unknown \(not a published release version\)/), 1);
+        a.equal(gh.hits.tags, 0, 'not looked up');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('the running release\'s agent is resolved once per version (from the list, no tag lookup)',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz, FAST);
+      try {
+        let st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running']);
+        st = await statusOf(sup, st.checkedAt);
+        st = await statusOf(sup, st.checkedAt);
+        a.equal(gh.hits.tags, 0, 'found in the release list');
+        a.equal(gh.hits.got.filter((x) => x === 'v0.0.1/manifest.json').length, 1, 'its manifest fetched once');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('the offer follows the running version at once (apply, rollback); ?v= serves an older verified agent, refuses '
+  + 'one newer than the server (409), and an unknown one (404)', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    // failAfter: polls after the first one fail, so only the offer on a version change can switch the agent.
+    await withDeploy(envOf('mdmesh-app'), { ...GH(), failAfter: 1 }, async (d, gh, authz) => {
+      fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
+      const sup = await supervisorOn(d, gh, authz);
+      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      const get = (q) => fetch(`http://127.0.0.1:${sup.port}/update/agent.apk${q}`);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running']);
+
+        await waitFor(async () => (await status()).apk.available, 'agent 0.0.1 mirrored');
+        // GitHub is gone from here on (agent downloads aside): only the manifest the first poll verified can make
+        // 0.0.2's offer, in the very status that says the apply is done.
+        gh.control.down = true;
+        a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
+        const applied = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'done' && x; }, 'the apply', 20000);
+        a.equal(applied.current, '0.0.2');
+        a.deepEqual(applied.apk && [applied.apk.version, applied.apk.of], ['0.0.2', 'running'], 'at once, with GitHub down');
+        gh.control.down = false;
+        a.deepEqual(await agentOf(sup), NEW_AGENT);
+        a.deepEqual(Buffer.from(await (await get('?v=1')).arrayBuffer()), RUNNING_AGENT, 'an older rollout gets its own bytes');
+        a.equal((await get('?v=7')).status, 404, 'an agent never seen');
+
+        const rb = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+          headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+        a.equal(rb.status, 202, await rb.text());
+        const back = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'rolled_back' && x; }, 'the rollback', 20000);
+        a.equal(back.current, '0.0.1');
+        a.deepEqual(back.apk && [back.apk.version, back.apk.of], ['0.0.1', 'running'], 'at once');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+        const newer = await get('?v=999');
+        a.equal(newer.status, 409, 'a rollout of 0.0.2 stops at the rolled-back server');
+        a.match((await newer.json()).error, /agent 0\.0\.2 is newer than this server \(0\.0\.1\)/);
+        // A cached file changed after it was checked is checked again before it's served, and downloaded again.
+        fs.writeFileSync(path.join(d.dir, 'apk', 'agent-1.apk'), 'tampered while running');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a slow lookup for the version that was running can\'t replace the offer for the new one',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
+    // 0.0.1 is only found by tag, slowly; the server is updated to 0.0.2 while that lookup is still on its way.
+    await withDeploy(envOf('mdmesh-app'), { ...GH({ unlisted: true }), failAfter: 1 }, async (d, gh, authz) => {
+      gh.control.tagDelayMs = 3000;
+      const sup = await supervisorOn(d, gh, authz);
+      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      try {
+        // The first poll has verified 0.0.2 and is now waiting on 0.0.1's lookup: update while it does.
+        await waitFor(async () => gh.hits.tags >= 1, 'the old lookup started');
+        a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
+        await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'done' && x.apk && x.apk.version === '0.0.2'; }, 'the new offer', 20000);
+        await new Promise((res) => setTimeout(res, 3500));   // the old lookup has answered by now
+        const after = await status();
+        a.deepEqual(after.apk && [after.apk.version, after.apk.of], ['0.0.2', 'running'], 'not replaced by 0.0.1\'s');
+        a.deepEqual(await agentOf(sup), NEW_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('nothing in the offer path can stop the supervisor: with no temp directory it logs, offers nothing and keeps '
+  + 'serving', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    const path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH({ unlisted: true }), async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz, { ...FAST, TMPDIR: path.join(d.dir, 'no-such-dir') });
+      try {
+        let st = await statusOf(sup);
+        st = await statusOf(sup, st.checkedAt);   // a second poll: still up
+        a.equal(st.apk, null);
+        a.match(st.error, /manifest not verified: download or check failed/);
+        a.equal((await fetch(`http://127.0.0.1:${sup.port}/healthz`)).status, 200);
+        a.equal(sup.child.exitCode, null, 'still running');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a running release that was not published yet (404) is asked again each poll: once published, its agent is '
+  + 'offered, not the newer latest', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      gh.control.hide.add('v0.0.1');
+      const sup = await supervisorOn(d, gh, authz, FAST);
+      try {
+        let st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'latest'], 'unknown while unpublished');
+        gh.control.hide.clear();
+        st = await waitFor(async () => { const x = await statusOf(sup, st.checkedAt); return x.apk && x.apk.version === '0.0.1' && x; }, 'the published release');
+        a.equal(st.apk.of, 'running');
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('?v= finds an agent kept on disk after a restart (a rollout started before an update); still 409 when newer than '
+  + 'the server', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      const run = async (current, check) => {
+        fs.writeFileSync(path.join(d.project, '.env'), envOf('mdmesh-app', current));
+        const sup = await supervisorOn(d, gh, authz);
+        try { await check(sup); } finally { await stopChild(sup.child); }
+      };
+      const mirrored = async (sup) => { await waitFor(async () => (await statusOf(sup)).apk.available, 'the agent mirrored'); };
+      await run('0.0.1', mirrored);   // 0.0.1 runs: its agent is resolved, kept and mirrored
+      await run('0.0.2', mirrored);   // updated to 0.0.2: the same for 0.0.2
+      gh.control.down = true;         // restarts with GitHub down from here on
+      await run('0.0.2', async (sup) => {
+        await statusOf(sup);
+        const r = await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk?v=1`);
+        a.equal(r.status, 200);
+        a.deepEqual(Buffer.from(await r.arrayBuffer()), RUNNING_AGENT, 'offline, from the kept manifest and cache');
+      });
+      await run('0.0.1', async (sup) => {   // rolled back: the kept 0.0.2 is newer than the server
+        await statusOf(sup);
+        a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk?v=999`)).status, 409);
+      });
+    });
+  });
+
+t.test('a kept manifest is checked: another version\'s under this name is removed; minisign failing to run removes '
+  + 'nothing', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app', '0.0.2'), GH(), async (d, gh, authz) => {
+      const run = async (env, check) => { const sup = await supervisorOn(d, gh, authz, env); try { await check(sup); } finally { await stopChild(sup.child); } };
+      await run({}, async (sup) => { await waitFor(async () => (await statusOf(sup)).apk, 'the offer'); });
+      const kept = (v, ext) => path.join(d.dir, 'apk', `v${v}.${ext}`);
+      a.ok(fs.existsSync(kept('0.0.2', 'manifest.json')));
+      // minisign can't start (not on PATH): the kept manifest can't be checked, so nothing is offered, and it stays.
+      gh.control.down = true;
+      await run({ PATH: path.join(d.dir, 'empty-path') }, async (sup) => {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null);
+        await waitFor(async () => /the kept manifest of 0\.0\.2 can't be checked now/.test(sup.log()), 'the log line');
+      });
+      a.ok(fs.existsSync(kept('0.0.2', 'manifest.json')), 'not removed');
+      await run({}, async (sup) => { a.equal((await statusOf(sup)).apk.version, '0.0.2', 'checked and used once minisign runs'); });
+      // 0.0.2's signed manifest kept under 0.0.1's name: signed, but for another version — refused and removed.
+      for (const ext of ['manifest.json', 'manifest.json.minisig', 'asset.json']) fs.copyFileSync(kept('0.0.2', ext), kept('0.0.1', ext));
+      fs.writeFileSync(path.join(d.project, '.env'), envOf('mdmesh-app', '0.0.1'));
+      await run({}, async (sup) => {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null, 'not 0.0.2\'s agent, and GitHub is down');
+        a.match(sup.log(), /the kept manifest of 0\.0\.1 is not usable \(manifest of another version\)/);
+      });
+      a.ok(!fs.existsSync(kept('0.0.1', 'manifest.json')));
+    });
+  });
+
+t.test('after a rollback to a version not yet known, the old (newer) agent is dropped at once, and the running release '
+  + 'is looked up once though two lookups start', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app', '0.0.2'), GH({ unlisted: true }), async (d, gh, authz) => {
+      fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
+      fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+      fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+      fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
+      const sup = await supervisorOn(d, gh, authz);
+      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      try {
+        a.deepEqual((await statusOf(sup)).apk.version, '0.0.2');
+        a.equal(gh.hits.tags, 0);
+        gh.control.tagDelayMs = 2000;
+        const rb = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+          headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+        a.equal(rb.status, 202, await rb.text());
+        const back = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'rolled_back' && x; }, 'the rollback', 20000);
+        a.equal(back.current, '0.0.1');
+        a.equal(back.apk, null, 'not 0.0.2\'s agent while 0.0.1\'s is looked up');
+        a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk`)).status, 404);
+        const ok = await waitFor(async () => { const x = await status(); return x.apk && x; }, 'the running agent', 20000);
+        a.deepEqual([ok.apk.version, ok.apk.of], ['0.0.1', 'running']);
+        a.equal(gh.hits.tags, 1, 'the re-offer and the follow-up poll shared one lookup');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('native: a published agent newer than the server is removed when nothing replaces it',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy('', GH({ unlisted: true }), async (d, gh, authz) => {
+      const pub = path.join(d.dir, 'files', 'agent.apk');
+      fs.mkdirSync(path.dirname(pub), { recursive: true });
+      fs.writeFileSync(pub, NEW_AGENT);   // the installer published 0.0.2's agent; the server runs 0.0.1
+      gh.control.tagStatus = 403;         // 0.0.1's agent can't be looked up yet
+      const sup = await supervisorOn(d, gh, authz, { APPLY_SUPPORTED: '0', CURRENT_VERSION: '0.0.1', PUBLISH_APK_TO: pub });
+      try {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null);
+        a.equal(st.apkServed, false);
+        a.ok(!fs.existsSync(pub), 'removed');
+        a.match(sup.log(), /removed the published agent 0\.0\.2: it is newer than this server \(0\.0\.1\)/);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a server on the latest release takes its agent from the manifest the poll verified: no second download',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('mdmesh-app', '0.0.2'), GH(), async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'running']);
+        a.equal(gh.hits.got.filter((x) => x === 'v0.0.2/manifest.json').length, 1);
+        a.equal(gh.hits.tags, 0);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a running release whose manifest didn\'t verify is asked again each poll: once it does, its agent is offered',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH({ otherKey: true }), async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz, FAST);
+      try {
+        let st = await statusOf(sup);
+        a.equal(st.apk, null, 'signed by another key: nothing');
+        gh.control.otherKey.clear();   // re-signed with the release key
+        st = await waitFor(async () => { const x = await statusOf(sup, st.checkedAt); return x.apk && x; }, 'the re-signed release');
+        a.deepEqual([st.apk.version, st.apk.of], ['0.0.1', 'running']);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('?v= serves any verified agent while the running version is unknown (0.0.0): no 409',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      let sup = await supervisorOn(d, gh, authz);   // 0.0.1 runs: its agent is kept and mirrored
+      try { await waitFor(async () => (await statusOf(sup)).apk.available, 'agent 0.0.1 mirrored'); } finally { await stopChild(sup.child); }
+      fs.writeFileSync(path.join(d.project, '.env'), envOf('mdmesh-app', '0.0.0'));
+      sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'latest']);
+        const r = await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk?v=1`);   // 0.0.1: newer than 0.0.0, not offered
+        a.equal(r.status, 200);
+        a.deepEqual(Buffer.from(await r.arrayBuffer()), RUNNING_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('native, restarted while GitHub is down: a published agent newer than the server is removed (known from the '
+  + 'kept store); one that isn\'t newer, or isn\'t a known agent (hosted by hand), stays',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy('', GH(), async (d, gh, authz) => {
+      const pub = path.join(d.dir, 'files', 'agent.apk');
+      fs.mkdirSync(path.dirname(pub), { recursive: true });
+      const run = async (current, check) => {
+        const sup = await supervisorOn(d, gh, authz, { APPLY_SUPPORTED: '0', CURRENT_VERSION: current, PUBLISH_APK_TO: pub });
+        try { await check(sup); } finally { await stopChild(sup.child); }
+      };
+      // 0.0.1, then 0.0.2 ran here: both releases' manifests are kept.
+      for (const v of ['0.0.1', '0.0.2']) await run(v, async (sup) => { await waitFor(async () => (await statusOf(sup)).apk.available, v); });
+      gh.control.down = true;
+      const published = async (current, bytes, expect) => {
+        fs.writeFileSync(pub, bytes);
+        await run(current, async (sup) => { const st = await statusOf(sup); a.equal(st.apk, null, current); });
+        a.equal(fs.existsSync(pub), expect, `${current}: ${expect ? 'kept' : 'removed'}`);
+      };
+      await published('0.0.3', NEW_AGENT, true);                       // 0.0.2's agent on a 0.0.3 server: not newer
+      await published('0.0.4', Buffer.from('hosted by hand'), true);   // not a known agent
+      // A downgrade to a version never run here (nothing kept for it, GitHub down): 0.0.2's agent is newer, so it goes.
+      await published('0.0.0-rc.1', NEW_AGENT, false);
+    });
+  });
+
+t.test('an unreadable cached APK (a directory at its path) is not cached: the supervisor keeps running',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      let sup = await supervisorOn(d, gh, authz);
+      try { await waitFor(async () => (await statusOf(sup)).apk.available, 'mirrored'); } finally { await stopChild(sup.child); }
+      const p = path.join(d.dir, 'apk', 'agent-1.apk');
+      fs.rmSync(p); fs.mkdirSync(p);   // at start-up the kept agent is offered, and its cached copy checked
+      gh.control.down = true;
+      sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.available], ['0.0.1', false]);
+        a.equal(sup.child.exitCode, null, 'still running');
+        a.equal((await fetch(`http://127.0.0.1:${sup.port}/healthz`)).status, 200);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a kept manifest whose kept asset entry doesn\'t fit it is removed and fetched again, not taken as "unknown"',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      let sup = await supervisorOn(d, gh, authz);
+      try { await statusOf(sup); } finally { await stopChild(sup.child); }
+      const asset = path.join(d.dir, 'apk', 'v0.0.1.asset.json');
+      fs.writeFileSync(asset, JSON.stringify({ name: 'something-else.apk', url: 'https://x', browser_download_url: 'https://x' }));
+      sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running'], 'not the latest\'s agent');
+        a.match(sup.log(), /the kept manifest of 0\.0\.1 is not usable \(its kept asset entry doesn't fit it/);
+        a.equal(JSON.parse(fs.readFileSync(asset, 'utf8')).name, 'mdmesh-agent.apk', 'kept again from GitHub');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('a failed lookup is retried within the retry interval, not only at the next poll',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH({ unlisted: true }), async (d, gh, authz) => {
+      gh.control.tagStatus = 403;
+      // A poll every 36 s, so a retry every 3.6 s: the agent must come from a retry, with no second poll.
+      const sup = await supervisorOn(d, gh, authz, { POLL_INTERVAL_HOURS: '0.01' });
+      try {
+        const st = await statusOf(sup);
+        a.equal(st.apk, null);
+        gh.control.tagStatus = null;
+        const ok = await waitFor(async () => { const x = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json(); return x.apk && x; }, 'the retry', 15000);
+        a.deepEqual([ok.apk.version, ok.apk.of], ['0.0.1', 'running']);
+        a.equal(gh.hits.releases, 1, 'no second poll');
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('the kept agent of the running release is offered at start-up, before the first poll answers',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      let sup = await supervisorOn(d, gh, authz);
+      try { await waitFor(async () => (await statusOf(sup)).apk.available, 'mirrored'); } finally { await stopChild(sup.child); }
+      gh.control.listDelayMs = 3000;
+      sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+        a.equal(st.checkedAt, null, 'the first poll hasn\'t answered');
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running']);
+        a.deepEqual(await agentOf(sup), RUNNING_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('?v= serves a kept agent newer than a running release that GitHub doesn\'t know (404): no 409',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app'), GH(), async (d, gh, authz) => {
+      let sup = await supervisorOn(d, gh, authz);   // 0.0.1 ran here: its agent is kept
+      try { await waitFor(async () => (await statusOf(sup)).apk.available, 'mirrored'); } finally { await stopChild(sup.child); }
+      fs.writeFileSync(path.join(d.project, '.env'), envOf('mdmesh-app', '0.0.0-rc.1'));   // a release-shaped version, 404 by tag
+      sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.2', 'latest']);
+        a.match(sup.log(), /running release v0\.0\.0-rc\.1 is unknown \(no such release\)/);
+        const r2 = await fetch(`http://127.0.0.1:${sup.port}/update/agent.apk?v=1`);
+        a.equal(r2.status, 200);
+        a.deepEqual(Buffer.from(await r2.arrayBuffer()), RUNNING_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('an agent whose download outlasts a rollback that makes it newer than the server is refused (409), not served',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy(envOf('mdmesh-app', '0.0.2'), GH(), async (d, gh, authz) => {
+      fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
+      fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+      fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+      fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
+      gh.control.apkDelayMs = 4000;   // 0.0.2's agent takes a while to mirror
+      const sup = await supervisorOn(d, gh, authz);
+      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      try {
+        a.equal((await statusOf(sup)).apk.version, '0.0.2');
+        const download = fetch(`http://127.0.0.1:${sup.port}/update/agent.apk`);   // waits for the mirror
+        const rb = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+          headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+        a.equal(rb.status, 202, await rb.text());
+        await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'rolled_back'; }, 'the rollback', 20000);
+        const r = await download;
+        a.equal(r.status, 409, 'the 0.0.2 agent is not sent to a 0.0.1 server');
+        a.match((await r.json()).error, /agent 0\.0\.2 is newer than this server \(0\.0\.1\)/);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('native: a publish that failed (no files directory yet) is tried again at the next offer',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    const fs = require('fs'), path = require('path');
+    await withDeploy('', GH(), async (d, gh, authz) => {
+      const files = path.join(d.dir, 'files'), pub = path.join(files, 'agent.apk');
+      fs.writeFileSync(files, 'a file where the directory should be');   // the copy can't be made
+      const sup = await supervisorOn(d, gh, authz, { ...FAST, APPLY_SUPPORTED: '0', CURRENT_VERSION: '0.0.1', PUBLISH_APK_TO: pub });
+      try {
+        await waitFor(async () => /\[apk\] publish failed/.test(sup.log()), 'the failed publish');
+        fs.rmSync(files); fs.mkdirSync(files);
+        await waitFor(async () => fs.existsSync(pub), 'published at a later offer');
+        a.deepEqual(fs.readFileSync(pub), RUNNING_AGENT);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
+t.test('with no agent anywhere (the latest release has none, the running release has none), none is offered: '
+  + 'apk is null, which the console\'s Enroll page warns about', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async () => {
+    await withDeploy(envOf('forkco'), { version: '0.0.2' }, async (d, gh, authz) => {
+      const sup = await supervisorOn(d, gh, authz);
+      try {
+        const st = await statusOf(sup);
+        a.equal(st.blockedCode, 'owner');
+        a.equal(st.apk, null);
+        a.equal(await agentOf(sup), 404);
+      } finally { await stopChild(sup.child); }
+    });
+  });
+
 t.test('restore_db: the lock bound is a fixed 60s; no environment value reaches the SQL (not even with a newline)', () => {
   const fs = require('fs');
   // The knob was never wired through compose, and a line-based check let "5s\n<anything>" through: it is gone.
@@ -1445,8 +2515,8 @@ t.test('restore_db: the lock bound is a fixed 60s; no environment value reaches 
     try {
       const r = runScript('rollback.sh', [], { ...d.env, RESTORE_LOCK_TIMEOUT: val });
       a.equal(r.code, 0, r.all);
-      const call = d.calls().find((c) => /psql .*--single-transaction/.test(c));
-      a.ok(call.includes("-c SET lock_timeout = '60s' -c"), JSON.stringify(val) + ': ' + call);
+      const call = d.calls().find((c) => PSQL_RE.test(c));
+      a.ok(call.includes("-c BEGIN -c SET lock_timeout = '60s' -c"), JSON.stringify(val) + ': ' + call);
       a.ok(fs.readFileSync(d.log + '.stdin', 'utf8').includes("SET lock_timeout = '60s';"));
       a.ok(!call.includes('DROP TABLE'));
     } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
@@ -1481,12 +2551,13 @@ t.test('restore_db rewrites only the preamble SET lock_timeout = 0; data rows an
   const body = "SET idle_in_transaction_session_timeout = 0;\nSELECT pg_catalog.set_config('search_path', '', false);\n"
     + 'SET client_min_messages = warning;\n\nCREATE TABLE public.t (x text);\n'
     + 'CREATE FUNCTION public.f() RETURNS integer LANGUAGE plpgsql AS $$\nBEGIN\nSET lock_timeout = 0;\nRETURN 1;\nEND $$;\n'
-    + 'COPY public.t (x) FROM stdin;\nSET lock_timeout = 0;\nkeep me\n\\.\n\nSET lock_timeout = 0;\n';
+    + 'COPY public.t (x) FROM stdin;\nSET lock_timeout = 0;\nkeep me\n\\.\n\nSET lock_timeout = 0;\n'
+    + '\n--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict abc123\n\n';
   const cases = [
-    // [dump, expected psql stdin]
-    [pre + 'SET lock_timeout = 0;\n' + body, pre + "SET lock_timeout = '60s';\n" + body],
+    // [dump, expected psql stdin: the dump, then the COMMIT]
+    [pre + 'SET lock_timeout = 0;\n' + body, pre + "SET lock_timeout = '60s';\n" + body + 'COMMIT;\n'],
     // No preamble line at all: nothing may be rewritten (the first whole-line match is then a data row).
-    [pre + body, pre + body],
+    [pre + body, pre + body + 'COMMIT;\n'],
   ];
   for (const [dump, want] of cases) {
     const d = rollbackDeploy();

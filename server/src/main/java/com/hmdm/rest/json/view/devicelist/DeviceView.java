@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -199,6 +200,11 @@ public class DeviceView {
     @ApiModelProperty("Stable per-device hardware id; shared values across devices flag duplicate enrollments")
     public String getHardwareId() {
         return device.getHardwareId();
+    }
+
+    @ApiModelProperty("IMEIs the current agent reported in its last check-in, one per SIM slot")
+    public String[] getReportedImeis() {
+        return device.getReportedImeis();
     }
 
     @ApiModelProperty("An info on device state submitted by device to MDM server")

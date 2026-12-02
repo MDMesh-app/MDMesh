@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 package com.hmdm.rest.resource;
 
@@ -13,7 +13,6 @@ import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.AgentCheckInRequest;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
-import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskAlertLimits;
@@ -65,6 +64,9 @@ public class AgentCheckInKioskAlertTest {
         @Override public String getDeviceCapabilities(String n) { return null; }
         @Override public List<AgentCommand> listPending(String n) { return Collections.emptyList(); }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { events.add(type); }
+        @Override public void insertEvents(String n, List<com.hmdm.persistence.domain.DeviceEvent> rows) {
+            for (com.hmdm.persistence.domain.DeviceEvent row : rows) events.add(row.getType());
+        }
     }
 
     private static final class FakeEmail extends EmailService {
@@ -94,7 +96,6 @@ public class AgentCheckInKioskAlertTest {
         KioskLockoutAlert alert = new KioskLockoutAlert(users.mapper, email, "https://mdm.example.com",
                 executor, new KioskAlertLimits(System::currentTimeMillis), System::currentTimeMillis);
         return new AgentResource(new FakeUnsecureDAO(), null, commands,
-                new ConfigAppInstaller(null, null, null, null),
                 new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
                     @Override public boolean reconcile(Device d, Set<String> t, String rev, String av, String cav,
                                                        long now, long receivedAt) { return false; }

@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -45,6 +46,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -815,15 +817,23 @@ public class FilesResource {
                 }
             }
 
-            // Package + version come from any part (splits share them); prefer one that parses cleanly.
-            APKFileDetails meta = null;
+            // Parts are read until the base/universal APK with a package, version code and label turns up: the package
+            // and version code are shared, but the label and version name belong to it, and configuration splits may
+            // lack them.
+            List<APKFileDetails> partMetadata = new LinkedList<>();
             for (File part : partTmps) {
                 try {
-                    APKFileDetails d = apkFileAnalyzer.analyzeFile(part.getAbsolutePath());
-                    if (d != null && d.getPkg() != null && d.getVersionCode() != 0) { meta = d; break; }
-                    if (meta == null) meta = d;
-                } catch (Exception ignored) { /* a config split may not parse standalone — try the next */ }
+                    APKFileDetails d = apkFileAnalyzer.analyzeBundlePart(part.getAbsolutePath());
+                    partMetadata.add(d);
+                    if (d.isBaseApk() && !StringUtil.isEmpty(d.getPkg()) && d.getVersionCode() != 0
+                            && !StringUtil.isEmpty(d.getName())) {
+                        break;
+                    }
+                } catch (Exception e) {
+                    logger.debug("Bundle part {} does not parse on its own; trying the next", part.getName(), e);
+                }
             }
+            APKFileDetails meta = selectBundleMetadata(partMetadata);
             if (meta == null || meta.getPkg() == null) {
                 return Response.ERROR("error.bundle.unreadable");
             }
@@ -845,7 +855,7 @@ public class FilesResource {
             partTmps.clear(); // moved/reused into the files area — nothing left to clean up
 
             java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
-            out.put("name", fileName);
+            out.put("name", bundleName(meta));
             out.put("packageName", meta.getPkg());
             out.put("version", meta.getVersion());
             out.put("versionCode", meta.getVersionCode());
@@ -853,6 +863,9 @@ public class FilesResource {
             logger.info("Bundle {} unpacked: {} parts for {} ({})", fileName, parts.size(), meta.getPkg(),
                     meta.getVersionCode());
             return Response.OK(out);
+        } catch (BundleTooLargeException e) {
+            logger.warn("Bundle upload refused: {}", e.getMessage());
+            return Response.ERROR("error.bundle.tooLarge");
         } catch (Exception e) {
             logger.error("Unexpected error unpacking bundle", e);
             return Response.ERROR("error.bundle.unpack");
@@ -862,26 +875,82 @@ public class FilesResource {
         }
     }
 
+    /**
+     * The bundle's metadata: a part with a version code before one without, and among those the base/universal APK,
+     * as it holds the label and version name. A missing label is taken from another part of the same package.
+     */
+    static APKFileDetails selectBundleMetadata(List<APKFileDetails> partMetadata) {
+        APKFileDetails metadata = partMetadata.stream()
+                .filter(d -> d != null && !StringUtil.isEmpty(d.getPkg()))
+                .max(Comparator.comparing((APKFileDetails d) -> d.getVersionCode() != 0)
+                        .thenComparing(APKFileDetails::isBaseApk))
+                .orElse(null);
+        if (metadata != null && StringUtil.isEmpty(metadata.getName())) {
+            partMetadata.stream()
+                    .filter(d -> d != null && metadata.getPkg().equals(d.getPkg()) && !StringUtil.isEmpty(d.getName()))
+                    .findFirst()
+                    .ifPresent(d -> metadata.setName(d.getName()));
+        }
+        return metadata;
+    }
+
+    /**
+     * A bundle's name: its label, else its package name. The archive's filename is never used, as it is a transport
+     * artifact, not the app's identity.
+     */
+    static String bundleName(APKFileDetails metadata) {
+        return StringUtil.isEmpty(metadata.getName()) ? metadata.getPkg() : metadata.getName().trim();
+    }
+
+    /** The most a bundle's APK entries may unpack to in total: 4 GiB, Google Play's limit for an app's whole download.
+     *  Each entry is also held to its declared size (copyEntry), so a bundle can't write more than this. */
+    static final long MAX_BUNDLE_UNPACKED_BYTES = 4L * 1024 * 1024 * 1024;
+
+    /** A bundle whose APK entries declare more than the total unpacked limit. */
+    static final class BundleTooLargeException extends IOException {
+        BundleTooLargeException(String message) { super(message); }
+    }
+
     /** Extract every {@code *.apk} entry of a zip container to temp files. If a {@code universal.apk}
      *  is present (bundletool .apks), return ONLY it — it's a self-contained single install. */
-    private List<File> extractApkParts(File zip, Customer customer) throws IOException {
+    List<File> extractApkParts(File zip, Customer customer) throws IOException {
+        return extractApkParts(zip, customer, MAX_BUNDLE_UNPACKED_BYTES);
+    }
+
+    /** As above, refusing (before anything is written) a bundle whose APK entries declare more than [maxTotal] bytes. */
+    List<File> extractApkParts(File zip, Customer customer, long maxTotal) throws IOException {
+        java.util.zip.ZipFile opened;
+        try {
+            opened = new java.util.zip.ZipFile(zip);
+        } catch (java.util.zip.ZipException notAZip) {
+            // Not a zip at all (an encrypted .apkm, say): no APKs, the clearer error.bundle.noApks.
+            return new LinkedList<>();
+        }
         List<File> parts = new LinkedList<>();
         File universal = null;
-        try (java.util.zip.ZipInputStream zin =
-                     new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(new FileInputStream(zip)))) {
-            java.util.zip.ZipEntry entry;
-            while ((entry = zin.getNextEntry()) != null) {
-                if (entry.isDirectory()) continue;
+        boolean extracted = false;
+        try (java.util.zip.ZipFile zipFile = opened) {
+            checkUnpackedSize(java.util.Collections.list(zipFile.entries()), maxTotal);
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = entries.nextElement();
+                if (!isApkEntry(entry)) continue;
                 String base = new File(entry.getName()).getName().toLowerCase();
-                if (!base.endsWith(".apk")) continue;
                 // Output name is generated (not the entry name), so a malicious entry path can't escape.
                 File out = FileUtil.createUploadFile(customer, "bundlepart");
-                try (java.io.OutputStream os = new java.io.BufferedOutputStream(new java.io.FileOutputStream(out))) {
-                    byte[] buf = new byte[64 * 1024];
-                    int n;
-                    while ((n = zin.read(buf)) >= 0) os.write(buf, 0, n);
+                if (base.equals("universal.apk")) {
+                    if (universal != null) universal.delete(); // a later universal.apk replaces an earlier one
+                    universal = out;
+                } else {
+                    parts.add(out);
                 }
-                if (base.equals("universal.apk")) universal = out; else parts.add(out);
+                copyEntry(zipFile, entry, out);
+            }
+            extracted = true;
+        } finally {
+            if (!extracted) { // any failure, checked or not: leave no temp file behind
+                if (universal != null) universal.delete();
+                for (File part : parts) part.delete();
             }
         }
         if (universal != null) {
@@ -891,6 +960,49 @@ public class FilesResource {
             return only;
         }
         return parts;
+    }
+
+    /** Throws when the APK entries declare more than [maxTotal] bytes in all. Compares before adding, so a ZIP64 entry
+     *  declaring a size near Long.MAX_VALUE can't wrap the total negative and slip past. */
+    static void checkUnpackedSize(Iterable<? extends java.util.zip.ZipEntry> entries, long maxTotal)
+            throws BundleTooLargeException {
+        long total = 0;
+        for (java.util.zip.ZipEntry entry : entries) {
+            if (!isApkEntry(entry)) continue;
+            long size = Math.max(0, entry.getSize()); // unknown (-1) fails copyEntry anyway
+            if (size > maxTotal - total) {
+                throw new BundleTooLargeException("APK entries unpack to more than " + maxTotal + " bytes");
+            }
+            total += size;
+        }
+    }
+
+    private static boolean isApkEntry(java.util.zip.ZipEntry entry) {
+        return !entry.isDirectory() && new File(entry.getName()).getName().toLowerCase().endsWith(".apk");
+    }
+
+    /** Copy one zip entry to [out], checking its size and CRC: ZipFile, unlike ZipInputStream, checks neither.
+     *  Stops as soon as the entry inflates past the size the archive declares, so a lying entry can't fill the disk. */
+    private static void copyEntry(java.util.zip.ZipFile zipFile, java.util.zip.ZipEntry entry, File out)
+            throws IOException {
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        long size = 0;
+        try (InputStream is = zipFile.getInputStream(entry);
+             java.io.OutputStream os = new java.io.BufferedOutputStream(new java.io.FileOutputStream(out))) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = is.read(buf)) >= 0) {
+                if (size + n > entry.getSize()) {
+                    throw new IOException("Zip entry " + entry.getName() + " is larger than its declared size");
+                }
+                os.write(buf, 0, n);
+                crc.update(buf, 0, n);
+                size += n;
+            }
+        }
+        if (size != entry.getSize() || crc.getValue() != entry.getCrc()) {
+            throw new IOException("Invalid size or CRC for zip entry " + entry.getName());
+        }
     }
 
     /**

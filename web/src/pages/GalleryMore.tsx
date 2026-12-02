@@ -72,10 +72,10 @@ function Boom(): ReactNode {
 const MENU: MenuEntry[] = [
   { key: 'lock', label: 'Lock', icon: <Icons.IconLock size={15} />, onSelect: () => {} },
   { key: 'ring', label: 'Ring', icon: <Icons.IconRing size={15} />, onSelect: () => {} },
-  { key: 'cfg', label: 'Change configuration…', icon: <Icons.IconSliders />, onSelect: () => {} },
+  { key: 'cfg', label: 'Change configuration', icon: <Icons.IconSliders />, onSelect: () => {} },
   { key: 'off', label: 'Exit kiosk', icon: <Icons.IconExitKiosk size={15} />, onSelect: () => {}, disabled: true },
   'separator',
-  { key: 'del', label: 'Delete…', icon: <Icons.IconTrash />, onSelect: () => {}, danger: true },
+  { key: 'del', label: 'Delete', icon: <Icons.IconTrash />, onSelect: () => {}, danger: true },
 ];
 
 export function GalleryMore() {
@@ -93,7 +93,19 @@ export function GalleryMore() {
 
   return (
     <>
-      <Section id="menu" title="Menu" note="“…” menus: Enter / Space / ArrowDown open, arrows and type-ahead move, Esc closes and returns focus.">
+      <Section
+        id="menu"
+        title="Menu"
+        note={
+          'Enter / Space / ArrowDown open, arrows and type-ahead move, Esc closes and returns focus. Each action shows in ' +
+          'one place per surface: the primary and up to two safe secondaries are buttons, the rest go in the “…”, ' +
+          'destructive last after a separator. A menu of one safe item is a button instead; a lone destructive one ' +
+          '(a card’s or row’s Delete) stays in the “…”. ' +
+          'A header that sums up a panel repeats only its most used actions; its “…” ends with “All actions →”. ' +
+          'Choosing an item returns focus to the trigger (a dialog it opens returns it there too); an item that ' +
+          'moves focus itself, such as “All actions →” to its card, sets movesFocus.'
+        }
+      >
         <Row label="icon md / sm">
           <Menu label="More actions for KSK-0151" items={MENU} />
           <Menu label="More for Cafeteria Signage" iconSize="sm" items={MENU} />
@@ -261,7 +273,7 @@ export function GalleryMore() {
           items={[
             { key: 1, label: 'Apply configuration', detail: 'USB storage: permission denied', status: 'failed', when: <RelativeTime value={now - 3 * min} /> },
             { key: 2, label: 'Sync now', detail: 'Sent by admin', status: 'done', when: <RelativeTime value={now - 3 * min} /> },
-            { key: 3, label: 'Lock device', detail: 'Not delivered within 24h', status: 'expired', when: <RelativeTime style="long" value={now - 26 * 60 * min} /> },
+            { key: 3, label: 'Lock', detail: 'Not delivered within 24h', status: 'expired', when: <RelativeTime style="long" value={now - 26 * 60 * min} /> },
           ]}
         />
       </Card>

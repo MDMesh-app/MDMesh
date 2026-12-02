@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -103,6 +104,11 @@ public class MessagingDAO extends AbstractDAO<Message> {
             message.setCustomerId(user.getCustomerId());
             this.messageMapper.insertMessage(message);
         });
+    }
+
+    /** The device a message was sent to; null when there is no such message. */
+    public Integer getMessageDeviceId(int id) {
+        return this.messageMapper.getMessageDeviceId(id);
     }
 
     /**

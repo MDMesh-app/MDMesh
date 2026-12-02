@@ -51,10 +51,18 @@ updates:
       # don't run against a database. 3.6.1+ still comes through, to be checked against a real database first.
       - dependency-name: "org.mybatis:mybatis"
         versions: ["[3.6,3.6.1)"]
+      # license-maven-plugin 2.8+ needs Maven 3.9; native installs build with the distro's Maven, which is 3.8.7 on
+      # Debian 12 and Ubuntu 24.04. Lifted when install-native.sh supports neither.
+      - dependency-name: "org.codehaus.mojo:license-maven-plugin"
+        versions: ["[2.8,)"]
   - package-ecosystem: npm
     directory: "/web"
     schedule: { interval: weekly, day: monday }
     groups:
+      # TypeScript on its own (first matching group wins): the literals ratchet (web/src/i18n/literals.test.ts) uses
+      # its `typescript/unstable/*` API, which a 7.x release may change, so a bump that breaks it can't hold up the
+      # other web updates. package.json pins it exactly for the same reason.
+      web-typescript: { patterns: ["typescript"] }
       web-npm: { patterns: ["*"] }
     open-pull-requests-limit: 5
     ignore:
@@ -87,6 +95,8 @@ updates:
           # detekt 1.23.x is built against Kotlin 2.0 and its Gradle plugin refuses a newer Kotlin, so it has to move
           # with Kotlin (in the migration: detekt 2.x, whose plugin id is dev.detekt) or T0's agent step breaks.
           - "io.gitlab.arturbosch.detekt*"
+          # Licensee: 1.14.x is its last line for Gradle 8; the next one needs Gradle 9.
+          - "app.cash.licensee*"
       agent-libs: { patterns: ["*"] }
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
@@ -103,6 +113,8 @@ updates:
       docker-images: { patterns: ["*"] }
     ignore:
       # Base images use floating tags, so patch/security rebuilds come from the registry on every image build.
+      # Exception: tomcat (docker/server.Dockerfile, the server's runtime and its JDK) is pinned to an exact tag and
+      # digest, so a release ships the base it was tested on; its rebuilds and releases arrive in this group's PR.
       # Exception: caddy (docker/web.Dockerfile, the edge) is pinned to an exact release because a Caddy release can
       # change how docker/Caddyfile parses. It is deliberately NOT ignored: each release arrives in this group's PR,
       # and T0's `edge` job (scripts/edge-check.sh) validates the Caddyfile in every hosting mode against it.
@@ -119,10 +131,11 @@ updates:
     schedule: { interval: weekly, day: monday }
     groups:
       compose-images: { patterns: ["*"] }
-    # Scans docker-compose*.yml. Our own ghcr.io/.../mdmesh-* images use ${VAR:-latest} tags and are skipped;
-    # cloudflared is :latest (nothing to bump).
+    # Scans docker-compose*.yml. Our own ghcr.io/.../mdmesh-* images use ${VAR:-latest} tags and are skipped.
+    # postgres and cloudflared are tag@sha256:<index digest>: a bump moves tag and digest together (a same-tag rebuild
+    # too), and a tag suffix (-trixie) only moves to the same suffix. T0's edge job checks every pin.
     ignore:
-      # Postgres stays on 14.x: a new major cannot open an existing 14 data directory (dump/restore or
-      # pg_upgrade). Move it only in a planned database migration.
+      # Postgres stays on 18.x: a new major cannot open an older one's data directory (dump/restore or
+      # pg_upgrade). Move it only in a planned database migration, as 14 → 18 was (scripts/pg-upgrade-18.sh).
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]

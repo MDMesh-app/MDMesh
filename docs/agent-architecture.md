@@ -1,10 +1,10 @@
 # Agent architecture — bakeoff conclusions (MDMesh device agent)
 
-Synthesis of the Headwind teardown (`reference/hmdm-android/`, Apache-2.0) + current Android docs.
+Synthesis of the upstream agent teardown (`reference/hmdm-android/`, Apache-2.0) + current Android docs.
 Verdict per area: **take** (port the pattern), **modernize** (keep idea, new impl), **build-new**.
 
-## App installation — MODERNIZE Headwind's design
-Headwind's serialized PackageInstaller pump (queue → commit one → result broadcast pumps the
+## App installation — MODERNIZE the upstream design
+The upstream agent's serialized PackageInstaller pump (queue → commit one → result broadcast pumps the
 next) is the *correct* shape and the fix for the classic "only first app installs then stalls"
 bug. We keep the design, drop the implementation:
 - **Take:** version policy (prefer `versionCode`; `"0"` = any), downgrade-requires-explicit-remove,
@@ -15,17 +15,18 @@ bug. We keep the design, drop the implementation:
   explicit-intent, `FLAG_IMMUTABLE`, `RECEIVER_NOT_EXPORTED`; add `setInstallReason(POLICY)` and
   `setRequireUserAction(NOT_REQUIRED)` (API 31+).
 
-## Kiosk / COSU — BUILD-NEW (Headwind's real kiosk is closed "Pro")
+## Kiosk / COSU — BUILD-NEW (the upstream open-source agent has no real kiosk)
 OSS only has an overlay hack; the COSU engine is stubbed in `ProUtils`. We build it the native way:
 - `setLockTaskPackages` + `setLockTaskFeatures(HOME | OVERVIEW | NOTIFICATIONS | …)`,
   `android:lockTaskMode="if_whitelisted"` on the kiosk activity, `addPersistentPreferredActivity`
-  for HOME, and `DISALLOW_CREATE_WINDOWS` in `onLockTaskModeEntering`/clear on exit.
-- **Take from Headwind:** the default-launcher claim pattern (`addPersistentPreferredActivity` +
+  for HOME, and a kiosk guard held for as long as lock task may be active (permission auto-grant, kiosk apps
+  protected, factory reset and overlays blocked; see `agent-android/kiosk/README.md`).
+- **Take from upstream:** the default-launcher claim pattern (`addPersistentPreferredActivity` +
   HOME/LEANBACK manifest filters) and the **crash-loop protection** algorithm (SharedPreferences
   counter; >N crashes/60s → stop self-restart, offer a launcher chooser so a broken DPC can't brick
   the device). Keep the overlay lock screen only as a secondary "remote lock" UI, not for app-blocking.
 
-## Policy — TAKE Headwind's catalog (highest-value artifact)
+## Policy — TAKE the upstream catalog (highest-value artifact)
 Use `Utils.java`'s DevicePolicyManager catalog as a checklist for a typed Kotlin policy layer behind the
 existing capability-abstraction (`:policy`), porting some calls and adding others: user restrictions (`DISALLOW_*`), `setCameraDisabled`,
 `setScreenCaptureDisabled`, `setStatusBarDisabled`, `setKeyguardDisabled`, wifi/bluetooth/usb,
@@ -45,8 +46,9 @@ configuration.
   polling.
 - The agent applies each key through the existing strategies (kiosk via the same `KioskApplier` as `kiosk.enter`)
   and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`.
-- It saves the new revision only when nothing failed, and re-applies the saved document after a boot or self-update,
-  so a reboot can't silently undo it.
+- It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
+  the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
+  silently undo it or bring back an older setting.
 - Only agents that advertise `configApply` get the command. Older ones show "Agent too old" in the console.
 - When a device reports a new agent version, the server re-sends `config.apply` until one queued for that version
   comes back done (`device_state.configAgentVersion`), so stale `unsupported` results refresh. A re-sent document
@@ -66,13 +68,13 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 
 | Area | Fields |
 |------|--------|
-| Kiosk | `mainAppId`, `kioskMode`, `kioskExit`, `kioskHome`, `kioskRecents`, `kioskNotifications`, `kioskSystemInfo`, `kioskKeyguard`, `kioskLockButtons`, `kioskLockVolume`, `password` (exit PIN, stored as entered) |
+| Kiosk | `mainAppId`, `kioskMode`, `kioskExit`, `kioskHome`, `kioskRecents`, `kioskNotifications`, `kioskSystemInfo`, `kioskKeyguard`, `kioskLockButtons`, `kioskLockVolume`, `password` (exit PIN: 6 to 12 digits; one saved before 0.5.0 may be any text and is applied as stored) |
 | Launcher look | `backgroundColor`, `textColor`, `iconSize` (colours: see below); also the kiosk background image (`backgroundImageFileId`, set in the Kiosk section, agent 0.5.0; see below) |
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
-| System updates | `systemUpdateType`, `systemUpdateFrom`, `systemUpdateTo` (OS update policy, 1.11) |
+| System updates | `systemUpdateType`, `systemUpdateFrom`, `systemUpdateTo` (OS update policy, 1.13) |
 
 **Kiosk colours on the device** (agent 0.5.0+, `KioskPalette`). A colour is `#RRGGBB`, `#AARRGGBB` or one of
 Android's colour names (any case, nothing around it), read the same way in the console's preview and on the device
@@ -89,8 +91,8 @@ agents use both colours as sent.
 **Protocol history** (all additive; older agents keep working)
 - **1.1:** `config.apply` itself.
 - **1.2:** the `factoryReset` policy key. Agents without it report `unsupported`.
-- **1.3:** the `safeBoot` key, the same way. An agent updated later picks it up from the saved document on its
-  post-update re-apply, without re-enrollment.
+- **1.3:** the `safeBoot` key, the same way. An agent updated later picks it up from the newest delivered document
+  on its post-update re-apply, without re-enrollment.
 - **1.4 (v0.3.4):**
   - **Do not track** (`requestUpdates = DONOTTRACK`, the column default) is sent as location mode `off`, and the
     agent reads no location. Older agents treat `off` as passive, so the server also drops location from check-ins
@@ -102,12 +104,12 @@ agents use both colours as sent.
     Do-not-track configurations (whose devices get one `config.apply`).
 - **1.5:** the `connectivity` section (`connectivityMode`): `adaptive` (Battery-saver, the agent's default) holds the
   wake socket only while the screen is on or charging; `alwaysOn` holds it 24/7, so commands reach a locked device
-  without waiting for the next heartbeat. Applied through the same `PowerModeStore` as `device.powerMode`. NULL is
-  not managed: the section is omitted, so existing revisions don't move, and each device keeps its mode, including
-  one set by `device.powerMode`. A managed mode wins over `device.powerMode`: the saved document is applied again
+  without waiting for the next heartbeat. Applied through the same `PowerModeStore` as `device.powerMode`. NULL is not
+  managed: the section is omitted, so existing revisions don't move, and each device keeps its mode, including one set
+  by `device.powerMode`. A managed mode wins over `device.powerMode`: the newest delivered document is applied again
   after every boot and agent update (`ConfigReapplyWorker`), and the server re-sends `config.apply` when the agent
-  version changes, so a device-level mode lasts only until then. Switching a configuration from `alwaysOn` back to
-  not managed leaves its devices on `alwaysOn`; set `adaptive` to switch them back. Older agents ignore it.
+  version changes, so a device-level mode lasts only until then. Switching a configuration from `alwaysOn` back to not
+  managed leaves its devices on `alwaysOn`; set `adaptive` to switch them back. Older agents ignore it.
 - **1.6:** the `locationServices` policy key: Android 11+ Device Owners turn Android Location services on or off and
   lock the setting while managed; Not managed (NULL, the upgrade value) lifts the lock and leaves the switch as it is.
   It is separate from `requestUpdates`. Agents without it, and Android 10 and older, report `unsupported`.
@@ -119,7 +121,7 @@ agents use both colours as sent.
   agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
-- **1.11:** the `systemUpdate` section, from the Headwind-era System updates columns, applied with
+- **1.13:** the `systemUpdate` section, from the Headwind-era System updates columns, applied with
   `setSystemUpdatePolicy`: Immediately (1) = `automatic`, Scheduled (2) = `windowed` between `systemUpdateFrom` and
   `systemUpdateTo` (HH:MM, device local time, may cross midnight; sent as minutes), Postponed (3) = `postpone` (up to
   30 days; device makers or carriers might exempt important security updates). Default (0) is not managed: the
@@ -175,7 +177,7 @@ alone: a new URL for the same file (a server that moved) causes no re-download a
   kiosk has it before its launcher next shows; the old image stays until the new one is verified.
 
 With an `http://` server address devices keep the color. Older agents ignore the key (their
-kiosk is re-applied once when the image changes the revision). `backgroundImageUrl` is also the Headwind launcher's
+kiosk is re-applied once when the image changes the revision). `backgroundImageUrl` is also the legacy launcher's
 wallpaper: a save that sends another URL there stores it as that wallpaper and drops the managed image. The
 console's device page names the image the device's configuration sets (`configStatus.kioskBackgroundImage`); what the
 device shows isn't reported yet.
@@ -196,16 +198,16 @@ device shows isn't reported yet.
 
 `config.apply` carries no app list: the apps a configuration marks Install reach a device as `app.install` commands.
 
-- **Enrollment** queues all of them (`ConfigAppInstaller`).
+- **First check-in:** enrollment queues nothing. A new device's first check-in queues `config.apply`, then the
+  configuration's apps (as below), so the kiosk is up before the downloads.
 - **Check-in** (`AppReconciler`, agents that advertise `app.silentInstall`) compares the configuration's install set
   (its id and Install version ids) with the one stored for the device in `device_state.appsRevision`. Unchanged,
   that's the whole cost: one indexed select. When a save or Deploy's "Add to a configuration" adds an app or a new
   version, each version added gets an `app.install` in the same response. When the device was moved to another
-  configuration, or has no set stored (enrolled after the update), its configuration's whole set is decided. Either
-  way an app is skipped when the device's command history shows it installed (an install of that version or a newer
-  one done, with no `app.uninstall` since) or in flight (pending, delivered or accepted), so enrollment's installs
-  aren't sent twice. Saves and moves wake the devices, so this happens in seconds; a missed wake waits for the next
-  regular check-in.
+  configuration, or has no set stored (a new device), its configuration's whole set is decided. Either way an app is
+  skipped when the device's command history shows it installed (an install of that version or a newer one done, with
+  no `app.uninstall` since) or in flight (pending, delivered or accepted), so no install is sent twice. Saves and
+  moves wake the devices, so this happens in seconds; a missed wake waits for the next regular check-in.
 - **Retries:** an install that reached the device and didn't come back done (failed, or its result was lost) is sent
   again 15 minutes and then an hour later, three attempts in all (`AppReconcileDecision`). One the server refused (no
   SHA-256 for the APK) is recorded once. Only attempts from the last 24 hours count, so an app that failed long ago
@@ -213,7 +215,7 @@ device shows isn't reported yet.
 - **Upgrade:** the update that added the column stored the current set of each device on a configuration, so it sends no installs to
   the fleet, and an app added after it installs at the next check-in, even on a device that was offline during the
   update. Apps a configuration already had are left as they are.
-- **Install config apps** on the device page sends every app again (`POST .../syncApps`), e.g. after one was removed on
+- **Install configuration apps** on the device page sends every app again (`POST .../syncApps`), e.g. after one was removed on
   the device. Removing an app from a configuration doesn't uninstall it.
 - A hosted APK is hashed once per file (kept until its size or modification time changes), not once per device.
 

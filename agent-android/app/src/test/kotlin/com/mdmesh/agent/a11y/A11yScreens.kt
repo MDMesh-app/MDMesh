@@ -1,6 +1,7 @@
 package com.mdmesh.agent.a11y
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.app.Dialog
 import android.app.admin.DevicePolicyManager
@@ -22,7 +23,7 @@ import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.agent.KioskLauncherActivity
-import com.mdmesh.agent.MainActivity
+import com.mdmesh.agent.StatusActivity
 import com.mdmesh.agent.R
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.ui.KioskApp
@@ -30,10 +31,11 @@ import com.mdmesh.agent.ui.KioskRenderer
 import com.mdmesh.agent.ui.KioskScreen
 import com.mdmesh.agent.ui.StatusCopy
 import com.mdmesh.agent.ui.StatusScreen
+import com.mdmesh.agent.StatusViewModel
 import com.mdmesh.agent.ui.StatusUiState
+import androidx.lifecycle.ViewModelProvider
 import com.mdmesh.core.config.ServerConfigStore
-import com.mdmesh.core.store.DataStoreKioskStateStore
-import com.mdmesh.core.store.DeviceIdStore
+import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.KioskApplyPayload
@@ -45,7 +47,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Every agent screen and dialog, put in a given state for the accessibility tests: the status screen (real
- * MainActivity, drawn from a [StatusUiState]), the kiosk launcher screens (a [KioskRenderer] on a themed activity)
+ * StatusActivity, drawn from a [StatusUiState]), the kiosk launcher screens (a [KioskRenderer] on a themed activity)
  * and the exit dialogs (real KioskLauncherActivity).
  *
  * Every activity started here is destroyed, and every dialog dismissed, by [close]. The audit harness this grew
@@ -78,7 +80,7 @@ class A11yScreens {
         val dpm = app.getSystemService(DevicePolicyManager::class.java)
         shadowOf(dpm).setDeviceOwner(ComponentName(app, AdminReceiver::class.java))
         ServerConfigStore(app).save("https://mdm.example.com")
-        runBlocking { DeviceIdStore(app).saveCredentials("dev_7f3a9c21e4b84d0e", "secret") }
+        runBlocking { AgentDataStores.stores(app).deviceIdStore().saveCredentials("dev_7f3a9c21e4b84d0e", "secret") }
         val pm = shadowOf(app.packageManager)
         for ((pkg, label) in apps) {
             val ai = ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = label }
@@ -110,15 +112,30 @@ class A11yScreens {
     // ---- status screen ----
 
     /** The status screen with [kiosk] configured, drawn from [state] (null: the screen's own state). */
-    fun status(kiosk: KioskApplyPayload?, state: StatusUiState?): MainActivity {
+    fun status(kiosk: KioskApplyPayload?, state: StatusUiState?): StatusActivity {
         val store = SharedPrefsConfigStateStore(app)
         if (kiosk == null) store.clear() else store.save(ConfigApplyPayload(revision = "a".repeat(64), kiosk = kiosk))
-        val a = start(Robolectric.buildActivity(MainActivity::class.java))
+        val a = start(Robolectric.buildActivity(StatusActivity::class.java))
         if (state != null) {
+            // The screen's own state loads from storage on other threads; drawn after [state], it would undo it.
+            val model = ViewModelProvider(a)[StatusViewModel::class.java]
+            awaitLoaded("the status screen's device id") {
+                model.state.value.deviceId !is StatusUiState.DeviceIdUi.Loading
+            }
             StatusScreen(a, {}, {}).render(state)
             idle()
         }
         return a
+    }
+
+    /** Runs the main looper until [loaded] holds: what a screen reads from storage arrives on other threads. */
+    private fun awaitLoaded(what: String, loaded: () -> Boolean) {
+        repeat(LOAD_ROUNDS) {
+            idle()
+            if (loaded()) return
+            Thread.sleep(LOAD_POLL_MS)
+        }
+        error("$what didn't load")
     }
 
     @Suppress("LongParameterList")
@@ -194,9 +211,14 @@ class A11yScreens {
     fun kioskApps(): List<KioskApp> = apps.map { (pkg, label) -> KioskApp(pkg, label, ColorDrawable(Color.GRAY)) }
 
     fun launcher(k: KioskApplyPayload?): KioskLauncherActivity {
-        runBlocking { DataStoreKioskStateStore(app).save(k) }
-        return start(Robolectric.buildActivity(KioskLauncherActivity::class.java))
+        runBlocking { AgentDataStores.stores(app).kioskStateStore().save(k) }
+        val a = start(Robolectric.buildActivity(KioskLauncherActivity::class.java))
+        // The saved kiosk reaches the launcher from storage on other threads: wait until it is applied (locked).
+        if (k != null) awaitLoaded("the kiosk") { lockTask() == ActivityManager.LOCK_TASK_MODE_LOCKED }
+        return a
     }
+
+    private fun lockTask(): Int = app.getSystemService(ActivityManager::class.java).lockTaskModeState
 
     fun exitPinDialog(): Dialog {
         val a = launcher(kiosk)
@@ -220,6 +242,37 @@ class A11yScreens {
             d = showing()!!
         }
         return d
+    }
+
+    /**
+     * "Exit isn't available": the right PIN, with the exit's journal not writable (a full disk), so the exit is
+     * refused before its first step.
+     */
+    fun exitUnavailableDialog(): Dialog {
+        val a = launcher(kiosk)
+        val dpm = app.getSystemService(DevicePolicyManager::class.java)
+        val homeAlias = ComponentName(app, "com.mdmesh.agent.KioskHomeAlias")
+        val full = object : com.mdmesh.core.kiosk.ExitJournal {
+            override fun pending(): com.mdmesh.core.kiosk.ExitJournal.Pending? = null
+            override fun begin(p: com.mdmesh.core.kiosk.ExitJournal.Pending) = false
+            override fun end() = true
+        }
+        a.applier = com.mdmesh.core.kiosk.KioskApplier(
+            com.mdmesh.kiosk.LockTaskKioskController(dpm, ComponentName(app, AdminReceiver::class.java)), a.store,
+            com.mdmesh.core.kiosk.AndroidKioskHomeSwitch(app, homeAlias), homeAlias, journal = full,
+        ) { true }
+        button(a.window.decorView, app.getString(R.string.kiosk_exit_button))!!.performClick()
+        idle()
+        val d = showing()!!
+        edit(d.window!!.decorView)!!.setText(kiosk.password)
+        button(d.window!!.decorView, app.getString(R.string.kiosk_exit_confirm))!!.performClick()
+        // The applier reads the kiosk state from DataStore, on its own thread.
+        repeat(UNAVAILABLE_WAIT_STEPS) {
+            idle()
+            showing()?.takeIf { edit(it.window!!.decorView) == null }?.let { return it }
+            Thread.sleep(UNAVAILABLE_WAIT_STEP_MS)
+        }
+        error("no 'Exit isn't available' dialog")
     }
 
     // ---- views ----
@@ -256,6 +309,10 @@ class A11yScreens {
     private companion object {
         const val ERROR_AT_MS = 1_762_800_000_000L
         const val MAX_TRIES = 12
+        const val UNAVAILABLE_WAIT_STEPS = 80
+        const val UNAVAILABLE_WAIT_STEP_MS = 25L
+        const val LOAD_ROUNDS = 400
+        const val LOAD_POLL_MS = 10L
     }
 }
 

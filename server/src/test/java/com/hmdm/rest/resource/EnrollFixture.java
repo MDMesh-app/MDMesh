@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 package com.hmdm.rest.resource;
 
@@ -8,6 +8,7 @@ import com.hmdm.persistence.AgentEnrollmentDAO;
 import com.hmdm.persistence.AgentEnrollmentKey;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
@@ -15,7 +16,6 @@ import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.AgentEnrollRequest;
-import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.testsupport.Fakes.FakeMapper;
 import org.apache.ibatis.exceptions.PersistenceException;
 
@@ -39,13 +39,17 @@ final class EnrollFixture {
     final Map<String, String> secretHashes = new HashMap<>();
     /** Attempt hash → device, while its enrollment can be resumed (until the device checks in). */
     final Map<String, String> retryable = new HashMap<>();
-    final List<String> configAppsQueuedFor = new ArrayList<>();
+    /** Every command queued through AgentCommandDAO.insert. */
+    final List<AgentCommand> queued = new ArrayList<>();
+    /** The hardware id each completed enrollment stored. */
+    final List<String> hardwareIds = new ArrayList<>();
+    /** What enroll() sends as its hardware id. */
+    String hardwareId = "  hw-1 ";
 
     boolean creationEnabled = true;
     /** What completing does: "ok", "none" (no row) or "throw" (a database failure). */
     String completion = "ok";
     boolean lockTimesOut = false;
-    boolean configAppsThrow = false;
     /** The customer is at its device limit (one device, limit one, several customers). */
     boolean atDeviceLimit = false;
 
@@ -81,6 +85,7 @@ final class EnrollFixture {
                     if ("none".equals(completion)) return 0;
                     String n = (String) a[0];
                     completed.add(n);
+                    hardwareIds.add((String) a[3]);
                     secretHashes.put(n, (String) a[1]);
                     if (a[4] != null) retryable.put((String) a[4], n);
                     return 1;
@@ -102,15 +107,11 @@ final class EnrollFixture {
                 return d;
             }
         };
-        ConfigAppInstaller configApps = new ConfigAppInstaller(null, null, null, null) {
-            @Override public int enqueueConfigApps(Device device) {
-                if (configAppsThrow) throw new IllegalStateException("queue down");
-                configAppsQueuedFor.add(device.getNumber());
-                return 0;
-            }
+        AgentCommandDAO commands = new AgentCommandDAO(null, null, null, null) {
+            @Override public void insert(AgentCommand command) { queued.add(command); }
         };
-        resource = new AgentResource(unsecure, tokenDAO, new AgentCommandDAO(null, null, null, null), configApps,
-                null, null, null, null, null, enrollments);
+        // No reconcilers: they queue on check-in, not at enrollment (the queued list shows what enrollment queues).
+        resource = new AgentResource(unsecure, tokenDAO, commands, null, null, null, null, null, enrollments);
     }
 
     /** As AgentEnrollmentTokenMapper.claim: one use if any is left, it isn't stopped or expired, used with the last. */
@@ -151,7 +152,7 @@ final class EnrollFixture {
         AgentEnrollRequest req = new AgentEnrollRequest();
         req.setEnrollToken(TOKEN);
         req.setEnrollAttempt(attempt);
-        req.setHardwareId("  hw-1 ");
+        req.setHardwareId(hardwareId);
         return resource.enroll(req);
     }
 }

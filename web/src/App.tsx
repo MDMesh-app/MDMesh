@@ -1,12 +1,19 @@
 import { Suspense } from 'react';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { ThemeProvider } from './ui/theme';
 import { ToastProvider } from './ui/toast';
+import { TooltipProvider } from './ui/Tooltip';
 import { AppErrorBoundary } from './ui/AppErrorBoundary';
+import { IntlRoot } from './i18n/IntlRoot';
 import { legacyRedirect, paths } from './routes';
 import { AppShell } from './ui/AppShell';
+import { ButtonLink } from './ui/Button';
+import { Card } from './ui/Card';
+import { EmptyState } from './ui/EmptyState';
+import { PageHeader } from './ui/PageHeader';
 import { RoutePage } from './ext/hosts/RoutePage';
 import { registry } from './ext/load';
 import { RegistryProvider, useRegistry } from './ext/RegistryContext';
@@ -16,11 +23,40 @@ import { lazyComponent } from './ext/types';
 const LoginPage = lazyComponent(() => import('./pages/LoginPage'), 'LoginPage');
 const SetPasswordPage = lazyComponent(() => import('./pages/SetPasswordPage'), 'SetPasswordPage');
 
-/** Unknown paths: an old bookmark (`/v2/...`, `/dashboard`, `/configs`) goes to its page now, anything else home. */
+const messages = defineMessages({
+  title: { id: 'app.notFound.title', defaultMessage: 'Page not found' },
+  subtitle: {
+    id: 'app.notFound.subtitle',
+    defaultMessage: 'There is nothing at this address. Check the link, or start from the Overview.',
+  },
+  empty: { id: 'app.notFound.empty', defaultMessage: 'No page here' },
+  home: { id: 'app.notFound.home', defaultMessage: 'Go to the Overview', description: 'Button back to the Overview page' },
+});
+
+/**
+ * Unknown paths (old bookmarks were moved on in AppRoutes): the page doesn't exist, said inside the shell (a mistyped
+ * device link no longer lands on the Overview without a word).
+ */
 function Fallback() {
-  const { pathname, search, hash } = useLocation();
-  const to = legacyRedirect(pathname);
-  return <Navigate to={to ? to + search + hash : paths.overview} replace />;
+  const { pathname } = useLocation();
+  const intl = useIntl();
+  return (
+    <>
+      <PageHeader title={intl.formatMessage(messages.title)} subtitle={intl.formatMessage(messages.subtitle)} />
+      <Card>
+        <EmptyState
+          title={intl.formatMessage(messages.empty)}
+          action={
+            <ButtonLink to={paths.overview} variant="primary">
+              <FormattedMessage {...messages.home} />
+            </ButtonLink>
+          }
+        >
+          <span className="v2-mono">{pathname}</span>
+        </EmptyState>
+      </Card>
+    </>
+  );
 }
 
 /**
@@ -31,6 +67,10 @@ function Fallback() {
  */
 export function AppRoutes() {
   const pages = useRegistry().entries('route.page');
+  const { pathname, search, hash } = useLocation();
+  // Old bookmarks move to their page before anything else, signed in or not (so sign-in returns to the new path).
+  const legacy = legacyRedirect(pathname);
+  if (legacy) return <Navigate to={legacy + search + hash} replace />;
   return (
     <Routes>
       <Route
@@ -54,9 +94,9 @@ export function AppRoutes() {
           {pages.map((entry) => (
             <Route key={entry.key} path={entry.contribution.path} element={<RoutePage entry={entry} />} />
           ))}
+          <Route path="*" element={<Fallback />} />
         </Route>
       </Route>
-      <Route path="*" element={<Fallback />} />
     </Routes>
   );
 }
@@ -76,14 +116,18 @@ const router = createBrowserRouter([
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ThemeProvider>
-        <ToastProvider>
-          <RegistryProvider registry={registry}>
-            <RouterProvider router={router} />
-          </RegistryProvider>
-        </ToastProvider>
-      </ThemeProvider>
-    </AuthProvider>
+    <IntlRoot>
+      <AuthProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <TooltipProvider>
+              <RegistryProvider registry={registry}>
+                <RouterProvider router={router} />
+              </RegistryProvider>
+            </TooltipProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </AuthProvider>
+    </IntlRoot>
   );
 }

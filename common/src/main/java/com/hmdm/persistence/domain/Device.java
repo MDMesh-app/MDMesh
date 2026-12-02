@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,6 +27,7 @@ import java.util.List;
 
 import io.swagger.annotations.ApiModel;
 import io.swagger.annotations.ApiModelProperty;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.hmdm.rest.json.LookupItem;
 
@@ -107,8 +109,19 @@ public class Device implements CustomerData, Serializable {
     private String serial;
     @ApiModelProperty("Stable per-device hardware id (enrollment-specific id / ANDROID_ID)")
     private String hardwareId;
+    /** device_state.reportedImeis, read by the device list only; the check-in owns it. */
+    @JsonIgnore
+    private String[] reportedImeis;
 
     public Device() {
+    }
+
+    public String[] getReportedImeis() {
+        return this.reportedImeis;
+    }
+
+    public void setReportedImeis(String[] reportedImeis) {
+        this.reportedImeis = reportedImeis;
     }
 
     public String getHardwareId() {

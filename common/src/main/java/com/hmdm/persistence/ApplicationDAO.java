@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -649,7 +650,8 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
         if (application.isCommon() || application.getCustomerId() == userCustomerId) {
             if (!user.isAllConfigAvailable()) {
-                this.mapper.removeApplicationVersionConfigurationsForLimitedUser(user.getId(), applicationVersionId);
+                this.mapper.removeApplicationVersionConfigurationsForLimitedUser(userCustomerId, user.getId(),
+                        applicationVersionId);
             } else {
                 this.mapper.removeApplicationVersionConfigurationsById(userCustomerId, applicationVersionId);
             }

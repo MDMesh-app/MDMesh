@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.plugins.audit.rest.filter;
@@ -62,6 +62,15 @@ public class DeviceCommandAuditTest {
     }
 
     @Test
+    public void auditsRetryApplyOnADevice() throws IOException, ServletException {
+        assertEquals(Optional.of(ResourceAuditInfo.RETRY_DEVICE_CONFIG),
+                ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/h0001/retryConfig"));
+        assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/a/b/retryConfig").isPresent());
+        AuditLogRecord record = audit("/rest/private/agent/v1/devices/h0001/retryConfig", "{}");
+        assertEquals("plugin.audit.action.device.retry.config", record.getAction());
+    }
+
+    @Test
     public void doesNotAuditOtherRoutes() {
         // Reading the command history is not an action.
         assertFalse(ResourceAuditInfo.findAuditInfo("GET", "/rest/private/agent/v1/devices/h0001/commands").isPresent());
@@ -113,13 +122,14 @@ public class DeviceCommandAuditTest {
 
     @Test
     public void auditRecordForOneDeviceHoldsNoSecret() throws IOException, ServletException {
-        String body = "{\"type\":\"device.passcodereset\",\"payload\":\"{\\\"newPassword\\\":\\\"4711\\\"}\"}";
+        // Longer than the 13-digit createTime in toLogString(), so the password can't turn up in it by chance.
+        String body = "{\"type\":\"device.passcodereset\",\"payload\":\"{\\\"newPassword\\\":\\\"47114711471147\\\"}\"}";
         AuditLogRecord record = audit("/rest/private/agent/v1/devices/h0001/commands", body);
 
         assertEquals("plugin.audit.action.device.command", record.getAction());
         assertTrue(record.getPayload(), record.getPayload().contains("device.passcodereset"));
-        assertFalse(record.getPayload(), record.getPayload().contains("4711"));
-        assertFalse(record.toLogString(), record.toLogString().contains("4711"));
+        assertFalse(record.getPayload(), record.getPayload().contains("47114711471147"));
+        assertFalse(record.toLogString(), record.toLogString().contains("47114711471147"));
     }
 
     @Test
@@ -179,14 +189,23 @@ public class DeviceCommandAuditTest {
 
     private static AuditLogRecord audit(String uri, String body, String characterEncoding)
             throws IOException, ServletException {
-        byte[] sent = body.getBytes(StandardCharsets.UTF_8);
-        ResourceAuditInfo info = ResourceAuditInfo.findAuditInfo("POST", uri).get();
+        return audit("POST", uri, body, characterEncoding);
+    }
+
+    static AuditLogRecord audit(String method, String uri, String body, String characterEncoding)
+            throws IOException, ServletException {
+        return audit(method, uri, body.getBytes(StandardCharsets.UTF_8), characterEncoding);
+    }
+
+    static AuditLogRecord audit(String method, String uri, byte[] sent, String characterEncoding)
+            throws IOException, ServletException {
+        ResourceAuditInfo info = ResourceAuditInfo.findAuditInfo(method, uri).get();
         FilterChain resource = (req, res) -> {
             assertArrayEquals(sent, readAll(req.getInputStream()));
             ((HttpServletResponse) res).setStatus(200);
             res.getOutputStream().write("{\"status\":\"OK\"}".getBytes(StandardCharsets.UTF_8));
         };
-        ResourceAuditor auditor = info.getResourceAuditor(request(uri, sent, characterEncoding), response(), resource, "", "X-Real-IP");
+        ResourceAuditor auditor = info.getResourceAuditor(request(method, uri, sent, characterEncoding), response(), resource, "", "X-Real-IP");
         auditor.doProcess();
         AuditLogRecord record = auditor.getAuditLogRecord();
         assertEquals(Integer.valueOf(0), record.getErrorCode());
@@ -201,7 +220,7 @@ public class DeviceCommandAuditTest {
         return new ObjectMapper().readTree(payload.substring(start, end));
     }
 
-    private static HttpServletRequest request(String uri, byte[] body, String characterEncoding) {
+    static HttpServletRequest request(String httpMethod, String uri, byte[] body, String characterEncoding) {
         ByteArrayInputStream in = new ByteArrayInputStream(body);
         ServletInputStream servletInputStream = new ServletInputStream() {
             @Override
@@ -214,7 +233,7 @@ public class DeviceCommandAuditTest {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getMethod":
-                            return "POST";
+                            return httpMethod;
                         case "getRequestURI":
                             return uri;
                         case "getInputStream":
@@ -232,7 +251,7 @@ public class DeviceCommandAuditTest {
                 });
     }
 
-    private static HttpServletResponse response() {
+    static HttpServletResponse response() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ServletOutputStream servletOutputStream = new ServletOutputStream() {
             @Override

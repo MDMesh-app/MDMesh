@@ -5,12 +5,17 @@
 #   upgrade  the latest GitHub release, then the change over it, with continuity checks (a device enrolled before the
 #            upgrade checks in after it with its original secret; hash.secret / jwt.secretkey and the data unchanged)
 #   killed   the same upgrade SIGKILLed at each kill point, then re-run: it must converge
+#   update   the change installed, then `sudo ./setup.sh --update --native` over it without -y: it must ask nothing
+#   update-resumed  the same after an update that stopped halfway (clone already moved, "no" at the question): it must
+#            say the install is unchanged, then name the installed release as the one it updates from (Debian 12 only,
+#            unless a distro is chosen)
+#   rollback the change installed, then the latest release's installer over it: data, settings and Tomcat's files kept
 # Every install is followed by the same check step: units active, initialized.txt OK, /rest/public/name 200, and that
 # version's scripts/agent-v1-e2e.sh with FAIL=0.
 #
-# Runs on pull requests that touch the installers or the rig, nightly on main, and by hand (one distro / scenario /
-# from-ref). Slow by nature (a full JDK + Postgres + Maven + npm install per container), so it is its own tier and is
-# not part of T0/T1.
+# Runs on pull requests that touch the installers, the rig or a pom.xml, nightly on main, and by hand (one distro /
+# scenario / from-ref). Slow by nature (a full JDK + Postgres + Maven + npm install per container), so it is its own
+# tier and is not part of T0/T1.
 name: t2-native
 
 on:
@@ -18,8 +23,11 @@ on:
     paths:
       - install/**
       - setup.sh
+      - supervisor/mode-guard.sh
       - quickstart.sh
       - tests/native/**
+      - scripts/tomcat-pin.sh
+      - "**/pom.xml"  # what the distros' own Maven builds
       - .github/workflows/t2-native.yml
   schedule:
     - cron: "23 2 * * *"
@@ -33,7 +41,7 @@ on:
       scenario:
         description: Scenario to run (all = the whole matrix)
         type: choice
-        options: [all, fresh, upgrade, killed]
+        options: [all, fresh, upgrade, killed, update, update-resumed, rollback]
         default: all
       from-ref:
         description: Release to upgrade from (empty = the latest GitHub release).
@@ -72,8 +80,19 @@ jobs:
           import json, os
           d, s = os.environ["IN_DISTRO"], os.environ["IN_SCENARIO"]
           distros = ["debian-12", "debian-13", "ubuntu-24.04"] if d == "all" else [d]
-          scenarios = ["fresh", "upgrade", "killed"] if s == "all" else [s]
-          print("matrix=" + json.dumps({"include": [{"distro": x, "scenario": y} for x in distros for y in scenarios]}))
+          scenarios = ["fresh", "upgrade", "killed", "update", "update-resumed", "rollback"] if s == "all" else [s]
+          # update-resumed adds only distro-independent steps to update (git, the installer's question and its text): one
+          # distro covers it, unless a run names its distro.
+          jobs = [{"distro": x, "scenario": y} for x in distros for y in scenarios
+                  if y != "update-resumed" or d != "all" or x == "debian-12"]
+          # One killed job keeps upgrading from v0.5.1, the last release without the installed-version record: only
+          # from such a release does it check the installer's early record write (tests/native/run.sh, killed).
+          # A run that names a from-ref or a distro uses what it names.
+          if not os.environ["IN_FROM"] and d == "all":
+              for j in jobs:
+                  if j["scenario"] == "killed" and j["distro"] == "debian-12":
+                      j["from-ref"] = "v0.5.1"
+          print("matrix=" + json.dumps({"include": jobs}))
           EOF
           echo "upgrading from $from"
 
@@ -83,16 +102,24 @@ jobs:
     # Always a GitHub-hosted runner, never vars.CI_RUNNER: the rig runs --privileged containers, which must not land on
     # a self-hosted machine from a pull request.
     runs-on: ubuntu-24.04
-    # Locally (4 cores) fresh and upgrade take 3-5 min and killed about 20 (one install, then an upgrade + re-run per
-    # kill point); the bounds leave room for a slower runner and cold downloads.
-    timeout-minutes: ${{ matrix.scenario == 'killed' && 120 || 45 }}
+    # Locally (4 cores) fresh takes 3-5 min, upgrade 5-8 (up to four installer runs) and killed about 20 (one install,
+    # then an upgrade + re-run per kill point); the bounds leave room for a slower runner and cold downloads.
+    timeout-minutes: ${{ matrix.scenario == 'killed' && 120 || matrix.scenario == 'upgrade' && 75 || 45 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      T2_FROM_REF: ${{ needs.plan.outputs.from-ref }}
+      # The Ubuntu guest's apt mirror (tests/native/Dockerfile): Azure's, next to the runner, as on an Azure VM. The public
+      # archive alone has been slow enough to run ubuntu-24.04's fresh/update/upgrade into the 45-minute timeout.
+      MDMESH_TEST_UBUNTU_MIRROR: http://azure.archive.ubuntu.com/ubuntu/
+      T2_FROM_REF: ${{ matrix.from-ref || needs.plan.outputs.from-ref }}
       DISTRO: ${{ matrix.distro }}
       SCENARIO: ${{ matrix.scenario }}
+      M2_BUILD: >-
+        ${{ (matrix.scenario == 'fresh' || matrix.scenario == 'update') && 'head'
+            || format('from-{0}', needs.plan.outputs.from-ref) }}
+      # The one cell that installs without the Maven cache (see "Restore the guest's Maven repository").
+      M2_COLD: ${{ github.event_name == 'schedule' && matrix.distro == 'debian-13' && matrix.scenario == 'fresh' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -101,10 +128,42 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # The guest's Maven repository (T2_M2_REPO in tests/native/run.sh): Maven Central rate-limits the runners' shared
+      # IPs (HTTP 429) for longer than Maven's own back-off waits, so the rig seeds the guest from this cache and saves
+      # the guest's repository after a converged install. One entry per distro (their Maven versions differ) and build:
+      # fresh and update build the change only ("head"), upgrade and killed also build the release ("from-<release>").
+      # A new key (a pom change, a release) starts from the closest earlier entry, and is uploaded only when the rig
+      # saved (the marker <dir>.t2-saved). Pull requests start from main's entries, which the nightly run and manual
+      # runs on main write: after a pom change or a release, a manual run on main primes them. The nightly
+      # debian-13 / fresh cell installs cold, as a new VPS does, to catch a dependency gone from its repository.
+      - name: Restore the guest's Maven repository
+        id: m2
+        if: env.M2_COLD != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/t2-m2
+          key: t2-m2-${{ matrix.distro }}-${{ env.M2_BUILD }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            t2-m2-${{ matrix.distro }}-${{ env.M2_BUILD }}-
+            t2-m2-${{ matrix.distro }}-
+
       - name: Run the rig
+        id: rig
         env:
           T2_OUT: ${{ runner.temp }}/t2-out
-        run: tests/native/run.sh "$DISTRO" "$SCENARIO"
+          T2_M2_REPO: ${{ env.M2_COLD != 'true' && format('{0}/t2-m2', runner.temp) || '' }}
+          # An exact hit holds what this build needs already: skip the copy-out.
+          T2_M2_SAVE: ${{ steps.m2.outputs.cache-hit == 'true' && '0' || '1' }}
+        run: |
+          tests/native/run.sh "$DISTRO" "$SCENARIO"
+          if [ -n "$T2_M2_REPO" ] && [ -e "$T2_M2_REPO.t2-saved" ]; then echo "m2-saved=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save the guest's Maven repository
+        if: steps.rig.outputs.m2-saved == 'true' && steps.m2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/t2-m2
+          key: ${{ steps.m2.outputs.cache-primary-key }}
 
       - name: Summary
         if: always()

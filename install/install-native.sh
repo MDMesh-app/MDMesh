@@ -28,6 +28,9 @@ REPO="$PWD"   # repo root — used for absolute paths inside subshells (e.g. exp
 . "$REPO/install/lib/db.sh"
 # shellcheck source=lib/version.sh
 . "$REPO/install/lib/version.sh"
+# mdm_envfile_param, mdm_installed_version: the install's own records in /etc/mdmesh (supervisor.env, installed-version).
+# shellcheck source=lib/envfile.sh
+. "$REPO/install/lib/envfile.sh"
 # shellcheck source=lib/url.sh
 . "$REPO/install/lib/url.sh"
 # as_svc_user / as_postgres / as_mdmesh_role: the service account, postgres (superuser-only statements, in the postgres
@@ -41,6 +44,9 @@ REPO="$PWD"   # repo root — used for absolute paths inside subshells (e.g. exp
 # mdm_apt: apt-get, non-interactive, waiting for another apt run's lock.
 # shellcheck source=lib/apt.sh
 . "$REPO/install/lib/apt.sh"
+# mdm_jdk17_base64_affected: which JDK 17 builds have the Base64 decoder bug of CVE-2026-114938 (OpenJDK).
+# shellcheck source=lib/jdk.sh
+. "$REPO/install/lib/jdk.sh"
 
 # Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else.
 mdm_answers_load
@@ -58,6 +64,16 @@ for a in "$@"; do
     *) echo "Unknown option: $a (the native installer takes -y and -v; from setup.sh: --update, --native)." >&2; exit 2 ;;
   esac
 done
+# MDMESH_UPDATING=1: `./setup.sh --update` hands over. Over an install (its ROOT.xml) that is an update: nothing to
+# confirm, and the base URL, the port and the data are kept, as with -y (an answer given in advance still counts). On a
+# host without one it is an install, with its questions. (The release it updates from is the install's own record, read
+# below, never anything in the environment.)
+HAS_INSTALL=0   # this host has an install: its ROOT.xml
+if [ -e /opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml ] || [ -L /opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml ]; then
+  HAS_INSTALL=1
+fi
+UPDATING=0
+if [ "${MDMESH_UPDATING:-0}" = 1 ] && [ "$HAS_INSTALL" = 1 ]; then UPDATING=1; ASSUME_YES=1; fi
 # Without -y the run starts with the confirmation, which MDMESH_NONINTERACTIVE=1 can't answer.
 [ "$ASSUME_YES" = 1 ] || mdm_ask assume-yes
 if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
@@ -86,11 +102,18 @@ command -v apt-get >/dev/null || { echo "This script targets Debian/Ubuntu."; ex
 # tucked into a logfile that is auto-expanded only when something fails. Run with -v to stream it inline.
 # Colour/spinner auto-disable when stdout isn't a TTY or NO_COLOR is set, so piped runs stay clean.
 # ------------------------------------------------------------------------------------------------------
-LOGFILE="${LOGFILE:-/var/log/mdmesh-install.log}"
-: > "$LOGFILE" 2>/dev/null || LOGFILE="/tmp/mdmesh-install.log"; : > "$LOGFILE" 2>/dev/null || true
-# The log can capture echoed SQL (including the DB password — see the Database step), so keep it
-# owner-only even if it pre-existed with looser modes (umask only covers newly created files).
-chmod 600 "$LOGFILE" 2>/dev/null || true
+# The log can capture echoed SQL, including the DB password (see the Database step), so it is owner-only: LOGFILE
+# (default /var/log/mdmesh-install.log) when, as the run starts, its directory is writable and it is a regular file
+# (not a link) or absent; otherwise a fresh private file from mktemp in /tmp (created exclusively, mode 600, so a link
+# planted at a fixed /tmp name can't redirect it). That check is made once, before the question; each step reopens the
+# log by its path. It is emptied only once the run is confirmed (below the question): answered no, it keeps the
+# previous run's log, which may hold the failure being looked into. Nothing writes to it before then, and the error
+# handler shows its lines only from then on (_log_started).
+LOGFILE="${LOGFILE:-/var/log/mdmesh-install.log}"; _log_tmp=0; _log_started=0
+if [ -L "$LOGFILE" ] || { [ -e "$LOGFILE" ] && [ ! -f "$LOGFILE" ]; } || [ ! -d "${LOGFILE%/*}" ] || [ ! -w "${LOGFILE%/*}" ]; then
+  LOGFILE=$(mktemp /tmp/mdmesh-install.XXXXXX) || { echo "Could not create a log file (${LOGFILE} is not usable, nor is /tmp)." >&2; exit 1; }
+  _log_tmp=1
+fi
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   c_reset=$'\033[0m'; c_dim=$'\033[2m'; c_grn=$'\033[32m'; c_red=$'\033[31m'
   c_yel=$'\033[33m'; c_cyn=$'\033[36m'; c_bold=$'\033[1m'; TTY=1
@@ -114,7 +137,7 @@ _spin_stop() {
   [ "$TTY" = 1 ] && printf '\r\033[K'
   return 0
 }
-_show_log() { hr; tail -n 30 "$LOGFILE" 2>/dev/null | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; hr; printf '  full log: %s\n' "$LOGFILE"; }
+_show_log() { [ "$_log_started" = 1 ] || return 0; hr; tail -n 30 "$LOGFILE" 2>/dev/null | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; hr; printf '  full log: %s\n' "$LOGFILE"; }
 _fail()     { _spin_stop; printf '  %s✗ %s%s\n' "$c_red" "$1" "$c_reset"; printf '\n  %sIt failed — last lines of the log:%s\n' "$c_yel" "$c_reset"; _show_log; exit 1; }
 trap '_spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log' ERR
 
@@ -156,7 +179,23 @@ run() {
 }
 
 # ------------------------------------------------------------------------------------------------------
-printf '\n  %sMDMesh · native install%s\n' "$c_bold" "$c_reset"
+# The supervisor's settings (GITHUB_TOKEN included). They live outside $BASE_DIR on purpose: systemd reads an
+# EnvironmentFile as root and follows links, so one inside the service user's tree would let that user point it at any
+# root-only KEY=VALUE file and receive its contents in the supervisor's environment. The install's own record of the
+# release it runs is kept there too (installed-version, written last; see the end of this script).
+SUP_ENV_DIR=/etc/mdmesh
+# The release this host runs (mdm_installed_version: the install's record, read before anything changes; never the
+# clone's tag, which an update stopped halfway or a git pull has already moved) and the one this clone holds.
+# Only over an install (HAS_INSTALL, the same signal as UPDATING and the early record write below): a record left by an
+# older uninstaller on a host with no install must not make a fresh install say "this host runs vX".
+INSTALLED_VERSION=''
+if [ "$HAS_INSTALL" = 1 ]; then INSTALLED_VERSION=$(mdm_installed_version "$SUP_ENV_DIR"); fi
+CLONE_VERSION=$(mdm_repo_version "$REPO")
+# (mdm_native_title, mdm_native_host_line, mdm_native_declined: install/lib/version.sh.)
+printf '\n  %s%s%s\n' "$c_bold" "$(mdm_native_title "$UPDATING" "$INSTALLED_VERSION" "$CLONE_VERSION")" "$c_reset"
+if [ "$UPDATING" != 1 ] && [ -n "$INSTALLED_VERSION" ]; then
+  printf '  %s\n' "$(mdm_native_host_line "$INSTALLED_VERSION" "$CLONE_VERSION")"
+fi
 cat <<WARN
 
   ${c_yel}⚠  This will modify THIS host:${c_reset}
@@ -165,7 +204,7 @@ cat <<WARN
     • create or alter a PostgreSQL role and database "mdmesh" (resets that role's password)
     • download and unpack Apache Tomcat 9 into /opt/mdmesh-tc (clears its webapps/)
     • write config and uploaded files under /opt/mdmesh (the server logs to the systemd journal)
-    • write the updater's settings to /etc/mdmesh/supervisor.env
+    • write the updater's settings and the installed release to /etc/mdmesh
     • start Tomcat, run database migrations, and seed the admin account
 
   Intended for a dedicated server you control. This script does not undo these changes.
@@ -175,9 +214,24 @@ WARN
 if [ "$ASSUME_YES" != "1" ]; then
   mdm_ask assume-yes
   printf '  Type "yes" to proceed: '
-  read -r _confirm   # answer: assume-yes
-  [ "$_confirm" = "yes" ] || { echo "  Aborted — no changes made."; exit 1; }
+  # End of input (stdin closed, an empty pipe) is a no as well, not an error. An answer that isn't typed at a terminal
+  # (end of input, a pipe) isn't echoed, so the prompt's line is ended here.
+  if read -r _confirm; then [ -t 0 ] || echo; else _confirm=''; echo; fi   # answer: assume-yes
+  if [ "$_confirm" != "yes" ]; then
+    mdm_native_declined "$INSTALLED_VERSION" "$CLONE_VERSION" | sed 's/^/  /'
+    if [ "$_log_tmp" = 1 ]; then rm -f -- "$LOGFILE"; fi   # the empty one made above
+    exit 1
+  fi
 fi
+# Confirmed: from here on the run changes the host. A fresh log, owner-only even if it pre-existed with looser modes
+# (umask only covers new files).
+# If it can't be emptied (an append-only or immutable file, say), the run carries on with a private file instead.
+if ! { : > "$LOGFILE" && chmod 600 "$LOGFILE"; }; then
+  _log_old=$LOGFILE
+  LOGFILE=$(mktemp /tmp/mdmesh-install.XXXXXX) || { echo "Could not write the log file $_log_old, nor create one in /tmp." >&2; exit 1; }
+  echo "  Could not write the log file $_log_old: this run logs to $LOGFILE."
+fi
+_log_started=1
 
 rand() { mdm_rand; }
 
@@ -214,18 +268,20 @@ DB_PASSWORD=$(rand); HASH_SECRET=$(rand); ADMIN_PASSWORD=$(rand); RESET_TOKEN=$(
 JWT_SECRET=$(openssl rand -hex 64)   # jwt.secretkey: hex only (see the reuse rule below)
 BASE_DIR=/opt/mdmesh
 CATALINA=/opt/mdmesh-tc
-TOMCAT_VER=9.0.89
 # Runtimes the installer downloads when the distro's are missing or too old (Debian 12 / Ubuntu 24.04 ship Node 18; Debian
-# 13 packages no JDK 17). Pinned with their published SHA-256s, unpacked under $RUNTIME_DIR: root-owned and never handed
-# to $SVC_USER, since root runs them during the install. NODE_VER moves with web/package.json "engines".
+# 13 packages no JDK 17), and Tomcat. Pinned with their published SHA-256s (Tomcat: SHA-512), unpacked under $RUNTIME_DIR:
+# root-owned and never handed to $SVC_USER, since root runs them during the install. NODE_VER moves with web/package.json
+# "engines", TOMCAT_VER with docker/server.Dockerfile's Tomcat tag (t0-fast checks; CONTRIBUTING.md says how to bump it).
+TOMCAT_VER=9.0.124
+TOMCAT_SHA=925e4fefe25b2ecccd032acd0b4cb1b506455037ed0f8b0e51824bed839c5e92bf5e58982b990d2fdcbc790bcda1a533db7faffb325f8a7baee939fc8ae871c1
 RUNTIME_DIR=/opt/mdmesh-runtime
 NODE_VER=24.21.0
-JDK17_VER=17.0.20.1+1
+JDK17_VER=17.0.21.1+2
 case "$(uname -m)" in
   x86_64)  NODE_ARCH=x64   NODE_SHA=6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff
-           JDK17_ARCH=x64     JDK17_SHA=3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e ;;
+           JDK17_ARCH=x64     JDK17_SHA=0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4 ;;
   aarch64) NODE_ARCH=arm64 NODE_SHA=724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5d5
-           JDK17_ARCH=aarch64 JDK17_SHA=457b57af8f9c93ec39080bb8c764f559dc8c89a6da1a39d718a400b7890d3e41 ;;
+           JDK17_ARCH=aarch64 JDK17_SHA=1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58 ;;
   *)       NODE_ARCH="" JDK17_ARCH="" ;;
 esac
 # Tomcat lifecycle helpers. CATALINA_PID lets `catalina.sh stop -force` actually kill a JVM that ignores
@@ -235,10 +291,6 @@ export CATALINA_PID="$CATALINA/tomcat.pid"
 SVC_USER=mdmesh            # unprivileged account Tomcat runs as (mirrors the Docker image)
 SVC_UNIT=mdmesh-server     # systemd unit that owns Tomcat
 SUP_UNIT=mdmesh-supervisor # systemd unit that owns the updater supervisor (also runs as $SVC_USER)
-# The supervisor's settings (GITHUB_TOKEN included). They live outside $BASE_DIR on purpose: systemd reads an
-# EnvironmentFile as root and follows links, so one inside the service user's tree would let that user point it at any
-# root-only KEY=VALUE file and receive its contents in the supervisor's environment.
-SUP_ENV_DIR=/etc/mdmesh
 # Root writes into $CATALINA and $BASE_DIR, which this script chowns to $SVC_USER (on this run and on every earlier one),
 # so a link planted there must never be followed. guard_under ROOT REL refuses (fails the install) when ROOT or any
 # component of ROOT/REL is a symbolic link. write_under ROOT REL CMD... guards REL, runs CMD with its stdout going to a
@@ -277,6 +329,13 @@ tc_guard()   { guard_under "$CATALINA" "$1"; }
 tc_write()   { local rel="$1"; shift; write_under "$CATALINA" "$rel" "$@"; }
 base_guard() { guard_under "$BASE_DIR" "$1"; }
 base_write() { local rel="$1"; shift; write_under "$BASE_DIR" "$rel" "$@"; }
+# An install without the installed-version record (from before it): write down the release it runs, as read above
+# (supervisor.env's CURRENT_VERSION, or empty when not known), now, before the first change. This run rewrites
+# supervisor.env before it ends, so if it then failed, the next run would otherwise read the new release as the one it
+# updates from.
+if [ "$HAS_INSTALL" = 1 ] && [ ! -e "$SUP_ENV_DIR/installed-version" ] && [ ! -L "$SUP_ENV_DIR/installed-version" ]; then
+  write_under "$SUP_ENV_DIR" installed-version printf '%s\n' "$INSTALLED_VERSION"
+fi
 have_systemd() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; }
 # unit_installed NAME: NAME.service is installed. Not `systemctl list-unit-files | grep -q`: grep exits at the first
 # match, systemctl then gets SIGPIPE writing its footer, and under pipefail the pipeline fails, so the unit reads as absent.
@@ -375,7 +434,7 @@ port_holder() {
 }
 # Classifies whatever listens on $HTTP_PORT: "free", "unit" (our own systemd unit), "legacy" (a Tomcat started
 # from $CATALINA by an older version of this script, before the unit existed) or "foreign" (anything else —
-# typically a leftover Headwind/hmdm Tomcat or another web server). Only the first three may be stopped by us.
+# typically a leftover hmdm Tomcat or another web server). Only the first three may be stopped by us.
 port_owner() {
   local holder hpid
   holder=$(port_holder); [ -n "$holder" ] || { echo free; return; }
@@ -485,7 +544,7 @@ if [ -z "$BASE_URL" ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [keep the current one]: " BASE_URL; }   # answer: base-url
     [ -n "$BASE_URL" ] || { _url_deferred=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
   else
-    [ "$ASSUME_YES" = 1 ] && { echo "  BASE_URL must be set when running with -y (e.g. BASE_URL=https://mdm.example.com)."; exit 1; }
+    [ "$ASSUME_YES" = 1 ] && { echo "  BASE_URL must be set when running with -y or from --update, which ask nothing (e.g. BASE_URL=https://mdm.example.com)."; exit 1; }
     mdm_ask base-url
     read -rp "  Public base URL (e.g. https://mdm.example.com): " BASE_URL   # answer: base-url
   fi
@@ -578,11 +637,12 @@ host_node_ok() {
   id -u "$u" >/dev/null 2>&1 || u=nobody
   ( cd / && setpriv --reuid="$u" --regid="$(id -g "$u")" --init-groups "$(command -v node)" -e '' ) >/dev/null 2>&1
 }
-# fetch_runtime NAME URL SHA256: download URL, check it against the SHA-256 pinned above (never one fetched alongside it),
-# and unpack it as $RUNTIME_DIR/NAME. It is unpacked beside its final place and renamed into it, so NAME exists only once
-# the check passed, and a re-run reuses it.
+# fetch_runtime NAME URL SHA: download URL, check it against the SHA-256 (or 128-digit SHA-512) pinned above (never one
+# fetched alongside it), and unpack it as $RUNTIME_DIR/NAME. It is unpacked beside its final place and renamed into it,
+# so NAME exists only once the check passed, and a re-run reuses it.
 fetch_runtime() {
-  local name="$1" url="$2" sha="$3" t got
+  local name="$1" url="$2" sha="$3" t got sum=sha256sum
+  [ "${#sha}" != 128 ] || sum=sha512sum
   [ -d "$RUNTIME_DIR/$name" ] && { info "$name already in $RUNTIME_DIR"; return 0; }
   [ -n "$sha" ] || _fail "No pinned Node/JDK download for $(uname -m): install Node ${NODE_VER%%.*} / JDK 17 yourself and re-run."
   [ ! -L "$RUNTIME_DIR" ] || _fail "Refusing to use $RUNTIME_DIR: it is a symbolic link. Remove it and re-run."
@@ -590,16 +650,16 @@ fetch_runtime() {
     || _fail "Could not prepare $RUNTIME_DIR"   # the rm: what a killed run left behind
   t=$(mktemp -d "$RUNTIME_DIR/.fetch.XXXXXX") || _fail "Could not create a temporary directory in $RUNTIME_DIR"
   run "Downloading $name" curl -fsSL --retry 3 "$url" -o "$t/rt.tar.gz"
-  got=$(sha256sum "$t/rt.tar.gz" | awk '{print $1}') || _fail "Could not checksum the $name download"
+  got=$("$sum" "$t/rt.tar.gz" | awk '{print $1}') || _fail "Could not checksum the $name download"
   if [ "$got" != "$sha" ]; then
-    rm -rf "$t"; _fail "The $name download does not match its pinned SHA-256"
+    rm -rf "$t"; _fail "The $name download does not match its pinned checksum"
   fi
   mkdir "$t/rt" || _fail "Could not create $t/rt"
   run "Unpacking $name" tar -xzf "$t/rt.tar.gz" -C "$t/rt" --strip-components=1 --no-same-owner
   chmod -R a+rX,go-w "$t/rt" || _fail "Could not set permissions on $name"   # umask 077 above; $SVC_USER runs these too
   mv -T "$t/rt" "$RUNTIME_DIR/$name" || _fail "Could not move $name into $RUNTIME_DIR"
   rm -rf "$t"
-  ok "$name installed in $RUNTIME_DIR (SHA-256 verified)"
+  ok "$name installed in $RUNTIME_DIR (checksum verified)"
 }
 # Install only what is missing. Asking apt for packages the host already provides another way (Node
 # from nodesource, a JDK under /opt, Postgres from PGDG) is how "held broken packages" conflicts happen
@@ -633,8 +693,9 @@ apt_update() {
 FETCH_JDK17=0
 if ! select_jdk17 >/dev/null; then
   apt_update
-  # A case, not `| grep -q`: grep's early exit would SIGPIPE apt-cache and fail the pipeline under pipefail.
-  case "$(apt-cache policy openjdk-17-jdk 2>/dev/null)" in *'Candidate: '[0-9]*) PKGS+=(openjdk-17-jdk) ;; *) FETCH_JDK17=1 ;; esac
+  # A case, not `| grep -q`: grep's early exit would SIGPIPE apt-cache and fail the pipeline under pipefail. LC_ALL=C:
+  # apt translates "Candidate:".
+  case "$(LC_ALL=C apt-cache policy openjdk-17-jdk 2>/dev/null)" in *'Candidate: '[0-9]*) PKGS+=(openjdk-17-jdk) ;; *) FETCH_JDK17=1 ;; esac
 fi
 if [ ${#PKGS[@]} -eq 0 ]; then
   ok "all packaged dependencies already present — nothing to install"
@@ -642,6 +703,38 @@ else
   apt_update
   run "$(IFS=,; echo "${PKGS[*]}" | sed 's/,/, /g')" mdm_apt install -y "${PKGS[@]}"
 fi
+# On an update, a JDK 17 from the distribution's packages gets the upgrade apt has for it (OpenJDK security fixes); the
+# server restart below loads it. Only the openjdk-17 packages already installed, never a removal. Not fatal: the update
+# goes on with the JDK it has, and each apt call waits at most 2 minutes for another apt run's lock (not 5). apt's and
+# dpkg's output is read with LC_ALL=C: apt translates "Installed:" and "Candidate:".
+distro_jdk17_upgrade() {
+  local jdk pkg pol inst cand MDM_APT_LOCK_WAIT=120
+  local -a pkgs
+  jdk=$(select_jdk17) || return 0
+  pkg=$(LC_ALL=C dpkg-query -S "$jdk/bin/javac" 2>/dev/null | sed -n '1s/^\(openjdk-17-[a-z0-9-]*\)[:,].*/\1/p') || true
+  [ -n "$pkg" ] || return 0
+  info "checking for a newer JDK 17 package ($pkg)"
+  if [ "$APT_UPDATED" != 1 ]; then
+    printf '\n=== Refreshing package lists (JDK 17 updates) ===\n' >> "$LOGFILE"
+    apt_refresh >> "$LOGFILE" 2>&1 || { info "could not refresh the package lists: the JDK 17 packages are not updated"; return 0; }
+    APT_UPDATED=1
+  fi
+  pol=$(LC_ALL=C apt-cache policy "$pkg" 2>/dev/null) || return 0
+  inst=$(sed -n 's/^ *Installed: //p' <<< "$pol"); cand=$(sed -n 's/^ *Candidate: //p' <<< "$pol")
+  case "$cand" in ''|'(none)') return 0 ;; esac
+  dpkg --compare-versions "$cand" gt "$inst" || return 0
+  # shellcheck disable=SC2016  # a dpkg-query format, not shell
+  mapfile -t pkgs < <(LC_ALL=C dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'openjdk-17-*' 2>/dev/null | awk '$1 == "ii" { print $2 }')
+  [ "${#pkgs[@]}" -gt 0 ] || return 0
+  info "updating the JDK 17 packages ($inst → $cand)"
+  if mdm_apt install -y --only-upgrade --no-remove "${pkgs[@]}" >> "$LOGFILE" 2>&1; then
+    ok "JDK 17 updated: ${pkgs[*]} $inst → $cand"
+  else
+    printf '  %s!%s Could not update the JDK 17 packages (%s → %s; see %s). Continuing with the installed one\n' \
+      "$c_yel" "$c_reset" "$inst" "$cand" "$LOGFILE"
+  fi
+}
+[ "$UPDATING" != 1 ] || distro_jdk17_upgrade
 # minisign verifies release-manifest signatures for the updater supervisor. Best-effort: without it
 # the supervisor still runs but reports releases as unverified (and never mirrors an APK).
 mdm_apt install -y minisign >> "$LOGFILE" 2>&1 || info "minisign unavailable — updater will report releases as unverified"
@@ -671,6 +764,28 @@ JAVA_HOME=$(select_jdk17) || {
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 ok "$(javac -version 2>&1) — $JAVA_HOME"
+# CVE-2026-114938 (OpenJDK): the server runs with -XX:-UseBASE64Intrinsics (below), which turns the affected code off,
+# but an affected JDK should still be updated.
+if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&1 | sed -n 's/^javac //p')"; then
+  printf '  %s!%s This JDK is affected by CVE-2026-114938 (OpenJDK). The server runs with -XX:-UseBASE64Intrinsics as\n' \
+    "$c_yel" "$c_reset"
+  printf '    a mitigation; updating the JDK to 17.0.21.1 or later is still recommended.\n'
+fi
+# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), and the
+# deploy step lays it over $CATALINA, unless $CATALINA holds a newer Tomcat (sort -V: never a downgrade) or this one with
+# every file below. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh, as
+# $SVC_USER. One it can't read (no account yet, a jar a killed run left root's, no Tomcat) counts as older.
+TC_HAVE=$(as_svc_user "$JAVA_HOME/bin/java" -cp "$CATALINA/lib/catalina.jar" org.apache.catalina.util.ServerInfo 2>/dev/null \
+  | sed -n 's/^Server number: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p') || TC_HAVE=
+TC_STAGED=; tc_lacks=
+for _f in bin/catalina.sh conf/server.xml conf/web.xml conf/context.xml lib/catalina.jar; do [ -e "$CATALINA/$_f" ] || tc_lacks=1; done
+if { [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ -n "$tc_lacks" ]; } \
+   && [ "$(printf '%s\n' "$TC_HAVE" "$TOMCAT_VER" | sort -V | tail -n 1)" = "$TOMCAT_VER" ]; then
+  TC_STAGED=$RUNTIME_DIR/apache-tomcat-$TOMCAT_VER
+  [ -d "$TC_STAGED" ] || info "Apache Tomcat ${TC_HAVE:+$TC_HAVE → }$TOMCAT_VER, from archive.apache.org. If the download fails, the installer stops here, before the server or its data change"
+  fetch_runtime "apache-tomcat-$TOMCAT_VER" \
+    "https://archive.apache.org/dist/tomcat/tomcat-9/v$TOMCAT_VER/bin/apache-tomcat-$TOMCAT_VER.tar.gz" "$TOMCAT_SHA"
+fi
 
 step "Database"
 # Idempotent: every run generates a fresh DB_PASSWORD, so ALWAYS set the role's password to match — ALTER
@@ -689,6 +804,13 @@ role_password_sql() { printf '%s\n' "\\set pw $(_mdm_psql_arg "$DB_PASSWORD")" "
     as_postgres psql -X -c "CREATE DATABASE mdmesh OWNER mdmesh;"
 } >> "$LOGFILE" 2>&1
 ok "PostgreSQL role + database 'mdmesh' ready"
+# The restore command (mdm_restore_hint, docs/OPERATIONS.md) recreates the public schema as the mdmesh role, which
+# needs PostgreSQL 15+ (before 15, postgres owns that schema). Warn, don't refuse: the rest of the install works.
+_pg_ver=$(as_postgres psql -X -tAc 'SHOW server_version_num' 2>>"$LOGFILE" | tr -dc '0-9') || _pg_ver=
+if [ -n "$_pg_ver" ] && [ "$_pg_ver" -lt 150000 ]; then
+  printf '  %s!%s PostgreSQL %s is older than 15: restoring a backup with the documented command needs 15 or newer\n' \
+    "$c_yel" "$c_reset" "$(( _pg_ver / 10000 ))"
+fi
 
 # Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts a
 # demo device. So decide now whether to seed. If the DB already holds data (an existing install), default
@@ -790,29 +912,9 @@ elif [ -e "$SUP_ENV_LEGACY" ] || [ -L "$SUP_ENV_LEGACY" ]; then
     else info "Could not read $SUP_ENV_LEGACY as $SVC_USER (not a regular file?): the updater settings start from their defaults"; fi
   fi
 fi
-# sup_old_param KEY: KEY's value in _sup_old, as systemd reads an EnvironmentFile: lines starting with # or ; are
-# comments, the last KEY= line wins, and the CR of a CRLF line, whitespace around the key, the "=" and the value, and one
-# pair of matching quotes around the value are dropped. A value that runs on (a quote not closed on its line, or a
-# trailing \) is not followed: the lines it runs over are skipped, never read as KEY= lines of their own, and its first
-# line fails repo_ok/token_ok. (Escapes inside a value are not undone either; they fail those checks too.)
-sup_old_param() {
-  local line k v="" raw q="" cont=0
-  while IFS= read -r line; do
-    line=${line%$'\r'}
-    if [ -n "$q" ]; then case "$line" in *"$q"*) q="" ;; esac; continue; fi       # inside an open quote
-    if [ "$cont" = 1 ]; then case "$line" in *\\) ;; *) cont=0 ;; esac; continue; fi   # after a trailing \
-    line=${line#"${line%%[![:space:]]*}"}
-    case "$line" in '#'*|';'*) continue ;; *=*) ;; *) continue ;; esac
-    k=${line%%=*}; k=${k%"${k##*[![:space:]]}"}
-    raw=${line#*=}; raw=${raw#"${raw%%[![:space:]]*}"}; raw=${raw%"${raw##*[![:space:]]}"}
-    case "$raw" in \"*|\'*) case "${raw:1}" in *"${raw:0:1}"*) ;; *) q=${raw:0:1} ;; esac ;; esac
-    if [ -z "$q" ]; then case "$raw" in *\\) cont=1 ;; esac; fi
-    [ "$k" = "$1" ] || continue
-    v=$raw
-    case "$v" in \"*\"|\'*\') v=${v:1:${#v}-2} ;; esac
-  done <<< "$_sup_old"
-  printf '%s' "$v"
-}
+# sup_old_param KEY: KEY's value in _sup_old, as systemd reads an EnvironmentFile (mdm_envfile_param). A value that runs
+# on past its line, or holds escapes, comes back as it stands and fails repo_ok/token_ok.
+sup_old_param() { mdm_envfile_param "$1" <<< "$_sup_old"; }
 # origin_repo: owner/name of the clone's origin, or empty (no origin, no git, or not a GitHub owner/name).
 origin_repo() {
   local o
@@ -854,7 +956,8 @@ AGENT_FETCH_DIR=""
 agent_fetch_cleanup() { if [ -n "$AGENT_FETCH_DIR" ]; then rm -rf -- "$AGENT_FETCH_DIR"; AGENT_FETCH_DIR=""; fi; }
 trap agent_fetch_cleanup EXIT
 if [ -n "$GITHUB_REPO" ]; then
-  # fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the latest release's APK verifies (install/lib/release.sh);
+  # fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the APK of the checkout's release (the latest's when that isn't
+  # published) verifies (install/lib/release.sh);
   # otherwise says why in one line and leaves AGENT_APK empty. Always returns 0, so set -e still stops the run on
   # anything else.
   fetch_agent_apk() {
@@ -863,7 +966,7 @@ if [ -n "$GITHUB_REPO" ]; then
     # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
     # would end without a word.
     AGENT_FETCH_DIR=$(mktemp -d) || { AGENT_FETCH_DIR=""; info "Could not create a temporary directory for the release files${soft}"; return 0; }
-    if mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE"; then
+    if mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
       AGENT_CK=$MDM_AGENT_CK; AGENT_APK="$AGENT_FETCH_DIR/agent.apk"
     else
       info "${MDM_RELEASE_PROBLEM}${soft}"
@@ -924,29 +1027,37 @@ if [ "$_port_deferred" = 1 ]; then
   info "Keeping HTTP port ${HTTP_PORT} (read from server.xml after handing the tree back)"
   if [ "$(port_owner)" = foreign ]; then refuse_foreign_port; fi
 fi
-# Install Tomcat if it's missing OR a previous run left it partial/corrupt. Check for the actual launcher
-# script, not just the directory, so a broken /opt/mdmesh-tc self-heals instead of failing at startup.
-# archive.apache.org keeps every release permanently, so the pinned version URL never rots.
-TC_FRESH=0   # 1 when root unpacks Tomcat below (see the server.xml read)
-if [ ! -x "$CATALINA/bin/catalina.sh" ]; then
-  # A fresh private temp file (not a fixed /tmp name) and Apache's published SHA-512; extracted with root's own
-  # ownership and umask, never the archive's.
-  TC_URL="https://archive.apache.org/dist/tomcat/tomcat-9/v${TOMCAT_VER}/bin/apache-tomcat-${TOMCAT_VER}.tar.gz"
-  TC_TGZ=$(mktemp)
-  run "Downloading Apache Tomcat ${TOMCAT_VER}" curl -fsSL --retry 3 "$TC_URL" -o "$TC_TGZ"
-  TC_SHA=$(curl -fsSL --retry 3 "$TC_URL.sha512" | awk 'NR == 1 {print $1}') || TC_SHA=   # no early exit: SIGPIPE under pipefail
-  if [ -z "$TC_SHA" ] || [ "$(sha512sum "$TC_TGZ" | awk '{print $1}')" != "$TC_SHA" ]; then
-    rm -f "$TC_TGZ"; _fail "Tomcat download does not match Apache's published SHA-512"
+# Tomcat: the release fetched above (TC_STAGED) is laid over $CATALINA, never put in its place, so conf/, webapps/, logs/,
+# bin/setenv.sh and any jar an operator added stay, and an older installer (a rollback) still finds bin/catalina.sh. It is
+# copied beside the tree (same filesystem: each mv below is a rename) and synced to disk, then moved in: what $CATALINA
+# lacks whole, top-level files over theirs, the conf/ files it lacks, bin/ and lib/ file by file, lib/ last and
+# lib/catalina.jar (the version read above) last of all. A run killed midway reads the old version, and the next run redoes the swap.
+# A tree without bin/catalina.sh never finished extracting: its conf/ files are replaced as well.
+TC_FRESH=0   # 1 when conf/ comes from the copy: root's own, mode 600 (see the server.xml read)
+tc_mv() { tc_guard "$1"; mv -fT "$TC_NEW/$1" "$CATALINA/$1" || _fail "Could not move Tomcat's $1 into $CATALINA"; }
+tc_in() {   # tc_in NAME: $TC_NEW/NAME into $CATALINA
+  local f
+  if [ ! -e "$CATALINA/$1" ] || [ -f "$TC_NEW/$1" ]; then tc_mv "$1"
+  elif [ "$1" = conf ] && [ "$TC_FRESH" = 0 ]; then   # only what conf/ lacks: the install's own files stay
+    for f in "$TC_NEW/conf"/*; do [ -e "$CATALINA/conf/${f##*/}" ] || tc_mv "conf/${f##*/}"; done
+  elif [ "$1" = conf ] || [ "$1" = bin ] || [ "$1" = lib ]; then
+    for f in "$TC_NEW/$1"/*; do [ "${f##*/}" = catalina.jar ] || tc_mv "$1/${f##*/}"; done
+    [ ! -e "$TC_NEW/$1/catalina.jar" ] || tc_mv "$1/catalina.jar"
   fi
-  rm -rf "$CATALINA"; mkdir -p "$CATALINA"
-  tar xzf "$TC_TGZ" -C "$CATALINA" --strip-components=1 --no-same-owner --no-same-permissions
-  rm -f "$TC_TGZ"
-  [ -x "$CATALINA/bin/catalina.sh" ] || _fail "Tomcat extract (catalina.sh missing after unpack)"
-  TC_FRESH=1
-  ok "Apache Tomcat ${TOMCAT_VER} installed at $CATALINA"
+}
+if [ -n "$TC_STAGED" ]; then
+  mkdir -p "$CATALINA"; tc_guard lib   # mode 700: umask 077
+  { rm -rf "$CATALINA"/.tc-new.?????? && TC_NEW=$(mktemp -d "$CATALINA/.tc-new.XXXXXX") && cp -a "$TC_STAGED/." "$TC_NEW/" \
+    && chmod -R go= "$TC_NEW" && sync -f "$TC_NEW"; } \
+    || { rm -rf "$CATALINA"/.tc-new.??????; _fail "Could not copy Apache Tomcat $TOMCAT_VER into $CATALINA"; }
+  [ -e "$CATALINA/conf/server.xml" ] && [ -e "$CATALINA/bin/catalina.sh" ] || TC_FRESH=1
+  for _e in "$TC_NEW"/*; do [ "${_e##*/}" = lib ] || tc_in "${_e##*/}"; done
+  tc_in lib
+  ok "Apache Tomcat $TOMCAT_VER in $CATALINA"
 else
-  info "Apache Tomcat already present at $CATALINA"
+  info "Apache Tomcat $TC_HAVE already in $CATALINA"
 fi
+rm -rf "$CATALINA"/.tc-new.??????; [ -L "$RUNTIME_DIR" ] || rm -rf "$RUNTIME_DIR"/apache-tomcat-*   # this run's copy, or a killed run's
 # Point Tomcat's HTTP connector at the chosen port. Idempotent across re-runs: rewrite whatever numeric
 # port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched).
 # The file is read first, as $SVC_USER (svc_cat: root never opens a file in that account's tree), unless root unpacked
@@ -957,6 +1068,20 @@ else _server_xml=$(svc_cat "$CATALINA/conf/server.xml" 2>>"$LOGFILE"); fi \
   || _fail "Could not read $CATALINA/conf/server.xml as $SVC_USER: if it is a symbolic link, remove it; if root owns it (a run that stopped before handing the tree over), run chown -R $SVC_USER:$SVC_USER $CATALINA. Then re-run."
 tc_write conf/server.xml sed -E "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#" <<< "$_server_xml"
 info "HTTP port set to ${HTTP_PORT}"
+# bin/setenv.sh, as in the Docker image: catalina.sh adds its JVM flags (-XX:-UseBASE64Intrinsics) however Tomcat is
+# started, the unit's CATALINA_OPTS or a catalina.sh run by hand. Written when there is none and rewritten when it is
+# ours (mdm_setenv_state: it has MDM_SETENV_MARKER); an operator's own is left alone. The unit's CATALINA_OPTS still
+# sets the flag then, unless that file replaces CATALINA_OPTS (catalina.sh sources it after reading the environment).
+case "$(mdm_setenv_state "$CATALINA/bin/setenv.sh" svc_cat)" in
+  absent|ours) tc_write bin/setenv.sh cat "$REPO/install/tomcat-setenv.sh" ;;
+  *)
+    printf '  %s!%s %s/bin/setenv.sh is your own, so it is left as it is. The server unit runs with\n' \
+      "$c_yel" "$c_reset" "$CATALINA"
+    printf '    -XX:-UseBASE64Intrinsics unless your file replaces CATALINA_OPTS, and a catalina.sh you start by hand\n'
+    printf '    does not have it at all. Add this line at the end of your file:\n'
+    printf '      %s\n' "$(tail -n 1 "$REPO/install/tomcat-setenv.sh")"
+    printf '    or move your options to a "systemctl edit %s" drop-in and remove the file.\n' "$SVC_UNIT" ;;
+esac
 tc_guard webapps   # the glob below would otherwise empty a linked directory's target as root
 rm -rf "$CATALINA"/webapps/*
 # Deploy the server as an EXPLODED webapp (not ROOT.war) and overlay the built SPA into it, so a single
@@ -965,7 +1090,7 @@ rm -rf "$CATALINA"/webapps/*
 mkdir -p "$CATALINA/webapps/ROOT"
 ( cd "$CATALINA/webapps/ROOT" && "$JAVA_HOME/bin/jar" -xf "$REPO/server/target/launcher.war" )
 cp -a "$REPO"/web/dist/. "$CATALINA/webapps/ROOT/"   # index.html + assets at / (server maps /rest,/files,/agent)
-# SPA fallback (verified on Tomcat 9.0.89): !-f serves real files (assets) as-is; the negative lookahead
+# SPA fallback (verified on Tomcat 9.0.124): !-f serves real files (assets) as-is; the negative lookahead
 # leaves the API paths (/rest,/files,/agent,/update) alone; everything else → index.html so client-side routes
 # survive a reload. /healthz and anything below it is left alone too, so it 404s here instead of returning the
 # console's 200: native has no health route (that's Docker's edge), and a monitor pointed at it must see a failure.
@@ -982,7 +1107,7 @@ done < <(find "$REPO/install/emails" -type f -print0)
 # Host the release agent APK the QR points at (/files/agent.apk), if we fetched one above.
 [ -n "$AGENT_APK" ] && { base_write files/agent.apk cat "$AGENT_APK"; ok "agent APK hosted at /files/agent.apk"; }
 agent_fetch_cleanup   # the fetched release files are no longer needed (the EXIT trap covers every other path)
-# Headwind launcher device routes: off unless 1, kept across re-runs like the settings below.
+# Legacy launcher device routes: off unless 1, kept across re-runs like the settings below.
 X_LEGACY_DEVICE_API=$(root_param LEGACY_DEVICE_API legacy.device.api 0)
 # SMTP (password-recovery email): the Docker .env's variables. Read here, after the deferred ROOT.xml read above.
 X_SMTP_HOST=$(root_param SMTP_HOST smtp.host "")
@@ -1090,10 +1215,11 @@ for _f in server.js lib.js recovery.html; do base_write "supervisor/$_f" cat "$R
 base_write supervisor/minisign.pub cat "$REPO/release/minisign.pub"
 # chown -R follows no links, but it would chown a hard link's target: relies on fs.protected_hardlinks=1 (the default).
 chown -R "$SVC_USER:$SVC_USER" "$SUP_DIR"
-# The running version: the checkout's latest release tag (source installs track the repo). The
-# supervisor compares it against GitHub's latest to decide "update available". Same rule as setup.sh
-# (install/lib/version.sh).
-CURRENT_VERSION=$(mdm_repo_version "$REPO")
+# The running version: the checkout's latest release tag (source installs track the repo), read at the start of the run
+# (CLONE_VERSION). The supervisor compares it against GitHub's latest to decide "update available". Same rule as
+# setup.sh (install/lib/version.sh). It is written here, before the run ends, because the supervisor starts here; the
+# install's record of what it runs is installed-version, written once the run has succeeded (the end of this script).
+CURRENT_VERSION=$CLONE_VERSION
 # Settings go to $SUP_ENV_DIR (root-owned; see its definition). Versions before v0.3.2 kept them in $SUP_ENV_LEGACY, which
 # is removed once the new file is in place (so a run killed in between still finds the settings in one of them).
 # GITHUB_REPO / GITHUB_TOKEN: settled in the release-fetch step above. Never print the token itself.
@@ -1168,7 +1294,11 @@ fi
 
 step "Starting the server"
 # Runs on the same pinned JDK 17 (JAVA_HOME exported above), matching the Docker tomcat:9.0-jdk17 image.
-export CATALINA_OPTS="--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED --add-opens java.desktop/java.awt.font=ALL-UNNAMED"
+# -XX:-UseBASE64Intrinsics: CVE-2026-114938 (OpenJDK), the AVX-512 Base64 decoder of JDK 17.0.6 to 17.0.21 on x86_64.
+# bin/setenv.sh (install/tomcat-setenv.sh, written above) adds it as well, so it is on the java command line twice, which
+# is harmless. catalina.sh puts CATALINA_OPTS after JAVA_OPTS (an operator's drop-in), so it holds whatever that sets.
+# The unit is rewritten on every run, so an update applies it.
+export CATALINA_OPTS="-XX:-UseBASE64Intrinsics --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED --add-opens java.desktop/java.awt.font=ALL-UNNAMED"
 # Port check (the preflight above already rejected foreign holders; this catches anything that bound since).
 case "$(port_owner)" in
   unit)   info "port ${HTTP_PORT} is held by our own ${SVC_UNIT} unit — restarting it"; stop_tomcat ;;
@@ -1285,7 +1415,7 @@ fi
 # Shared post-seed repairs (install/sql/post_seed.sql, same file setup.sh pipes in Docker) — run on
 # EVERY install/upgrade, deliberately OUTSIDE the seed gate so upgrades of older installs get them
 # too: the enrollment-settings fix (createnewdevices + a default configuration, without which every
-# /agent/v1/enroll fails) and the aux-Headwind-app scrub. Idempotent; no-op on an empty database.
+# /agent/v1/enroll fails) and the legacy seed-app scrub. Idempotent; no-op on an empty database.
 if mdm_post_seed install/sql/post_seed.sql 2>>"$LOGFILE"; then
   ok "post-seed repairs applied (enrollment settings + aux-app scrub)"
 else
@@ -1301,8 +1431,14 @@ for _rt in "$RUNTIME_DIR"/node-v* "$RUNTIME_DIR"/jdk-*; do
 done
 rm -rf "$RUNTIME_DIR"/.fetch.??????   # a failed download's leftovers
 
+# The install's record of the release it runs (mdm_installed_version reads it), written as the run's last step: a run
+# that stops or fails before here leaves the release it started from, which is what the next run updates from. Empty
+# when the clone has no release tag. Root-only, in root's directory (see SUP_ENV_DIR).
+write_under "$SUP_ENV_DIR" installed-version printf '%s\n' "$CLONE_VERSION"
+
 trap - ERR
-printf '\n  %s%s✓ MDMesh installed (native)%s\n\n' "$c_grn" "$c_bold" "$c_reset"
+if [ "$UPDATING" = 1 ]; then printf '\n  %s%s✓ MDMesh updated (native)%s\n\n' "$c_grn" "$c_bold" "$c_reset"
+else printf '\n  %s%s✓ MDMesh installed (native)%s\n\n' "$c_grn" "$c_bold" "$c_reset"; fi
 printf '  %sConsole%s        %s\n' "$c_dim" "$c_reset" "${BASE_URL}"
 printf '  %sREST API%s       %s/rest\n' "$c_dim" "$c_reset" "${BASE_URL}"
 if [ "$SEED" = yes ]; then

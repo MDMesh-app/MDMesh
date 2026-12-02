@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.plugins.audit.rest.filter;
@@ -75,6 +75,18 @@ public class ServletRequestAuditWrapperTest {
 
         assertArrayEquals(new byte[0], readAll(wrapper.getInputStream()));
         assertEquals("", wrapper.getBody());
+    }
+
+    @Test
+    public void aBodyOverTheLimitGoesToTheResourceWholeAndIsNotKept() throws IOException {
+        byte[] sent = new byte[ServletRequestAuditWrapper.MAX_BODY + 5000];
+        java.util.Arrays.fill(sent, (byte) 'x');
+        ServletRequestAuditWrapper wrapper = new ServletRequestAuditWrapper(request(sent, null));
+
+        assertEquals(true, wrapper.isTooLarge());
+        assertArrayEquals(sent, readAll(wrapper.getInputStream()));
+        assertEquals(false, new ServletRequestAuditWrapper(request(new byte[ServletRequestAuditWrapper.MAX_BODY], null))
+                .isTooLarge());
     }
 
     private static HttpServletRequest request(byte[] body, String characterEncoding) {

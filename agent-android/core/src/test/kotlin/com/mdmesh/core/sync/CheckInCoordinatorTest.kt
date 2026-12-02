@@ -9,6 +9,7 @@ import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.CommandStatus
 import com.mdmesh.core.net.ResponseEnvelope
+import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -85,10 +86,11 @@ class CheckInCoordinatorTest {
         events: com.mdmesh.core.telemetry.EventSink? = null,
         tokens: FakeTokenProvider = FakeTokenProvider("t"),
         identity: FakeIdentity = FakeIdentity(initialId = identityId, initialSecret = "sek-1"),
+        wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
     ): CheckInCoordinator {
         val eventSink = events ?: object : com.mdmesh.core.telemetry.EventSink {
             override fun record(type: String, detail: String?) {}
-            override fun drain() = emptyList<com.mdmesh.proto.TelemetryEventDto>()
+            override fun drain(max: Int) = emptyList<com.mdmesh.proto.TelemetryEventDto>()
             override fun restore(events: List<com.mdmesh.proto.TelemetryEventDto>) {}
         }
         // One SyncStatus for both, as in production (a singleton): enrollment reads the check-ins the cycle records.
@@ -109,6 +111,7 @@ class CheckInCoordinatorTest {
             syncStatus = syncStatus,
             installIntegrity = installIntegrity,
             ioDispatcher = ioDispatcher,
+            wipeHold = wipeHold,
         )
     }
 
@@ -181,6 +184,95 @@ class CheckInCoordinatorTest {
 
         assertEquals(listOf("boot"), api.checkInRequests.last().events.map { it.type })
         assertTrue("gone once delivered", com.mdmesh.core.telemetry.EventLog(store).drain().isEmpty())
+    }
+
+    /**
+     * PR #227 review: every check-in cycle, the heartbeat's included, ends a wipe hold past its deadline, even offline.
+     * The heartbeat alarm still fires in Doze, when WipeHoldExpiryWorker may wait for a maintenance window.
+     */
+    @Test
+    fun `a check-in ends an expired wipe hold even when the server is out of reach`() = runTest {
+        var nowMs = 0L
+        var expired = 0
+        val hold = FactoryResetWipeHold(nowMs = { nowMs }) { expired++ }
+        hold.hold()
+        nowMs = FactoryResetWipeHold.MAX_HOLD_MS
+        val api = FakeMdmApi().apply { checkInThrows = IOException("network down") }
+
+        runCatching { coordinator(api, PendingResults(), wipeHold = hold).runOnce() }
+
+        assertEquals(1, expired)
+        assertFalse(hold.held)
+    }
+
+    @Test
+    fun `the wipeNotStarted event an expiry records goes out with that check-in`() = runTest {
+        val store = FakeEventStore()
+        val events = com.mdmesh.core.telemetry.EventLog(store)
+        var nowMs = 0L
+        val hold = FactoryResetWipeHold(nowMs = { nowMs }) { events.record("wipeNotStarted") }
+        hold.hold()
+        nowMs = FactoryResetWipeHold.MAX_HOLD_MS
+        val api = FakeMdmApi()
+
+        coordinator(api, PendingResults(), events = events, wipeHold = hold).runOnce()
+
+        assertEquals(listOf("wipeNotStarted"), api.checkInRequests.last().events.map { it.type })
+    }
+
+    @Test
+    fun `an offline backlog reaches the server over several check-ins, none of it lost`() = runTest {
+        // Servers keep the first 100 events of a check-in; the agent used to send its whole buffer (up to 500) and
+        // count all of it delivered.
+        val store = FakeEventStore()
+        val log = com.mdmesh.core.telemetry.EventLog(store)
+        repeat(250) { log.record("e$it") }
+        val api = FakeMdmApi()
+        val coordinator = coordinator(api, PendingResults(), events = log)
+
+        repeat(3) { coordinator.runOnce() }
+
+        assertEquals(listOf(100, 100, 50), api.checkInRequests.map { it.events.size })
+        assertEquals((0 until 250).map { "e$it" }, api.checkInRequests.flatMap { it.events }.map { it.type })
+    }
+
+    @Test
+    fun `a server that reports eventsAccepted gets the backlog in larger batches, and what it skipped is resent`() =
+        runTest {
+            val log = com.mdmesh.core.telemetry.EventLog(FakeEventStore())
+            repeat(450) { log.record("e$it") }
+            val api = FakeMdmApi()
+            val coordinator = coordinator(api, PendingResults(), events = log)
+
+            // The first check-in can't know the server yet: 100, as for an older one. It took 30 of them.
+            api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(eventsAccepted = 30))
+            coordinator.runOnce()
+            api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(eventsAccepted = 420))
+            coordinator.runOnce()
+            // The server took all 420, so the backlog is gone: the next check-in has nothing to send.
+            api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+            coordinator.runOnce()
+
+            assertEquals(listOf(100, 420, 0), api.checkInRequests.map { it.events.size })
+            assertEquals("e30", api.checkInRequests[1].events.first().type)
+            assertEquals("e449", api.checkInRequests[1].events.last().type)
+        }
+
+    @Test
+    fun `after an older server's answer, a check-in sends 100 events again`() = runTest {
+        val log = com.mdmesh.core.telemetry.EventLog(FakeEventStore())
+        repeat(450) { log.record("e$it") }
+        val api = FakeMdmApi()
+        val coordinator = coordinator(api, PendingResults(), events = log)
+
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(eventsAccepted = 100))
+        coordinator.runOnce()
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+        coordinator.runOnce() // up to 500 sent, an older server took the first 100
+        coordinator.runOnce()
+
+        assertEquals(listOf(100, 350, 100), api.checkInRequests.map { it.events.size })
+        assertEquals("e200", api.checkInRequests[2].events.first().type)
     }
 
     @Test

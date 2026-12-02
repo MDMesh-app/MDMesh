@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -65,6 +66,9 @@ public class APKFileAnalyzer {
      */
     Pattern pattern = Pattern.compile("(\\w+)=\\'([^\\']*)\\'");
 
+    /** How apk-parser writes a resource reference it could not resolve. */
+    private static final String UNRESOLVED_RESOURCE = "resourceId:0x";
+
     /**
      * <p>Constructs new <code>APKFileAnalyzer</code> instance. This implementation does nothing.</p>
      */
@@ -97,22 +101,39 @@ public class APKFileAnalyzer {
      *         error.
      */
     private APKFileDetails analyzeApkFile(String filePath) {
-        try (ApkFile apkFile = new ApkFile(new File(filePath))) {
-            ApkMeta apkMeta = apkFile.getApkMeta();
-            APKFileDetails result = new APKFileDetails();
-            result.setPkg(apkMeta.getPackageName());
-            String label = apkMeta.getLabel();
-            result.setName(label != null ? label : "");
-            result.setVersion(apkMeta.getVersionName());
-            Long versionCode = apkMeta.getVersionCode();
-            result.setVersionCode(versionCode != null ? versionCode.intValue() : 0);
+        try {
+            APKFileDetails result = analyzeBundlePart(filePath);
             result.setArch(getArchByApkLibs(filePath));
-            result.setRequestedPermissions(apkMeta.getUsesPermissions());
             return result;
         } catch (IOException e) {
             log.error("Failed to analyze APK-file: {}", filePath, e);
             throw new APKFileAnalyzerException("Failed to analyze APK-file", e);
         }
+    }
+
+    /**
+     * Reads one APK of a split bundle: the manifest only, with no native-code scan and no logging, as a configuration
+     * split may not parse on its own.
+     */
+    public APKFileDetails analyzeBundlePart(String filePath) throws IOException {
+        try (ApkFile apkFile = new ApkFile(new File(filePath))) {
+            return fromApkMeta(apkFile.getApkMeta());
+        }
+    }
+
+    static APKFileDetails fromApkMeta(ApkMeta apkMeta) {
+        APKFileDetails result = new APKFileDetails();
+        result.setPkg(apkMeta.getPackageName());
+        // apk-parser gives "resourceId:0x7f..." for a label it can't resolve, which is no name at all.
+        String label = apkMeta.getLabel();
+        result.setName(label != null && !label.startsWith(UNRESOLVED_RESOURCE) ? label : "");
+        // A base APK has no split name. A standalone APK and bundletool's universal APK have the same form.
+        result.setBaseApk(StringUtil.isEmpty(apkMeta.getSplit()));
+        result.setVersion(apkMeta.getVersionName());
+        Long versionCode = apkMeta.getVersionCode();
+        result.setVersionCode(versionCode != null ? versionCode.intValue() : 0);
+        result.setRequestedPermissions(apkMeta.getUsesPermissions());
+        return result;
     }
 
     /**

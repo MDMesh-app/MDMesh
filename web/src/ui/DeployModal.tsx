@@ -4,36 +4,35 @@ import { listConfigurationNames, type ConfigurationSummary } from '../api/config
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
 import { installApp } from '../api/commands';
 import type { DeployModes, DeploySubject } from '../data/apps';
+import { presenceOf } from '../data/fleetHealth';
+import { useNow } from '../data/useNow';
 import { useToast } from './toast';
 import { Button } from './Button';
 import { Field } from './Field';
 import { Checkbox, SearchInput, Select } from './Input';
 import { Modal } from './Modal';
 import { RelativeTime } from './RelativeTime';
-import { StatusDot, type StatusTone } from './Status';
+import { SkeletonRows } from './Skeleton';
+import { STATUS_META, StatusDot } from './Status';
 import { TabPanel, Tabs } from './Tabs';
 import './DeployModal.css';
 
 type Mode = 'device' | 'config';
 
-/** Device check-in recency (the server's statusCode colour) as a shape-coded mark + word. */
-const PRESENCE: Record<string, { tone: StatusTone; label: string }> = {
-  green: { tone: 'ok', label: 'Online' },
-  yellow: { tone: 'idle', label: 'Idle' },
-  red: { tone: 'idle', label: 'Offline' },
-};
-const UNKNOWN = { tone: 'idle' as StatusTone, label: 'Unknown' };
-
 /**
  * Deploy dialog (classic components/DeployModal): push the app to any number of devices now, or add it to a
- * configuration (library apps only), offering the modes the role may use.
+ * configuration (library apps only), offering the modes the role may use. Keep it mounted while it closes (`open`
+ * false, the last subject kept) so it plays its exit; mount a fresh one (a new `key`) for each opening.
  */
 export function DeployModal({
+  open = true,
   subject,
   modes,
   onClose,
   onAssigned,
 }: {
+  /** Default true: rendered means open. Pass false to close it with its exit motion. */
+  open?: boolean;
   subject: DeploySubject;
   modes: DeployModes;
   onClose: () => void;
@@ -55,6 +54,7 @@ export function DeployModal({
   const [runAfter, setRunAfter] = useState(false);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
+  const now = useNow(30_000);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +80,9 @@ export function DeployModal({
     return list.filter((d) => `${d.number ?? ''} ${d.description ?? ''}`.toLowerCase().includes(q));
   }, [devices, filter]);
 
-  const allShownPicked = shown.length > 0 && shown.every((d) => picked.has(d.number));
+  // A wiped device erased itself: there is nothing to install on, so it can't be picked (as on the Devices page).
+  const pickable = useMemo(() => shown.filter((d) => d.wipedAt == null), [shown]);
+  const allShownPicked = pickable.length > 0 && pickable.every((d) => picked.has(d.number));
 
   function toggle(num: string) {
     setPicked((prev) => {
@@ -94,7 +96,7 @@ export function DeployModal({
   function toggleShown() {
     setPicked((prev) => {
       const next = new Set(prev);
-      for (const d of shown) {
+      for (const d of pickable) {
         if (allShownPicked) next.delete(d.number);
         else next.add(d.number);
       }
@@ -176,7 +178,7 @@ export function DeployModal({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={() => !busy && onClose()}
       dismissOnBackdrop={!busy}
       title={`Deploy ${subject.label}`}
@@ -229,40 +231,49 @@ export function DeployModal({
                 value={filter}
                 onChange={setFilter}
               />
-              {shown.length > 0 ? (
+              {pickable.length > 0 ? (
                 <Checkbox
-                  label={allShownPicked ? 'Clear shown' : `Select all ${shown.length} shown`}
+                  label={allShownPicked ? 'Clear shown' : `Select all ${pickable.length} shown`}
                   checked={allShownPicked}
-                  indeterminate={!allShownPicked && shown.some((d) => picked.has(d.number))}
+                  indeterminate={!allShownPicked && pickable.some((d) => picked.has(d.number))}
                   onChange={toggleShown}
                 />
               ) : null}
             </div>
-            <ul className="v2-deploy__list" aria-label="Devices">
-              {devices === null ? (
-                <li className="v2-deploy__empty">Loading devices…</li>
-              ) : shown.length === 0 ? (
-                <li className="v2-deploy__empty">
-                  {devicesError ? 'Could not load the devices.' : devices.length === 0 ? 'No devices yet.' : 'No devices match.'}
-                </li>
-              ) : (
-                shown.map((d) => {
-                  const p = (d.statusCode && PRESENCE[d.statusCode]) || UNKNOWN;
-                  return (
-                    <li key={d.id}>
-                      <label className="v2-deploy__row">
-                        <Checkbox checked={picked.has(d.number)} onChange={() => toggle(d.number)} />
-                        <StatusDot tone={p.tone} />
-                        <span className="v2-visually-hidden">{p.label}, </span>
-                        <span className="v2-deploy__num">{d.number || '—'}</span>
-                        <span className="v2-deploy__desc">{d.description}</span>
-                        <RelativeTime className="v2-deploy__seen" value={d.lastUpdate} />
-                      </label>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
+            {devices === null ? (
+              <div className="v2-deploy__list" aria-busy="true">
+                <SkeletonRows compact count={4} label="Loading devices…" />
+              </div>
+            ) : (
+              <ul className="v2-deploy__list" aria-label="Devices">
+                {shown.length === 0 ? (
+                  <li className="v2-deploy__empty">
+                    {devicesError ? 'Couldn’t load devices.' : devices.length === 0 ? 'No devices yet.' : 'No devices match.'}
+                  </li>
+                ) : (
+                  shown.map((d) => {
+                    // As on the Devices page, without its configuration check (this dialog doesn't load it).
+                    const presence = STATUS_META[presenceOf(d.lastUpdate, false, now, d.wipedAt)];
+                    return (
+                      <li key={d.id}>
+                        <label className="v2-deploy__row">
+                          <Checkbox
+                            checked={picked.has(d.number)}
+                            disabled={d.wipedAt != null}
+                            onChange={() => toggle(d.number)}
+                          />
+                          <StatusDot tone={presence.tone} shape={presence.shape} />
+                          <span className="v2-visually-hidden">{presence.label}, </span>
+                          <span className="v2-deploy__num">{d.number || '—'}</span>
+                          <span className="v2-deploy__desc">{d.description}</span>
+                          <RelativeTime className="v2-deploy__seen" value={d.lastUpdate} />
+                        </label>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            )}
             <div className="v2-deploy__foot">
               <Checkbox label="Launch the app after install" checked={runAfter} onChange={(e) => setRunAfter(e.target.checked)} />
               <span className="v2-deploy__count" aria-live="polite">
@@ -274,7 +285,7 @@ export function DeployModal({
           <TabPanel idBase={idBase} tabKey="config" className="v2-deploy__panel">
             <Field label="Configuration" help="Every device on this configuration installs the app on its next sync.">
               <Select value={config} onChange={(e) => setConfig(e.target.value)}>
-                <option value="">Select a configuration…</option>
+                <option value="">Select a configuration</option>
                 {configs.map((c) => (
                   <option key={c.id} value={String(c.id)}>
                     {c.name}
@@ -284,7 +295,6 @@ export function DeployModal({
             </Field>
           </TabPanel>
         )}
-
       </div>
     </Modal>
   );

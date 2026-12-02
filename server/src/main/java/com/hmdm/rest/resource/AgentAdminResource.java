@@ -1,26 +1,10 @@
 /*
- *
- * Headwind MDM: Open Source Android MDM Software
- * https://h-mdm.com
- *
- * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *       http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 
 package com.hmdm.rest.resource;
 
+import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.DeviceDAO;
@@ -37,6 +21,7 @@ import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.CommandHistoryView;
 import com.hmdm.rest.json.agent.ConfigStatusView;
 import com.hmdm.rest.json.agent.ConfigSyncSummary;
+import com.hmdm.rest.resource.support.AdminCommandPolicy;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.rest.json.agent.DesiredConfig;
@@ -134,6 +119,19 @@ public class AgentAdminResource {
         logger.warn("Permission denied: {} requires edit_devices (user {})", action,
                 SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
         return false;
+    }
+
+    /**
+     * Why this user may not queue anything for {@code device}, or null when they may: outside their devices, or refused
+     * by {@link AdminCommandPolicy#refusalFor} (marked wiped). Every route here that queues for a device asks; bulk skips
+     * such a device.
+     */
+    private Response queueRefusal(Device device) {
+        if (!deviceDAO.isAccessibleToUser(device)) {
+            return Response.PERMISSION_DENIED();
+        }
+        String refusal = AdminCommandPolicy.refusalFor(device);
+        return refusal == null ? null : Response.ERROR(refusal);
     }
 
     // =================================================================================================================
@@ -237,18 +235,25 @@ public class AgentAdminResource {
         }
         Device device = unsecureDAO.getDeviceByNumber(deviceId);
         if (device == null) {
-            return Response.DEVICE_NOT_FOUND_ERROR();
+            return Response.ERROR("error.agent.device.unknown");
         }
-        if (!deviceDAO.isAccessibleToUser(device)) {
-            return Response.PERMISSION_DENIED();
+        Response refused = queueRefusal(device);
+        if (refused != null) {
+            return refused;
         }
-        int queued = configAppInstaller.enqueueConfigApps(device);
+        int queued;
+        try {
+            queued = configAppInstaller.enqueueConfigApps(device);
+        } catch (DeviceGoneException e) {
+            return deviceGone(deviceId, "sync configuration apps");
+        }
         logger.info("Sync apps for device {}: {} app.install queued", deviceId, queued);
         return Response.OK(java.util.Collections.singletonMap("queued", queued));
     }
 
     // =================================================================================================================
-    @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device.")
+    @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device. A device marked wiped is "
+            + "refused (error.agent.command.wiped).")
     @POST
     @Path("/devices/{deviceId}/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -260,8 +265,8 @@ public class AgentAdminResource {
         if (body == null || body.getType() == null || body.getType().trim().isEmpty()) {
             return Response.ERROR("error.agent.command.invalid");
         }
-        if (isServerOwned(body.getType())) {
-            return Response.ERROR("error.agent.command.serverOwned");
+        if (AdminCommandPolicy.isServerOwned(body.getType())) {
+            return Response.ERROR(AdminCommandPolicy.SERVER_OWNED);
         }
 
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
@@ -273,8 +278,9 @@ public class AgentAdminResource {
         if (device == null) {
             return Response.ERROR("error.agent.device.unknown");
         }
-        if (!deviceDAO.isAccessibleToUser(device)) {
-            return Response.PERMISSION_DENIED();
+        Response refused = queueRefusal(device);
+        if (refused != null) {
+            return refused;
         }
 
         final String payload;
@@ -284,18 +290,19 @@ public class AgentAdminResource {
             return e.response;
         }
 
-        AgentCommand command = new AgentCommand();
-        command.setDeviceNumber(deviceId);
-        command.setType(body.getType());
-        command.setPayload(payload);
-        command.setRequiresCapability(body.getRequiresCapability());
-        command.setStatus("pending");
-        command.setCreatedAt(System.currentTimeMillis());
-        commandDAO.insert(command);
+        final String devicePayload;
+        try {
+            devicePayload = forDevice(body.getType(), payload, device);
+        } catch (NoConfigurationException e) {
+            return Response.ERROR("error.agent.command.noConfiguration");
+        }
 
-        // Wake the device so it pulls the command immediately (best-effort; floor reconcile backs it up).
-        wakeHub.wake(deviceId, "commands");
-
+        AgentCommand command;
+        try {
+            command = enqueue(device, body.getType(), devicePayload, body.getRequiresCapability());
+        } catch (DeviceGoneException e) {
+            return deviceGone(deviceId, "queue command");
+        }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
         return Response.OK(CommandHistoryView.from(command));
@@ -313,10 +320,18 @@ public class AgentAdminResource {
 
     /**
      * The payload to queue: an {@code app.install} gets its APK's SHA-256 (see {@link InstallIntegrity}), and a
-     * {@code kiosk.enter} its managed background image's current URL (see {@link KioskCommandImages}). Single and bulk
-     * commands both come through here.
+     * {@code kiosk.enter} its managed background image's current URL (see {@link KioskCommandImages}), after its exit PIN
+     * is checked ({@link com.hmdm.util.KioskExitPin#enterCommandProblem}). Single and bulk commands both come through
+     * here.
      */
     private String payloadToQueue(String type, String payload, int customerId) throws CommandRejectedException {
+        // A kiosk PIN sent by the client follows the configurations' rule. The configured kiosk's PIN is never sent:
+        // the payload asks for it, and forDevice fills it in from each device's own configuration.
+        String pinProblem = com.hmdm.util.KioskExitPin.enterCommandProblem(type, payload);
+        if (pinProblem != null) {
+            logger.warn("Agent command {} rejected: exit PIN format", type);
+            throw new CommandRejectedException(Response.ERROR(pinProblem));
+        }
         if (kioskImages != null) payload = kioskImages.forCommand(type, payload, customerId);
         try {
             return InstallIntegrity.forCommand(type, payload, installHashes.forCustomer(customerId));
@@ -331,21 +346,49 @@ public class AgentAdminResource {
     }
 
     /**
-     * {@code config.apply} is queued only by the server, from the device's configuration (ConfigReconciler), and at most
-     * one is open per device: an admin one is refused before anything is queued. Case-insensitive, like the bulk guard.
+     * The payload as {@code device} gets it: a {@code kiosk.enter} that asks for the configured PIN gets its own
+     * configuration's PIN (Return to configured kiosk).
+     *
+     * @throws NoConfigurationException when it asks for one and the device has no configuration
      */
-    private static boolean isServerOwned(String type) {
-        return DesiredConfigBuilder.COMMAND_TYPE.equalsIgnoreCase(type.trim());
+    private String forDevice(String type, String payload, Device device) throws NoConfigurationException {
+        if (!com.hmdm.util.KioskExitPin.wantsConfiguredPin(type, payload)) return payload;
+        com.hmdm.persistence.domain.Configuration cfg = device.getConfigurationId() == null ? null
+                : unsecureDAO.getConfigurationById(device.getConfigurationId());
+        if (cfg == null) throw new NoConfigurationException();
+        return com.hmdm.util.KioskExitPin.withConfiguredPin(payload, cfg.getPassword());
     }
 
-    /** Command types that must never be issued in bulk (destructive group). Lowercased — matched
-     *  case-insensitively so a mixed-case type can't slip past this destructive-action guard. */
-    private static final Set<String> BULK_FORBIDDEN_TYPES =
-            Set.of("device.wipe", "device.passcodereset");
+    /** A command asks for the device's configuration, and it has none. */
+    private static final class NoConfigurationException extends Exception {
+    }
+
+    /** The answer when the device was deleted while the request ran: the one an unknown device gets. */
+    private static Response deviceGone(String deviceId, String action) {
+        logger.warn("Agent admin {}: device {} was deleted meanwhile", action, deviceId);
+        return Response.ERROR("error.agent.device.unknown");
+    }
+
+    /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it.
+     *  @throws DeviceGoneException the device was deleted meanwhile */
+    private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability) {
+        AgentCommand command = new AgentCommand();
+        command.setDeviceNumber(device.getNumber());
+        command.setType(type);
+        command.setPayload(payload);
+        command.setRequiresCapability(requiresCapability);
+        command.setStatus("pending");
+        command.setCreatedAt(System.currentTimeMillis());
+        commandDAO.insert(command);
+        // Best effort: without a live connection it gets the command at its next check-in.
+        wakeHub.wake(device.getNumber(), "commands");
+        return command;
+    }
 
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command for many devices",
-            notes = "Fans one opaque command out to a list of device ids (destructive types rejected).")
+            notes = "Fans one opaque command out to a list of device ids. Destructive types are rejected; "
+                    + "devices the user can't reach, or marked wiped, are skipped.")
     @POST
     @Path("/bulk/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -362,11 +405,11 @@ public class AgentAdminResource {
             return Response.ERROR("error.agent.command.invalid");
         }
         final String type = req.getCommand().getType().trim();
-        if (BULK_FORBIDDEN_TYPES.contains(type.toLowerCase(java.util.Locale.ROOT))) {
-            return Response.ERROR("error.agent.command.bulkForbidden");
+        if (AdminCommandPolicy.isBulkForbidden(type)) {
+            return Response.ERROR(AdminCommandPolicy.BULK_FORBIDDEN);
         }
-        if (isServerOwned(type)) {
-            return Response.ERROR("error.agent.command.serverOwned");
+        if (AdminCommandPolicy.isServerOwned(type)) {
+            return Response.ERROR(AdminCommandPolicy.SERVER_OWNED);
         }
 
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
@@ -387,19 +430,24 @@ public class AgentAdminResource {
         for (Integer id : req.getDeviceIds()) {
             if (id == null) { continue; }
             Device device = unsecureDAO.getDeviceById(id);
-            if (device == null || !deviceDAO.isAccessibleToUser(device)) {
+            if (device == null || queueRefusal(device) != null) {
                 skipped.add(id);
                 continue;
             }
-            AgentCommand command = new AgentCommand();
-            command.setDeviceNumber(device.getNumber());
-            command.setType(type);
-            command.setPayload(payload);
-            command.setRequiresCapability(req.getCommand().getRequiresCapability());
-            command.setStatus("pending");
-            command.setCreatedAt(System.currentTimeMillis());
-            commandDAO.insert(command);
-            wakeHub.wake(device.getNumber(), "commands");
+            final String devicePayload;
+            try {
+                devicePayload = forDevice(type, payload, device);
+            } catch (NoConfigurationException e) {
+                skipped.add(id); // asks for its configuration's kiosk PIN, and it has no configuration
+                continue;
+            }
+            try {
+                enqueue(device, type, devicePayload, req.getCommand().getRequiresCapability());
+            } catch (DeviceGoneException e) {
+                logger.warn("Bulk command {}: device {} was deleted meanwhile, skipped", type, id);
+                skipped.add(id);
+                continue;
+            }
             queued++;
         }
 
@@ -626,6 +674,60 @@ public class AgentAdminResource {
         }
         long sinceMillis = since == null ? 0L : since;
         return Response.OK(commandDAO.listLocations(deviceId, sinceMillis, 500));
+    }
+
+    // =================================================================================================================
+    @ApiOperation(value = "Retry configuration apply", notes = "Queues the device's configuration (config.apply) now, "
+            + "without the hour the server otherwise waits after a failed attempt, and wakes the device. Answers "
+            + "{result, connected}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
+            + "inSync, unsupported (the agent can't apply configurations) or noConfiguration; connected is false when "
+            + "the device has no live connection, so it gets the configuration at its next check-in.")
+    @POST
+    @Path("/devices/{deviceId}/retryConfig")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response retryConfig(@PathParam("deviceId") String deviceId) {
+        if (!canEditDevices("retry configuration apply")) {
+            return Response.PERMISSION_DENIED();
+        }
+        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        if (!customerId.isPresent()) {
+            return Response.PERMISSION_DENIED();
+        }
+        Device device = unsecureDAO.getDeviceByNumber(deviceId);
+        if (device == null) {
+            return Response.ERROR("error.agent.device.unknown");
+        }
+        Response refused = queueRefusal(device);
+        if (refused != null) {
+            return refused;
+        }
+        ConfigReconciler.Retry result;
+        try {
+            result = configReconciler.retryNow(device, System.currentTimeMillis());
+        } catch (DeviceGoneException e) {
+            return deviceGone(deviceId, "retry configuration apply");
+        }
+        boolean connected = wakeHub.isOnline(deviceId);
+        if (result == ConfigReconciler.Retry.QUEUED || result == ConfigReconciler.Retry.ALREADY_QUEUED) {
+            wakeHub.wake(deviceId, "commands");
+        }
+        logger.info("Retry apply for device {} by user {}: {}", deviceId,
+                SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"), result);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("result", retryResultName(result));
+        body.put("connected", connected);
+        return Response.OK(body);
+    }
+
+    /** The API's name for a retry result: queued, alreadyQueued, inSync, unsupported, noConfiguration. */
+    static String retryResultName(ConfigReconciler.Retry result) {
+        switch (result) {
+            case QUEUED: return "queued";
+            case ALREADY_QUEUED: return "alreadyQueued";
+            case IN_SYNC: return "inSync";
+            case UNSUPPORTED: return "unsupported";
+            default: return "noConfiguration";
+        }
     }
 
     // =================================================================================================================

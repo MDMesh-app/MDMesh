@@ -36,13 +36,14 @@ APK.
 - **There is no paid edition.** Kiosk mode, app installs, location and the installers are all open source under
   Apache-2.0.
 - **Updates are signed, and on quick-start installs a failed update rolls back.** The updater only offers releases
-  whose signature verifies. You apply an update with one click. The updater backs up the
-  database first and rolls back by itself if the new version fails its health check.
+  whose signature verifies. You apply an update with one click. The updater backs up the database first and rolls
+  back by itself if the new version fails its health check. From source, `./setup.sh --update` backs up the database
+  before it moves a release checkout to a new release.
 - **Older agents keep working after a server update.** The agent is a Device Owner app written in Kotlin. The server
   only sends it commands it reports it supports, and the agent protocol (`/agent/v1`) only ever adds fields. A test
   in CI checks this.
-- **One command installs the server.** It runs on Docker Compose with automatic HTTPS (Caddy) or a Cloudflare Tunnel,
-  or natively on Debian 12/13 and Ubuntu 24.04.
+- **One command installs the server.** It runs on Docker Compose with automatic HTTPS (Caddy), a Cloudflare Tunnel or
+  behind the reverse proxy you already run, or natively on Debian 12/13 and Ubuntu 24.04, on x86_64 or Arm64.
 
 ## ■ Features
 
@@ -58,9 +59,10 @@ APK.
 - **Device page:** tabs for remote actions, telemetry (hardware, battery, storage, network), apps, activity and
   location. The Apps tab lists the device's apps that have a launcher icon, from its latest scan, with search and a
   CSV export.
-- **Configurations:** a configuration sets up to 25 device settings, from kiosk options to Wi-Fi, factory reset and
-  Safe Mode. Devices apply it at their next check-in, and the device page shows the result for each setting. Apps
-  added to a configuration install on its devices at their next check-in.
+- **Configurations:** a configuration sets up to 25 device settings, from kiosk options to Wi-Fi, camera, factory
+  reset and Safe Mode, and can grant or deny each app's permissions. Devices apply it at their next check-in, and the
+  device page shows the result for each setting. Apps added to a configuration install on its devices at their next
+  check-in.
 - **Kiosk mode:** locks a device to one app or to a grid of chosen apps, in the colours the configuration sets. Safe
   Mode is blocked in kiosk unless the configuration allows it. If a one-app kiosk's app closes, the launcher opens it
   again; if it closes more than 3 times within a minute, the device stays in kiosk and shows an "Open again" button.
@@ -78,45 +80,25 @@ APK.
   The device page shows the location history on a map, for the last hour, 24 hours, 7 days or all of it.
 - **Staged agent rollouts:** a new agent version goes to a set of canary devices first. You promote it to the other
   devices once the canaries have updated.
-- **Sign-in and audit:** failed sign-ins are limited per address and per account. The audit log records sign-ins,
+- **Users and audit:** roles set what each console user can do, and per-account access limits them to chosen device
+  groups and configurations. Failed sign-ins are limited per address and per account. The audit log records sign-ins,
   changes and the commands sent to devices, with who did it and from where.
 - **Extending:** forks add console pages, tabs and sections in `web/src/extensions/` and server plugins in
   `plugins/fork/`, without editing core files ([EXTENDING](web/EXTENDING.md)).
 
 ## ■ Quick start
 
-On a Linux host with Docker, Docker Compose v2, `curl`, `minisign`, `openssl` 3.0+ (or an older `openssl`), and
-either a domain in Cloudflare (for a Cloudflare Tunnel) or a domain pointed at the host with ports 80 and 443 open,
-this checks the latest release's `quickstart.sh` against its signed manifest and then runs it to install exactly
-that release (nothing runs if a download or check fails):
+On a Linux host (x86_64, or Arm64 from 0.6.0) with Docker, Docker Compose v2, `curl`, `openssl` 3.0+ (or an older
+`openssl` and `minisign`), and a domain. It asks how your phones will reach MDMesh: through a Cloudflare Tunnel (no
+ports to open), on your own domain (ports 80 and 443 reach the host), or behind the nginx, Apache, Caddy or Traefik you
+already run ([which one is for me?](DEPLOY.md#which-install-is-for-me)):
 
 ```bash
-(
-  R=https://github.com/MDMesh-app/MDMesh/releases
-  V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$R/latest" | sed -n 's#^https://github\.com/MDMesh-app/MDMesh/releases/tag/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p')
-  d=$(mktemp -d) || exit 1; trap 'rm -f -- "$d"/*; rmdir -- "$d"' EXIT
-  for f in quickstart.sh manifest.json manifest.json.minisig; do
-    [ -n "$V" ] && curl -fsSL -o "$d/$f" "$R/download/v$V/$f" || V=
-  done
-  [ -n "$V" ] && minisign -V -m "$d/manifest.json" -P RWQbf0pIhddaWnDsFknIG4X325wHR05pUxEQJmuuQRdBlQm3zi8/Eqcd &&
-    grep -qxF "  \"version\": \"$V\"," "$d/manifest.json" &&
-    grep -qF "\"quickstart.sh\": \"$(sha256sum "$d/quickstart.sh" | cut -d' ' -f1)\"" "$d/manifest.json" ||
-    { echo "Not running quickstart.sh: a download or check failed (see above). Nothing was installed." >&2; exit 1; }
-  MDMESH_VERSION="$V" bash "$d/quickstart.sh"
-)
+bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
 ```
 
-Without `minisign`, this unchecked shortcut runs `quickstart.sh` from the latest release's tag without checking it,
-and stops if it can't find that tag ([details](DEPLOY.md#option-a--quick-start-no-clone-published-images)):
-
-```bash
-(
-  t=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/MDMesh-app/MDMesh/releases/latest | sed -n 's#^https://github\.com/MDMesh-app/MDMesh/releases/tag/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p')
-  [ -n "$t" ] && q=$(curl -fsSL "https://raw.githubusercontent.com/MDMesh-app/MDMesh/refs/tags/$t/quickstart.sh") ||
-    { echo "Could not get the latest release's quickstart.sh. Nothing was installed." >&2; exit 1; }
-  bash -c "$q" quickstart.sh
-)
-```
+To check `quickstart.sh` against the signed release before it runs, use the
+[checked install](DEPLOY.md#option-a--quick-start-no-clone-published-images) in DEPLOY.md instead.
 
 The quick start pulls the released images and sets up updates from the console. To build the images from source instead
 (`./setup.sh --update` needs `git`, `curl`, and `openssl` 3.0+, or an older `openssl` and `minisign`; `python3` is
@@ -127,9 +109,10 @@ git clone https://github.com/MDMesh-app/MDMesh.git && cd MDMesh
 ./setup.sh --update      # checks out the newest signed release, then sets it up
 ```
 
-Without Docker, run `sudo ./setup.sh --update --native` from the clone on Debian 12/13 or Ubuntu 24.04. It only needs `git`
-and brings the rest ([native install](DEPLOY.md#option-c--native-no-docker)). Each installer prints the console URL
-and a temporary admin password. Then enroll a device:
+Without Docker, run `sudo ./setup.sh --update --native` from the clone on Debian 12/13 or Ubuntu 24.04 (x86_64 or
+Arm64; CI tests the native install on x86_64 only). It only needs `git` and brings the rest
+([native install](DEPLOY.md#option-c--native-no-docker)). Each installer prints the console URL and a temporary admin
+password. Then enroll a device:
 
 1. Sign in and set your own password.
 2. Open **Enroll** and choose a configuration. The page shows its QR code.
@@ -167,20 +150,34 @@ On a test device you can also use `adb shell dpm set-device-owner` ([docs/DEV.md
 </picture>
 </p>
 
-The server is a Java (Jersey) REST API with a PostgreSQL database. In the Docker install, Caddy serves the React
-console and passes API requests to the server. Caddy gets the TLS certificate. With a Cloudflare Tunnel, Cloudflare
-handles TLS instead. A native install serves the console from Tomcat, behind your own TLS proxy. Agents check in
-over REST and keep a WebSocket open, so the server can wake them when there's a command. The updater, a separate
-service, checks GitHub Releases and verifies each release's minisign signature. On quick-start installs it also
-applies the update, with a database backup and an automatic rollback. [STRUCTURE.md](STRUCTURE.md) describes the
-code layout.
+The server is a Java (Jersey) REST API with a PostgreSQL database. In the Docker install, Caddy serves the React console
+and passes API requests to the server. Caddy gets the TLS certificate. With a Cloudflare Tunnel, Cloudflare handles TLS
+instead, and behind your own proxy, your proxy does. A native install serves the console from Tomcat, behind your own
+TLS proxy. Agents check in over REST and keep a WebSocket open, so the server can wake them when there's a command. The
+updater, a separate service, checks GitHub Releases and verifies each release's minisign signature. On quick-start
+installs it also applies the update, with a database backup and an automatic rollback. [STRUCTURE.md](STRUCTURE.md)
+describes the code layout.
 
 ## ■ Roadmap
 
-- Done: the web console, the Device Owner agent, kiosk mode, app installs, location, signed updates, staged agent
-  rollouts and extensions for forks.
-- Next: remote control of a device's screen (view and input) over WebRTC, with a self-hosted TURN server.
-- Later: support for device makers' management APIs (Samsung Knox, Zebra) through the agent's capability layer.
+- Done: the web console, the Device Owner agent, kiosk mode, app installs and permissions, location, signed updates
+  with backup and rollback, staged agent rollouts, users and roles, extensions for forks, and installs behind your own
+  proxy or on Arm64.
+- In progress:
+  - Translations: the console's text is moving to translatable messages, with Russian and French first
+    ([how it works](web/README.md#translatable-text)).
+  - Sync status per setting: which settings each device applied, and which need a newer agent.
+  - App access: required, hidden and suspended apps, and an Ask, Grant or Deny policy for app permissions.
+  - Private DNS ([#184](https://github.com/MDMesh-app/MDMesh/pull/184)) and system update policies
+    ([#161](https://github.com/MDMesh-app/MDMesh/pull/161)).
+  - Device names: marketing names next to model codes ([#154](https://github.com/MDMesh-app/MDMesh/issues/154)),
+    naming at enrollment ([#186](https://github.com/MDMesh-app/MDMesh/issues/186)), and one record for a phone
+    that re-enrolls after a reset ([#197](https://github.com/MDMesh-app/MDMesh/issues/197)).
+  - Recovery: a command to reset the admin password, and a console that stays reachable during an update.
+- Later: remote control of a device's screen over WebRTC with a self-hosted TURN server, and device makers'
+  management APIs (Samsung Knox, Zebra) through the agent's capability layer.
+
+Requests and plans are in the [open issues](https://github.com/MDMesh-app/MDMesh/issues).
 
 ## ■ Contributing
 
@@ -192,8 +189,9 @@ privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## ■ License & credits
 
-MDMesh is licensed under the **[Apache License 2.0](LICENSE)**. It is a fork of **[Headwind MDM](https://h-mdm.com)**
-by Headwind Solutions LLC, also Apache-2.0 ([why and how: ADR-0008](docs/adr/0008-licensing-and-rebrand.md)).
+MDMesh is licensed under the **[Apache License 2.0](LICENSE)**. [NOTICE](NOTICE) credits the open-source project it
+is derived from and says where the third-party licences are listed
+([why and how: ADR-0008](docs/adr/0008-licensing-and-rebrand.md)).
 Trademarks and brand names belong to their owners.
 
-<div align="center"><sub><a href="DEPLOY.md">Install</a> · <a href="docs/UPGRADING.md">Upgrading</a> · <a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/USER_MANAGEMENT.md">Users and roles</a> · <a href="STRUCTURE.md">Structure</a> · <a href="docs/DEV.md">Development</a> · <a href="docs/agent-architecture.md">Agent internals</a> · <a href="RELEASING.md">Releasing</a></sub></div>
+<div align="center"><sub><a href="DEPLOY.md">Install</a> · <a href="docs/UPGRADING.md">Upgrading</a> · <a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/USER_MANAGEMENT.md">Users and roles</a> · <a href="docs/CONFIGURATIONS.md">Configurations</a> · <a href="docs/KIOSK.md">Kiosk mode</a> · <a href="STRUCTURE.md">Structure</a> · <a href="docs/DEV.md">Development</a> · <a href="docs/agent-architecture.md">Agent internals</a> · <a href="RELEASING.md">Releasing</a></sub></div>

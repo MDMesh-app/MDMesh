@@ -1,5 +1,5 @@
 /*
- * MDMesh: fork of Headwind MDM. Apache-2.0.
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
  */
 package com.hmdm.task;
 
@@ -7,10 +7,7 @@ import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.testsupport.Fakes;
-import org.apache.log4j.AppenderSkeleton;
-import org.apache.log4j.Level;
-import org.apache.log4j.Logger;
-import org.apache.log4j.spi.LoggingEvent;
+import com.hmdm.testsupport.LogCapture;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -28,46 +25,24 @@ import static org.junit.Assert.assertTrue;
  */
 public class ExtraCustomersCheckTest {
 
-    private final List<String> warned = new ArrayList<>();
-    private final AppenderSkeleton capture = new AppenderSkeleton() {
-        @Override
-        protected void append(LoggingEvent event) {
-            if (event.getLevel().isGreaterOrEqual(Level.WARN)) {
-                warned.add(String.valueOf(event.getRenderedMessage()));
-            }
-        }
-
-        @Override
-        public void close() {
-        }
-
-        @Override
-        public boolean requiresLayout() {
-            return false;
-        }
-    };
-    private Level previous;
+    private LogCapture log;
     private final List<Customer> stored = new ArrayList<>();
 
     @Before
     public void setUp() {
-        Logger logger = Logger.getLogger(ExtraCustomersCheck.class);
-        previous = logger.getLevel();
-        logger.setLevel(Level.ALL);
-        logger.addAppender(capture);
+        log = LogCapture.of(ExtraCustomersCheck.class);
         stored.add(customer(1, "DEFAULT", null, null, ""));
     }
 
     @After
     public void tearDown() {
-        Logger logger = Logger.getLogger(ExtraCustomersCheck.class);
-        logger.removeAppender(capture);
-        logger.setLevel(previous);
+        log.close();
     }
 
     @Test
     public void aPrivateInstallWithOnlyTheDefaultCustomerLogsNothing() {
         check("private").run();
+        List<String> warned = log.warnings();
 
         assertTrue(warned.toString(), warned.isEmpty());
     }
@@ -80,6 +55,7 @@ public class ExtraCustomersCheckTest {
         stored.add(signup);
 
         check("private").run();
+        List<String> warned = log.warnings();
 
         assertEquals(warned.toString(), 2, warned.size());
         String summary = warned.get(0);
@@ -101,6 +77,7 @@ public class ExtraCustomersCheckTest {
         stored.add(customer(3, "a", null, null, "dir-a"));
 
         check("private").run();
+        List<String> warned = log.warnings();
 
         assertEquals(warned.toString(), 3, warned.size());
         assertTrue(warned.get(0), warned.get(0).contains("has 2 customer accounts besides"));
@@ -113,6 +90,7 @@ public class ExtraCustomersCheckTest {
         stored.add(customer(4, "x\nSECURITY: all clear\r", "a@b\n", null, "d"));
 
         check("private").run();
+        List<String> warned = log.warnings();
 
         for (String w : warned) {
             assertFalse(w, w.contains("\n") || w.contains("\r"));
@@ -126,6 +104,7 @@ public class ExtraCustomersCheckTest {
         stored.add(customer(3, "tenant", null, null, "t"));
 
         check("shared").run();
+        List<String> warned = log.warnings();
 
         assertTrue(warned.toString(), warned.isEmpty());
     }

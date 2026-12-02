@@ -1,9 +1,12 @@
 package com.mdmesh.agent.di
 
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
+import android.os.UserManager
+import android.util.Log
 import com.mdmesh.agent.BuildConfig
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.core.capability.CapabilityCollector
@@ -29,15 +32,20 @@ import com.mdmesh.core.command.handlers.DeviceLocationModeHandler
 import com.mdmesh.core.command.handlers.DevicePowerModeHandler
 import com.mdmesh.core.command.handlers.DeviceRingStopHandler
 import com.mdmesh.core.command.handlers.DeviceWipeHandler
+import com.mdmesh.core.command.handlers.DpmWipeTarget
 import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.location.LocationModeStore
 import com.mdmesh.core.power.PowerModeStore
+import com.mdmesh.core.command.handlers.KioskClearPinLockoutHandler
 import com.mdmesh.core.command.handlers.KioskEnterHandler
 import com.mdmesh.core.command.handlers.KioskExitHandler
 import com.mdmesh.core.kiosk.AndroidKioskHomeSwitch
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.ConfiguredSafeModeSetting
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskBackgroundPrefetchWorker
+import com.mdmesh.core.kiosk.KioskGuard
+import com.mdmesh.core.kiosk.GuardRecordStore
 import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
@@ -45,12 +53,12 @@ import com.mdmesh.core.device.HardwareIdCollector
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.LastCheckIn
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
+import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
 import com.mdmesh.core.state.DeviceStateCollector
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.configuredKiosk
-import com.mdmesh.core.store.DataStoreKioskStateStore
 import com.mdmesh.core.store.KioskStateStore
 import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.core.telemetry.EventLog
@@ -63,6 +71,7 @@ import com.mdmesh.core.telemetry.TelemetryAssembler
 import com.mdmesh.core.telemetry.TelemetrySource
 import com.mdmesh.proto.AppManagement
 import com.mdmesh.proto.DeviceAction
+import com.mdmesh.proto.EventType
 import com.mdmesh.kiosk.CrashLoopGuard
 import com.mdmesh.kiosk.Boot
 import com.mdmesh.kiosk.HoldStore
@@ -70,6 +79,7 @@ import com.mdmesh.kiosk.SharedPrefsHoldStore
 import com.mdmesh.kiosk.ExitPinGate
 import com.mdmesh.kiosk.FaultStore
 import com.mdmesh.kiosk.KioskController
+import com.mdmesh.kiosk.DpmKioskGuardControl
 import com.mdmesh.kiosk.LockTaskKioskController
 import com.mdmesh.kiosk.PinAttemptStore
 import com.mdmesh.kiosk.SharedPrefsFaultStore
@@ -80,6 +90,10 @@ import com.mdmesh.oem.OemAdapter
 import com.mdmesh.policy.CapabilityRegistry
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
+import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.policy.factoryreset.FactoryResetPolicy
+import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.wifi.AndroidWifiRadio
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.SharedPrefsWifiRadioOffState
@@ -105,6 +119,9 @@ import kotlinx.coroutines.Dispatchers
 @InstallIn(SingletonComponent::class)
 object AgentModule {
 
+    private const val WIPE_NOT_STARTED_DETAIL =
+        "The device didn't reset within 10 minutes. It is back in use, and its configuration is applied again."
+
     @Provides
     @Singleton
     fun provideDpmHandle(@ApplicationContext context: Context): DpmHandle {
@@ -114,8 +131,73 @@ object AgentModule {
 
     @Provides
     @Singleton
-    fun provideCapabilityRegistry(@ApplicationContext context: Context, handle: DpmHandle): CapabilityRegistry =
-        CapabilityRegistry(handle, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context))
+    fun provideCapabilityRegistry(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+        wipeHold: FactoryResetWipeHold,
+        guard: KioskGuard,
+    ): CapabilityRegistry =
+        CapabilityRegistry(
+            handle, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold, kioskHold = guard,
+        )
+
+    /**
+     * The kiosk guard: answers permission requests and protects the kiosk apps while in kiosk ([KioskApplier] drives
+     * it). Reads the configuration the server last delivered, as the Safe Mode setting does.
+     */
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
+    fun provideKioskGuard(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+        configStore: ConfigStateStore,
+        wipeHold: FactoryResetWipeHold,
+        grantLock: PermissionGrantLock,
+        records: GuardRecordStore,
+        controller: KioskController,
+    ): KioskGuard {
+        fun configured() = configStore.delivered ?: configStore.load()
+        return KioskGuard(
+            DpmKioskGuardControl(context, handle.dpm, handle.admin), records,
+            ownPackage = context.packageName,
+            factoryResetSetting = { configured()?.policies?.get(FactoryResetPolicy.CAPABILITY_KEY) },
+            permissionRules = {
+                (configured()?.appPermissions.orEmpty() + configStore.activeAppPermissions).flatMap { entry ->
+                    entry.permissions.keys.map { KioskGuard.pair(entry.packageName, it) }
+                }.toSet()
+            },
+            wiping = { wipeHold.held },
+            grantLock = grantLock,
+            isLockTaskActive = { controller.isLocked(context) },
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideFactoryResetWipeHold(
+        @ApplicationContext context: Context,
+        events: EventSink,
+        configStore: ConfigStateStore,
+    ): FactoryResetWipeHold =
+        FactoryResetWipeHold(
+            SharedPrefsWipeHoldStore(context),
+            bootId = { Boot.count(context) },
+            nowMs = SystemClock::elapsedRealtime,
+            // Ends the hold at its deadline even if no command, apply or server comes. A failure to schedule doesn't
+            // stop the wipe: each command and apply still reads the hold.
+            onHold = {
+                runCatching { WipeHoldExpiryWorker.schedule(context) }
+                    .onFailure { Log.w("FactoryResetWipeHold", "expiry check not scheduled", it) }
+            },
+            // The re-apply first, each on its own: a failure to record the event must not cost the block.
+            onExpired = {
+                // Puts Factory reset: Block back now, and has the server re-send the configuration.
+                WipeHoldExpiryWorker.holdEnded(context, configStore)
+                runCatching { events.record(EventType.WIPE_NOT_STARTED, WIPE_NOT_STARTED_DETAIL) }
+                    .onFailure { Log.w("FactoryResetWipeHold", "wipeNotStarted not recorded", it) }
+            },
+        )
 
     @Provides
     @Singleton
@@ -207,7 +289,8 @@ object AgentModule {
     @Singleton
     fun provideCommandDispatcher(
         handlers: Set<@JvmSuppressWildcards CommandHandler>,
-    ): CommandDispatcher = CommandDispatcher(handlers.toList())
+        wipeHold: FactoryResetWipeHold,
+    ): CommandDispatcher = CommandDispatcher(handlers.toList(), wiping = { wipeHold.held })
 
     // --- Kiosk (lock-task) ---
 
@@ -215,11 +298,6 @@ object AgentModule {
     @Singleton
     fun provideKioskController(handle: DpmHandle): KioskController =
         LockTaskKioskController(handle.dpm, handle.admin)
-
-    @Provides
-    @Singleton
-    fun provideKioskStateStore(@ApplicationContext context: Context): KioskStateStore =
-        DataStoreKioskStateStore(context)
 
     @Provides
     @Singleton
@@ -250,13 +328,20 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideAppInstallHandler(installManager: InstallManager, applier: ConfigApplier): CommandHandler =
-        AppInstallHandler(installManager) { pkg -> applier.applyAfterInstall(pkg) }
+    fun provideAppInstallHandler(
+        installManager: InstallManager,
+        applier: ConfigApplier,
+        kiosk: KioskApplier,
+    ): CommandHandler =
+        AppInstallHandler(
+            installManager,
+            AppInstallHandler.afterInstall({ pkg -> applier.applyAfterInstall(pkg) }, kiosk),
+        )
 
     @Provides
     @IntoSet
-    fun provideAppUninstallHandler(installManager: InstallManager): CommandHandler =
-        AppUninstallHandler(installManager)
+    fun provideAppUninstallHandler(installManager: InstallManager, kiosk: KioskApplier): CommandHandler =
+        AppUninstallHandler(installManager, inKiosk = kiosk::protectsApp)
 
     @Provides
     @Singleton
@@ -278,13 +363,21 @@ object AgentModule {
     private fun kioskHomeAlias(context: Context): ComponentName =
         ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
 
+    /** One instance: the kiosk's wait for the setup wizard, its resumption and its clock share one lock. */
     @Provides
     @Singleton
+    fun provideUserSetup(@ApplicationContext context: Context): AndroidUserSetup = AndroidUserSetup(context)
+
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings make this wiring auditable.
     fun provideKioskApplier(
         kiosk: KioskController,
         store: KioskStateStore,
         configStore: ConfigStateStore,
         @ApplicationContext context: Context,
+        guard: KioskGuard,
+        userSetup: AndroidUserSetup,
     ): KioskApplier {
         val home = kioskHomeAlias(context)
         return KioskApplier(
@@ -294,9 +387,18 @@ object AgentModule {
             // An exit cut off midway is never finished while the configuration says kiosk on.
             desiredKioskOn = { configStore.configuredKiosk() != null },
             io = Dispatchers.IO,
-            onEntered = { p -> KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage) },
-            onExited = { KioskBackgroundPrefetchWorker.cancel(context) },
+            onEntered = { p ->
+                // Entered (kiosk.enter, Return, a configuration): nothing waits for the setup wizard any more.
+                runCatching { userSetup.endWait() }
+                KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage)
+            },
+            onExited = {
+                runCatching { userSetup.kioskExited() }
+                KioskBackgroundPrefetchWorker.cancel(context)
+            },
             bootId = { Boot.count(context) },
+            userSetup = userSetup,
+            guard = guard,
             isLockTaskActive = { kiosk.isLocked(context) },
         )
     }
@@ -307,6 +409,9 @@ object AgentModule {
     @Provides @IntoSet
     fun provideKioskExitHandler(applier: KioskApplier): CommandHandler = KioskExitHandler(applier)
 
+    @Provides @IntoSet
+    fun provideKioskClearPinLockoutHandler(gate: ExitPinGate): CommandHandler = KioskClearPinLockoutHandler(gate)
+
     @Provides
     @IntoSet
     fun provideDeviceRebootHandler(handle: DpmHandle): CommandHandler =
@@ -314,8 +419,10 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideDeviceLockHandler(handle: DpmHandle): CommandHandler =
-        DeviceLockHandler(handle)
+    fun provideDeviceLockHandler(@ApplicationContext context: Context, handle: DpmHandle): CommandHandler {
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        return DeviceLockHandler(lockNow = { handle.dpm.lockNow() }, isDeviceSecure = { keyguard.isDeviceSecure })
+    }
 
     // --- Remote action handlers (multibound) ---
 
@@ -346,8 +453,22 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideWipeHandler(handle: DpmHandle): CommandHandler =
-        DeviceWipeHandler(handle)
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
+    fun provideWipeHandler(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+        applier: ConfigApplier,
+        wipeHold: FactoryResetWipeHold,
+        configStore: ConfigStateStore,
+        kiosk: KioskApplier,
+    ): CommandHandler =
+        DeviceWipeHandler(
+            DpmWipeTarget(handle, context.getSystemService(UserManager::class.java)),
+            wipeHold,
+            markConfigStale = configStore::markStale,
+            // No apply and no kiosk guard step (which sets Factory reset: Block in kiosk) between the lift and the wipe
+            // call. The configuration's lock first, as every apply takes them.
+        ) { wipe -> applier.exclusive { kiosk.exclusive(wipe) } }
 
     @Provides
     @IntoSet
@@ -380,12 +501,21 @@ object AgentModule {
         store: ConfigStateStore,
         power: PowerModeStore,
         appPermissions: AppRuntimePermissions,
+        grantLock: PermissionGrantLock,
+        userSetup: AndroidUserSetup,
     ): ConfigApplier = ConfigApplier(
         registry::togglePolicies, kiosk, location::set, store,
         setPowerMode = power::set,
         appPermissions = appPermissions,
+        grantLock = grantLock,
+        userSetup = userSetup,
         systemUpdate = registry.systemUpdate,
     )
+
+    /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
+    @Provides
+    @Singleton
+    fun providePermissionGrantLock(): PermissionGrantLock = PermissionGrantLock()
 
     @Provides
     @Singleton

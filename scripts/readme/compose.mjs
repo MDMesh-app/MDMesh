@@ -5,7 +5,7 @@
 //   .cache/parts/hiw-{console,phone}-<theme>.webp + hiw-geom.json
 //                                        the "How it works" parts, tilted toward each other with real CSS 3D,
 //                                        and the projected anchors svg/howitworks.py attaches the line to
-// The phone shows the agent's own status screen (agent-android MainActivity), drawn from its layout code.
+// The phone shows the agent's own status screen (agent-android StatusActivity), drawn from its layout code.
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -98,7 +98,7 @@ const TILES = [
     imgs: [{ k: 'cfg', z: 1.12, x: 56, y: 222, cy: 84, ch: 280, fadeT: true }, { k: 'cfgbar', z: 1.12, x: 56, yb: 40, float: true }] },
   { x: 1188, y: R2, w: 560, eyebrow: 'Device', title: 'Remote actions',
     line: 'Lock or reboot a device. Passcode reset and factory reset ask you to confirm.',
-    imgs: [{ k: 'remote', z: 1.12, x: 40, y: 222, cy: 222, fadeR: true, fadeT: true }] },
+    imgs: [{ k: 'remote', z: 1.12, x: 40, y: 222, cy: 244, fadeR: true, fadeT: true }] },
   { x: 1772, y: R2, w: 564, eyebrow: 'Settings', title: 'Staged agent rollout',
     line: 'A new agent version goes to canary devices first, then to all other devices when you promote it.',
     imgs: [{ k: 'rollout', z: 1.2, x: 40, y: 236, fadeR: true }] },
@@ -145,7 +145,7 @@ function featuresHTML(theme) {
 }
 
 // ---------- 3. "How it works" parts ----------
-// The agent's status screen (agent-android/app/.../MainActivity.kt buildUi): INK background, 28/40dp padding,
+// The agent's status screen (agent-android/app/.../StatusActivity.kt buildUi): INK background, 28/40dp padding,
 // "MDMesh" 30sp bold SIGNAL, "Device agent" 14sp MUTED, then label (11sp FAINT, 0.10em) + value pairs with a 16dp
 // spacer, and "Managed by MDMesh" 12sp centred. 1 CSS px = 1 dp here. Values are the sample device WH-SCAN-07.
 const AGENT = { INK: '#0E1117', TEXT: '#E8EEF4', MUTED: '#8693A4', FAINT: '#5C6675', SIGNAL: '#F4B942', OK: '#3FD08A' };

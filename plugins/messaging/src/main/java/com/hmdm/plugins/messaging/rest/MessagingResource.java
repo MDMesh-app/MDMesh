@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +25,7 @@ package com.hmdm.plugins.messaging.rest;
 import com.hmdm.notification.PushService;
 import com.hmdm.notification.persistence.domain.PushMessage;
 import com.hmdm.persistence.DeviceDAO;
+import com.hmdm.persistence.LegacyDevice;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.DeviceSearchRequest;
@@ -303,6 +305,12 @@ public class MessagingResource {
             return Response.ERROR();
         }
         try {
+            // Only a launcher device's message: the launcher names the message by its id alone.
+            LegacyDevice found = this.unsecureDAO.findLegacyDeviceById(this.messagingDAO.getMessageDeviceId(id));
+            if (!found.isServed()) {
+                logger.warn("Message {} of no launcher device, status not set", id);
+                return found.refusal();
+            }
             this.messagingDAO.updateMessageStatus(id, status);
             return Response.OK();
         } catch (Exception e) {

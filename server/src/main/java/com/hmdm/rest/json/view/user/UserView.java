@@ -1,3 +1,4 @@
+// Derived from Headwind MDM (Apache-2.0); modified by the MDMesh contributors.
 package com.hmdm.rest.json.view.user;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -75,9 +76,6 @@ public class UserView {
     }
     public List<LookupItem> getConfigurations() {
         return user.getConfigurations();
-    }
-    public Boolean getTwoFactor() {
-        return user.isTwoFactor() ? true : null;
     }
     public Boolean getTwoFactorAccepted() {
         return user.isTwoFactorAccepted() ? true : null;

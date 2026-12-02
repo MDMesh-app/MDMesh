@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -237,12 +238,17 @@ public interface ApplicationMapper {
     void removeApplicationVersionConfigurationsById(@Param("customerId") int customerId,
                                                     @Param("id") Integer applicationVersionId);
 
+    /** The links of the configurations the user may reach, and only their own customer's (a common app is shared). */
     @Delete({"DELETE FROM configurationApplications " +
             "WHERE applicationVersionId=#{id} " +
-            "AND configurationId IN (SELECT configurationId " +
+            "AND configurationId IN (SELECT userConfigurationAccess.configurationId " +
             "                        FROM userConfigurationAccess " +
-            "                        WHERE userId=#{userId})"})
-    void removeApplicationVersionConfigurationsForLimitedUser(@Param("userId") int userId,
+            "                        INNER JOIN configurations " +
+            "                                ON configurations.id = userConfigurationAccess.configurationId " +
+            "                        WHERE userConfigurationAccess.userId=#{userId} " +
+            "                        AND configurations.customerId=#{customerId})"})
+    void removeApplicationVersionConfigurationsForLimitedUser(@Param("customerId") int customerId,
+                                                              @Param("userId") int userId,
                                                               @Param("id") Integer applicationVersionId);
 
     void insertApplicationConfigurations(@Param("applicationId") Integer applicationId,

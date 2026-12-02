@@ -21,11 +21,11 @@ run: only `GITHUB_REPO` and `GITHUB_TOKEN` survive a hand edit there (a hand-edi
 | `BASE_URL` | `.env`; native: env or prompt → `ROOT.xml` | none | Public address of the server ([rules](#base-url-and-hostname-rules)). Open the console there to make enrollment QR codes: a code carries the address the console is open at, and Enroll warns when that isn't `BASE_URL`. |
 | `HTTP_PORT` | native env | current port; fresh install `8080` | Tomcat's HTTP port. |
 | `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run. |
-| `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy Headwind launcher (MDMesh agents don't use it). |
+| `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
 | `SERVER_JWT_SECRET` | `.env`; native: `ROOT.xml` `jwt.secretkey` | generated | API token signing key ([details](#api-signing-key-jwt)). |
-| `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. |
-| `LEGACY_DEVICE_API` | `.env`; native env → `ROOT.xml` | `0` | `1` re-enables the Headwind launcher's device routes. |
-| `SECURE_ENROLLMENT` | `.env`; native: always `0` | `0` | Legacy Headwind setting. Leave it at `0`: `1` blocks agent downloads. |
+| `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. The server always adds `-XX:-UseBASE64Intrinsics` after them (CVE-2026-114938, OpenJDK). |
+| `LEGACY_DEVICE_API` | `.env`; native env → `ROOT.xml` | `0` | `1` re-enables the device routes of the legacy launcher: the Headwind MDM launcher app (`com.hmdm.launcher`), which devices set up before the MDMesh agent may still run. The docs call it the legacy launcher. Launcher devices need a configuration that no MDMesh agent device uses and no agent enrollment code enrolls into (a code without a configuration enrolls into the default one for new devices); in any other, the launcher gets an error. The routes answer requests for an agent device with the launcher's device-not-found error. |
+| `SECURE_ENROLLMENT` | `.env`; native: always `0` | `0` | Legacy launcher setting. Leave it at `0`: `1` blocks agent downloads. |
 | `SMTP_HOST`, `SMTP_PORT` | `.env`; native env → `ROOT.xml` | empty, `25` | Mail server for password recovery and kiosk alerts. Empty host: no email. |
 | `SMTP_FROM` | same | `mdm@<hostname>` (Docker), `mdm@localhost` (native) | Sender address. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | same | empty | Mail login. |
@@ -37,7 +37,10 @@ the users of that device's customer who have an email address, may edit devices 
 device (all devices, or one of its device groups). At most one alert per device, and ten per customer, per hour.
 This needs `SMTP_HOST`; without it the lockout only shows in the device's events.
 
-The wizard writes `SITE_ADDRESS`, `ACME_EMAIL` and `TUNNEL_TOKEN` for the hosting mode you choose.
+The wizard writes `SITE_ADDRESS`, `ACME_EMAIL` and `TUNNEL_TOKEN` for the hosting mode you choose, and behind your
+own proxy `MDMESH_BIND`, `TRUSTED_PROXIES` and `MDMESH_ORIGIN_TLS`
+([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)). `MDMESH_SITE_DIR` is the `site.d` directory
+of [your own edge rules](../DEPLOY.md#your-own-edge-rules).
 
 ### Updater (supervisor)
 
@@ -53,6 +56,7 @@ The wizard writes `SITE_ADDRESS`, `ACME_EMAIL` and `TUNNEL_TOKEN` for the hostin
 | `SUPERVISOR_VERSION` | `.env` | quick start: the installed release by digest | Supervisor image tag. When it is `latest` or a digest pin, each update moves it to the release's signed digest; `docker compose up -d` then starts that supervisor. Any other value is left alone. |
 | `APPLY_SUPPORTED` | `.env` (native: always `0`) | `1` with a registry `IMAGE_OWNER`, else `0` | `1` shows one-click **Update**, `0` shows manual steps. |
 | `AUTO_UPDATE` | `.env` | `0` | `1` applies releases unattended ([details](UPGRADING.md#quick-start-installs)). |
+| `HEALTH_TIMEOUT` | `.env` (not on native) | `180` | Seconds a new server gets to answer after an update or a rollback before it counts as failed (an update is then rolled back). At least `30`: a smaller value, `0` included (it doesn't mean "no limit"), is ignored and the supervisor's log says so. Raise it when a release's database update may take longer on your data. Read from `.env` when an update starts, so adding a line there is enough; supervisors before 0.6.0 ignore it ([Upgrading](UPGRADING.md#v060)). |
 
 `./setup.sh` rewrites the version variables and `APPLY_SUPPORTED` from the clone on every run
 ([Upgrading](UPGRADING.md#from-source-docker-installs)).
@@ -100,7 +104,9 @@ The hostname prompts take the host alone, with an optional port, such as `mdm.ex
 
 ## Agent APK trust chain
 
-`setup.sh` and the native installer trust the release's agent APK only after three checks pass:
+`setup.sh` and the native installer trust a release's agent APK only after three checks pass (the native installer
+fetches the checkout's own release, or the latest when that isn't published; the updater does the same and keeps
+serving it):
 
 - its `manifest.json` verifies with `minisign` against `release/minisign.pub`;
 - the manifest names that same release;
@@ -122,8 +128,26 @@ The server logs to stdout at INFO:
 - **Docker:** `docker compose logs -f server`
 - **Native:** `journalctl -u mdmesh-server -f`
 
-Audit events (sign-ins, password changes, edits, commands sent to devices) are logged by `AuditLogger`, for example
-`docker compose logs server | grep AuditLogger`. They are also stored in the `plugin_audit_log` table.
+Audit events (sign-ins, password changes and resets, account and role changes, signing in as another account, edits,
+commands sent to devices, agent rollouts started, promoted or stopped) are logged by `AuditLogger`, for example
+`docker compose logs server | grep AuditLogger`.
+They are also stored in the `plugin_audit_log` table. A configuration or device change keeps only the fields that
+hold no secret; every other body has its passwords, tokens, PINs and signed-URL parameters masked. A body that can't be
+read as JSON, or is over 1 MB, is not stored. For an action in a session signed in as another account, the record also
+holds the admin who signed in (`impersonatedBy`, in the table and the audit API). A sign-in (`/rest/public/auth/login`, `/rest/public/jwt/login`)
+keeps at most its first 8 KB, masked, then "(truncated)"; its login is cut to 100 characters.
+
+After an upgrade to 0.5.1 the server scrubs the audit records older releases stored, in the background
+([UPGRADING](UPGRADING.md#v051)). After an error it tries again later, waiting up to 5 minutes. A fatal JVM error (out of
+memory) stops it until the next restart, logged at ERROR as "Audit record scrub stopped"; it goes on from where it
+stopped after the restart. After running 0.5.0 again without restoring its backup, see [UPGRADING, v0.5.1](UPGRADING.md#v051) for the SQL
+that makes the scrub take in what 0.5.0 wrote.
+
+The enrollment QR's key is part of its URL (`/rest/public/qr/<key>`), so the access logs of Tomcat and of a reverse
+proxy record it, and the key fetches the QR, Wi-Fi password included. Keep those logs as private as the database.
+
+While the account `admin` (or `superadmin`, on a multi-customer install) still has the password `admin`, the server
+logs a warning at every start.
 
 Tomcat's own files (`catalina.<date>.log` and the access log) are in `/usr/local/tomcat/logs` (container) or
 `/opt/mdmesh-tc/logs` (native).
@@ -196,6 +220,10 @@ and drops any `CF-Connecting-IP` a device sends.
   through updates, which doesn't pass that variable, so Caddy looks for the `cloudflared` container instead. To pass it,
   add `COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}` under `caddy:` → `environment:` in that file.
 - **Own domain and the dev stack:** nothing a device sends is believed.
+- **Behind your own proxy:** Caddy takes the client's address from `X-Forwarded-For`, only when your proxy (an
+  address in `TRUSTED_PROXIES`, `host` for one on the same machine) sent the request, reading the list from the
+  right. From anyone else the request's own address counts
+  ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)).
 
 **Native installs:** keep Tomcat's port (`HTTP_PORT`, default `8080`) reachable only by your proxy. A device on a
 private network that reaches it directly is trusted like a proxy, so it can set its own address. Either firewall the
@@ -208,7 +236,7 @@ Your proxy must also set the headers itself and not pass on what the device sent
   so a proxy that appends still gets the right address recorded, but overwriting leaves a device nothing to set.)
 - Remove `CF-Connecting-IP`, unless the proxy is cloudflared, or sits behind Cloudflare and accepts connections only
   from Cloudflare. Otherwise a client that bypasses Cloudflare can set it.
-- Overwrite `X-Real-IP` the same way. Code inherited from Headwind reads it from a proxy on the same host (or one
+- Overwrite `X-Real-IP` the same way. Inherited code reads it from a proxy on the same host (or one
   listed in `proxy.addresses`): the IP allowlists `ui.allowed.address` and `device.allowed.address`, and the audit log.
   An allowlist blocks a request whose `X-Real-IP` isn't an IP address. When the proxy sends no `X-Real-IP`, the audit
   log takes the last `X-Forwarded-For` entry, as the sign-in limit does.
@@ -236,9 +264,21 @@ reverse_proxy 127.0.0.1:8080 {
 ## Sign-in limits
 
 Failed sign-ins are limited, for the console (`/rest/public/auth/login`), API clients (`/rest/public/jwt/login`) and
-the current-password check of a password or e-mail change (`/rest/private/users`), all together. A refused attempt
-isn't checked, even with the right password. Every refusal looks the same, whichever limit refused: the console says
-"Too many failed sign-ins"; the API answers `429` with `Retry-After: 900` (the 15-minute window; try again then).
+the current-password check of account changes, all together. Those are creating or deleting an account or customer and
+changing another account's password or e-mail: `/rest/private/users` (including `/users/details` and
+`/users/superadmin/password`) and `/rest/private/customers`, and your own password or e-mail. A refused attempt
+isn't checked, even with the right password. A refusal looks the same whichever limit refused:
+
+- The console says "Too many failed sign-ins".
+- `/rest/public/jwt/login` answers `429` with `Retry-After: 900` (the 15-minute window; try again then).
+- `/rest/private/users` and `/rest/private/customers` answer HTTP `200` with
+  `{"status":"ERROR","message":"error.auth.too.many.attempts"}` and no `Retry-After`: a script has to read `message`.
+
+A wrong `oldPassword` is a failed sign-in for the caller's own account, not for the account being changed, so a script
+should stop at the first `error.password.wrong` rather than retry. The cookie below goes only to `/rest/public`, so
+these checks on `/rest/private` never count as a known browser: they count under a known address, or else as
+anything else. A session signed in as another account is refused these changes outright
+(`error.password.impersonated`), and nothing is counted.
 
 Each attempt is counted under the first of these that applies:
 
@@ -310,8 +350,10 @@ Two setups make every client look alike. The server logs a warning the first tim
 
 **A CDN or another proxy in front of Docker's Caddy** (Cloudflare's proxy in own-domain mode, a load balancer): Caddy
 believes `X-Forwarded-For` only from the addresses in `TRUSTED_PROXIES`, by default none. Without them, Caddy reports
-the CDN as the client, and every client shares one address. Add the CDN's ranges, space-separated, to `.env` in the
-install directory, then run `docker compose up -d caddy`:
+the CDN as the client, and every client shares one address. (Behind your own proxy, `TRUSTED_PROXIES` names your
+proxy instead, and a CDN in front of it is your proxy's to read: see the notes in
+[DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy).) Add the CDN's ranges, space-separated, to
+`.env` in the install directory, then run `docker compose up -d caddy`:
 
 ```bash
 TRUSTED_PROXIES="173.245.48.0/20 103.21.244.0/22 2400:cb00::/32"
@@ -358,33 +400,56 @@ check-in).
 ## Backups and restore
 
 **Docker.** One-click updates dump the database first, and a rollback restores that dump
-([Upgrading](UPGRADING.md#recovery-and-rollback)). `./setup.sh` takes no dump, so before a from-source upgrade make
-one yourself:
+([Upgrading](UPGRADING.md#recovery-and-rollback)). From source, `./setup.sh` (and so `--update`) dumps it before it
+moves the install to another version, with the command below, to
+`backups/pre-update-<time>-from-<version>.dump` in the clone: `<time>` in UTC, `<version>` the release the dump belongs
+to. The dumps are readable by their owner only, and they stay until you remove them.
+A checkout without a release tag takes none: make one with the command below. A stopped postgres is started for the
+dump. setup.sh stops before it changes the install when it can't take it: when postgres doesn't start, the dump fails,
+or `backups/` has less free space than the database takes (free some, or make `backups` a link to a directory on a
+larger disk). The install still runs its version, and only the clone has moved (to the new release, after `--update`):
+run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install runs. A dump by hand, at any
+time:
 
 ```bash
 docker compose exec -T postgres pg_dump -U mdmesh -Fc mdmesh > mdmesh-pre-upgrade.dump
 ```
 
-To go back to it, stop the server, restore, then build the release the dump was taken on:
+To go back to it, stop the server, restore, then build the release the dump was taken on (for one of setup.sh's, use
+its `backups/…` file in place of `mdmesh-pre-upgrade.dump`):
 
 ```bash
 docker compose stop server
-docker compose exec -T postgres pg_restore -U mdmesh -d mdmesh -c --if-exists < mdmesh-pre-upgrade.dump
+{ docker compose exec -T postgres pg_restore -f - < mdmesh-pre-upgrade.dump && printf 'COMMIT;\n\\echo Restored.\n'; } \
+  | docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U mdmesh -d mdmesh -c BEGIN \
+      -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO PUBLIC" -f -
 git checkout vX.Y.Z && ./setup.sh      # the release you upgraded from
 ```
+
+The restore empties the database and loads the dump in one transaction, and prints `Restored.` when it committed.
+Anything else (an error, or no `Restored.`) means nothing changed: the database is as it was. Don't use
+`pg_restore -c` instead: it drops only what the dump has, so a table the upgrade added that refers to one of those
+(0.5.0 adds one) makes it fail, and without a transaction it stops halfway.
 
 With a registry `IMAGE_OWNER`, add `--allow-downgrade` to that `./setup.sh`.
 
 **Native.** The installer writes a dump to `/opt/mdmesh/backups/` before each upgrade. The uninstaller writes one to
 `/root`. Restore **as the `mdmesh` role, never as `postgres`**: a superuser restore runs any function defined in the
-dump, so a tampered database could gain superuser rights. With the install present, as root:
+dump, so a tampered database could gain superuser rights. This needs PostgreSQL 15 or newer (before 15, `postgres`
+owns the `public` schema). With the install present, as root:
 
 ```bash
-PGPASSWORD="$(setpriv --reuid=mdmesh --regid=mdmesh --init-groups \
-  sed -n 's/.*name="JDBC.password" value="\([^"]*\)".*/\1/p' \
-  /opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml | head -n1)" \
-  pg_restore -h 127.0.0.1 -p 5432 -U mdmesh -d mdmesh -c --if-exists <dump-file>
+systemctl stop mdmesh-server
+{ pg_restore -f - <dump-file> && printf 'COMMIT;\n\\echo Restored.\n'; } \
+  | PGPASSWORD="$(setpriv --reuid=mdmesh --regid=mdmesh --init-groups \
+      sed -n 's/.*name="JDBC.password" value="\([^"]*\)".*/\1/p' \
+      /opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml | head -n1)" \
+    psql -h 127.0.0.1 -p 5432 -U mdmesh -d mdmesh -X -q -v ON_ERROR_STOP=1 -o /dev/null -c BEGIN \
+      -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC" -f -
+systemctl start mdmesh-server
 ```
+
+As on Docker, it prints `Restored.` when it committed; anything else means nothing changed.
 
 The installer and uninstaller print this command next to each dump they write. To restore an uninstall dump, install
 again first.
@@ -507,11 +572,13 @@ It never touches apt packages, your proxy or the git checkout.
 ## Security notes
 
 - Each install generates its own secrets. `.env` is mode 600.
-- Traffic uses TLS: on Docker through Cloudflare or Caddy, on native through your own proxy. Docker never publishes
+- Traffic uses TLS: on Docker through Cloudflare, Caddy or your own proxy, on native through your own proxy. Behind
+  your own proxy, the hop from it to MDMesh's edge is plain HTTP unless `MDMESH_ORIGIN_TLS=1`
+  ([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)). Docker never publishes
   the database and server ports. The agent speaks HTTPS only.
 - The admin must set a new password at first sign-in. A database the server created without an installer run has an
   admin no password works for, until an installer (or `scripts/dev-seed.sh`) sets one.
-- The Headwind launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket.
+- The legacy launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket.
 - The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, runs only
   the images they pin by digest, and answers only authorized callers (the recovery token, or the session of an admin
   who may update: a super-admin, or the org admin of a single-customer install). Apply and rollback only recreate

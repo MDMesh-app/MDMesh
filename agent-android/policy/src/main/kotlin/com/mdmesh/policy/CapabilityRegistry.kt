@@ -6,7 +6,9 @@ import com.mdmesh.policy.bluetooth.BluetoothPolicyFactory
 import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
+import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
+import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
 import com.mdmesh.policy.safeboot.SafeBootPolicy
@@ -46,6 +48,10 @@ class CapabilityRegistry(
     private val wifiRadio: WifiRadio? = null,
     /** Persisted `wifiRadio` off state (self-heal across reboots); in memory when not given. */
     private val wifiRadioState: WifiRadioOffState = InMemoryWifiRadioOffState(),
+    /** Shared with `device.wipe`: holds Factory reset: Block off once a wipe is accepted (#222). */
+    private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
+    /** Holds Factory reset: Block on while the device is in kiosk (the kiosk guard). */
+    private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
 ) {
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
@@ -68,7 +74,7 @@ class CapabilityRegistry(
             ScreenshotsPolicy.CAPABILITY_KEY to { ScreenshotsPolicyFactory.create(handle) },
             BluetoothPolicy.CAPABILITY_KEY to { BluetoothPolicyFactory.create(handle) },
             UsbStoragePolicy.CAPABILITY_KEY to { UsbStoragePolicyFactory.create(handle) },
-            FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle) },
+            FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),
@@ -89,7 +95,7 @@ class CapabilityRegistry(
     fun togglePolicies(): ResolvedToggles = toggles.current()
 
     /**
-     * `systemUpdatePolicy` (1.11). Not a toggle: only the config.apply `systemUpdate` section sets it, so it is not in
+     * `systemUpdatePolicy` (1.13). Not a toggle: only the config.apply `systemUpdate` section sets it, so it is not in
      * [toggles]. Its support is checked on every call, as theirs is.
      */
     val systemUpdate: SystemUpdateControl = SystemUpdateControl(DpmSystemUpdatePlatform(handle)) {

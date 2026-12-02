@@ -10,6 +10,7 @@
 
 package com.hmdm.rest.resource.support;
 
+import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.RolloutDAO;
 import com.hmdm.persistence.UnsecureDAO;
@@ -41,8 +42,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * installed or given up on, and until then each check-in looks again, so a failed install is retried with backoff.
  * The update that added the column stored each enrolled device's set then, so it sends no installs to the fleet; apps
  * already in a configuration before it are left as they are (Install config apps re-sends them). A device with no set
- * stored (enrolled after the update) or one stored for another configuration (moved) has its whole set decided; its
- * history holds what enrollment or the old configuration installed, so nothing is sent twice.</p>
+ * stored (a new device, on its first check-in) or one stored for another configuration (moved) has its whole set
+ * decided; its history holds what the old configuration or Install config apps installed, so nothing is sent
+ * twice.</p>
  */
 @Singleton
 public class AppReconciler {
@@ -67,7 +69,8 @@ public class AppReconciler {
 
     /**
      * @param appsRevision the revision stored for the device (null = none: decide its whole set)
-     * @return how many app.install were queued. Never throws.
+     * @return how many app.install were queued
+     * @throws com.hmdm.persistence.DeviceGoneException the device was deleted meanwhile; nothing else is thrown
      */
     public int reconcile(Device device, Set<String> deviceTokens, String appsRevision, long now) {
         try {
@@ -79,8 +82,8 @@ public class AppReconciler {
             List<Integer> ids = unsecureDAO.getConfigurationInstallVersionIds(cfgId);
             String current = AppReconcileDecision.revision(cfgId, ids);
             if (current.equals(appsRevision)) return 0;
-            // The versions this change added. A device with no set stored for its configuration (enrolled after the
-            // update, or moved here) has its whole set decided: enrollment's own installs are in its history.
+            // The versions this change added. A device with no set stored for its configuration (new, or moved here)
+            // has its whole set decided: what it already installed or has in flight is in its history.
             Set<Integer> added = new HashSet<Integer>(ids);
             if (cfgId.equals(AppReconcileDecision.configurationId(appsRevision))) {
                 added.removeAll(AppReconcileDecision.versionIds(appsRevision));
@@ -121,6 +124,8 @@ public class AppReconciler {
                         cfgId);
             }
             return queued;
+        } catch (DeviceGoneException e) {
+            throw e; // the device was deleted meanwhile: its caller answers as for an unknown device
         } catch (Exception e) {
             // A broken configuration fails on EVERY check-in of every device on it: WARN at most once
             // per minute per configuration id, DEBUG otherwise.

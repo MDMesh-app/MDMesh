@@ -116,6 +116,8 @@ public class AgentDeviceAccessTest {
                 Configuration c = new Configuration();
                 c.setId(id);
                 c.setCustomerId(CUSTOMER);
+                // Kiosk exit PINs saved before the 6-to-12-digit rule: the devices' own, and another configuration's.
+                c.setPassword(id == OWN_CONFIG ? "4931" : "7777");
                 return c;
             }
             @Override public List<com.hmdm.persistence.domain.ManagedAppPermission> getManagedAppPermissions(Integer id) {
@@ -124,7 +126,10 @@ public class AgentDeviceAccessTest {
             @Override public List<Application> getPlainConfigurationAppsOptimized(Integer id) { return new ArrayList<>(); }
         };
         AgentCommandDAO commandDAO = new AgentCommandDAO(null, null, null, null) {
-            @Override public void insert(AgentCommand c) { sideEffects.add("insert " + c.getDeviceNumber()); }
+            @Override public void insert(AgentCommand c) {
+                inserted.add(c);
+                sideEffects.add("insert " + c.getDeviceNumber());
+            }
             @Override public DeviceState getState(String n) { return new DeviceState(); }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return new ArrayList<>(); }
@@ -315,6 +320,7 @@ public class AgentDeviceAccessTest {
         routes.put("commands", () -> resource.listCommands(number, null));
         routes.put("locations", () -> resource.listLocations(number, null));
         routes.put("forceSync", () -> resource.forceSync(number));
+        routes.put("retryConfig", () -> resource.retryConfig(number));
         return routes;
     }
 
@@ -327,6 +333,83 @@ public class AgentDeviceAccessTest {
             assertEquals(Collections.singletonMap("connected", open), r.getData());
         }
         assertEquals("the wake goes out either way", Arrays.asList("wake " + VISIBLE, "wake " + VISIBLE), sideEffects);
+    }
+
+    private final List<AgentCommand> inserted = new ArrayList<>();
+
+    private static AgentCommand kioskEnter(String payload) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType("kiosk.enter");
+        cmd.setPayload(payload);
+        return cmd;
+    }
+
+    private Response bulk(AgentCommand cmd, Integer... ids) {
+        AgentBulkCommandRequest req = new AgentBulkCommandRequest();
+        req.setDeviceIds(Fakes.list(ids));
+        req.setCommand(cmd);
+        return resource.queueCommandBulk(req);
+    }
+
+    @Test
+    public void aKioskEnterWithAPinOutsideTheRuleIsRefusedBeforeAnythingIsQueued() {
+        // Every short PIN is refused alike, a configuration's included: the answer says nothing about stored PINs.
+        for (String pin : new String[]{"1234", "4931", "7777", "letmeout"}) {
+            AgentCommand cmd = kioskEnter("{\"mode\":\"launcher\",\"password\":\"" + pin + "\"}");
+            Response one = resource.queueCommand(VISIBLE, cmd);
+            assertEquals(pin, Response.ResponseStatus.ERROR, one.getStatus());
+            assertEquals(com.hmdm.util.KioskExitPin.FORMAT_MESSAGE, one.getMessage());
+            assertEquals(com.hmdm.util.KioskExitPin.FORMAT_MESSAGE, bulk(cmd, VISIBLE_ID).getMessage());
+        }
+        assertEquals("nothing queued or woken", Collections.emptyList(), sideEffects);
+
+        for (String pin : new String[]{"\"482139\"", "\"\"", "null"}) {
+            AgentCommand cmd = kioskEnter("{\"mode\":\"launcher\",\"password\":" + pin + "}");
+            assertEquals(pin, Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
+        }
+    }
+
+    @Test
+    public void returnToConfiguredKioskGetsEachDevicesOwnConfigurationPinFromTheServer() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        // The console sends no PIN; a PIN a client puts in anyway is replaced, never checked or passed on.
+        AgentCommand cmd = kioskEnter("{\"mode\":\"launcher\",\"configuredPin\":true,\"password\":\"7777\"}");
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
+        login(true);
+        assertEquals(Response.ResponseStatus.OK, bulk(cmd, VISIBLE_ID, HIDDEN_ID).getStatus());
+        assertEquals(3, inserted.size());
+        for (AgentCommand queued : inserted) {
+            com.fasterxml.jackson.databind.JsonNode p = json.readTree(queued.getPayload());
+            assertEquals("the legacy PIN of the device's own configuration", "4931", p.get("password").asText());
+            assertNull("the request key doesn't reach the agent", p.get("configuredPin"));
+            assertEquals("launcher", p.get("mode").asText());
+        }
+    }
+
+    @Test
+    public void returnToConfiguredKioskOnADeviceWithoutAConfigurationIsRefusedOrSkipped() {
+        devices.get(VISIBLE).setConfigurationId(null);
+        AgentCommand cmd = kioskEnter("{\"mode\":\"launcher\",\"configuredPin\":true}");
+        assertEquals("error.agent.command.noConfiguration", resource.queueCommand(VISIBLE, cmd).getMessage());
+        login(true);
+        Response r = bulk(cmd, VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) r.getData();
+        assertEquals(1, result.get("queued"));
+        assertEquals(Fakes.list(VISIBLE_ID), result.get("skipped"));
+    }
+
+    @Test
+    public void retryConfigOnAnAgentWithoutConfigurationsQueuesAndWakesNothing() {
+        socketOpen = true;
+        Response r = resource.retryConfig(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        Map<String, Object> expected = new java.util.LinkedHashMap<>();
+        expected.put("result", "unsupported");
+        expected.put("connected", true);
+        assertEquals(expected, r.getData());
+        assertEquals(Collections.emptyList(), sideEffects);
     }
 
     @Test
@@ -391,6 +474,102 @@ public class AgentDeviceAccessTest {
         assertEquals(1, data.get("queued"));
         assertEquals(Collections.singletonList(HIDDEN_ID), data.get("skipped"));
         assertTrue(sideEffects.toString(), sideEffects.stream().noneMatch(s -> s.endsWith(HIDDEN)));
+    }
+
+    @Test
+    public void everyRouteThatQueuesForADeviceRefusesAWipedOne() {
+        // The console greys these out for a wiped device, but a page opened before the wipe, or the API, still asks.
+        devices.get(VISIBLE).setWipedAt(1000L);
+        socketOpen = true;
+        Map<String, Supplier<Response>> routes = perDeviceRoutes(VISIBLE);
+        for (String name : new String[]{"queueCommand", "syncApps", "retryConfig"}) {
+            Response r = routes.get(name).get();
+            assertEquals(name, Response.ResponseStatus.ERROR, r.getStatus());
+            assertEquals(name, "error.agent.command.wiped", r.getMessage());
+        }
+        assertEquals("nothing queued or woken", Collections.emptyList(), sideEffects);
+        assertEquals("its history and state still read", Response.ResponseStatus.OK, routes.get("commands").get().getStatus());
+    }
+
+    @Test
+    public void everyRouteThatQueuesForADeviceAnswersAnUnknownOneAlike() {
+        Map<String, Supplier<Response>> routes = perDeviceRoutes("NO-SUCH-DEVICE");
+        for (String name : new String[]{"queueCommand", "syncApps", "retryConfig", "forceSync"}) {
+            assertEquals(name, "error.agent.device.unknown", routes.get(name).get().getMessage());
+        }
+        assertEquals(Collections.emptyList(), sideEffects);
+    }
+
+    @Test
+    public void aWipedDeviceTheUserCannotSeeIsRefusedForAccessNotAsWiped() {
+        devices.get(HIDDEN).setWipedAt(1000L);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType("device.lock");
+        Response r = resource.queueCommand(HIDDEN, cmd);
+        assertEquals("not a way to learn a hidden device was wiped", "error.permission.denied", r.getMessage());
+    }
+
+    @Test
+    public void aDeviceNoLongerMarkedWipedTakesCommandsAgain() {
+        // The mark is lifted when the wipe reports failed or the device checks in after it (AgentResource).
+        devices.get(VISIBLE).setWipedAt(1000L);
+        devices.get(VISIBLE).setWipedAt(null);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType("device.lock");
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void bulkCommandsSkipWipedDevices() {
+        login(true);
+        devices.get(HIDDEN).setWipedAt(1000L);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType("device.lock");
+
+        Response r = bulk(cmd, VISIBLE_ID, HIDDEN_ID);
+
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        Map<String, Object> data = (Map<String, Object>) r.getData();
+        assertEquals(1, data.get("queued"));
+        assertEquals(Collections.singletonList(HIDDEN_ID), data.get("skipped"));
+        assertEquals(Arrays.asList("insert " + VISIBLE, "wake " + VISIBLE), sideEffects);
+    }
+
+    @Test
+    public void destructiveCommandsAreNeverQueuedInBulk() {
+        login(true);
+        for (String type : new String[]{"device.wipe", "device.passcodeReset", "app.uninstall", " App.Uninstall ",
+                "app.setHidden"}) {
+            AgentCommand cmd = new AgentCommand();
+            cmd.setType(type);
+            cmd.setPayload("{\"packageName\":\"com.example.pos\"}");
+            Response r = bulk(cmd, VISIBLE_ID, HIDDEN_ID);
+            assertEquals(type, Response.ResponseStatus.ERROR, r.getStatus());
+            assertEquals(type, "error.agent.command.bulkForbidden", r.getMessage());
+        }
+        assertEquals("nothing queued or woken", Collections.emptyList(), sideEffects);
+
+        // One device at a time, from its page, they still go through.
+        AgentCommand uninstall = new AgentCommand();
+        uninstall.setType("app.uninstall");
+        uninstall.setPayload("{\"packageName\":\"com.example.pos\"}");
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, uninstall).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void theConsolesBulkActionsStillGoOut() {
+        login(true);
+        for (String type : new String[]{"device.lock", "device.reboot", "device.ring", "device.ringStop",
+                "device.alert", "device.lockscreenMessage", "device.powerMode", "device.locationMode", "kiosk.enter",
+                "kiosk.exit", "kiosk.clearPinLockout", "apps.scan"}) {
+            AgentCommand cmd = new AgentCommand();
+            cmd.setType(type);
+            Response r = bulk(cmd, VISIBLE_ID, HIDDEN_ID);
+            assertEquals(type, Response.ResponseStatus.OK, r.getStatus());
+            assertEquals(type, 2, ((Map<String, Object>) r.getData()).get("queued"));
+        }
     }
 
     @Test

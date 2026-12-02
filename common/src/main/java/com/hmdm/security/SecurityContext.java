@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -46,6 +47,9 @@ public class SecurityContext {
      * <p>A reference to current user associated with request being processed.</p>
      */
     private final Integer customerId;
+
+    /** Whether this request gave the current user's password; a context lasts for one request. */
+    private boolean currentPasswordConfirmed;
 
     /**
      * <p>Constructs new <code>SecurityContext</code> instance.</p>
@@ -99,6 +103,16 @@ public class SecurityContext {
      */
     public Optional<User> getCurrentUser() {
         return Optional.ofNullable(this.currentUser);
+    }
+
+    /** Records that this request gave the current user's password, and that it was right. */
+    public void confirmCurrentPassword() {
+        this.currentPasswordConfirmed = true;
+    }
+
+    /** True when this request gave the current user's password ({@link #confirmCurrentPassword}). */
+    public boolean isCurrentPasswordConfirmed() {
+        return this.currentPasswordConfirmed;
     }
 
     /**

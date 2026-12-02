@@ -6,6 +6,7 @@ Thanks for being here. Code, docs, bug reports and ideas all help. This guide ge
 - 💡 **Idea?** → [open a feature request](https://github.com/MDMesh-app/MDMesh/issues/new?template=feature_request.yml)
 - 🔧 **Code?** → read on, then send a focused PR.
 - **Security issue?** → see [SECURITY.md](SECURITY.md). Please don't file it publicly.
+- 🤖 **Using a coding agent?** → point it at [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -75,7 +76,7 @@ stack.
 |------|----------|--------------|------|
 | **T0** | `t0-fast.yml` | Build + DB-free tests for each plane you touched (agent: detekt too), the supervisor smoke test, the edge (Caddy + compose) check | Every PR and push to `main` |
 | **T1** | `t1-e2e.yml` | The [Agent v1 end-to-end loop](docs/DEV.md#end-to-end-agent-loop-agent-v1) against a real server + Postgres, isolated from your dev stack | PRs and pushes to `main` that touch the server, `proto/`, `install/` or the dev stack |
-| **T2** | `t2-native.yml` | The [native rig](docs/DEV.md#t2-native-rig-native-install--upgrade): fresh install, upgrade, killed upgrade, on Debian 12, Debian 13 and Ubuntu 24.04 | PRs that touch the installers or the rig; nightly; by hand; before every release ([RELEASING.md](RELEASING.md)) |
+| **T2** | `t2-native.yml` | The [native rig](docs/DEV.md#t2-native-rig-native-install--upgrade): fresh install, upgrade, killed upgrade, on Debian 12, Debian 13 and Ubuntu 24.04 | PRs that touch the installers, the rig or a `pom.xml`; nightly; by hand; before every release ([RELEASING.md](RELEASING.md)) |
 
 The exact triggers are the path filters in each workflow under `.github/workflows/` (the `paths` job in T0/T1,
 `on.pull_request.paths` in T2). In T0 and T1, a change under `.github/`, to a compose file, a lockfile, a `package.json`, a `tsconfig*.json` or a
@@ -111,11 +112,17 @@ Dependabot opens grouped PRs every Monday ([`.github/dependabot.yml`](.github/de
 - **Ignored lines wait for their migration.** Each `ignore` names the migration that lifts it; remove it in that
   migration's PR, never piecemeal. The `agent-toolchain` group (AGP 9 and everything coupled to it) stays red until
   the AGP 9 migration and is never merged piecemeal.
-- **License changes** (e.g. Liquibase 5 → FSL) are blocked until reviewed against
-  [ADR-0008](docs/adr/0008-licensing-and-rebrand.md).
+- **Licences.** Every build checks its third-party components against
+  [docs/licenses/allowed.txt](docs/licenses/allowed.txt) and fails in CI on any other licence (Liquibase 5 and later is
+  FSL, for one). [docs/licenses/policy.md](docs/licenses/policy.md) says what to do then, and how to update the
+  inventory when `t0-fast` warns that the components changed.
 - **One JDK, one Node line.** The server is **JDK 17** everywhere. Node is the current LTS (today **24**); every place
   that names it (`web/package.json` `engines`, `@types/node`, both Node images, the native installer's `NODE_VER`)
   moves in one PR, a few months after the next even line becomes LTS.
+- **Native Tomcat.** `TOMCAT_VER` in install/install-native.sh moves with docker/server.Dockerfile's `tomcat` tag
+  (t0-fast fails until it does): push it into the Dependabot PR, with `TOMCAT_SHA` from Apache's own `.sha512`, checked
+  first with `gpg --verify apache-tomcat-X.tar.gz.asc` against downloads.apache.org/tomcat/tomcat-9/KEYS. Compare `tar tzf` of the old and new tarballs: a name gone from
+  bin/ or lib/ needs the installer to remove it.
 - **Base images float**, so rebuilds pick up patches. The edge's `caddy` image is pinned, so the Caddyfile parser only
   changes through a Dependabot PR that T0's `edge` check has passed.
 - **Vendored CI actions** (`.github/actions/ci-kit/`) change only by re-running `scripts/vendor.sh` in the

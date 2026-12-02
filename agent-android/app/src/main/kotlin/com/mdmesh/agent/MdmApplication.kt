@@ -1,12 +1,17 @@
 package com.mdmesh.agent
 
 import android.app.Application
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.mdmesh.agent.provisioning.FileProvisioning
 import com.mdmesh.agent.service.WakeKeepAlive
+import com.mdmesh.core.di.AgentScope
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.sync.CheckInWorker
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -18,6 +23,8 @@ import javax.inject.Inject
 class MdmApplication : Application(), Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var userSetup: AndroidUserSetup
+    @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -30,5 +37,7 @@ class MdmApplication : Application(), Configuration.Provider {
         CheckInWorker.scheduleOnProcessStart(this) // prompt check-in on every cold start (install, reboot, kill)
         WakeKeepAlive.schedule(this)   // doze-proof reconcile heartbeat
         FileProvisioning.importInBackground(this) // adb enrollment: an enroll.json pushed after set-device-owner
+        // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
+        scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }
     }
 }

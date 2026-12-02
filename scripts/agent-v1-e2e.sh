@@ -10,6 +10,8 @@
 # "admin" (or DEV_ADMIN_PASSWORD; pass the same value as ADMIN_PW). (See docs/DEV.md "End-to-end agent loop".)
 #
 # Usage: [ADMIN_PW=<admin password>] scripts/agent-v1-e2e.sh [BASE_URL]      (defaults: admin, http://localhost:8080)
+# With E2E_SECRETS_FILE set, the secrets the run sent are appended to it as NAME=value lines on exit, for T1's log
+# canary (scripts/secret-canary.sh).
 set -euo pipefail
 BASE="${1:-${BASE_URL:-http://localhost:8080}}"
 CJ="$(mktemp)"; OJ=""
@@ -27,6 +29,10 @@ rid_of(){ curl -s -b "$CJ" "$BASE/rest/private/agent/v1/rollout/active" | python
 try: d=json.load(sys.stdin)['data'] or {}; print(d['id'] if d.get('targetVersion')==sys.argv[1] else '')
 except Exception: pass" "$1"; }
 cleanup(){
+  # Every secret the run sent, even after an abort; a new one joins this list. ADMIN_PW is empty unless set, so the
+  # default "admin" (in every line that names the admin) is left out.
+  [ -z "${E2E_SECRETS_FILE:-}" ] || (umask 077; for v in ADMIN_PW MD5 OPW QRKEY TOK TOK2 TOK3 TOK4 TOK5 TOK6 TOK7 TOK8 \
+    SEC OLDSEC RSEC SEC8; do [ -z "${!v:-}" ] || printf '%s=%s\n' "$v" "${!v}"; done >> "$E2E_SECRETS_FILE")
   # A rollout exists before its id is known: if the create's response was lost, find it again by its targetVersion.
   [ -n "$LIVE_RID" ] || [ -z "$LIVE_RVER" ] || LIVE_RID=$(rid_of "$LIVE_RVER" || true)
   [ -z "$LIVE_RID" ] || curl -s -b "$CJ" -X POST "$BASE/rest/private/agent/v1/rollout/$LIVE_RID/cancel" >/dev/null || true
@@ -169,6 +175,8 @@ echo "== desired-state: kiosk (mainAppId is an application VERSION id) =="
 # kiosked. The main app is picked from the device configuration's install apps; its
 # applications.id and applicationVersions.id differ, so matching by the wrong id fails here.
 KCFG_SRC=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/$CFG_ID")
+# shellcheck disable=SC2034  # for the log canary only: cleanup() reads it by name
+QRKEY=$(echo "$KCFG_SRC" | field "d['data'].get('qrCodeKey') or ''") || true
 KAPPS=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/applications/$CFG_ID")
 KPICK=$(echo "$KAPPS" | field "' '.join(str(x) for x in next((a['id'],a['usedVersionId'],a['pkg']) for a in d['data'] if a.get('selected') and a.get('action')==1 and a.get('usedVersionId') and a.get('pkg') and a['id']!=a['usedVersionId']))")
 read -r KAPP_ID KVID KPKG <<<"$KPICK"

@@ -22,8 +22,8 @@
 # (non-zero, with ERR lines saying what state it is in) if the rollback itself can't recover.
 #
 # supervisor/test.js drives it with a stub docker (order, exit codes, messages). tests/rollback-e2e runs the update and
-# the rollback for real (docker:dind, postgres:14): across a schema change, from v0.4.0 and from main, with a restore
-# that fails at its very end and a backup cut short (both must leave the database as it was).
+# the rollback for real (docker:dind, the compose file's postgres): across a schema change, from v0.4.0 and from main,
+# with a restore that fails at its very end and a backup cut short (both must leave the database as it was).
 set -uo pipefail   # deliberately NOT -e: failures are handled explicitly so we can roll back.
 # Everything these scripts create is private: the DB dump holds password hashes, and the .env snapshot, the pointer
 # and restore.log sit beside it. (The host .env is only rewritten in place: sed -i and >> keep its mode and owner.)

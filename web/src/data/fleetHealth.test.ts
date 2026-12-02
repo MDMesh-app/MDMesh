@@ -16,6 +16,13 @@ describe('presenceOf', () => {
     expect(presenceOf(RECENT, false, NOW)).toBe('online');
   });
 
+  // #185: offline after 30 minutes with nothing, about three heartbeats, so a late heartbeat (Doze) stays online.
+  it('stays online through a late check-in, and is offline after 30 minutes with nothing', () => {
+    expect(presenceOf(NOW - 25 * 60_000, false, NOW)).toBe('online');
+    expect(presenceOf(NOW - 30 * 60_000, false, NOW)).toBe('online');
+    expect(presenceOf(NOW - 31 * 60_000, false, NOW)).toBe('offline');
+  });
+
   // #137: the phone erases itself before it can report, so its last check-in says nothing.
   it('is wiped once the server delivered a factory reset, whatever the last check-in and configuration say', () => {
     const wipedAt = NOW - 2 * 3600_000;

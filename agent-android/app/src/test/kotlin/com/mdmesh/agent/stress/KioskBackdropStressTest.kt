@@ -4,23 +4,36 @@ import android.app.ActivityManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import android.view.ViewGroup
 import com.mdmesh.agent.R
 import com.mdmesh.agent.ui.BackdropDrawable
 import com.mdmesh.agent.ui.BackdropFit
+import com.mdmesh.agent.ui.DecodeLimits
 import com.mdmesh.agent.ui.Focal
+import com.mdmesh.agent.ui.KioskBackdrop
 import com.mdmesh.agent.ui.KioskScrim
 import com.mdmesh.agent.ui.TextPlate
+import com.mdmesh.core.kiosk.KioskBackgroundImageStore.Obtained
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.KioskBackgroundImageDto
 import com.mdmesh.proto.KioskThemeDto
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -185,6 +198,66 @@ class KioskBackdropStressTest : KioskHarness() {
             (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
         }
         else -> emptyList()
+    }
+
+    /**
+     * Decodes run one at a time in the process: an image queued behind another one's decode (the CI flake: an earlier
+     * test's decode still running) is still on its way, and settle() waits for it.
+     */
+    @Test fun anImageQueuedBehindAnotherDecodeIsAwaited() {
+        cache()
+        launch(grid)
+        holdingTheDecodeLane(releaseAfterMs = 1_000) {
+            saveKiosk(withImage(grid))
+            settle()
+            assertTrue("the queued image is painted once settled", backdrop() != null)
+        }
+    }
+
+    /** A decode still holding the lane (a cleared or superseded one, another launcher's) keeps settle() waiting. */
+    @Test fun aDecodeHoldingTheLaneIsBusy() {
+        launch(grid)
+        assertFalse(activity.backdropBusy)
+        holdingTheDecodeLane { assertTrue("busy while the lane is held", activity.backdropBusy) }
+    }
+
+    /** A job cancelled while waiting to retry winds down after its successor started: the successor stays busy. */
+    @Test fun anImageWantedWhileAnotherWaitsToRetryIsOnItsWay() {
+        launch(grid)
+        val scope = CoroutineScope(Dispatchers.Main)
+        try {
+            val other = KioskBackdrop(scope, activity.backgroundImages, DecodeLimits.NORMAL) { _, _ -> }
+            other.want(image, 800, Color.BLACK) // not cached, the download fails: it waits to retry
+            val deadline = System.currentTimeMillis() + 10_000
+            while (other.busy) {
+                check(System.currentTimeMillis() < deadline) { "never waited to retry" }
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(25)
+            }
+            val obtained = runBlocking { activity.backgroundImages.obtain(image) }
+            assertTrue("the first load is in its retry wait, not finished", obtained is Obtained.Retry)
+            other.want(image.copy(sha256 = "ab".repeat(32)), 800, Color.BLACK)
+            assertTrue("the new image is on its way", other.busy)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** Holds the process's decode lane for [block]: given back after [releaseAfterMs] (if set), always at the end. */
+    private fun holdingTheDecodeLane(releaseAfterMs: Long? = null, block: () -> Unit) {
+        val lane = KioskBackdrop.decodes
+        runBlocking { withTimeout(10_000) { lane.lock() } } // after any decode left over from an earlier test
+        val release = CountDownLatch(1)
+        val holder = thread {
+            release.await(releaseAfterMs ?: Long.MAX_VALUE, TimeUnit.MILLISECONDS)
+            lane.unlock()
+        }
+        try {
+            block()
+        } finally {
+            release.countDown()
+            holder.join()
+        }
     }
 
     @Test fun noImageMeansThePlainColour() {

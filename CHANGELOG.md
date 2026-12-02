@@ -9,11 +9,107 @@ Unreleased.
 
 ## Unreleased
 
+Upgrading
+- Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
+  install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
+  offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
+  and checks that before it changes anything. A quick start downloads the script with a
+  block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
+  `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+
 New
 - Enrollment over adb, for devices that can't scan a QR code (no camera, no Google setup wizard, GrapheneOS): the
   Enroll page's new **JSON (adb)** tab downloads the code as `enroll.json`, with the Wi-Fi from step 1, and shows the
   adb commands that push it. The agent reads the file once, joins its Wi-Fi, deletes it and enrolls
   ([DEPLOY.md](https://github.com/MDMesh-app/MDMesh/blob/main/DEPLOY.md#enrolling-over-adb)).
+
+Under the hood
+- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
+  used shows up in the server's or the database's logs.
+
+## v0.6.2 — 2026-12-01
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**: the kiosk fixes and the Agent lines
+  below need it, and older agents keep working. This is a security release for kiosk devices, so it doesn't wait for
+  0.7.0.
+- A device whose kiosk covers a setup wizard that never finished shows the wizard again once its agent is updated:
+  finish setup on it and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v062)).
+
+Security
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front. A kiosk configuration that lists the
+  MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs this release's agent (thanks
+  @alessfi for the report).
+- Agent: a failed app download names only its server, so a signed download link's token no longer shows in the
+  console. Needs this release's agent.
+
+Fixes
+- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which brought the wizard back
+  at every boot. The kiosk waits for setup to finish, then starts by itself; if setup never reports finished, after
+  30 to about 45 minutes or at the third restart. **Enter kiosk** and **Return to kiosk** still enter at once. The
+  configuration panel keeps showing the kiosk as deferred, also once it runs, until the next configuration change or
+  agent update; the device's **Kiosk** row shows whether it runs. Needs this release's agent (#295, thanks @alessfi).
+- Enrollment: a new device applies its configuration before it downloads the configuration's apps, so its kiosk no
+  longer waits for the downloads: it shows an app marked not installed until it arrives. A configuration with app
+  permission rules shows that first apply as failed (app not installed), and the device under Needs attention, until
+  the app installs, as it already does when an app is added to a configuration. No new agent needed.
+- Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
+  saved, instead of being left half applied until the server sent it again (up to an hour later).
+- Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
+  instead of reporting it applied.
+- Agent: an app download that an HTTPS server redirects to plain HTTP fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: an app install logs its progress in logcat (how much it downloaded, how long that took, and how it ended),
+  so a slow install can be told from a stuck one. Needs this release's agent (thanks @alessfi).
+- Devices: a device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0
+  covered a failure while storing its state only). A failure while sending the commands can still show it Online.
+- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
+  keys (`policies.screenshots` …).
+- Native installs, `./setup.sh` and the update service try again a release download that GitHub's file servers refuse
+  (HTTP 618), instead of leaving the install without the agent APK until later. The installers need curl 7.71 or newer
+  for this, and with it retry any failed release download for up to a minute. Quick-start installs get the update
+  service's retry after `docker compose pull && docker compose up -d`, since updates never replace it.
+
+Under the hood
+- Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
+  ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
+
+## v0.6.1 — 2026-12-01
+
+Upgrading
+- Device app settings: reading or saving a device's own app settings through the API now needs the role permission to
+  edit device app settings, as the role editor says (thanks @jzelez, #221;
+  [UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
+- Native installs: the update downloads Tomcat from archive.apache.org; a host that can't reach it stops before it
+  changes the install ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v061)).
+
+Security
+- Native installs: an update brings Tomcat to 9.0.124 (from 9.0.89), which fixes CVE-2026-77791 and other Tomcat
+  issues. Docker installs have run 9.0.124 since v0.6.0.
+
+Fixes
+- Audit log: starting an agent rollout (with the agent and its canary devices), promoting it to the rest of the
+  fleet, and cancelling it (Finish in the console) are now recorded, with who did it (#265).
+- Legacy launcher QR codes (`LEGACY_DEVICE_API=1`): a device ID, group, customer name or `useId` with quotes or control
+  characters no longer breaks the code.
+- Library: an uploaded split APK bundle is named after the app label in its base APK, or its package name when it
+  has no label, not the archive's filename, and shows the base APK's version name.
+- The console now shows a device offline after 30 minutes without a check-in instead of 10. The agent checks in
+  about every 10 minutes, later when Android's Doze holds it back, so healthy devices flickered offline (#185). The
+  Deploy dialog, which called a device online for two hours, now uses the same rule and shows wiped devices as
+  Wiped, and no longer lets you pick them. The Enroll page watches for new devices for 60 minutes instead of 30.
+- Native installs and `./setup.sh`: a GitHub server error (HTTP 500, 502, 503 or 504), HTTP 429 or a timeout while
+  looking up or downloading the release no longer leaves the install without the agent APK: the request is tried again
+  for up to a minute, and if GitHub keeps failing the installer says so. A rate limit answered with HTTP 403, or a
+  Retry-After longer than a minute, is not waited out. A stalled download now times out.
+
+Under the hood
+- Dependencies: PostgreSQL JDBC driver 42.7.15, swagger-jersey2-jaxrs 1.6.17 (server); vite 8.4.0, react-intl
+  12.2.2, react-router 8.5.3 (console).
+
+0.7.0 is a longer cycle, with patches in between.
 
 ## v0.6.0 — 2026-11-27
 

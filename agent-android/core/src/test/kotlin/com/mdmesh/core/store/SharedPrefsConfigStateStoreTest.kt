@@ -55,6 +55,17 @@ class SharedPrefsConfigStateStoreTest {
     }
 
     @Test
+    fun `a saved document that no longer reads reports the stale revision, though its revision key is intact`() {
+        val store = SharedPrefsConfigStateStore(context)
+        store.delivered = doc
+        store.save(doc)
+        context.getSharedPreferences("mdm_config", Context.MODE_PRIVATE).edit().putString("doc", "{damaged").commit()
+
+        assertEquals(doc.revision, store.revision())
+        assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+    }
+
+    @Test
     fun `a save and a clear survive the process ending right after`() {
         val ending = SharedPrefsConfigStateStore(OnlyCommitsKept(context))
         ending.save(doc)

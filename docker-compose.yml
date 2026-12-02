@@ -114,6 +114,9 @@ services:
       # Proxies in front of the edge (a CDN, a load balancer) whose X-Forwarded-For it believes, as space-separated
       # CIDRs; set in .env. Unset or empty: none (docs/OPERATIONS.md, Sign-in limits).
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # The edge's access log, in the caddy_data volume (docs/OPERATIONS.md, Access log): 1 turns it on.
+      EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}
+      EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

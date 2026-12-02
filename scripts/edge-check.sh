@@ -10,7 +10,7 @@
 #   1e. docs/proxies' HTTPS-origin lines, in nginx, Apache, Caddy and Traefik in front of a real edge: they reach it with
 #       MDMesh's CA and refuse it with another (each checks the edge's certificate).
 #   2. `docker compose config -q` for every compose file / overlay / profile combination the installers use; what the
-#      proxy overlay publishes and passes to the edge.
+#      proxy overlay publishes and passes to the edge; the access log settings every combination passes.
 #   2a. The host ports a setup.sh re-run reads from `docker compose config` (install/lib/ports.sh), per compose list.
 #   2b. A digest pin comes out of `docker compose config --images` whole, as supervisor/apply.sh requires of it.
 #   3. /healthz and /healthz/supervisor (with or without a trailing slash), served by that caddy against stub upstreams:
@@ -23,6 +23,8 @@
 #      browser security headers (HSTS only over HTTPS).
 #   3d. Behind your own proxy (:8080, plain HTTP and the HTTPS origin): the client address from your proxy only, path
 #      checks, headers, and the origin certificate with and without a server name. Uses a throwaway internal network.
+#   3e. The access log (EDGE_ACCESS_LOG): off by default; on, one line per request, the user agent its only header, no
+#      secret from a URL; a value it doesn't accept, or a log it can't open, leaves it off and the edge serving.
 #   4. The dev stack (docker-compose.dev.yml over docker-compose.yml) with docker/dev.env alone, and that the overlay
 #      refuses to load without it.
 # Guards the v0.3.1 Cloudflare-mode break: `email {$ACME_EMAIL}` with the empty ACME_EMAIL that setup.sh and
@@ -68,6 +70,9 @@ MODES=(
   "behind your own proxy|SITE_ADDRESS=:8080 ACME_EMAIL= COMPOSE_PROFILES= TRUSTED_PROXIES= MDMESH_EXPOSURE=proxy EDGE_TRUSTED_PROXIES=192.0.2.10,2001:db8::/32 BASE_URL=https://mdm.example.com MDMESH_ORIGIN_TLS=0"
   "behind your own proxy, HTTPS origin|SITE_ADDRESS=:8080 ACME_EMAIL= COMPOSE_PROFILES= TRUSTED_PROXIES= MDMESH_EXPOSURE=proxy EDGE_TRUSTED_PROXIES=10.0.0.0/8 BASE_URL=https://mdm.example.com:8443 MDMESH_ORIGIN_TLS=1"
   "behind your own proxy, HTTPS origin on an IPv6 address|SITE_ADDRESS=:8080 ACME_EMAIL= COMPOSE_PROFILES= TRUSTED_PROXIES= MDMESH_EXPOSURE=proxy EDGE_TRUSTED_PROXIES=192.0.2.10 BASE_URL=https://[2001:db8::5] MDMESH_ORIGIN_TLS=1"
+  # The access log on (docs/OPERATIONS.md, Access log), as the compose files pass it.
+  "own-domain, access log|SITE_ADDRESS=mdm.example.com ACME_EMAIL=ops@example.com COMPOSE_PROFILES= EDGE_ACCESS_LOG=1 EDGE_ACCESS_LOG_DAYS=30"
+  "behind your own proxy, access log|SITE_ADDRESS=:8080 ACME_EMAIL= COMPOSE_PROFILES= TRUSTED_PROXIES= MDMESH_EXPOSURE=proxy EDGE_TRUSTED_PROXIES=192.0.2.10 BASE_URL=https://mdm.example.com MDMESH_ORIGIN_TLS=0 EDGE_ACCESS_LOG=1 EDGE_ACCESS_LOG_DAYS=3650"
 )
 for mode in "${MODES[@]}"; do
   label="${mode%%|*}"
@@ -442,9 +447,9 @@ cleanup_ot
 
 # --- 1d. The web image's own start: docker/web.Dockerfile's final stage (a stand-in page for the console, which needs
 # the web build), run as the image runs: the entrypoint as root, edge-peers.sh, then su-exec caddy through the wrapper.
-# Behind your own proxy with the HTTPS origin and a site.d holding a rule and an open file. Caddy runs as caddy, writes
-# its own state (the internal CA) and can't change its configuration; a reload through docker exec keeps the peers, the
-# origin and the checked rules. ---
+# Behind your own proxy with the HTTPS origin, the access log on, and a site.d holding a rule and an open file. Caddy
+# runs as caddy, writes its own state (the internal CA, the access log) and can't change its configuration; a reload
+# through docker exec keeps the peers, the origin, the checked rules and the access log. ---
 echo "The web image's start (docker/web.Dockerfile, without the console build):"
 IMG_D="$(mktemp -d)"; chmod 755 "$IMG_D"
 awk 'tolower($1) == "from" && $2 ~ /^caddy[:@]/ { s = 1 } s' "$ROOT/docker/web.Dockerfile" \
@@ -462,7 +467,8 @@ elif ! docker build -q -f "$IMG_D/Dockerfile" -t "$IMG_TAG" "$ROOT" > "$IMG_D/bu
   fail "web image start: the final stage did not build"; tail -5 "$IMG_D/build.log" | sed 's/^/         /'
 elif ! docker run -d --name "$IMG_CT" --network none -e MDMESH_EXPOSURE=proxy -e EDGE_TRUSTED_PROXIES=192.0.2.10 \
     -e EDGE_BIND=127.0.0.1:8080 -e BASE_URL=https://mdm.example.com -e MDMESH_ORIGIN_TLS=1 -e SITE_ADDRESS=:8080 \
-    -e ACME_EMAIL= -e TRUSTED_PROXIES= -v "$IMG_D/site.d:/etc/caddy/site.d:ro" -v "$IMG_D/site700:/etc/caddy/site700:ro" \
+    -e ACME_EMAIL= -e TRUSTED_PROXIES= -e EDGE_ACCESS_LOG=1 -e EDGE_ACCESS_LOG_DAYS=30 \
+    -v "$IMG_D/site.d:/etc/caddy/site.d:ro" -v "$IMG_D/site700:/etc/caddy/site700:ro" \
     "$IMG_TAG" >> "$IMG_D/docker.log" 2>&1; then
   fail "web image start: the container did not start"; tail -5 "$IMG_D/docker.log" | sed 's/^/         /'
 else
@@ -492,6 +498,13 @@ else
   chk "  the HTTPS origin" cfg_has '"internal"'
   chk "  the checked rule" cfg_has x-good
   chk "  not the open one" cfg_lacks x-open
+  chk "  the access log" cfg_has /data/access-log/access.log
+  chk "the access log is caddy's, 600, in a 700 directory" test \
+    "$(ex stat -c '%U %a' /data/access-log/access.log /data/access-log | tr '\n' ' ')" = "caddy 600 caddy 700 "
+  logged() { ex curl -sk -m 5 -o /dev/null -A edge-check-start --resolve mdm.example.com:8080:127.0.0.1 \
+      https://mdm.example.com:8080/ && sleep 0.5 \
+    && ex grep -qF '"user_agent":"edge-check-start"' /data/access-log/access.log; }
+  chk "  and Caddy writes a request to it" logged
   chk "caddy wrote its own state (the internal CA, its own)" test "$(owner /data/caddy/pki/authorities/local/root.crt)" = caddy
   chk "the Caddyfile and scripts are root's" test "$(owner /etc/caddy/Caddyfile /etc/caddy /usr/local/bin/caddy)" = root
   chk "caddy can't change its configuration (permission denied)" denied
@@ -528,6 +541,7 @@ else
   chk "  and keeps the proxy as trusted peer" cfg_has 192.0.2.10/32
   chk "  and the HTTPS origin" cfg_has '"internal"'
   chk "  and loads no rule the start left out" cfg_lacks x-open
+  chk "  and keeps the access log" cfg_has /data/access-log/access.log
 fi
 cleanup_img
 
@@ -537,13 +551,16 @@ ENVF="$(mktemp)"
 ENVF_CF="$(mktemp)"   # the same, plus the COMPOSE_PROFILES line setup.sh / quickstart.sh write for tunnel mode
 ENVF_PX="$(mktemp)"   # the same, plus the lines they write behind your own proxy (install/lib/modes.sh, mdm_mode_env)
 ENVF_NOTP="$(mktemp)"   # that, without TRUSTED_PROXIES
-trap 'cleanup_tmp; rm -f "$ENVF" "$ENVF_CF" "$ENVF_PX" "$ENVF_NOTP"' EXIT
+ENVF_LOG="$(mktemp)"   # the same as ENVF, with the access log on (docs/OPERATIONS.md, Access log)
+trap 'cleanup_tmp; rm -f "$ENVF" "$ENVF_CF" "$ENVF_PX" "$ENVF_NOTP" "$ENVF_LOG"' EXIT
 printf 'DB_PASSWORD=x\nBASE_URL=https://mdm.example.com\nHASH_SECRET=x\n' > "$ENVF"
 { cat "$ENVF"; echo COMPOSE_PROFILES=cloudflare; } > "$ENVF_CF"
 { cat "$ENVF"; echo MDMESH_BIND=127.0.0.1:8080; echo 'TRUSTED_PROXIES="host"'; echo MDMESH_ORIGIN_TLS=0
   echo MDMESH_SITE_DIR=/srv/mdmesh/site.d; } > "$ENVF_PX"
 grep -v '^TRUSTED_PROXIES=' "$ENVF_PX" > "$ENVF_NOTP"
-unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME MDMESH_BIND TRUSTED_PROXIES MDMESH_ORIGIN_TLS MDMESH_SITE_DIR
+{ cat "$ENVF"; echo EDGE_ACCESS_LOG=1; echo EDGE_ACCESS_LOG_DAYS=90; } > "$ENVF_LOG"
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME MDMESH_BIND TRUSTED_PROXIES MDMESH_ORIGIN_TLS MDMESH_SITE_DIR \
+  EDGE_ACCESS_LOG EDGE_ACCESS_LOG_DAYS
 
 echo "Compose (docker compose config -q):"
 COMBOS=(
@@ -890,6 +907,99 @@ for setup in "own domain (HTTPS)|https|SITE_ADDRESS=localhost" ":80 (tunnel, LAN
   if [ "$rc" -ne 0 ] && [ "$n" -eq 0 ]; then fail "ambiguous paths and headers ($label): probe container exited $rc"; fi
 done
 
+# --- 3e. The access log (docs/OPERATIONS.md, Access log), set up by docker/edge-peers.sh as at the image's start. Off
+# unless EDGE_ACCESS_LOG=1. On: one line per request, the user agent its only header, and no secret from a URL or a
+# header (QR key, password-reset token and login, signed-link and token parameters, Cookie, Authorization, Referer).
+# A value it doesn't accept, or a log it can't open, leaves the log off, saying why, and the edge still serves. ---
+ACCESS_LOG_PROBE="$(cat <<'PROBE'
+set -u
+F=0
+command -v curl >/dev/null || { echo "  FAIL no curl in the caddy image"; exit 1; }
+mkdir -p /srv /tmp/stub && echo spa > /srv/index.html
+printf '{\n\tadmin off\n}\n:8080 {\n\trespond "server" 200\n}\n' > /tmp/stub/8080
+caddy run --config /tmp/stub/8080 --adapter caddyfile >/dev/null 2>&1 &
+LOG=/data/access-log/access.log
+check() { # check <label> <command...>
+  l=$1; shift
+  if "$@"; then echo "  ok   access log: $l"; else echo "  FAIL access log: $l"; F=$((F + 1)); fi
+}
+# edge <EDGE_ACCESS_LOG> <EDGE_ACCESS_LOG_DAYS>: the edge-peers.sh settings for these values (its messages in
+# /tmp/peers.log), then the edge itself, started afresh. Values "-" are left unset.
+edge() {
+  caddy stop >/dev/null 2>&1 || true
+  ( [ "$1" = - ] || export EDGE_ACCESS_LOG="$1"; [ "$2" = - ] || export EDGE_ACCESS_LOG_DAYS="$2"
+    . /edge-peers.sh 2> /tmp/peers.log
+    caddy start --config /etc/caddy/Caddyfile --adapter caddyfile > /tmp/start.log 2>&1 && echo "$EDGE_LOG" > /tmp/edge-log ) \
+    || { echo "  FAIL access log: edge did not start with EDGE_ACCESS_LOG=$1 EDGE_ACCESS_LOG_DAYS=$2"; tail -3 /tmp/start.log; F=$((F + 1)); return 1; }
+  for _ in $(seq 1 50); do [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 200 ] && return 0; sleep 0.1; done
+}
+serves() { [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1/rest/public/name)" = 200 ]; }
+says() { grep -qF -- "$1" /tmp/peers.log; }
+# The running edge's configuration (its admin API) has $1.
+running_has() { curl -s -m 5 http://127.0.0.1:2019/config/ | grep -qF -- "$1"; }
+is_off() { [ "$(cat /tmp/edge-log)" = off ] && running_has '"apps"' && ! running_has access-log; }
+
+edge - - && { check "off by default" is_off; check "  still serving" serves; check "  no log file" test ! -e "$LOG"; }
+for v in yes 2 ' 1'; do
+  edge "$v" 30 && { check "EDGE_ACCESS_LOG='$v': off, saying why" says "EDGE_ACCESS_LOG is \"$v\", not 1 or 0"
+    check "  off" is_off; check "  still serving" serves; }
+done
+for d in 0 007 3651 99999 abc; do
+  edge 1 "$d" && { check "EDGE_ACCESS_LOG_DAYS='$d': off, saying why" says "EDGE_ACCESS_LOG_DAYS is \"$d\""
+    check "  off" is_off; check "  still serving" serves; }
+done
+mkdir -p /data && rm -rf /data/access-log && : > /data/access-log   # a file where the log's directory goes
+edge 1 7 && { check "a log that can't be opened: off, saying why" says "could not open /data/access-log/access.log"
+  check "  off" is_off; check "  still serving" serves; }
+rm -f /data/access-log
+
+edge 1 7 && {
+  check "EDGE_ACCESS_LOG=1: on" test "$(cat /tmp/edge-log)" = on
+  check "  in the running configuration" running_has /data/access-log/access.log
+  check "  kept 7 days" running_has '"roll_keep_days":7'
+  check "  at most 24 files a day" running_has '"roll_keep":168'
+  check "  a new file at midnight" running_has '"roll_at":["00:00"]'
+  check "  the file is 600 in a 700 directory" test "$(stat -c %a "$LOG" /data/access-log | tr '\n' ' ')" = "600 700 "
+  : > "$LOG"   # only the requests below (the start's own readiness probe is logged too)
+  UA='edge-check-agent/1.0'
+  req() { curl -s -m 5 -o /dev/null -A "$UA" -H 'Cookie: s=COOKIESECRET' -H 'Authorization: Bearer AUTHSECRET' \
+    -H 'Referer: https://mdm.example.com/rest/public/qr/REFERERSECRET' "http://127.0.0.1$1"; }
+  req '/rest/public/qr/QRKEYSECRET?size=300&deviceId=dev-1'
+  req '/rest/public/qr/json/QRJSONSECRET?create=1'
+  req '/REST/public/qr/QRCASESECRET'
+  req '/rest/public/passwordReset/settings/RESETTOKENSECRET'
+  req '/rest/public/passwordReset/recover/LOGINSECRET'
+  req '/rest/public/passwordReset/reset'
+  req '/files/app.apk?exp=1&sig=SIGSECRET&X-Amz-Signature=AMZSECRET&passwordResetToken=PRTSECRET&key=KEYSECRET&a=b'
+  req '/rest/private;x/users/current'
+  req '/'
+  sleep 1
+  check "  one line per request" test "$(grep -c '"msg":"handled request"' "$LOG")" = 9
+  check "  each with its user agent" test "$(grep -cF "\"user_agent\":\"$UA\"" "$LOG")" = 9
+  check "  no header logged" sh -c "! grep -qE '\"(headers|resp_headers)\"' '$LOG'"
+  check "  no secret from a URL or a header" sh -c "! grep -q SECRET '$LOG'"
+  check "  the QR key replaced" grep -qF '"uri":"/rest/public/qr/REDACTED?size=300&deviceId=dev-1"' "$LOG"
+  check "  the QR key replaced (JSON)" grep -qF '"uri":"/rest/public/qr/json/REDACTED?create=1"' "$LOG"
+  check "  the reset token replaced" grep -qF '"uri":"/rest/public/passwordReset/settings/REDACTED"' "$LOG"
+  check "  the login replaced" grep -qF '"uri":"/rest/public/passwordReset/recover/REDACTED"' "$LOG"
+  check "  a reset path without a secret kept" grep -qF '"uri":"/rest/public/passwordReset/reset"' "$LOG"
+  check "  secret parameters replaced, the others kept" grep -qF \
+    '"uri":"/files/app.apk?exp=1&sig=REDACTED&X-Amz-Signature=REDACTED&passwordResetToken=REDACTED&key=REDACTED&a=b"' "$LOG"
+  check "  a request refused at the edge logged with its status" grep -qF '"uri":"/rest/private;x/users/current"' "$LOG"
+}
+caddy stop >/dev/null 2>&1 || true
+exit "$F"
+PROBE
+)"
+echo "Access log (EDGE_ACCESS_LOG, docker/edge-peers.sh as at start):"
+out="$(docker run --rm --network none --add-host server:127.0.0.1 --add-host supervisor:127.0.0.1 \
+    -e SITE_ADDRESS=:80 -e ACME_EMAIL= -e COMPOSE_PROFILES= -v "$CADDYFILE:/etc/caddy/Caddyfile:ro" \
+    -v "$EDGE_PEERS:/edge-peers.sh:ro" "$CADDY_IMAGE" sh -c "$ACCESS_LOG_PROBE" 2>&1)" && rc=0 || rc=$?
+printf '%s\n' "$out"
+n="$(grep -c '^  FAIL' <<<"$out" || true)"
+FAILED=$((FAILED + n))
+if [ "$rc" -ne 0 ] && [ "$n" -eq 0 ]; then fail "access log: probe container exited $rc"; fi
+
 # --- 3d. Behind your own proxy (docker-compose.proxy.yml): the edge on :8080, in plain HTTP and as the HTTPS origin
 # (Caddy's own CA). The edge listens on :8080 like the server, so the stub server (echoing the forwarding headers it gets,
 # and the supervisor) runs in a second container, on an internal network of this check's own. Clients connect from
@@ -956,7 +1066,7 @@ STUB_NET="mdmesh-edgecheck-$$"
 STUB_CT="mdmesh-edgecheck-stub-$$"
 STUB_FILE="$(mktemp)"
 cleanup_stub() { docker rm -f "$STUB_CT" >/dev/null 2>&1 || true; docker network rm "$STUB_NET" >/dev/null 2>&1 || true; rm -f "$STUB_FILE"; }
-trap 'cleanup_tmp; cleanup_stub; rm -f "$ENVF" "$ENVF_CF" "$ENVF_PX" "$ENVF_NOTP"' EXIT
+trap 'cleanup_tmp; cleanup_stub; rm -f "$ENVF" "$ENVF_CF" "$ENVF_PX" "$ENVF_NOTP" "$ENVF_LOG"' EXIT
 cat > "$STUB_FILE" <<'STUB'
 {
 	admin off
@@ -1005,6 +1115,15 @@ cleanup_stub
 # only it passes COMPOSE_PROFILES=cloudflare. Everything that publishes a port, the dev stack included, must not.
 echo "Edge ports and mode (docker compose config caddy):"
 caddy_block() { awk '/^  caddy:$/ { p = 1; next } /^  [^ ]/ || /^[^ ]/ { p = 0 } p'; }
+# edge_log_env LABEL WANT CONFIG: the caddy service in CONFIG (docker compose config) gets EDGE_ACCESS_LOG and
+# EDGE_ACCESS_LOG_DAYS as WANT ("<log> <days>"; the access log, docs/OPERATIONS.md).
+edge_log_env() {
+  local got
+  got="$(caddy_block <<<"$3" | awk '$1 == "EDGE_ACCESS_LOG:" { l = $2 } $1 == "EDGE_ACCESS_LOG_DAYS:" { d = $2 }
+    END { gsub(/"/, "", l); gsub(/"/, "", d); print l " " d }')"
+  if [ "$got" = "$2" ]; then pass "$1: caddy gets EDGE_ACCESS_LOG, _DAYS = $got"
+  else fail "$1: caddy gets EDGE_ACCESS_LOG, _DAYS = '$got', want '$2'"; fi
+}
 # env file | compose arguments | published ports | COMPOSE_PROFILES the caddy container gets
 PORT_COMBOS=(
   "$ENVF_CF|-f docker-compose.yml --profile cloudflare|no|cloudflare"
@@ -1030,6 +1149,15 @@ for combo in "${PORT_COMBOS[@]}"; do
     pass "compose $what: caddy publishes $has ports, COMPOSE_PROFILES='$profiles'"
   else
     fail "compose $what: caddy publishes $has ports, COMPOSE_PROFILES='$profiles'; want $want_ports ports, '$want_profiles'"
+  fi
+  edge_log_env "compose $what" "0 30" "$out"
+done
+# .env's access log settings reach the edge as written, in each base compose file.
+for f in docker-compose.yml docker-compose.release.yml; do
+  if out="$(docker compose --env-file "$ENVF_LOG" -f "$f" config caddy 2>&1)"; then
+    edge_log_env "compose $f with EDGE_ACCESS_LOG=1, EDGE_ACCESS_LOG_DAYS=90 in .env" "1 90" "$out"
+  else
+    fail "compose $f config caddy (access log on)"; printf '%s\n' "$out" | tail -5 | sed 's/^/         /'
   fi
 done
 

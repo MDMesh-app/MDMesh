@@ -9,6 +9,10 @@ Unreleased.
 
 ## Unreleased
 
+Under the hood
+- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
+  used shows up in the server's or the database's logs.
+
 ## v0.6.2 — 2026-12-01
 
 Upgrading
@@ -57,8 +61,6 @@ Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
 - Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
   ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
-- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
-  used shows up in the server's or the database's logs.
 
 ## v0.6.1 — 2026-12-01
 

@@ -994,7 +994,7 @@ edge 1 7 && {
   req '/files/my%20app.apk'
   req '/'
   req_target 'http://mdm.example.com/rest/public/qr/ABSQRSECRET?size=300'
-  req_target 'HTTP://u:USERINFOSECRET@mdm.example.com:80/rest/public/passwordReset/settings/ABSRESETSECRET'
+  req_target 'HTTP://u:USERINFO@SECRET@mdm.example.com:80/rest/public/passwordReset/settings/ABSRESETSECRET'
   sleep 1
   check "  one line per request" test "$(grep -c '"msg":"handled request"' "$LOG")" = 18
   check "  each with its user agent" test "$(grep -cF "\"user_agent\":\"$UA\"" "$LOG")" = 18
@@ -1012,7 +1012,7 @@ edge 1 7 && {
   check "  a path with a dot segment cut at that segment" logged '/files/REDACTED'
   check "  an encoded space kept" logged '/files/my%20app.apk'
   check "  an absolute-form target cut after its host" logged 'http://mdm.example.com/REDACTED?size=300'
-  check "  and its user:password@ dropped" logged 'HTTP://mdm.example.com:80/REDACTED'
+  check "  and its user:password@ dropped, an @ in the password too" logged 'HTTP://mdm.example.com:80/REDACTED'
   check "  the request refused at the edge: one line, cut at its ';' segment, status 400" \
     test "$(status_of /rest/REDACTED)" = 400
 }

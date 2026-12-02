@@ -66,7 +66,8 @@
 # traffic, and they share the caddy_data volume with the edge's certificates and CA. No header but the user agent (no
 # cookie, Authorization or Referer). Secrets in a URL are replaced, in this order:
 #   - a request target in absolute form (GET http://host/rest/…, which the edge serves like /rest/…; only a forward proxy
-#     gets these from a real client) is cut after its host, its user:password@ dropped (http://host/REDACTED);
+#     gets these from a real client) is cut after its host, its user:password@ dropped up to the last @, as the server
+#     reads it (http://host/REDACTED);
 #   - a path that isn't plain is cut at its first such segment (/a/REDACTED), since the server may still read it as one
 #     of the paths below: a segment with an encoded ASCII character (%2E to %7F, which can spell a letter, a dot or a
 #     slash; an encoded space or non-ASCII letter stays readable), a malformed %, or a ";", an empty segment (//), or a
@@ -88,7 +89,7 @@
 			wrap json
 			request>headers delete
 			resp_headers delete
-			request>uri regexp "(?i)^([a-z][a-z0-9+.-]*://)(?:[^/?#@]*@)?([^/?#]*)[^?]*" "${1}${2}/REDACTED"
+			request>uri regexp "(?i)^([a-z][a-z0-9+.-]*://)(?:[^/?#]*@)?([^/?#]*)[^?]*" "${1}${2}/REDACTED"
 			request>uri regexp "(?i)^((?:/(?:[^/?%;]|%(?:[01][0-9a-f]|2[0-9a-d]|[89a-f][0-9a-f]))+)*?)/(?:(?:[^/?%;]|%(?:[01][0-9a-f]|2[0-9a-d]|[89a-f][0-9a-f]))*(?:%(?:2[ef]|[3-7][0-9a-f]|[0-9a-f]?(?:[^0-9a-f?]|$))|;)|/|\.\.?(?:/|\?|$))[^?]*" "${1}/REDACTED"
 			request>uri regexp "(?i)^(/rest/public/qr/(json/)?)[^?]*" "${1}REDACTED"
 			request>uri regexp "(?i)^(/rest/public/passwordReset/[^/?]+/)[^?]*" "${1}REDACTED"

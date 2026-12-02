@@ -910,7 +910,8 @@ done
 # --- 3e. The access log (docs/OPERATIONS.md, Access log), set up by docker/edge-peers.sh as at the image's start. Off
 # unless EDGE_ACCESS_LOG=1. On: one line per request, the user agent its only header, and no secret from a URL or a
 # header (QR key, password-reset token and login, signed-link and token parameters, Cookie, Authorization, Referer),
-# also when the URL is spelled so the server still reads the secret (encoded, dot or empty segments, encoded names).
+# also when the URL is spelled so the server still reads the secret (encoded, dot or empty segments, encoded names, a
+# request target in absolute form).
 # A value it doesn't accept, or a log it can't open, leaves the log off, saying why, and the edge still serves. ---
 ACCESS_LOG_PROBE="$(cat <<'PROBE'
 set -u
@@ -969,8 +970,11 @@ edge 1 7 && {
   : > "$LOG"   # only the requests below (the start's own readiness probe is logged too)
   UA='edge-check-agent/1.0'
   # --path-as-is: curl would resolve the dot segments and empty segments below itself.
-  req() { curl -s -m 5 --path-as-is -o /dev/null -A "$UA" -H 'Cookie: s=COOKIESECRET' -H 'Authorization: Bearer AUTHSECRET' \
-    -H 'Referer: https://mdm.example.com/rest/public/qr/REFERERSECRET' "http://127.0.0.1$1"; }
+  send() { curl -s -m 5 --path-as-is -o /dev/null -A "$UA" -H 'Cookie: s=COOKIESECRET' -H 'Authorization: Bearer AUTHSECRET' \
+    -H 'Referer: https://mdm.example.com/rest/public/qr/REFERERSECRET' "$@"; }
+  req() { send "http://127.0.0.1$1"; }
+  # req_target TARGET: a request line in absolute form (GET http://host/… HTTP/1.1), which the edge serves like its path.
+  req_target() { send --request-target "$1" http://127.0.0.1/; }
   req '/rest/public/qr/QRKEYSECRET?size=300&deviceId=dev-1'
   req '/rest/public/qr/json/QRJSONSECRET?create=1'
   req '/REST/public/qr/QRCASESECRET'
@@ -989,9 +993,11 @@ edge 1 7 && {
   req '/rest/private;x/users/current'
   req '/files/my%20app.apk'
   req '/'
+  req_target 'http://mdm.example.com/rest/public/qr/ABSQRSECRET?size=300'
+  req_target 'HTTP://u:USERINFOSECRET@mdm.example.com:80/rest/public/passwordReset/settings/ABSRESETSECRET'
   sleep 1
-  check "  one line per request" test "$(grep -c '"msg":"handled request"' "$LOG")" = 16
-  check "  each with its user agent" test "$(grep -cF "\"user_agent\":\"$UA\"" "$LOG")" = 16
+  check "  one line per request" test "$(grep -c '"msg":"handled request"' "$LOG")" = 18
+  check "  each with its user agent" test "$(grep -cF "\"user_agent\":\"$UA\"" "$LOG")" = 18
   check "  no header logged" sh -c "! grep -qE '\"(headers|resp_headers)\"' '$LOG'"
   check "  no secret from a URL or a header" sh -c "! grep -q SECRET '$LOG'"
   check "  the QR key replaced" logged '/rest/public/qr/REDACTED?size=300&deviceId=dev-1'
@@ -1005,6 +1011,8 @@ edge 1 7 && {
   check "  a path with an encoded letter cut at that segment" logged '/rest/public/REDACTED'
   check "  a path with a dot segment cut at that segment" logged '/files/REDACTED'
   check "  an encoded space kept" logged '/files/my%20app.apk'
+  check "  an absolute-form target cut after its host" logged 'http://mdm.example.com/REDACTED?size=300'
+  check "  and its user:password@ dropped" logged 'HTTP://mdm.example.com:80/REDACTED'
   check "  the request refused at the edge: one line, cut at its ';' segment, status 400" \
     test "$(status_of /rest/REDACTED)" = 400
 }

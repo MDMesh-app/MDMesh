@@ -209,7 +209,9 @@ EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
   `X-Amz-…`, or one with `token`, `secret`, `password` or `signature` in its name) or with an encoded name. A path
   that isn't written plainly, which the server may still read as one of those (an encoded letter, digit, dot, slash or
   other ASCII sign, a `;`, `//`, or a `.` or `..` segment), is cut at that segment: `/rest/public/%71r/…` is logged as
-  `/rest/public/REDACTED`. An encoded space or non-ASCII letter stays readable. The log still records who asked for
+  `/rest/public/REDACTED`. An encoded space or non-ASCII letter stays readable. A request line in absolute form
+  (`GET http://host/… HTTP/1.1`, which only a forward proxy gets from a real client) is logged as
+  `http://host/REDACTED`, without any `user:password@`. The log still records who asked for
   what: keep it as private as the database, and keep it no longer than your retention rules allow.
 - **When it can't be written:** a value in `.env` the edge doesn't take, or a file it can't open, and the edge starts
   without the log, saying why in `docker compose logs caddy`.

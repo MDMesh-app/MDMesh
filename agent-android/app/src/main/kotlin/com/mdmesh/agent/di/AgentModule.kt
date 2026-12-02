@@ -40,6 +40,7 @@ import com.mdmesh.core.command.handlers.KioskClearPinLockoutHandler
 import com.mdmesh.core.command.handlers.KioskEnterHandler
 import com.mdmesh.core.command.handlers.KioskExitHandler
 import com.mdmesh.core.kiosk.AndroidKioskHomeSwitch
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.ConfiguredSafeModeSetting
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskBackgroundPrefetchWorker
@@ -362,14 +363,21 @@ object AgentModule {
     private fun kioskHomeAlias(context: Context): ComponentName =
         ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
 
+    /** One instance: the kiosk's wait for the setup wizard, its resumption and its clock share one lock. */
     @Provides
     @Singleton
+    fun provideUserSetup(@ApplicationContext context: Context): AndroidUserSetup = AndroidUserSetup(context)
+
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings make this wiring auditable.
     fun provideKioskApplier(
         kiosk: KioskController,
         store: KioskStateStore,
         configStore: ConfigStateStore,
         @ApplicationContext context: Context,
         guard: KioskGuard,
+        userSetup: AndroidUserSetup,
     ): KioskApplier {
         val home = kioskHomeAlias(context)
         return KioskApplier(
@@ -379,9 +387,17 @@ object AgentModule {
             // An exit cut off midway is never finished while the configuration says kiosk on.
             desiredKioskOn = { configStore.configuredKiosk() != null },
             io = Dispatchers.IO,
-            onEntered = { p -> KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage) },
-            onExited = { KioskBackgroundPrefetchWorker.cancel(context) },
+            onEntered = { p ->
+                // Entered (kiosk.enter, Return, a configuration): nothing waits for the setup wizard any more.
+                runCatching { userSetup.endWait() }
+                KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage)
+            },
+            onExited = {
+                runCatching { userSetup.kioskExited() }
+                KioskBackgroundPrefetchWorker.cancel(context)
+            },
             bootId = { Boot.count(context) },
+            userSetup = userSetup,
             guard = guard,
             isLockTaskActive = { kiosk.isLocked(context) },
         )
@@ -486,8 +502,9 @@ object AgentModule {
         power: PowerModeStore,
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
+        userSetup: AndroidUserSetup,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, location::set, store,
-        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock)
+        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

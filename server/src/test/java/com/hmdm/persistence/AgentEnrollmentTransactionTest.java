@@ -664,7 +664,7 @@ public class AgentEnrollmentTransactionTest {
             @Override public com.hmdm.persistence.domain.AgentEnrollmentToken findByToken(String v) { return t; }
         };
         com.hmdm.rest.resource.AgentResource resource = new com.hmdm.rest.resource.AgentResource(
-                null, tokens, null, null, null, null, null, null, null, enrollments);
+                null, tokens, null, null, null, null, null, null, enrollments);
         try (Connection c = connect(); Statement st = c.createStatement()) {
             c.setAutoCommit(false);
             st.executeQuery("SELECT id FROM " + schema + ".agentEnrollmentToken WHERE id = " + tokenId + " FOR UPDATE")

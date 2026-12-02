@@ -28,6 +28,8 @@ class AndroidKioskHomeSwitch(private val context: Context, private val homeCompo
         runCatching { context.startActivity(Intent().setComponent(homeComponent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     override fun relaunchCleared(pkg: String) {
+        // The agent's own app is never the kiosk's app (its status screen would open before the kiosk locks).
+        if (pkg == context.packageName) return
         runCatching {
             context.packageManager.getLaunchIntentForPackage(pkg)
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

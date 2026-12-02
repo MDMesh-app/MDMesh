@@ -5,7 +5,7 @@
 //   .cache/parts/hiw-{console,phone}-<theme>.webp + hiw-geom.json
 //                                        the "How it works" parts, tilted toward each other with real CSS 3D,
 //                                        and the projected anchors svg/howitworks.py attaches the line to
-// The phone shows the agent's own status screen (agent-android MainActivity), drawn from its layout code.
+// The phone shows the agent's own status screen (agent-android StatusActivity), drawn from its layout code.
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -145,7 +145,7 @@ function featuresHTML(theme) {
 }
 
 // ---------- 3. "How it works" parts ----------
-// The agent's status screen (agent-android/app/.../MainActivity.kt buildUi): INK background, 28/40dp padding,
+// The agent's status screen (agent-android/app/.../StatusActivity.kt buildUi): INK background, 28/40dp padding,
 // "MDMesh" 30sp bold SIGNAL, "Device agent" 14sp MUTED, then label (11sp FAINT, 0.10em) + value pairs with a 16dp
 // spacer, and "Managed by MDMesh" 12sp centred. 1 CSS px = 1 dp here. Values are the sample device WH-SCAN-07.
 const AGENT = { INK: '#0E1117', TEXT: '#E8EEF4', MUTED: '#8693A4', FAINT: '#5C6675', SIGNAL: '#F4B942', OK: '#3FD08A' };

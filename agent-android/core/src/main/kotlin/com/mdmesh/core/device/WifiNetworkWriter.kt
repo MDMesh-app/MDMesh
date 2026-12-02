@@ -24,7 +24,7 @@ class WifiNetworkWriter(
         val wifi = ownWifi()
         problem(spec, sdkInt)?.let { throw IllegalStateException(it) }
         val id = wifi.addNetwork(configurationOf(spec, sdkInt))
-        check(id != -1) { REFUSED }
+        check(id != -1) { if (spec.security == WEP) WEP_REFUSED else REFUSED }
         // Before Android 10 a network added by an app starts disabled, and before 8 only saveConfiguration keeps it.
         if (sdkInt < Build.VERSION_CODES.Q) wifi.enableNetwork(id, false)
         if (sdkInt < Build.VERSION_CODES.O) wifi.saveConfiguration()
@@ -51,9 +51,11 @@ class WifiNetworkWriter(
         const val NOT_DEVICE_OWNER =
             "MDMesh is not Device Owner: Android lets only the Device Owner change saved networks"
         const val REFUSED = "Android refused the network"
+        const val WEP_REFUSED = "Android refused the WEP network: Android 15 and later can have WEP turned off"
         const val NOT_REMOVED = "Android didn't remove the network: it may be gone already"
 
         const val OPEN = "open"
+        const val WEP = "wep"
         const val WPA = "wpa"
         const val WPA3 = "wpa3"
 
@@ -63,12 +65,14 @@ class WifiNetworkWriter(
         private const val HEX_KEY_LENGTH = 64
         private val PRINTABLE_ASCII = ' '..'~'
         private val HEX_KEY = Regex("[0-9A-Fa-f]{$HEX_KEY_LENGTH}")
+        private val WEP_ASCII_LENGTHS = setOf(5, 13) // 64- and 128-bit keys
+        private val WEP_HEX_KEY = Regex("[0-9A-Fa-f]{10}|[0-9A-Fa-f]{26}")
 
         /** Why [spec] can't be saved on Android [sdkInt], or null when it can. */
         fun problem(spec: WifiNetworkSpec, sdkInt: Int): String? = when {
             spec.ssid.isEmpty() || spec.ssid.toByteArray(Charsets.UTF_8).size > MAX_SSID_BYTES ->
                 "the network name must be 1 to 32 bytes"
-            spec.security !in setOf(OPEN, WPA, WPA3) -> "unsupported security type: ${spec.security}"
+            spec.security !in setOf(OPEN, WEP, WPA, WPA3) -> "unsupported security type: ${spec.security}"
             spec.security == WPA3 && sdkInt < Build.VERSION_CODES.R -> "WPA3 needs Android 11 or later"
             else -> passwordProblem(spec.security, spec.password.orEmpty())
         }
@@ -77,6 +81,10 @@ class WifiNetworkWriter(
             val passphrase = password.length in MIN_PASSPHRASE..MAX_PASSPHRASE && password.all { it in PRINTABLE_ASCII }
             return when {
                 security == OPEN -> "an open network takes no password".takeIf { password.isNotEmpty() }
+                security == WEP -> "a WEP key must be 5 or 13 characters, or 10 or 26 hex digits".takeIf {
+                    !WEP_HEX_KEY.matches(password) &&
+                        !(password.length in WEP_ASCII_LENGTHS && password.all { it in PRINTABLE_ASCII })
+                }
                 security == WPA3 -> "a WPA3 password must be 8 to 63 characters".takeIf { !passphrase }
                 passphrase || HEX_KEY.matches(password) -> null
                 else -> "a WPA password must be 8 to 63 characters, or 64 hex digits"
@@ -84,25 +92,44 @@ class WifiNetworkWriter(
         }
 
         /** The platform form of a [spec] that passed [problem]. */
-        @Suppress("DEPRECATION") // the key-management bits are the only way below Android 11 (no WPA3 there)
+        @Suppress("DEPRECATION") // the key fields are the only way to set a network's key
         fun configurationOf(spec: WifiNetworkSpec, sdkInt: Int): WifiConfiguration = WifiConfiguration().apply {
             SSID = quoted(spec.ssid)
             hiddenSSID = spec.hidden
             val password = spec.password.orEmpty()
-            if (spec.security != OPEN) preSharedKey = if (HEX_KEY.matches(password)) password else quoted(password)
-            if (sdkInt >= Build.VERSION_CODES.R) {
-                setSecurityParams(
-                    when (spec.security) {
-                        OPEN -> WifiConfiguration.SECURITY_TYPE_OPEN
-                        WPA3 -> WifiConfiguration.SECURITY_TYPE_SAE
-                        else -> WifiConfiguration.SECURITY_TYPE_PSK
-                    },
-                )
-            } else {
-                when (spec.security) {
-                    OPEN -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
-                    else -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK)
+            when (spec.security) {
+                OPEN -> Unit
+                WEP -> {
+                    wepKeys[0] = if (WEP_HEX_KEY.matches(password)) password else quoted(password)
+                    wepTxKeyIndex = 0
                 }
+                else -> preSharedKey = if (HEX_KEY.matches(password)) password else quoted(password)
+            }
+            if (sdkInt >= Build.VERSION_CODES.R) {
+                setSecurityParams(securityTypeOf(spec.security))
+            } else {
+                setLegacySecurity(spec.security)
+            }
+        }
+
+        private fun securityTypeOf(security: String): Int = when (security) {
+            OPEN -> WifiConfiguration.SECURITY_TYPE_OPEN
+            WEP -> WifiConfiguration.SECURITY_TYPE_WEP
+            WPA3 -> WifiConfiguration.SECURITY_TYPE_SAE
+            else -> WifiConfiguration.SECURITY_TYPE_PSK
+        }
+
+        /** Below Android 11 the security goes in the key-management bits (no WPA3 there). */
+        @Suppress("DEPRECATION") // the only way below Android 11
+        private fun WifiConfiguration.setLegacySecurity(security: String) {
+            when (security) {
+                OPEN -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+                WEP -> {
+                    allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+                    allowedAuthAlgorithms.set(WifiConfiguration.AuthAlgorithm.OPEN)
+                    allowedAuthAlgorithms.set(WifiConfiguration.AuthAlgorithm.SHARED)
+                }
+                else -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK)
             }
         }
 

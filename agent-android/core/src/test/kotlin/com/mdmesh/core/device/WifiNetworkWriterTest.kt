@@ -50,6 +50,14 @@ class WifiNetworkWriterTest {
         assertTrue(keyMgmt(writer().add(WifiNetworkSpec("Lab", "wpa3", "lab-passphrase"))).get(KeyMgmt.SAE))
     }
 
+    @Test fun `saves a WEP network with its key quoted, or raw when hex`() {
+        val ascii = saved(writer().add(WifiNetworkSpec("Old", "wep", "abcde")))
+        assertEquals("\"abcde\"", ascii.wepKeys[0])
+        assertEquals(0, ascii.wepTxKeyIndex)
+        assertNull(ascii.preSharedKey)
+        assertEquals("0123456789", saved(writer().add(WifiNetworkSpec("Hex", "wep", "0123456789"))).wepKeys[0])
+    }
+
     @Test fun `removes a saved network`() {
         val id = writer().add(WifiNetworkSpec("Office", "wpa", "correct horse"))
         writer().remove(id)
@@ -75,6 +83,16 @@ class WifiNetworkWriterTest {
         assertEquals("the network name must be 1 to 32 bytes", problem(WifiNetworkSpec("é".repeat(17), "open")))
         assertEquals("the network name must be 1 to 32 bytes", problem(WifiNetworkSpec("", "open")))
         assertEquals("unsupported security type: eap", problem(WifiNetworkSpec("Corp", "eap")))
+        assertNull(problem(WifiNetworkSpec("Old", "wep", "abcdefghijklm"))) // 13 characters
+        assertNull(problem(WifiNetworkSpec("Old", "wep", "0123456789abcdef0123456789"))) // 26 hex digits
+        assertEquals(
+            "a WEP key must be 5 or 13 characters, or 10 or 26 hex digits",
+            problem(WifiNetworkSpec("Old", "wep", "12345678")),
+        )
+        assertEquals(
+            "a WEP key must be 5 or 13 characters, or 10 or 26 hex digits",
+            problem(WifiNetworkSpec("Old", "wep")),
+        )
         assertEquals("an open network takes no password", problem(WifiNetworkSpec("Guest", "open", "secret12")))
         assertEquals(
             "a WPA password must be 8 to 63 characters, or 64 hex digits",
@@ -97,6 +115,10 @@ class WifiNetworkWriterTest {
         val bits = WifiNetworkWriter.configurationOf(spec, Build.VERSION_CODES.P).allowedKeyManagement
         assertTrue(bits.get(KeyMgmt.WPA_PSK))
         assertFalse(bits.get(KeyMgmt.NONE))
+        val wep = WifiNetworkWriter.configurationOf(WifiNetworkSpec("Old", "wep", "abcde"), Build.VERSION_CODES.P)
+        assertTrue(wep.allowedKeyManagement.get(KeyMgmt.NONE))
+        assertTrue(wep.allowedAuthAlgorithms.get(WifiConfiguration.AuthAlgorithm.SHARED))
+        assertEquals("\"abcde\"", wep.wepKeys[0])
     }
 
     private fun assertRefused(reason: String, block: () -> Unit) {

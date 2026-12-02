@@ -1331,6 +1331,8 @@ done
 # setup.sh: a new .env (a fresh clone) beside another install or over its volumes; a re-run beside its own stack goes on,
 # beside another directory's it is refused.
 rm -rf -- "$WORK/src9"; mkdir -p "$WORK/src9/install"; cp_setup "$WORK/src9"; cp -R -- "$REPO/install/lib" "$WORK/src9/install/"
+# Its PostgreSQL 18 check says there is nothing to move (setup.sh stops on a check that can't tell, beside a pgdata volume).
+mkdir -p "$WORK/src9/scripts"; printf '#!/bin/sh\nexit 0\n' > "$WORK/src9/scripts/pg-upgrade-18.sh"
 setup_run "$WORK/src9" MDMESH_NONINTERACTIVE=1 MDMESH_MODE=domain MDMESH_HOST=mdm.example.com STUB_DOCKER_PS=/opt/mdmesh
 stack_refused "setup.sh in a fresh clone beside an install in /opt/mdmesh" 'An MDMesh install already exists in /opt/mdmesh'
 [ ! -e "$WORK/src9/.env" ] || { fail "setup.sh wrote a .env before refusing"; show; }

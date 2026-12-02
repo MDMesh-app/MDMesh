@@ -64,8 +64,9 @@ jobs:
             images: docker/**, .dockerignore, install/tomcat-setenv.sh, scripts/server-jvm-check.sh
             # The installer scripts, and the signed manifest they and the supervisor read. Only the edge entry's cheap
             # quickstart.sh checks run on these, not its image work. README.md and DEPLOY.md carry the install commands
-            # release-manifest-check.sh checks. setup.sh sources supervisor/mode-guard.sh (--update's version rule).
-            installers: README.md, DEPLOY.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, scripts/release-manifest-check.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
+            # release-manifest-check.sh checks, and docs/UPGRADING.md the PostgreSQL 18 one. setup.sh sources
+            # supervisor/mode-guard.sh (--update's version rule) and runs scripts/pg-upgrade-18.sh --check.
+            installers: README.md, DEPLOY.md, docs/UPGRADING.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, scripts/release-manifest-check.sh, scripts/pg-upgrade-18.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
             # The T2 native rig's own helpers (the rig itself runs in t2-native.yml).
             native: tests/native/**
             # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).
@@ -97,7 +98,7 @@ jobs:
     # random host port: a shared runner may run several jobs at once.
     services:
       postgres:
-        image: ${{ (matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)) && 'postgres:14' || '' }}
+        image: ${{ (matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)) && 'postgres:18' || '' }}
         env:
           POSTGRES_USER: mdmesh_test
           POSTGRES_PASSWORD: mdmesh_test
@@ -334,6 +335,18 @@ jobs:
               *) echo "::error::$ref is not pinned as tag@sha256:<index digest>"; exit 1 ;;
             esac
           done
+      # scripts/pg-upgrade-18.sh moves a quick start's compose file to docker-compose.release.yml's postgres service (the
+      # region between its "postgres service" markers); docker-compose.yml keeps a verbatim copy. Fail when they differ.
+      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
+        name: Both compose files run the same postgres service
+        run: |
+          pg() { sed -n '/^  # >>> postgres service >>>/,/^  # <<< postgres service <<<$/p' "$1"; }
+          rel=$(pg docker-compose.release.yml); dev=$(pg docker-compose.yml)
+          if [ -z "$rel" ] || [ "$rel" != "$dev" ]; then
+            echo "::error file=docker-compose.yml::its postgres service is not a verbatim copy of docker-compose.release.yml's (or a marker is missing). Copy the region between the markers."
+            diff -u <(printf '%s\n' "$rel") <(printf '%s\n' "$dev") || true
+            exit 1
+          fi
       # The web image release.yml publishes: the SPA build, the pinned caddy and web-entrypoint.sh, from the build context
       # .dockerignore shapes. A Caddy pin, a Dockerfile or a .dockerignore change that breaks it would otherwise first
       # fail in a release.

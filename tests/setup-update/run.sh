@@ -69,6 +69,9 @@ mkdir -p "$O/release"
 mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$O/supervisor/"
 cp -R -- "$REPO/setup.sh" "$REPO/quickstart.sh" "$REPO/install" "$REPO/docker-compose.release.yml" \
   "$REPO/docker-compose.domain.yml" "$O/"
+# setup.sh asks it, over an install, whether the database still has to move to PostgreSQL 18 (it wants the clone's
+# docker-compose.yml there).
+mkdir -p "$O/scripts"; cp -- "$REPO/scripts/pg-upgrade-18.sh" "$O/scripts/"; cp -- "$REPO/docker-compose.yml" "$O/"
 cp -- "$WORK/k.pub" "$O/release/minisign.pub"
 # The fixture's setup.sh looks for a native install in $WORK/native-tc instead of /opt/mdmesh-tc (the native tests
 # below create it). The shipped one must keep the real path: a typo there would hide every native install.
@@ -471,7 +474,10 @@ ok
 # The database backup before an update: --update from v9.0.0 over an install that runs 9.0.0. docker: the running-stack
 # stub (tests/lib/docker-stub.sh) with the project's pgdata volume when PGDATA_VOL names it, postgres running (stopped
 # with PG_STOPPED=1, then started by `up --wait`), a database of DB_SIZE bytes, a pg_dump that writes a few bytes (then
-# fails, with DUMP_FAIL=1), and an `up` that stops the run.
+# fails, with DUMP_FAIL=1), and an `up` that stops the run. With PG14=1 the pgdata volume holds a PostgreSQL 14
+# database and there is no pgdata18 (scripts/pg-upgrade-18.sh --check: the move is due); with PG14=fail Docker can't
+# read the volume. The script's PostgreSQL 18 image is the release compose file's (PG18_IMAGE).
+PG18_IMAGE=$(sed -n '/^  # >>> postgres service >>>/,/^  # <<< postgres service <<<$/s/^    image: //p' "$REPO/docker-compose.release.yml")
 mkdir -p "$WORK/stubs-stack"; cp -- "$REPO/tests/lib/docker-stub.sh" "$WORK/stubs-stack/docker"; chmod +x "$WORK/stubs-stack/docker"
 # bk_clone NAME CURRENT: a new clone NAME on v9.0.0 over an install whose .env says CURRENT_VERSION=CURRENT.
 bk_clone() {
@@ -481,11 +487,11 @@ bk_clone() {
 # bk_upd NAME [NAME=VALUE...]: --update in clone NAME, with the running-stack stub as docker, its calls in docker.log.
 bk_upd() {
   local n=$1; shift; : > "$WORK/docker.log"
-  upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 "$@" --
+  upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 PG18_IMAGE="$PG18_IMAGE" "$@" --
 }
 # bk_steps: what the last bk_upd did to the stack, in order: start (postgres, for the dump), dump, up (the stack).
 bk_steps() {
-  sed -nE -e 's/^docker compose .*up -d --no-recreate --wait postgres$/start/p' -e 's/^docker compose exec -T postgres pg_dump .*/dump/p' \
+  sed -nE -e 's/^docker compose .*up -d (--no-recreate )?--wait postgres$/start/p' -e 's/^docker compose exec -T postgres pg_dump .*/dump/p' \
     -e 's/^docker compose .*up -d --build$/up/p' "$WORK/docker.log" | tr '\n' ' '
 }
 # dumps NAME: the backups NAME's setup.sh left, one per line (none without backups/).
@@ -537,6 +543,47 @@ bk_clone bk-start 9.0.0; bk_upd bk-start PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1
 [ "$(bk_steps)" = "start dump up " ] \
   || { fail "--update with postgres stopped does not start it, then dump, then go on"; show; }
 ok
+# A stopped postgres container from before the move to 18 (its data on /var/lib/postgresql/data) is made anew, not
+# started as it was.
+bk_clone bk-recreate 9.0.0; bk_upd bk-recreate PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data
+{ [ "$(bk_steps)" = "start dump up " ] && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log"; } \
+  || { fail "--update with a stopped pre-18 postgres container does not make it anew for the dump"; show; }
+ok
+# A PostgreSQL 14 database still to move to 18 (scripts/pg-upgrade-18.sh --check): the run stops before it starts
+# postgres, takes a dump or writes to .env, naming the script.
+bk_clone bk-pg14 9.0.0; before=$(cat "$WORK/bk-pg14/.env")
+bk_upd bk-pg14 PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG14=1
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-pg14/.env")" = "$before" ] && [ ! -e "$WORK/bk-pg14/backups" ]; } \
+  || { fail "--update over a PostgreSQL 14 database does not stop before the start, the dump and .env"; show; }
+ok
+# A check that can't tell (Docker can't read the volume) stops the run before it starts postgres, takes a dump or
+# writes to .env, saying why; with no pgdata volume at all (nothing to move), it says so and goes on.
+bk_clone bk-pgfail 9.0.0; before=$(cat "$WORK/bk-pgfail/.env")
+bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
+  && grep -qF "Could not check whether this install's database still has to move from PostgreSQL 14 to 18" "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-pgfail/.env")" = "$before" ] && [ ! -e "$WORK/bk-pgfail/backups" ]; } \
+  || { fail "--update with a PostgreSQL 18 check that can't tell does not stop before the start, the dump and .env"; show; }
+ok
+bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
+{ [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
+  || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
+ok
+# PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
+# check has nothing for the script, and the run goes on.
+bk_clone bk-pg18bind 9.0.0; bk_upd bk-pg18bind PGDATA_VOL=mdmesh_pgdata PG18_BIND=1
+{ [ "$(bk_steps)" = "dump up " ] && ! grep -qF 'Could not check' "$WORK/out"; } \
+  || { fail "--update over an install with PostgreSQL 18 on a directory does not go on"; show; }
+ok
+# No working python3 on the host: the check still tells (here: the move is due), as compose's JSON is read in the image.
+mkdir -p "$WORK/stubs-nopy"; printf '#!/bin/sh\nexit 127\n' > "$WORK/stubs-nopy/python3"; chmod +x "$WORK/stubs-nopy/python3"
+bk_clone bk-nopy 9.0.0; bk_upd bk-nopy PGDATA_VOL=mdmesh_pgdata PG14=1 PATH="$WORK/stubs-nopy:$WORK/stubs-stack:$WORK/stubs:$PATH"
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out"; } \
+  || { fail "--update with no python3 does not tell that the move is due"; show; }
+ok
 # An older .env with no CURRENT_VERSION: the version is SERVER_VERSION's, without the digest a one-click update pinned.
 bk_clone bk-old 9.0.0; sed -i 's/^CURRENT_VERSION=.*/SERVER_VERSION=9.0.0@sha256:0123/' "$WORK/bk-old/.env"
 bk_upd bk-old PGDATA_VOL=mdmesh_pgdata
@@ -562,5 +609,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 80 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 80 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 82 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 82 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

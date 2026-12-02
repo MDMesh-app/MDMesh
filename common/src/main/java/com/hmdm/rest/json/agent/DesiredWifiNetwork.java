@@ -28,12 +28,14 @@ import java.util.regex.Pattern;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DesiredWifiNetwork {
     public static final int MAX_NETWORKS = 50;
-    private static final Set<String> SECURITY = new HashSet<String>(java.util.Arrays.asList("open", "wpa", "wpa3"));
+    private static final Set<String> SECURITY = new HashSet<String>(java.util.Arrays.asList("open", "wep", "wpa", "wpa3"));
     private static final Pattern PASSPHRASE = Pattern.compile("[ -~]{8,63}");
     private static final Pattern HEX_KEY = Pattern.compile("[0-9A-Fa-f]{64}");
+    /** A 64- or 128-bit WEP key: 5 or 13 printable ASCII characters, or 10 or 26 hex digits. */
+    private static final Pattern WEP_KEY = Pattern.compile("[ -~]{5}|[ -~]{13}|[0-9A-Fa-f]{10}|[0-9A-Fa-f]{26}");
 
     private String ssid;
-    /** open, wpa (WPA/WPA2 Personal) or wpa3 (WPA3 Personal, Android 11+). */
+    /** open, wep, wpa (WPA/WPA2 Personal) or wpa3 (WPA3 Personal, Android 11+). */
     private String security;
     /** None for an open network. */
     private String password;
@@ -43,9 +45,13 @@ public class DesiredWifiNetwork {
     public String problem() {
         int bytes = ssid == null ? 0 : ssid.getBytes(StandardCharsets.UTF_8).length;
         if (bytes < 1 || bytes > 32) return "the network name must be 1 to 32 bytes";
-        if (!SECURITY.contains(security)) return "security must be open, wpa or wpa3";
+        if (!SECURITY.contains(security)) return "security must be open, wep, wpa or wpa3";
         String pw = password == null ? "" : password;
         if ("open".equals(security)) return pw.isEmpty() ? null : "an open network takes no password";
+        if ("wep".equals(security)) {
+            return WEP_KEY.matcher(pw).matches() ? null
+                    : "a WEP key must be 5 or 13 printable ASCII characters, or 10 or 26 hex digits";
+        }
         if (PASSPHRASE.matcher(pw).matches() || ("wpa".equals(security) && HEX_KEY.matcher(pw).matches())) return null;
         return "wpa".equals(security) ? "a WPA password must be 8 to 63 printable ASCII characters, or 64 hex digits"
                 : "a WPA3 password must be 8 to 63 printable ASCII characters";

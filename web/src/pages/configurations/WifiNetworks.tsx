@@ -56,6 +56,7 @@ const messages = defineMessages({
   open: { id: 'config.wifiNetworks.security.open', defaultMessage: 'Open (no password)' },
   wpa: { id: 'config.wifiNetworks.security.wpa', defaultMessage: 'WPA/WPA2 Personal' },
   wpa3: { id: 'config.wifiNetworks.security.wpa3', defaultMessage: 'WPA3 Personal (Android 11 or later)' },
+  wep: { id: 'config.wifiNetworks.security.wep', defaultMessage: 'WEP (outdated, not secure)' },
   hidden: { id: 'config.wifiNetworks.hidden', defaultMessage: 'Hidden network (doesn’t broadcast its name)' },
   cancel: { id: 'config.wifiNetworks.cancel', defaultMessage: 'Cancel' },
   close: { id: 'config.wifiNetworks.close', defaultMessage: 'Close' },
@@ -70,6 +71,7 @@ const problemMessages = defineMessages<ConfigWifiProblem>({
   ssid: { id: 'config.wifiNetworks.problem.ssid', defaultMessage: 'Enter a name of 1 to 32 bytes.' },
   duplicate: { id: 'config.wifiNetworks.problem.duplicate', defaultMessage: 'Another network has this name.' },
   openPassword: { id: 'config.wifiNetworks.problem.openPassword', defaultMessage: 'An open network takes no password.' },
+  wepKey: { id: 'config.wifiNetworks.problem.wepKey', defaultMessage: 'Enter 5 or 13 characters, or 10 or 26 hex digits.' },
   wpaPassword: {
     id: 'config.wifiNetworks.problem.wpaPassword',
     defaultMessage: 'Enter a password of 8 to 63 characters (letters, digits and symbols, no accents), or 64 hex digits.',
@@ -89,6 +91,7 @@ export const wifiSaveProblem = defineMessages({
 /** A network's security on its line in the list. */
 const SHORT = defineMessages<ConfigWifiSecurity>({
   open: { id: 'config.wifiNetworks.short.open', defaultMessage: 'Open' },
+  wep: { id: 'config.wifiNetworks.short.wep', defaultMessage: 'WEP' },
   wpa: { id: 'config.wifiNetworks.short.wpa', defaultMessage: 'WPA/WPA2' },
   wpa3: { id: 'config.wifiNetworks.short.wpa3', defaultMessage: 'WPA3' },
 });
@@ -282,6 +285,7 @@ function NetworkDialog({
           >
             <option value="wpa">{intl.formatMessage(messages.wpa)}</option>
             <option value="wpa3">{intl.formatMessage(messages.wpa3)}</option>
+            <option value="wep">{intl.formatMessage(messages.wep)}</option>
             <option value="open">{intl.formatMessage(messages.open)}</option>
           </Select>
         </Field>

@@ -2,7 +2,7 @@
 // agent advertises device.configWifiNetworks (agent 0.7.0), sent in config.apply's wifiNetworks section.
 // The rules are the server's and the agent's (DesiredWifiNetwork, WifiNetworkWriter.problem).
 
-export type ConfigWifiSecurity = 'open' | 'wpa' | 'wpa3';
+export type ConfigWifiSecurity = 'open' | 'wep' | 'wpa' | 'wpa3';
 
 export interface ConfigWifiNetwork {
   ssid: string;
@@ -12,14 +12,16 @@ export interface ConfigWifiNetwork {
   hidden: boolean;
 }
 
-export type ConfigWifiProblem = 'ssid' | 'duplicate' | 'openPassword' | 'wpaPassword' | 'wpa3Password';
+export type ConfigWifiProblem = 'ssid' | 'duplicate' | 'openPassword' | 'wepKey' | 'wpaPassword' | 'wpa3Password';
 
 export const WIFI_NETWORKS_AGENT = '0.7.0';
 export const MAX_WIFI_NETWORKS = 50;
 
-const SECURITY: ReadonlySet<string> = new Set(['open', 'wpa', 'wpa3']);
+const SECURITY: ReadonlySet<string> = new Set(['open', 'wep', 'wpa', 'wpa3']);
 const PASSPHRASE = /^[ -~]{8,63}$/;
 const HEX_KEY = /^[0-9A-Fa-f]{64}$/;
+/** A 64- or 128-bit WEP key: 5 or 13 characters, or 10 or 26 hex digits. */
+const WEP_KEY = /^(?:[ -~]{5}|[ -~]{13}|[0-9A-Fa-f]{10}|[0-9A-Fa-f]{26})$/;
 
 /** The networks of a loaded configuration; anything else (a list row, an older server) reads as none. */
 export function readWifiNetworks(value: unknown): ConfigWifiNetwork[] {
@@ -42,6 +44,7 @@ export function wifiNetworkProblem(all: ConfigWifiNetwork[], index: number): Con
   if (all.findIndex((o) => o.ssid === n.ssid) !== index) return 'duplicate';
   const password = n.password ?? '';
   if (n.security === 'open') return password === '' ? null : 'openPassword';
+  if (n.security === 'wep') return WEP_KEY.test(password) ? null : 'wepKey';
   if (PASSPHRASE.test(password) || (n.security === 'wpa' && HEX_KEY.test(password))) return null;
   return n.security === 'wpa' ? 'wpaPassword' : 'wpa3Password';
 }

@@ -40,8 +40,9 @@ public class DesiredWifiNetworkTest {
         List<DesiredWifiNetwork> n = read("[" + network("Office", "wpa", "12345678") + ","
                 + network("Hex", "wpa", hex) + "," + network("Guest", "open", "") + ","
                 + network("Safe", "wpa3", "x x x x ~") + "," + network("éééééééé"
-                + "éééééééé", "open", null) + "]");
-        assertEquals(5, n.size());
+                + "éééééééé", "open", null) + "," + network("Old", "wep", "abcde") + ","
+                + network("OldHex", "wep", "0123456789abcdef0123456789") + "]");
+        assertEquals(7, n.size());
         assertNull(n.get(2).getPassword()); // an open network's empty password is none
         assertFalse(n.get(0).isHidden());
         assertTrue(read("[{\"ssid\":\"H\",\"security\":\"open\",\"hidden\":true,\"extra\":1}]").get(0).isHidden());
@@ -55,7 +56,9 @@ public class DesiredWifiNetworkTest {
         assertEquals("the network name must be 1 to 32 bytes", refusal("[" + network("", "open", null) + "]"));
         assertEquals("the network name must be 1 to 32 bytes", refusal("[" + network(
                 new String(new char[17]).replace("\0", "é"), "open", null) + "]"));
-        assertEquals("security must be open, wpa or wpa3", refusal("[" + network("A", "wep", "12345") + "]"));
+        assertEquals("security must be open, wep, wpa or wpa3", refusal("[" + network("A", "eap", "12345678") + "]"));
+        assertTrue(refusal("[" + network("A", "wep", "12345678") + "]").startsWith("a WEP key"));
+        assertTrue(refusal("[" + network("A", "wep", null) + "]").startsWith("a WEP key"));
         assertEquals("an open network takes no password", refusal("[" + network("A", "open", "secret12") + "]"));
         assertTrue(refusal("[" + network("A", "wpa", "short") + "]").startsWith("a WPA password"));
         assertTrue(refusal("[" + network("A", "wpa", "pässword") + "]").startsWith("a WPA password"));

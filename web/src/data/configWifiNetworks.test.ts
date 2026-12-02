@@ -18,6 +18,8 @@ describe('configuration Wi-Fi networks', () => {
     expect(problem({ password: 'aB'.repeat(32) })).toBeNull(); // 64 hex digits
     expect(problem({ security: 'open', password: '' })).toBeNull();
     expect(problem({ ssid: 'é'.repeat(16) })).toBeNull(); // 32 bytes
+    expect(problem({ security: 'wep', password: 'abcde' })).toBeNull();
+    expect(problem({ security: 'wep', password: '0123456789' })).toBeNull(); // 10 hex digits
   });
 
   it('names what is wrong', () => {
@@ -27,6 +29,7 @@ describe('configuration Wi-Fi networks', () => {
     expect(problem({ password: 'short' })).toBe('wpaPassword');
     expect(problem({ password: 'pässword' })).toBe('wpaPassword');
     expect(problem({ security: 'wpa3', password: 'aB'.repeat(32) })).toBe('wpa3Password');
+    expect(problem({ security: 'wep', password: '12345678' })).toBe('wepKey');
     const twice = [n({}), n({ security: 'open', password: '' })];
     expect(wifiNetworkProblem(twice, 0)).toBeNull();
     expect(wifiNetworkProblem(twice, 1)).toBe('duplicate');

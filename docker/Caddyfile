@@ -61,11 +61,17 @@
 # The access log (docs/OPERATIONS.md, Access log), on when .env says EDGE_ACCESS_LOG=1: docker/edge-peers.sh sets
 # EDGE_LOG=on only once it has opened the file as the user Caddy runs as, so a log that can't be opened never stops the
 # edge. One JSON line per request in the caddy_data volume (it outlives the container), a new file at 00:00 UTC and at
-# 100 MB, the old ones gzipped and deleted after EDGE_ACCESS_LOG_DAYS (EDGE_LOG_KEEP), at most 24 a day
-# (EDGE_LOG_FILES), so a flood of requests can't fill the disk. No header but the user agent (no cookie, Authorization
-# or Referer). Secrets in a URL are replaced: the QR key (/rest/public/qr/<key>, /rest/public/qr/json/<key>, which
-# fetches the QR, Wi-Fi password included), what follows a password-reset path (/rest/public/passwordReset/settings/
-# <token>, …/recover/<login>), and the value of a query parameter named like a secret.
+# 100 MB, the old ones gzipped and deleted after EDGE_ACCESS_LOG_DAYS (EDGE_LOG_KEEP), at most 24 files a day
+# (EDGE_LOG_FILES). That bounds how long logs are kept and how many files there are, not their size under heavy
+# traffic, and they share the caddy_data volume with the edge's certificates and CA. No header but the user agent (no
+# cookie, Authorization or Referer). Secrets in a URL are replaced, in this order:
+#   - a path that isn't plain is cut at its first such segment (/a/REDACTED), since the server may still read it as one
+#     of the paths below: a segment with an encoded ASCII character (%2E to %7F, which can spell a letter, a dot or a
+#     slash; an encoded space or non-ASCII letter stays readable), a malformed %, or a ";", an empty segment (//), or a
+#     . or .. segment;
+#   - the QR key (/rest/public/qr/<key>, /rest/public/qr/json/<key>, which fetches the QR, Wi-Fi password included);
+#   - what follows a password-reset path (/rest/public/passwordReset/settings/<token>, …/recover/<login>);
+#   - the value of a query parameter named like a secret, or with an encoded name (which the server decodes).
 (edge_log_off) {
 }
 (edge_log_on) {
@@ -80,9 +86,10 @@
 			wrap json
 			request>headers delete
 			resp_headers delete
+			request>uri regexp "(?i)^((?:/(?:[^/?%;]|%(?:[01][0-9a-f]|2[0-9a-d]|[89a-f][0-9a-f]))+)*?)/(?:(?:[^/?%;]|%(?:[01][0-9a-f]|2[0-9a-d]|[89a-f][0-9a-f]))*(?:%(?:2[ef]|[3-7][0-9a-f]|[0-9a-f]?(?:[^0-9a-f?]|$))|;)|/|\.\.?(?:/|\?|$))[^?]*" "${1}/REDACTED"
 			request>uri regexp "(?i)^(/rest/public/qr/(json/)?)[^?]*" "${1}REDACTED"
 			request>uri regexp "(?i)^(/rest/public/passwordReset/[^/?]+/)[^?]*" "${1}REDACTED"
-			request>uri regexp "(?i)([?&]([^=&]*(token|secret|password|signature)[^=&]*|sig|key|code|x-amz-[^=&]*)=)[^&]*" "${1}REDACTED"
+			request>uri regexp "(?i)([?&]([^=&]*(token|secret|password|signature|%)[^=&]*|sig|key|code|x-amz-[^=&]*)=)[^&]*" "${1}REDACTED"
 		}
 	}
 	log_append user_agent {http.request.header.User-Agent}

@@ -909,7 +909,8 @@ done
 
 # --- 3e. The access log (docs/OPERATIONS.md, Access log), set up by docker/edge-peers.sh as at the image's start. Off
 # unless EDGE_ACCESS_LOG=1. On: one line per request, the user agent its only header, and no secret from a URL or a
-# header (QR key, password-reset token and login, signed-link and token parameters, Cookie, Authorization, Referer).
+# header (QR key, password-reset token and login, signed-link and token parameters, Cookie, Authorization, Referer),
+# also when the URL is spelled so the server still reads the secret (encoded, dot or empty segments, encoded names).
 # A value it doesn't accept, or a log it can't open, leaves the log off, saying why, and the edge still serves. ---
 ACCESS_LOG_PROBE="$(cat <<'PROBE'
 set -u
@@ -937,7 +938,12 @@ serves() { [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1/res
 says() { grep -qF -- "$1" /tmp/peers.log; }
 # The running edge's configuration (its admin API) has $1.
 running_has() { curl -s -m 5 http://127.0.0.1:2019/config/ | grep -qF -- "$1"; }
+# running_value KEY: KEY's value in the running configuration, as written there (one line per occurrence).
+running_value() { curl -s -m 5 http://127.0.0.1:2019/config/ | grep -oE "\"$1\":(\[[^]]*\]|[^,}]*)" | cut -d: -f2-; }
 is_off() { [ "$(cat /tmp/edge-log)" = off ] && running_has '"apps"' && ! running_has access-log; }
+# logged URI: the log has a line for exactly this URI. status_of URI: the status of each such line, one per line.
+logged() { grep -qF "\"uri\":\"$1\"" "$LOG"; }
+status_of() { grep -F "\"uri\":\"$1\"" "$LOG" | grep -oE '"status":[0-9]+' | cut -d: -f2; }
 
 edge - - && { check "off by default" is_off; check "  still serving" serves; check "  no log file" test ! -e "$LOG"; }
 for v in yes 2 ' 1'; do
@@ -956,13 +962,14 @@ rm -f /data/access-log
 edge 1 7 && {
   check "EDGE_ACCESS_LOG=1: on" test "$(cat /tmp/edge-log)" = on
   check "  in the running configuration" running_has /data/access-log/access.log
-  check "  kept 7 days" running_has '"roll_keep_days":7'
-  check "  at most 24 files a day" running_has '"roll_keep":168'
-  check "  a new file at midnight" running_has '"roll_at":["00:00"]'
+  check "  kept 7 days" test "$(running_value roll_keep_days)" = 7
+  check "  at most 24 files a day" test "$(running_value roll_keep)" = 168
+  check "  a new file at midnight" test "$(running_value roll_at)" = '["00:00"]'
   check "  the file is 600 in a 700 directory" test "$(stat -c %a "$LOG" /data/access-log | tr '\n' ' ')" = "600 700 "
   : > "$LOG"   # only the requests below (the start's own readiness probe is logged too)
   UA='edge-check-agent/1.0'
-  req() { curl -s -m 5 -o /dev/null -A "$UA" -H 'Cookie: s=COOKIESECRET' -H 'Authorization: Bearer AUTHSECRET' \
+  # --path-as-is: curl would resolve the dot segments and empty segments below itself.
+  req() { curl -s -m 5 --path-as-is -o /dev/null -A "$UA" -H 'Cookie: s=COOKIESECRET' -H 'Authorization: Bearer AUTHSECRET' \
     -H 'Referer: https://mdm.example.com/rest/public/qr/REFERERSECRET' "http://127.0.0.1$1"; }
   req '/rest/public/qr/QRKEYSECRET?size=300&deviceId=dev-1'
   req '/rest/public/qr/json/QRJSONSECRET?create=1'
@@ -971,21 +978,35 @@ edge 1 7 && {
   req '/rest/public/passwordReset/recover/LOGINSECRET'
   req '/rest/public/passwordReset/reset'
   req '/files/app.apk?exp=1&sig=SIGSECRET&X-Amz-Signature=AMZSECRET&passwordResetToken=PRTSECRET&key=KEYSECRET&a=b'
+  # Spelled so the server still reads a secret in them: encoded names in the query, an encoded letter in the path (the
+  # server serves /rest/public/%71r/<key> as the QR), dot segments and an empty segment.
+  req '/rest/public/name?%73ig=ENCNAMESECRET&pass%77ord=ENCNAMESECRET2&a=b'
+  req '/rest/public/%71r/ENCQRSECRET'
+  req '/%72est/public/qr/ENCQRSECRET2'
+  req '/rest/public/password%52eset/settings/ENCRESETSECRET'
+  req '/files/../rest/public/qr/DOTSECRET'
+  req '//rest/public/qr/SLASHSECRET'
   req '/rest/private;x/users/current'
+  req '/files/my%20app.apk'
   req '/'
   sleep 1
-  check "  one line per request" test "$(grep -c '"msg":"handled request"' "$LOG")" = 9
-  check "  each with its user agent" test "$(grep -cF "\"user_agent\":\"$UA\"" "$LOG")" = 9
+  check "  one line per request" test "$(grep -c '"msg":"handled request"' "$LOG")" = 16
+  check "  each with its user agent" test "$(grep -cF "\"user_agent\":\"$UA\"" "$LOG")" = 16
   check "  no header logged" sh -c "! grep -qE '\"(headers|resp_headers)\"' '$LOG'"
   check "  no secret from a URL or a header" sh -c "! grep -q SECRET '$LOG'"
-  check "  the QR key replaced" grep -qF '"uri":"/rest/public/qr/REDACTED?size=300&deviceId=dev-1"' "$LOG"
-  check "  the QR key replaced (JSON)" grep -qF '"uri":"/rest/public/qr/json/REDACTED?create=1"' "$LOG"
-  check "  the reset token replaced" grep -qF '"uri":"/rest/public/passwordReset/settings/REDACTED"' "$LOG"
-  check "  the login replaced" grep -qF '"uri":"/rest/public/passwordReset/recover/REDACTED"' "$LOG"
-  check "  a reset path without a secret kept" grep -qF '"uri":"/rest/public/passwordReset/reset"' "$LOG"
-  check "  secret parameters replaced, the others kept" grep -qF \
-    '"uri":"/files/app.apk?exp=1&sig=REDACTED&X-Amz-Signature=REDACTED&passwordResetToken=REDACTED&key=REDACTED&a=b"' "$LOG"
-  check "  a request refused at the edge logged with its status" grep -qF '"uri":"/rest/private;x/users/current"' "$LOG"
+  check "  the QR key replaced" logged '/rest/public/qr/REDACTED?size=300&deviceId=dev-1'
+  check "  the QR key replaced (JSON)" logged '/rest/public/qr/json/REDACTED?create=1'
+  check "  the reset token replaced" logged '/rest/public/passwordReset/settings/REDACTED'
+  check "  the login replaced" logged '/rest/public/passwordReset/recover/REDACTED'
+  check "  a reset path without a secret kept" logged '/rest/public/passwordReset/reset'
+  check "  secret parameters replaced, the others kept" \
+    logged '/files/app.apk?exp=1&sig=REDACTED&X-Amz-Signature=REDACTED&passwordResetToken=REDACTED&key=REDACTED&a=b'
+  check "  parameters with encoded names replaced" logged '/rest/public/name?%73ig=REDACTED&pass%77ord=REDACTED&a=b'
+  check "  a path with an encoded letter cut at that segment" logged '/rest/public/REDACTED'
+  check "  a path with a dot segment cut at that segment" logged '/files/REDACTED'
+  check "  an encoded space kept" logged '/files/my%20app.apk'
+  check "  the request refused at the edge: one line, cut at its ';' segment, status 400" \
+    test "$(status_of /rest/REDACTED)" = 400
 }
 caddy stop >/dev/null 2>&1 || true
 exit "$F"

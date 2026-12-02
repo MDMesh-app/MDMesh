@@ -396,6 +396,14 @@ exited or credentials cleared while the older agent ran.
   that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
+- **The enrollment QR now uses a configuration's Extra QR parameters.** A configuration carried over from the upstream
+  project may hold entries there that the Enroll page's code ignored until now. Open its Enrollment section before
+  making codes: the editor says which entries go in the code, which are left out and which it can't check.
+- **Extra QR parameters are saved as one JSON object.** A configuration saved in this release keeps the field as an
+  object instead of members without braces. This release's legacy launcher QR (`LEGACY_DEVICE_API=1`) reads both
+  forms, an earlier release's reads only the members: after going back to an earlier release without restoring its
+  database, remove the outer braces from the field of each configuration saved since, or its legacy QR is not valid
+  JSON. The MDMesh agent's enrollment is not affected.
 
 ### v0.6.2
 

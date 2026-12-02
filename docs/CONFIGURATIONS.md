@@ -84,6 +84,43 @@ to the server. Each setting's help text in the console explains the details.
 **Enroll** page can put this Wi-Fi network in the enrollment QR code, so a new device joins it during setup. The
 password is in the QR code in plain text.
 
+**Extra QR parameters** holds any other Android provisioning entry for the enrollment QR code (a name starting with
+`android.app.extra.`), as one JSON object:
+
+```
+{
+  "android.app.extra.PROVISIONING_LOCALE": "fr_FR",
+  "android.app.extra.PROVISIONING_TIME_ZONE": "Europe/Paris",
+  "android.app.extra.PROVISIONING_USE_MOBILE_DATA": true,
+  "android.app.extra.PROVISIONING_ALLOW_OFFLINE": true
+}
+```
+
+The members without the braces, as the legacy launcher's console took them, are read too, and saved as an object the
+next time the configuration is saved. A name given twice keeps its last value. Typed text that isn't one JSON object
+can't be saved, nor a number JSON can't hold exactly (out of range, or a whole number past 2^53); text stored before
+that can't be read is kept as it is until it is fixed, and stays out of the code. The
+**Enroll** page adds the entries to the QR code it shows for the configuration and sums them up under **Setup** (a
+token used without the code carries none of them).
+
+MDMesh checks the value of the entries it knows, and leaves out a value the entry doesn't take:
+`PROVISIONING_LOCALE` (such as `fr_FR`, `es_419` or `zh_Hans_CN`), `PROVISIONING_TIME_ZONE` (a tz database name such
+as `Europe/Paris`, with its capitals), `PROVISIONING_SKIP_EDUCATION_SCREENS`, `PROVISIONING_USE_MOBILE_DATA`,
+`PROVISIONING_ALLOW_OFFLINE`, `PROVISIONING_WIFI_HIDDEN` and `PROVISIONING_SENSORS_PERMISSION_GRANT_OPT_OUT`
+(true/false), `PROVISIONING_LOCAL_TIME` (milliseconds since 1970), `PROVISIONING_ORGANIZATION_NAME` (text, up to 100
+characters) and `PROVISIONING_SUPPORT_URL` (an https address, up to 200 characters). Any other entry named
+`android.app.extra.NAME`, in capitals, goes in the code as typed when its value is text, a number or true/false.
+MDMesh can't check those, and a wrong name or value can stop the device's setup, so the editor and the Enroll page
+point them out. Whether an entry has an effect is up to Android: in a QR code, for instance, Android's own setup
+ignores `PROVISIONING_SKIP_EDUCATION_SCREENS`.
+
+Never added to the Enroll page's code, and the editor and the Enroll page say so: Wi-Fi entries (Wi-Fi comes from the setup Wi-Fi above and the
+Enroll page; only `PROVISIONING_WIFI_HIDDEN` goes in, with the Enroll page's network), entries about the agent's
+package (`PROVISIONING_DEVICE_ADMIN_…`) or a role holder's (`PROVISIONING_ROLE_HOLDER_…`), the enrollment extras, and
+MDMesh's own defaults (system apps stay enabled, so the Play Store does too; no encryption step). Like the Wi-Fi
+password, the entries are in the QR code in plain text. The legacy launcher's server QR (`LEGACY_DEVICE_API=1`) reads
+the field in both forms and adds every entry to its own code, without these checks.
+
 ### Legacy launcher settings
 
 Older settings that only the legacy launcher read (collapsed: select **Show settings**). The MDMesh agent doesn't

@@ -6,9 +6,20 @@ import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
+import { defineMessage, defineMessages, useIntl } from 'react-intl';
 import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
-import { agentApkUrl, buildProvisioningPayload, serverBaseUrl, type WifiSecurity } from '../enroll/provisioning';
+import {
+  agentApkUrl,
+  buildProvisioningPayload,
+  extrasInCode,
+  extrasLeftOut,
+  extrasUnchecked,
+  parseExtraQrParameters,
+  summarizeQrExtras,
+  serverBaseUrl,
+  type WifiSecurity,
+} from '../enroll/provisioning';
 import {
   Button,
   Callout,
@@ -64,6 +75,8 @@ interface Minted {
   maxUses: number;
   /** The server applied the chosen devices and validity; false: it predates them, and made a single-use 24 h code. */
   limitsApplied: boolean;
+  /** The configuration choice it was made for: the code shows only with that configuration's setup entries. */
+  cfgId: string;
 }
 
 /**
@@ -221,8 +234,51 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
   return { news, clear };
 }
 
+/** The Setup fact: what the chosen configuration's Extra QR parameters add to the code. */
+const setupMessages = defineMessages({
+  label: { id: 'enroll.setup.label', defaultMessage: 'Setup' },
+  mobileData: { id: 'enroll.setup.mobileData', defaultMessage: 'mobile data' },
+  hiddenWifi: { id: 'enroll.setup.hiddenWifi', defaultMessage: 'hidden Wi-Fi' },
+  nothing: { id: 'enroll.setup.nothing', defaultMessage: 'Nothing added' },
+  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations…' },
+});
+const setupWifiLeftOut = defineMessage<{ count: number }>({
+  id: 'enroll.setup.wifiLeftOut',
+  defaultMessage:
+    '{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration\'s setup Wi-Fi)',
+});
+const setupNotKnown = defineMessages({
+  serverDefault: {
+    id: 'enroll.setup.serverDefault',
+    defaultMessage: "Not added: choose a configuration to add its setup entries (the page can't tell which one is the server default)",
+  },
+  notLoaded: {
+    id: 'enroll.setup.notLoaded',
+    defaultMessage: "Not added: the configurations didn't load, so the code has no configuration's setup entries",
+  },
+});
+const setupUnsupported = defineMessage<{ count: number }>({
+  id: 'enroll.setup.unsupported',
+  defaultMessage:
+    "{count, plural, one {# entry left out} other {# entries left out}}: not a provisioning entry's name, or a value the entry doesn't take",
+});
+const setupOthers = defineMessage<{ count: number; unchecked: number }>({
+  id: 'enroll.setup.others',
+  defaultMessage:
+    '{count, plural, one {# other entry} other {# other entries}}{unchecked, plural, =0 {} other { (# not checked by MDMesh)}}',
+});
+const setupProtectedLeftOut = defineMessage<{ summary: string; count: number }>({
+  id: 'enroll.setup.protectedLeftOut',
+  defaultMessage: '{summary} ({count} protected left out)',
+});
+const setupUnreadable = defineMessage<{ summary: string }>({
+  id: 'enroll.setup.unreadable',
+  defaultMessage: '{summary} (Extra QR parameters left out: they are not one JSON object)',
+});
+
 /** Enroll. Classic: pages/EnrollPage.tsx. */
 export function EnrollPage() {
+  const intl = useIntl();
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
 
@@ -361,7 +417,7 @@ export function EnrollPage() {
       const devices = typeof res.maxUses === 'number' ? res.maxUses : 1;
       if (res.token) {
         const createdAt = typeof res.createdAt === 'number' ? res.createdAt : undefined;
-        const next = { value: res.token, expiresAt: res.expiresAt, createdAt, maxUses: devices, limitsApplied: applied };
+        const next = { value: res.token, expiresAt: res.expiresAt, createdAt, maxUses: devices, limitsApplied: applied, cfgId: id };
         shown.current = next;
         setToken(next);
         if (createdAt != null) setSince((s) => s ?? createdAt);
@@ -446,15 +502,38 @@ export function EnrollPage() {
   );
   const address = useMemo(() => addressProblem(serverBaseUrl(), serverSetting), [serverSetting]);
   const expired = !!token?.expiresAt && token.expiresAt <= now;
+  // The chosen configuration's Extra QR parameters (Enrollment section): added to the code, protected entries aside.
+  const qrExtras = useMemo(() => parseExtraQrParameters(selected?.qrParameters), [selected]);
+  const extrasText = useMemo(() => {
+    // What goes in the code (Wi-Fi entries only with the page's own network), as buildProvisioningPayload adds it.
+    const sum = summarizeQrExtras(extrasInCode(qrExtras.entries, wifiInCode));
+    const leftOut = extrasLeftOut(qrExtras.entries, wifiInCode);
+    const wifiLeftOut = leftOut.wifi.length;
+    const unsupported = leftOut.unsupported.length + leftOut.invalid.length;
+    const unchecked = extrasUnchecked(qrExtras.entries, wifiInCode).length;
+    const parts = [
+      sum.locale,
+      sum.timeZone,
+      sum.mobileData ? intl.formatMessage(setupMessages.mobileData) : null,
+      sum.hiddenWifi ? intl.formatMessage(setupMessages.hiddenWifi) : null,
+      sum.others > 0 ? intl.formatMessage(setupOthers, { count: sum.others, unchecked }) : null,
+      wifiLeftOut > 0 ? intl.formatMessage(setupWifiLeftOut, { count: wifiLeftOut }) : null,
+      unsupported > 0 ? intl.formatMessage(setupUnsupported, { count: unsupported }) : null,
+    ].filter((x): x is string => !!x);
+    return parts.join(' · ');
+  }, [qrExtras, intl, wifiInCode]);
+  // A code goes only with the setup entries of the configuration it was made for: right after another configuration is
+  // chosen, the old code is still here for a render while the new configuration's entries already are.
   const payload = useMemo(
     () =>
-      token
+      token && token.cfgId === cfgId
         ? buildProvisioningPayload(
             token.value,
             wifiInCode ? { ssid: wifiSsid, password: wifiPass, security: wifiSec } : undefined,
+            qrExtras.entries,
           )
         : null,
-    [token, wifiInCode, wifiSsid, wifiPass, wifiSec],
+    [token, cfgId, wifiInCode, wifiSsid, wifiPass, wifiSec, qrExtras],
   );
 
   let expiresValue: ReactNode = busy ? (
@@ -472,11 +551,36 @@ export function EnrollPage() {
       `${fmtExpiry(token.expiresAt)} (${untilText(token.expiresAt, now)})`
     );
   }
-  const facts = (withWifi: boolean): KeyValueItem[] => [
+  // `forQr`: the facts about the QR code only (its Wi-Fi, its setup entries); a token alone carries neither.
+  const facts = (forQr: boolean): KeyValueItem[] => [
     // What the code carries, named plainly (the picker's "Use the server default" is an instruction, not a name).
     { key: 'configuration', label: 'Configuration', value: givesName },
-    ...(withWifi && wifiOn
+    ...(forQr && wifiOn
       ? [{ key: 'wifi', label: 'Joins Wi-Fi', value: wifiIssue ? 'Not in the code (see Wi-Fi above)' : ssid || 'No network name yet' }]
+      : []),
+    // Without the chosen configuration (server default, or the list didn't load), the code has none of its entries: say so.
+    ...(forQr && !selected
+      ? [{
+          key: 'qrExtras',
+          label: intl.formatMessage(setupMessages.label),
+          value: intl.formatMessage(
+            configs === null ? setupMessages.loading : configsFailed ? setupNotKnown.notLoaded : setupNotKnown.serverDefault,
+          ),
+        }]
+      : []),
+    ...(forQr && selected
+      ? [{
+          key: 'qrExtras',
+          label: intl.formatMessage(setupMessages.label),
+          value: qrExtras.error
+            ? intl.formatMessage(setupUnreadable, { summary: extrasText || intl.formatMessage(setupMessages.nothing) })
+            : qrExtras.ignored.length
+              ? intl.formatMessage(setupProtectedLeftOut, {
+                  summary: extrasText || intl.formatMessage(setupMessages.nothing),
+                  count: qrExtras.ignored.length,
+                })
+              : extrasText || intl.formatMessage(setupMessages.nothing),
+        }]
       : []),
     { key: 'use', label: 'Use', value: usesText(token?.maxUses ?? uses) },
     { key: 'expires', label: 'Expires', value: expiresValue },

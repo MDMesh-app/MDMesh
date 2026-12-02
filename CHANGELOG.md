@@ -17,6 +17,22 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+Heads-up
+- Configurations carried over from the upstream project with **Extra QR parameters**: the enrollment QR now uses them
+  (Enrollment section). Check that field before making codes; the editor points out the entries it leaves out and
+  the ones it can't check. A configuration saved from now on keeps the field as one JSON object, which the legacy
+  launcher's QR of an earlier release can't read
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
+New
+- Enroll: the enrollment QR now carries the configuration's **Extra QR parameters** (Enrollment section): any Android
+  provisioning entry, such as `PROVISIONING_LOCALE`, `PROVISIONING_TIME_ZONE` or `PROVISIONING_ALLOW_OFFLINE`, kept as
+  one JSON object. The entries MDMesh knows are checked (a value an entry doesn't take is left out); the others go in
+  as typed, and the editor and the Enroll page point them out. Entries about the agent's package or a role holder's,
+  the enrollment extras, and MDMesh's defaults (system apps stay enabled, no encryption step), are never taken from
+  this field; Wi-Fi comes from the setup Wi-Fi and the Enroll page only. The Enroll page sums up what the code adds. The legacy
+  launcher's QR reads the field in both forms.
+
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.

@@ -93,7 +93,7 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Network: 'Not managed leaves a setting as it is, except Wi-Fi radio and Location services: Not managed lifts their lock.',
   Restrictions:
     'Not managed leaves a setting as it is, except Camera (agent 0.5.0+: it restores access after an MDMesh block) and Safe Mode (see its setting).',
-  Enrollment: 'Not sent to devices: the Enroll page can put this Wi-Fi in the enrollment QR.',
+  Enrollment: 'Not sent to devices: the Enroll page puts these in the enrollment QR.',
 };
 
 export const CONFIG_FIELDS: FieldDef[] = [
@@ -208,7 +208,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'timeZone', label: 'Time zone', type: 'text', group: 'Advanced', help: "Olson time zone (e.g. America/New_York) or 'auto', set by the legacy launcher." },
   { key: 'newServerUrl', label: 'Migrate to server URL', type: 'text', group: 'Advanced', help: 'Legacy launcher moved itself to this server.' },
   { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'package/class that received legacy launcher broadcasts.' },
-  { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Advanced', help: "Extra fields for the legacy launcher's server QR. The MDMesh enrollment QR ignores them." },
+  { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Enrollment', enrollQr: true, help: 'Other Android provisioning entries for the enrollment QR, as one JSON object, for example {"android.app.extra.PROVISIONING_LOCALE": "fr_FR"}. The legacy launcher\'s server QR reads them too.' },
   { key: 'adminExtras', label: 'QR admin extras', type: 'textarea', group: 'Advanced', help: 'Extra admin-extras entries for the legacy launcher\'s server QR. MDMesh\'s QR ignores them.' },
 ];
 

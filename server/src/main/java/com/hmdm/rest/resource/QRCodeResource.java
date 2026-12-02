@@ -77,6 +77,43 @@ public class QRCodeResource {
     static final int QR_MIN_SIZE = 64;
     static final int QR_MAX_SIZE = 1024;
 
+    /**
+     * A configuration's Extra QR parameters as members for the QR's JSON object, each followed by a comma. They are
+     * stored as one JSON object; the members without the braces, as the legacy console wrote them, are taken too.
+     */
+    static String qrParametersMembers(String qrParameters) {
+        String members = qrParameters == null ? "" : trimLikeTheConsole(qrParameters);
+        if (members.startsWith("{") && members.endsWith("}")) {
+            // Inside the braces only JSON's own spaces come off, as when the console parses the object.
+            members = members.substring(1, members.length() - 1).trim();
+        }
+        if (members.isEmpty()) {
+            return "";
+        }
+        return members.endsWith(",") ? members + "\n" : members + ",\n";
+    }
+
+    /**
+     * Without the spaces at both ends that the console's own reading (String.prototype.trim) leaves out, and the
+     * control characters String.trim() always left out here.
+     */
+    private static String trimLikeTheConsole(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && isEdgeSpace(text.charAt(start))) {
+            start++;
+        }
+        while (end > start && isEdgeSpace(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    /** Up to U+0020, the space, line and paragraph separators (U+00A0, U+2028, U+3000 and the like) and U+FEFF. */
+    private static boolean isEdgeSpace(char c) {
+        return c <= ' ' || Character.isSpaceChar(c) || c == '\uFEFF';
+    }
+
     /** The requested image size (pixels per side), clamped to a fixed range; the default when absent. */
     static int qrImageSize(Integer requested) {
         if (requested == null) {
@@ -250,16 +287,7 @@ public class QRCodeResource {
                             mobileEnrollmentEntry = "\"android.app.extra.PROVISIONING_USE_MOBILE_DATA\":true,\n";
                         }
 
-                        String miscQrParametersEntry = "";
-                        if (configuration.getQrParameters() != null) {
-                            miscQrParametersEntry = configuration.getQrParameters().trim();
-                            if (!miscQrParametersEntry.equals("")) {
-                                if (!miscQrParametersEntry.endsWith(",")) {
-                                    miscQrParametersEntry += ",";
-                                }
-                                miscQrParametersEntry += "\n";
-                            }
-                        }
+                        String miscQrParametersEntry = qrParametersMembers(configuration.getQrParameters());
 
                         String miscExtrasEntry = "";
                         if (configuration.getAdminExtras() != null) {

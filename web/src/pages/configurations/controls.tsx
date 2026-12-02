@@ -144,6 +144,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           value={value == null ? '' : String(value)}
           disabled={disabled}
           onChange={(e) => onChange(textValue(e.target.value, stored))}
+          tone={tone}
         />
       );
     case 'time':

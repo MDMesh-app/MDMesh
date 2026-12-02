@@ -481,7 +481,8 @@ still works.
 - **Updates** and version notes: [docs/UPGRADING.md](docs/UPGRADING.md).
 - **Recovery** (the `/recovery` page, rollback, restoring by hand):
   [docs/UPGRADING.md, Recovery and rollback](docs/UPGRADING.md#recovery-and-rollback).
-- **Server logs** and a temporary DEBUG log: [docs/OPERATIONS.md, Server logs](docs/OPERATIONS.md#server-logs).
+- **Server logs** and a temporary DEBUG log: [docs/OPERATIONS.md, Server logs](docs/OPERATIONS.md#server-logs). The
+  edge's log of every request, off until you turn it on: [Access log](docs/OPERATIONS.md#access-log).
 - **Settings**: [configuration reference](docs/OPERATIONS.md#configuration-reference).
 - **Console accounts and roles**: [docs/USER_MANAGEMENT.md](docs/USER_MANAGEMENT.md).
 - **Device configurations** and **kiosk mode**: [docs/CONFIGURATIONS.md](docs/CONFIGURATIONS.md) and

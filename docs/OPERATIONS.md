@@ -40,7 +40,8 @@ This needs `SMTP_HOST`; without it the lockout only shows in the device's events
 The wizard writes `SITE_ADDRESS`, `ACME_EMAIL` and `TUNNEL_TOKEN` for the hosting mode you choose, and behind your
 own proxy `MDMESH_BIND`, `TRUSTED_PROXIES` and `MDMESH_ORIGIN_TLS`
 ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)). `MDMESH_SITE_DIR` is the `site.d` directory
-of [your own edge rules](../DEPLOY.md#your-own-edge-rules).
+of [your own edge rules](../DEPLOY.md#your-own-edge-rules). `EDGE_ACCESS_LOG` and `EDGE_ACCESS_LOG_DAYS` turn on the
+edge's [access log](#access-log) and set how long it is kept.
 
 ### Updater (supervisor)
 
@@ -144,7 +145,8 @@ stopped after the restart. After running 0.5.0 again without restoring its backu
 that makes the scrub take in what 0.5.0 wrote.
 
 The enrollment QR's key is part of its URL (`/rest/public/qr/<key>`), so the access logs of Tomcat and of a reverse
-proxy record it, and the key fetches the QR, Wi-Fi password included. Keep those logs as private as the database.
+proxy record it, and the key fetches the QR, Wi-Fi password included. Keep those logs as private as the database. The
+edge's own [access log](#access-log) replaces the key.
 
 While the account `admin` (or `superadmin`, on a multi-customer install) still has the password `admin`, the server
 logs a warning at every start.
@@ -180,6 +182,41 @@ A quick-start install made before v0.3.2 also needs `JAVA_OPTS: ${SERVER_JAVA_OP
 3. `systemctl restart mdmesh-server`
 
 Undo it afterwards: DEBUG logs every SQL statement.
+
+## Access log
+
+Docker installs only (a native install has no edge). The edge can log every request it answers: the time, the client's
+address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the status, the size,
+how long it took and the user agent. That includes what the server's logs never see: requests the edge answers
+itself, such as one [your own edge rules](../DEPLOY.md#your-own-edge-rules) refuse, and those for the recovery page
+and updates. It is off until you turn it on in `.env`, then run `docker compose up -d`:
+
+```bash
+EDGE_ACCESS_LOG=1
+EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
+```
+
+- **Where:** `/data/access-log/` in the edge's `caddy_data` volume, so an update, which recreates the edge, keeps it.
+  `access.log` holds one JSON line per request. A new file starts at 00:00 UTC, and at 100 MB; earlier ones are
+  gzipped, deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 a day are kept, so a flood of requests can't fill the
+  disk. Read it with `docker compose exec caddy cat /data/access-log/access.log`; list the earlier files with
+  `docker compose exec caddy ls /data/access-log` and read one with `docker compose exec caddy zcat /data/access-log/<file>`.
+- **What it leaves out:** every header but the user agent (no cookie, `Authorization` or `Referer`). Secrets in a URL
+  are replaced with `REDACTED`: the QR key (`/rest/public/qr/<key>`), the password-reset token and login
+  (`/rest/public/passwordReset/…`), and the value of a query parameter named like a secret (`sig`, `key`, `code`,
+  `X-Amz-…`, or one with `token`, `secret`, `password` or `signature` in its name). It still records who asked for
+  what: keep it as private as the database, and keep it no longer than your retention rules allow.
+- **When it can't be written:** a value in `.env` the edge doesn't take, or a file it can't open, and the edge starts
+  without the log, saying why in `docker compose logs caddy`.
+- **Turning it off** (`EDGE_ACCESS_LOG=0`, then `docker compose up -d`) keeps what it wrote:
+  `docker compose exec caddy rm -rf /data/access-log` deletes it.
+- **A quick start set up before 0.7.0** keeps its compose file, which doesn't pass these settings to the edge. Under
+  `caddy:` → `environment:` in `docker-compose.yml`, add:
+
+  ```yaml
+      EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}
+      EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}
+  ```
 
 ## Health checks
 

@@ -17,6 +17,13 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+New
+- Docker installs: the edge can log every request it answers, also those that never reach the server (a request your
+  own edge rules refuse, the recovery page, updates). Off until `.env` says `EDGE_ACCESS_LOG=1`; then a new file each
+  day in the `caddy_data` volume, kept `EDGE_ACCESS_LOG_DAYS` days (default 30). It keeps no header but the user agent,
+  and replaces the QR key, password-reset tokens and secret URL parameters with `REDACTED`. A log it can't write
+  leaves it off, and the edge starts anyway ([OPERATIONS.md](docs/OPERATIONS.md#access-log), #303).
+
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.

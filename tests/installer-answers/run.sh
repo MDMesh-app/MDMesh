@@ -1082,6 +1082,30 @@ qs_run MDMESH_MODE=proxy
   && grep -qxF DB_PASSWORD=keepme "$WORK/qs7/mdmesh/.env" && grep -qF 'MDMESH_DIR=' "$WORK/out/e"; } \
   || { fail "quickstart.sh does not resume an unfinished install by verifying the release again and replacing its files"; show; }
 ok
+# The release check on other hosts: another key's signature stops the resume, and so does a host with neither OpenSSL
+# 3.0+ nor minisign (tests/lib/openssl-111-stub.sh plays OpenSSL 1.1.1, tests/lib/nopath.sh a host without minisign);
+# on OpenSSL 1.1.1 with minisign, minisign verifies it and the resume goes on.
+mkdir -p "$WORK/stubs-111"; cp -- "$REPO/tests/lib/openssl-111-stub.sh" "$WORK/stubs-111/openssl"; chmod +x "$WORK/stubs-111/openssl"
+# shellcheck source=../lib/nopath.sh
+. "$REPO/tests/lib/nopath.sh"
+nopath "$WORK/bin-nominisign" minisign
+minisign -G -W -p "$FIX/x.pub" -s "$FIX/x.key" > /dev/null
+for c in "otherkey#is not signed by the release key (reason above)" "neither#needs OpenSSL 3.0+ or minisign (this host: OpenSSL 1.1.1w" "o111#"; do
+  want=${c#*#}; c=${c%%#*}
+  qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
+  case "$c" in
+    otherkey) qs_run MDMESH_MODE=proxy MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/x.pub")" ;;
+    neither) qs_run MDMESH_MODE=proxy PATH="$WORK/stubs-rel:$WORK/stubs:$WORK/stubs-111:$WORK/bin-nominisign" STUB_OPENSSL="$(command -v openssl)" ;;
+    o111) qs_run MDMESH_MODE=proxy PATH="$WORK/stubs-rel:$WORK/stubs:$WORK/stubs-111:$PATH" STUB_OPENSSL="$(command -v openssl)" ;;
+  esac
+  if [ -n "$want" ]; then
+    { [ ! -e "$WORK/PWNED" ] && ! grep -q '/docker compose ' "$WORK/docker.log" && grep -qF 'Nothing was installed.' "$WORK/out/e" \
+      && grep -qF -- "$want" "$WORK/out/e"; } || { fail "quickstart.sh resumes when the release can't be verified ($c), or not saying \"$want\""; show; }
+  else
+    grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh on OpenSSL 1.1.1 does not verify the release with minisign"; show; }
+  fi
+  ok
+done
 # Refused before anything is sourced or run: a value .env must not hold, image pins that aren't the manifest's, an .env
 # others may read, a directory or a file in it that others may write.
 # Each case is "CASE#MESSAGE": the refusal must be this case's own, not an earlier check's.

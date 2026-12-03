@@ -33,8 +33,6 @@ class ConnectivitySection(private val setPowerMode: (String) -> Unit) :
         runCatching { setPowerMode(value.mode); PolicyOutcome.Applied }
             .getOrElse { PolicyOutcome.Failed(it.message ?: "connectivity mode") }
     }
-
-    private companion object {
-        val POWER_MODES = setOf(DeviceAction.POWER_ADAPTIVE, DeviceAction.POWER_ALWAYS_ON)
-    }
 }
+
+private val POWER_MODES = setOf(DeviceAction.POWER_ADAPTIVE, DeviceAction.POWER_ALWAYS_ON)

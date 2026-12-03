@@ -9,13 +9,7 @@ import com.mdmesh.proto.ConfigOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 
-/**
- * One document being applied, as a section sees it.
- *
- * @param previous the documents whose keys this one may stop managing (last saved, last delivered).
- * @param unreleased outcome keys whose release failed before: released again.
- * @param outcomes the document's result so far; a section adds its own keys.
- */
+/** One document being applied, as a section sees it (`ConfigApplier.applyLocked`'s parameters and outcomes so far). */
 class SectionRun(
     val doc: ConfigApplyPayload,
     val previous: List<ConfigApplyPayload>,
@@ -60,7 +54,6 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
     abstract fun release(key: String, entry: E?): String?
     /** The entry an unreleased [key] stands for, when no document names it any more. */
     open fun entryOf(key: String): E? = null
-    /** The app an entry is a rule for, if any ([names], [applyPackage]). */
     open fun packageOf(key: String, entry: E): String? = null
     /** What the section set and may still have to lift, kept across documents. */
     protected open fun record(): Map<String, E> = emptyMap()
@@ -102,10 +95,7 @@ abstract class ValueSection<T : Any>(name: String) : KeyedSection<T>(name) {
     final override fun release(key: String, entry: T?): String? = release()?.let(::toOutcome)
 }
 
-/**
- * The sections every agent applies, in this order, after the toggles, the kiosk and Safe Mode. The one list: the app
- * wiring and the tests both build it here.
- */
+/** The one list and order: the app and the tests both build it here. */
 fun standardSections(
     setLocationMode: (String) -> Unit,
     setPowerMode: (String) -> Unit,

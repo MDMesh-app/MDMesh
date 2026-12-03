@@ -62,12 +62,8 @@ class AppPermissionsSection(
     private fun outcomeOf(outcome: AppPermissionOutcome): String = when (outcome) {
         AppPermissionOutcome.Applied -> ConfigOutcome.APPLIED
         AppPermissionOutcome.Unsupported -> ConfigOutcome.UNSUPPORTED
-        AppPermissionOutcome.NotRequested -> NOT_REQUESTED
+        AppPermissionOutcome.NotRequested -> "not-requested"
         AppPermissionOutcome.NotInstalled -> ConfigOutcome.failed("app not installed")
         is AppPermissionOutcome.Failed -> ConfigOutcome.failed(outcome.reason)
-    }
-
-    private companion object {
-        const val NOT_REQUESTED = "not-requested"
     }
 }

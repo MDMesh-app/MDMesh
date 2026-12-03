@@ -2,8 +2,8 @@
 # MDMesh quick start — deploy from PUBLISHED images, no clone and no build. Needs Docker, curl and
 # OpenSSL 3.0+ (or older OpenSSL plus minisign) to check the release signature.
 # Run from anywhere (the `bash <(...)` form keeps the prompts interactive). The README runs the latest release's copy
-# (a release asset); DEPLOY.md, Option A, checks that copy against the signed manifest before running it, and its
-# unchecked shortcut runs the copy at the latest release's tag:
+# (a release asset); the checked install in DEPLOY.md checks that copy against the signed manifest before running it,
+# and its unchecked shortcut runs the copy at the latest release's tag:
 #
 #   bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
 #
@@ -1062,10 +1062,10 @@ no_host_images() {
   err "Release v$1 of ${GH_REPO} has no images for this host (linux/${HOST_ARCH}), only for ${2//,/, }."
   if [ "${GH_REPO,,}" = mdmesh-app/mdmesh ]; then
     err "MDMesh's releases have Arm64 images from 0.6.0: leave MDMESH_VERSION unset for the latest, or use the native"
-    err "install (DEPLOY.md, Option C). Nothing was installed."
+    err "install (DEPLOY.md: Install natively, without Docker). Nothing was installed."
   else
-    err "Use a release whose images include linux/${HOST_ARCH}, or the native install (DEPLOY.md, Option C)."
-    err "Nothing was installed."
+    err "Use a release whose images include linux/${HOST_ARCH}, or the native install"
+    err "(DEPLOY.md: Install natively, without Docker). Nothing was installed."
   fi
   exit 1
 }
@@ -1402,7 +1402,7 @@ mdm_stack_guard mdmesh 1
 say "== MDMesh quick start (published images) =="
 echo "Installing into: $(pwd)"
 echo
-mdm_mode_choose "Without Docker? See Native in DEPLOY.md: $MDM_DOCS/DEPLOY.md#option-c--native-no-docker"
+mdm_mode_choose "Without Docker? See the native install in DEPLOY.md: $MDM_DOCS/DEPLOY.md#option-c--native-no-docker"
 
 while :; do
   mdm_answered repo || read -rp "Pull releases from GitHub repo [${REPO}]: " GH_REPO   # answer: repo

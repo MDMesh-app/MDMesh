@@ -680,7 +680,7 @@ for ports in free busy; do
   [ "$ports" = free ] || want="$want
   Ports 80/443 are already in use on this machine. If that is your own web server, pick 3."
   want="$want
-Without Docker? See Native in DEPLOY.md: https://github.com/MDMesh-app/MDMesh/blob/main/DEPLOY.md#option-c--native-no-docker"
+Without Docker? See the native install in DEPLOY.md: https://github.com/MDMesh-app/MDMesh/blob/main/DEPLOY.md#option-c--native-no-docker"
   { [ "$menu" = "$want" ] && grep -qF 'Please enter 1, 2 or 3.' "$WORK/out/o" \
     && grep -qF 'Could not resolve the latest release of MDMesh-app/MDMesh' "$WORK/out/e"; } \
     || { fail "quickstart.sh's menu (ports $ports) is not as designed: $(diff <(echo "$want") <(echo "$menu") | tr '\n' ' ')"; show; }

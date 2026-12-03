@@ -12,16 +12,16 @@ password on first login.
 ## Which install is for me?
 
 Most people want the quick start: one command, Docker, published images, one-click updates and rollback. The quick
-start asks one question, how your phones will reach MDMesh:
+start's main question is how your phones will reach MDMesh:
 
 | Your situation | Pick | What MDMesh does |
 |---|---|---|
-| Your domain is on Cloudflare, and you'd rather open no ports | [Quick start](#option-a--quick-start-no-clone-published-images), **1 Cloudflare Tunnel** | Phones reach it through the tunnel; Cloudflare does HTTPS. |
-| A domain points at this machine, and ports 80/443 are free | [Quick start](#option-a--quick-start-no-clone-published-images), **2 Your own domain** | Gets its own Let's Encrypt certificate and answers on 80/443. |
-| nginx, Apache, Caddy or Traefik already does HTTPS here (ports 80/443 are taken) | [Quick start](#option-a--quick-start-no-clone-published-images), **3 Behind your own proxy** | Listens on `127.0.0.1:8080`; your proxy forwards to it. |
-| No Docker | [Native](#option-c--native-no-docker) | Tomcat as a systemd service, behind your own proxy. |
+| Your domain is on Cloudflare, and you'd rather open no ports | [Quick start](#install-with-the-quick-start), **1 Cloudflare Tunnel** | Phones reach it through the tunnel; Cloudflare does HTTPS. |
+| A domain points at this machine, and ports 80/443 are free | [Quick start](#install-with-the-quick-start), **2 Your own domain** | Gets its own Let's Encrypt certificate and answers on 80/443. |
+| nginx, Apache, Caddy or Traefik already does HTTPS here (ports 80/443 are taken) | [Quick start](#install-with-the-quick-start), **3 Behind your own proxy** | Listens on `127.0.0.1:8080`; your proxy forwards to it. |
+| No Docker | [Native](#install-natively-without-docker) | Tomcat as a systemd service, behind your own proxy. |
 
-The [from-source install](#option-b--from-source-clone--build) offers the same three modes as the quick start. It
+The [from-source install](#install-from-source) offers the same three modes as the quick start. It
 runs images you build yourself.
 
 ### What each install needs
@@ -128,11 +128,13 @@ protects that tag is in [RELEASING.md](RELEASING.md#how-a-deployment-trusts-a-re
 
 ### What the quick start asks and does
 
-The quick start asks three things:
+The quick start asks, in this order:
 
 - how your phones will reach MDMesh ([the three modes](#how-phones-reach-mdmesh));
-- the GitHub repo and GHCR owner to pull from;
-- the hostname.
+- the GitHub repo and the GHCR image owner to pull releases from. Press Enter to keep MDMesh's own, unless you run a
+  fork ([defaults](#answering-the-questions-in-advance));
+- the public hostname;
+- what the mode needs: the tunnel token, an email for Let's Encrypt, or where MDMesh listens and your proxy's address.
 
 Then the quick start creates `./mdmesh`, downloads the pull-only compose file and the seed, and generates secrets. It
 pulls and starts the stack and seeds the database. It prints the console URL and a temporary admin password.
@@ -192,7 +194,8 @@ A fork with its own signing key sets `MDMESH_RELEASE_PUBKEY` to the key line of 
 ## How phones reach MDMesh
 
 The quick start and the from-source install set up one of three hosting modes. Updates, rollbacks and `setup.sh`
-re-runs keep the mode. To change it later, see [Upgrading, Changing the hosting mode](docs/UPGRADING.md#changing-the-hosting-mode).
+re-runs keep the mode. To change it later, see
+[Upgrading, Changing the hosting mode](docs/UPGRADING.md#changing-the-hosting-mode).
 
 In every mode, MDMesh's edge (Caddy) is in front of the server. The edge serves the console. It routes the API, the
 agent's wake socket and the recovery page, and adds the security headers. Postgres and the server publish no host
@@ -230,17 +233,20 @@ Use this mode on a machine where nginx, Apache, Caddy or Traefik already does HT
 ports 80/443 and its certificate, and forwards one hostname to MDMesh. MDMesh's edge gets no certificate of its own.
 The edge listens on one address, `127.0.0.1:8080` by default.
 
-In this mode, the installer asks three questions:
+1. Run the quick start with `--proxy`, or `./setup.sh --proxy` from source.
+2. Answer the installer's three questions for this mode:
+   - the public hostname your proxy serves, for example `mdm.example.com`;
+   - where MDMesh listens, `MDMESH_BIND` ([Where MDMesh listens](#where-mdmesh-listens));
+   - your proxy's address as MDMesh sees it, `TRUSTED_PROXIES`
+     ([Which proxy addresses MDMesh trusts](#which-proxy-addresses-mdmesh-trusts)).
+3. Point your proxy at `MDMESH_BIND` with one of the [ready configurations](#configure-your-proxy).
 
-- the public hostname your proxy serves, e.g. `mdm.example.com` (`BASE_URL=https://mdm.example.com`);
-- where MDMesh listens (`MDMESH_BIND`), described in [Where MDMesh listens](#where-mdmesh-listens);
-- your proxy's address, as MDMesh sees it (`TRUSTED_PROXIES`), described in
-  [Which proxy addresses MDMesh trusts](#which-proxy-addresses-mdmesh-trusts).
+The installer writes `BASE_URL=https://mdm.example.com`, `COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml`,
+`MDMESH_BIND`, `TRUSTED_PROXIES` and `MDMESH_ORIGIN_TLS` to `.env`. The overlay publishes the edge on `MDMESH_BIND`
+and nothing else.
 
-`.env` then holds `COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml`, `MDMESH_BIND`, `TRUSTED_PROXIES` and
-`MDMESH_ORIGIN_TLS`. The overlay publishes the edge on `MDMESH_BIND` and nothing else. Write `COMPOSE_FILE` and
-`TRUSTED_PROXIES` out in full. The installers and the updater (the `supervisor` service) read them as written, not a
-`${VAR}` in them.
+If you edit `.env` by hand, write `COMPOSE_FILE` and `TRUSTED_PROXIES` as plain values, without `${VAR}`. The
+installers and the updater (the `supervisor` service) read them as written.
 
 #### Where MDMesh listens
 
@@ -527,10 +533,11 @@ Re-runs reuse `.env` and never re-seed a database that holds data.
 
 ## Install natively, without Docker
 
-The native install runs the server in Tomcat as a systemd service, behind your own TLS proxy. Run it as root from a
-clone:
+The native install runs the server in Tomcat as a systemd service, behind your own TLS proxy. Clone the repository,
+then run the installer as root:
 
 ```bash
+git clone https://github.com/MDMesh-app/MDMesh.git && cd MDMesh
 sudo ./setup.sh --update --native    # newest signed release, then install/install-native.sh
 ```
 

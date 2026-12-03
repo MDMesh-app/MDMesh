@@ -99,7 +99,9 @@ you start, you need:
 - Docker with Compose v2, `curl`, and `openssl` 3.0+ (or an older `openssl` and `minisign`);
 - a domain.
 
-Run this command on the host:
+The one-line command below runs `quickstart.sh` without checking it first. To check `quickstart.sh` against the signed
+release before it runs, use the [checked install](DEPLOY.md#run-the-checked-install) in DEPLOY.md instead. Otherwise,
+run this command on the host:
 
 ```bash
 bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
@@ -112,9 +114,6 @@ The quick start asks how your phones will reach MDMesh. There are three answers:
 - behind the nginx, Apache, Caddy or Traefik you already run.
 
 To choose, see [which one is for me?](DEPLOY.md#which-install-is-for-me) in DEPLOY.md.
-
-The one-line command runs `quickstart.sh` without checking it first. To check `quickstart.sh` against the signed
-release before it runs, use the [checked install](DEPLOY.md#run-the-checked-install) in DEPLOY.md instead.
 
 ### Other ways to install
 

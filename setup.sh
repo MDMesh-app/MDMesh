@@ -99,7 +99,7 @@ done
 # environment before any other program runs.
 mdm_answers_load
 if [ -n "$MODE_FLAG" ] && [ "$NATIVE" = 1 ]; then
-  err "--$MODE_FLAG is a hosting mode of the Docker install; the native one runs behind your own proxy as it is (DEPLOY.md, Native)."; exit 2
+  err "--$MODE_FLAG is a hosting mode of the Docker install; the native one runs behind your own proxy as it is (DEPLOY.md: Install natively, without Docker)."; exit 2
 fi
 mdm_mode_from_flag "$MODE_FLAG"
 
@@ -553,7 +553,7 @@ else
   version_preflight ""
   # --reset over an install: its database has to be on 18 as well (a new one has no volume yet: mdm_stack_guard).
   if [ -f .env ]; then pg18_preflight; fi
-  mdm_mode_choose "Without Docker? Run sudo ./setup.sh --update --native (DEPLOY.md, Native)."
+  mdm_mode_choose "Without Docker? Run sudo ./setup.sh --update --native (DEPLOY.md: Install natively, without Docker)."
 
   DB_PASSWORD=$(rand)
   HASH_SECRET=$(rand)

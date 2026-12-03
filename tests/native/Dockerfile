@@ -1,7 +1,7 @@
 # T2 native rig: a throwaway "fresh VPS" with systemd as PID 1, for tests/native/run.sh.
 #
 # MDMesh itself is NOT installed here: run.sh clones the repo into a container of this image and runs the documented
-# native install (`sudo ./setup.sh --native -y`, DEPLOY.md Option C) exactly as a user would.
+# native install (`sudo ./setup.sh --native -y`, the native install in DEPLOY.md) exactly as a user would.
 #
 # The image holds three layers, each kept apart on purpose:
 #   1. What a stock Debian/Ubuntu cloud image already has: systemd as init, sudo with a passwordless sudo user (the

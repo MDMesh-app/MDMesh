@@ -4,9 +4,9 @@
 
 | Install | Update with | One-click rollback |
 |---------|-------------|--------------------|
-| Quick start (Option A) | **Update** in the console, or automatic updates | Yes, from `/recovery` |
-| From source (Option B) | `./setup.sh --update` (from 0.4.x, first [move to 0.5.0 once](#v050)) | Only with a registry `IMAGE_OWNER` ([below](#from-source-docker-installs)) |
-| Native (Option C) | `sudo ./setup.sh --update --native` (from 0.4.x, first [move to 0.5.0 once](#v050)) | No |
+| Quick start | **Update** in the console, or automatic updates | Yes, from `/recovery` |
+| From source | `./setup.sh --update` (from 0.4.x, first [move to 0.5.0 once](#v050)) | Only with a registry `IMAGE_OWNER` ([below](#from-source-docker-installs)) |
+| Native | `sudo ./setup.sh --update --native` (from 0.4.x, first [move to 0.5.0 once](#v050)) | No |
 
 Before you update, read the [version notes](#version-notes) for each release you are moving past.
 

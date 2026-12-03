@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T2 native rig: install and upgrade MDMesh NATIVELY (DEPLOY.md Option C, no Docker for MDMesh itself) inside a
+# T2 native rig: install and upgrade MDMesh NATIVELY (the native install in DEPLOY.md, no Docker for MDMesh itself) inside a
 # throwaway systemd container that looks like a fresh VPS, with the documented commands, then check the result.
 #
 # Usage: tests/native/run.sh <distro> <scenario>

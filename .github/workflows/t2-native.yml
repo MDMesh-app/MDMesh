@@ -1,4 +1,4 @@
-# T2 native gate: install and upgrade MDMesh NATIVELY (DEPLOY.md Option C, `sudo ./setup.sh --native -y`; no Docker
+# T2 native gate: install and upgrade MDMesh NATIVELY (DEPLOY.md, native install: `sudo ./setup.sh --native -y`; no Docker
 # for MDMesh itself) inside throwaway systemd containers that look like a fresh VPS, on Debian 12, Debian 13 and
 # Ubuntu 24.04, with tests/native/run.sh (docs/DEV.md, "T2 native rig"):
 #   fresh    the change on a clean host

@@ -135,7 +135,7 @@ export function blockedShort(s: UpdateStatus, missed: readonly string[]): string
 export function blockedText(s: UpdateStatus): string {
   switch (s.blockedCode) {
     case 'platform':
-      return `Its images don’t include this server’s platform${s.platform ? ` (${s.platform})` : ''}. This server keeps running ${s.current}. To follow later releases, wait for one with images for this platform, or move to the native install (DEPLOY.md, Option C), which runs on x86_64 and Arm64.`;
+      return `Its images don’t include this server’s platform${s.platform ? ` (${s.platform})` : ''}. This server keeps running ${s.current}. To follow later releases, wait for one with images for this platform, or move to the native install (DEPLOY.md: Install natively, without Docker), which runs on x86_64 and Arm64.`;
     case 'owner':
       return 'It publishes its images under another owner than this server pulls from. Set GITHUB_REPO or IMAGE_OWNER in the server’s .env to match, then run docker compose up -d.';
     case 'digests':

@@ -66,19 +66,20 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
     /**
      * Moves the agent to [active], one of [record]'s endpoints, if what is stored is still [expected] (compare and
      * set, under a lock for the whole process: the provisioning components build their own instances). Both files
-     * are written with commit(); true once `mdm_server` is, which is what reads use. A mirror that failed is repaired
-     * by the next read.
+     * are written with commit(). A failed write is only logged: Android keeps the edit in memory, so reads use it
+     * anyway, and the next read repairs a mirror that differs.
      *
-     * @return false when the stored value changed since [expected] was read, or `mdm_server` couldn't be written
+     * @return whether reads now use [active]: false when the stored value changed since [expected] was read
      * @throws IllegalArgumentException when [record] isn't [EndpointsRecord.validated] or doesn't list [active]
      */
     fun commit(expected: Snapshot, active: String, record: EndpointsRecord): Boolean {
         require(record.validated() && active in record.endpoints) { "invalid endpoints record" }
         val next = Saved(active, RULES, record.encode())
         return read(lock = true) { saved ->
-            if (Snapshot(saved?.url, saved?.record) != expected || !prefs.edited(next).commit()) return@read false
+            if (Snapshot(saved?.url, saved?.record) != expected) return@read false
+            if (!prefs.edited(next).commit()) Log.w(TAG, "$FILE not written to storage; used until the process ends")
             if (!mirror.edited(next).commit()) Log.w(TAG, "$FILE mirror not written; the next read repairs it")
-            true
+            prefs.saved() == next
         }
     }
 

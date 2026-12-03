@@ -1,6 +1,8 @@
 package com.mdmesh.core.config
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.BuildConfig
 import com.mdmesh.core.config.EndpointsRecord.Source
@@ -17,6 +19,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * #220 nearby: a lost `mdm_server` file (Android reads a corrupt preferences file as empty) must not send an enrolled
@@ -41,11 +44,21 @@ class ServerConfigStoreRecoveryTest {
 
         assertEquals(provisioned, ServerConfigStore(context).baseUrl())
         assertNotEquals(provisioned, BuildConfig.MDM_BASE_URL.trimEnd('/'))
-        // On disk, not only in memory: an empty commit waits for the restore's background write, then the file is read.
-        primary.edit().commit()
-        val onDisk = File(context.dataDir, "shared_prefs/mdm_server.xml").readText()
-        assertTrue("restored on disk: $onDisk", provisioned in onDisk)
+        assertTrue("restored on disk", provisioned in onDisk())
     }
+
+    /** `mdm_server.xml` as stored, not the in-memory map; with [flush], after background writes (an empty commit). */
+    private fun onDisk(flush: Boolean = true): String {
+        if (flush) primary.edit().commit()
+        return File(context.dataDir, "shared_prefs/mdm_server.xml").readText()
+    }
+
+    /** [context], with the preferences file [name] seen through [wrap]. */
+    private fun hooked(name: String, wrap: (SharedPreferences) -> SharedPreferences) =
+        object : ContextWrapper(context) {
+            override fun getSharedPreferences(file: String?, mode: Int): SharedPreferences =
+                super.getSharedPreferences(file, mode).let { if (file == name) wrap(it) else it }
+        }
 
     @Test
     fun `with the server file lost, an invalid address from provisioning can't replace the mirrored good one`() {
@@ -112,6 +125,8 @@ class ServerConfigStoreRecoveryTest {
 
         assertTrue(store.commit(store.snapshot(), other, record(provisioned, other)))
 
+        // commit() writes before it returns, so no flush.
+        assertTrue(onDisk(flush = false).let { other in it && "agent_endpoints" in it })
         val fresh = ServerConfigStore(context)
         assertEquals(other, fresh.baseUrl())
         assertEquals(record(provisioned, other), fresh.endpoints())
@@ -145,7 +160,7 @@ class ServerConfigStoreRecoveryTest {
                 val wins = stores.mapIndexed { i, store ->
                     val active = "https://w$i.test"
                     pool.submit<Boolean> {
-                        barrier.await()
+                        barrier.await(5, TimeUnit.SECONDS)
                         store.commit(snapshot, active, record(active, "https://round$round.test"))
                     }
                 }.count { it.get() }
@@ -154,6 +169,64 @@ class ServerConfigStoreRecoveryTest {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun `a reader that saw the old server file doesn't write it over a newer mirror`() {
+        ServerConfigStore(context).save(provisioned)
+        var fired = false
+        // Between the reader's two lock-free reads another instance commits: it sees the old file, then the new mirror.
+        val reader = ServerConfigStore(hooked("mdm_server_mirror") { real ->
+            object : SharedPreferences by real {
+                override fun getString(key: String?, defValue: String?): String? {
+                    if (!fired && key == "base_url") {
+                        fired = true
+                        val writer = ServerConfigStore(context)
+                        check(writer.commit(writer.snapshot(), other, record(provisioned, other)))
+                    }
+                    return real.getString(key, defValue)
+                }
+            }
+        })
+
+        assertEquals(other, reader.baseUrl())
+        assertTrue(fired)
+        assertEquals(other, mirror.getString("base_url", null))
+        assertEquals(primary.getString("agent_endpoints", null), mirror.getString("agent_endpoints", null))
+    }
+
+    @Test
+    fun `a commit whose write to storage failed is still reported, as reads use it`() {
+        ServerConfigStore(context).save(provisioned)
+        // Android applies an edit in memory first and keeps it when the write fails.
+        val store = ServerConfigStore(hooked("mdm_server") { real ->
+            object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor {
+                    val editor = real.edit()
+                    return object : SharedPreferences.Editor by editor {
+                        override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                            editor.putString(key, value)
+                            return this
+                        }
+                        override fun putInt(key: String?, value: Int): SharedPreferences.Editor {
+                            editor.putInt(key, value)
+                            return this
+                        }
+                        override fun remove(key: String?): SharedPreferences.Editor {
+                            editor.remove(key)
+                            return this
+                        }
+                        override fun commit(): Boolean {
+                            editor.apply()
+                            return false
+                        }
+                    }
+                }
+            }
+        })
+
+        assertTrue(store.commit(store.snapshot(), other, record(provisioned, other)))
+        assertEquals(other, store.baseUrl())
     }
 
     @Test

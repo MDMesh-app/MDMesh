@@ -5,24 +5,35 @@ import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.core.testing.noKiosk
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
+import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.proto.ConfigAppPermissions
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigConnectivity
 import com.mdmesh.proto.ConfigLocation
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.DeviceAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What every configuration section does the same way: set, release, report and record. */
 class ConfigSectionContractTest {
 
-    /** Grants every rule, fails the pairs in [failing]; records each call as `package/permission=state`. */
+    /**
+     * Applies every rule, fails the pairs in [failing] and throws [throwing] for the pairs in [throwsFor]; records each
+     * call as `package/permission=state`.
+     */
     private class Permissions(val failing: MutableSet<String> = mutableSetOf()) : AppRuntimePermissions {
         val calls = mutableListOf<String>()
+        val throwsFor = mutableSetOf<String>()
+        var throwing: Exception = IllegalStateException("dpm died")
         override fun set(packageName: String, permission: String, state: String): AppPermissionOutcome {
             calls += "$packageName/$permission=$state"
+            if ("$packageName/$permission" in throwsFor) throw throwing
             return if ("$packageName/$permission" in failing) AppPermissionOutcome.Failed("boom")
             else AppPermissionOutcome.Applied
         }
@@ -32,8 +43,16 @@ class ConfigSectionContractTest {
     private val mic = "android.permission.RECORD_AUDIO"
     private val sms = "android.permission.READ_SMS"
 
-    private fun rules(vararg permissions: String) =
-        listOf(ConfigAppPermissions("org.example", permissions.associateWith { AppRuntimePermissions.GRANT }))
+    private fun rules(vararg permissions: String, app: String = "org.example") =
+        listOf(ConfigAppPermissions(app, permissions.associateWith { AppRuntimePermissions.GRANT }))
+
+    private fun key(permission: String, app: String = "org.example") = "appPermissions.$app.$permission"
+
+    private val store = InMemoryConfigStateStore()
+    private val permissions = Permissions()
+    private val locations = mutableListOf<String>()
+    private val applier = ConfigApplier(fixedToggles(), noKiosk(), { locations += it }, store,
+        appPermissions = permissions)
 
     @Test fun `a location mode that throws without a message fails as location mode`() = runTest {
         val r = ConfigApplier(fixedToggles(), noKiosk(), { throw IllegalStateException() }, InMemoryConfigStateStore(),
@@ -57,15 +76,95 @@ class ConfigSectionContractTest {
     }
 
     @Test fun `the app permission record after a partial failure`() = runTest {
-        val store = InMemoryConfigStateStore()
-        val permissions = Permissions()
-        val a = ConfigApplier(fixedToggles(), noKiosk(), {}, store, setPowerMode = {}, appPermissions = permissions)
-        a.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera, mic, sms)))
+        applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera, mic, sms)))
         assertEquals(rules(camera, mic, sms), store.activeAppPermissions)
 
         permissions.failing += "org.example/$mic"
-        a.apply(ConfigApplyPayload(revision = "p2", appPermissions = rules(camera)))
+        applier.apply(ConfigApplyPayload(revision = "p2", appPermissions = rules(camera)))
         // Desired plus failed releases: sms, released just now, leaves it; mic, whose release failed, stays.
         assertEquals(rules(camera, mic), store.activeAppPermissions)
+    }
+
+    @Test fun `the sections run as location, connectivity, then app permissions`() {
+        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock())
+        assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+    }
+
+    @Test fun `an omitted section leaves the rules alone and drops its keys from unreleased`() = runTest {
+        applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera)))
+        permissions.failing += "org.example/$camera"
+        applier.apply(ConfigApplyPayload(revision = "p2", appPermissions = emptyList()))
+        assertEquals(setOf(key(camera)), store.unreleased)
+
+        permissions.calls.clear()
+        val r = applier.apply(ConfigApplyPayload(revision = "p3"))
+        assertEquals(emptyList<String>(), permissions.calls)
+        assertEquals(emptyMap<String, String>(), r.outcomes)
+        assertEquals(emptySet<String>(), store.unreleased)
+    }
+
+    @Test fun `a failed release known only by its unreleased key is retried`() = runTest {
+        store.unreleased = setOf(key(camera))
+        val r = applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = emptyList()))
+        assertEquals(listOf("org.example/$camera=default"), permissions.calls)
+        assertTrue(ConfigApplier.succeeded(r))
+        assertEquals(emptySet<String>(), store.unreleased)
+    }
+
+    @Test fun `a rule recorded by the last agent version is released once a document drops it`() = runTest {
+        store.activeAppPermissions = rules(camera) // as 0.6 wrote it, with no document kept
+        applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = emptyList()))
+        assertEquals(listOf("org.example/$camera=default"), permissions.calls)
+        assertEquals(emptyList<ConfigAppPermissions>(), store.activeAppPermissions)
+    }
+
+    @Test fun `an install sets only that app's rules and leaves the others' grants and the record alone`() = runTest {
+        val both = rules(camera) + rules(mic, app = "org.other")
+        applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = both))
+        val record = store.activeAppPermissions
+        permissions.calls.clear()
+
+        val r = applier.applyAfterInstall("org.example")!!
+        assertEquals(mapOf(key(camera) to ConfigOutcome.APPLIED), r.outcomes)
+        assertEquals(listOf("org.example/$camera=grant"), permissions.calls)
+        assertEquals(record, store.activeAppPermissions)
+    }
+
+    @Test fun `an install of an app no section names leaves an unsaved document alone`() = runTest {
+        applier.apply(ConfigApplyPayload(revision = "p1"))
+        permissions.failing += "org.example/$camera"
+        val unsaved =
+            ConfigApplyPayload(revision = "p2", location = ConfigLocation("active"), appPermissions = rules(camera))
+        assertFalse(ConfigApplier.succeeded(applier.apply(unsaved)))
+        permissions.calls.clear()
+        locations.clear()
+
+        assertNull(applier.applyAfterInstall("org.unrelated"))
+        assertEquals(emptyList<String>(), permissions.calls)
+        assertEquals(emptyList<String>(), locations)
+        assertEquals(unsaved, store.delivered)
+        assertEquals("p1", store.load()?.revision)
+    }
+
+    @Test fun `a rule that throws is that key's failure and the next sections still run`() = runTest {
+        permissions.throwsFor += "org.example/$camera"
+        val sections = listOf(
+            AppPermissionsSection(store, permissions, PermissionGrantLock()),
+            LocationSection { locations += it },
+        )
+        val r = ConfigApplier(fixedToggles(), noKiosk(), store, sections).apply(
+            ConfigApplyPayload("p1", location = ConfigLocation("active"), appPermissions = rules(camera, mic)),
+        )
+        assertEquals(ConfigOutcome.failed("dpm died"), r.outcomes[key(camera)])
+        assertEquals(ConfigOutcome.APPLIED, r.outcomes[key(mic)])
+        assertEquals(ConfigOutcome.APPLIED, r.outcomes["location"])
+        assertEquals(listOf("active"), locations)
+    }
+
+    @Test fun `a cancellation from a rule is not taken for its failure`() = runTest {
+        permissions.throwsFor += "org.example/$camera"
+        permissions.throwing = CancellationException("stop")
+        val thrown = runCatching { applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera))) }
+        assertTrue(thrown.exceptionOrNull() is CancellationException)
     }
 }

@@ -297,6 +297,20 @@ public class AgentDeviceAccessTest {
     }
 
     @Test
+    public void theMintResponseSaysNothingOfWhoMintedIt() {
+        Response r = mint(null);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        AgentEnrollmentToken minted = (AgentEnrollmentToken) r.getData();
+        minted.recordActor(com.hmdm.security.Actor.current());     // as AgentEnrollmentTokenDAO.insert does
+        com.fasterxml.jackson.databind.JsonNode json =
+                new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(minted);
+        for (String key : Arrays.asList("origin", "createdBy", "createdByLogin", "createdAs")) {
+            assertFalse(key, json.has(key));
+        }
+        assertTrue(json.has("token"));
+    }
+
+    @Test
     public void aUserWithAllConfigurationsMayBindAnyOfTheCustomers() {
         assertEquals(Response.ResponseStatus.OK, mint(OTHER_OWN_CONFIG).getStatus());
         assertNotEquals(Response.ResponseStatus.OK, mint(99).getStatus());

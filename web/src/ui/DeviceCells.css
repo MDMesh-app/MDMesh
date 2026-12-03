@@ -73,15 +73,20 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-presence--line .v2-presence__reason {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .v2 .v2-presence--inline .v2-spill {
   flex: 0 0 auto;
 }
-/* Cards: a long reason wraps to a second line (no tooltip to recover a truncated one on a phone); clamped at two. */
+/* Table: the reason sits beside the status, or under it when the column is narrower (a longer reason or language),
+   so it never widens the column and pushes the others out of view. */
+.v2 .v2-presence--line {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+.v2 .v2-presence--line .v2-presence__reason {
+  flex: 1 1 10em;
+}
+/* A long reason wraps to a second line (no tooltip recovers a truncated one); clamped at two. */
+.v2 .v2-presence--line .v2-presence__reason,
 .v2 .v2-presence--inline .v2-presence__reason {
   display: -webkit-box;
   -webkit-box-orient: vertical;

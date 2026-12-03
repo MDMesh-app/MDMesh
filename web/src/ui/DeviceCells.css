@@ -34,13 +34,14 @@
   white-space: nowrap;
   font-weight: var(--weight-medium);
 }
-/* Table rows: a name keeps one line up to 10em, and a longer one wraps at that width instead of widening the table. */
+/* Table rows: a name keeps one line up to 10em, and a longer one wraps at that width instead of widening the table
+   (mid-word only for a word too long for a line: `anywhere`, unlike `break-word`, also lowers the column's minimum). */
 .v2 .v2-devid--row .v2-devid__name {
   width: max-content;
   max-width: 10em;
   overflow: visible;
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-devid__num {
   flex: 0 0 auto;
@@ -120,7 +121,7 @@
 }
 .v2 .v2-cfgsync--line .v2-cfgsync__name {
   min-width: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-cfgsync__mark {
   display: inline-flex;

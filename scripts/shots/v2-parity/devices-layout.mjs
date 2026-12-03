@@ -1,6 +1,7 @@
 // Layout of /devices at every width from 320 to 1280 (10px steps), in English, in French and with long names:
 // the page never scrolls sideways, the table is no wider than its wrapper (or its scrolling minimum) and keeps every
-// row action in view, no status mark or icon sits alone on a line, and no status reason is cut.
+// row action in view, no status mark or icon sits alone on a line, no status reason is cut, and a name breaks mid-word
+// only when the word can't fit its line.
 //   node scripts/shots/v2-parity/devices-layout.mjs [--dist <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
@@ -11,7 +12,8 @@ const browser = await chromium.launch();
 const results = [];
 const ok = (name, cond, extra = '') => results.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`);
 
-// French is the longest translation so far; "long" adds long device and configuration names to it.
+// French is the longest translation so far; "long" adds long device and configuration names to it, including one-word
+// names (a German compound, a snake_case name), which can only break mid-word.
 const FR = {
   'Needs attention': 'Nécessite une intervention', 'Agent too old for configuration sync': 'Agent trop ancien pour la synchronisation de la configuration',
   'Configuration failed to apply': 'Échec de l’application de la configuration', 'Apply failed': 'Échec de l’application',
@@ -22,6 +24,7 @@ const LONG = {
   ...FR,
   'Retail Kiosk': 'Entrepôt nord – scanners de réception', 'Field Ops': 'Opérations terrain – tablettes partagées',
   'Warehouse scanner': 'Scanner d’entrepôt de réception nord', 'Front-desk kiosk': 'Borne d’accueil du hall principal',
+  Default: 'Lagerverwaltungskonfigurationsprofil', 'Lobby check-in': 'lobby_checkin_terminal_ground_floor_east',
 };
 
 /** Swaps whole text nodes as the page renders them (a translation, or the browser's translate). */
@@ -81,6 +84,21 @@ const layoutFaults = () => {
       if (past.length) faults.push(`${past.length} row actions past the edge`);
     }
     for (const td of table.querySelectorAll('tbody td')) faults.push(...alone(td));
+    // Names break mid-word only when a word is wider than the name's line.
+    for (const name of table.querySelectorAll('.v2-devid__name, .v2-cfgsync__name')) {
+      const line = name.getBoundingClientRect().width;
+      const w = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        for (const m of n.nodeValue.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(n, m.index);
+          range.setEnd(n, m.index + m[0].length);
+          const parts = [...range.getClientRects()].filter((r) => r.width > 0);
+          const width = parts.reduce((sum, r) => sum + r.width, 0);
+          if (parts.length > 1 && width <= line + 0.5) faults.push(`"${m[0]}" broken mid-word though it fits (${Math.round(width)}/${Math.round(line)})`);
+        }
+      }
+    }
   } else {
     for (const card of document.querySelectorAll('.v2-devices-card')) faults.push(...alone(card));
   }
@@ -101,7 +119,7 @@ for (const [labels, swap] of [['English', null], ['French', FR], ['long', LONG]]
     const faults = await page.evaluate(layoutFaults);
     if (faults.length) bad.push(`${width}: ${[...new Set(faults)].join('; ')}`);
   }
-  ok(`${labels} labels, 320-1280: fits, actions in view, no mark alone, no reason cut`, bad.length === 0, bad.slice(0, 4).join(' | '));
+  ok(`${labels} labels, 320-1280: fits, actions in view, no mark alone, no reason cut, no needless mid-word break`, bad.length === 0, bad.slice(0, 4).join(' | '));
   await context.close();
 }
 

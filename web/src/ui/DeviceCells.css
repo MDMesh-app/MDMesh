@@ -84,9 +84,9 @@
 }
 .v2 .v2-presence--line .v2-presence__reason {
   flex: 1 1 10em;
+  overflow-wrap: anywhere;
 }
-/* A long reason wraps to a second line (no tooltip recovers a truncated one); clamped at two. */
-.v2 .v2-presence--line .v2-presence__reason,
+/* Cards: a long reason wraps to a second line (no tooltip to recover a truncated one on a phone); clamped at two. */
 .v2 .v2-presence--inline .v2-presence__reason {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -97,10 +97,12 @@
 }
 
 /* ---- configuration + sync ---- */
+/* Table: the sync state goes under the name when the column is narrow, as the status reason does. */
 .v2 .v2-cfgsync--line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   min-width: 0;
 }
 .v2 .v2-cfgsync--line .v2-cfgsync__name {

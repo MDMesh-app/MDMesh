@@ -426,6 +426,39 @@ async function filterBy(page, label, value) {
   await context.close();
 }
 
+// ---------- the table fits a 1280px screen: long status words wrap, the row actions stay in view ----------
+{
+  const { context, page } = await ctx({ viewport: { width: 1280, height: 900 } });
+  await page.goto(`${base}/devices`);
+  await page.waitForSelector('table[aria-label="Devices"] tbody tr');
+  await page.waitForTimeout(600);
+  // French is the longest translation so far: the same table with its status words swapped in.
+  const fr = {
+    'Needs attention': 'Nécessite une intervention', 'Agent too old for configuration sync': 'Agent trop ancien pour la synchronisation de la configuration',
+    'Configuration failed to apply': 'Échec de l’application de la configuration', 'Apply failed': 'Échec de l’application',
+    'Agent too old': 'Agent trop ancien', Online: 'En ligne', Offline: 'Hors ligne', Device: 'Appareil', 'Last seen': 'Dernier contact',
+  };
+  for (const lang of ['en', 'fr']) {
+    const fit = await page.locator('.v2-tablewrap').evaluate((wrap, swap) => {
+      const w = document.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = swap?.[n.nodeValue.trim()] ?? n.nodeValue;
+      const edge = wrap.getBoundingClientRect().right;
+      const actions = [...wrap.querySelectorAll('tbody td:last-child :is(button, a)')];
+      const reasons = [...wrap.querySelectorAll('.v2-presence__reason')];
+      return {
+        table: `${Math.round(wrap.querySelector('table').getBoundingClientRect().width)}/${wrap.clientWidth}`,
+        actionsPast: actions.filter((b) => b.getBoundingClientRect().right > edge + 0.5).length,
+        reasonsCut: reasons.filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+        reasons: reasons.length,
+      };
+    }, lang === 'fr' ? fr : null);
+    const [tw, ww] = fit.table.split('/').map(Number);
+    ok(`1280 ${lang}: table fits, every row action in view, every status reason in full`,
+      tw <= ww && fit.actionsPast === 0 && fit.reasons > 0 && fit.reasonsCut.length === 0, JSON.stringify(fit));
+  }
+  await context.close();
+}
+
 // ---------- long attention reasons wrap on cards ----------
 for (const width of [1440, 390]) {
   const { context, page } = await ctx({ viewport: { width, height: 900 } });

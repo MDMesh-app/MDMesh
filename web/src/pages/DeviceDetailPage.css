@@ -55,6 +55,7 @@
   min-height: var(--control-md);
   padding-block: var(--space-1);
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 /* The phone layout keeps its 44px touch target (Button.css). */

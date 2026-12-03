@@ -250,6 +250,17 @@ if [ -n "${LEGACY_DEVICE_API+x}" ]; then
   case "${LEGACY_DEVICE_API,,}" in true|1) LEGACY_DEVICE_API=1 ;; false|0) LEGACY_DEVICE_API=0 ;;
     *) echo "  LEGACY_DEVICE_API must be 1 or 0."; exit 1 ;; esac
 fi
+# AGENT_ADDRESSES: each comma-separated entry is checked like BASE_URL (no scheme means https), and at most 3 are allowed,
+# so a bad value stops here, before the running server stops. The server applies the exact rule when it starts.
+if [ -n "${AGENT_ADDRESSES:-}" ]; then
+  _n=0; IFS=, read -ra _addrs <<< "$AGENT_ADDRESSES"
+  for _a in "${_addrs[@]}"; do
+    read -r _a <<< "$_a"; [ -n "$_a" ] || continue
+    case "$_a" in *://*) ;; *) _a="https://$_a" ;; esac
+    mdm_check_base_url _a || { echo "  Fix that entry in AGENT_ADDRESSES."; exit 1; }; _n=$((_n + 1))
+  done
+  [ "$_n" -le 3 ] || { echo "  AGENT_ADDRESSES lists $_n addresses; at most 3 are allowed, BASE_URL included."; exit 1; }
+fi
 # GITHUB_REPO / GITHUB_TOKEN: the updater's settings. They are written to /etc/mdmesh/supervisor.env, which systemd reads
 # (and a root shell might source), so they are allowlists: repo_ok is owner/name in GitHub's characters, with no "." or
 # ".." for either part; token_ok is letters, digits and "_" (ghp_…, github_pat_…, a 40-hex classic token), or empty (no
@@ -1121,6 +1132,8 @@ X_SMTP_FROM=$(root_param SMTP_FROM smtp.from "mdm@localhost")
 # audit log), comma-separated: env PROXY_ADDRESSES, else what ROOT.xml has (an admin may have added it by hand). A proxy
 # on this host needs no entry. Unlisted, a proxy on another host is limited as one client at sign-in.
 X_PROXY_ADDRESSES=$(root_param PROXY_ADDRESSES proxy.addresses "")
+# The addresses devices may use besides BASE_URL (AGENT_ADDRESSES), comma-separated; empty: BASE_URL only.
+X_AGENT_ADDRESSES=$(root_param AGENT_ADDRESSES agent.addresses "")
 # ROOT.xml carries the DB password, hash.secret and jwt.secretkey: tc_write makes it mode 600.
 tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1140,6 +1153,7 @@ tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
     <Parameter name="usage.scenario"    value="private"/>
     <Parameter name="secure.enrollment" value="0"/>
     <Parameter name="legacy.device.api" value="${X_LEGACY_DEVICE_API}"/>
+    <Parameter name="agent.addresses"   value="${X_AGENT_ADDRESSES}"/>
     <Parameter name="hash.secret"       value="${HASH_SECRET}"/>
     <Parameter name="jwt.secretkey"     value="${JWT_SECRET}"/>
     <Parameter name="plugins.files.directory" value="${BASE_DIR}/plugins"/>

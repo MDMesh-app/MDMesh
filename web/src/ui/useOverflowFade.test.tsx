@@ -154,11 +154,21 @@ describe('useKeepCurrentInView', () => {
     expect(scrollTo.mock.calls[0][0]).toEqual({ left: 119 });
   });
 
-  it('scrolls to the end when that shows more of a wide option near it (no end fade there)', () => {
-    // Between the fades it would show 136 of its 190px; at the end, with no end fade, 158.
+  it('scrolls near the end when that shows more of a wide option there (no end fade)', () => {
+    // Between the fades it would show 136 of its 190px; near the end, with no end fade, 159 (1px short of the end,
+    // where the start fade covers 1px less).
     widths = [150, 190, 10];
     render(view('b'));
-    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 350 - trackW });
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 350 - trackW - 1 });
+  });
+
+  it('stops 1px short of the end when that shows more of a wide option (the end fade is still off there)', () => {
+    // The French control choice at 340px: from 157 the option shows 150 of its 160px, from the end (158) 149.
+    pad = 3;
+    trackW = 184;
+    widths = [176, 160];
+    render(view('b'));
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 157 });
   });
 
   it('places the selection again when the strip is resized', () => {

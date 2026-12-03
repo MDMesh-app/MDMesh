@@ -51,8 +51,12 @@ function clearPart(at: number, left: number, right: number, width: number, max: 
 function placement(left: number, right: number, width: number, max: number, fade: number) {
   const clear = (at: number) => clearPart(at, left, right, width, max, fade);
   const third = Math.min(left - fade, Math.max(right + fade - width, left - width / 3));
-  // The browser keeps whole pixels of scroll: try both sides of each position.
-  const tries = [third, left - fade, right + fade - width, 0, max].flatMap((t) => [Math.floor(t), Math.ceil(t)]);
+  // The browser keeps whole pixels of scroll: try both sides of each position. 1 and max - 1 are the furthest an end
+  // can be scrolled while its fade is still off.
+  const tries = [third, left - fade, right + fade - width, 0, 1, max - 1, max].flatMap((t) => [
+    Math.floor(t),
+    Math.ceil(t),
+  ]);
   let best = Math.max(0, Math.min(max, tries[0]));
   for (const at of tries.map((t) => Math.max(0, Math.min(max, t)))) if (clear(at) > clear(best) + 0.01) best = at;
   return { at: best, clear };

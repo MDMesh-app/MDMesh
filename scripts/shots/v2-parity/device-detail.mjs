@@ -488,7 +488,8 @@ for (const slowLookup of [true, false]) {
   const notClear = () => [...document.querySelectorAll('[role=tablist], .v2-seg')].flatMap((s) => {
     const sel = s.querySelector('.is-selected');
     const max = s.scrollWidth - s.clientWidth;
-    if (!sel || max <= 0) return [];
+    // Strips only: a wrapping choice above the phone layout doesn't scroll (see the audit for a long option there).
+    if (!sel || max <= 0 || !/auto|scroll/.test(getComputedStyle(s).overflowX)) return [];
     const fade = parseFloat(getComputedStyle(s).getPropertyValue('--space-8'));
     const left = sel.getBoundingClientRect().left - s.getBoundingClientRect().left - s.clientLeft + s.scrollLeft;
     const right = left + sel.getBoundingClientRect().width;

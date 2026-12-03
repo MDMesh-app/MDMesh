@@ -18,13 +18,9 @@ Upgrading
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 Fixes
-- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
-  one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
-  instead of running out of the card.
-- Console: in the Devices table, a device's status reason goes under its status, in full, and a configuration's sync
-  state goes under its name, instead of widening their columns, so on a 1280px screen the row actions stay in view.
 - Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
-  of the edge fade, so a device page opened on its Location tab shows that tab instead of hiding it past the edge.
+  of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
+  shows that tab instead of hiding it past the edge.
 
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they

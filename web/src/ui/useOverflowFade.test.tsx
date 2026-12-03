@@ -1,16 +1,22 @@
 // A strip that scrolls sideways (phones) keeps its current item in view and clear of the edge fades: on first
-// render, when the selection changes, and after a render that moved it, but a strip scrolled by hand stays put.
+// render, when the selection changes, after a render that moved it and when it is resized, but a strip scrolled by
+// hand stays put.
+import { act, fireEvent, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
+import { SectionNav } from './SectionNav';
 import { Segmented } from './Segmented';
-import { Tabs } from './Tabs';
+import { LinkTabs, Tabs } from './Tabs';
 
 const OPTIONS = [
   { value: 'a', label: 'Always-on' },
   { value: 'b', label: 'Battery-saver' },
   { value: 'c', label: 'Off' },
 ];
-const TRACK_W = 200;
+/** The strip's width, and the edge fades' (`--space-8`). */
+let trackW = 200;
+const FADE = 32;
 
 let scrollTo: ReturnType<typeof vi.fn>;
 let scrollLeft = 0;
@@ -18,27 +24,32 @@ let scrollLeft = 0;
 let widths: number[] = [];
 let pad = 0;
 const jsdomScrollTo = HTMLElement.prototype.scrollTo;
+const jsdomStyle = window.getComputedStyle.bind(window);
+/** The callbacks of the ResizeObservers observing something: a test calls them as a resize would. */
+let resized: Array<() => void> = [];
 
 beforeEach(() => {
   // jsdom has no layout: a 200px strip holding items of `widths`, side by side, inside `pad` on each side.
   widths = [150, 150, 150];
   pad = 0;
   scrollLeft = 0;
-  const isStrip = (el: Element) => el.classList.contains('v2-seg') || el.classList.contains('v2-tabs');
+  trackW = 200;
+  resized = [];
+  const isStrip = (el: Element) => ['v2-seg', 'v2-tabs', 'v2-secnav'].some((c) => el.classList.contains(c));
   const index = (el: Element) => Array.from(el.parentElement?.children ?? []).indexOf(el);
   const sum = (n: number) => widths.slice(0, n).reduce((a, b) => a + b, 0);
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
     return isStrip(this) ? sum(widths.length) + 2 * pad : 0;
   });
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return isStrip(this) ? TRACK_W : 0;
+    return isStrip(this) ? trackW : 0;
   });
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return isStrip(this) ? TRACK_W : (widths[index(this)] ?? 0);
+    return isStrip(this) ? trackW : (widths[index(this)] ?? 0);
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const left = isStrip(this) ? 0 : pad + sum(index(this)) - scrollLeft;
-    const width = isStrip(this) ? TRACK_W : (widths[index(this)] ?? 0);
+    const width = isStrip(this) ? trackW : (widths[index(this)] ?? 0);
     return { left, right: left + width, top: 0, bottom: 0, width, height: 0, x: left, y: 0, toJSON: () => ({}) };
   });
   vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockImplementation(function (this: HTMLElement) {
@@ -48,10 +59,28 @@ beforeEach(() => {
     scrollLeft = left;
   });
   HTMLElement.prototype.scrollTo = scrollTo as unknown as HTMLElement['scrollTo'];
+  // No stylesheet in jsdom: the fade width the strip reads from the design tokens.
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const style = jsdomStyle(el, pseudo);
+    const read = style.getPropertyValue.bind(style);
+    style.getPropertyValue = (name: string) => (name === '--space-8' ? `${FADE}px` : read(name));
+    return style;
+  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly cb: () => void) {}
+      observe() {
+        resized.push(this.cb);
+      }
+      disconnect() {}
+    },
+  );
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   HTMLElement.prototype.scrollTo = jsdomScrollTo;
 });
 
@@ -62,13 +91,13 @@ describe('useKeepCurrentInView', () => {
     render(view('c'));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     // As far as the track goes: the last option, whole, at its end.
-    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - TRACK_W });
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - trackW });
   });
 
   it('scrolls a padded track all the way, so no fade is left over the last option', () => {
     pad = 3;
     render(view('c'));
-    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 456 - TRACK_W });
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 456 - trackW });
   });
 
   it('leaves a selected option that is already in view', () => {
@@ -92,18 +121,45 @@ describe('useKeepCurrentInView', () => {
     widths = [250, 100, 150];
     rerender(view('b'));
     expect(scrollTo).toHaveBeenCalledTimes(2);
-    // The option, now at 250-350, whole and clear of both 32px fades.
+    // The option, now at 250-350, whole and clear of both fades.
     const left = scrollTo.mock.calls[1][0].left as number;
-    expect(250 - left).toBeGreaterThanOrEqual(32);
-    expect(350 - left).toBeLessThanOrEqual(TRACK_W - 32);
+    expect(250 - left).toBeGreaterThanOrEqual(FADE);
+    expect(350 - left).toBeLessThanOrEqual(trackW - FADE);
+  });
+
+  it('shows the start of an option too wide to clear both fades, at the start fade edge', () => {
+    widths = [150, 190, 150];
+    render(view('b'));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 150 - FADE });
+  });
+
+  it('scrolls to the end when that shows more of a wide option near it (no end fade there)', () => {
+    // Between the fades it would show 136 of its 190px; at the end, with no end fade, 158.
+    widths = [150, 190, 10];
+    render(view('b'));
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 350 - trackW });
+  });
+
+  it('places the selection again when the strip is resized', () => {
+    trackW = 500;
+    render(view('c'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    trackW = 200;
+    act(() => resized.forEach((cb) => cb()));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - trackW });
   });
 
   it('leaves a track scrolled by hand until the selection changes', () => {
     const { rerender } = render(view('c'));
     expect(scrollTo).toHaveBeenCalledTimes(1);
+    fireEvent.wheel(screen.getByRole('radiogroup', { name: 'Connection' }));
     scrollLeft = 0;
     widths = [250, 150, 150];
     rerender(view('c'));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    act(() => resized.forEach((cb) => cb()));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     rerender(view('b'));
     expect(scrollTo).toHaveBeenCalledTimes(2);
@@ -114,6 +170,30 @@ describe('useKeepCurrentInView', () => {
     const items = ['overview', 'control', 'activity', 'location'].map((key) => ({ key, label: key }));
     render(<Tabs items={items} value="location" onChange={() => undefined} aria-label="Device" />);
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 360 - TRACK_W });
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 360 - trackW });
+  });
+
+  it('scrolls a row of link tabs to the current one (a page opened on a later tab)', () => {
+    widths = [90, 90, 90, 90];
+    const items = ['overview', 'control', 'activity', 'location'].map((key) => ({ key, label: key, to: `/d/${key}` }));
+    render(
+      <MemoryRouter initialEntries={['/d/location']}>
+        <LinkTabs items={items} aria-label="Device" />
+      </MemoryRouter>,
+    );
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 360 - trackW });
+  });
+
+  it('scrolls a section nav to the current section', () => {
+    widths = [90, 90, 90, 90];
+    const items = ['general', 'apps', 'kiosk', 'network'].map((id) => ({ id, label: id }));
+    render(
+      <MemoryRouter>
+        <SectionNav items={items} activeId="network" aria-label="Sections" />
+      </MemoryRouter>,
+    );
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 360 - trackW });
   });
 });

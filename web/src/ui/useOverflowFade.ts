@@ -28,38 +28,79 @@ export function useOverflowFade(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
-/** The edge fades' width (`--fade-*` in tokens.css: `--space-8`). The current item is placed clear of them. */
-const FADE = 32;
+/** The edge fades' width: `--fade-*` in tokens.css fade over `--space-8`. */
+function fadeWidth(strip: HTMLElement) {
+  return parseFloat(getComputedStyle(strip).getPropertyValue('--space-8')) || 0;
+}
+
+/**
+ * How much of the item at [left, right] the strip shows clear of its fades when scrolled to `at`. An end fades while
+ * more than 1px lies beyond it (useOverflowFade's rule).
+ */
+function clearPart(at: number, left: number, right: number, width: number, max: number, fade: number) {
+  const from = at > 1 ? at + fade : at;
+  const to = max - at > 1 ? at + width - fade : at + width;
+  return Math.max(0, Math.min(right, to) - Math.max(left, from));
+}
+
+/**
+ * Where to scroll a strip `width` wide (scrolling up to `max`) to show the item at [left, right]: whole and clear of
+ * both fades, about a third of the way in; or, when no position shows it whole (a long label in a narrow strip), the
+ * position that shows most of it, its start first.
+ */
+function placement(left: number, right: number, width: number, max: number, fade: number) {
+  const clear = (at: number) => clearPart(at, left, right, width, max, fade);
+  const third = Math.min(left - fade, Math.max(right + fade - width, left - width / 3));
+  const tries = [third, left - fade, right + fade - width, 0, max];
+  let best = Math.max(0, Math.min(max, tries[0]));
+  for (const at of tries.map((t) => Math.max(0, Math.min(max, t)))) if (clear(at) > clear(best) + 0.5) best = at;
+  return { at: best, clear };
+}
 
 /**
  * Scrolls a sideways strip so its current item (`selector`: the selected tab or option, the current section) is in
  * view and clear of the edge fades. On a phone, a later tab opened by its URL or a selected option past the edge would
- * otherwise sit hidden under the fade. It runs when the current item changes, and after a render that moved it (a
- * count arriving in a tab before it) unless someone has scrolled the strip by hand since. Left-to-right strips only,
- * as useOverflowFade.
+ * otherwise sit hidden under the fade. It runs when the current item changes, after a render that moved it (a count
+ * arriving in a tab before it) and when the strip or its items are resized, unless someone has scrolled the strip by
+ * hand since the item became current. Left-to-right strips only, as useOverflowFade.
  */
 export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selector: string) {
   const shown = useRef<Element | null>(null);
-  const placed = useRef(0);
-  useEffect(() => {
+  const byHand = useRef(false);
+  const place = useRef(() => {});
+  place.current = () => {
     const strip = ref.current;
     if (!strip) return;
     const item = strip.querySelector<HTMLElement>(selector);
-    if (item === shown.current && strip.scrollLeft !== placed.current) return;
-    shown.current = item;
+    if (item !== shown.current) {
+      shown.current = item;
+      byHand.current = false;
+    }
     const at = strip.scrollLeft;
     const width = strip.clientWidth;
     const max = strip.scrollWidth - width;
-    if (item && max > 0) {
-      const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + at;
-      const right = left + item.offsetWidth;
-      // An end has a fade while there is more beyond it (useOverflowFade's rule).
-      const from = at > 1 ? at + FADE : at;
-      const to = max - at > 1 ? at + width - FADE : at + width;
-      // A third of the way in, whole and clear of both fades (an item too wide for that shows its start).
-      const target = Math.max(0, Math.min(max, left - FADE, Math.max(right + FADE - width, left - width / 3)));
-      if ((left < from || right > to) && Math.abs(target - at) > 1) strip.scrollTo({ left: target });
-    }
-    placed.current = strip.scrollLeft;
-  });
+    if (!item || byHand.current || max <= 0) return;
+    const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + at;
+    const target = placement(left, left + item.offsetWidth, width, max, fadeWidth(strip));
+    if (target.clear(target.at) > target.clear(at) + 0.5) strip.scrollTo({ left: target.at });
+  };
+  useEffect(() => place.current());
+  useEffect(() => {
+    const strip = ref.current;
+    if (!strip) return;
+    // A wheel or a touch is someone scrolling by hand: the strip stays where they put it.
+    const hand = () => {
+      byHand.current = true;
+    };
+    strip.addEventListener('wheel', hand, { passive: true });
+    strip.addEventListener('touchstart', hand, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place.current());
+    // The strip, and its items (a font loading widens them).
+    for (const el of [strip, ...Array.from(strip.children)]) ro?.observe(el);
+    return () => {
+      strip.removeEventListener('wheel', hand);
+      strip.removeEventListener('touchstart', hand);
+      ro?.disconnect();
+    };
+  }, [ref]);
 }

@@ -28,11 +28,15 @@ export function useOverflowFade(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
+/** The edge fades' width (`--fade-*` in tokens.css: `--space-8`). The current item is placed clear of them. */
+const FADE = 32;
+
 /**
  * Scrolls a sideways strip so its current item (`selector`: the selected tab or option, the current section) is in
- * view. On a phone, a later tab opened by its URL or a selected option past the edge would otherwise sit hidden under
- * the fade. It runs when the current item changes, and after a render that moved it (a count arriving in a tab before
- * it) unless someone has scrolled the strip by hand since.
+ * view and clear of the edge fades. On a phone, a later tab opened by its URL or a selected option past the edge would
+ * otherwise sit hidden under the fade. It runs when the current item changes, and after a render that moved it (a
+ * count arriving in a tab before it) unless someone has scrolled the strip by hand since. Left-to-right strips only,
+ * as useOverflowFade.
  */
 export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selector: string) {
   const shown = useRef<Element | null>(null);
@@ -43,13 +47,18 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
     const item = strip.querySelector<HTMLElement>(selector);
     if (item === shown.current && strip.scrollLeft !== placed.current) return;
     shown.current = item;
-    if (item && strip.scrollWidth > strip.clientWidth) {
-      const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
-      if (left < strip.scrollLeft || left + item.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-        // A third of the way in, with the whole item showing (a wide option in a narrow track sits at the end).
-        const end = left + item.offsetWidth - strip.clientWidth;
-        strip.scrollTo({ left: Math.max(0, Math.min(left, Math.max(end, left - strip.clientWidth / 3))) });
-      }
+    const at = strip.scrollLeft;
+    const width = strip.clientWidth;
+    const max = strip.scrollWidth - width;
+    if (item && max > 0) {
+      const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + at;
+      const right = left + item.offsetWidth;
+      // An end has a fade while there is more beyond it (useOverflowFade's rule).
+      const from = at > 1 ? at + FADE : at;
+      const to = max - at > 1 ? at + width - FADE : at + width;
+      // A third of the way in, whole and clear of both fades (an item too wide for that shows its start).
+      const target = Math.max(0, Math.min(max, left - FADE, Math.max(right + FADE - width, left - width / 3)));
+      if ((left < from || right > to) && Math.abs(target - at) > 1) strip.scrollTo({ left: target });
     }
     placed.current = strip.scrollLeft;
   });

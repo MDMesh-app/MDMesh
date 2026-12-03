@@ -65,7 +65,7 @@ class ConfigSectionContractTest {
 
         permissions.failing += "org.example/$mic"
         a.apply(ConfigApplyPayload(revision = "p2", appPermissions = rules(camera)))
-        // Unchanged: a failed key keeps the whole record, so sms, released just now, stays in it.
-        assertEquals(rules(camera, mic, sms), store.activeAppPermissions)
+        // Desired plus failed releases: sms, released just now, leaves it; mic, whose release failed, stays.
+        assertEquals(rules(camera, mic), store.activeAppPermissions)
     }
 }

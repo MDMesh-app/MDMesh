@@ -1,5 +1,8 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.store.ConfigStateStore
+import com.mdmesh.policy.AppRuntimePermissions
+import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigOutcome
@@ -116,6 +119,22 @@ abstract class ValueSection<T : Any>(name: String) : KeyedSection<T>(name) {
 
     final override fun release(key: String, entry: T?): String? = release()?.let(::toOutcome)
 }
+
+/**
+ * The sections every agent applies, in this order, after the toggles, the kiosk and Safe Mode. The one list: the app
+ * wiring and the tests both build it here.
+ */
+fun standardSections(
+    setLocationMode: (String) -> Unit,
+    setPowerMode: (String) -> Unit,
+    store: ConfigStateStore,
+    appPermissions: AppRuntimePermissions,
+    grantLock: PermissionGrantLock,
+): List<ConfigSection> = listOf(
+    LocationSection(setLocationMode),
+    ConnectivitySection(setPowerMode),
+    AppPermissionsSection(store, appPermissions, grantLock),
+)
 
 /**
  * Runs one section of the document. One that throws (a storage error in the kiosk state, a policy's own bug) is

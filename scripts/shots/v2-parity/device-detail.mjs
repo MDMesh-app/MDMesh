@@ -172,6 +172,32 @@ for (const t of ['Control', 'Telemetry', 'Activity', 'Location']) {
   const sw = await m.evaluate(() => document.documentElement.scrollWidth);
   ok(sw <= 390, `no horizontal scroll at 390 (${t}: ${sw})`);
 }
+// The header's quick actions stay inside the card, and can be pressed, whatever their labels' length (a translation,
+// or the browser's translate).
+for (const width of [1280, 390, 320]) {
+  const h = await page({ viewport: { width, height: 844 } });
+  await h.goto(`${base}/devices/WH-SCAN-07`);
+  const bar = h.getByRole('toolbar', { name: 'Quick actions' });
+  await bar.waitFor();
+  const out = await bar.evaluate((el) => {
+    const long = { 'Sync now': 'Synchronisierung jetzt sofort anfordern', Lock: 'Bildschirmsperre aktivieren' };
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = long[n.nodeValue.trim()] ?? n.nodeValue;
+    const card = el.closest('.v2-device-id');
+    const c = card.getBoundingClientRect();
+    const cs = getComputedStyle(card);
+    const [left, right] = [c.left + parseFloat(cs.paddingLeft), c.right - parseFloat(cs.paddingRight)];
+    return [...el.querySelectorAll('button')]
+      .filter((b) => {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return r.left < left - 0.5 || r.right > right + 0.5 || b.scrollWidth > b.clientWidth || !b.contains(hit);
+      })
+      .map((b) => b.textContent.trim() || b.getAttribute('aria-label'));
+  });
+  ok(out.length === 0, `quick actions inside the card with long labels at ${width} (${out.join(', ') || 'all inside'})`);
+  await h.context().close();
+}
 // ---- edge cases: id collisions, polling, navigation races, malformed data ----
 const env = (data) => JSON.stringify({ status: 'OK', message: null, data });
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: env(data) });

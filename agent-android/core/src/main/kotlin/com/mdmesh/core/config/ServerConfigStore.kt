@@ -23,6 +23,8 @@ import javax.inject.Singleton
  * Kept in two files, `mdm_server` and its mirror `mdm_server_mirror` (#220): Android reads a preferences file the
  * storage corrupted as empty, which sent an enrolled device, with its secret, to the baked default host. A lost file
  * is restored from the other one on the next read, and recorded as a [EventType.STORAGE_RECOVERED] event.
+ *
+ * Beside the address, `agent_endpoints` holds the [EndpointsRecord]. Both are mirrored and replaced as one value.
  */
 @Singleton
 class ServerConfigStore @Inject constructor(@ApplicationContext private val context: Context) : ServerAddress {
@@ -34,54 +36,117 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
      * A value an older agent saved keeps the meaning it had then; one saved now that isn't an address is returned as
      * given, so requests fail naming it ([com.mdmesh.core.net.BaseUrlInterceptor]).
      */
-    override fun baseUrl(): String {
+    override fun baseUrl(): String = effective(saved())
+
+    private fun effective(saved: Saved?) = ServerUrls.effective(
+        stored = saved?.url,
+        legacy = (saved?.rules ?: 0) < RULES,
+        fallback = BuildConfig.MDM_BASE_URL,
+    )
+
+    /** The stored address and endpoints record, as written ([commit] compares them as text). */
+    data class Snapshot(val url: String?, val record: String?)
+
+    /** The stored [Snapshot]: read under the lock writers hold, so never half of one write. */
+    fun snapshot(): Snapshot = locked { Snapshot(it?.url, it?.record) }
+
+    /**
+     * The addresses this agent may use. With no record stored (every device until it is given a list), one is derived
+     * from [baseUrl], with source [EndpointsRecord.Source.QR], or [EndpointsRecord.Source.BUILD] when nothing was
+     * provisioned. A derived source is a best guess: an enrollment file also reads as QR. A provisioned value that
+     * isn't an address derives an empty list, which isn't [EndpointsRecord.validated]: a writer must commit a new one.
+     */
+    fun endpoints(): EndpointsRecord {
         val saved = saved()
-        return ServerUrls.effective(
-            stored = saved?.url,
-            legacy = (saved?.rules ?: 0) < RULES,
-            fallback = BuildConfig.MDM_BASE_URL,
-        )
+        saved?.record?.let { raw ->
+            EndpointsRecord.decode(raw)?.let { return it }
+            Log.w(TAG, "$KEY_RECORD can't be read; using the address alone")
+        }
+        val source = if (saved == null) EndpointsRecord.Source.BUILD else EndpointsRecord.Source.QR
+        return EndpointsRecord(listOfNotNull(ServerUrls.normalize(effective(saved))), source)
     }
 
-    private data class Saved(val url: String, val rules: Int)
+    /**
+     * Moves the agent to [active], one of [record]'s endpoints, if what is stored is still [expected] (compare and
+     * set, under a lock for the whole process: the provisioning components build their own instances). Both files
+     * are written with commit(); true once `mdm_server` is, which is what reads use. A mirror that failed is repaired
+     * by the next read.
+     *
+     * @return false when the stored value changed since [expected] was read, or `mdm_server` couldn't be written
+     * @throws IllegalArgumentException when [record] isn't [EndpointsRecord.validated] or doesn't list [active]
+     */
+    fun commit(expected: Snapshot, active: String, record: EndpointsRecord): Boolean {
+        require(record.validated() && active in record.endpoints) { "invalid endpoints record" }
+        val next = Saved(active, RULES, record.encode())
+        return locked { saved ->
+            if (Snapshot(saved?.url, saved?.record) != expected || !prefs.edited(next).commit()) return@locked false
+            if (!mirror.edited(next).commit()) Log.w(TAG, "$FILE mirror not written; the next read repairs it")
+            true
+        }
+    }
 
-    private fun SharedPreferences.saved(): Saved? = getString(KEY, null)?.let { Saved(it, getInt(KEY_RULES, 0)) }
+    private data class Saved(val url: String, val rules: Int, val record: String?)
+
+    private fun SharedPreferences.saved(): Saved? =
+        getString(KEY, null)?.let { Saved(it, getInt(KEY_RULES, 0), getString(KEY_RECORD, null)) }
 
     private fun SharedPreferences.edited(saved: Saved) = edit().putString(KEY, saved.url).putInt(KEY_RULES, saved.rules)
+        .apply { if (saved.record == null) remove(KEY_RECORD) else putString(KEY_RECORD, saved.record) }
+
+    private class Loaded(val saved: Saved?, val recovered: Boolean)
 
     /**
      * The saved address: from `mdm_server`, else from its mirror, which then restores it. A mirror that differs (an
-     * install from before it, or a write cut off between the files) is brought up to date. Two map reads otherwise;
-     * a repair is written in the background (apply), as this runs on every request and on the main thread.
+     * install from before it, or a write cut off between the files) is brought up to date. When the files agree,
+     * two map reads and no lock, as this runs on every request and on the main thread. Otherwise both are read again
+     * under [LOCK], so a reader that saw an older `mdm_server` can't write it over a newer mirror, and the repair is
+     * written in the background (apply).
      */
-    private fun saved(): Saved? {
-        val primary = prefs.saved()
-        val copy = mirror.saved()
-        when {
-            primary != null && primary != copy -> mirror.edited(primary).apply()
-            primary == null && copy != null -> {
-                prefs.edited(copy).apply()
-                Log.w(TAG, "$FILE was lost; restored from its mirror")
-                runCatching { EventLog(context).record(EventType.STORAGE_RECOVERED, "$FILE from mirror") }
+    private fun load(): Loaded {
+        prefs.saved().let { if (it == mirror.saved()) return Loaded(it, recovered = false) }
+        return synchronized(LOCK) {
+            val primary = prefs.saved()
+            val copy = mirror.saved()
+            when {
+                primary != null && primary != copy -> mirror.edited(primary).apply()
+                primary == null && copy != null -> prefs.edited(copy).apply()
             }
+            Loaded(primary ?: copy, recovered = primary == null && copy != null)
         }
-        return primary ?: copy
+    }
+
+    /** [load], recording a restore once no lock of this class is held. */
+    private fun saved(): Saved? = load().also { recordRecovery(it) }.saved
+
+    /** Runs [block] on the saved value under [LOCK], then records a restore it needed, outside the lock. */
+    private fun <T> locked(block: (Saved?) -> T): T {
+        var loaded: Loaded? = null
+        val result = synchronized(LOCK) { block(load().also { loaded = it }.saved) }
+        loaded?.let(::recordRecovery)
+        return result
+    }
+
+    private fun recordRecovery(loaded: Loaded) {
+        if (!loaded.recovered) return
+        Log.w(TAG, "$FILE was lost; restored from its mirror")
+        runCatching { EventLog(context).record(EventType.STORAGE_RECOVERED, "$FILE from mirror") }
     }
 
     /**
      * Persist the provisioned server URL ([ServerUrls.toStore]): normalised when valid; absent/blank input is a no-op.
      * An address that isn't one never replaces a valid one saved earlier in provisioning, but with nothing valid
      * saved it is kept as given, so the device says the QR's address is wrong instead of trying the baked default host.
+     * It clears the endpoints record: provisioning starts a new history.
      *
      * @return whether a valid address was saved
      */
-    fun save(url: String?): Boolean {
-        val value = ServerUrls.toStore(url, saved()?.url) ?: return false
+    fun save(url: String?): Boolean = locked { saved ->
+        val value = ServerUrls.toStore(url, saved?.url) ?: return@locked false
         val valid = ServerUrls.normalize(value) == value
         if (!valid) Log.w(TAG, "provisioned server address is not an http(s) address")
         // commit(): provisioning reads it back from another component right after (and the process may end).
-        val saved = Saved(value, RULES)
-        return prefs.edited(saved).commit() && mirror.edited(saved).commit() && valid
+        val next = Saved(value, RULES, record = null)
+        prefs.edited(next).commit() && mirror.edited(next).commit() && valid
     }
 
     private companion object {
@@ -90,7 +155,11 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
         /** Which rules saved [KEY]: absent (0) = an agent before [ServerUrls]; [RULES] = saved by [save]. */
         const val KEY_RULES = "base_url_rules"
         const val RULES = 1
+        /** The [EndpointsRecord] JSON; absent until a list is committed. */
+        const val KEY_RECORD = "agent_endpoints"
         const val TAG = "ServerConfigStore"
+        /** One lock for the process: the provisioning components build their own instances on the same files. */
+        val LOCK = Any()
     }
 }
 

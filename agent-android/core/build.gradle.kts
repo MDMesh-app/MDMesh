@@ -42,6 +42,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        // The shared address vectors live outside the module: a change to them must rerun the tests.
+        unitTests.all { it.inputs.file(rootProject.file("../proto/vectors/server-addresses.json")) }
+    }
 }
 
 dependencies {

@@ -11,5 +11,25 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "device.commands.by.person": {
+    "defaultMessage": "by {login}"
+  },
+  "device.commands.by.personAs": {
+    "defaultMessage": "by {login} (as {as})"
+  },
+  "device.commands.by.server": {
+    "defaultMessage": "automatic",
+    "description": "Sent by the server itself"
+  },
+  "device.commands.by.support": {
+    "defaultMessage": "by Support (as {as})",
+    "description": "The provider"
+  },
+  "device.commands.by.unrecorded": {
+    "defaultMessage": "sender not recorded"
+  },
+  "device.commands.by.user": {
+    "defaultMessage": "by a user"
   }
 }

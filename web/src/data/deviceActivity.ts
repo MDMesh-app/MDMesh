@@ -37,6 +37,27 @@ export function commandTime(c: CommandHistoryItem): number | undefined {
   return c.completedAt || c.deliveredAt || c.createdAt || undefined;
 }
 
+/** Who created a command, as far as the server lets this viewer see. */
+export type CommandBy =
+  | { kind: 'person'; login: string; as?: string }
+  | { kind: 'support'; as: string }
+  | { kind: 'user' }
+  | { kind: 'server' }
+  | { kind: 'unrecorded' };
+
+export function commandBy(c: CommandHistoryItem): CommandBy {
+  switch (c.origin) {
+    case 'server':
+      return { kind: 'server' };
+    case 'support':
+      return c.createdAs ? { kind: 'support', as: c.createdAs } : { kind: 'user' };
+    case 'user':
+      return c.createdByLogin ? { kind: 'person', login: c.createdByLogin, as: c.createdAs } : { kind: 'user' };
+    default:
+      return { kind: 'unrecorded' };
+  }
+}
+
 /**
  * The detail line for a command: JSON results are summarised (config.apply outcomes, app scans, icon batches);
  * everything else is the agent's text. App commands lead with their package.

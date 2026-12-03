@@ -1,12 +1,16 @@
 package com.hmdm.rest.json.agent;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.persistence.domain.AgentCommand;
+import com.hmdm.security.Actor;
 import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -21,7 +25,7 @@ public class CommandHistoryViewTest {
     }
 
     @Test public void copies_lifecycle_fields() {
-        CommandHistoryView v = CommandHistoryView.from(cmd("device.lock", "{}"));
+        CommandHistoryView v = CommandHistoryView.from(cmd("device.lock", "{}"), false);
         assertEquals(Integer.valueOf(7), v.getId());
         assertEquals("device.lock", v.getType());
         assertEquals("done", v.getStatus());
@@ -34,7 +38,7 @@ public class CommandHistoryViewTest {
 
     @Test public void serialises_exactly_the_view_fields_and_never_the_payload() throws Exception {
         String secret = "{\"kiosk\":{\"password\":\"SECRET-HASH\"},\"revision\":\"abc\"}";
-        String json = new ObjectMapper().writeValueAsString(CommandHistoryView.from(cmd("config.apply", secret)));
+        String json = new ObjectMapper().writeValueAsString(CommandHistoryView.from(cmd("config.apply", secret), true));
         assertFalse(json, json.contains("SECRET-HASH"));
         List<String> keys = new java.util.ArrayList<String>();
         new ObjectMapper().readTree(json).fieldNames().forEachRemaining(keys::add);
@@ -48,7 +52,7 @@ public class CommandHistoryViewTest {
         assertEquals("com.example", CommandHistoryView.subjectOf("app.uninstall", "{\"packageName\":\"com.example\"}"));
         String json;
         try {
-            json = new ObjectMapper().writeValueAsString(CommandHistoryView.from(cmd("app.uninstall", "{\"packageName\":\"com.example\"}")));
+            json = new ObjectMapper().writeValueAsString(CommandHistoryView.from(cmd("app.uninstall", "{\"packageName\":\"com.example\"}"), false));
         } catch (Exception e) { throw new AssertionError(e); }
         assertTrue(json, json.contains("\"subject\":\"com.example\""));
     }
@@ -65,17 +69,55 @@ public class CommandHistoryViewTest {
         assertNull(CommandHistoryView.subjectOf("app.install", null));
         assertNull(CommandHistoryView.subjectOf("app.install", "not json"));
         assertNull(CommandHistoryView.subjectOf("app.install", "{\"packageName\":42}"));
-        assertNull(CommandHistoryView.from(cmd("app.install", "{broken")).getSubject());
+        assertNull(CommandHistoryView.from(cmd("app.install", "{broken"), false).getSubject());
     }
 
     @Test public void fromAll_maps_in_order_and_handles_empty_and_null() {
-        assertEquals(Collections.emptyList(), CommandHistoryView.fromAll(null));
-        assertEquals(Collections.emptyList(), CommandHistoryView.fromAll(Collections.<AgentCommand>emptyList()));
+        assertEquals(Collections.emptyList(), CommandHistoryView.fromAll(null, false));
+        assertEquals(Collections.emptyList(), CommandHistoryView.fromAll(Collections.<AgentCommand>emptyList(), false));
         List<CommandHistoryView> out = CommandHistoryView.fromAll(Arrays.asList(
-                cmd("app.uninstall", "{\"packageName\":\"com.a\"}"), cmd("device.lock", null)));
+                cmd("app.uninstall", "{\"packageName\":\"com.a\"}"), cmd("device.lock", null)), false);
         assertEquals(2, out.size());
         assertEquals("com.a", out.get(0).getSubject());
         assertEquals("device.lock", out.get(1).getType());
         assertNull(out.get(1).getSubject());
+    }
+
+    private static AgentCommand by(Actor a) {
+        AgentCommand c = cmd("device.lock", "{}");
+        c.recordActor(a);
+        return c;
+    }
+
+    private static Map<String, Object> whoKeys(AgentCommand c, boolean showLogins) {
+        Map<String, Object> m = new ObjectMapper().convertValue(CommandHistoryView.from(c, showLogins),
+                new TypeReference<Map<String, Object>>() { });
+        m.keySet().retainAll(Arrays.asList("origin", "createdBy", "createdByLogin", "createdAs"));
+        return m;
+    }
+
+    private static Map<String, Object> who(String... keysAndValues) {
+        Map<String, Object> m = new HashMap<String, Object>();
+        for (int i = 0; i < keysAndValues.length; i += 2) m.put(keysAndValues[i], keysAndValues[i + 1]);
+        return m;
+    }
+
+    @Test public void without_logins_only_the_origin_shows_and_support_reads_as_a_user() {
+        assertEquals(who("origin", "user"), whoKeys(by(new Actor("user", 9, "bob", "alice")), false));
+        assertEquals(who("origin", "user"), whoKeys(by(new Actor("support", 1, "admin", "alice")), false));
+        assertEquals(who("origin", "server"), whoKeys(by(new Actor("server", null, null, null)), false));
+    }
+
+    @Test public void with_logins_support_keeps_its_login_to_itself_and_the_id_never_shows() {
+        assertEquals(who("origin", "user", "createdByLogin", "bob", "createdAs", "alice"),
+                whoKeys(by(new Actor("user", 9, "bob", "alice")), true));
+        assertEquals(who("origin", "user", "createdByLogin", "bob"),
+                whoKeys(by(new Actor("user", 9, "bob", null)), true));
+        assertEquals(who("origin", "support", "createdAs", "alice"),
+                whoKeys(by(new Actor("support", 1, "admin", "alice")), true));
+    }
+
+    @Test public void a_row_from_before_says_nothing_of_who() {
+        assertEquals(who(), whoKeys(cmd("device.lock", "{}"), true));
     }
 }

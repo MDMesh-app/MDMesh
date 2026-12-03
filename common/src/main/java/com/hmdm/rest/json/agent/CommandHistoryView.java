@@ -2,6 +2,7 @@ package com.hmdm.rest.json.agent;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.hmdm.persistence.domain.AgentCommand;
+import com.hmdm.security.Actor;
 import com.hmdm.util.CommandPayloads;
 import lombok.Getter;
 import lombok.Setter;
@@ -29,8 +30,14 @@ public class CommandHistoryView {
     private Long completedAt;
     /** The package an {@code app.install}/{@code app.uninstall} targets; null for every other type. */
     private String subject;
+    /** Who created it ({@link Actor}): {@code user}, {@code support} or {@code server}; absent on rows from before
+     *  0.7.0. Logins only when {@code showLogins}; {@code support} reads as {@code user} without them. */
+    private String origin;
+    private String createdByLogin;
+    private String createdAs;
 
-    public static CommandHistoryView from(AgentCommand c) {
+    /** @param showLogins whether the viewer may see who by login ({@link Actor#loginsVisible}) */
+    public static CommandHistoryView from(AgentCommand c, boolean showLogins) {
         CommandHistoryView v = new CommandHistoryView();
         v.setId(c.getId());
         v.setType(c.getType());
@@ -40,13 +47,19 @@ public class CommandHistoryView {
         v.setDeliveredAt(c.getDeliveredAt());
         v.setCompletedAt(c.getCompletedAt());
         v.setSubject(subjectOf(c.getType(), c.getPayload()));
+        boolean support = Actor.SUPPORT.equals(c.getOrigin());
+        v.setOrigin(support && !showLogins ? Actor.USER : c.getOrigin());
+        if (showLogins) {
+            v.setCreatedByLogin(support ? null : c.getCreatedByLogin());
+            v.setCreatedAs(c.getCreatedAs());
+        }
         return v;
     }
 
-    public static List<CommandHistoryView> fromAll(List<AgentCommand> rows) {
+    public static List<CommandHistoryView> fromAll(List<AgentCommand> rows, boolean showLogins) {
         if (rows == null || rows.isEmpty()) return Collections.emptyList();
         List<CommandHistoryView> out = new ArrayList<CommandHistoryView>(rows.size());
-        for (AgentCommand c : rows) out.add(from(c));
+        for (AgentCommand c : rows) out.add(from(c, showLogins));
         return out;
     }
 

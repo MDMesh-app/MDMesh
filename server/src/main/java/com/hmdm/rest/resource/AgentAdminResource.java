@@ -26,6 +26,7 @@ import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.resource.support.ConfigReconciler;
+import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -138,7 +139,7 @@ public class AgentAdminResource {
     @ApiOperation(value = "Mint enrollment token", notes = "Creates an enrollment token for the current customer. "
             + "An optional configurationId binds the enrolled devices to that configuration. An optional maxUses (1 to "
             + "1000, default 1: single use) lets one token enroll that many devices, and an optional validHours (1 to "
-            + "720, default 24) sets how long it is valid.")
+            + "720, default 24) sets how long it is valid. The server records who minted it (not returned).")
     @POST
     @Path("/token")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -305,7 +306,7 @@ public class AgentAdminResource {
         }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
-        return Response.OK(CommandHistoryView.from(command));
+        return Response.OK(CommandHistoryView.from(command, Actor.loginsVisible()));
     }
 
     /** A command that cannot be queued, with the response that says why. */
@@ -633,7 +634,10 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Command history", notes = "Command lifecycle history for a device, newest first. "
-            + "Payloads are never returned (they can embed secrets); app commands carry the package as 'subject'.")
+            + "Payloads are never returned (they can embed secrets); app commands carry the package as 'subject'. "
+            + "'origin' says who created a command (user, support or server; absent before 0.7.0). Users with the "
+            + "settings permission also get 'createdByLogin' (who signed in; not for support) and 'createdAs' (the "
+            + "account they signed in as); without it, support reads as user.")
     @GET
     @Path("/devices/{deviceId}/commands")
     @Produces(MediaType.APPLICATION_JSON)
@@ -651,7 +655,8 @@ public class AgentAdminResource {
             return Response.PERMISSION_DENIED();
         }
         long sinceMillis = since == null ? 0L : since;
-        return Response.OK(CommandHistoryView.fromAll(commandDAO.listHistory(deviceId, sinceMillis, 200)));
+        return Response.OK(CommandHistoryView.fromAll(commandDAO.listHistory(deviceId, sinceMillis, 200),
+                Actor.loginsVisible()));
     }
 
     // =================================================================================================================

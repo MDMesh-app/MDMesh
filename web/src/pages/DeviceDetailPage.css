@@ -30,13 +30,20 @@
   font-family: var(--font-mono);
   font-size: var(--text-meta);
 }
+/* Sync now fills the row. When a language's labels don't fit beside it (French: "Synchroniser maintenant",
+   "Verrouiller"), Lock and the menu move to a second row together instead of running out of the card. */
 .v2 .v2-device-id__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   padding-top: var(--space-1);
 }
 .v2 .v2-device-id__sync {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
+}
+.v2 .v2-device-id__more {
+  display: flex;
+  gap: var(--space-2);
 }
 .v2 .v2-device-name {
   display: flex;

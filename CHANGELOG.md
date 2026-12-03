@@ -17,6 +17,10 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+Fixes
+- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
+  one row (a translation, or the browser's translate), instead of running out of the card.
+
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.

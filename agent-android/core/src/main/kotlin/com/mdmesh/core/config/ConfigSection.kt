@@ -31,17 +31,12 @@ class SectionRun(
 interface ConfigSection {
     /** The document field, and the root of the section's outcome keys. */
     val name: String
-
     fun owns(key: String): Boolean = key == name || key.startsWith("$name.")
-
     /** Whether [doc] manages [key]. A failed key it doesn't manage is released again with the next document. */
     fun manages(doc: ConfigApplyPayload, key: String): Boolean
-
     fun apply(run: SectionRun)
-
     /** Whether [doc] has a rule for the app [pkg]. Pure: no write, no store read. */
     fun names(doc: ConfigApplyPayload, pkg: String): Boolean = false
-
     /**
      * Sets [doc]'s rules for the app [pkg] only, after its install, as outcome keys to outcomes. Releases nothing and
      * records nothing: the other apps' rules are untouched. Called only when [names] is true.
@@ -59,26 +54,18 @@ interface ConfigSection {
 abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSection {
     /** The document's entries by outcome key. Null leaves the section alone: nothing set, nothing released. */
     abstract fun entries(doc: ConfigApplyPayload): Map<String, E>?
-
     /** Sets one entry. The section decides what a value it doesn't know is. */
     abstract fun set(key: String, entry: E): String
-
     /** Lifts one entry, or null when there is nothing to lift. [entry] is null when only its key is known. */
     abstract fun release(key: String, entry: E?): String?
-
     /** The entry an unreleased [key] stands for, when no document names it any more. */
     open fun entryOf(key: String): E? = null
-
     /** The app an entry is a rule for, if any ([names], [applyPackage]). */
     open fun packageOf(key: String, entry: E): String? = null
-
     /** What the section set and may still have to lift, kept across documents. */
     protected open fun record(): Map<String, E> = emptyMap()
-
     protected open fun saveRecord(record: Map<String, E>) = Unit
-
     override fun manages(doc: ConfigApplyPayload, key: String): Boolean = entries(doc)?.containsKey(key) == true
-
     override fun names(doc: ConfigApplyPayload, pkg: String): Boolean =
         entries(doc).orEmpty().any { (key, entry) -> packageOf(key, entry) == pkg }
 
@@ -106,17 +93,12 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
 /** A section with one value, keyed by its name. Absent from the document = not managed: lift only what was set. */
 abstract class ValueSection<T : Any>(name: String) : KeyedSection<T>(name) {
     abstract fun desired(doc: ConfigApplyPayload): T?
-
     abstract fun set(value: T): PolicyOutcome
-
     /** Lifts what [set] set, once a document no longer has it. Null (the default) = nothing to lift. */
     open fun release(): PolicyOutcome? = null
-
     final override fun entries(doc: ConfigApplyPayload): Map<String, T> =
         desired(doc)?.let { mapOf(name to it) } ?: emptyMap()
-
     final override fun set(key: String, entry: T): String = toOutcome(set(entry))
-
     final override fun release(key: String, entry: T?): String? = release()?.let(::toOutcome)
 }
 

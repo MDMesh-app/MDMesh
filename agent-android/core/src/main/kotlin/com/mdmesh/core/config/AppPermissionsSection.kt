@@ -20,7 +20,6 @@ class AppPermissionsSection(
     private val appPermissions: AppRuntimePermissions,
     private val grantLock: PermissionGrantLock,
 ) : KeyedSection<AppPermissionsSection.Rule>("appPermissions") {
-
     data class Rule(val packageName: String, val permission: String, val state: String)
 
     override fun entries(doc: ConfigApplyPayload): Map<String, Rule>? = doc.appPermissions?.let(::rulesOf)
@@ -45,7 +44,6 @@ class AppPermissionsSection(
     }
 
     override fun packageOf(key: String, entry: Rule): String = entry.packageName
-
     override fun record(): Map<String, Rule> = rulesOf(store.activeAppPermissions)
 
     override fun saveRecord(record: Map<String, Rule>) {

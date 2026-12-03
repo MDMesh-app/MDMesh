@@ -47,10 +47,10 @@ configuration.
 - The agent applies each key through the existing strategies (kiosk via the same `KioskApplier` as `kiosk.enter`)
   and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`.
 - After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
-  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not the
-  console's plugin sections. A `KeyedSection` sets every entry the document has. It releases every entry that an
-  earlier document, its record or a failed release had and this document doesn't. A section the document leaves out
-  is left alone.
+  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
+  the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
+  document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
+  A document without `appPermissions` leaves the app permission rules alone.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.

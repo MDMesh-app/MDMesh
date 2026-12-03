@@ -1,5 +1,6 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.core.testing.noKiosk
@@ -12,6 +13,7 @@ import com.mdmesh.proto.ConfigConnectivity
 import com.mdmesh.proto.ConfigLocation
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.DeviceAction
+import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,11 +85,27 @@ class ConfigSectionContractTest {
         applier.apply(ConfigApplyPayload(revision = "p2", appPermissions = rules(camera)))
         // Desired plus failed releases: sms, released just now, leaves it; mic, whose release failed, stays.
         assertEquals(rules(camera, mic), store.activeAppPermissions)
+
+        permissions.failing += "org.example/$sms" // a desired rule that fails is recorded at once
+        applier.apply(ConfigApplyPayload(revision = "p3", appPermissions = rules(camera, sms)))
+        assertEquals(rules(camera, sms, mic), store.activeAppPermissions)
     }
 
     @Test fun `the sections run as location, connectivity, then app permissions`() {
         val sections = standardSections({}, {}, store, permissions, PermissionGrantLock())
         assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+    }
+
+    @Test fun `the sections run after the kiosk`() = runTest {
+        val seen = mutableListOf<Set<String>>()
+        val probe = object : ConfigSection {
+            override val name = "probe"
+            override fun manages(doc: ConfigApplyPayload, key: String) = false
+            override fun apply(run: SectionRun) { seen += run.outcomes.keys.toSet() }
+        }
+        ConfigApplier(fixedToggles(), noKiosk(), store, listOf(probe))
+            .apply(ConfigApplyPayload(revision = "k1", kiosk = KioskApplyPayload()))
+        assertTrue("kiosk" in seen.single())
     }
 
     @Test fun `an omitted section leaves the rules alone and drops its keys from unreleased`() = runTest {
@@ -118,6 +136,13 @@ class ConfigSectionContractTest {
         assertEquals(emptyList<ConfigAppPermissions>(), store.activeAppPermissions)
     }
 
+    @Test fun `a rule only the delivered document had is released once the next document drops it`() = runTest {
+        // 0.6 kept the record unchanged when a rule failed (app not installed): delivered has it, the record doesn't.
+        store.delivered = ConfigApplyPayload(revision = "p1", appPermissions = rules(camera))
+        applier.apply(ConfigApplyPayload(revision = "p2", appPermissions = emptyList()))
+        assertEquals(listOf("org.example/$camera=default"), permissions.calls)
+    }
+
     @Test fun `an install sets only that app's rules and leaves the others' grants and the record alone`() = runTest {
         val both = rules(camera) + rules(mic, app = "org.other")
         applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = both))
@@ -128,6 +153,14 @@ class ConfigSectionContractTest {
         assertEquals(mapOf(key(camera) to ConfigOutcome.APPLIED), r.outcomes)
         assertEquals(listOf("org.example/$camera=grant"), permissions.calls)
         assertEquals(record, store.activeAppPermissions)
+    }
+
+    @Test fun `a rule that throws after an install is that key's failure and the revision goes stale`() = runTest {
+        applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera)))
+        permissions.throwsFor += "org.example/$camera"
+        val r = applier.applyAfterInstall("org.example")!!
+        assertEquals(ConfigOutcome.failed("dpm died"), r.outcomes[key(camera)])
+        assertEquals(ConfigStateStore.STALE_REVISION, store.revision())
     }
 
     @Test fun `an install of an app no section names leaves an unsaved document alone`() = runTest {

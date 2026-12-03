@@ -1,5 +1,5 @@
 {
- "$comment": "Server address vectors, version 1: what an agent address (AGENT_ADDRESSES, BASE_URL) reduces to, scheme://host[:port] with the default port left out, or null when it isn't one. Shared by the agent (ServerUrls.normalize, agent-android core) and the server (AgentAddresses.origin, common). origins: both sides give the same answer. agentOnly: the agent gives this answer and the server refuses (the server takes ASCII host names only). serverRefuses: the server gives null.",
+ "$comment": "Server address vectors, version 1: what an agent address (AGENT_ADDRESSES, BASE_URL) reduces to, scheme://host[:port] with the default port left out, or null when it isn't one. Shared by the agent (ServerUrls.normalize, agent-android core) and the server (AgentAddresses.origin, common). origins: both sides give the same answer. agentOnly: the agent gives this answer and the server refuses (the server takes ASCII host names only). serverRefuses: the server gives null (the agent may not).",
  "version": 1,
  "origins": [
   { "in": "https://mdm.example.com", "out": "https://mdm.example.com" },
@@ -29,11 +29,12 @@
   { "in": "https://a_b.example", "out": "https://a_b.example" }
  ],
  "serverRefuses": [
-  "https://bücher.example",
-  "a_b.example",
   "ftp://mdm.example.com",
   "https://mdm example.com",
   "https://mdm.example.com:99999",
-  "https://_"
+  "https://_",
+  "https://[fe80::1%251]",
+  "https://10.0.0",
+  "https://b-.example.com"
  ]
 }

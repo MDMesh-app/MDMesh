@@ -57,13 +57,14 @@ public final class AgentAddresses {
             if (trimmed.isEmpty()) continue;
             String origin = origin(trimmed);
             if (origin == null) {
-                throw new IllegalArgumentException("AGENT_ADDRESSES: \"" + trimmed + "\" is not an http(s) address "
-                        + "(write international names in their xn-- form)");
+                boolean ascii = trimmed.chars().allMatch(c -> c < 0x80);
+                throw new IllegalArgumentException("AGENT_ADDRESSES: \"" + trimmed + "\" is not an http(s) address"
+                        + (ascii ? "" : " (write international names in their xn-- form)"));
             }
             all.add(origin);
         }
         if (all.size() > MAX) {
-            throw new IllegalArgumentException("AGENT_ADDRESSES: " + all.size() + " addresses with BASE_URL, "
+            throw new IllegalArgumentException("AGENT_ADDRESSES: " + all.size() + " addresses in all, "
                     + "at most " + MAX + " are allowed");
         }
         return new AgentAddresses(new ArrayList<>(all));
@@ -96,7 +97,9 @@ public final class AgentAddresses {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         int defaultPort = scheme.equals("https") ? 443 : scheme.equals("http") ? 80 : -1;
         String host = uri.getHost();
-        if (defaultPort < 0 || host == null || !host.chars().allMatch(c -> c > ' ' && c < 0x7f)) return null;
+        // An IPv6 zone id (%) means nothing in an address a device dials, and Guava would resolve it below.
+        boolean plain = host != null && host.chars().allMatch(c -> c > ' ' && c < 0x7f && c != '%');
+        if (defaultPort < 0 || !plain) return null;
         // java.net.URI takes any number as a port; the agent (OkHttp) takes 1-65535.
         if (uri.getPort() == 0 || uri.getPort() > 65535) return null;
         if (InetAddresses.isUriInetAddress(host)) {

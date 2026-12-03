@@ -35,6 +35,7 @@ public class AgentAddressesTest {
     public void aBaseUrlThatIsNotAnAddressGivesNoneWithoutStoppingTheServer() {
         assertEquals(Collections.emptyList(), AgentAddresses.parse(null, "not an address").list());
         assertEquals(Collections.emptyList(), AgentAddresses.parse(null, null).list());
+        assertEquals(Collections.emptyList(), AgentAddresses.parse(null, "http://[fe80::1%25eth0]:8080").list());
         assertEquals(Collections.singletonList("https://b.example"),
                 AgentAddresses.parse("b.example", "ftp://mdm.example.com").list());
     }
@@ -55,8 +56,9 @@ public class AgentAddressesTest {
 
     @Test
     public void anInvalidEntryOrMoreThanThreeStopTheServer() {
-        refused("https://a.example, ftp://b.example", "ftp://b.example");
-        refused("https://a.example,https://b.example,https://c.example", "4 addresses");
+        assertFalse(refused("https://a.example, ftp://b.example", "ftp://b.example").contains("xn--"));
+        assertTrue(refused("https://bücher.example", "bücher").contains("xn--"));
+        refused("https://a.example,https://b.example,https://c.example", "4 addresses in all");
     }
 
     @Test
@@ -74,20 +76,26 @@ public class AgentAddressesTest {
             String expected = c.get("out").isNull() ? null : c.get("out").asText();
             assertEquals(c.get("in").asText(), expected, AgentAddresses.origin(c.get("in").asText()));
         }
+        for (JsonNode c : vectors.get("agentOnly")) {
+            assertNull(c.get("in").asText(), AgentAddresses.origin(c.get("in").asText()));
+        }
         for (JsonNode c : vectors.get("serverRefuses")) {
             assertNull(c.asText(), AgentAddresses.origin(c.asText()));
             refused(c.asText(), c.asText().trim());
         }
-        assertTrue(vectors.get("serverRefuses").size() > 0);
+        assertTrue(vectors.get("agentOnly").size() > 0 && vectors.get("serverRefuses").size() > 0);
     }
 
-    private static void refused(String setting, String named) {
+    /** The message {@code setting} is refused with; it names the setting and {@code named}. */
+    private static String refused(String setting, String named) {
         try {
             AgentAddresses.parse(setting, BASE);
-            fail("accepted: " + setting);
         } catch (IllegalArgumentException e) {
             assertTrue(e.getMessage(), e.getMessage().startsWith("AGENT_ADDRESSES: "));
             assertTrue(e.getMessage(), e.getMessage().contains(named));
+            return e.getMessage();
         }
+        fail("accepted: " + setting);
+        return null;
     }
 }

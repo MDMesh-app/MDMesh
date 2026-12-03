@@ -1,5 +1,7 @@
 package com.hmdm.rest.resource;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Guice;
 import com.hmdm.extension.ConfigurationExtensionValidator;
 import com.hmdm.extension.DesiredConfigContributor;
@@ -27,6 +29,7 @@ import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.RolloutRequeuer;
+import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.Fakes.FakeMapper;
@@ -127,12 +130,13 @@ public class AgentDeviceAccessTest {
         };
         AgentCommandDAO commandDAO = new AgentCommandDAO(null, null, null, null) {
             @Override public void insert(AgentCommand c) {
+                c.recordActor(Actor.current());             // as the real insert does
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
             }
             @Override public DeviceState getState(String n) { return new DeviceState(); }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
-            @Override public List<AgentCommand> listHistory(String n, long s, int l) { return new ArrayList<>(); }
+            @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
             @Override public String getDeviceCapabilities(String n) { return null; }
             @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
@@ -301,13 +305,43 @@ public class AgentDeviceAccessTest {
         Response r = mint(null);
         assertEquals(Response.ResponseStatus.OK, r.getStatus());
         AgentEnrollmentToken minted = (AgentEnrollmentToken) r.getData();
-        minted.recordActor(com.hmdm.security.Actor.current());     // as AgentEnrollmentTokenDAO.insert does
-        com.fasterxml.jackson.databind.JsonNode json =
-                new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(minted);
+        minted.recordActor(Actor.current());     // as AgentEnrollmentTokenDAO.insert does
+        JsonNode json = new ObjectMapper().valueToTree(minted);
         for (String key : Arrays.asList("origin", "createdBy", "createdByLogin", "createdAs")) {
             assertFalse(key, json.has(key));
         }
         assertTrue(json.has("token"));
+    }
+
+    @Test
+    public void onlySettingsHoldersSeeWhoSentACommandByLogin() {
+        AgentCommand fromSupport = new AgentCommand();
+        fromSupport.setType("device.lock");
+        fromSupport.recordActor(new Actor(Actor.SUPPORT, 1, "root", "alice"));
+        history.add(fromSupport);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType("device.lock");
+
+        assertEquals("user,-,-", who(resource.queueCommand(VISIBLE, cmd).getData()));
+        assertEquals("support reads as a user", "user,-,-", who(firstHistoryRow()));
+
+        login(Fakes.user(9, CUSTOMER, "edit_devices", "devices", "settings"));
+        assertEquals("user,user9,-", who(resource.queueCommand(VISIBLE, cmd).getData()));
+        assertEquals("support,-,alice", who(firstHistoryRow()));
+    }
+
+    private Object firstHistoryRow() {
+        return ((List<?>) resource.listCommands(VISIBLE, null).getData()).get(0);
+    }
+
+    /** origin, createdByLogin and createdAs as the console receives them, "-" for absent. */
+    private static String who(Object view) {
+        JsonNode json = new ObjectMapper().valueToTree(view);
+        StringBuilder out = new StringBuilder();
+        for (String key : Arrays.asList("origin", "createdByLogin", "createdAs")) {
+            out.append(out.length() == 0 ? "" : ",").append(json.has(key) ? json.get(key).asText() : "-");
+        }
+        return out.toString();
     }
 
     @Test
@@ -350,6 +384,7 @@ public class AgentDeviceAccessTest {
     }
 
     private final List<AgentCommand> inserted = new ArrayList<>();
+    private final List<AgentCommand> history = new ArrayList<>();
 
     private static AgentCommand kioskEnter(String payload) {
         AgentCommand cmd = new AgentCommand();

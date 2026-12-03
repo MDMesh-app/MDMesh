@@ -82,7 +82,8 @@ class ServerConfigStoreRecoveryTest {
 
     @Test
     fun `save writes no record, and the record is derived from the address`() {
-        assertEquals(EndpointsRecord(listOf("https://mdm.example.com"), Source.BUILD), ServerConfigStore(context).endpoints())
+        val baked = EndpointsRecord(listOf("https://mdm.example.com"), Source.BUILD)
+        assertEquals(baked, ServerConfigStore(context).endpoints())
         val store = ServerConfigStore(context)
         store.save(provisioned)
         assertTrue(store.commit(store.snapshot(), other, record(provisioned, other)))

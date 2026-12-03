@@ -36,7 +36,7 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
      * A value an older agent saved keeps the meaning it had then; one saved now that isn't an address is returned as
      * given, so requests fail naming it ([com.mdmesh.core.net.BaseUrlInterceptor]).
      */
-    override fun baseUrl(): String = effective(saved())
+    override fun baseUrl(): String = read { effective(it) }
 
     private fun effective(saved: Saved?) = ServerUrls.effective(
         stored = saved?.url,
@@ -48,7 +48,7 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
     data class Snapshot(val url: String?, val record: String?)
 
     /** The stored [Snapshot]: read under the lock writers hold, so never half of one write. */
-    fun snapshot(): Snapshot = locked { Snapshot(it?.url, it?.record) }
+    fun snapshot(): Snapshot = read(lock = true) { Snapshot(it?.url, it?.record) }
 
     /**
      * The addresses this agent may use. With no record stored (every device until it is given a list), one is derived
@@ -56,14 +56,11 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
      * provisioned. A derived source is a best guess: an enrollment file also reads as QR. A provisioned value that
      * isn't an address derives an empty list, which isn't [EndpointsRecord.validated]: a writer must commit a new one.
      */
-    fun endpoints(): EndpointsRecord {
-        val saved = saved()
-        saved?.record?.let { raw ->
-            EndpointsRecord.decode(raw)?.let { return it }
-            Log.w(TAG, "$KEY_RECORD can't be read; using the address alone")
-        }
+    fun endpoints(): EndpointsRecord = read { saved ->
+        val stored = saved?.record?.let(EndpointsRecord::decode)
+        if (saved?.record != null && stored == null) Log.w(TAG, "$KEY_RECORD can't be read; using the address alone")
         val source = if (saved == null) EndpointsRecord.Source.BUILD else EndpointsRecord.Source.QR
-        return EndpointsRecord(listOfNotNull(ServerUrls.normalize(effective(saved))), source)
+        stored ?: EndpointsRecord(listOfNotNull(ServerUrls.normalize(effective(saved))), source)
     }
 
     /**
@@ -78,8 +75,8 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
     fun commit(expected: Snapshot, active: String, record: EndpointsRecord): Boolean {
         require(record.validated() && active in record.endpoints) { "invalid endpoints record" }
         val next = Saved(active, RULES, record.encode())
-        return locked { saved ->
-            if (Snapshot(saved?.url, saved?.record) != expected || !prefs.edited(next).commit()) return@locked false
+        return read(lock = true) { saved ->
+            if (Snapshot(saved?.url, saved?.record) != expected || !prefs.edited(next).commit()) return@read false
             if (!mirror.edited(next).commit()) Log.w(TAG, "$FILE mirror not written; the next read repairs it")
             true
         }
@@ -115,21 +112,19 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
         }
     }
 
-    /** [load], recording a restore once no lock of this class is held. */
-    private fun saved(): Saved? = load().also { recordRecovery(it) }.saved
-
-    /** Runs [block] on the saved value under [LOCK], then records a restore it needed, outside the lock. */
-    private fun <T> locked(block: (Saved?) -> T): T {
+    /**
+     * Runs [block] on the saved value ([load]), under [LOCK] when [lock] (writers, and reads that must not see half of
+     * a write). A restore from the mirror is recorded afterwards, so the event log's lock is never taken inside [LOCK].
+     */
+    private fun <T> read(lock: Boolean = false, block: (Saved?) -> T): T {
         var loaded: Loaded? = null
-        val result = synchronized(LOCK) { block(load().also { loaded = it }.saved) }
-        loaded?.let(::recordRecovery)
+        val run = { block(load().also { loaded = it }.saved) }
+        val result = if (lock) synchronized(LOCK, run) else run()
+        if (loaded?.recovered == true) {
+            Log.w(TAG, "$FILE was lost; restored from its mirror")
+            runCatching { EventLog(context).record(EventType.STORAGE_RECOVERED, "$FILE from mirror") }
+        }
         return result
-    }
-
-    private fun recordRecovery(loaded: Loaded) {
-        if (!loaded.recovered) return
-        Log.w(TAG, "$FILE was lost; restored from its mirror")
-        runCatching { EventLog(context).record(EventType.STORAGE_RECOVERED, "$FILE from mirror") }
     }
 
     /**
@@ -140,8 +135,8 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
      *
      * @return whether a valid address was saved
      */
-    fun save(url: String?): Boolean = locked { saved ->
-        val value = ServerUrls.toStore(url, saved?.url) ?: return@locked false
+    fun save(url: String?): Boolean = read(lock = true) { saved ->
+        val value = ServerUrls.toStore(url, saved?.url) ?: return@read false
         val valid = ServerUrls.normalize(value) == value
         if (!valid) Log.w(TAG, "provisioned server address is not an http(s) address")
         // commit(): provisioning reads it back from another component right after (and the process may end).

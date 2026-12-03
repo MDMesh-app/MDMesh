@@ -2,6 +2,7 @@
 // render, when the selection changes, after a render that moved it and when it is resized, but a strip scrolled by
 // hand stays put.
 import { act, fireEvent, screen } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
@@ -91,10 +92,10 @@ afterEach(() => {
 });
 
 const view = (value: string) => <Segmented options={OPTIONS} value={value} onChange={() => undefined} aria-label="Connection" />;
-/** A one-finger swipe over `el` by (dx, dy). */
-const swipe = (el: HTMLElement, dx: number, dy: number) => {
-  fireEvent.touchStart(el, { touches: [{ clientX: 100, clientY: 100 }] });
-  fireEvent.touchMove(el, { touches: [{ clientX: 100 + dx, clientY: 100 + dy }] });
+/** A one-finger swipe over `el` from (x, y) by (dx, dy). */
+const swipe = (el: HTMLElement, [x, y]: [number, number], dx: number, dy: number) => {
+  fireEvent.touchStart(el, { touches: [{ clientX: x, clientY: y }] });
+  fireEvent.touchMove(el, { touches: [{ clientX: x + dx, clientY: y + dy }] });
 };
 
 describe('useKeepCurrentInView', () => {
@@ -123,6 +124,23 @@ describe('useKeepCurrentInView', () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
     rerender(view('c'));
     expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('places the selection in the commit of a render that makes the track overflow, before the page can paint', () => {
+    trackW = 500;
+    let placedAtLayout = -1;
+    // A parent's layout effect runs after its children's, in the same commit, before paint and before passive effects.
+    function Page() {
+      useLayoutEffect(() => {
+        placedAtLayout = scrollTo.mock.calls.length;
+      });
+      return view('c');
+    }
+    const { rerender } = render(<Page />);
+    expect(scrollTo).not.toHaveBeenCalled();
+    trackW = 200; // a count arriving in a tab: the track now overflows
+    rerender(<Page />);
+    expect(placedAtLayout).toBe(1);
   });
 
   it('follows the selection when a later render moves it (a count arriving before it)', () => {
@@ -204,9 +222,15 @@ describe('useKeepCurrentInView', () => {
   it.each([
     ['a vertical wheel', false, (el: HTMLElement) => fireEvent.wheel(el, { deltaY: 120 })],
     ['a sideways wheel', true, (el: HTMLElement) => fireEvent.wheel(el, { deltaX: 40 })],
+    [
+      'a vertical wheel with some sideways drift (a trackpad)',
+      false,
+      (el: HTMLElement) => fireEvent.wheel(el, { deltaX: 4, deltaY: 120 }),
+    ],
     ['shift and the wheel', true, (el: HTMLElement) => fireEvent.wheel(el, { deltaY: 120, shiftKey: true })],
-    ['a vertical swipe', false, (el: HTMLElement) => swipe(el, 0, 60)],
-    ['a sideways swipe', true, (el: HTMLElement) => swipe(el, 60, 10)],
+    // Started far right and high, and far left and low: what counts is the distance moved, not where the finger is.
+    ['a vertical swipe', false, (el: HTMLElement) => swipe(el, [300, 50], 0, 60)],
+    ['a sideways swipe', true, (el: HTMLElement) => swipe(el, [50, 300], 60, 10)],
   ])('%s over the track counts as scrolling it by hand: %s', (_name, byHand, scroll) => {
     trackW = 500;
     render(view('c'));

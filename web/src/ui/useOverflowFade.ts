@@ -90,14 +90,16 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
     const target = placement(left, left + item.offsetWidth, width, max, fadeWidth(strip));
     if (target.clear(target.at) > target.clear(at) + 0.5) strip.scrollTo({ left: target.at });
   };
-  useEffect(() => place.current());
+  // In the commit that moved or resized the item, before the page can paint it unplaced.
+  useLayoutEffect(() => place.current());
   useEffect(() => {
     const strip = ref.current;
     if (!strip) return;
-    // Someone scrolling the strip sideways by hand: it stays where they put it. A vertical wheel or swipe over it
-    // scrolls the page, not the strip. Browsers report shift+wheel as sideways; some only set shiftKey.
+    // Someone scrolling the strip sideways by hand: it stays where they put it. A mostly vertical wheel or swipe over
+    // it (a trackpad drifts a little sideways) scrolls the page, not the strip. Browsers report shift+wheel as
+    // sideways; some only set shiftKey.
     const wheel = (e: WheelEvent) => {
-      if (e.deltaX !== 0 || e.shiftKey) byHand.current = true;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) byHand.current = true;
     };
     let touch: { x: number; y: number } | null = null;
     const touchStart = (e: TouchEvent) => {

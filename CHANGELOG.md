@@ -17,6 +17,10 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+Fixes
+- Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, so a
+  device page opened on its Location tab shows that tab instead of hiding it past the edge.
+
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.

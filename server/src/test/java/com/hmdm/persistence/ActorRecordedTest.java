@@ -42,7 +42,7 @@ public class ActorRecordedTest {
         AgentCommand body = new ObjectMapper().readValue("{\"type\":\"device.lock\",\"origin\":\"server\","
                 + "\"createdBy\":1,\"createdByLogin\":\"x\",\"createdAs\":\"y\"}", AgentCommand.class);
         assertEquals("device.lock", body.getType());
-        assertEquals(new Actor(null, null, null, null), actorOf(body));
+        assertEquals(new Actor(null, null, null, null), body.actor());
     }
 
     @Test
@@ -51,7 +51,7 @@ public class ActorRecordedTest {
         AgentCommand cmd = forged(new AgentCommand());
         new AgentCommandDAO(mapper.mapper, null, null, null).insert(cmd);
         assertSame(cmd, mapper.callsTo("insert").get(0).args[0]);
-        assertEquals(SIGNED_IN, actorOf(cmd));
+        assertEquals(SIGNED_IN, cmd.actor());
     }
 
     @Test
@@ -61,7 +61,7 @@ public class ActorRecordedTest {
         FakeMapper<RolloutMapper> mapper = new FakeMapper<>(RolloutMapper.class).answer("insertIfNotInFlight", a -> 1);
         AgentCommand cmd = forged(new AgentCommand());
         assertTrue(new RolloutDAO(mapper.mapper).insertIfNotInFlight(cmd));
-        assertEquals(new Actor("server", null, null, null), actorOf(cmd));
+        assertEquals(new Actor("server", null, null, null), cmd.actor());
     }
 
     @Test
@@ -72,8 +72,7 @@ public class ActorRecordedTest {
         token.recordActor(FORGED);
         new AgentEnrollmentTokenDAO(mapper.mapper).insert(token);
         assertEquals(1, mapper.callsTo("insert").size());
-        assertEquals(SIGNED_IN, new Actor(token.getOrigin(), token.getCreatedBy(), token.getCreatedByLogin(),
-                token.getCreatedAs()));
+        assertEquals(SIGNED_IN, token.actor());
     }
 
     @Test
@@ -94,9 +93,5 @@ public class ActorRecordedTest {
         c.setDeviceNumber("dev-1");
         c.recordActor(FORGED);
         return c;
-    }
-
-    private static Actor actorOf(AgentCommand c) {
-        return new Actor(c.getOrigin(), c.getCreatedBy(), c.getCreatedByLogin(), c.getCreatedAs());
     }
 }

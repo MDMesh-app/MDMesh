@@ -532,10 +532,6 @@ public class AgentEventIngestPgTest {
         }
     }
 
-    private static Actor actorOf(AgentCommand c) {
-        return new Actor(c.getOrigin(), c.getCreatedBy(), c.getCreatedByLogin(), c.getCreatedAs());
-    }
-
     @Test
     public void aCommandRecordsWhoSentItAndTheHistoryReadsItBack() throws Exception {
         queueCommand();                                     // as a server before 0.7.0 inserts it
@@ -553,8 +549,8 @@ public class AgentEventIngestPgTest {
         List<AgentCommand> history = injector.getInstance(AgentCommandDAO.class)
                 .listHistory(AgentCheckInLimitsTest.DEVICE, 0L, 10);
         assertEquals(2, history.size());
-        assertEquals(new Actor("support", 1, "user1", "user5"), actorOf(history.get(0)));
-        assertEquals("not recorded", new Actor(null, null, null, null), actorOf(history.get(1)));
+        assertEquals(new Actor("support", 1, "user1", "user5"), history.get(0).actor());
+        assertEquals("not recorded", new Actor(null, null, null, null), history.get(1).actor());
     }
 
     @Test

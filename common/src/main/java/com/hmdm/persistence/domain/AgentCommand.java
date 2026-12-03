@@ -6,8 +6,6 @@ package com.hmdm.persistence.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.hmdm.security.Actor;
-import lombok.Getter;
 
 import java.io.Serializable;
 
@@ -17,7 +15,7 @@ import java.io.Serializable;
  * by {@code requiresCapability} set-membership against the device's flattened capability tokens.</p>
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class AgentCommand implements Serializable {
+public class AgentCommand extends CreatedByRow implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
@@ -36,13 +34,6 @@ public class AgentCommand implements Serializable {
     /** config.apply: the agent version it was queued for (server-side only, never sent or accepted). */
     @JsonIgnore
     private String agentVersion;
-
-    // Who created the row (Actor), set only by recordActor where the DAO inserts it. No setters: MyBatis maps SELECT *
-    // onto these fields by reflection, and a setter would let a request body or caller claim who created it.
-    @Getter @JsonIgnore private String origin;
-    @Getter @JsonIgnore private Integer createdBy;
-    @Getter @JsonIgnore private String createdByLogin;
-    @Getter @JsonIgnore private String createdAs;
 
     public AgentCommand() {
     }
@@ -135,13 +126,5 @@ public class AgentCommand implements Serializable {
     @JsonIgnore
     public void setAgentVersion(String agentVersion) {
         this.agentVersion = agentVersion;
-    }
-
-    /** Overwrites who created this row with {@code a}. */
-    public void recordActor(Actor a) {
-        this.origin = a.getOrigin();
-        this.createdBy = a.getUserId();
-        this.createdByLogin = a.getLogin();
-        this.createdAs = a.getAs();
     }
 }

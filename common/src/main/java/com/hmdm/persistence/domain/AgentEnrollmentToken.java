@@ -4,10 +4,7 @@
 
 package com.hmdm.persistence.domain;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.hmdm.security.Actor;
-import lombok.Getter;
 
 import java.io.Serializable;
 
@@ -18,7 +15,7 @@ import java.io.Serializable;
  * the last of them has enrolled, and it stops early when an admin stops all codes ({@link #getRevokedAt()}).</p>
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class AgentEnrollmentToken implements Serializable {
+public class AgentEnrollmentToken extends CreatedByRow implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
@@ -39,13 +36,6 @@ public class AgentEnrollmentToken implements Serializable {
     private Long revokedAt;
     /** Mint request only: how long the token is valid, in hours (EnrollmentTokenLimits). Not stored. */
     private Integer validHours;
-
-    // Who created the row (Actor), set only by recordActor where the DAO inserts it. No setters: MyBatis maps SELECT *
-    // onto these fields by reflection, and a setter would let a request body or caller claim who created it.
-    @Getter @JsonIgnore private String origin;
-    @Getter @JsonIgnore private Integer createdBy;
-    @Getter @JsonIgnore private String createdByLogin;
-    @Getter @JsonIgnore private String createdAs;
 
     public AgentEnrollmentToken() {
     }
@@ -136,13 +126,5 @@ public class AgentEnrollmentToken implements Serializable {
 
     public void setValidHours(Integer validHours) {
         this.validHours = validHours;
-    }
-
-    /** Overwrites who created this row with {@code a}. */
-    public void recordActor(Actor a) {
-        this.origin = a.getOrigin();
-        this.createdBy = a.getUserId();
-        this.createdByLogin = a.getLogin();
-        this.createdAs = a.getAs();
     }
 }

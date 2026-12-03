@@ -23,6 +23,8 @@ let scrollLeft = 0;
 /** The items' widths, side by side, and the strip's inline padding: a test changes them to move the layout. */
 let widths: number[] = [];
 let pad = 0;
+/** The strip's border width: the items start inside it. */
+let border = 0;
 const jsdomScrollTo = HTMLElement.prototype.scrollTo;
 const jsdomStyle = window.getComputedStyle.bind(window);
 /** The callbacks of the ResizeObservers observing something: a test calls them as a resize would. */
@@ -32,6 +34,7 @@ beforeEach(() => {
   // jsdom has no layout: a 200px strip holding items of `widths`, side by side, inside `pad` on each side.
   widths = [150, 150, 150];
   pad = 0;
+  border = 0;
   scrollLeft = 0;
   trackW = 200;
   resized = [];
@@ -48,9 +51,12 @@ beforeEach(() => {
     return isStrip(this) ? trackW : (widths[index(this)] ?? 0);
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const left = isStrip(this) ? 0 : pad + sum(index(this)) - scrollLeft;
+    const left = isStrip(this) ? 0 : border + pad + sum(index(this)) - scrollLeft;
     const width = isStrip(this) ? trackW : (widths[index(this)] ?? 0);
     return { left, right: left + width, top: 0, bottom: 0, width, height: 0, x: left, y: 0, toJSON: () => ({}) };
+  });
+  vi.spyOn(Element.prototype, 'clientLeft', 'get').mockImplementation(function (this: Element) {
+    return isStrip(this) ? border : 0;
   });
   vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockImplementation(function (this: HTMLElement) {
     return isStrip(this) ? scrollLeft : 0;
@@ -132,6 +138,20 @@ describe('useKeepCurrentInView', () => {
     render(view('b'));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.calls[0][0]).toEqual({ left: 150 - FADE });
+  });
+
+  it('measures the items from inside the strip border', () => {
+    border = 1;
+    widths = [150, 190, 150];
+    render(view('b'));
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 150 - FADE });
+  });
+
+  it('scrolls by whole pixels, to the side that keeps the option clear (the browser rounds scrollLeft)', () => {
+    // The option at 150.6-340.6: from 118.6 it is cut by the start fade, so 119, not 118.
+    widths = [150.6, 190, 150];
+    render(view('b'));
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 119 });
   });
 
   it('scrolls to the end when that shows more of a wide option near it (no end fade there)', () => {

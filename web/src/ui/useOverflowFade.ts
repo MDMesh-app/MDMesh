@@ -51,9 +51,10 @@ function clearPart(at: number, left: number, right: number, width: number, max: 
 function placement(left: number, right: number, width: number, max: number, fade: number) {
   const clear = (at: number) => clearPart(at, left, right, width, max, fade);
   const third = Math.min(left - fade, Math.max(right + fade - width, left - width / 3));
-  const tries = [third, left - fade, right + fade - width, 0, max];
+  // The browser keeps whole pixels of scroll: try both sides of each position.
+  const tries = [third, left - fade, right + fade - width, 0, max].flatMap((t) => [Math.floor(t), Math.ceil(t)]);
   let best = Math.max(0, Math.min(max, tries[0]));
-  for (const at of tries.map((t) => Math.max(0, Math.min(max, t)))) if (clear(at) > clear(best) + 0.5) best = at;
+  for (const at of tries.map((t) => Math.max(0, Math.min(max, t)))) if (clear(at) > clear(best) + 0.01) best = at;
   return { at: best, clear };
 }
 
@@ -80,7 +81,8 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
     const width = strip.clientWidth;
     const max = strip.scrollWidth - width;
     if (!item || byHand.current || max <= 0) return;
-    const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + at;
+    // In the strip's scrolling coordinates, which start inside its border.
+    const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left - strip.clientLeft + at;
     const target = placement(left, left + item.offsetWidth, width, max, fadeWidth(strip));
     if (target.clear(target.at) > target.clear(at) + 0.5) strip.scrollTo({ left: target.at });
   };

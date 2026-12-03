@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { defineMessages, useIntl, type IntlShape } from 'react-intl';
+import { defineMessages, useIntl, type IntlShape, type NoMessageValues } from 'react-intl';
 import {
   ACTION_TEMPLATES,
   CLEAR_PIN_LOCKOUT_AGENT,
@@ -756,10 +756,9 @@ export function ActionDialog({
 const DETAIL_LIMIT = 160;
 
 // Who sent a command, after its name in the history (commandBy). The server decides what this viewer may see.
-type NoValues = Record<never, never>;
 const byMessages = defineMessages<{
   person: { login: string }; personAs: { login: string; as: string }; support: { as: string };
-  user: NoValues; server: NoValues; unrecorded: NoValues;
+  user: NoMessageValues; server: NoMessageValues; unrecorded: NoMessageValues;
 }>({
   person: { id: 'device.commands.by.person', defaultMessage: 'by {login}' },
   personAs: { id: 'device.commands.by.personAs', defaultMessage: 'by {login} (as {as})' },
@@ -773,7 +772,7 @@ const byMessages = defineMessages<{
   unrecorded: { id: 'device.commands.by.unrecorded', defaultMessage: 'sender not recorded' },
 });
 
-function byLabel(intl: IntlShape, by: CommandBy): string {
+function commandByLabel(intl: IntlShape, by: CommandBy): string {
   switch (by.kind) {
     case 'person':
       return by.as
@@ -825,7 +824,7 @@ export function CommandsCard({
             <span className="v2-device-cmds__name" title={c.type}>
               {commandName(c.type)}
             </span>{' '}
-            <span className="v2-device-cmds__by">· {byLabel(intl, commandBy(c))}</span>
+            <span className="v2-device-cmds__by">· {commandByLabel(intl, commandBy(c))}</span>
             {detail ? (
               <>
                 {' '}

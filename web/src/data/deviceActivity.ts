@@ -53,7 +53,7 @@ export function commandBy(c: CommandHistoryItem): CommandBy {
       return c.createdAs ? { kind: 'support', as: c.createdAs } : { kind: 'user' };
     case 'user':
       return c.createdByLogin ? { kind: 'person', login: c.createdByLogin, as: c.createdAs } : { kind: 'user' };
-    default:
+    default: // a row from before 0.7.0, or an origin newer than this console
       return { kind: 'unrecorded' };
   }
 }

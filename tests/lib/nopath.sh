@@ -4,6 +4,7 @@
 nopath() {
   local d=$1 f n skip; shift; skip=" $* "; mkdir -p "$d"
   local IFS=:; for f in $PATH; do
+    case $f in /*) ;; *) continue ;; esac # a relative entry would make a broken link
     for n in "$f"/*; do
       { [ -f "$n" ] && [ -x "$n" ]; } || continue
       case "$skip" in *" ${n##*/} "*) continue ;; esac

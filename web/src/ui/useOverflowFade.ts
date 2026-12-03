@@ -90,8 +90,22 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
     const target = placement(left, left + item.offsetWidth, width, max, fadeWidth(strip));
     if (target.clear(target.at) > target.clear(at) + 0.5) strip.scrollTo({ left: target.at });
   };
+  // The strip's items, observed as renders add them (a font loading widens them), and let go of once removed.
+  const ro = useRef<ResizeObserver | null>(null);
+  const watched = useRef(new Set<Element>());
+  const watch = () => {
+    const strip = ref.current;
+    if (!strip || !ro.current) return;
+    const items = new Set(Array.from(strip.children));
+    for (const el of watched.current) if (!items.has(el)) ro.current.unobserve(el);
+    for (const el of items) if (!watched.current.has(el)) ro.current.observe(el);
+    watched.current = items;
+  };
   // In the commit that moved or resized the item, before the page can paint it unplaced.
-  useLayoutEffect(() => place.current());
+  useLayoutEffect(() => {
+    watch();
+    place.current();
+  });
   useEffect(() => {
     const strip = ref.current;
     if (!strip) return;
@@ -112,14 +126,18 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
     strip.addEventListener('wheel', wheel, { passive: true });
     strip.addEventListener('touchstart', touchStart, { passive: true });
     strip.addEventListener('touchmove', touchMove, { passive: true });
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place.current());
-    // The strip, and its items (a font loading widens them).
-    for (const el of [strip, ...Array.from(strip.children)]) ro?.observe(el);
+    if (typeof ResizeObserver !== 'undefined') {
+      ro.current = new ResizeObserver(() => place.current());
+      ro.current.observe(strip);
+      watch();
+    }
     return () => {
       strip.removeEventListener('wheel', wheel);
       strip.removeEventListener('touchstart', touchStart);
       strip.removeEventListener('touchmove', touchMove);
-      ro?.disconnect();
+      ro.current?.disconnect();
+      ro.current = null;
+      watched.current = new Set();
     };
   }, [ref]);
 }

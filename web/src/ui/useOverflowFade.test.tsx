@@ -28,8 +28,11 @@ let pad = 0;
 let border = 0;
 const jsdomScrollTo = HTMLElement.prototype.scrollTo;
 const jsdomStyle = window.getComputedStyle.bind(window);
-/** The callbacks of the ResizeObservers observing something: a test calls them as a resize would. */
-let resized: Array<() => void> = [];
+/** The ResizeObservers, and what each observes: a test calls them back as a resize would. */
+let observers: Array<{ cb: () => void; observed: Set<Element> }> = [];
+/** A resize of `el` (without it, of everything observed): the observers watching it are called back. */
+const resize = (el?: Element) =>
+  act(() => observers.filter((o) => (el ? o.observed.has(el) : o.observed.size)).forEach((o) => o.cb()));
 
 beforeEach(() => {
   // jsdom has no layout: a 200px strip holding items of `widths`, side by side, inside `pad` on each side.
@@ -38,7 +41,7 @@ beforeEach(() => {
   border = 0;
   scrollLeft = 0;
   trackW = 200;
-  resized = [];
+  observers = [];
   const isStrip = (el: Element) => ['v2-seg', 'v2-tabs', 'v2-secnav'].some((c) => el.classList.contains(c));
   const index = (el: Element) => Array.from(el.parentElement?.children ?? []).indexOf(el);
   const sum = (n: number) => widths.slice(0, n).reduce((a, b) => a + b, 0);
@@ -76,11 +79,19 @@ beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      constructor(private readonly cb: () => void) {}
-      observe() {
-        resized.push(this.cb);
+      readonly observed = new Set<Element>();
+      constructor(readonly cb: () => void) {
+        observers.push(this);
       }
-      disconnect() {}
+      observe(el: Element) {
+        this.observed.add(el);
+      }
+      unobserve(el: Element) {
+        this.observed.delete(el);
+      }
+      disconnect() {
+        this.observed.clear();
+      }
     },
   );
 });
@@ -91,7 +102,9 @@ afterEach(() => {
   HTMLElement.prototype.scrollTo = jsdomScrollTo;
 });
 
-const view = (value: string) => <Segmented options={OPTIONS} value={value} onChange={() => undefined} aria-label="Connection" />;
+const view = (value: string, options = OPTIONS) => (
+  <Segmented options={options} value={value} onChange={() => undefined} aria-label="Connection" />
+);
 /** A one-finger swipe over `el` from (x, y) by (dx, dy). */
 const swipe = (el: HTMLElement, [x, y]: [number, number], dx: number, dy: number) => {
   fireEvent.touchStart(el, { touches: [{ clientX: x, clientY: y }] });
@@ -199,7 +212,19 @@ describe('useKeepCurrentInView', () => {
     render(view('c'));
     expect(scrollTo).not.toHaveBeenCalled();
     trackW = 200;
-    act(() => resized.forEach((cb) => cb()));
+    resize();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - trackW });
+  });
+
+  it('watches the sizes of items a later render adds (a strip that mounts empty)', () => {
+    widths = [50, 50, 50];
+    const { rerender } = render(view('c', []));
+    rerender(view('c'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    // A font loading widens the options; the strip keeps its size.
+    widths = [150, 150, 150];
+    resize(screen.getByRole('radio', { name: 'Off' }));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - trackW });
   });
@@ -212,7 +237,7 @@ describe('useKeepCurrentInView', () => {
     widths = [250, 150, 150];
     rerender(view('c'));
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    act(() => resized.forEach((cb) => cb()));
+    resize();
     expect(scrollTo).toHaveBeenCalledTimes(1);
     rerender(view('b'));
     expect(scrollTo).toHaveBeenCalledTimes(2);
@@ -237,7 +262,7 @@ describe('useKeepCurrentInView', () => {
     expect(scrollTo).not.toHaveBeenCalled();
     scroll(screen.getByRole('radiogroup', { name: 'Connection' }));
     trackW = 200;
-    act(() => resized.forEach((cb) => cb()));
+    resize();
     expect(scrollTo).toHaveBeenCalledTimes(byHand ? 0 : 1);
   });
 

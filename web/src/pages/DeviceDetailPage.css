@@ -57,6 +57,12 @@
   white-space: normal;
   text-align: center;
 }
+/* The phone layout keeps its 44px touch target (Button.css). */
+@media (max-width: 860px) {
+  .v2 .v2-device-id__actions .v2-btn {
+    min-height: var(--touch);
+  }
+}
 .v2 .v2-device-name {
   display: flex;
   flex-wrap: wrap;

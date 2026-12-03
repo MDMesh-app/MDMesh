@@ -94,18 +94,29 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
   useEffect(() => {
     const strip = ref.current;
     if (!strip) return;
-    // A wheel or a touch is someone scrolling by hand: the strip stays where they put it.
-    const hand = () => {
-      byHand.current = true;
+    // Someone scrolling the strip sideways by hand: it stays where they put it. A vertical wheel or swipe over it
+    // scrolls the page, not the strip. Browsers report shift+wheel as sideways; some only set shiftKey.
+    const wheel = (e: WheelEvent) => {
+      if (e.deltaX !== 0 || e.shiftKey) byHand.current = true;
     };
-    strip.addEventListener('wheel', hand, { passive: true });
-    strip.addEventListener('touchstart', hand, { passive: true });
+    let touch: { x: number; y: number } | null = null;
+    const touchStart = (e: TouchEvent) => {
+      touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    };
+    const touchMove = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (touch && t && Math.abs(t.clientX - touch.x) > Math.abs(t.clientY - touch.y)) byHand.current = true;
+    };
+    strip.addEventListener('wheel', wheel, { passive: true });
+    strip.addEventListener('touchstart', touchStart, { passive: true });
+    strip.addEventListener('touchmove', touchMove, { passive: true });
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place.current());
     // The strip, and its items (a font loading widens them).
     for (const el of [strip, ...Array.from(strip.children)]) ro?.observe(el);
     return () => {
-      strip.removeEventListener('wheel', hand);
-      strip.removeEventListener('touchstart', hand);
+      strip.removeEventListener('wheel', wheel);
+      strip.removeEventListener('touchstart', touchStart);
+      strip.removeEventListener('touchmove', touchMove);
       ro?.disconnect();
     };
   }, [ref]);

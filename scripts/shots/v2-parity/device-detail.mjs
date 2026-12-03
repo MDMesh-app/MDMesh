@@ -519,11 +519,14 @@ for (const slowLookup of [true, false]) {
         if (out.length) bad.push(`opened at ${width}: ${out.join('; ')}`);
         await sp.context().close();
       }
-      // Opened wide, then narrowed one step at a time.
+      // Opened wide, a vertical wheel notch over the tabs (it scrolls the page, not the tabs), then narrowed one step
+      // at a time.
       const sp = await page({ viewport: { width: 1280, height: 844 } });
       if (swap) await sp.context().addInitScript(swapText, swap);
       await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
       await settle(sp);
+      await sp.locator('[role=tablist]').first().hover();
+      await sp.mouse.wheel(0, 120);
       for (const width of widths) {
         await sp.setViewportSize({ width, height: 844 });
         await settle(sp);

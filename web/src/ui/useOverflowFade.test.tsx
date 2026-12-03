@@ -91,6 +91,11 @@ afterEach(() => {
 });
 
 const view = (value: string) => <Segmented options={OPTIONS} value={value} onChange={() => undefined} aria-label="Connection" />;
+/** A one-finger swipe over `el` by (dx, dy). */
+const swipe = (el: HTMLElement, dx: number, dy: number) => {
+  fireEvent.touchStart(el, { touches: [{ clientX: 100, clientY: 100 }] });
+  fireEvent.touchMove(el, { touches: [{ clientX: 100 + dx, clientY: 100 + dy }] });
+};
 
 describe('useKeepCurrentInView', () => {
   it('scrolls a selected option past the edge into view', () => {
@@ -181,10 +186,10 @@ describe('useKeepCurrentInView', () => {
     expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - trackW });
   });
 
-  it('leaves a track scrolled by hand until the selection changes', () => {
+  it('leaves a track scrolled sideways by hand until the selection changes', () => {
     const { rerender } = render(view('c'));
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    fireEvent.wheel(screen.getByRole('radiogroup', { name: 'Connection' }));
+    fireEvent.wheel(screen.getByRole('radiogroup', { name: 'Connection' }), { deltaX: 40 });
     scrollLeft = 0;
     widths = [250, 150, 150];
     rerender(view('c'));
@@ -193,6 +198,23 @@ describe('useKeepCurrentInView', () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
     rerender(view('b'));
     expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  // By hand, the track stays put on a resize; a vertical wheel or swipe scrolls the page, so the track is placed again.
+  it.each([
+    ['a vertical wheel', false, (el: HTMLElement) => fireEvent.wheel(el, { deltaY: 120 })],
+    ['a sideways wheel', true, (el: HTMLElement) => fireEvent.wheel(el, { deltaX: 40 })],
+    ['shift and the wheel', true, (el: HTMLElement) => fireEvent.wheel(el, { deltaY: 120, shiftKey: true })],
+    ['a vertical swipe', false, (el: HTMLElement) => swipe(el, 0, 60)],
+    ['a sideways swipe', true, (el: HTMLElement) => swipe(el, 60, 10)],
+  ])('%s over the track counts as scrolling it by hand: %s', (_name, byHand, scroll) => {
+    trackW = 500;
+    render(view('c'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    scroll(screen.getByRole('radiogroup', { name: 'Connection' }));
+    trackW = 200;
+    act(() => resized.forEach((cb) => cb()));
+    expect(scrollTo).toHaveBeenCalledTimes(byHand ? 0 : 1);
   });
 
   it('scrolls a tab row to a selected tab past the edge (a device page opened on a later tab)', () => {

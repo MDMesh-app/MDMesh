@@ -105,3 +105,17 @@ mdm_check_host() {
   return 1
 }
 # <<< url.sh functions <<<
+# mdm_check_agent_addresses LIST BASE_URL: checks AGENT_ADDRESSES as far as an installer can before the server stops:
+# each comma-separated entry like a base URL (no scheme means https), and at most 2 besides BASE_URL (an entry equal to
+# it is not counted). Otherwise it prints why to stderr and fails. The server applies the exact rule when it starts.
+mdm_check_agent_addresses() {
+  local a n=0 base=${2%/} addrs
+  IFS=, read -ra addrs <<< "$1"
+  for a in ${addrs[@]+"${addrs[@]}"}; do
+    read -r a <<< "$a"; [ -n "$a" ] || continue
+    case "$a" in *://*) ;; *) a="https://$a" ;; esac
+    mdm_check_base_url a || { echo "Fix that entry in AGENT_ADDRESSES." >&2; return 1; }
+    [ "${a%/}" = "$base" ] || n=$((n + 1))
+  done
+  [ "$n" -le 2 ] || { echo "AGENT_ADDRESSES lists $n addresses besides BASE_URL; at most 2 are allowed." >&2; return 1; }
+}

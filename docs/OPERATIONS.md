@@ -538,7 +538,7 @@ reachable (or point its DNS at the new host). Library APKs keep the address they
 v0.3.2 on download from exactly that address. After a move, re-upload them.
 
 With `AGENT_ADDRESSES` set, keep at most 2 addresses in it besides the new `BASE_URL`, or the server won't start. A
-native re-run keeps the old list unless you pass a new one.
+native re-run keeps the old list unless you pass a new one, and checks it before it stops the running server.
 
 ## Uninstalling
 

@@ -250,17 +250,6 @@ if [ -n "${LEGACY_DEVICE_API+x}" ]; then
   case "${LEGACY_DEVICE_API,,}" in true|1) LEGACY_DEVICE_API=1 ;; false|0) LEGACY_DEVICE_API=0 ;;
     *) echo "  LEGACY_DEVICE_API must be 1 or 0."; exit 1 ;; esac
 fi
-# AGENT_ADDRESSES: each comma-separated entry is checked like BASE_URL (no scheme means https), and at most 3 are allowed,
-# so a bad value stops here, before the running server stops. The server applies the exact rule when it starts.
-if [ -n "${AGENT_ADDRESSES:-}" ]; then
-  _n=0; IFS=, read -ra _addrs <<< "$AGENT_ADDRESSES"
-  for _a in "${_addrs[@]}"; do
-    read -r _a <<< "$_a"; [ -n "$_a" ] || continue
-    case "$_a" in *://*) ;; *) _a="https://$_a" ;; esac
-    mdm_check_base_url _a || { echo "  Fix that entry in AGENT_ADDRESSES."; exit 1; }; _n=$((_n + 1))
-  done
-  [ "$_n" -le 3 ] || { echo "  AGENT_ADDRESSES lists $_n addresses; at most 3 are allowed, BASE_URL included."; exit 1; }
-fi
 # GITHUB_REPO / GITHUB_TOKEN: the updater's settings. They are written to /etc/mdmesh/supervisor.env, which systemd reads
 # (and a root shell might source), so they are allowlists: repo_ok is owner/name in GitHub's characters, with no "." or
 # ".." for either part; token_ok is letters, digits and "_" (ghp_…, github_pat_…, a 40-hex classic token), or empty (no
@@ -562,6 +551,9 @@ if [ -z "$BASE_URL" ]; then
 fi
 # install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
 [ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before
+# the running server stops.
+mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1
 
 # HTTP port Tomcat listens on. HTTP_PORT=9090 sets it. Otherwise a re-run keeps the port the install already serves on (the
 # HTTP/1.1 connector in its server.xml, read as $SVC_USER), and a fresh install takes 8080: -y takes that default, an

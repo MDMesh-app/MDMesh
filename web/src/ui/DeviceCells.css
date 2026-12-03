@@ -34,6 +34,14 @@
   white-space: nowrap;
   font-weight: var(--weight-medium);
 }
+/* Table rows: a name keeps one line up to 10em, and a longer one wraps at that width instead of widening the table. */
+.v2 .v2-devid--row .v2-devid__name {
+  width: max-content;
+  max-width: 10em;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
 .v2 .v2-devid__num {
   flex: 0 0 auto;
   font-family: var(--font-mono);
@@ -76,40 +84,43 @@
 .v2 .v2-presence--inline .v2-spill {
   flex: 0 0 auto;
 }
-/* Table: the reason sits beside the status, or under it when the column is narrower (a longer reason or language),
-   so it never widens the column and pushes the others out of view. */
-.v2 .v2-presence--line {
+/* The reason sits beside the status, or under it when there is less room (a longer reason or language), and wraps in
+   full: it never widens the table column, and no tooltip could recover a cut one on a phone. */
+.v2 :is(.v2-presence--line, .v2-presence--inline) {
   flex-wrap: wrap;
+}
+.v2 .v2-presence--line {
   gap: 0 var(--space-2);
 }
-.v2 .v2-presence--line .v2-presence__reason {
-  flex: 1 1 10em;
-  overflow-wrap: anywhere;
+/* Table: a status longer than the column (a translation) wraps too, its mark beside the first line. */
+.v2 .v2-presence--line .v2-stext {
+  align-items: flex-start;
+  white-space: normal;
 }
-/* Cards: a long reason wraps to a second line (no tooltip to recover a truncated one on a phone); clamped at two. */
-.v2 .v2-presence--inline .v2-presence__reason {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
+.v2 .v2-presence--line .v2-stext > .v2-sdot {
+  margin-block-start: calc((var(--lh-ui) - var(--dot)) / 2);
+}
+.v2 :is(.v2-presence--line, .v2-presence--inline) .v2-presence__reason {
+  flex: 1 1 10em;
   overflow-wrap: anywhere;
 }
 
 /* ---- configuration + sync ---- */
-/* Table: the sync state goes under the name when the column is narrow, as the status reason does. */
+/* Table: a long name wraps instead of widening the column. The in-sync dot stays beside the name's first line; the
+   sync words go under the name when the column is narrow, as the status reason does. */
 .v2 .v2-cfgsync--line {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 0 var(--space-2);
   min-width: 0;
 }
+.v2 .v2-cfgsync--words {
+  flex-wrap: wrap;
+  align-items: center;
+}
 .v2 .v2-cfgsync--line .v2-cfgsync__name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .v2 .v2-cfgsync__mark {
   display: inline-flex;
@@ -172,16 +183,5 @@
     white-space: normal;
     overflow-wrap: break-word;
     text-overflow: clip;
-  }
-  .v2 .v2-presence--inline {
-    flex-wrap: wrap;
-  }
-  .v2 .v2-presence--inline .v2-presence__reason {
-    display: block;
-    flex: 1 1 9em;
-    min-width: min-content;
-    -webkit-line-clamp: unset;
-    line-clamp: none;
-    overflow-wrap: break-word;
   }
 }

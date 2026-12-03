@@ -26,10 +26,13 @@
 
 </div>
 
-You enroll an Android device by scanning a QR code during its setup, which makes the MDMesh agent its Device Owner.
-From the web console you then install apps on it, lock it into kiosk mode, see its location and send it remote
-actions. On quick-start installs, the server updates from signed releases; agents update from the signed release's
-APK.
+MDMesh manages Android devices from a server you host. You enroll a device by scanning a QR code during its setup,
+which makes the MDMesh agent its Device Owner. From the web console, you then install apps on the device, lock it into
+kiosk mode, see its location and send it remote actions. On quick-start installs, the server updates from signed
+releases. Agents update from the signed release's APK.
+
+This page says what MDMesh does and how to try it. To install it for real, start with [Quick start](#-quick-start),
+then read the install guide, [DEPLOY.md](DEPLOY.md).
 
 ### Why MDMesh
 
@@ -42,8 +45,9 @@ APK.
 - **Older agents keep working after a server update.** The agent is a Device Owner app written in Kotlin. The server
   only sends it commands it reports it supports, and the agent protocol (`/agent/v1`) only ever adds fields. A test
   in CI checks this.
-- **One command installs the server.** It runs on Docker Compose with automatic HTTPS (Caddy), a Cloudflare Tunnel or
-  behind the reverse proxy you already run, or natively on Debian 12/13 and Ubuntu 24.04, on x86_64 or Arm64.
+- **One command installs the server.** It runs on Docker Compose with automatic HTTPS (Caddy), with a Cloudflare
+  Tunnel, or behind the reverse proxy you already run. It also runs natively on Debian 12/13 and Ubuntu 24.04. Both
+  run on x86_64 or Arm64.
 
 ## ■ Features
 
@@ -60,16 +64,16 @@ APK.
   location. The Apps tab lists the device's apps that have a launcher icon, from its latest scan, with search and a
   CSV export.
 - **Configurations:** a configuration sets up to 25 device settings, from kiosk options to Wi-Fi, camera, factory
-  reset and Safe Mode, and can grant or deny each app's permissions. Devices apply it at their next check-in, and the
-  device page shows the result for each setting. Apps added to a configuration install on its devices at their next
-  check-in.
-- **Kiosk mode:** locks a device to one app or to a grid of chosen apps, in the colours the configuration sets. Safe
+  reset and Safe Mode. It can also grant or deny each app's permissions. Devices apply it at their next check-in, and
+  the device page shows the result for each setting. Apps added to a configuration install on its devices at their
+  next check-in.
+- **Kiosk mode:** locks a device to one app or to a grid of chosen apps, in the colors the configuration sets. Safe
   Mode is blocked in kiosk unless the configuration allows it. If a one-app kiosk's app closes, the launcher opens it
-  again; if it closes more than 3 times within a minute, the device stays in kiosk and shows an "Open again" button.
-  An exit PIN can end kiosk on the device; too many wrong PINs lock the exit for a while and, when email is set up,
-  email the administrators.
+  again. If the app closes more than 3 times within a minute, the device stays in kiosk and shows an "Open again"
+  button. An exit PIN can end kiosk on the device. Too many wrong PINs lock the exit for a while. When email is set
+  up, they also email the administrators.
 - **Apps:** add apps from your own APK uploads, from the F-Droid catalog or by a link to the APK. Every install is
-  checked against the app's SHA-256: uploads and F-Droid apps have one already, and for a link you add it. The agent
+  checked against the app's SHA-256. Uploads and F-Droid apps have one already, and for a link you add it. The agent
   installs apps without asking the device's user.
 - **Remote actions:** send an alert or a lock-screen message, ring, lock, reboot, enter or exit kiosk mode, reset the
   passcode or factory-reset a device. Passcode reset and factory reset ask you to confirm. An alert that can't show,
@@ -88,39 +92,57 @@ APK.
 
 ## ■ Quick start
 
-On a Linux host (x86_64, or Arm64 from 0.6.0) with Docker, Docker Compose v2, `curl`, `openssl` 3.0+ (or an older
-`openssl` and `minisign`), and a domain. It asks how your phones will reach MDMesh: through a Cloudflare Tunnel (no
-ports to open), on your own domain (ports 80 and 443 reach the host), or behind the nginx, Apache, Caddy or Traefik you
-already run ([which one is for me?](DEPLOY.md#which-install-is-for-me)):
+The quick start installs MDMesh with Docker from the published images, and sets up updates from the console. Before
+you start, you need:
+
+- a Linux host on x86_64, or on Arm64 from 0.6.0;
+- Docker with Compose v2, `curl`, and `openssl` 3.0+ (or an older `openssl` and `minisign`);
+- a domain.
+
+Run this command on the host:
 
 ```bash
 bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
 ```
 
-To check `quickstart.sh` against the signed release before it runs, use the
-[checked install](DEPLOY.md#option-a--quick-start-no-clone-published-images) in DEPLOY.md instead.
+The quick start asks how your phones will reach MDMesh. There are three answers:
 
-The quick start pulls the released images and sets up updates from the console. To build the images from source instead
-(`./setup.sh --update` needs `git`, `curl`, and `openssl` 3.0+, or an older `openssl` and `minisign`; `python3` is
-optional, to verify the release for the enrollment QR):
+- through a Cloudflare Tunnel, with no ports to open;
+- on your own domain, with ports 80 and 443 reaching the host;
+- behind the nginx, Apache, Caddy or Traefik you already run.
+
+To choose, see [which one is for me?](DEPLOY.md#which-install-is-for-me) in DEPLOY.md.
+
+The one-line command runs `quickstart.sh` without checking it first. To check `quickstart.sh` against the signed
+release before it runs, use the [checked install](DEPLOY.md#run-the-checked-install) in DEPLOY.md instead.
+
+### Other ways to install
+
+To build the images from source instead, clone the repository and run `./setup.sh --update`:
 
 ```bash
 git clone https://github.com/MDMesh-app/MDMesh.git && cd MDMesh
 ./setup.sh --update      # checks out the newest signed release, then sets it up
 ```
 
-Without Docker, run `sudo ./setup.sh --update --native` from the clone on Debian 12/13 or Ubuntu 24.04 (x86_64 or
-Arm64; CI tests the native install on x86_64 only). It only needs `git` and brings the rest
-([native install](DEPLOY.md#option-c--native-no-docker)). Each installer prints the console URL and a temporary admin
-password. Then enroll a device:
+`./setup.sh --update` needs `git`, `curl`, and `openssl` 3.0+, or an older `openssl` and `minisign`. `python3` is
+optional. setup.sh uses it to verify the release for the enrollment QR.
+
+To install without Docker, run `sudo ./setup.sh --update --native` from the clone. The native install runs on Debian
+12/13 or Ubuntu 24.04, on x86_64 or Arm64. CI tests the native install on x86_64 only. The native install only needs
+`git` and brings the rest itself ([native install](DEPLOY.md#install-natively-without-docker)).
+
+### Enroll a device
+
+Each installer prints the console URL and a temporary admin password. To enroll your first device:
 
 1. Sign in and set your own password.
 2. Open **Enroll** and choose a configuration. The page shows its QR code.
-3. Factory-reset an Android device (Android 7.0 or later) and tap the welcome screen six times to open the QR
-   scanner.
-4. Scan the code. The device enrolls as Device Owner and checks in.
+3. Factory-reset an Android device. The device needs Android 7.0 or later.
+4. Tap the welcome screen six times to open the QR scanner.
+5. Scan the code. The device enrolls as Device Owner and checks in.
 
-On a test device you can also use `adb shell dpm set-device-owner` ([docs/DEV.md](docs/DEV.md)).
+On a test device, you can also use `adb shell dpm set-device-owner` ([docs/DEV.md](docs/DEV.md)).
 
 **[DEPLOY.md](DEPLOY.md)** covers the hosting modes and the native install, and
 **[docs/UPGRADING.md](docs/UPGRADING.md)** covers updates.
@@ -154,9 +176,9 @@ The server is a Java (Jersey) REST API with a PostgreSQL database. In the Docker
 and passes API requests to the server. Caddy gets the TLS certificate. With a Cloudflare Tunnel, Cloudflare handles TLS
 instead, and behind your own proxy, your proxy does. A native install serves the console from Tomcat, behind your own
 TLS proxy. Agents check in over REST and keep a WebSocket open, so the server can wake them when there's a command. The
-updater, a separate service, checks GitHub Releases and verifies each release's minisign signature. On quick-start
-installs it also applies the update, with a database backup and an automatic rollback. [STRUCTURE.md](STRUCTURE.md)
-describes the code layout.
+updater (the `supervisor` service) is a separate service. It checks GitHub Releases and verifies each release's
+minisign signature. On quick-start installs, the updater also applies the update, with a database backup and an
+automatic rollback. [STRUCTURE.md](STRUCTURE.md) describes the code layout.
 
 ## ■ Roadmap
 
@@ -190,7 +212,7 @@ privately, as [SECURITY.md](SECURITY.md) describes.
 ## ■ License & credits
 
 MDMesh is licensed under the **[Apache License 2.0](LICENSE)**. [NOTICE](NOTICE) credits the open-source project it
-is derived from and says where the third-party licences are listed
+is derived from and says where the third-party licenses are listed
 ([why and how: ADR-0008](docs/adr/0008-licensing-and-rebrand.md)).
 Trademarks and brand names belong to their owners.
 

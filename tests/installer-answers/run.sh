@@ -496,13 +496,19 @@ RC=0; env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" MDMESH_DRY_RUN=1 bash "$WORK/
 { [ "$RC" = 2 ] && grep -q 'Unknown option: --update' "$WORK/out/e"; } || { fail "install-native.sh accepts an unknown option"; show; }
 ok
 # The native installer's AGENT_ADDRESSES check (it runs before the server stops; a dry run ends before it): entries are
-# checked like BASE_URL, and BASE_URL counts as one of the 3 unless it is listed. LIST#BASE_URL#expected stderr ("" = ok).
+# checked like BASE_URL, and BASE_URL counts as one of the 3 unless it is listed; repeats count once, compared as the
+# server compares them (host case, default port, path). LIST#BASE_URL#expected stderr ("" = ok).
 for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#https://mdm.example.com#' \
   'HTTPS://mdm.example.com/,a.example,b.example#https://mdm.example.com#' \
   'a.example,b.example,c.example#https://mdm.example.com#lists 3 addresses besides BASE_URL' \
   'a.example,b.example,c.example##lists 3 addresses' 'https://a b#https://mdm.example.com#Fix that entry' \
-  'ftp://x#https://mdm.example.com#Fix that entry' 'host:99999#https://mdm.example.com#Fix that entry'; do
-  IFS='#' read -r list base want <<< "$c"
+  'ftp://x#https://mdm.example.com#Fix that entry' 'host:99999#https://mdm.example.com#Fix that entry' \
+  'https://MDM.example.com:443,a.example,b.example#https://mdm.example.com/mdm#' \
+  'http://mdm.example.com:80,a.example,b.example#http://mdm.example.com#' \
+  'a.example,A.example:443/x,a.example,b.example#https://mdm.example.com#' \
+  'a.example:8443,a.example,b.example#https://mdm.example.com#lists 3 addresses' \
+  $'a.example,\nb.example,c.example#https://mdm.example.com#line break'; do
+  list=${c%%#*}; base=${c#*#}; want=${base#*#}; base=${base%%#*}
   RC=0; out=$(env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" "$3"' _ "$REPO/install/lib/url.sh" "$list" "$base" 2>&1) || RC=$?
   if [ -z "$want" ]; then [ "$RC" = 0 ] || fail "AGENT_ADDRESSES '$list' is refused: $out"
   else { [ "$RC" != 0 ] && grep -qF -- "$want" <<< "$out"; } || fail "AGENT_ADDRESSES '$list' (BASE_URL '$base') is not refused with '$want': $out"; fi

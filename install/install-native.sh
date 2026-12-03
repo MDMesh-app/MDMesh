@@ -1018,6 +1018,10 @@ if [ "$_url_deferred" = 1 ]; then
     || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL=https://mdm.example.com (your public address) set."
   info "Keeping the base URL ${BASE_URL} (read from ROOT.xml after handing the tree back)"
 fi
+# The kept AGENT_ADDRESSES list could not be checked before the stop either; ROOT.xml isn't rewritten until it passes.
+[ "$_old_root_deferred" = 0 ] \
+  || mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" \
+  || _fail "The server stays down until you re-run with AGENT_ADDRESSES set to a valid list (empty for none)."
 if [ "$_sup_old_deferred" = 1 ]; then
   _sup_old=$(svc_cat "$SUP_ENV_LEGACY" 2>>"$LOGFILE") \
     || { _sup_old=; info "Could not read $SUP_ENV_LEGACY as $SVC_USER: the updater settings start from their defaults"; }

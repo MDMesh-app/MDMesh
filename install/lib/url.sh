@@ -105,17 +105,30 @@ mdm_check_host() {
   return 1
 }
 # <<< url.sh functions <<<
+# _mdm_origin URL: scheme://host[:port] of a URL mdm_check_base_url passed, as the server compares addresses: the host
+# in lowercase, the default port (443, 80) and any path dropped.
+_mdm_origin() {
+  local scheme=${1%%://*} hp=${1#*://}
+  hp=$(printf '%s' "${hp%%/*}" | tr '[:upper:]' '[:lower:]')
+  case "$scheme:$hp" in https:*:443) hp=${hp%:443} ;; http:*:80) hp=${hp%:80} ;; esac
+  printf '%s://%s' "$scheme" "$hp"
+}
 # mdm_check_agent_addresses LIST BASE_URL: checks AGENT_ADDRESSES as far as an installer can before the server stops:
-# each comma-separated entry like a base URL (no scheme means https), and at most 2 besides BASE_URL (an entry equal to
-# it is not counted). Otherwise it prints why to stderr and fails. The server applies the exact rule when it starts.
+# each comma-separated entry like a base URL (no scheme means https), and at most 2 distinct addresses besides
+# BASE_URL. Otherwise it prints why to stderr and fails. The server applies the exact rule when it starts.
 mdm_check_agent_addresses() {
-  local a n=0 base=${2%/} addrs
+  local a o n=0 seen=' ' addrs
+  case "$1" in
+    *$'\n'*) echo "AGENT_ADDRESSES has a line break: list the addresses on one line, comma-separated." >&2; return 1 ;;
+  esac
+  [ -z "$2" ] || seen=" $(_mdm_origin "$2") "
   IFS=, read -ra addrs <<< "$1"
   for a in ${addrs[@]+"${addrs[@]}"}; do
     read -r a <<< "$a"; [ -n "$a" ] || continue
     case "$a" in *://*) ;; *) a="https://$a" ;; esac
     mdm_check_base_url a || { echo "Fix that entry in AGENT_ADDRESSES." >&2; return 1; }
-    [ "${a%/}" = "$base" ] || n=$((n + 1))
+    o=$(_mdm_origin "$a")
+    case "$seen" in *" $o "*) ;; *) seen="$seen$o "; n=$((n + 1)) ;; esac
   done
   [ "$n" -le 2 ] || { echo "AGENT_ADDRESSES lists $n addresses besides BASE_URL; at most 2 are allowed." >&2; return 1; }
 }

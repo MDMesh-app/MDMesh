@@ -53,11 +53,11 @@ class ServerConfigStoreRecoveryTest {
         return File(context.dataDir, "shared_prefs/mdm_server.xml").readText()
     }
 
-    /** [context], with the preferences file [name] seen through [wrap]. */
-    private fun hooked(name: String, wrap: (SharedPreferences) -> SharedPreferences) =
+    /** [context], with the preferences files [names] seen through [wrap]. */
+    private fun hooked(vararg names: String, wrap: (SharedPreferences) -> SharedPreferences) =
         object : ContextWrapper(context) {
             override fun getSharedPreferences(file: String?, mode: Int): SharedPreferences =
-                super.getSharedPreferences(file, mode).let { if (file == name) wrap(it) else it }
+                super.getSharedPreferences(file, mode).let { if (file in names) wrap(it) else it }
         }
 
     @Test
@@ -95,7 +95,7 @@ class ServerConfigStoreRecoveryTest {
 
     @Test
     fun `save writes no record, and the record is derived from the address`() {
-        val baked = EndpointsRecord(listOf("https://mdm.example.com"), Source.BUILD)
+        val baked = EndpointsRecord(listOfNotNull(ServerUrls.normalize(BuildConfig.MDM_BASE_URL)), Source.BUILD)
         assertEquals(baked, ServerConfigStore(context).endpoints())
         val store = ServerConfigStore(context)
         store.save(provisioned)
@@ -178,13 +178,13 @@ class ServerConfigStoreRecoveryTest {
         // Between the reader's two lock-free reads another instance commits: it sees the old file, then the new mirror.
         val reader = ServerConfigStore(hooked("mdm_server_mirror") { real ->
             object : SharedPreferences by real {
-                override fun getString(key: String?, defValue: String?): String? {
-                    if (!fired && key == "base_url") {
+                override fun getAll(): MutableMap<String, *> {
+                    if (!fired) {
                         fired = true
                         val writer = ServerConfigStore(context)
                         check(writer.commit(writer.snapshot(), other, record(provisioned, other)))
                     }
-                    return real.getString(key, defValue)
+                    return real.all
                 }
             }
         })
@@ -193,6 +193,27 @@ class ServerConfigStoreRecoveryTest {
         assertTrue(fired)
         assertEquals(other, mirror.getString("base_url", null))
         assertEquals(primary.getString("agent_endpoints", null), mirror.getString("agent_endpoints", null))
+    }
+
+    @Test
+    fun `a read during a write takes each file's keys from one write`() {
+        val store = ServerConfigStore(context)
+        store.save(provisioned)
+        assertTrue(store.commit(store.snapshot(), provisioned, record(provisioned, other)))
+        // A save of another address (it clears the record) lands in each file right after the reader first reads it.
+        val reader = ServerConfigStore(hooked("mdm_server", "mdm_server_mirror") { real ->
+            object : SharedPreferences by real {
+                var written = false
+                fun write() {
+                    if (!written) real.edit().putString("base_url", other).remove("agent_endpoints").commit()
+                    written = true
+                }
+                override fun getAll(): MutableMap<String, *> = real.all.also { write() }
+                override fun getString(key: String?, defValue: String?) = real.getString(key, defValue).also { write() }
+            }
+        })
+
+        assertEquals(record(provisioned, other), reader.endpoints())
     }
 
     @Test

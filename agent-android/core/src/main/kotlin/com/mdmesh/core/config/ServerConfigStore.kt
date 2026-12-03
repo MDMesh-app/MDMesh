@@ -86,8 +86,10 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
 
     private data class Saved(val url: String, val rules: Int, val record: String?)
 
-    private fun SharedPreferences.saved(): Saved? =
-        getString(KEY, null)?.let { Saved(it, getInt(KEY_RULES, 0), getString(KEY_RECORD, null)) }
+    /** One read of the file (getAll), so its keys come from one write. */
+    private fun SharedPreferences.saved(): Saved? = all.let { keys ->
+        (keys[KEY] as? String)?.let { Saved(it, keys[KEY_RULES] as? Int ?: 0, keys[KEY_RECORD] as? String) }
+    }
 
     private fun SharedPreferences.edited(saved: Saved) = edit().putString(KEY, saved.url).putInt(KEY_RULES, saved.rules)
         .apply { if (saved.record == null) remove(KEY_RECORD) else putString(KEY_RECORD, saved.record) }

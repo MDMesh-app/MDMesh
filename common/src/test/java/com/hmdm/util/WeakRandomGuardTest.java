@@ -1,5 +1,6 @@
 package com.hmdm.util;
 
+import com.hmdm.testsupport.RepoRoot;
 import org.junit.Test;
 
 import java.io.File;
@@ -107,7 +108,7 @@ public class WeakRandomGuardTest {
 
     @Test
     public void productionSourcesUseNoWeakRandomGenerator() throws IOException {
-        File repoRoot = repoRoot();
+        File repoRoot = RepoRoot.get();
         List<Path> roots = sourceRoots(repoRoot);
 
         List<String> offenders = new ArrayList<>();
@@ -161,16 +162,6 @@ public class WeakRandomGuardTest {
             }
         }
         return hits;
-    }
-
-    /** Surefire runs with the module dir (common/) as basedir; the repo root is its parent. */
-    private static File repoRoot() {
-        File module = new File(System.getProperty("basedir", System.getProperty("user.dir"))).getAbsoluteFile();
-        File root = module.getParentFile();
-        if (root == null || !new File(root, "pom.xml").isFile() || !new File(module, "pom.xml").isFile()) {
-            fail("Cannot resolve repo root from module dir " + module + " (expected <root>/common/pom.xml)");
-        }
-        return root;
     }
 
     private static List<Path> sourceRoots(File repoRoot) throws IOException {

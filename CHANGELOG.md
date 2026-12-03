@@ -18,6 +18,9 @@ Upgrading
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 Under the hood
+- A new optional setting, `AGENT_ADDRESSES`, lists the addresses (up to 3) that devices may use to reach this server.
+  Unset, it is `BASE_URL`. It prepares moving devices to a new address without a factory reset; devices don't
+  change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
 

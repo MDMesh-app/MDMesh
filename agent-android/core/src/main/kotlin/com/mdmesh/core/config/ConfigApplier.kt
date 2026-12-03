@@ -5,7 +5,6 @@ import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.kiosk.KioskResult
-import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.AppRuntimePermissions
@@ -20,9 +19,7 @@ import com.mdmesh.proto.ConfigApplyResult
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.KioskApplyPayload
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -319,30 +316,6 @@ class ConfigApplier(
     }
 
     /**
-     * Runs one section of the document. One that throws (a storage error in the kiosk state, a policy's own bug) is
-     * that section's failure, reported and retried with the re-sent document; the sections after it still apply and
-     * the result still reaches the server. Thrown out instead, it ended the document midway, after it was recorded
-     * as delivered (#220). Its own timeout is its failure too ([rethrowCancellation]).
-     */
-    // T is String or String?: a failed outcome is either. Exceptions only: an Error (out of memory) is not a section's.
-    @Suppress("UNCHECKED_CAST", "TooGenericExceptionCaught")
-    private inline fun <T : String?> section(what: String, apply: () -> T): T = try {
-        apply()
-    } catch (e: Exception) {
-        rethrowCancellation(e)
-        ConfigOutcome.failed(e.message ?: "$what threw ${e.javaClass.simpleName}") as T
-    }
-
-    /**
-     * A section's `withTimeout` that expires is that section's failure: thrown on, it would end the document midway.
-     * It can only be the section's own, since the caller's cancellation doesn't reach a body under [locked]. Any other
-     * cancellation propagates.
-     */
-    private fun rethrowCancellation(e: Exception) {
-        if (e is CancellationException && e !is TimeoutCancellationException) throw e
-    }
-
-    /**
      * The kiosk guard follows the kiosk wherever the device is, so one a past apply or exit couldn't finish is
      * finished here. A step the device won't take is reported on its own key, [KIOSK_GUARD], as deferred: never on
      * [KIOSK] (that would read as a configured kiosk whose exit failed, and the next apply would exit an ad-hoc
@@ -485,10 +458,3 @@ class ConfigApplier(
 }
 
 private fun ResolvedToggles.wifiRadio(): WifiRadioPolicy? = this[WifiRadioPolicy.CAPABILITY_KEY] as? WifiRadioPolicy
-
-private fun toOutcome(o: PolicyOutcome?): String = when (o) {
-    null, PolicyOutcome.Unsupported -> ConfigOutcome.UNSUPPORTED
-    PolicyOutcome.Applied -> ConfigOutcome.APPLIED
-    is PolicyOutcome.Failed -> ConfigOutcome.failed(o.reason)
-    is PolicyOutcome.Deferred -> ConfigOutcome.deferred(o.reason)
-}

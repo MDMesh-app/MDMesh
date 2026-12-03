@@ -69,7 +69,8 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
      * are written with commit(). A failed write is only logged: Android keeps the edit in memory, so reads use it
      * anyway, and the next read repairs a mirror that differs.
      *
-     * @return whether reads now use [active]: false when the stored value changed since [expected] was read
+     * @return whether reads now use [active]: false when the stored value changed since [expected] was read. After a
+     * failed write (logged) a restart can bring back [expected].
      * @throws IllegalArgumentException when [record] isn't [EndpointsRecord.validated] or doesn't list [active]
      */
     fun commit(expected: Snapshot, active: String, record: EndpointsRecord): Boolean {

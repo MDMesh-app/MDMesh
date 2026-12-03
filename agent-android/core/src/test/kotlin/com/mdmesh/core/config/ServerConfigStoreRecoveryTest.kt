@@ -199,6 +199,7 @@ class ServerConfigStoreRecoveryTest {
     fun `a commit whose write to storage failed is still reported, as reads use it`() {
         ServerConfigStore(context).save(provisioned)
         // Android applies an edit in memory first and keeps it when the write fails.
+        var committed = false
         val store = ServerConfigStore(hooked("mdm_server") { real ->
             object : SharedPreferences by real {
                 override fun edit(): SharedPreferences.Editor {
@@ -217,6 +218,7 @@ class ServerConfigStoreRecoveryTest {
                             return this
                         }
                         override fun commit(): Boolean {
+                            committed = true
                             editor.apply()
                             return false
                         }
@@ -227,6 +229,7 @@ class ServerConfigStoreRecoveryTest {
 
         assertTrue(store.commit(store.snapshot(), other, record(provisioned, other)))
         assertEquals(other, store.baseUrl())
+        assertTrue("written with commit()", committed)
     }
 
     @Test

@@ -24,7 +24,7 @@
   },
   "device.commands.by.support": {
     "defaultMessage": "by Support (as {as})",
-    "description": "The provider"
+    "description": "Support: the service provider, signed in as this account"
   },
   "device.commands.by.unrecorded": {
     "defaultMessage": "sender not recorded"

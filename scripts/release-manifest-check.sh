@@ -27,12 +27,13 @@ cleanup() {
     "$T/bin/docker" "$T/old.json" "$T/rc/apk-checksum.sh" "$T/rc/agent-signature-checksum" \
     "$T/bin/curl" "$T/rel.json" "$T/fetch.urls" "$T/fetch.log" "$T/fetch/agent.apk" "$T/fetch/manifest.json" \
     "$T/fetch/manifest.json.minisig" "$T/fetch/release.json" "$T/fetch.5xx" "$T/fetch.problem" "$T/up/bin/curl" \
-    "$T/up/block.sh" "$T/up/out" "$T/up/pg-upgrade-18.sh" "$T/up/.env"
+    "$T/up/block.sh" "$T/up/out" "$T/up/pg-upgrade-18.sh" "$T/up/.env" "$T/tc.minisig"
   [ ! -d "$T/ms" ] || rm -r -- "$T/ms"
   rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
 fail() { echo "release-manifest-check: $*" >&2; exit 1; }
+command -v minisign >/dev/null || { echo "release-manifest-check: minisign is required" >&2; exit 2; }
 
 O=example-owner
 D1=sha256:$(printf '1%.0s' $(seq 64)); D2=sha256:$(printf '2%.0s' $(seq 64)); D3=sha256:$(printf '3%.0s' $(seq 64))
@@ -193,18 +194,13 @@ sed 's/9\.8\.7/9.8.8/' "$T/manifest.json" > "$T/tampered.json"
 ! mdm_minisign_verify "$PK" "$T/tampered.json" "$T/manifest.json.minisig" 2>/dev/null || fail "a tampered manifest verified"
 ! mdm_minisign_verify "$(sed -n 2p "$T/x.pub")" "$T/manifest.json" "$T/manifest.json.minisig" 2>/dev/null \
   || fail "a manifest signed by another key verified"
+# The trusted comment is signed too (the global signature): a changed one is refused.
+sed '3s/$/ changed/' "$T/manifest.json.minisig" > "$T/tc.minisig"
+err=$(mdm_minisign_verify "$PK" "$T/manifest.json" "$T/tc.minisig" 2>&1) && fail "a signature with a changed trusted comment verified"
+[ "$err" = "the signature's trusted comment does not verify" ] || fail "a changed trusted comment was refused saying: $err"
 
-# The same through mdm_verify_manifest: openssl when it can (3.0+), else minisign, else rc 2 (neither tool; nothing checked).
+# The same through mdm_verify_manifest: openssl when it can (3.0+), else minisign (other hosts: below).
 mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || fail "mdm_verify_manifest refused a good signature"
-(
-  # shellcheck disable=SC2317  # called by mdm_verify_manifest
-  mdm_openssl_can_verify() { return 1; }   # an OpenSSL 1.1.1 host
-  mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || fail "the minisign fallback refused a good signature"
-  rc=0; mdm_verify_manifest "$PK" "$T/tampered.json" "$T/manifest.json.minisig" 2>/dev/null || rc=$?
-  [ "$rc" = 1 ] || fail "the minisign fallback accepted a tampered manifest (rc $rc)"
-  rc=0; PATH=/nonexistent mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || rc=$?
-  [ "$rc" = 2 ] || fail "with neither openssl 3 nor minisign, mdm_verify_manifest must return 2 (got $rc)"
-)
 
 [ "$(mdm_manifest_field "$T/manifest.json" version '[0-9A-Za-z.+-]+')" = 9.8.7 ] || fail "version not read"
 [ "$(mdm_manifest_field "$T/manifest.json" server "$MDM_IMAGE_REF_ERE")" = "ghcr.io/$O/mdmesh-server@$D1" ] || fail "server ref not read"
@@ -353,9 +349,17 @@ O111="$S/stubs:$S/nominisign"   # neither OpenSSL 3.0+ nor minisign
 # key's signature refused); with neither, nothing is checked (rc 2). A legacy, not prehashed ("Ed") signature by the
 # release key: the openssl check refuses it (minisign's own accepts it).
 ( PATH="$S/stubs:$PATH"; ! mdm_openssl_can_verify ) || fail "mdm_openssl_can_verify took OpenSSL 1.1.1 for 3.0+"
+# An OpenSSL 3 built without BLAKE2b (this host's, but for `dgst -blake2b512`) can't check it either.
+mkdir -p "$S/noblake"
+# shellcheck disable=SC2016  # the stub expands it when it runs
+printf '#!/bin/sh\ncase " $* " in *" -blake2b512 "*) echo "dgst: Unknown option or message digest: blake2b512" >&2; exit 1 ;; esac\nexec %s "$@"\n' \
+  "$STUB_OPENSSL" > "$S/noblake/openssl"; chmod +x "$S/noblake/openssl"
+( PATH="$S/noblake:$PATH"; ! mdm_openssl_can_verify ) || fail "mdm_openssl_can_verify took an OpenSSL without BLAKE2b for one that can check"
 (
   PATH="$S/stubs:$PATH"
   mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || fail "on OpenSSL 1.1.1, minisign refused a good signature"
+  rc=0; mdm_verify_manifest "$PK" "$T/tampered.json" "$T/manifest.json.minisig" 2>/dev/null || rc=$?
+  [ "$rc" = 1 ] || fail "on OpenSSL 1.1.1, minisign accepted a tampered manifest (rc $rc)"
   rc=0; mdm_verify_manifest "$(sed -n 2p "$T/x.pub")" "$T/manifest.json" "$T/manifest.json.minisig" 2>/dev/null || rc=$?
   [ "$rc" = 1 ] || fail "on OpenSSL 1.1.1, minisign did not refuse another key's signature (rc $rc)"
   rc=0; PATH=$O111; mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || rc=$?
@@ -430,6 +434,32 @@ qr good "$O111" STUB_MINISIGN="$MS" STUB_UID=0
 # ... and when the image has no usable minisign either: the debug QR, saying how to get minisign.
 qr good "$O111"
 debug_qr "no minisign anywhere" "minisign is unavailable (not on this host, and the supervisor image's could not be used)"
+
+# install/install-native.sh's release check (its fetch_agent_apk, as the script has it), in the same checkout: with
+# minisign, the good release is fetched and another key's refused; with OpenSSL 3 but no minisign (it checks with
+# minisign only, and has no image to fall back on), the APK is not trusted. Either way the install goes on, saying why.
+sed -n '/^  fetch_agent_apk() {$/,/^  }$/p' "$ROOT/install/install-native.sh" > "$S/co/native.sh"
+grep -q 'mdm_fetch_release_apk ' "$S/co/native.sh" || fail "install-native.sh's fetch_agent_apk was not found"
+mkdir -p "$S/curl" "$S/tmp"; cp -- "$T/bin/curl" "$S/curl/curl"
+# native RELEASE PATH [NAME=VALUE...]: fetch_agent_apk, run as install-native.sh runs it; its output in $S/out.
+native() {
+  local r=$1 p=$2; shift 2
+  ( cd "$S/co" && env -i HOME="$S" TMPDIR="$S/tmp" PATH="$p" FAKE_T="$S/rel/$r" "$@" \
+      bash -c 'set -euo pipefail
+        info() { echo "$*"; }; c_yel=""; c_reset=""; GITHUB_REPO=o/r REPO=$PWD LOGFILE=$PWD/native.log AGENT_APK="" AGENT_FETCH_DIR=""
+        . "$1/install/lib/version.sh"; . "$1/install/lib/release.sh"; . ./native.sh; fetch_agent_apk
+        echo "AGENT_CK=$AGENT_CK AGENT_APK=${AGENT_APK:+set}"' _ "$ROOT" ) > "$S/out" 2>&1 \
+    || { cat "$S/out" >&2; fail "install-native.sh's release check stopped the install ($r)"; }
+}
+native_refused() {  # native_refused WHY TEXT: the last native trusted no APK, saying TEXT
+  { grep -qx 'AGENT_CK= AGENT_APK=' "$S/out" && grep -qF -- "$2" "$S/out" && grep -qF 'console uses debug defaults' "$S/out"; } \
+    || { cat "$S/out" >&2; fail "install-native.sh's release check: $1 is not refused saying \"$2\""; }
+}
+native good "$S/curl:$PATH"
+grep -qx "AGENT_CK=$CK AGENT_APK=set" "$S/out" || { cat "$S/out" >&2; fail "install-native.sh does not fetch a good release with minisign"; }
+native otherkey "$S/curl:$PATH"; native_refused "another key's signature" "signature is invalid (it does not verify with $S/co/release/minisign.pub)"
+native good "$S/curl:$S/nominisign"
+native_refused "OpenSSL 3 without minisign" "minisign is unavailable, so the release manifest cannot be verified and its APK is not trusted"
 
 # docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
 # runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't

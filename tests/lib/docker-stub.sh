@@ -32,6 +32,7 @@ case "$*" in
     [ "${PG18_BIND:-}" != 1 ] || m='{"type":"bind","source":"/srv/pg18","target":"/var/lib/postgresql"}'
     echo '{"name":"mdmesh","services":{"postgres":{"image":"postgres:18","environment":{"POSTGRES_USER":"mdmesh","POSTGRES_DB":"mdmesh","POSTGRES_PASSWORD":"x"},"volumes":['"$m"']}},"volumes":{"pgdata":{"name":"mdmesh_pgdata"},"pgdata18":{"name":"mdmesh_pgdata18"}}}' ;;
   run*" --entrypoint minisign "*)
+    # shellcheck disable=SC2016  # docker's own message, $PATH as written
     [ -n "${STUB_MINISIGN:-}" ] || { echo 'docker: exec: "minisign": executable file not found in $PATH' >&2; exit 127; }
     # setup.sh's form: … --entrypoint minisign [-v SRC:DST[:ro]]... IMAGE ARGS. m: a sed s command per mount, DST to SRC.
     while [ "$1" != --entrypoint ]; do shift; done; shift 2; m=''

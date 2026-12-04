@@ -37,8 +37,9 @@ kiosk waits for the wizard to finish, then starts by itself (agent 0.6.2 or late
 would never record setup as finished and would come back at every restart. If setup never reports finished, the kiosk
 starts anyway after 30 to about 45 minutes of waiting (later on some phones that hold back background work) or at the
 device's third restart. **Enter kiosk** from the console enters at once, but if the device restarts or its agent is
-updated while setup is still unfinished, the wait applies again. On a phone that doesn't report how many times it has
-started, a kiosk entered this way over an unfinished setup also leaves if Android stops the agent's process.
+updated while setup is still unfinished, the wait applies again. On an Android 8 phone that doesn't report how many
+times it has started, a kiosk entered this way over an unfinished setup also leaves if Android stops the agent's
+process.
 
 While it waits, the configuration panel shows the kiosk as **Applied**, and the device's **Kiosk** row says **Waiting
 for setup to finish** (agent 0.7.0 or later; an agent 0.6.2 reports the kiosk as **deferred: setup wizard not

@@ -55,7 +55,7 @@ interface UserSetup {
  *
  * [entered] is stored as this boot and agent install, so a kiosk outlives its agent's process.
  *
- * @param bootCount [Boot.count], [elapsed] the uptime clock: for [SetupWait], set by tests.
+ * @param bootCount [Boot.count], [elapsed] the uptime clock: for [SetupWait]; [bootId] [Boot.id]; set by tests.
  * @param updatedAt when this agent was installed or last updated (`PackageInfo.lastUpdateTime`), set by tests.
  */
 @Suppress("TooManyFunctions") // the UserSetup interface, the wait's watch and the entry mark, over one prefs file
@@ -63,6 +63,7 @@ class AndroidUserSetup(
     context: Context,
     private val bootCount: () -> Long = { Boot.count(context) },
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    private val bootId: () -> String? = Boot::id,
     private val updatedAt: () -> Long = {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
     },
@@ -74,8 +75,10 @@ class AndroidUserSetup(
     private val wait by lazy { SetupWait(SharedPrefsSetupWaitStore(prefs), bootCount, elapsed) }
     private var observer: ContentObserver? = null // guarded by this
 
-    /** This boot and agent install, fixed for the process; null where BOOT_COUNT can't be read (then [inMemory]). */
-    private val thisRun by lazy { bootCount().takeIf { it > 0 }?.let { "$it/${updatedAt()}" } }
+    /** This boot and agent install: [Boot.id], else BOOT_COUNT; null where neither reads (then [inMemory]). */
+    private val thisRun by lazy {
+        (bootId() ?: bootCount().takeIf { it > 0 }?.toString())?.let { "$it/${updatedAt()}" }
+    }
 
     @Volatile private var inMemory = false
 

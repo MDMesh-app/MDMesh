@@ -53,6 +53,7 @@ class ConfigApplierSetupWizardTest {
     private val controller = FakeController(KioskResult.Ok)
     private val home = FakeHome()
     private var boot = 1L
+    private var kernel: String? = null // the kernel's boot id; none reads as on Android 8.x: BOOT_COUNT then
     private var updated = 1L
     private var now = 0L
     private var locked = false
@@ -64,7 +65,8 @@ class ConfigApplierSetupWizardTest {
     )
 
     /** One process of the agent: a new one after a reboot or a kill, sharing the device's storage. */
-    private fun setup() = AndroidUserSetup(context, bootCount = { boot }, elapsed = { now }, updatedAt = { updated })
+    private fun setup() =
+        AndroidUserSetup(context, bootCount = { boot }, elapsed = { now }, bootId = { kernel }, updatedAt = { updated })
 
     /** The applier and its kiosk, wired as in AgentModule: an entry ends the wait, an exit forgets it. */
     private fun appliers(userSetup: AndroidUserSetup = setup()): Pair<ConfigApplier, KioskApplier> {
@@ -348,6 +350,16 @@ class ConfigApplierSetupWizardTest {
         appliers().second.enter(kioskDoc.kiosk!!)
         updated++
         assertTrue("update", appliers().second.armSetupWait())
+    }
+
+    @Test fun `a kiosk entered before a reboot waits, though the system hasn't counted the boot yet`() = runTest {
+        kernel = "boot-a"
+        val (_, kiosk) = appliers()
+        kiosk.enter(kioskDoc.kiosk!!)
+        assertFalse(kiosk.armSetupWait())
+
+        kernel = "boot-b" // HOME starts at boot before BOOT_COUNT may be bumped: the same count, a new boot
+        assertTrue(appliers().second.armSetupWait())
     }
 
     @Test fun `a kiosk entered this run waits for nothing and writes nothing`() {

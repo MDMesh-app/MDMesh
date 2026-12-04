@@ -1,6 +1,5 @@
 package com.mdmesh.agent
 
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -45,6 +44,7 @@ import com.mdmesh.kiosk.ExitPinGate
 import com.mdmesh.kiosk.HoldStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.kiosk.KioskReturnPolicy
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
@@ -464,8 +464,7 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
+            if (!LockTask.on(this)) {
                 startLockTask()
                 lockedHere = true
             }
@@ -478,10 +477,7 @@ class KioskLauncherActivity : ComponentActivity() {
 
     private fun stopLockTaskSafely() {
         lockedHere = false
-        runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
-        }
+        runCatching { if (LockTask.on(this)) stopLockTask() }
     }
 
     // --- Exit flow ---------------------------------------------------------------------------

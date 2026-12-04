@@ -15,6 +15,7 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import com.mdmesh.core.location.LocationCollector
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.proto.DynamicState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -40,7 +41,7 @@ class DynamicStateCollector @Inject constructor(
         val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val net = networkInfo()
-        val lockTask = am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        val lockTask = LockTask.on(context)
 
         return DynamicState(
             batteryPct = batteryPercent(level, scale),

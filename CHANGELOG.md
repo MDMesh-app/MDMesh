@@ -33,6 +33,8 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- Agent: if Android refuses to run the agent's background service in the foreground, the service stops and the
+  scheduled check-ins go on, instead of the whole agent closing. Needs this release's agent.
 
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they

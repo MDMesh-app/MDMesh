@@ -401,7 +401,8 @@ exited or credentials cleared while the older agent ran.
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
   minutes or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or
   earlier, or 0.6.2). While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**,
-  waits again. A 0.6.2 device shows **Waiting for setup to finish** until its next configuration change.
+  waits again. With an agent 0.6.2, its stored **deferred: setup wizard not finished** outcome stays until the next
+  configuration change, but the label clears once the kiosk runs: check whether the **Kiosk** row says **Running**.
 
 ### v0.6.2
 

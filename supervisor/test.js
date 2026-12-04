@@ -1105,6 +1105,18 @@ t.test('rollback resets /update/status current to the version it restored; statu
   a.equal(s.apply.toVersion, '0.0.1', 'the rollback view names the version it restored');
   a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
   await waitFor(async () => (await status()).rollback === null, 'status.rollback null: the backup is used');
+
+  // Pressed again: refused, with nothing started. That is no failed update: the record stays "rolled back" and
+  // `refused` says why.
+  const again = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+    headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+  a.equal(again.status, 202);
+  const s2 = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the second Roll back refused', 20000);
+  a.deepEqual(s2.apply, s.apply, 'the refused Roll back left the record of the one before: ' + JSON.stringify(s2.apply));
+  a.equal(s2.refused.trigger, 'rollback');
+  a.match(s2.refused.reason, /^there is no update to roll back/);
+  a.equal(s2.rollback, null);
+  a.equal(s2.current, '0.0.1');
 });
 
 t.test('rollback.sh restores CURRENT_VERSION from the snapshot (not SERVER_VERSION), and apply.sh snapshots it', () => {
@@ -1197,7 +1209,8 @@ t.test('behind your own proxy, apply.sh and rollback.sh refuse a release before 
     try {
       armBackup(d, OLD051, '0.6.0');
       const r = runScript('rollback.sh', [], { ...d.env, ...extra });
-      a.notEqual(r.code, 0, r.all);
+      a.equal(r.code, 75, 'refused, so no failed run:\n' + r.all);
+      a.doesNotMatch(r.out, /PHASE/);
       a.match(r.all, /^ERR this install runs behind your own proxy .*can't go to 0\.5\.1/m);
       a.ok(!d.calls().some((c) => c.includes('psql') || c.includes('stop server') || c.includes(' up ')), 'nothing was restored');
       a.equal(d.envFile(), envText);
@@ -2761,6 +2774,21 @@ t.test('once an update rolled back by itself, its dump is used: Roll back is ref
   } finally { cleanDeploy(d); }
 });
 
+t.test('once an update rolled back by itself but could not start the old server, Roll back is refused, not failed: its dump is used', () => {
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_RE: 'up -d --no-deps server caddy' });
+    a.match(r.out, /PHASE failed/, r.all);
+    a.match(r.err, /^ERR could not start the old server/m, r.all);
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(r.code, 75, r.all);
+    a.doesNotMatch(r.out, /PHASE/, r.all);
+    a.match(r.err, /^ERR there is no update to roll back/m, r.all);
+    a.equal(restoresOf(d), 1, 'only apply.sh\'s own restore');
+    a.match(runScript('rollback.sh', ['--check'], d.env).out, /^NO there is no update to roll back/m);
+  } finally { cleanDeploy(d); }
+});
+
 t.test('a failed .env write at the recreate does not say nothing was changed: Roll back may no longer undo the update before', () => {
   const d = makeDeploy(V1);
   try {
@@ -2798,21 +2826,23 @@ t.test('"Restoring by hand" picks the newest backup whose UPDATED_TO is the runn
   } finally { cleanDeploy(d); }
 });
 
-t.test('rollback.sh refuses an incomplete backup, or one taken before 0.6.3, before anything stops; --check says why', () => {
+t.test('rollback.sh refuses before anything stops (exit 75, no phase, like the lock): nothing to roll back, an incomplete backup, one from before 0.6.3, another version in .env; --check says why', () => {
   const fs = require('fs'), path = require('path');
   const file = (d, ext) => path.join(d.backups, '20260927-120000' + ext);
-  for (const [spoil, re] of [[(d) => fs.rmSync(file(d, '.env')), /backup 20260927-120000 is incomplete/],
+  for (const [spoil, re] of [[(d) => fs.rmSync(path.join(d.backups, 'latest')), /there is no update to roll back/],
+    [(d) => fs.rmSync(file(d, '.env')), /backup 20260927-120000 is incomplete/],
     [(d) => fs.rmSync(file(d, '.sql')), /backup 20260927-120000 is incomplete/],
     [(d) => fs.writeFileSync(file(d, '.sql'), ''), /backup 20260927-120000 is incomplete/],
-    [(d) => armBackup(d, V1, null), /backup 20260927-120000 was taken before 0\.6\.3 .*Restoring by hand/]]) {
+    [(d) => armBackup(d, V1, null), /backup 20260927-120000 was taken before 0\.6\.3 .*Restoring by hand/],
+    [(d) => armBackup(d, V1, '0.0.3'), /backup 20260927-120000 undoes the update to 0\.0\.3, but \.env now names 0\.0\.2/]]) {
     const d = rollbackDeploy();
     try {
       spoil(d);
       const before = d.envFile();
       let r = runScript('rollback.sh', [], d.env);
-      a.equal(r.code, 1, r.all);
+      a.equal(r.code, 75, r.all);
       a.match(r.err, new RegExp('^ERR ' + re.source, 'm'), r.all);
-      a.match(r.out, /PHASE failed/);
+      a.doesNotMatch(r.out, /PHASE/, 'a refusal is no phase of a Roll back: ' + r.out);
       a.deepEqual(d.calls(), [], 'nothing was stopped or restored');
       a.equal(d.envFile(), before);
       r = runScript('rollback.sh', ['--check'], d.env);
@@ -2922,8 +2952,8 @@ t.test('rollback.sh: no dump and a .env it cannot write: says nothing was change
     fs.chmodSync(d.project, 0o555);   // a full disk: sed -i can't write its temp file
     const r = runScript('rollback.sh', [], d.env);
     fs.chmodSync(d.project, 0o755);
-    a.equal(r.code, 1, r.all);
-    a.match(r.out, /PHASE failed/);
+    a.equal(r.code, 75, r.all);   // refused: nothing was started
+    a.doesNotMatch(r.out, /PHASE/);
     a.deepEqual(d.calls(), [], 'no stop, no restore, no up:\n' + r.all);
     a.doesNotMatch(r.err, /database is restored|server stays stopped/, r.all);
     // Refused as an incomplete backup, before it stops anything or writes .env.

@@ -16,7 +16,7 @@ const COVERS = 'Setup isn’t finished; entering now covers it.';
 
 function openControl({
   kioskActive = false,
-  kioskWaitsFor = 'setupWizard' as string | undefined,
+  kioskWaitsFor = 'setupWizard' as string | null,
   kioskOutcome = 'applied',
 } = {}) {
   stubApi((path) => {
@@ -53,13 +53,13 @@ describe('a configured kiosk held for the setup wizard', () => {
   });
 
   it('reads agent 0.6.2’s deferred kiosk outcome the same way', async () => {
-    openControl({ kioskWaitsFor: undefined, kioskOutcome: 'deferred: setup wizard not finished: kiosk enters when it is' });
+    openControl({ kioskWaitsFor: null, kioskOutcome: 'deferred: setup wizard not finished: kiosk enters when it is' });
     await screen.findByText(WAITING);
     await settled();
   });
 
   it('says Running, and no hint, once the kiosk runs', async () => {
-    openControl({ kioskActive: true, kioskWaitsFor: undefined });
+    openControl({ kioskActive: true, kioskWaitsFor: null });
     await screen.findByText('Running');
     await settled();
     expect(screen.queryByText(WAITING)).toBeNull();

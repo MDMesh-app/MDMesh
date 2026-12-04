@@ -58,11 +58,14 @@ interface UserSetup {
  * @param bootCount [Boot.count], [elapsed] the uptime clock: for [SetupWait], set by tests.
  * @param updatedAt when this agent was installed or last updated (`PackageInfo.lastUpdateTime`), set by tests.
  */
+@Suppress("TooManyFunctions") // the UserSetup interface, the wait's watch and the entry mark, over one prefs file
 class AndroidUserSetup(
     context: Context,
     private val bootCount: () -> Long = { Boot.count(context) },
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
-    private val updatedAt: () -> Long = { installedAt(context) },
+    private val updatedAt: () -> Long = {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+    },
 ) : UserSetup {
     private val context = context.applicationContext
 
@@ -181,9 +184,5 @@ class AndroidUserSetup(
         const val PREFS = "user_setup"
         const val KEY_WAITING = "kiosk_waiting"
         const val KEY_ENTERED = "kiosk_entered"
-
-        fun installedAt(context: Context): Long =
-            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }
-                .getOrDefault(0L)
     }
 }

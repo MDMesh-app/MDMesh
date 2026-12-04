@@ -425,7 +425,8 @@ class KioskApplier(
         withContext(io) { mutex.withLock { holdForSetupLocked(unlocked) } }
 
     private suspend fun holdForSetupLocked(unlocked: Boolean = false) {
-        if (store.load() == null || enteredThisRun() || (!unlocked && isLockTaskActive())) return
+        if (store.load() == null || enteredThisRun()) return
+        if (!unlocked && isLockTaskActive()) return
         warn("kiosk saved but the setup wizard isn't finished: HOME released, the kiosk waits for it")
         home.setClaimEnabled(false)
     }

@@ -42,8 +42,9 @@ STAMP="$(cat "$BACKUP_DIR/latest" 2>/dev/null)"
 ENV_SNAP="$BACKUP_DIR/$STAMP.env"
 SQL_SNAP="$BACKUP_DIR/$STAMP.sql"
 [ -n "$STAMP" ] || refuse "there is no update to roll back: none ran, or the last one was already rolled back. $BY_HAND"
-[ -f "$ENV_SNAP" ] && [ -s "$SQL_SNAP" ] ||
+if [ ! -f "$ENV_SNAP" ] || [ ! -s "$SQL_SNAP" ]; then
   refuse "backup $STAMP is incomplete (its .env snapshot or database dump is missing or empty), so nothing was changed. $BY_HAND"
+fi
 UPDATED_TO="$(ENV_FILE=$ENV_SNAP _mode_env UPDATED_TO)"
 [ -n "$UPDATED_TO" ] ||
   refuse "backup $STAMP was taken before 0.6.3 and does not record which update it undoes, so Roll back does not use it and nothing was changed. $BY_HAND"

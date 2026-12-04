@@ -48,7 +48,7 @@ class DeviceRebootHandlerTest {
 
         assertEquals(listOf(CommandStatus.DONE, CommandStatus.FAILED), saved.map { it.status })
         assertSame(saved.last(), result)
-        assertEquals("Android refused to reboot, as it does during a phone call.", result.detail)
+        assertEquals("Android refused to reboot now, for example because a phone call is in progress.", result.detail)
     }
 
     @Test

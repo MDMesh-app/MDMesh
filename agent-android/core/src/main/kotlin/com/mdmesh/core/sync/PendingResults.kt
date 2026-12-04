@@ -6,6 +6,7 @@ import com.mdmesh.proto.CommandStatus
 import com.mdmesh.proto.ProtocolJson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.builtins.ListSerializer
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,17 +40,23 @@ class PendingResults(private val backup: Backup = Backup.None) {
      * SharedPreferences: one small value, read once. Each write is committed to disk on one background thread, in
      * order, rather than blocking the caller (a check-in, or a command handler adding its result).
      */
-    private class PrefsBackup(private val context: Context) : Backup {
-        private val prefs by lazy { context.getSharedPreferences("mdm_pending_results", Context.MODE_PRIVATE) }
-        private val writer = Executors.newSingleThreadExecutor { r ->
+    internal class PrefsBackup(
+        private val context: Context,
+        private val writer: ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, "pending-results").apply { isDaemon = true }
-        }
+        },
+    ) : Backup {
+        private val prefs by lazy { context.getSharedPreferences("mdm_pending_results", Context.MODE_PRIVATE) }
         override fun read(): String? = prefs.getString(KEY, null)
         override fun write(raw: String?) {
             writer.execute { prefs.edit().apply { if (raw == null) remove(KEY) else putString(KEY, raw) }.commit() }
         }
-        /** Waits for [writer], where the writes commit (EventLog's empty `commit()` wouldn't). Never throws. */
-        override fun flush() { runCatching { writer.submit {}.get() } }
+        /** Waits for [writer], where the writes commit (EventLog's empty `commit()` wouldn't). Never throws; an
+         *  interrupt ends the wait and stays set. */
+        override fun flush() {
+            runCatching { writer.submit {}.get() }
+                .onFailure { if (it is InterruptedException) Thread.currentThread().interrupt() }
+        }
     }
 
     @Inject constructor(@ApplicationContext context: Context) : this(PrefsBackup(context))

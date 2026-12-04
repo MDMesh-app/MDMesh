@@ -25,7 +25,7 @@ class DeviceRebootHandler(
     }
 
     private fun detail(cause: Throwable): String = when (cause) {
-        is IllegalStateException -> "Android refused to reboot, as it does during a phone call."
+        is IllegalStateException -> "Android refused to reboot now, for example because a phone call is in progress."
         else -> cause.message ?: "reboot failed"
     }
 }

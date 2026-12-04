@@ -21,6 +21,9 @@ Fixes
 - Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
   of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
   shows that tab instead of hiding it past the edge.
+- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
+  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
+  status and is shown in full, on cards too.
 
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they

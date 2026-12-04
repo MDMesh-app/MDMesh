@@ -75,16 +75,6 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
-    public void the_kiosk_alone_is_the_kiosk_config_apply_carries() throws IOException {
-        // Return to configured kiosk sends it as a kiosk.enter: the agent must read the same kiosk either way.
-        DesiredConfig d = build(kioskConfig(), Arrays.asList(app(5, 505, "com.example.kiosk", 1)));
-        ObjectMapper m = new ObjectMapper();
-        assertNotNull(d.getKiosk().getPassword());
-        assertEquals(m.readTree(DesiredConfigBuilder.toPayloadJson(d)).get("kiosk"),
-                m.readTree(DesiredConfigBuilder.toKioskJson(d.getKiosk())));
-    }
-
-    @Test
     public void kiosk_blocks_safe_mode_unless_the_configuration_says_otherwise() {
         // Safe Mode starts the phone's own launcher and gets around kiosk, so a kiosk that leaves it unmanaged blocks it.
         Configuration c = kioskConfig(); c.setDisableSafeBoot(null);

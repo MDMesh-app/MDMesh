@@ -142,10 +142,7 @@ public class AgentCommandDAO {
         stateMapper.updateAppsRevision(deviceNumber, revision);
     }
 
-    /**
-     * A command was acked done: if it was a config.apply, the reporting agent version completed it; if it was a
-     * configured kiosk.enter still current, the device is in its configured kiosk.
-     */
+    /** A command was acked done: a config.apply records the agent version; a configured kiosk.enter, the return. */
     public void recordDone(String deviceNumber, Integer commandId) {
         stateMapper.recordConfigApplyDone(deviceNumber, commandId);
         stateMapper.recordConfiguredKioskDone(deviceNumber, commandId);

@@ -83,6 +83,29 @@ public class ConfigReconciler {
         return DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
     }
 
+    /** Return to configured kiosk: the kiosk the device's current document carries, as config.apply sends it. */
+    public String configuredKiosk(Device device) throws ConfiguredKioskUnavailable {
+        DesiredConfig doc;
+        try {
+            doc = currentDocument(device);
+        } catch (IllegalStateException e) { // a plugin couldn't build it
+            throw new ConfiguredKioskUnavailable("The configuration can't be built: " + e.getMessage());
+        }
+        if (doc == null) throw new ConfiguredKioskUnavailable(NO_CONFIGURATION);
+        if (doc.getKiosk() == null) throw new ConfiguredKioskUnavailable(NO_CONFIGURED_KIOSK);
+        return DesiredConfigBuilder.toPayloadJson(doc.getKiosk());
+    }
+
+    public static final String NO_CONFIGURATION =
+            "The device has no configuration, so there is no configured kiosk to return to.";
+    public static final String NO_CONFIGURED_KIOSK =
+            "The device's configuration doesn't use kiosk mode, so there is no configured kiosk to return to.";
+
+    /** Why a configured kiosk or PIN can't be sent: the error the console shows, a message key or a sentence. */
+    public static final class ConfiguredKioskUnavailable extends Exception {
+        public ConfiguredKioskUnavailable(String error) { super(error); }
+    }
+
     /**
      * The document as this device receives it. An agent without {@code app.runtimePermissions} gets it without the
      * appPermissions section, under the revision of what it gets: it can't apply the rules, and must not be sent the

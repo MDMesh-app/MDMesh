@@ -34,10 +34,7 @@ public interface DeviceStateMapper {
             "FROM device_state WHERE deviceNumber = #{deviceNumber}"})
     DeviceState findByDeviceNumber(@Param("deviceNumber") String deviceNumber);
 
-    /**
-     * Advance the server-owned kiosk order and invalidate any earlier local-return evidence, and stamp the new generation
-     * on the command whose delivery advanced it ({@code agentCommand.deliveredKioskGeneration}), in one statement.
-     */
+    /** Advance the server-owned kiosk order, invalidate earlier local-return evidence, stamp it on the command. */
     @Update({"WITH g AS (INSERT INTO device_state (deviceNumber, updatedAt, kioskGeneration) " +
             "VALUES (#{deviceNumber}, #{now}, 1) " +
             "ON CONFLICT (deviceNumber) DO UPDATE SET kioskGeneration = device_state.kioskGeneration + 1, " +
@@ -72,11 +69,8 @@ public interface DeviceStateMapper {
             "AND COALESCE(c.agentVersion, ds.agentVersion) IS NOT NULL"})
     void recordConfigApplyDone(@Param("deviceNumber") String deviceNumber, @Param("commandId") Integer commandId);
 
-    /**
-     * A command came back done: when it is a configured kiosk.enter delivered at the device's current kiosk generation,
-     * record that the device returned to its configured kiosk. A later kiosk command advanced the generation, so its
-     * done marks nothing. Gated on the stored status, so a resent done marks it once more and no failed one does.
-     */
+    /** A configured kiosk.enter came back done, delivered at the current kiosk generation: the device returned to its
+     *  configured kiosk. After a later kiosk command (a newer generation) or a failed result, it marks nothing. */
     @Update({"UPDATE device_state s SET kioskReturnGeneration = s.kioskGeneration " +
             "FROM agentCommand c WHERE c.id = #{commandId} AND c.deviceNumber = #{deviceNumber} AND c.configured " +
             "AND c.status = 'done' AND s.deviceNumber = c.deviceNumber " +

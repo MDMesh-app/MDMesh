@@ -63,7 +63,9 @@ public class AgentCheckInConfigResyncTest {
         @Override public Device getDeviceByNumber(String number) { return NUMBER.equals(number) ? device : null; }
         /** Set to make reading the configuration fail like a lost database connection. */
         boolean configurationReadFails;
+        int configurationReads;
         @Override public Configuration getConfigurationById(Integer id) {
+            configurationReads++;
             if (configurationReadFails) throw new org.apache.ibatis.exceptions.PersistenceException("connection lost");
             return configuration;
         }
@@ -856,7 +858,7 @@ public class AgentCheckInConfigResyncTest {
     /** The kiosk the device's configuration defines now, as config.apply carries it. */
     private com.fasterxml.jackson.databind.JsonNode configuredKiosk() throws Exception {
         return new ObjectMapper().readTree(
-                DesiredConfigBuilder.toKioskJson(reconciler.currentDocument(unsecureDAO.device).getKiosk()));
+                DesiredConfigBuilder.toPayloadJson(reconciler.currentDocument(unsecureDAO.device).getKiosk()));
     }
 
     /** Return to configured kiosk as the console queues it: the kiosk of the configuration at that moment. */
@@ -913,8 +915,39 @@ public class AgentCheckInConfigResyncTest {
 
         assertEquals(0, checkIn("0.5.0", revision).size());
         assertEquals("failed", enter.getStatus());
-        assertEquals(com.hmdm.util.KioskExitPin.NO_CONFIGURED_KIOSK, enter.getDetail());
+        assertEquals(ConfigReconciler.NO_CONFIGURED_KIOSK, enter.getDetail());
         assertEquals("never delivered", generation, commandDAO.kiosk[0]);
+    }
+
+    @Test
+    public void return_to_configured_kiosk_on_a_device_without_a_configuration_fails_as_the_queue_refuses_it()
+            throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        AgentCommand enter = queueConfiguredKiosk();
+        unsecureDAO.device.setConfigurationId(null);
+
+        assertEquals(0, checkIn("0.5.0", x).size());
+        assertEquals("failed", enter.getStatus());
+        assertEquals("the same refusal AgentDeviceAccessTest pins for the queue",
+                ConfigReconciler.NO_CONFIGURATION, enter.getDetail());
+    }
+
+    @Test
+    public void the_configured_kiosk_is_built_only_when_a_return_is_pending() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        queue("ring");
+        unsecureDAO.configurationReads = 0;
+        checkIn("0.5.0", x);
+        int withoutReturn = unsecureDAO.configurationReads;
+
+        queueConfiguredKiosk();
+        unsecureDAO.configurationReads = 0;
+        assertEquals(1, checkIn("0.5.0", x).size());
+        assertEquals(withoutReturn + 1, unsecureDAO.configurationReads);
     }
 
     @Test

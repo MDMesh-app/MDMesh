@@ -336,16 +336,9 @@ public final class DesiredConfigBuilder {
         }
     }
 
-    /** Full JSON (with revision) - the {@code agentCommand.payload} string. */
-    public static String toPayloadJson(DesiredConfig doc) {
+    /** Full JSON (with revision) - the {@code agentCommand.payload} string; or a section alone, such as the kiosk. */
+    public static String toPayloadJson(Object doc) {
         try { return PLAIN.writeValueAsString(doc); }
-        catch (Exception e) { throw new IllegalStateException(e); }
-    }
-
-    /** The kiosk section alone, as {@link #toPayloadJson} writes it: a {@code kiosk.enter} payload (Return to configured
-     *  kiosk) that the agent reads as the same kiosk config.apply carries. */
-    public static String toKioskJson(DesiredKiosk kiosk) {
-        try { return PLAIN.writeValueAsString(kiosk); }
         catch (Exception e) { throw new IllegalStateException(e); }
     }
 }

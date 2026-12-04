@@ -26,6 +26,7 @@ import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.resource.support.ConfigReconciler;
+import com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailable;
 import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
@@ -349,19 +350,17 @@ public class AgentAdminResource {
 
     /**
      * The payload as {@code device} gets it: a {@code kiosk.enter} that asks for the configured kiosk gets the kiosk its
-     * configuration defines, as config.apply carries it (Return to configured kiosk). One that asks only for the
-     * configured PIN gets its own configuration's PIN.
-     *
-     * @param configuredKiosks the configured kiosk (its JSON, or the {@link ConfiguredKioskUnavailable}) by
-     *                         configuration id, filled here: the kiosk depends only on the configuration
-     * @throws ConfiguredKioskUnavailable when it asks for one and the device's configuration has none to give
+     * configuration defines (Return to configured kiosk), memoised in {@code configuredKiosks} by configuration id,
+     * refusals included. One that asks only for the configured PIN gets its own configuration's PIN.
      */
     private String forDevice(String type, String payload, Device device, Map<Integer, Object> configuredKiosks)
             throws ConfiguredKioskUnavailable {
         if (com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload)) {
             Integer cfgId = device.getConfigurationId();
-            // containsKey/put, as documentByConfig: a refusal is kept too, so it isn't built again for every device.
-            if (!configuredKiosks.containsKey(cfgId)) configuredKiosks.put(cfgId, configuredKiosk(device));
+            if (!configuredKiosks.containsKey(cfgId)) {
+                try { configuredKiosks.put(cfgId, configReconciler.configuredKiosk(device)); }
+                catch (ConfiguredKioskUnavailable e) { configuredKiosks.put(cfgId, e); }
+            }
             Object kiosk = configuredKiosks.get(cfgId);
             if (kiosk instanceof ConfiguredKioskUnavailable) throw (ConfiguredKioskUnavailable) kiosk;
             return (String) kiosk;
@@ -371,27 +370,6 @@ public class AgentAdminResource {
                 : unsecureDAO.getConfigurationById(device.getConfigurationId());
         if (cfg == null) throw new ConfiguredKioskUnavailable("error.agent.command.noConfiguration");
         return com.hmdm.util.KioskExitPin.withConfiguredPin(payload, cfg.getPassword());
-    }
-
-    /** The JSON of the kiosk {@code device}'s configuration defines, or the {@link ConfiguredKioskUnavailable} why not. */
-    private Object configuredKiosk(Device device) {
-        DesiredConfig doc;
-        try {
-            doc = configReconciler.currentDocument(device);
-        } catch (IllegalStateException e) {
-            return new ConfiguredKioskUnavailable(com.hmdm.util.KioskExitPin.buildFailed(e.getMessage()));
-        }
-        if (doc == null) return new ConfiguredKioskUnavailable("error.agent.command.noConfiguration");
-        if (doc.getKiosk() == null) return new ConfiguredKioskUnavailable(com.hmdm.util.KioskExitPin.NO_CONFIGURED_KIOSK);
-        return DesiredConfigBuilder.toKioskJson(doc.getKiosk());
-    }
-
-    /**
-     * A command asks for the device's configured kiosk or PIN, and its configuration has none to give. The message is
-     * the error the console shows: a message key, or a plain sentence.
-     */
-    private static final class ConfiguredKioskUnavailable extends Exception {
-        ConfiguredKioskUnavailable(String error) { super(error); }
     }
 
     /** The answer when the device was deleted while the request ran: the one an unknown device gets. */

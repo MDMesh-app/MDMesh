@@ -71,21 +71,9 @@ public final class KioskExitPin {
         return asks(type, payload, CONFIGURED_PIN);
     }
 
-    /** Asks for the kiosk the device's configuration defines, built per device; the payload's other keys are ignored. */
-    public static final String CONFIGURED = "configured";
-
-    /** Why Return to configured kiosk can't be sent to a device whose configuration has kiosk mode off. */
-    public static final String NO_CONFIGURED_KIOSK =
-            "The device's configuration doesn't use kiosk mode, so there is no configured kiosk to return to.";
-
-    /** Why Return to configured kiosk can't be sent when the configuration's document can't be built (a plugin). */
-    public static String buildFailed(String message) {
-        return "The configuration can't be built: " + message;
-    }
-
     /** A {@code kiosk.enter} whose payload has {@code "configured": true}: the server builds the kiosk per device. */
     public static boolean wantsConfiguredKiosk(String type, String payload) {
-        return asks(type, payload, CONFIGURED);
+        return asks(type, payload, "configured");
     }
 
     private static boolean asks(String type, String payload, String key) {

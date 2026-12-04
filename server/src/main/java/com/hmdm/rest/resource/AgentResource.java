@@ -27,12 +27,10 @@ import com.hmdm.rest.json.agent.AgentEnrollRequest;
 import com.hmdm.rest.json.agent.AgentEnrollResponse;
 import com.hmdm.rest.json.agent.AgentProtocol;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
-import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.WindowLimiter;
 import com.hmdm.util.DesiredConfigBuilder;
-import com.hmdm.util.KioskExitPin;
 import com.hmdm.util.InstallIntegrity;
 import com.hmdm.util.RolloutProgress;
 import io.swagger.annotations.Api;
@@ -499,8 +497,7 @@ public class AgentResource {
                 commandDAO.markResultWithTime(deviceNumber, commandId, status,
                         detail, System.currentTimeMillis());
                 if ("done".equals(status)) {
-                    // A completed config.apply records which agent version applied it (config resync baseline), and a
-                    // completed Return to configured kiosk that the device is in it.
+                    // A completed config.apply records which agent version applied it (config resync baseline).
                     commandDAO.recordDone(deviceNumber, commandId);
                 } else if (device.getWipedAt() != null && ("failed".equals(status) || "unsupported".equals(status))
                         && commandDAO.clearWipedForCommand(deviceNumber, commandId)) {
@@ -557,19 +554,15 @@ public class AgentResource {
         commandDAO.touchLastUpdate(deviceNumber);
 
         List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
-        // Return to configured kiosk: the kiosk the configuration defines now, not when it was queued, so it can't undo
-        // a later save's config.apply delivered before it. Built once, before any claim: a configuration with kiosk off,
-        // or one a plugin can't build, ends those rows with the reason; any other error (the database) holds them, so
-        // nothing already claimed in this check-in is lost.
+        // Return to configured kiosk: the kiosk the configuration defines now, built once before any claim. A refusal
+        // fails those rows with the reason; any other error (the database) holds them.
         String configuredKiosk = null;
         String configuredRefusal = null;
         if (pending.stream().anyMatch(AgentCommand::isConfigured)) {
             try {
-                DesiredConfig doc = configReconciler.currentDocument(device);
-                if (doc == null || doc.getKiosk() == null) configuredRefusal = KioskExitPin.NO_CONFIGURED_KIOSK;
-                else configuredKiosk = DesiredConfigBuilder.toKioskJson(doc.getKiosk());
-            } catch (IllegalStateException e) {
-                configuredRefusal = KioskExitPin.buildFailed(e.getMessage());
+                configuredKiosk = configReconciler.configuredKiosk(device);
+            } catch (com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailable e) {
+                configuredRefusal = e.getMessage();
             } catch (RuntimeException e) {
                 logger.warn("Configured kiosk for device {} held back: {}", deviceNumber, e.toString());
             }

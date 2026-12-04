@@ -450,7 +450,7 @@ public class AgentDeviceAccessTest {
     /** The kiosk {@code number}'s configuration defines, as config.apply carries it. */
     private String configuredKioskOf(String number) {
         ConfigReconciler reconciler = (ConfigReconciler) deps.get(ConfigReconciler.class);
-        return com.hmdm.util.DesiredConfigBuilder.toKioskJson(reconciler.currentDocument(devices.get(number)).getKiosk());
+        return com.hmdm.util.DesiredConfigBuilder.toPayloadJson(reconciler.currentDocument(devices.get(number)).getKiosk());
     }
 
     @SuppressWarnings("unchecked")
@@ -494,14 +494,16 @@ public class AgentDeviceAccessTest {
     public void returnToConfiguredKioskIsRefusedWhenTheConfigurationHasNoKioskToGive() {
         AgentCommand cmd = kioskEnter("{\"configured\":true}");
         kioskMode = false;
-        assertEquals(com.hmdm.util.KioskExitPin.NO_CONFIGURED_KIOSK, resource.queueCommand(VISIBLE, cmd).getMessage());
+        assertEquals(ConfigReconciler.NO_CONFIGURED_KIOSK, resource.queueCommand(VISIBLE, cmd).getMessage());
         kioskMode = true;
         brokenConfiguration = OWN_CONFIG;
         assertEquals("The configuration can't be built: DesiredConfigContributor fixture-broken failed",
                 resource.queueCommand(VISIBLE, cmd).getMessage());
         brokenConfiguration = null;
         devices.get(VISIBLE).setConfigurationId(99); // its configuration row is gone
-        assertEquals("error.agent.command.noConfiguration", resource.queueCommand(VISIBLE, cmd).getMessage());
+        assertEquals(ConfigReconciler.NO_CONFIGURATION, resource.queueCommand(VISIBLE, cmd).getMessage());
+        devices.get(VISIBLE).setConfigurationId(null); // as delivery refuses it (AgentCheckInConfigResyncTest)
+        assertEquals(ConfigReconciler.NO_CONFIGURATION, resource.queueCommand(VISIBLE, cmd).getMessage());
         assertEquals(Collections.emptyList(), inserted);
 
         // In bulk only the devices on that configuration are skipped.
@@ -518,13 +520,12 @@ public class AgentDeviceAccessTest {
     }
 
     @Test
-    public void aRequestBodyCannotMarkACustomKioskConfigured() throws Exception {
-        AgentCommand body = new ObjectMapper().readValue(
-                "{\"type\":\"kiosk.enter\",\"payload\":\"{\\\"mode\\\":\\\"launcher\\\"}\",\"configured\":true}",
-                AgentCommand.class);
-        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, body).getStatus());
-        assertFalse(inserted.get(0).isConfigured());
-        assertEquals("{\"mode\":\"launcher\"}", inserted.get(0).getPayload());
+    public void theConfiguredFlagIsNeitherReadFromNorWrittenToJson() throws Exception {
+        ObjectMapper m = new ObjectMapper();
+        AgentCommand body = m.readValue("{\"type\":\"kiosk.enter\",\"configured\":true}", AgentCommand.class);
+        assertFalse(body.isConfigured());
+        body.setConfigured(true);
+        assertFalse(m.writeValueAsString(body).contains("configured"));
     }
 
     @Test

@@ -200,6 +200,12 @@ describe('Settings → Updates: a failed update', () => {
     expect(screen.queryByText(/Recovery can roll back/)).toBeNull();
     expect(screen.getByText(/Roll back has no backup left to restore/)).toBeTruthy();
   });
+
+  it('says nothing was changed when it stopped before its backup was armed (Roll back would undo the update before)', async () => {
+    await render({ apply, rollback: { to: '0.3.6', from: '0.3.7', takenAt: 1 } });
+    expect(await screen.findByText(/It stopped before it changed anything/)).toBeTruthy();
+    expect(screen.queryByText(/Recovery can roll back/)).toBeNull();
+  });
 });
 
 describe('Settings → Updates: a refused update', () => {

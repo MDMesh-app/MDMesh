@@ -2784,9 +2784,34 @@ t.test('once an update rolled back by itself but could not start the old server,
     a.equal(r.code, 75, r.all);
     a.doesNotMatch(r.out, /PHASE/, r.all);
     a.match(r.err, /^ERR there is no update to roll back/m, r.all);
+    // The next step is to start the old server. Restoring by hand would pick the update before's backup (its
+    // UPDATED_TO is the version .env names now) and lose what was written since.
+    a.match(r.err, /restore no backup.*'docker compose up -d server caddy'/, r.all);
+    a.doesNotMatch(r.err, /Restoring by hand/, r.all);
     a.equal(restoresOf(d), 1, 'only apply.sh\'s own restore');
     a.match(runScript('rollback.sh', ['--check'], d.env).out, /^NO there is no update to roll back/m);
   } finally { cleanDeploy(d); }
+});
+
+t.test('once a rollback restored the database but the old server stays unhealthy, the message and the docs say to start it, not restore a backup', () => {
+  const fs = require('fs'), path = require('path');
+  for (const script of ['apply.sh', 'rollback.sh']) {
+    const d = makeDeploy(V1);
+    try {
+      if (script === 'rollback.sh') { const r0 = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r0.code, 0, r0.all); }
+      let r = runScript(script, script === 'apply.sh' ? applyArgs('0.0.2') : [], { ...d.env, STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0' });
+      a.match(r.out, /PHASE failed/, r.all);
+      a.equal(restoresOf(d), 1, r.all);
+      a.match(r.err, /^ERR still unhealthy after the rollback \(0s\); \.env names the old versions and the database is restored, so restore no backup: .*'docker compose logs server'/m, r.all);
+      r = runScript('rollback.sh', [], d.env);
+      a.equal(r.code, 75, r.all);
+      a.doesNotMatch(r.err, /Restoring by hand/, r.all);
+    } finally { cleanDeploy(d); }
+  }
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'UPGRADING.md'), 'utf8').split('### Restoring by hand')[1]
+    .split(/\n#{2,3} /)[0];
+  a.match(doc, /could not start the old server/);
+  a.match(doc, /still unhealthy after the rollback/);
 });
 
 t.test('a failed .env write at the recreate does not say nothing was changed: Roll back may no longer undo the update before', () => {

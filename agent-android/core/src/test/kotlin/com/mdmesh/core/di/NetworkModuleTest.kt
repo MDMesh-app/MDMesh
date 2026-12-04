@@ -94,6 +94,12 @@ class NetworkModuleTest {
     }
 
     @Test
+    fun `an API call that never returns ends after 5 minutes`() {
+        // A hung call would hold the check-in lock, and every later check-in would wait for it.
+        assertEquals(300_000, NetworkModule.provideApiOkHttp(serverConfig(provisioned)).callTimeoutMillis)
+    }
+
+    @Test
     fun `API client is still rewritten to the provisioned server`() {
         val client = NetworkModule.provideApiOkHttp(serverConfig(provisioned))
 

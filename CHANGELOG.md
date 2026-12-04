@@ -33,6 +33,8 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- Agent: a check-in whose answer trickles in (a slow server, or a proxy that sends a few bytes at a time) gives up
+  after 5 minutes, instead of holding up every later check-in for as long as it lasts. Needs this release's agent.
 
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they

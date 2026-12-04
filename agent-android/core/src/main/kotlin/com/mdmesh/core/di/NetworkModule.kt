@@ -46,6 +46,10 @@ object NetworkModule {
             .addInterceptor(logging)
             // OkHttp's default 10 s gave up on a busy server's answer, and with it on the commands in it.
             .readTimeout(API_READ_TIMEOUT_S, TimeUnit.SECONDS)
+            // A bound on the whole call: a call that never returns would hold the check-in lock, and every later
+            // check-in waits for it. Long enough for a batch of results on a slow mobile network. For the
+            // wake socket it bounds only the handshake.
+            .callTimeout(API_CALL_TIMEOUT_S, TimeUnit.SECONDS)
             .build()
     }
 
@@ -68,6 +72,7 @@ object NetworkModule {
             .build()
 
     private const val API_READ_TIMEOUT_S = 30L
+    private const val API_CALL_TIMEOUT_S = 300L
     private const val DOWNLOAD_CONNECT_TIMEOUT_S = 30L
     private const val DOWNLOAD_READ_TIMEOUT_S = 60L
 

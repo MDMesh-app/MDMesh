@@ -270,10 +270,10 @@ async function fetchAssetOnce(asset, token, fetchImpl, maxRedirects, signal) {
   throw new Error('too many redirects');
 }
 
-/** The value of `key` in .env text, read like apply.sh's get_env (the first `KEY=` line), with surrounding quotes,
- *  trailing whitespace and a CR removed. Empty or absent → null. */
+/** The value of `key` in .env text, read as compose reads it (the last `KEY=` line), with surrounding quotes, trailing
+ *  whitespace and a CR removed. Empty or absent → null. */
 function envValue(text, key) {
-  const line = String(text || '').split('\n').find((l) => l.startsWith(key + '='));
+  const line = String(text || '').split('\n').findLast((l) => l.startsWith(key + '='));
   if (line == null) return null;
   const v = line.slice(key.length + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
   return v || null;

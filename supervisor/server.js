@@ -32,6 +32,10 @@ const POLL_MS = (+(process.env.POLL_INTERVAL_HOURS || 6)) * 3600 * 1000;
 // not only at the next poll.
 const RETRY_MS = Math.min(POLL_MS / 10, 5 * 60 * 1000);
 const ROLLBACK_SCRIPT = path.join(__dirname, 'rollback.sh');
+// apply.sh and rollback.sh exit LOCKED when another updater (an update, Roll back, ./setup.sh) holds the install
+// (supervisor/updater.sh update_lock); lockWait is the pending auto-apply retry after one.
+const LOCKED = 75;
+let lockWait = null;
 
 // The running release. With one-click apply (Docker) the source of truth is CURRENT_VERSION in the project's .env
 // (mounted at /project): apply.sh and rollback.sh rewrite it there, and compose reads the image tags from the same
@@ -479,6 +483,7 @@ function maybeAutoApply() {
   if (!APPLY_SUPPORTED) return;
   if (!autoUpdate || !state.updateAvailable) return;
   if (apply && !isTerminal(apply.phase)) return; // an apply is already running
+  if (lockWait) return; // another updater held the install: tried again when the wait ends
   const { version } = imageTags(lastManifest);
   if (version && version === skipVersion) return; // failed or rolled back from — don't loop
   console.log('[auto] verified update', version, '→ self-applying');
@@ -571,10 +576,13 @@ function startApply(trigger) {
     // apply.sh exits non-zero after any failure, ending at rolled_back or failed.
     const phase = code === 0 ? 'done' : (final && final !== 'done' ? final : 'failed');
     apply = { ...apply, phase, finishedAt: Date.now() };
-    if (code !== 0) blockAuto(toVersion); // never auto-retry a version that failed, however it was started
+    // Another updater held the install, so nothing was changed: not a failed version. Auto-apply waits RETRY_MS (one
+    // wait at a time), set before the refresh below, which would start it again at once; nothing new to ask GitHub.
+    if (code === LOCKED) { if (!lockWait) lockWait = setTimeout(() => { lockWait = null; maybeAutoApply(); }, RETRY_MS); }
+    else if (code !== 0) blockAuto(toVersion); // never auto-retry a version that failed, however it was started
     else if (toVersion === skipVersion) clearAutoSkip(); // it runs now (applied by hand): nothing left to skip
     refreshStatus(); // current + updateAvailable now, then ask GitHub
-    poll();
+    if (code !== LOCKED) poll();
   });
   return { ok: true };
 }

@@ -296,9 +296,9 @@ t.test('fetchAsset — a 618 (the CDN refused its signed URL) is tried once more
   a.equal(twice.urls.length, 4);
 });
 
-t.test('envValue — reads KEY=value from .env text the way apply.sh get_env does (first match), tolerating quotes/CRLF', () => {
+t.test('envValue — reads KEY=value from .env text as compose does (the last match), tolerating quotes/CRLF', () => {
   const env = 'A=1\nCURRENT_VERSION=0.0.2\nCURRENT_VERSION=9.9.9\n# CURRENT_VERSION=bad\n';
-  a.equal(envValue(env, 'CURRENT_VERSION'), '0.0.2');
+  a.equal(envValue(env, 'CURRENT_VERSION'), '9.9.9');
   a.equal(envValue('CURRENT_VERSION="0.3.1"\r\n', 'CURRENT_VERSION'), '0.3.1');
   a.equal(envValue("CURRENT_VERSION='0.3.1'  \n", 'CURRENT_VERSION'), '0.3.1');
   a.equal(envValue('XCURRENT_VERSION=1\n', 'CURRENT_VERSION'), null);
@@ -989,7 +989,7 @@ case "$*" in
     # What compose resolves the image lines of docker-compose.release.yml to, from the .env in the project (cwd).
     if [ -n "\${STUB_CONFIG_IMAGES:-}" ]; then printf '%s\n' "$STUB_CONFIG_IMAGES"; exit 0; fi
     # Like compose: the environment wins over .env.
-    v() { if [ -n "\${!1:-}" ]; then printf '%s' "\${!1}"; else grep -E "^$1=" .env | head -1 | cut -d= -f2-; fi; }
+    v() { if [ -n "\${!1:-}" ]; then printf '%s' "\${!1}"; else grep -E "^$1=" .env | tail -1 | cut -d= -f2-; fi; }
     o=$(v IMAGE_OWNER); o=\${o:-mdmesh-app}
     echo "ghcr.io/$o/mdmesh-server:$(v SERVER_VERSION)"; echo "ghcr.io/$o/mdmesh-web:$(v WEB_VERSION)";;
   "image inspect "*)
@@ -1397,7 +1397,7 @@ function resolveHealthTimeout(script, envText, extraEnv) {
 }
 
 t.test('HEALTH_TIMEOUT: 180 by default; below 30 (0 included, not "no limit") is refused like any bad value', () => {
-  for (const script of ['apply.sh', 'rollback.sh']) {
+  for (const script of ['updater.sh']) {
     a.equal(resolveHealthTimeout(script, '', {}).value, '180', script);
     a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900\n', { HEALTH_TIMEOUT: '180' }).value, '900', script);
     a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=30\n', {}).value, '30', script);
@@ -1422,9 +1422,6 @@ t.test('HEALTH_TIMEOUT: 180 by default; below 30 (0 included, not "no limit") is
       a.equal(resolveHealthTimeout(script, `HEALTH_TIMEOUT=${low}\n`, {}).value, '180', `${script}: then the default`);
     }
   }
-  const fs = require('fs'), path = require('path');
-  const fn = (f) => /health_timeout\(\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(__dirname, f), 'utf8'))[0];
-  a.equal(fn('apply.sh'), fn('rollback.sh'), 'apply.sh and rollback.sh agree');
 });
 
 t.test('apply.sh: a failed health check rolls back with the same safe restore; a failed restore fails the apply loudly', () => {
@@ -2649,7 +2646,7 @@ t.test('BRK R3-04/#7: the disk fills during a full rollback: it must not start t
     a.equal(brkRestores(d), 1, r.all);
     a.equal(calls.slice(idx(calls, PSQL_RE) + 1).filter((c) => /^compose up /.test(c)).length, 0, calls.join('\n'));
     a.match(r.out, /PHASE failed/); a.doesNotMatch(r.out, /PHASE rolled_back/);
-    a.match(r.err, /^ERR .*disk is full: free space outside \/backups.*then Roll back from \/recovery/m, r.all);
+    a.match(r.err, /^ERR .*If the disk is full: free space outside \/backups.*then Roll back from \/recovery/m, r.all);
   } finally { brkClean(d); }
 });
 
@@ -2687,4 +2684,71 @@ t.test('BRK R3-16: a supervisor killed mid-pull leaves a record; the restarted o
     const s = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
     a.ok(s.current !== '0.0.2' || (s.apply && s.apply.phase !== 'done' && s.apply.phase !== null),
       'the restarted supervisor reports current 0.0.2 with no apply on record (apply: ' + JSON.stringify(s.apply) + ')');
+  });
+
+// --- One updater at a time (updater.sh update_lock): another holder of the install directory's lock (a ./setup.sh, a
+// Roll back) makes apply.sh and rollback.sh stop at once with exit 75, before they touch anything. ---
+t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, nothing changed', () => {
+  for (const [script, args] of [['apply.sh', applyArgs('0.0.3')], ['rollback.sh', []]]) {
+    const d = rollbackDeploy();
+    try {
+      const before = d.envFile(), files = require('fs').readdirSync(d.backups).sort();
+      // The holder takes the lock on its own open of the directory (fd 8), as setup.sh does, and keeps it while the
+      // script runs.
+      const r = cp.spawnSync('bash', ['-c', 'exec 8<"$1" && flock -n 8 && shift && exec bash "$@"', '_', d.project,
+        require('path').join(__dirname, script), ...args], { env: d.env, encoding: 'utf8', timeout: 30000 });
+      a.equal(r.status, 75, `${script}: ${r.stdout}${r.stderr}`);
+      a.match(r.stdout, /PHASE failed/);
+      a.match(r.stderr, /^ERR Another update, Roll back or \.\/setup\.sh is running in this install; nothing was changed\./m);
+      a.deepEqual(d.calls(), [], `${script} ran docker`);
+      a.equal(d.envFile(), before);
+      a.deepEqual(require('fs').readdirSync(d.backups).sort(), files, `${script} wrote a backup`);
+    } finally { brkClean(d); }
+  }
+});
+
+t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the version is not skipped, and GitHub is not polled again; a manual Update in the wait adds no second retry',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 60000 }, async (tt) => {
+    const fs = require('fs'), path = require('path');
+    const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+    let gh = null, sup = null, authz = null, holder = null;
+    tt.after(async () => {
+      await stopChild(sup && sup.child); await stopChild(holder); if (gh) await gh.close(); if (authz) await authz.close();
+      fs.rmSync(d.dir, { recursive: true, force: true });
+    });
+    // Another updater (a ./setup.sh still running, say) holds the install all through.
+    holder = cp.spawn('bash', ['-c', 'exec 8<"$1" && flock -n 8 && echo held && exec cat', '_', d.project], { stdio: ['pipe', 'pipe', 'ignore'] });
+    await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
+    gh = await fakeGitHub(d.dir, { version: '0.0.2' });
+    authz = await fakeAuthz();
+    const RETRY = 7200; // RETRY_MS at a 0.02 h poll interval (72 s, past the end of this test)
+    sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
+      SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
+    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const autos = () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const s1 = await waitFor(async () => { const x = await status(); return x.apply && isTerminal(x.apply.phase) && x; }, 'the first auto-apply');
+    const polls = gh.hits.releases;
+    a.equal(s1.apply.trigger, 'auto');
+    a.equal(s1.apply.phase, 'failed');
+    a.match(s1.apply.error || '', /Another update, Roll back or \.\/setup\.sh is running/, sup.log());
+    a.equal(s1.autoSkipped, null, 'a held lock is not a failed version');
+    a.deepEqual(d.calls(), [], 'nothing changed');
+    await pause(1000);
+    a.equal(autos(), 1, 'apply.sh is not spawned again before RETRY_MS:\n' + sup.log());
+
+    // A manual Update in the wait: also 75, and no second retry chain.
+    a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
+    await waitFor(async () => { const x = await status(); return x.apply.trigger === 'manual' && isTerminal(x.apply.phase); }, 'the manual apply');
+    const manualEnd = Date.now();
+    await waitFor(async () => autos() === 2, 'the retry after RETRY_MS', RETRY + 5000);
+    // A second timer from the manual Update would self-apply again RETRY after it ended; the one wait does so only
+    // RETRY after the retry above.
+    await pause(Math.max(0, manualEnd + RETRY + 2000 - Date.now()));
+    a.equal(autos(), 2, 'one wait at a time:\n' + sup.log());
+    a.equal(gh.hits.releases, polls, 'GitHub is not polled again after a 75');
+    a.equal((await status()).autoSkipped, null);
+    const auto = path.join(d.dir, 'auto.json');
+    a.equal(fs.existsSync(auto) ? JSON.parse(fs.readFileSync(auto, 'utf8')).skipVersion ?? null : null, null);
   });

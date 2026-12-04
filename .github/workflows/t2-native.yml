@@ -24,6 +24,7 @@ on:
       - install/**
       - setup.sh
       - supervisor/mode-guard.sh
+      - supervisor/updater.sh
       - quickstart.sh
       - tests/native/**
       - scripts/tomcat-pin.sh

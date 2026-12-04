@@ -56,7 +56,7 @@ jobs:
             # The PostgreSQL 14 → 18 move (tests/pg-upgrade): the script, the compose files' postgres service (the
             # script moves a quick start to the release file's, image included), and setup.sh with what it sources,
             # whose check and backup the suite runs.
-            pgupgrade: scripts/pg-upgrade-18.sh, docker-compose*.yml, setup.sh, install/**, supervisor/mode-guard.sh, tests/pg-upgrade/**, tests/lib/dind-images.sh
+            pgupgrade: scripts/pg-upgrade-18.sh, docker-compose*.yml, setup.sh, install/**, supervisor/mode-guard.sh, supervisor/updater.sh, tests/pg-upgrade/**, tests/lib/dind-images.sh
 
   agent-e2e:
     name: agent-e2e

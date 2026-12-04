@@ -55,6 +55,9 @@ err()  { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
 # The versions an install's hosting mode allows: the updater's own rule (supervisor/mode-guard.sh), for --update.
 # shellcheck source=supervisor/mode-guard.sh
 . ./supervisor/mode-guard.sh
+# What the updaters share: update_lock (one of the one-click update, Roll back and setup.sh at a time) and set_env.
+# shellcheck source=supervisor/updater.sh
+. ./supervisor/updater.sh
 # One stack per Docker project name: never another directory's (install/lib/stack.sh).
 # shellcheck source=install/lib/stack.sh
 . ./install/lib/stack.sh
@@ -70,12 +73,8 @@ rand() { mdm_rand; }
 PSQL=(docker compose exec -T postgres psql -U mdmesh -d mdmesh)
 # Update KEY in .env in place (or append it) — persists values discovered after .env was written
 # (GITHUB_REPO autodetection, the release QR build args) so compose substitution + the supervisor
-# container keep seeing them on later runs.
-# The value is escaped for the sed replacement (\ # &), so any value is written as given.
-setenv() {
-  local v=${2//\\/\\\\}; v=${v//#/\\#}; v=${v//&/\\&}
-  if grep -q "^$1=" .env 2>/dev/null; then sed -i "s#^$1=.*#$1=$v#" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi
-}
+# container keep seeing them on later runs. The updaters' own writer (supervisor/updater.sh).
+setenv() { ENV_FILE=.env set_env "$1" "$2"; }
 
 RESET=0; ALLOW_DOWNGRADE=0; UPDATE=0
 NATIVE=0; NATIVE_ARGS=(); PASS_ARGS=(); MODE_FLAG=''
@@ -311,6 +310,13 @@ if [ "$NATIVE" != 1 ] && [ "${#NATIVE_ARGS[@]}" -gt 0 ]; then
   err "Unknown option: ${NATIVE_ARGS[0]}"
   sed -n '/^# Usage:/,/^set -euo pipefail/p' "$(basename "$0")" | sed '$d; s/^# \{0,1\}//' >&2
   exit 2
+fi
+# One updater at a time in this install (supervisor/updater.sh): a one-click update or Roll back running alongside
+# would lose .env changes, or run on the compose files --update checks out. Every run but a dry one; the release's
+# setup.sh that --update execs keeps the lock (fd 9).
+if [ "${MDMESH_DRY_RUN:-0}" != 1 ]; then
+  command -v flock >/dev/null || { err "setup.sh needs flock (util-linux): install it, then re-run. Nothing was changed."; exit 1; }
+  update_lock . || { err "$UPDATE_LOCK_HELD"; exit 75; }
 fi
 if [ "$UPDATE" = 1 ]; then
   update_to_release

@@ -341,10 +341,11 @@ grep '^SERVER_VERSION=' .env | tail -n 1
 
 Pick a backup, and set `STAMP` to its name, the part before the colon:
 
-- A backup taken from 0.6.3 on has an `UPDATED_TO` line: the update it undoes. Pick the one whose `UPDATED_TO` equals
-  the `SERVER_VERSION` that runs now.
-- A newer backup with another `UPDATED_TO` comes from an update that stopped before it changed anything, at the
-  download for example. It holds the database as it is now: don't restore it.
+- A backup taken from 0.6.3 on has an `UPDATED_TO` line: the update it undoes. Pick the newest one whose
+  `UPDATED_TO` equals the `SERVER_VERSION` that runs now. An older one with the same `UPDATED_TO` comes from an
+  earlier try of that update: restoring it loses what was written since.
+- A newer backup with another `UPDATED_TO` comes from an update that stopped or rolled back, at the download for
+  example. It was taken after the update you undo: don't restore it.
 - A backup with no `UPDATED_TO` was taken before 0.6.3. Pick the one taken just before the update you undo, by its
   date.
 

@@ -22,7 +22,7 @@ HEALTH_URL="${HEALTH_URL:-http://server:8080/rest/public/name}"
 
 CHECK=; [ "${1:-}" != --check ] || CHECK=1
 cd "$PROJECT_DIR" || { errln "cannot cd $PROJECT_DIR"; phase failed; exit 1; }
-[ -n "$CHECK" ] || update_lock "$PROJECT_DIR" || { errln "$UPDATE_LOCK_HELD"; phase failed; exit 75; }
+[ -n "$CHECK" ] || update_lock "$PROJECT_DIR" || { errln "$UPDATE_LOCK_HELD"; exit 75; }   # no phase: nothing ran (server.js LOCKED)
 # mode_problem, and _mode_env (a .env value as compose reads it: the last line)
 # shellcheck source=supervisor/mode-guard.sh
 . "${BASH_SOURCE[0]%/*}/mode-guard.sh"
@@ -67,6 +67,7 @@ if [ -n "$CHECK" ]; then echo "OK $OLD_CURRENT ${UPDATED_TO%@*} $(stat -c %Y "$S
 phase rollback
 echo "rolling back ${UPDATED_TO%@*} to $OLD_CURRENT with backup $STAMP, at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # Restore the database dump with the server stopped; .env keeps naming the running version until that succeeded.
+# (A backup with no dump never gets here: it is refused above, before anything stopped, and nothing was changed.)
 restore_db "$SQL_SNAP" "$BACKUP_DIR/$STAMP.restore.log" || { phase failed; exit 1; }
 
 # The versions in one write. If it fails, .env still names the version rolled back from, whose images must not start

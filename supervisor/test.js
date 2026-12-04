@@ -977,7 +977,7 @@ function makeStubs(dir) {
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
-# brk/updaters knobs: STUB_RO_RE (the disk fills at this call: the project dir turns read-only, so sed -i can no longer
+# Failure knobs: STUB_RO_RE (the disk fills at this call: the project dir turns read-only, so sed -i can no longer
 # write .env), STUB_KILL_RE (the supervisor dies here: apply.sh/rollback.sh is SIGKILLed), STUB_FAIL_ONCE_RE (the first
 # matching call fails, later ones succeed).
 if [ -n "\${STUB_RO_RE:-}" ] && echo "$*" | grep -Eq "$STUB_RO_RE"; then chmod a-w .; fi
@@ -2609,25 +2609,25 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   a.equal(s2.autoSkipped, null, 'after a restart with 0.0.2 running and no live failure, the skip is cleared');
 });
 
-// --- The updaters' failure points found by a break test (each failed before 0.6.3), driven with the stub docker above
-// (makeDeploy/runScript). ---
-const brkRestores = (d) => d.calls().filter((c) => / psql .*-c BEGIN /.test(c)).length;
+// --- The updaters at a full disk, with duplicate .env keys and with a killed supervisor (each failed before 0.6.3),
+// driven with the stub docker above (makeDeploy/runScript). ---
+const restoresOf = (d) => d.calls().filter((c) => / psql .*-c BEGIN /.test(c)).length;
 /** KEY in .env as compose reads it: the last KEY= line wins (checked against docker compose 5.8.1). */
-const brkComposeEnv = (text, key) => { const m = [...text.matchAll(new RegExp('^' + key + '=(.*)$', 'gm'))]; return m.length ? m[m.length - 1][1] : null; };
-const brkClean = (d) => { const fs = require('fs'); try { fs.chmodSync(d.project, 0o755); } catch { /* gone */ } fs.rmSync(d.dir, { recursive: true, force: true }); };
+const composeEnv = (text, key) => { const m = [...text.matchAll(new RegExp('^' + key + '=(.*)$', 'gm'))]; return m.length ? m[m.length - 1][1] : null; };
+const cleanDeploy = (d) => { const fs = require('fs'); try { fs.chmodSync(d.project, 0o755); } catch { /* gone */ } fs.rmSync(d.dir, { recursive: true, force: true }); };
 
 t.test('a second Roll back does not restore the same pre-update dump again', () => {
   const d = makeDeploy(V1);
   try {
     let r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);
     r = runScript('rollback.sh', [], d.env); a.equal(r.code, 0, r.all);
-    a.equal(brkRestores(d), 1);
+    a.equal(restoresOf(d), 1);
     // Days later: another admin's /recovery tab, or "undo the last update" pressed again. 0.0.1 runs, the version the
     // backup was taken from: there is nothing to undo, and the dump predates everything written since the first rollback.
     r = runScript('rollback.sh', [], d.env);
-    a.equal(brkRestores(d), 1, 'rollback.sh restored the same pre-0.0.2 dump a second time (exit ' + r.code + '):\n' + r.all);
+    a.equal(restoresOf(d), 1, 'rollback.sh restored the same pre-0.0.2 dump a second time (exit ' + r.code + '):\n' + r.all);
     a.match(r.err, /^ERR there is no update to roll back/m, r.all);
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
 t.test('an apply that failed at the pull leaves no backup armed for Roll back', () => {
@@ -2637,8 +2637,8 @@ t.test('an apply that failed at the pull leaves no backup armed for Roll back', 
     a.match(r.out, /PHASE rolled_back/); a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
     // The dump is of the 0.0.1 database the install still runs; Roll back weeks later must not restore it.
     r = runScript('rollback.sh', [], d.env);
-    a.equal(brkRestores(d), 0, 'Roll back after a failed pull restored a dump of the running database (every write since is lost):\n' + r.all);
-  } finally { brkClean(d); }
+    a.equal(restoresOf(d), 0, 'Roll back after a failed pull restored a dump of the running database (every write since is lost):\n' + r.all);
+  } finally { cleanDeploy(d); }
 });
 
 t.test('Roll back after ./setup.sh --update does not go back two releases to an older supervisor dump', () => {
@@ -2650,27 +2650,27 @@ t.test('Roll back after ./setup.sh --update does not go back two releases to an 
     // ./backups/pre-update-*.dump; /backups/latest is not touched).
     fs.writeFileSync(path.join(d.project, '.env'), d.envFile().replace(/^(SERVER|WEB|SUPERVISOR|CURRENT)_VERSION=.*$/gm, '$1_VERSION=0.0.3'));
     r = runScript('rollback.sh', [], d.env);
-    a.equal(brkComposeEnv(d.envFile(), 'CURRENT_VERSION'), '0.0.3',
-      'Roll back from 0.0.3 went to ' + brkComposeEnv(d.envFile(), 'CURRENT_VERSION') + ' with the dump taken before 0.0.2 (restores: '
-      + brkRestores(d) + '):\n' + r.all);
-    a.equal(brkRestores(d), 0);
+    a.equal(composeEnv(d.envFile(), 'CURRENT_VERSION'), '0.0.3',
+      'Roll back from 0.0.3 went to ' + composeEnv(d.envFile(), 'CURRENT_VERSION') + ' with the dump taken before 0.0.2 (restores: '
+      + restoresOf(d) + '):\n' + r.all);
+    a.equal(restoresOf(d), 0);
     a.match(r.err, /^ERR backup \S+ undoes the update to 0\.0\.2, but \.env now names 0\.0\.3 \(\.\/setup\.sh changed the version since\)/m, r.all);
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
-t.test('BRK R3-04/#7: the disk fills during the pull: "rolled_back" must mean .env names what runs', () => {
+t.test('apply.sh: the disk fills during the pull: "rolled_back" means .env names what runs', () => {
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
     const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'compose pull', STUB_FAIL_RE: 'compose pull' });
     require('fs').chmodSync(d.project, 0o755);
     a.match(r.out, /PHASE rolled_back/);
-    a.equal(brkComposeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
+    a.equal(composeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
       'apply.sh said rolled_back, but .env pins 0.0.2 images that never ran (the next `docker compose up -d` '
       + 'starts them, with no health check or rollback around it):\n' + d.envFile() + r.all);
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
-t.test('BRK R3-04/#7: the disk fills during a full rollback: it must not start the NEW images on the restored OLD database', () => {
+t.test('apply.sh: the disk fills during a full rollback: the new images do not start on the restored old database', () => {
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
     const r = runScript('apply.sh', applyArgs('0.0.2'),
@@ -2679,39 +2679,39 @@ t.test('BRK R3-04/#7: the disk fills during a full rollback: it must not start t
     // The database is restored and .env can't be written: no `up` after the restore (it would start the 0.0.2 pins on the
     // 0.0.1 data), failed, and the ERR says what to do. .env and latest still name this update, so Roll back retries it.
     const calls = d.calls();
-    a.equal(brkRestores(d), 1, r.all);
+    a.equal(restoresOf(d), 1, r.all);
     a.equal(calls.slice(idx(calls, PSQL_RE) + 1).filter((c) => /^compose up /.test(c)).length, 0, calls.join('\n'));
     a.match(r.out, /PHASE failed/); a.doesNotMatch(r.out, /PHASE rolled_back/);
     a.match(r.err, /^ERR .*If the disk is full: free space outside \/backups.*then Roll back from \/recovery/m, r.all);
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
 // A by-hand restore (docs/UPGRADING.md "Restoring by hand": copy the snapshot's versions into .env) pasted at the end:
 // compose runs the last lines (0.0.1); the first ones still name the failed 0.0.2.
-const brkDupEnv = () => { const pin = (v) => v + '@sha256:' + 'a'.repeat(64);
+const dupEnv = () => { const pin = (v) => v + '@sha256:' + 'a'.repeat(64);
   return `SERVER_VERSION=${pin('0.0.2')}\nWEB_VERSION=${pin('0.0.2')}\nCURRENT_VERSION=0.0.2\n`
     + 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n'; };
-t.test('BRK R3-05: duplicate keys: the supervisor reports the version compose runs (lib.js envValue)', () => {
-  a.equal(envValue(brkDupEnv(), 'CURRENT_VERSION'), brkComposeEnv(brkDupEnv(), 'CURRENT_VERSION'),
+t.test('lib.js envValue: duplicate keys: the supervisor reports the version compose runs', () => {
+  a.equal(envValue(dupEnv(), 'CURRENT_VERSION'), composeEnv(dupEnv(), 'CURRENT_VERSION'),
     'lib.js envValue reads the first CURRENT_VERSION (0.0.2), compose the last (0.0.1): the console says the failed 0.0.2 '
     + 'runs and refuses to apply it again ("already running")');
 });
-t.test('BRK R3-05: duplicate keys: the rollback restores the version compose ran, not the first line', () => {
-  const d = makeDeploy(brkDupEnv());
+t.test('rollback.sh: duplicate keys: restores the version compose ran, not the first line', () => {
+  const d = makeDeploy(dupEnv());
   try {
     // A fix release 0.0.3 is applied; its recreate fails, so apply.sh rolls back.
     const r = runScript('apply.sh', applyArgs('0.0.3'), { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy' });
     a.match(r.out, /PHASE rolled_back/, r.all);
-    a.equal(brkComposeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
+    a.equal(composeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
       'the rollback put back the first-line 0.0.2 (the failed release) over the dump of 0.0.1\'s database:\n' + d.envFile());
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
-t.test('BRK R3-16: a supervisor killed mid-pull leaves a record; the restarted one must not report the new version as running',
+t.test('server.js: a supervisor killed mid-pull leaves a record; the restarted one does not report the new version as running',
   { timeout: 20000 }, async (tt) => {
     const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
     let sup = null;
-    tt.after(async () => { await stopChild(sup && sup.child); brkClean(d); });
+    tt.after(async () => { await stopChild(sup && sup.child); cleanDeploy(d); });
     // docker restart supervisor / setup.sh's `up -d --build` recreating it / pg-upgrade-18.sh's `compose stop`, mid-pull.
     const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_KILL_RE: 'compose pull' });
     a.equal(r.code, null, 'apply.sh was killed: ' + r.all);
@@ -2742,7 +2742,7 @@ t.test('after an update whose restore failed, or that was killed after `up`, Rol
       a.match(fs.readFileSync(d.log + '.stdin', 'utf8'), /^-- stub dump$/m, 'the dump the update to 0.0.2 took');
       a.equal(d.envFile(), V1);
       a.ok(!fs.existsSync(path.join(d.backups, 'latest')), 'a used backup is not armed again');
-    } finally { brkClean(d); }
+    } finally { cleanDeploy(d); }
   }
 });
 
@@ -2755,10 +2755,10 @@ t.test('once an update rolled back by itself, its dump is used: Roll back is ref
     a.match(r.out, /PHASE rolled_back/, r.all);
     a.ok(!fs.existsSync(path.join(d.backups, 'latest')), 'latest is removed once its dump is restored');
     r = runScript('rollback.sh', [], d.env);
-    a.equal(brkRestores(d), 1, r.all);
+    a.equal(restoresOf(d), 1, r.all);
     a.match(r.err, /^ERR there is no update to roll back/m, r.all);
     a.equal(d.envFile(), V1);
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
 t.test('rollback.sh refuses an incomplete backup, or one taken before 0.6.3, before anything stops; --check says why', () => {
@@ -2781,7 +2781,7 @@ t.test('rollback.sh refuses an incomplete backup, or one taken before 0.6.3, bef
       r = runScript('rollback.sh', ['--check'], d.env);
       a.equal(r.code, 1, r.all);
       a.match(r.out, new RegExp('^NO ' + re.source, 'm'), r.all);
-    } finally { brkClean(d); }
+    } finally { cleanDeploy(d); }
   }
 });
 
@@ -2796,7 +2796,7 @@ t.test('rollback.sh --check: the version Roll back goes to, from which, and when
     a.equal(r.stdout, `OK 0.0.1 0.0.2 ${takenAt}\n`);
     a.deepEqual(d.calls(), []);
     a.deepEqual(fs.readdirSync(d.backups).sort(), files);
-  } finally { brkClean(d); }
+  } finally { cleanDeploy(d); }
 });
 
 // --- One updater at a time (updater.sh update_lock): another holder of the install directory's lock (a ./setup.sh, a
@@ -2811,13 +2811,30 @@ t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, no
       const before = d.envFile(), files = require('fs').readdirSync(d.backups).sort();
       const r = runLocked(d, script, args);
       a.equal(r.status, 75, `${script}: ${r.stdout}${r.stderr}`);
-      a.match(r.stdout, /PHASE failed/);
+      a.doesNotMatch(r.stdout, /PHASE/, 'a refusal is no phase of an update: ' + r.stdout);
       a.match(r.stderr, /^ERR Another update, Roll back or \.\/setup\.sh is running in this install; nothing was changed\./m);
       a.deepEqual(d.calls(), [], `${script} ran docker`);
       a.equal(d.envFile(), before);
       a.deepEqual(require('fs').readdirSync(d.backups).sort(), files, `${script} wrote a backup`);
-    } finally { brkClean(d); }
+    } finally { cleanDeploy(d); }
   }
+});
+
+t.test('rollback.sh: no dump and a .env it cannot write: says nothing was changed, not that the database was restored', () => {
+  const fs = require('fs'), path = require('path');
+  const d = rollbackDeploy();
+  try {
+    fs.rmSync(path.join(d.backups, '20260927-120000.sql'));
+    fs.chmodSync(d.project, 0o555);   // a full disk: sed -i can't write its temp file
+    const r = runScript('rollback.sh', [], d.env);
+    fs.chmodSync(d.project, 0o755);
+    a.equal(r.code, 1, r.all);
+    a.match(r.out, /PHASE failed/);
+    a.deepEqual(d.calls(), [], 'no stop, no restore, no up:\n' + r.all);
+    a.doesNotMatch(r.err, /database is restored|server stays stopped/, r.all);
+    // Refused as an incomplete backup, before it stops anything or writes .env.
+    a.match(r.err, /^ERR backup \S+ is incomplete .*so nothing was changed/m, r.all);
+  } finally { cleanDeploy(d); }
 });
 
 t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the version is not skipped, and GitHub is not polled again; a manual Update in the wait adds no second retry',
@@ -2834,6 +2851,7 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
     gh = await fakeGitHub(d.dir, { version: '0.0.2' });
     authz = await fakeAuthz();
+    fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
     const RETRY = 7200; // RETRY_MS at a 0.02 h poll interval (72 s, past the end of this test)
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
       SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
@@ -2841,11 +2859,14 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     const autos = () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length;
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-    const s1 = await waitFor(async () => { const x = await status(); return x.apply && isTerminal(x.apply.phase) && x; }, 'the first auto-apply');
+    // A refusal changed nothing: it is no failed update (the console would send the operator to Roll back). The record
+    // stays the one before it (none here), and `busy` says why nothing started.
+    const s1 = await waitFor(async () => { const x = await status(); return x.busy && x; }, 'the first auto-apply');
     const polls = gh.hits.releases;
-    a.equal(s1.apply.trigger, 'auto');
-    a.equal(s1.apply.phase, 'failed');
-    a.match(s1.apply.error || '', /Another update, Roll back or \.\/setup\.sh is running/, sup.log());
+    a.equal(autos(), 1, sup.log());
+    a.notEqual(s1.apply && s1.apply.phase, 'failed', 'a held lock is shown as a failed update: ' + JSON.stringify(s1.apply));
+    a.equal(s1.apply, null);
+    a.equal(s1.busy.trigger, 'auto');
     a.equal(s1.autoSkipped, null, 'a held lock is not a failed version');
     a.deepEqual(d.calls(), [], 'nothing changed');
     await pause(1000);
@@ -2853,8 +2874,9 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
 
     // A manual Update in the wait: also 75, and no second retry chain.
     a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
-    await waitFor(async () => { const x = await status(); return x.apply.trigger === 'manual' && isTerminal(x.apply.phase); }, 'the manual apply');
+    const s2 = await waitFor(async () => { const x = await status(); return x.busy && x.busy.trigger === 'manual' && x; }, 'the manual apply');
     const manualEnd = Date.now();
+    a.equal(s2.apply, null, 'the refused manual Update leaves no record: ' + JSON.stringify(s2.apply));
     await waitFor(async () => autos() === 2, 'the retry after RETRY_MS', RETRY + 5000);
     // A second timer from the manual Update would self-apply again RETRY after it ended; the one wait does so only
     // RETRY after the retry above.
@@ -2864,4 +2886,11 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     a.equal((await status()).autoSkipped, null);
     const auto = path.join(d.dir, 'auto.json');
     a.equal(fs.existsSync(auto) ? JSON.parse(fs.readFileSync(auto, 'utf8')).skipVersion ?? null : null, null);
+
+    // Roll back from /recovery, refused the same way: no failed record either.
+    a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+      headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } })).status, 202);
+    const s3 = await waitFor(async () => { const x = await status(); return x.busy && x.busy.trigger === 'rollback' && x; }, 'the refused Roll back');
+    a.equal(s3.apply, null, JSON.stringify(s3.apply));
+    a.deepEqual(d.calls(), [], 'nothing changed');
   });

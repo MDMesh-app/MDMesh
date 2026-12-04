@@ -31,5 +31,8 @@
   },
   "device.commands.by.user": {
     "defaultMessage": "by a user"
+  },
+  "settings.updates.lockBusy": {
+    "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start, because another update, Roll back or <mono>./setup.sh</mono> was running in this install. Nothing was changed. {trigger, select, auto {Automatic updates try again in a few minutes.} other {Try again once it has finished.}}"
   }
 }

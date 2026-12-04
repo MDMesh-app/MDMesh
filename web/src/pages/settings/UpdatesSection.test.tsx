@@ -177,3 +177,27 @@ describe('Settings → Updates: the new release’s agent when the updater alrea
     expect(screen.queryByText(/The release carries agent/)).toBeNull();
   });
 });
+
+describe('Settings → Updates: an update another updater kept from starting', () => {
+  const render = async (over: Partial<UpdateStatus>) => {
+    stubApi();
+    const status = { ...STATUS, ...over } as UpdateStatus;
+    const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    await settled();
+  };
+
+  it('says nothing changed and to try again: no failure, no recovery, and the update is still offered', async () => {
+    await render({ busy: { trigger: 'manual', at: Date.now() - 60_000 } });
+    const note = await screen.findByText(/didn’t start, because another update, Roll back or/);
+    expect(note.textContent).toContain('Nothing was changed. Try again once it has finished.');
+    expect(screen.queryByRole('link', { name: 'Open recovery' })).toBeNull();
+    expect(screen.queryByText(/failed|could not roll back/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Update server and console' })).toBeTruthy();
+  });
+
+  it('says automatic updates try again', async () => {
+    await render({ busy: { trigger: 'auto', at: Date.now() } });
+    expect((await screen.findByText(/didn’t start/)).textContent).toContain('Automatic updates try again in a few minutes.');
+  });
+});

@@ -341,4 +341,11 @@ public final class DesiredConfigBuilder {
         try { return PLAIN.writeValueAsString(doc); }
         catch (Exception e) { throw new IllegalStateException(e); }
     }
+
+    /** The kiosk section alone, as {@link #toPayloadJson} writes it: a {@code kiosk.enter} payload (Return to configured
+     *  kiosk) that the agent reads as the same kiosk config.apply carries. */
+    public static String toKioskJson(DesiredKiosk kiosk) {
+        try { return PLAIN.writeValueAsString(kiosk); }
+        catch (Exception e) { throw new IllegalStateException(e); }
+    }
 }

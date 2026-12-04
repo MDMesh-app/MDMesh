@@ -6,6 +6,8 @@ package com.hmdm.persistence.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.io.Serializable;
 
@@ -34,6 +36,11 @@ public class AgentCommand extends CreatedByRow implements Serializable {
     /** config.apply: the agent version it was queued for (server-side only, never sent or accepted). */
     @JsonIgnore
     private String agentVersion;
+    /** kiosk.enter: the server builds the payload from the device's configuration (server-side only, never sent or
+     *  accepted). Primitive: the insert writes it for every command into a NOT NULL column. */
+    @Getter @Setter @JsonIgnore private boolean configured;
+    /** The device's kiosk generation this command's delivery started (server-side only). */
+    @Getter @Setter @JsonIgnore private Long deliveredKioskGeneration;
 
     public AgentCommand() {
     }

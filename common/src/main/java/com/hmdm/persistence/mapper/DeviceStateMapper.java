@@ -34,11 +34,17 @@ public interface DeviceStateMapper {
             "FROM device_state WHERE deviceNumber = #{deviceNumber}"})
     DeviceState findByDeviceNumber(@Param("deviceNumber") String deviceNumber);
 
-    /** Advance the server-owned kiosk order and invalidate any earlier local-return evidence. */
-    @Update({"INSERT INTO device_state (deviceNumber, updatedAt, kioskGeneration) VALUES (#{deviceNumber}, #{now}, 1) " +
+    /**
+     * Advance the server-owned kiosk order and invalidate any earlier local-return evidence, and stamp the new generation
+     * on the command whose delivery advanced it ({@code agentCommand.deliveredKioskGeneration}), in one statement.
+     */
+    @Update({"WITH g AS (INSERT INTO device_state (deviceNumber, updatedAt, kioskGeneration) " +
+            "VALUES (#{deviceNumber}, #{now}, 1) " +
             "ON CONFLICT (deviceNumber) DO UPDATE SET kioskGeneration = device_state.kioskGeneration + 1, " +
-            "kioskReturnGeneration = NULL"})
-    void advanceKioskGeneration(@Param("deviceNumber") String deviceNumber, @Param("now") long now);
+            "kioskReturnGeneration = NULL RETURNING kioskGeneration) " +
+            "UPDATE agentCommand SET deliveredKioskGeneration = g.kioskGeneration FROM g WHERE id = #{commandId}"})
+    void advanceKioskGeneration(@Param("deviceNumber") String deviceNumber, @Param("now") long now,
+                                @Param("commandId") Integer commandId);
 
     /** Persist an on-device kiosk return at the current server-owned kiosk generation. */
     @Update({"INSERT INTO device_state (deviceNumber, updatedAt, kioskGeneration, kioskReturnGeneration) " +
@@ -65,4 +71,15 @@ public interface DeviceStateMapper {
             "AND c.deviceNumber = #{deviceNumber} AND c.type = 'config.apply' " +
             "AND COALESCE(c.agentVersion, ds.agentVersion) IS NOT NULL"})
     void recordConfigApplyDone(@Param("deviceNumber") String deviceNumber, @Param("commandId") Integer commandId);
+
+    /**
+     * A command came back done: when it is a configured kiosk.enter delivered at the device's current kiosk generation,
+     * record that the device returned to its configured kiosk. A later kiosk command advanced the generation, so its
+     * done marks nothing. Gated on the stored status, so a resent done marks it once more and no failed one does.
+     */
+    @Update({"UPDATE device_state s SET kioskReturnGeneration = s.kioskGeneration " +
+            "FROM agentCommand c WHERE c.id = #{commandId} AND c.deviceNumber = #{deviceNumber} AND c.configured " +
+            "AND c.status = 'done' AND s.deviceNumber = c.deviceNumber " +
+            "AND s.kioskGeneration = c.deliveredKioskGeneration"})
+    void recordConfiguredKioskDone(@Param("deviceNumber") String deviceNumber, @Param("commandId") Integer commandId);
 }

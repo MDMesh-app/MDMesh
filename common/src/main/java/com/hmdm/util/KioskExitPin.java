@@ -68,20 +68,45 @@ public final class KioskExitPin {
 
     /** A {@code kiosk.enter} whose payload has {@code "configuredPin": true}: the server fills the PIN per device. */
     public static boolean wantsConfiguredPin(String type, String payload) {
+        return asks(type, payload, CONFIGURED_PIN);
+    }
+
+    /**
+     * The {@code kiosk.enter} payload key that asks for the whole kiosk the target device's configuration defines (Return
+     * to configured kiosk): the server builds it per device, and every other key of the payload is ignored.
+     */
+    public static final String CONFIGURED = "configured";
+
+    /** Why Return to configured kiosk can't be sent to a device whose configuration has kiosk mode off. */
+    public static final String NO_CONFIGURED_KIOSK =
+            "The device's configuration doesn't use kiosk mode, so there is no configured kiosk to return to.";
+
+    /** Why Return to configured kiosk can't be sent when the configuration's document can't be built (a plugin). */
+    public static String buildFailed(String message) {
+        return "The configuration can't be built: " + message;
+    }
+
+    /** A {@code kiosk.enter} whose payload has {@code "configured": true}: the server builds the kiosk per device. */
+    public static boolean wantsConfiguredKiosk(String type, String payload) {
+        return asks(type, payload, CONFIGURED);
+    }
+
+    private static boolean asks(String type, String payload, String key) {
         if (!isKioskEnter(type)) return false;
         ObjectNode root = object(payload);
-        return root != null && root.path(CONFIGURED_PIN).asBoolean(false);
+        return root != null && root.path(key).asBoolean(false);
     }
 
     /**
      * Why a {@code kiosk.enter} command may not be queued with the PIN in its payload ({@code password}), or null when
      * it may: no PIN (no exit on the device) or one that follows the rule. A payload asking for the configured PIN
-     * ({@link #wantsConfiguredPin}) passes: whatever PIN it carries is replaced. Any other type, and a payload that
+     * ({@link #wantsConfiguredPin}) or kiosk ({@link #wantsConfiguredKiosk}) passes: whatever PIN it carries is
+     * replaced. Any other type, and a payload that
      * isn't a JSON object (the agent reports it), pass. There is no exemption to look up, so the answer says nothing
      * about any stored PIN.
      */
     public static String enterCommandProblem(String type, String payload) {
-        if (!isKioskEnter(type) || wantsConfiguredPin(type, payload)) return null;
+        if (!isKioskEnter(type) || wantsConfiguredPin(type, payload) || wantsConfiguredKiosk(type, payload)) return null;
         ObjectNode root = object(payload);
         JsonNode pin = root == null ? null : root.get("password");
         if (pin == null || pin.isNull()) return null;

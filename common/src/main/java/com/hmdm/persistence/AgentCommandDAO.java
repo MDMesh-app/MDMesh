@@ -94,7 +94,7 @@ public class AgentCommandDAO {
         boolean claimed = claimForDelivery(command.getId(), deliveredAt);
         if (claimed && changesKiosk(command.getType())) {
             DeviceGoneException.guard(command.getDeviceNumber(),
-                    () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt));
+                    () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt, command.getId()));
         }
         return claimed;
     }
@@ -142,9 +142,13 @@ public class AgentCommandDAO {
         stateMapper.updateAppsRevision(deviceNumber, revision);
     }
 
-    /** A command was acked done: if it was a config.apply, the reporting agent version completed it. */
-    public void recordConfigApplyDone(String deviceNumber, Integer commandId) {
+    /**
+     * A command was acked done: if it was a config.apply, the reporting agent version completed it; if it was a
+     * configured kiosk.enter still current, the device is in its configured kiosk.
+     */
+    public void recordDone(String deviceNumber, Integer commandId) {
         stateMapper.recordConfigApplyDone(deviceNumber, commandId);
+        stateMapper.recordConfiguredKioskDone(deviceNumber, commandId);
     }
 
     /** Insert one agent lifecycle event. */

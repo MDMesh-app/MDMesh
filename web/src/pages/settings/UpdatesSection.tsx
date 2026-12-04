@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { applyUpdate, checkForUpdates, setAutoUpdate, type UpdateStatus } from '../../api/updates';
 import { useMayManageDeployment } from '../../auth/useMayManageDeployment';
 import {
@@ -382,12 +383,15 @@ export function UpdatesSection({
       {/* Refused by the install's lock: nothing ran, so no failure and nothing to recover. */}
       {s && s.busy && !running ? (
         <Callout tone="info" role="status" icon={<IconInfo />}>
-          {s.busy.trigger === 'rollback' ? 'A Roll back' : 'An update'} {ago(s.busy.at)} didn&rsquo;t start, because
-          another update, Roll back or <span className="v2-mono">./setup.sh</span> was running in this install. Nothing
-          was changed.{' '}
-          {s.busy.trigger === 'auto'
-            ? 'Automatic updates try again in a few minutes.'
-            : 'Try again once it has finished.'}
+          <FormattedMessage
+            id="settings.updates.lockBusy"
+            defaultMessage="{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start, because another update, Roll back or <mono>./setup.sh</mono> was running in this install. Nothing was changed. {trigger, select, auto {Automatic updates try again in a few minutes.} other {Try again once it has finished.}}"
+            values={{
+              trigger: s.busy.trigger,
+              ago: ago(s.busy.at),
+              mono: (chunks) => <span className="v2-mono">{chunks}</span>,
+            }}
+          />
         </Callout>
       ) : null}
 

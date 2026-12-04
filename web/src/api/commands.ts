@@ -246,6 +246,9 @@ export interface CommandHistoryItem {
   detail?: string | null; createdAt?: number; deliveredAt?: number; completedAt?: number;
   /** Server-derived package name for app.install / app.uninstall; absent otherwise. Payloads are never returned. */
   subject?: string | null;
+  /** Who created it (absent before 0.7.0). Logins come only to users with the settings permission. */
+  origin?: 'user' | 'support' | 'server';
+  createdByLogin?: string; createdAs?: string;
 }
 
 export async function getDeviceState(deviceId: number | string): Promise<DeviceState | null> {

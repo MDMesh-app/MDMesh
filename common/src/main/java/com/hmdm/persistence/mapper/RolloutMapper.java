@@ -71,8 +71,10 @@ public interface RolloutMapper {
      *  almost all of the window between a check-in re-queue and a create/promote loop; two transactions running at the
      *  same instant can still both pass NOT EXISTS (READ COMMITTED), and the worst case is one duplicate install that
      *  the agent's version check skips once the first has installed. @return rows inserted, 0 or 1. */
-    @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt) " +
-            "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt} " +
+    @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
+            "origin, createdBy, createdByLogin, createdAs) " +
+            "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs} " +
             "WHERE NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
             "AND payload = #{payload} AND status IN ('pending','delivered'))"})
     int insertIfNotInFlight(AgentCommand cmd);

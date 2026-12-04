@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandHistoryItem } from '../api/commands';
-import { EVENT_LABELS, EVENT_VERBS, eventDetail } from './deviceActivity';
+import { EVENT_LABELS, EVENT_VERBS, commandBy, eventDetail } from './deviceActivity';
 
 const cmd = (c: Partial<CommandHistoryItem> & { id: number | string; type: string }): CommandHistoryItem => ({ status: 'done', ...c });
 const commands = [
@@ -86,5 +86,34 @@ describe('event labels and verbs', () => {
 
   it('give every labelled event a verb, and the other way round', () => {
     expect(Object.keys(EVENT_VERBS).sort()).toEqual(Object.keys(EVENT_LABELS).sort());
+  });
+});
+
+describe('commandBy', () => {
+  it('names the person, and the account they signed in as', () => {
+    expect(commandBy(cmd({ id: 1, type: 'device.lock', origin: 'user', createdByLogin: 'bob' }))).toEqual({
+      kind: 'person',
+      login: 'bob',
+      as: undefined,
+    });
+    expect(
+      commandBy(cmd({ id: 1, type: 'device.lock', origin: 'user', createdByLogin: 'bob', createdAs: 'alice' })),
+    ).toEqual({ kind: 'person', login: 'bob', as: 'alice' });
+  });
+
+  it('says support with the account it signed in as', () => {
+    expect(commandBy(cmd({ id: 1, type: 'device.lock', origin: 'support', createdAs: 'alice' }))).toEqual({
+      kind: 'support',
+      as: 'alice',
+    });
+  });
+
+  it('says only "a user" when the server sends no login', () => {
+    expect(commandBy(cmd({ id: 1, type: 'device.lock', origin: 'user' }))).toEqual({ kind: 'user' });
+  });
+
+  it('tells the server apart from rows from before who was recorded', () => {
+    expect(commandBy(cmd({ id: 1, type: 'config.apply', origin: 'server' }))).toEqual({ kind: 'server' });
+    expect(commandBy(cmd({ id: 1, type: 'config.apply' }))).toEqual({ kind: 'unrecorded' });
   });
 });

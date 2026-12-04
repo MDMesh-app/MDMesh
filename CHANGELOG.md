@@ -17,6 +17,12 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+New
+- A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
+  settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
+  recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
+  only.
+
 Fixes
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,

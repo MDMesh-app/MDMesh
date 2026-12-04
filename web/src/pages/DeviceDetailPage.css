@@ -422,6 +422,7 @@
 .v2 .v2-device-cmds__name {
   font-weight: var(--weight-medium);
 }
+.v2 .v2-device-cmds__by,
 .v2 .v2-device-cmds__detail {
   color: var(--secondary);
 }

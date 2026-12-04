@@ -128,12 +128,16 @@ class AndroidUserSetup(
         if (prefs.contains(KEY_ENTERED)) prefs.edit().remove(KEY_ENTERED).commit()
     }
 
+    /** Kept in memory, for this process only, where the run can't be read or the mark can't be written. */
     override fun entered() {
         val stamp = thisRun
-        if (stamp == null) inMemory = true else prefs.edit().putString(KEY_ENTERED, stamp).commit()
+        if (stamp != null && prefs.edit().putString(KEY_ENTERED, stamp).commit()) return
+        if (stamp != null) Log.w(TAG, "kiosk entry mark not written: kept for this process only")
+        inMemory = true
     }
 
-    override fun enteredThisRun(): Boolean = thisRun?.let { prefs.getString(KEY_ENTERED, null) == it } ?: inMemory
+    override fun enteredThisRun(): Boolean =
+        inMemory || thisRun?.let { prefs.getString(KEY_ENTERED, null) == it } == true
 
     /** Whether a configuration's kiosk waits for the setup wizard now, for telemetry: a read, which writes nothing. */
     fun waitsNow(): Boolean = prefs.getBoolean(KEY_WAITING, false) && !isComplete()

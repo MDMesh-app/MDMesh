@@ -22,11 +22,11 @@ import kotlinx.serialization.Serializable
  * Unknown / unsupported keys degrade to `unsupported`, mirroring the open-registry contract;
  * a key whose support check threw fails the command instead.
  *
- * [exclusive] (`ConfigApplier.exclusive`) keeps a re-apply's release out from the toggle's change to its readback.
+ * [exclusive] (`ConfigApplier.exclusive`, required) keeps a re-apply's release out of a change and its readback.
  */
 class PolicyApplyHandler(
     private val toggles: () -> ResolvedToggles,
-    private val exclusive: suspend (suspend () -> CommandResult) -> CommandResult = { it() },
+    private val exclusive: suspend (suspend () -> CommandResult) -> CommandResult,
 ) : CommandHandler {
 
     override val type: String = TYPE

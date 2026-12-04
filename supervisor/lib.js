@@ -313,6 +313,15 @@ function isTerminal(p) {
   return APPLY_TERMINAL.includes(p);
 }
 
+/** apply.sh and rollback.sh exit REFUSED when they started and changed nothing (another updater holds the install, say),
+ *  with the reason on their ERR line. Such a run is no failure, so the record of the last run stays `before`, and
+ *  `refused` ({reason, trigger, at}, in /update/status until the next run starts) says why. Null for any other exit. */
+const REFUSED = 75;
+function refusal(code, run, before, at = Date.now()) {
+  if (code !== REFUSED) return null;
+  return { apply: before, refused: { reason: (run && run.error) || 'Nothing was started.', trigger: run && run.trigger, at } };
+}
+
 /** True iff `buf` hashes to `expectedSha` (hex, case-insensitive). The gate that decides whether a
  *  downloaded APK is allowed to be published to devices — keep it pure + tested. */
 function sha256Matches(buf, expectedSha) {
@@ -368,7 +377,7 @@ function legacyDeploymentAdmin(body) {
 
 module.exports = {
   parseSemver, semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, hostPlatform, missedSecurity,
-  imageTags, imagePins, nextPhase, isTerminal, APPLY_PHASES, APPLY_TERMINAL,
+  imageTags, imagePins, nextPhase, isTerminal, refusal, APPLY_PHASES, APPLY_TERMINAL,
   apkAsset, sha256Matches, recoveryPage, isPublishTemp, assetRequest, fetchAsset, envValue, applyLine, applyRefusal,
   deploymentAdminVerdict, legacyDeploymentAdmin,
 };

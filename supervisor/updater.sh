@@ -11,8 +11,9 @@ dc()    { docker compose "$@"; }
 # (inherited from the setup.sh that exec'd this one) is reused, so a handover keeps the lock. The lock goes when the
 # holder exits, killed or not. Docker Desktop's file sharing between the host and its VM may not carry the lock: no
 # worse than before it existed.
-# Returns 75 when another updater holds the lock, and 1 when it can't be taken at all (a directory this user can't
-# open, a file system without locks), each after its ERR line. The caller exits with it.
+# Returns 75 when another updater holds the lock: a refusal, which apply.sh and rollback.sh signal by exiting 75 with
+# the reason as their ERR line and no PHASE line (lib.js refusal). Returns 1 when it can't be taken at all (a directory
+# this user can't open, a file system without locks): a failure. Each after its ERR line; the caller exits with it.
 UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished."
 update_lock() {
   local why

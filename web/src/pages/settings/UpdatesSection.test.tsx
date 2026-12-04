@@ -178,7 +178,7 @@ describe('Settings → Updates: the new release’s agent when the updater alrea
   });
 });
 
-describe('Settings → Updates: an update another updater kept from starting', () => {
+describe('Settings → Updates: a refused update', () => {
   const render = async (over: Partial<UpdateStatus>) => {
     stubApi();
     const status = { ...STATUS, ...over } as UpdateStatus;
@@ -187,17 +187,12 @@ describe('Settings → Updates: an update another updater kept from starting', (
     await settled();
   };
 
-  it('says nothing changed and to try again: no failure, no recovery, and the update is still offered', async () => {
-    await render({ busy: { trigger: 'manual', at: Date.now() - 60_000 } });
-    const note = await screen.findByText(/didn’t start, because another update, Roll back or/);
-    expect(note.textContent).toContain('Nothing was changed. Try again once it has finished.');
+  it('gives its reason as a note: no failure, no recovery, and the update is still offered', async () => {
+    await render({ refused: { reason: 'Another update is running. Nothing was changed.', trigger: 'manual', at: Date.now() - 60_000 } });
+    const note = await screen.findByText(/didn’t start/);
+    expect(note.textContent).toMatch(/^An update .+ didn’t start: Another update is running. Nothing was changed.$/);
     expect(screen.queryByRole('link', { name: 'Open recovery' })).toBeNull();
     expect(screen.queryByText(/failed|could not roll back/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Update server and console' })).toBeTruthy();
-  });
-
-  it('says automatic updates try again', async () => {
-    await render({ busy: { trigger: 'auto', at: Date.now() } });
-    expect((await screen.findByText(/didn’t start/)).textContent).toContain('Automatic updates try again in a few minutes.');
   });
 });

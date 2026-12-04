@@ -380,17 +380,13 @@ export function UpdatesSection({
         </div>
       ) : null}
 
-      {/* Refused by the install's lock: nothing ran, so no failure and nothing to recover. */}
-      {s && s.busy && !running ? (
+      {/* A refused Update or Roll back: nothing ran, so no failure and nothing to recover. */}
+      {s && s.refused && !running ? (
         <Callout tone="info" role="status" icon={<IconInfo />}>
           <FormattedMessage
-            id="settings.updates.lockBusy"
-            defaultMessage="{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start, because another update, Roll back or <mono>./setup.sh</mono> was running in this install. Nothing was changed. {trigger, select, auto {Automatic updates try again in a few minutes.} other {Try again once it has finished.}}"
-            values={{
-              trigger: s.busy.trigger,
-              ago: ago(s.busy.at),
-              mono: (chunks) => <span className="v2-mono">{chunks}</span>,
-            }}
+            id="settings.updates.refused"
+            defaultMessage="{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
+            values={{ trigger: s.refused.trigger, ago: ago(s.refused.at), reason: s.refused.reason }}
           />
         </Callout>
       ) : null}

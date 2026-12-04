@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# rollback.sh [--check] — restore the most recent pre-update backup (the .env version snapshot + DB dump that
-# apply.sh wrote): stop `server`, restore the DB, recreate `server` + `caddy` on the old versions, health-check.
+# rollback.sh [--check] — undo the last one-click update with its backup (/backups/latest: the .env version snapshot +
+# DB dump that apply.sh wrote), once, and only while .env still names that update: stop `server`, restore the DB,
+# recreate `server` + `caddy` on the old versions, health-check.
 # The break-glass recovery action. Emits PHASE/ERR/OK lines for server.js, mirroring apply.sh, and exits non-zero on
 # any failure. Never touches `supervisor` or `postgres` containers. Data written since the update is discarded.
 # --check changes nothing and takes no lock: it prints "OK <to> <from> <backup time, epoch s>" or "NO <why not>".

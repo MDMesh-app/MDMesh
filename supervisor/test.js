@@ -2792,7 +2792,7 @@ t.test('"Restoring by hand" picks the newest backup whose UPDATED_TO is the runn
       { encoding: 'utf8' }).stdout.split('\n');
     const now = composeEnv(d.envFile(), 'SERVER_VERSION');
     a.equal(list.filter((l) => l.includes(' UPDATED_TO=' + now + ' ')).length, 2, list.join('\n'));
-    a.match(doc, /Pick the newest one whose `UPDATED_TO` equals\s+the `SERVER_VERSION` that runs now/);
+    a.match(doc, /Pick the newest one whose\s+`UPDATED_TO` equals the `SERVER_VERSION` that runs now/);
     a.equal(list.find((l) => l.includes(' UPDATED_TO=' + now + ' ')).split(':')[0],
       fs.readFileSync(path.join(d.backups, 'latest'), 'utf8').trim(), 'the newest one is the update in place');
   } finally { cleanDeploy(d); }

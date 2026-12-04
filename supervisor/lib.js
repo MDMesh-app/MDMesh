@@ -115,7 +115,7 @@ function blockedLogLine(lastReason, blocked) {
  *  the running version, `skipVersion` the auto-apply skip (it never blocks a manual Update; it only marks a running
  *  version whose update failed), `imageOwner` the install's IMAGE_OWNER: a newer release must also pin its images by
  *  digest under that owner, for `platform` (default: this host's; imagePins). The version guard matters beyond the
- *  banner: re-applying the running (or an older) version would overwrite /backups/latest with a dump of the post-update database, leaving nothing to roll back to. */
+ *  banner: re-applying the running (or an older) version would arm Roll back on a dump of the database as it is now, in place of the update before. */
 function applyRefusal({ manifest, current, skipVersion, imageOwner, platform }) {
   if (!manifest) return 'no verified update available';
   const to = manifest.version;

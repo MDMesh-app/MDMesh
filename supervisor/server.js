@@ -616,8 +616,8 @@ function startApply(trigger) {
   return { ok: true };
 }
 
-// Restore the most recent pre-update backup (.env versions + DB) and recreate server+caddy. This is
-// the safety net when an apply leaves the deployment broken — reachable from the recovery page.
+// Undo the last one-click update with its backup (.env versions + DB; rollback.sh refuses any other) and recreate
+// server+caddy. This is the safety net when an apply leaves the deployment broken — reachable from the recovery page.
 function startRollback() {
   if (apply && !isTerminal(apply.phase)) return { ok: false, code: 409, msg: 'an apply/rollback is already in progress' };
   const before = apply;

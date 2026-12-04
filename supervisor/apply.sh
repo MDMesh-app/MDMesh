@@ -174,7 +174,8 @@ phase recreate
 # versions in one write.
 if ! echo "$STAMP" > "$BACKUP_DIR/latest" ||
    ! set_env SERVER_VERSION "$SERVER_PIN" WEB_VERSION "$WEB_PIN" CURRENT_VERSION "$VERSION"; then
-  errln "could not write .env, so nothing was changed. If the disk is full, free some space, then update again."
+  # `latest` may already name this update, so Roll back refuses the backup of the update before (safe).
+  errln "could not write .env or /backups/latest, so the update did not start, and Roll back may no longer undo the update before: see Restoring by hand in docs/UPGRADING.md. If the disk is full, free some space, then update again."
   phase failed
   exit 1
 fi

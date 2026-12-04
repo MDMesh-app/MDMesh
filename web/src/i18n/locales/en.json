@@ -32,6 +32,9 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "settings.updates.failedNoRollback": {
+    "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
+  },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   }

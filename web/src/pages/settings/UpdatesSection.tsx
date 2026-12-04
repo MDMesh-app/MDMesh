@@ -366,6 +366,12 @@ export function UpdatesSection({
                 It didn&rsquo;t pass its checks, so the server went back to{' '}
                 <span className="v2-num">{apply.fromVersion}</span> and its database backup.
               </>
+            ) : s.rollback === null ? (
+              // Its own rollback used the backup (supervisor 0.6.3+): Roll back would be refused.
+              <FormattedMessage
+                id="settings.updates.failedNoRollback"
+                defaultMessage="It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
+              />
             ) : (
               <>It stopped and could not roll back on its own. Recovery can roll back to the backup or retry.</>
             )}

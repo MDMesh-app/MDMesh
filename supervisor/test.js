@@ -2761,6 +2761,43 @@ t.test('once an update rolled back by itself, its dump is used: Roll back is ref
   } finally { cleanDeploy(d); }
 });
 
+t.test('a failed .env write at the recreate does not say nothing was changed: Roll back may no longer undo the update before', () => {
+  const d = makeDeploy(V1);
+  try {
+    armOlder(d);
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'image inspect' });   // the disk fills at the digest check
+    require('fs').chmodSync(d.project, 0o755);
+    a.match(r.out, /PHASE failed/, r.all);
+    a.equal(d.envFile(), V1);
+    // `latest` already names this update, so the button no longer undoes the one to 0.0.1 (refused: safe).
+    a.match(runScript('rollback.sh', ['--check'], d.env).out, /^NO backup \S+ undoes the update to 0\.0\.2/m);
+    a.match(r.err, /^ERR could not write \.env or \/backups\/latest, so the update did not start, and Roll back may no longer undo the update before: see Restoring by hand/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('"Restoring by hand" picks the newest backup whose UPDATED_TO is the running version (an update tried twice)', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_RE: 'compose pull' });   // the download fails
+    a.match(r.out, /PHASE rolled_back/);
+    for (const f of fs.readdirSync(d.backups)) {   // that attempt, an hour earlier
+      const to = path.join(d.backups, f.replace(/^\d{8}-\d{6}/, '20200101-000000'));
+      fs.renameSync(path.join(d.backups, f), to); fs.utimesSync(to, new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3));
+    }
+    r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);   // Update again: done
+    // The doc's listing (newest first) on these backups, and its rule for picking one.
+    const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'UPGRADING.md'), 'utf8').split('### Restoring by hand')[1];
+    const list = cp.spawnSync('sh', ['-c', doc.match(/sh -c '(cd \/backups && [^']*)'/)[1].replace('/backups', d.backups)],
+      { encoding: 'utf8' }).stdout.split('\n');
+    const now = composeEnv(d.envFile(), 'SERVER_VERSION');
+    a.equal(list.filter((l) => l.includes(' UPDATED_TO=' + now + ' ')).length, 2, list.join('\n'));
+    a.match(doc, /Pick the newest one whose `UPDATED_TO` equals\s+the `SERVER_VERSION` that runs now/);
+    a.equal(list.find((l) => l.includes(' UPDATED_TO=' + now + ' ')).split(':')[0],
+      fs.readFileSync(path.join(d.backups, 'latest'), 'utf8').trim(), 'the newest one is the update in place');
+  } finally { cleanDeploy(d); }
+});
+
 t.test('rollback.sh refuses an incomplete backup, or one taken before 0.6.3, before anything stops; --check says why', () => {
   const fs = require('fs'), path = require('path');
   const file = (d, ext) => path.join(d.backups, '20260927-120000' + ext);

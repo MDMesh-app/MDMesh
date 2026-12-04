@@ -511,6 +511,7 @@ for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#ht
   '[2001:DB8::1]:8443,https://[::ffff:1.2.3.4]#https://mdm.example.com#' \
   'https://[1:2:3:4:5:6:7:8],[1:2:3:4:5:6:1.2.3.4]#https://mdm.example.com#' \
   'https://[1:2:3:4:5::1.2.3.4]#https://mdm.example.com#' \
+  'https://1mdm,1b.example#https://mdm.example.com#' \
   'https://[1:2]#https://mdm.example.com#"[1:2]" is not a host name' \
   'https://[::1.2.3]#https://mdm.example.com#is not a host name' 'a.1b#https://mdm.example.com#is not a host name'; do
   list=${c%%#*}; base=${c#*#}; want=${base#*#}; base=${base%%#*}

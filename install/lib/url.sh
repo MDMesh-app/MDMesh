@@ -114,12 +114,12 @@ _mdm_origin() {
   printf '%s://%s' "$scheme" "$hp"
 }
 # _mdm_uri_host HOST: succeeds when HOST (from a URL mdm_check_base_url passed) is one java.net.URI, and so the server,
-# takes: an IPv4 address, a host name whose last label starts with a letter, or a well-formed [IPv6] address.
+# takes: an IPv4 address, a host name (with dots, its last label starts with a letter), or a well-formed [IPv6] address.
 _mdm_uri_host() {
   local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
   case "$h" in
     \[*\]) h=${h:1:-1} ;;
-    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^([a-zA-Z0-9]($l)?\.)*[a-zA-Z]($l)?$ ]]; return ;;
+    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
   esac
   [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
   case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac

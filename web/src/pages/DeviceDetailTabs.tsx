@@ -68,7 +68,7 @@ import {
    =============================================================================================================== */
 
 type Section = 'hardware' | 'dynamic' | 'security' | 'identity' | 'top';
-type Snap = Record<Section, Record<string, unknown>>;
+type Snap = Record<Section, Record<string, unknown>> & { waitsForSetup?: boolean }; // the page's, as for its rail
 
 interface RowSpec {
   label: string;
@@ -171,14 +171,7 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
     rows: [
       { label: 'Screen', keys: [['dynamic', 'screenOn']], render: (s) => yesNo(s.dynamic.screenOn, 'On', 'Off') },
       { label: 'Lock', keys: [['dynamic', 'locked']], render: (s) => yesNo(s.dynamic.locked, 'Locked', 'Unlocked') },
-      {
-        label: 'Kiosk',
-        keys: [['dynamic', 'kioskActive'], ['dynamic', 'kioskWaitsFor']],
-        render: (s) =>
-          s.dynamic.kioskActive !== true && s.dynamic.kioskWaitsFor === 'setupWizard'
-            ? <FormattedMessage {...setupWaitMessages.waiting} />
-            : yesNo(s.dynamic.kioskActive, 'Running', 'Off'),
-      },
+      { label: 'Kiosk', keys: [['dynamic', 'kioskActive'], ['dynamic', 'kioskWaitsFor']], render: (s) => (s.waitsForSetup ? <FormattedMessage {...setupWaitMessages.waiting} /> : yesNo(s.dynamic.kioskActive, 'Running', 'Off')) },
       { label: 'Foreground app', keys: [['dynamic', 'foregroundApp']], render: (s) => str(s.dynamic.foregroundApp), mono: true },
       { label: 'Uptime', keys: [['dynamic', 'uptimeMs']], render: (s) => (teleNum(s.dynamic.uptimeMs) != null ? duration(s.dynamic.uptimeMs as number) : undefined) },
       { label: 'Last boot', keys: [['dynamic', 'lastBootAt']], render: (s) => (teleNum(s.dynamic.lastBootAt) ? fmtDateTime(s.dynamic.lastBootAt as number) : undefined) },
@@ -238,7 +231,7 @@ function raw(v: unknown): string {
   return String(v);
 }
 
-function telemetryGroups(t: TelemetrySnapshot): Array<{ title: string; items: KeyValueItem[] }> {
+function telemetryGroups(t: TelemetrySnapshot, waitsForSetup?: boolean): Array<{ title: string; items: KeyValueItem[] }> {
   const top = teleObj(t);
   const s: Snap = {
     hardware: teleObj(top.hardware),
@@ -246,6 +239,7 @@ function telemetryGroups(t: TelemetrySnapshot): Array<{ title: string; items: Ke
     security: teleObj(top.security),
     identity: teleObj(top.identity),
     top,
+    waitsForSetup,
   };
   const used = new Set<string>();
   const out: Array<{ title: string; items: KeyValueItem[] }> = [];
@@ -300,7 +294,7 @@ function telemetryLayout(groups: TeleGroup[]): Array<{ group: TeleGroup; span: 6
   return out;
 }
 
-export function TelemetryTab({ telemetry, loaded, reportedAt }: { telemetry: TelemetrySnapshot | null; loaded: boolean; reportedAt?: number }) {
+export function TelemetryTab({ telemetry, loaded, reportedAt, waitsForSetup }: { telemetry: TelemetrySnapshot | null; loaded: boolean; reportedAt?: number; waitsForSetup?: boolean }) {
   if (!telemetry) {
     if (!loaded) {
       return (
@@ -323,7 +317,7 @@ export function TelemetryTab({ telemetry, loaded, reportedAt }: { telemetry: Tel
       </Card>
     );
   }
-  const layout = telemetryLayout(telemetryGroups(telemetry));
+  const layout = telemetryLayout(telemetryGroups(telemetry, waitsForSetup));
   return (
     <div className="v2-device-tele">
       {reportedAt ? (

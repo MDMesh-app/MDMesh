@@ -5,8 +5,6 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
-import { render } from '../test/render';
-import { TelemetryTab } from './DeviceDetailTabs';
 
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 const CONFIG = { id: 3, name: 'Front desk', kioskMode: true, mainAppId: 11 };
@@ -18,6 +16,8 @@ function openControl({
   kioskActive = false,
   kioskWaitsFor = 'setupWizard' as string | null,
   kioskOutcome = 'applied',
+  dynamic = { kioskActive, kioskWaitsFor } as Record<string, unknown>,
+  tab = 'control',
 } = {}) {
   stubApi((path) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
@@ -26,7 +26,7 @@ function openControl({
     if (p === `/agent/v1/devices/${DEVICE.number}/state`) {
       return { battery: 80, charging: false, locked: false, kioskActive, agentVersion: '0.7.0', updatedAt: Date.now() };
     }
-    if (p === `/agent/v1/devices/${DEVICE.number}/telemetry`) return { dynamic: { kioskActive, kioskWaitsFor } };
+    if (p === `/agent/v1/devices/${DEVICE.number}/telemetry`) return { dynamic };
     if (p === `/agent/v1/devices/${DEVICE.number}/configStatus`) {
       return {
         configurationId: 3, currentRevision: 'a'.repeat(64), appliedRevision: 'a'.repeat(64), inSync: true, supported: true,
@@ -38,7 +38,7 @@ function openControl({
     if (p === `/agent/v1/devices/${DEVICE.number}/commands`) return [];
     return null;
   });
-  renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}?tab=control` });
+  renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}?tab=${tab}` });
 }
 
 describe('a configured kiosk held for the setup wizard', () => {
@@ -67,20 +67,21 @@ describe('a configured kiosk held for the setup wizard', () => {
   });
 });
 
-describe('the telemetry tab’s Kiosk row', () => {
-  const row = (dynamic: Record<string, unknown>) => {
-    const { container } = render(<TelemetryTab telemetry={{ dynamic }} loaded />);
-    return container.textContent ?? '';
-  };
-
-  it('says Waiting while the device holds the kiosk, and lists the field nowhere else', () => {
-    const text = row({ kioskActive: false, kioskWaitsFor: 'setupWizard' });
-    expect(text).toContain(WAITING);
-    expect(text).not.toContain('kioskWaitsFor');
-  });
-
-  it('says Running or Off otherwise', () => {
-    expect(row({ kioskActive: true })).toContain('Running');
-    expect(row({ kioskActive: false })).not.toContain(WAITING);
+describe('the rail and the telemetry tab’s Kiosk row read the same decision', () => {
+  const DEFERRED = 'deferred: setup wizard not finished: kiosk enters when it is';
+  it.each([
+    ['agent 0.7.0’s kioskWaitsFor', {}, true],
+    ['agent 0.6.2’s deferred outcome', { dynamic: { kioskActive: false }, kioskOutcome: DEFERRED }, true],
+    ['telemetry without kioskActive', { dynamic: { kioskWaitsFor: 'setupWizard' } }, true],
+    ['kioskWaitsFor absent', { dynamic: { kioskActive: false } }, false],
+    ['kioskWaitsFor null', { kioskWaitsFor: null }, false],
+    ['an unknown kioskWaitsFor', { kioskWaitsFor: 'somethingNew' }, false],
+  ])('%s', async (_, input, waits) => {
+    openControl({ ...input, tab: 'telemetry' });
+    const state = await screen.findByRole('region', { name: 'State' });
+    await settled();
+    expect(within(state).queryByText(WAITING) != null).toBe(waits);
+    expect(screen.queryAllByText(WAITING)).toHaveLength(waits ? 2 : 0); // the rail too
+    expect(state.textContent).not.toContain('kioskWaitsFor');
   });
 });

@@ -23,7 +23,8 @@ HEALTH_URL="${HEALTH_URL:-http://server:8080/rest/public/name}"
 
 CHECK=; [ "${1:-}" != --check ] || CHECK=1
 cd "$PROJECT_DIR" || { errln "cannot cd $PROJECT_DIR"; phase failed; exit 1; }
-[ -n "$CHECK" ] || update_lock "$PROJECT_DIR" || { errln "$UPDATE_LOCK_HELD"; exit 75; }   # no phase: nothing ran (server.js LOCKED)
+# 75: another updater holds it, a refusal (nothing ran, so no phase; lib.js refusal). --check takes no lock.
+[ -n "$CHECK" ] || update_lock "$PROJECT_DIR" || { _lk=$?; [ "$_lk" = 75 ] || phase failed; exit "$_lk"; }
 # mode_problem, and _mode_env (a .env value as compose reads it: the last line)
 # shellcheck source=supervisor/mode-guard.sh
 . "${BASH_SOURCE[0]%/*}/mode-guard.sh"

@@ -46,6 +46,7 @@ function render(s){
   last=s;
   if(typeof s.applySupported==='boolean')document.body.setAttribute('data-apply',s.applySupported?'1':'0');
   var badge=s.verified?'<span class="ok">verified</span>':'<span class="warn">unverified</span>';
+  var no=s.refused?(s.refused.trigger==='rollback'?'The Roll back':'The update')+' didn’t start: '+s.refused.reason:'';
   document.getElementById('status').innerHTML=
    '<div class="row"><span class="k">Current version</span><span class="mono">'+v(s.current)+'</span></div>'+
    '<div class="row"><span class="k">Latest available</span><span class="mono">'+v(s.latest)+' '+(s.latest?badge:'')+'</span></div>'+
@@ -53,8 +54,7 @@ function render(s){
    '<div class="row"><span class="k">Automatic updates</span><span>'+(s.auto?'<span class="warn">on</span>':'off')+'</span></div>'+
    '<div class="row"><span class="k">Last checked</span><span>'+(s.checkedAt?new Date(s.checkedAt).toLocaleString():'—')+'</span></div>'+
    (s.error?'<div class="row"><span class="k">Note</span><span class="err">'+esc(s.error)+'</span></div>':'')+
-   (s.busy?'<div class="row"><span class="k">Not started</span><span class="warn">'+(s.busy.trigger==='rollback'?'The Roll back':'The update')+
-     ' at '+esc(new Date(s.busy.at).toLocaleTimeString())+' didn’t start: another update, Roll back or ./setup.sh was running. Nothing was changed; try again once it has finished.</span></div>':'');
+   (no?'<div class="row"><span class="k">Not started</span><span class="warn">'+esc(no+' ('+new Date(s.refused.at).toLocaleString()+')')+'</span></div>':'');
   var a=s.apply, card=document.getElementById('applycard');
   if(a){
     card.style.display='';
@@ -64,7 +64,14 @@ function render(s){
        '<span class="mono">'+(esc(a.fromVersion)||'?')+(a.toVersion?(' → '+esc(a.toVersion)):'')+'</span></div>'+
      (a.error?'<div class="row"><span class="k">Detail</span><span class="warn">'+esc(a.error)+'</span></div>':'');
   } else { card.style.display='none'; }
+  // A Roll back started here (rbSent) that has ended or was refused: the button works again, and the note says why
+  // when it never started.
+  if(rbSent&&!(a&&TERMINAL.indexOf(a.phase)<0)){
+    rbSent=false; document.getElementById('rb').disabled=false;
+    document.getElementById('rbmsg').textContent=s.refused&&s.refused.trigger==='rollback'?no:'';
+  }
 }
+var rbSent=false;
 function tick(){fetch('/update/status').then(function(r){return r.json()}).then(render).catch(function(){document.getElementById('status').innerHTML='<div class="row"><span class="err">Status unavailable.</span></div>';});}
 tick();setInterval(tick,3000);
 document.getElementById('rb').onclick=function(){
@@ -74,7 +81,7 @@ document.getElementById('rb').onclick=function(){
   var btn=this, msg=document.getElementById('rbmsg'); btn.disabled=true; msg.textContent='Starting rollback…'; msg.className='note';
   var h={'Accept':'application/json','X-MDMesh-Console':'1'}; var t=document.getElementById('tok').value.trim(); if(t)h['X-Recovery-Token']=t;
   fetch('/update/rollback',{method:'POST',credentials:'include',headers:h}).then(function(r){
-    if(r.status===202){msg.textContent='Rollback started — watch the progress above.';tick();}
+    if(r.status===202){rbSent=true;msg.textContent='Rollback started — watch the progress above.';tick();}
     else{r.json().then(function(b){msg.innerHTML='<span class="err">'+esc(b.error||('HTTP '+r.status))+'</span>';});btn.disabled=false;}
   }).catch(function(e){msg.innerHTML='<span class="err">'+esc(e)+'</span>';btn.disabled=false;});
 };

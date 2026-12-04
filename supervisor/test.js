@@ -1,7 +1,7 @@
 const t = require('node:test');
 const a = require('node:assert');
 const { semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, missedSecurity, imageTags, nextPhase, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp,
-  assetRequest, fetchAsset, envValue, applyLine, applyRefusal, imagePins, deploymentAdminVerdict,
+  assetRequest, fetchAsset, envValue, applyLine, applyRefusal, refusal, imagePins, deploymentAdminVerdict,
   legacyDeploymentAdmin } = require('./lib');
 
 // The digest-pinned refs server.js passes apply.sh after the signed manifest verified (components.images).
@@ -2857,6 +2857,63 @@ t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, no
   }
 });
 
+t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failure with its reason, not "another updater"', () => {
+  for (const [script, args] of [['apply.sh', applyArgs('0.0.3')], ['rollback.sh', []]]) {
+    const d = rollbackDeploy();
+    try {
+      const before = d.envFile();
+      require('fs').chmodSync(d.project, 0o311);   // the scripts can cd into it, but not open it to lock it
+      const r = runScript(script, args, d.env);
+      a.equal(r.code, 1, `${script}: ${r.all}`);
+      a.match(r.out, /PHASE failed/);
+      a.doesNotMatch(r.err, /Another update/, r.all);
+      a.match(r.err, /^ERR could not lock the install directory .*: nothing was changed/m, r.all);
+      a.deepEqual(d.calls(), [], `${script} ran docker`);
+      require('fs').chmodSync(d.project, 0o755);
+      a.equal(d.envFile(), before);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('recovery.html: a refused Roll back leaves the button usable and gives the reason', async () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, 'recovery.html'), 'utf8');
+  const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+  const els = {};
+  const el = (id) => (els[id] ||= { id, value: '', disabled: false, textContent: '', innerHTML: '', className: '', style: {} });
+  let status = { current: '0.0.2', apply: null, refused: null };
+  const fetch = async (url, opt) => {
+    if (url === '/update/rollback' && opt && opt.method === 'POST') {
+      // The supervisor answers 202, and rollback.sh then refuses: no record, only `refused`.
+      status = { ...status, refused: { reason: 'The backup is from 0.6.2.', trigger: 'rollback', at: Date.now() } };
+      return { status: 202, json: async () => ({}) };
+    }
+    return { status: 200, json: async () => status };
+  };
+  const document = { getElementById: el, body: { setAttribute() {} } };
+  require('vm').runInNewContext(script, { document, fetch, confirm: () => true, setInterval: () => 0 });
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  await settle();
+  el('rb').onclick.call(el('rb'));
+  await settle();
+  a.equal(el('rb').disabled, false, 'the Roll back button stays disabled after a refused Roll back');
+  a.equal(el('rbmsg').textContent, 'The Roll back didn’t start: The backup is from 0.6.2.');
+  a.match(el('status').innerHTML, /Not started.*The Roll back didn’t start: The backup is from 0\.6\.2\./);
+});
+
+t.test('refusal: an exit 75 is never a failed run, whatever the reason or trigger; any other exit is no refusal', () => {
+  const before = { phase: 'done', toVersion: '0.0.2' };
+  for (const prev of [before, null]) {
+    for (const trigger of ['manual', 'auto', 'rollback']) {
+      for (const error of ['Another update is running.', 'The backup is from 0.6.2.', 'There is no backup to roll back to.', null]) {
+        const r = refusal(75, { phase: trigger === 'rollback' ? 'rollback' : 'authorizing', trigger, error }, prev, 7);
+        a.equal(r.apply, prev);
+        a.deepEqual(r.refused, { reason: error || 'Nothing was started.', trigger, at: 7 });
+      }
+    }
+  }
+  for (const code of [0, 1, 2, 74, 76, null]) a.equal(refusal(code, { phase: 'pull', trigger: 'auto', error: 'x' }, before), null);
+});
+
 t.test('rollback.sh: no dump and a .env it cannot write: says nothing was changed, not that the database was restored', () => {
   const fs = require('fs'), path = require('path');
   const d = rollbackDeploy();
@@ -2897,13 +2954,14 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // A refusal changed nothing: it is no failed update (the console would send the operator to Roll back). The record
-    // stays the one before it (none here), and `busy` says why nothing started.
-    const s1 = await waitFor(async () => { const x = await status(); return x.busy && x; }, 'the first auto-apply');
+    // stays the one before it (none here), and `refused` says why nothing started.
+    const s1 = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the first auto-apply');
     const polls = gh.hits.releases;
     a.equal(autos(), 1, sup.log());
     a.notEqual(s1.apply && s1.apply.phase, 'failed', 'a held lock is shown as a failed update: ' + JSON.stringify(s1.apply));
     a.equal(s1.apply, null);
-    a.equal(s1.busy.trigger, 'auto');
+    a.equal(s1.refused.trigger, 'auto');
+    a.match(s1.refused.reason, /^Another update, Roll back or \.\/setup\.sh is running in this install/);
     a.equal(s1.autoSkipped, null, 'a held lock is not a failed version');
     a.deepEqual(d.calls(), [], 'nothing changed');
     await pause(1000);
@@ -2911,7 +2969,7 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
 
     // A manual Update in the wait: also 75, and no second retry chain.
     a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
-    const s2 = await waitFor(async () => { const x = await status(); return x.busy && x.busy.trigger === 'manual' && x; }, 'the manual apply');
+    const s2 = await waitFor(async () => { const x = await status(); return x.refused && x.refused.trigger === 'manual' && x; }, 'the manual apply');
     const manualEnd = Date.now();
     a.equal(s2.apply, null, 'the refused manual Update leaves no record: ' + JSON.stringify(s2.apply));
     await waitFor(async () => autos() === 2, 'the retry after RETRY_MS', RETRY + 5000);
@@ -2927,7 +2985,7 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     // Roll back from /recovery, refused the same way: no failed record either.
     a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
       headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } })).status, 202);
-    const s3 = await waitFor(async () => { const x = await status(); return x.busy && x.busy.trigger === 'rollback' && x; }, 'the refused Roll back');
+    const s3 = await waitFor(async () => { const x = await status(); return x.refused && x.refused.trigger === 'rollback' && x; }, 'the refused Roll back');
     a.equal(s3.apply, null, JSON.stringify(s3.apply));
     a.deepEqual(d.calls(), [], 'nothing changed');
   });

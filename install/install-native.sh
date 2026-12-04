@@ -1341,7 +1341,9 @@ UNIT
   ok "Tomcat started as $SVC_USER (systemd unit ${SVC_UNIT}; enabled at boot)"
 else
   # No systemd (container/chroot): fall back to catalina.sh under the service user.
-  as_svc_user "$CATALINA/bin/catalina.sh" start >> "$LOGFILE" 2>&1
+  # Without fd 9: a ./setup.sh that ran this holds the install's update lock on it, and Tomcat, a daemon, would keep
+  # it for as long as it runs.
+  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- >> "$LOGFILE" 2>&1
   ok "Tomcat started as $SVC_USER (no systemd — not supervised)"
 fi
 

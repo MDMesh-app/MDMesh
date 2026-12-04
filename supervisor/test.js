@@ -2707,6 +2707,22 @@ t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, no
   }
 });
 
+t.test('rollback.sh: no dump and a .env it cannot write: says nothing was changed, not that the database was restored', () => {
+  const fs = require('fs'), path = require('path');
+  const d = rollbackDeploy();
+  try {
+    fs.rmSync(path.join(d.backups, '20260927-120000.sql'));
+    fs.chmodSync(d.project, 0o555);   // a full disk: sed -i can't write its temp file
+    const r = runScript('rollback.sh', [], d.env);
+    fs.chmodSync(d.project, 0o755);
+    a.equal(r.code, 1, r.all);
+    a.match(r.out, /PHASE failed/);
+    a.deepEqual(d.calls(), [], 'no stop, no restore, no up:\n' + r.all);
+    a.doesNotMatch(r.err, /database is restored|server stays stopped/, r.all);
+    a.match(r.err, /^ERR \.env could not be written, so nothing was changed/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
 t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the version is not skipped, and GitHub is not polled again; a manual Update in the wait adds no second retry',
   { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 60000 }, async (tt) => {
     const fs = require('fs'), path = require('path');

@@ -55,16 +55,18 @@ _why="$(mode_problem "${OLD_CURRENT:-}")"
 [ -n "$_why" ] || _why="$(mode_problem "${OLD_WEB:-}")"
 if [ -n "$_why" ]; then errln "$_why"; phase failed; exit 1; fi
 # Restore the database dump with the server stopped; .env keeps naming the running version until that succeeded.
+# The versions are then written in one write. If that fails, .env still names the version rolled back from, whose
+# images must not start on the restored database: the server stays stopped, and Roll back restores the same backup
+# again. With no dump nothing was stopped or restored, so nothing has changed.
 if [ -s "$SQL_SNAP" ]; then
   restore_db "$SQL_SNAP" "$BACKUP_DIR/$STAMP.restore.log" || { phase failed; exit 1; }
+  env_failed="the database is restored, but .env could not be written, so it still names the version rolled back from and the server stays stopped. If the disk is full: free space outside /backups (the backup there is needed), then Roll back again from /recovery."
 else
   errln "db dump $SQL_SNAP missing/empty — restored versions only"
+  env_failed=".env could not be written, so nothing was changed: no database was restored and .env still names the version rolled back from. If the disk is full, free some space."
 fi
-
-# The versions in one write. If it fails, .env still names the version rolled back from, whose images must not start
-# on the restored database: the server stays stopped, and Roll back restores the same backup again.
 if [ -n "$OLD_SERVER" ] && ! set_env SERVER_VERSION "$OLD_SERVER" WEB_VERSION "$OLD_WEB" CURRENT_VERSION "$OLD_CURRENT"; then
-  errln "the database is restored, but .env could not be written, so it still names the version rolled back from and the server stays stopped. If the disk is full: free space outside /backups (the backup there is needed), then Roll back again from /recovery."
+  errln "$env_failed"
   phase failed
   exit 1
 fi

@@ -379,6 +379,18 @@ export function UpdatesSection({
         </div>
       ) : null}
 
+      {/* Refused by the install's lock: nothing ran, so no failure and nothing to recover. */}
+      {s && s.busy && !running ? (
+        <Callout tone="info" role="status" icon={<IconInfo />}>
+          {s.busy.trigger === 'rollback' ? 'A Roll back' : 'An update'} {ago(s.busy.at)} didn&rsquo;t start, because
+          another update, Roll back or <span className="v2-mono">./setup.sh</span> was running in this install. Nothing
+          was changed.{' '}
+          {s.busy.trigger === 'auto'
+            ? 'Automatic updates try again in a few minutes.'
+            : 'Try again once it has finished.'}
+        </Callout>
+      ) : null}
+
       {s && justDone && apply && !running ? (
         <Callout tone="ok" role="status" icon={<IconCheck />}>
           <span className="v2-settings-callout-row">

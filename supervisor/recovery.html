@@ -50,7 +50,9 @@ function render(s){
    '<div class="row"><span class="k">Update available</span><span>'+(s.updateAvailable?'<span class="warn">yes</span>':'no')+'</span></div>'+
    '<div class="row"><span class="k">Automatic updates</span><span>'+(s.auto?'<span class="warn">on</span>':'off')+'</span></div>'+
    '<div class="row"><span class="k">Last checked</span><span>'+(s.checkedAt?new Date(s.checkedAt).toLocaleString():'—')+'</span></div>'+
-   (s.error?'<div class="row"><span class="k">Note</span><span class="err">'+esc(s.error)+'</span></div>':'');
+   (s.error?'<div class="row"><span class="k">Note</span><span class="err">'+esc(s.error)+'</span></div>':'')+
+   (s.busy?'<div class="row"><span class="k">Not started</span><span class="warn">'+(s.busy.trigger==='rollback'?'The Roll back':'The update')+
+     ' at '+esc(new Date(s.busy.at).toLocaleTimeString())+' didn’t start: another update, Roll back or ./setup.sh was running. Nothing was changed; try again once it has finished.</span></div>':'');
   var a=s.apply, card=document.getElementById('applycard');
   if(a){
     card.style.display='';

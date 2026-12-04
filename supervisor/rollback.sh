@@ -20,7 +20,7 @@ HEALTH_URL="${HEALTH_URL:-http://server:8080/rest/public/name}"
 . "${BASH_SOURCE[0]%/*}/updater.sh"
 
 cd "$PROJECT_DIR" || { errln "cannot cd $PROJECT_DIR"; phase failed; exit 1; }
-update_lock "$PROJECT_DIR" || { errln "$UPDATE_LOCK_HELD"; phase failed; exit 75; }
+update_lock "$PROJECT_DIR" || { errln "$UPDATE_LOCK_HELD"; exit 75; }   # no phase: nothing ran (server.js LOCKED)
 # mode_problem, and _mode_env (a .env value as compose reads it: the last line)
 # shellcheck source=supervisor/mode-guard.sh
 . "${BASH_SOURCE[0]%/*}/mode-guard.sh"

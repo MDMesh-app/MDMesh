@@ -31,6 +31,9 @@ export interface UpdateStatus {
   checkedAt: number | null;
   error: string | null;
   apply: ApplyState | null;
+  /** The last Update or Roll back that didn't start because another update, Roll back or ./setup.sh held the install
+   *  (nothing changed; `apply` stays the record before it), until the next one starts. Absent before 0.6.3. */
+  busy?: { trigger: 'manual' | 'auto' | 'rollback'; at: number } | null;
   auto: boolean;
   /** The release automatic updates will not apply again (its update failed or was rolled back), from the
    *  supervisor's auto.json `skipVersion`. A manual Update still applies it; a newer release still auto-applies. */

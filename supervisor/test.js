@@ -2698,7 +2698,7 @@ t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, no
       const r = cp.spawnSync('bash', ['-c', 'exec 8<"$1" && flock -n 8 && shift && exec bash "$@"', '_', d.project,
         require('path').join(__dirname, script), ...args], { env: d.env, encoding: 'utf8', timeout: 30000 });
       a.equal(r.status, 75, `${script}: ${r.stdout}${r.stderr}`);
-      a.match(r.stdout, /PHASE failed/);
+      a.doesNotMatch(r.stdout, /PHASE/, 'a refusal is no phase of an update: ' + r.stdout);
       a.match(r.stderr, /^ERR Another update, Roll back or \.\/setup\.sh is running in this install; nothing was changed\./m);
       a.deepEqual(d.calls(), [], `${script} ran docker`);
       a.equal(d.envFile(), before);
@@ -2737,6 +2737,7 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
     gh = await fakeGitHub(d.dir, { version: '0.0.2' });
     authz = await fakeAuthz();
+    fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
     const RETRY = 7200; // RETRY_MS at a 0.02 h poll interval (72 s, past the end of this test)
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
       SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
@@ -2744,11 +2745,14 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     const autos = () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length;
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-    const s1 = await waitFor(async () => { const x = await status(); return x.apply && isTerminal(x.apply.phase) && x; }, 'the first auto-apply');
+    // A refusal changed nothing: it is no failed update (the console would send the operator to Roll back). The record
+    // stays the one before it (none here), and `busy` says why nothing started.
+    const s1 = await waitFor(async () => { const x = await status(); return x.busy && x; }, 'the first auto-apply');
     const polls = gh.hits.releases;
-    a.equal(s1.apply.trigger, 'auto');
-    a.equal(s1.apply.phase, 'failed');
-    a.match(s1.apply.error || '', /Another update, Roll back or \.\/setup\.sh is running/, sup.log());
+    a.equal(autos(), 1, sup.log());
+    a.notEqual(s1.apply && s1.apply.phase, 'failed', 'a held lock is shown as a failed update: ' + JSON.stringify(s1.apply));
+    a.equal(s1.apply, null);
+    a.equal(s1.busy.trigger, 'auto');
     a.equal(s1.autoSkipped, null, 'a held lock is not a failed version');
     a.deepEqual(d.calls(), [], 'nothing changed');
     await pause(1000);
@@ -2756,8 +2760,9 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
 
     // A manual Update in the wait: also 75, and no second retry chain.
     a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
-    await waitFor(async () => { const x = await status(); return x.apply.trigger === 'manual' && isTerminal(x.apply.phase); }, 'the manual apply');
+    const s2 = await waitFor(async () => { const x = await status(); return x.busy && x.busy.trigger === 'manual' && x; }, 'the manual apply');
     const manualEnd = Date.now();
+    a.equal(s2.apply, null, 'the refused manual Update leaves no record: ' + JSON.stringify(s2.apply));
     await waitFor(async () => autos() === 2, 'the retry after RETRY_MS', RETRY + 5000);
     // A second timer from the manual Update would self-apply again RETRY after it ended; the one wait does so only
     // RETRY after the retry above.
@@ -2767,4 +2772,11 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     a.equal((await status()).autoSkipped, null);
     const auto = path.join(d.dir, 'auto.json');
     a.equal(fs.existsSync(auto) ? JSON.parse(fs.readFileSync(auto, 'utf8')).skipVersion ?? null : null, null);
+
+    // Roll back from /recovery, refused the same way: no failed record either.
+    a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+      headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } })).status, 202);
+    const s3 = await waitFor(async () => { const x = await status(); return x.busy && x.busy.trigger === 'rollback' && x; }, 'the refused Roll back');
+    a.equal(s3.apply, null, JSON.stringify(s3.apply));
+    a.deepEqual(d.calls(), [], 'nothing changed');
   });

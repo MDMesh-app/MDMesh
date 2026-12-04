@@ -71,10 +71,7 @@ public final class KioskExitPin {
         return asks(type, payload, CONFIGURED_PIN);
     }
 
-    /**
-     * The {@code kiosk.enter} payload key that asks for the whole kiosk the target device's configuration defines (Return
-     * to configured kiosk): the server builds it per device, and every other key of the payload is ignored.
-     */
+    /** Asks for the kiosk the device's configuration defines, built per device; the payload's other keys are ignored. */
     public static final String CONFIGURED = "configured";
 
     /** Why Return to configured kiosk can't be sent to a device whose configuration has kiosk mode off. */
@@ -101,9 +98,8 @@ public final class KioskExitPin {
      * Why a {@code kiosk.enter} command may not be queued with the PIN in its payload ({@code password}), or null when
      * it may: no PIN (no exit on the device) or one that follows the rule. A payload asking for the configured PIN
      * ({@link #wantsConfiguredPin}) or kiosk ({@link #wantsConfiguredKiosk}) passes: whatever PIN it carries is
-     * replaced. Any other type, and a payload that
-     * isn't a JSON object (the agent reports it), pass. There is no exemption to look up, so the answer says nothing
-     * about any stored PIN.
+     * replaced. Any other type, and a payload that isn't a JSON object (the agent reports it), pass. There is no
+     * exemption to look up, so the answer says nothing about any stored PIN.
      */
     public static String enterCommandProblem(String type, String payload) {
         if (!isKioskEnter(type) || wantsConfiguredPin(type, payload) || wantsConfiguredKiosk(type, payload)) return null;

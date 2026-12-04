@@ -296,7 +296,7 @@ public class AgentAdminResource {
         try {
             devicePayload = forDevice(body.getType(), payload, device, new HashMap<>());
         } catch (ConfiguredKioskUnavailable e) {
-            return Response.ERROR(e.error);
+            return Response.ERROR(e.getMessage());
         }
 
         AgentCommand command;
@@ -386,15 +386,12 @@ public class AgentAdminResource {
         return DesiredConfigBuilder.toKioskJson(doc.getKiosk());
     }
 
-    /** A command asks for the device's configured kiosk or PIN, and its configuration has none to give. */
+    /**
+     * A command asks for the device's configured kiosk or PIN, and its configuration has none to give. The message is
+     * the error the console shows: a message key, or a plain sentence.
+     */
     private static final class ConfiguredKioskUnavailable extends Exception {
-        /** The error the console shows: a message key, or a plain sentence. */
-        final String error;
-
-        ConfiguredKioskUnavailable(String error) {
-            super(error);
-            this.error = error;
-        }
+        ConfiguredKioskUnavailable(String error) { super(error); }
     }
 
     /** The answer when the device was deleted while the request ran: the one an unknown device gets. */

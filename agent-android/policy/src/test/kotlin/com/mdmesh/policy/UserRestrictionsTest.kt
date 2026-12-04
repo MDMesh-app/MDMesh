@@ -1,6 +1,5 @@
 package com.mdmesh.policy
 
-import android.os.UserManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -101,7 +100,7 @@ class UserRestrictionsTest {
     fun `every toggle key has both rows, and no restriction another MDMesh feature writes`() {
         val others = UserRestrictions.forKey("factoryReset")!! + UserRestrictions.forKey("safeBoot")!! +
             UserRestrictions.DISALLOW_CONFIG_LOCATION + UserRestrictions.DISALLOW_CHANGE_WIFI_STATE +
-            UserManager.DISALLOW_CONFIG_WIFI // the wifi policy's
+            UserRestrictions.DISALLOW_CONFIG_WIFI
         for (key in UserRestrictions.TOGGLE_KEYS.keys) {
             val restrictions = requireNotNull(UserRestrictions.forKey(key)) { "$key has no forKey row" }
             requireNotNull(UserRestrictions.minSdkForKey(key)) { "$key has no minSdkForKey row" }

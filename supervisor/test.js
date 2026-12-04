@@ -2725,6 +2725,30 @@ t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failur
   }
 });
 
+t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a warning, as before the lock; another flock error still fails', () => {
+  // What busybox and util-linux flock print and return for ENOLCK and EBADF (seen with a seccomp filter on flock(2)),
+  // translated unless LC_ALL=C.
+  const flock = (who, rc, msg) => `#!/bin/sh\n[ "$LC_ALL" = C ] || exit 3\necho "flock: ${who}: ${msg}" >&2\nexit ${rc}\n`;
+  for (const [stub, ok] of [[flock('', 1, 'No locks available'), true], [flock('9', 71, 'No locks available'), true],
+    [flock('9', 65, 'Bad file descriptor'), false]]) {
+    const d = rollbackDeploy();
+    try {
+      require('fs').writeFileSync(require('path').join(d.env.PATH.split(':')[0], 'flock'), stub, { mode: 0o755 });
+      const r = runScript('rollback.sh', [], d.env);
+      if (ok) {
+        a.equal(r.code, 0, r.all);
+        a.match(r.err, /^WARNING: this file system doesn't support locks \(.*\); running without the update lock\.$/m, r.all);
+        a.match(d.envFile(), /^SERVER_VERSION=0\.0\.1$/m, 'it rolled back');
+      } else {
+        a.equal(r.code, 1, r.all);
+        a.match(r.out, /PHASE failed/);
+        a.match(r.err, /^ERR could not lock the install directory .*\(flock: 9: Bad file descriptor\): nothing was changed/m, r.all);
+        a.deepEqual(d.calls(), [], r.all);
+      }
+    } finally { cleanDeploy(d); }
+  }
+});
+
 t.test('recovery.html: a refused Roll back leaves the button usable and gives the reason', async () => {
   const html = require('fs').readFileSync(require('path').join(__dirname, 'recovery.html'), 'utf8');
   const script = html.match(/<script>([\s\S]*)<\/script>/)[1];

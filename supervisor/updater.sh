@@ -13,16 +13,21 @@ dc()    { docker compose "$@"; }
 # worse than before it existed.
 # Returns 75 when another updater holds the lock: a refusal, which apply.sh and rollback.sh signal by exiting 75 with
 # the reason as their ERR line and no PHASE line (lib.js refusal). Returns 1 when it can't be taken at all (a directory
-# this user can't open, a file system without locks): a failure. Each after its ERR line; the caller exits with it.
+# this user can't open, any other flock error): a failure. Each after its ERR line; the caller exits with it. A file
+# system without locks (ENOLCK: NFSv3 without lockd) gets a warning and runs unlocked, as before the lock existed.
 UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished."
 update_lock() {
   local why
   if ! [ /dev/fd/9 -ef "$1" ] && ! exec 9<"$1"; then
     errln "could not lock the install directory $1 (see the line above): nothing was changed."; return 1
   fi
-  why="$(flock -n 9 2>&1)" && return 0
-  # flock says nothing when another holder has the lock; any other failure says why.
+  why="$(LC_ALL=C flock -n 9 2>&1)" && return 0
+  # flock says nothing when another holder has the lock; any other failure says why. busybox and util-linux both print
+  # ENOLCK's strerror, kept in English by LC_ALL=C.
   if [ -z "$why" ]; then errln "$UPDATE_LOCK_HELD"; return 75; fi
+  case $why in *": No locks available")
+    echo "WARNING: this file system doesn't support locks ($why); running without the update lock." >&2; return 0;;
+  esac
   errln "could not lock the install directory $1 ($why): nothing was changed."; return 1
 }
 

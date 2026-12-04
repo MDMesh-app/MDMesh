@@ -1516,7 +1516,7 @@ t.test('apply.sh: healthy means the server still answers after the edge settles'
   } finally { fs.rmSync(d2.dir, { recursive: true, force: true }); }
 });
 
-t.test('apply.sh: a failed pull changed no container, so it resets .env only: no stop, no restore, no downtime', () => {
+t.test('apply.sh: a failed pull changes nothing: no .env write, no stop, no restore, no downtime', () => {
   const fs = require('fs');
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
@@ -1831,7 +1831,7 @@ t.test('apply.sh refuses refs that are missing, malformed or under another owner
 });
 
 t.test('apply.sh: a compose file that does not resolve to the pinned refs is refused before the backup; a pulled image '
-  + 'without the signed digest resets .env only (no container changed)', () => {
+  + 'without the signed digest changes nothing (no container, no .env)', () => {
   const fs = require('fs');
   // The compose check runs before the backup: a mismatch changes nothing at all.
   for (const [knob, want] of [

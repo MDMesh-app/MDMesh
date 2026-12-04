@@ -135,7 +135,9 @@ rollback() {
     phase failed
     return
   fi
-  if healthy; then phase rolled_back; else errln "still unhealthy after rollback (${HEALTH_TIMEOUT}s) — manual intervention needed"; phase failed; fi
+  if healthy; then phase rolled_back; return; fi
+  errln "still unhealthy after the rollback (${HEALTH_TIMEOUT}s); .env names the old versions and the database is restored, so restore no backup: see why with 'docker compose logs server' in the install directory, then run 'docker compose restart server'."
+  phase failed
 }
 
 # ---------------- backup ----------------

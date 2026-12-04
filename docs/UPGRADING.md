@@ -320,7 +320,8 @@ A rollback, after a failed update or from **Roll back**:
 - `./setup.sh` changed the version since;
 - its backup is missing a file, or was taken before 0.6.3.
 
-To restore an older backup, see [Restoring by hand](#restoring-by-hand).
+To restore an older backup, see [Restoring by hand](#restoring-by-hand). If the old server did not start after a
+rollback, restore nothing: start it, as that section's first paragraph says.
 
 If the restore fails, nothing changes: it runs in one transaction, and `.env` still matches the database. `server`
 stays **stopped** on purpose, so the old version can't run on the wrong database. Fix the cause, then press
@@ -332,7 +333,12 @@ docker compose exec supervisor cat /backups/<stamp>.restore.log
 
 ### Restoring by hand
 
-From the install directory, list the backups, newest first, and the version that runs now:
+If the last update or **Roll back** said "could not start the old server" or "still unhealthy after the rollback",
+don't restore a backup. Its rollback already restored the database and `.env`, and the rule below would pick the
+backup of the update before, losing everything written since. Start the old server instead with
+`docker compose up -d server caddy`, and see why it stopped with `docker compose logs server`.
+
+Otherwise, from the install directory, list the backups, newest first, and the version that runs now:
 
 ```bash
 docker compose exec -T supervisor sh -c 'cd /backups && for f in $(ls -t *.env); do echo "${f%.env}: $(tr "\n" " " < "$f")"; done'

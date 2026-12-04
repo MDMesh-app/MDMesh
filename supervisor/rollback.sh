@@ -43,7 +43,9 @@ BY_HAND="To restore a backup by hand, see Restoring by hand in docs/UPGRADING.md
 STAMP="$(cat "$BACKUP_DIR/latest" 2>/dev/null)"
 ENV_SNAP="$BACKUP_DIR/$STAMP.env"
 SQL_SNAP="$BACKUP_DIR/$STAMP.sql"
-[ -n "$STAMP" ] || refuse "there is no update to roll back: none ran, or the last one was already rolled back. $BY_HAND"
+# No Restoring by hand pointer here: once a rollback restored the database, its rule picks the update before's backup.
+[ -n "$STAMP" ] ||
+  refuse "there is no update to roll back: none ran, or the last one was already rolled back and its database restored. If the old server is down or unhealthy after that, restore no backup: run 'docker compose up -d server caddy' in the install directory; 'docker compose logs server' shows why."
 if [ ! -f "$ENV_SNAP" ] || [ ! -s "$SQL_SNAP" ]; then
   refuse "backup $STAMP is incomplete (its .env snapshot or database dump is missing or empty), so nothing was changed. $BY_HAND"
 fi
@@ -90,6 +92,6 @@ if ! dc up -d --no-deps server caddy; then
 fi
 
 if healthy; then phase rolled_back; echo "OK ${OLD_CURRENT:-}"; exit 0; fi
-errln "still unhealthy after rollback (${HEALTH_TIMEOUT}s) — manual intervention needed"
+errln "still unhealthy after the rollback (${HEALTH_TIMEOUT}s); .env names the old versions and the database is restored, so restore no backup: see why with 'docker compose logs server' in the install directory, then run 'docker compose restart server'."
 phase failed
 exit 1

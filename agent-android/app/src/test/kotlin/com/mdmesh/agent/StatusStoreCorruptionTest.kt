@@ -25,7 +25,7 @@ class StatusStoreCorruptionTest {
 
     /** Opens the status screen and waits for it to show [expected] as the Device ID (read from storage). */
     private fun assertShowsDeviceId(expected: String) {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(StatusActivity::class.java).setup().get()
         // Without the zero-width breaks the screen puts in for wrapping.
         fun shown() = activity.findViewById<TextView>(R.id.status_device_id).text.toString().replace("\u200B", "")
         storage.eventually("the Device ID $expected, showing \"${shown()}\"") { shown() == expected }

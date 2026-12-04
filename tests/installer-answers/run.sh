@@ -885,29 +885,16 @@ RC=0; out=$(env -i bash -c '. "$1"; . "$2"; r=""
 [ "$out" = "r=" ] || fail "mdm_compose_has_proxy or mode_problem got these wrong: $out"
 ok
 
-# A setup.sh re-run to the end, with a docker stub that answers like a running stack (server booted, database seeded):
-# the always-run database repairs run whether or not the edge stays up; an edge that doesn't stay up then fails the
-# run, after the summary, with its logs.
-mkdir -p "$WORK/stubs-full"
-# shellcheck disable=SC2016  # the stub's own variables
-printf '%s\n' '#!/bin/sh' 'echo "docker $*" >> "$STUB_LOG"' 'case "$*" in' \
-  '  *"exec -T -u mdmesh server cat"*) echo OK ;;' \
-  '  *psql*"FROM settings)||"*) echo 1/0 ;;' \
-  '  *psql*"createnewdevices AND"*) echo 1 ;;' \
-  '  *psql*) cat > "$STUB_LOG.stdin" ;;' \
-  '  "compose ps -a -q caddy") echo edge1 ;;' \
-  '  "inspect --format {{json .HostConfig.PortBindings}} "*) grep -q " up -d" "$STUB_LOG" || { echo "{}"; exit 0; }   # before up: none' \
-  '    [ "$STUB_BIND" != fail ] || exit 1; echo "$STUB_BIND" ;;' \
-  '  "inspect "*) echo "$STUB_EDGE t0" ;;' \
-  '  "compose logs"*) echo "the edge log line" ;;' \
-  'esac' 'exit 0' > "$WORK/stubs-full/docker"
-chmod +x "$WORK/stubs-full/docker"
+# A setup.sh re-run to the end, with a docker stub that answers like a running stack (tests/lib/docker-stub.sh: server
+# booted, database seeded): the always-run database repairs run whether or not the edge stays up; an edge that doesn't
+# stay up then fails the run, after the summary, with its logs.
+mkdir -p "$WORK/stubs-stack"; cp -- "$REPO/tests/lib/docker-stub.sh" "$WORK/stubs-stack/docker"; chmod +x "$WORK/stubs-stack/docker"
 for e in restarting running; do
   rm -rf -- "$WORK/src10"; mkdir -p "$WORK/src10/install"; cp_setup "$WORK/src10"; cp -R -- "$REPO/install/lib" "$REPO/install/sql" "$WORK/src10/install/"
   printf '%s\n' DB_PASSWORD=x HASH_SECRET=y BASE_URL=https://mdm.example.com SITE_ADDRESS=mdm.example.com \
     COMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml COMPOSE_PROFILES= IMAGE_OWNER=local > "$WORK/src10/.env"
   : > "$WORK/full.log"; RC=0
-  (cd "$WORK/src10" && env -i PATH="$WORK/stubs-full:$PATH" HOME="$WORK" STUB_LOG="$WORK/full.log" STUB_EDGE=$e STUB_BIND="$EDGE_BOTH" MDM_EDGE_SETTLE=0 \
+  (cd "$WORK/src10" && env -i PATH="$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/full.log" STUB_EDGE=$e STUB_BIND="$EDGE_BOTH" MDM_EDGE_SETTLE=0 \
     bash ./setup.sh < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
   repairs=$(grep -n 'createnewdevices AND' "$WORK/full.log" | head -1 | cut -d: -f1 || true)
   edge=$(grep -n '^docker inspect ' "$WORK/full.log" | head -1 | cut -d: -f1 || true)
@@ -931,7 +918,7 @@ for c in "docker-compose.yml:$D||fail|claim" "docker-compose.yml:mine.yml||$EDGE
   printf '%s\n' DB_PASSWORD=x HASH_SECRET=y BASE_URL=https://mdm.example.com SITE_ADDRESS=mdm.example.com \
     "COMPOSE_FILE=$list" "COMPOSE_PROFILES=$prof" IMAGE_OWNER=local > "$WORK/src10/.env"
   : > "$WORK/full.log"; RC=0
-  (cd "$WORK/src10" && env -i PATH="$WORK/stubs-full:$PATH" HOME="$WORK" STUB_LOG="$WORK/full.log" STUB_EDGE=running STUB_BIND="$bind" \
+  (cd "$WORK/src10" && env -i PATH="$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/full.log" STUB_EDGE=running STUB_BIND="$bind" \
     MDM_EDGE_SETTLE=0 bash ./setup.sh < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
   up=0; ! grep -qF '== MDMesh is up ==' "$WORK/out/o" || up=1
   claims=0; ! grep -qE 'entry point \(ports? |ports? [0-9/]+ (is|are) open' "$WORK/out/o" || claims=1
@@ -1095,6 +1082,30 @@ qs_run MDMESH_MODE=proxy
   && grep -qxF DB_PASSWORD=keepme "$WORK/qs7/mdmesh/.env" && grep -qF 'MDMESH_DIR=' "$WORK/out/e"; } \
   || { fail "quickstart.sh does not resume an unfinished install by verifying the release again and replacing its files"; show; }
 ok
+# The release check on other hosts: another key's signature stops the resume, and so does a host with neither OpenSSL
+# 3.0+ nor minisign (tests/lib/openssl-111-stub.sh plays OpenSSL 1.1.1, tests/lib/nopath.sh a host without minisign);
+# on OpenSSL 1.1.1 with minisign, minisign verifies it and the resume goes on.
+mkdir -p "$WORK/stubs-111"; cp -- "$REPO/tests/lib/openssl-111-stub.sh" "$WORK/stubs-111/openssl"; chmod +x "$WORK/stubs-111/openssl"
+# shellcheck source=../lib/nopath.sh
+. "$REPO/tests/lib/nopath.sh"
+nopath "$WORK/bin-nominisign" minisign
+minisign -G -W -p "$FIX/x.pub" -s "$FIX/x.key" > /dev/null
+for c in "otherkey#is not signed by the release key (reason above)" "neither#needs OpenSSL 3.0+ or minisign (this host: OpenSSL 1.1.1w" "o111#"; do
+  want=${c#*#}; c=${c%%#*}
+  qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
+  case "$c" in
+    otherkey) qs_run MDMESH_MODE=proxy MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/x.pub")" ;;
+    neither) qs_run MDMESH_MODE=proxy PATH="$WORK/stubs-rel:$WORK/stubs:$WORK/stubs-111:$WORK/bin-nominisign" STUB_OPENSSL="$(command -v openssl)" ;;
+    o111) qs_run MDMESH_MODE=proxy PATH="$WORK/stubs-rel:$WORK/stubs:$WORK/stubs-111:$PATH" STUB_OPENSSL="$(command -v openssl)" ;;
+  esac
+  if [ -n "$want" ]; then
+    { [ ! -e "$WORK/PWNED" ] && ! grep -q '/docker compose ' "$WORK/docker.log" && grep -qF 'Nothing was installed.' "$WORK/out/e" \
+      && grep -qF -- "$want" "$WORK/out/e"; } || { fail "quickstart.sh resumes when the release can't be verified ($c), or not saying \"$want\""; show; }
+  else
+    grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh on OpenSSL 1.1.1 does not verify the release with minisign"; show; }
+  fi
+  ok
+done
 # Refused before anything is sourced or run: a value .env must not hold, image pins that aren't the manifest's, an .env
 # others may read, a directory or a file in it that others may write.
 # Each case is "CASE#MESSAGE": the refusal must be this case's own, not an earlier check's.
@@ -1133,27 +1144,13 @@ grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh does
 ok
 # Resumed after its earlier run had seeded the database (it stopped between the seed and the report): the seed doesn't
 # run again, the repairs do, and the admin gets a new temporary password unless they had set their own. A docker stub
-# that answers like a running stack, the database seeded; STUB_ADMIN is what the admin-account query says (other knobs:
-# STUB_STATE the database's settings/devices count, STUB_REPAIRS the repairs' postcondition, STUB_EDGE the edge).
-mkdir -p "$WORK/stubs-qsfull"
-# shellcheck disable=SC2016  # the stub's own variables
-printf '%s\n' '#!/bin/sh' 'echo "docker $*" >> "$STUB_LOG"' 'case "$*" in' \
-  '  ps\ *|"volume ls"*) ;;' \
-  '  "info --format {{.Architecture}}") exit 1 ;;' \
-  '  *"exec -T -u mdmesh server cat"*) echo OK ;;' \
-  '  *psql*"FROM settings)||"*) echo "${STUB_STATE:-1/0}" ;;' \
-  '  *psql*"SELECT passwordreset FROM users"*) echo "$STUB_ADMIN" ;;' \
-  '  *psql*"createnewdevices AND"*) echo "${STUB_REPAIRS:-1}" ;;' \
-  '  *psql*) cat >> "$STUB_LOG.stdin" ;;' \
-  '  "compose up -d") echo "up env MDMESH_BIND=${MDMESH_BIND-unset} COMPOSE_ENV_FILES=${COMPOSE_ENV_FILES-unset}" >> "$STUB_LOG" ;;' \
-  '  "compose ps -a -q caddy") echo edge1 ;;' \
-  '  "inspect "*) echo "${STUB_EDGE:-running} t0" ;;' \
-  'esac' 'exit 0' > "$WORK/stubs-qsfull/docker"
-chmod +x "$WORK/stubs-qsfull/docker"
+# that answers like a running stack, the database seeded (stubs-stack, above); STUB_ADMIN is what the admin-account
+# query says (other knobs: STUB_STATE the database's settings/devices count, STUB_REPAIRS the repairs' postcondition,
+# STUB_EDGE the edge).
 for a in t f; do
   qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"; : > "$WORK/docker.log.stdin"
   : > "$WORK/docker.log"; rm -f -- "$WORK/PWNED"
-  RC=0; (cd "$WORK/qs7" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-qsfull:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" \
+  RC=0; (cd "$WORK/qs7" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" \
     STUB_ADMIN=$a MDM_EDGE_SETTLE=0 MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/k.pub")" bash "$REPO/quickstart.sh" \
     < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
   seed_ran=0; grep -q '_ADMIN_EMAIL_\|INSERT INTO settings' "$WORK/docker.log.stdin" && seed_ran=1
@@ -1170,7 +1167,7 @@ for a in t f; do
 done
 qs_full() {  # qs_full [NAME=VALUE...]: quickstart.sh in $WORK/qs7 against the running-stack stub; its status in QS_RC
   QS_RC=0; : > "$WORK/docker.log.stdin"; : > "$WORK/docker.log"; rm -f -- "$WORK/PWNED"
-  (cd "$WORK/qs7" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-qsfull:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" \
+  (cd "$WORK/qs7" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" \
     STUB_ADMIN=t MDM_EDGE_SETTLE=0 MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/k.pub")" "$@" bash "$REPO/quickstart.sh" \
     < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || QS_RC=$?
 }
@@ -1241,7 +1238,7 @@ ok
 fi
 # A new install over a seeded database is refused, also with RESUMING=1 in the environment (only a resume finishes one).
 mkdir -p "$WORK/qs10"; rm -rf -- "$WORK/qs10/mdmesh"; : > "$WORK/docker.log"; : > "$WORK/docker.log.stdin"
-(cd "$WORK/qs10" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-qsfull:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" STUB_ADMIN=t \
+(cd "$WORK/qs10" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" STUB_ADMIN=t \
   MDM_EDGE_SETTLE=0 MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/k.pub")" RESUMING=1 MDMESH_NONINTERACTIVE=1 MDMESH_MODE=domain \
   MDMESH_HOST=mdm.example.com MDMESH_REPO=me/fork MDMESH_IMAGE_OWNER=me MDMESH_VERSION=0.6.0 bash "$REPO/quickstart.sh" \
   < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || true
@@ -1251,7 +1248,7 @@ ok
 # Behind your own proxy with a release that has no proxy mode (its manifest lists no docker-compose.proxy.yml):
 # refused before anything is written.
 rm -rf -- "$WORK/qs10/mdmesh"; : > "$WORK/docker.log"
-(cd "$WORK/qs10" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-qsfull:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" STUB_REL=rel-noproxy \
+(cd "$WORK/qs10" && env -i PATH="$WORK/stubs-rel:$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" STUB_REL=rel-noproxy \
   MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/k.pub")" MDMESH_NONINTERACTIVE=1 MDMESH_MODE=proxy MDMESH_HOST=mdm.example.com \
   MDMESH_REPO=me/fork MDMESH_IMAGE_OWNER=me MDMESH_VERSION=0.6.0 bash "$REPO/quickstart.sh" < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || true
 { grep -qF 'has no proxy mode' "$WORK/out/e" && [ ! -e "$WORK/qs10/mdmesh/.env" ] && [ ! -e "$WORK/qs10/mdmesh/.quickstart-unfinished" ]; } \
@@ -1358,6 +1355,8 @@ done
 # setup.sh: a new .env (a fresh clone) beside another install or over its volumes; a re-run beside its own stack goes on,
 # beside another directory's it is refused.
 rm -rf -- "$WORK/src9"; mkdir -p "$WORK/src9/install"; cp_setup "$WORK/src9"; cp -R -- "$REPO/install/lib" "$WORK/src9/install/"
+# Its PostgreSQL 18 check says there is nothing to move (setup.sh stops on a check that can't tell, beside a pgdata volume).
+mkdir -p "$WORK/src9/scripts"; printf '#!/bin/sh\nexit 0\n' > "$WORK/src9/scripts/pg-upgrade-18.sh"
 setup_run "$WORK/src9" MDMESH_NONINTERACTIVE=1 MDMESH_MODE=domain MDMESH_HOST=mdm.example.com STUB_DOCKER_PS=/opt/mdmesh
 stack_refused "setup.sh in a fresh clone beside an install in /opt/mdmesh" 'An MDMesh install already exists in /opt/mdmesh'
 [ ! -e "$WORK/src9/.env" ] || { fail "setup.sh wrote a .env before refusing"; show; }

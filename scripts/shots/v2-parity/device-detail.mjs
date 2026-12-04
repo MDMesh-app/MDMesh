@@ -172,6 +172,50 @@ for (const t of ['Control', 'Telemetry', 'Activity', 'Location']) {
   const sw = await m.evaluate(() => document.documentElement.scrollWidth);
   ok(sw <= 390, `no horizontal scroll at 390 (${t}: ${sw})`);
 }
+// The header's quick actions, at every width from 320 to 1280 and whatever their labels' length (a translation, or
+// the browser's translate): inside the card, pressable, label not clipped, and 44px tall in the phone layout.
+const LABELS = {
+  en: {},
+  fr: { 'Sync now': 'Synchroniser maintenant', Lock: 'Verrouiller' },
+  long: { 'Sync now': 'Synchronisierung jetzt sofort anfordern', Lock: 'Bildschirmsperre aktivieren' },
+};
+for (const [set, labels] of Object.entries(LABELS)) {
+  const h = await page({ viewport: { width: 1280, height: 844 } });
+  await h.goto(`${base}/devices/WH-SCAN-07`);
+  const bar = h.getByRole('toolbar', { name: 'Quick actions' });
+  await bar.waitFor();
+  await bar.evaluate((el, swap) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = swap[n.nodeValue.trim()] ?? n.nodeValue;
+  }, labels);
+  const bad = [];
+  for (let width = 1280; width >= 320; width -= 10) {
+    await h.setViewportSize({ width, height: 844 });
+    const out = await bar.evaluate((el) => {
+      const card = el.closest('.v2-device-id');
+      const c = card.getBoundingClientRect();
+      const cs = getComputedStyle(card);
+      const [left, right] = [c.left + parseFloat(cs.paddingLeft), c.right - parseFloat(cs.paddingRight)];
+      const phone = document.documentElement.clientWidth <= 860;
+      return [...el.querySelectorAll('button')]
+        .map((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const why = [
+            (r.left < left - 0.5 || r.right > right + 0.5) && 'outside the card',
+            !b.contains(hit) && 'not pressable',
+            b.scrollWidth > b.clientWidth + 1 && 'label clipped',
+            phone && r.height < 43.5 && `${Math.round(r.height)}px tall`,
+          ].filter(Boolean);
+          return why.length ? `${b.textContent.trim() || b.getAttribute('aria-label')}: ${why.join(', ')}` : null;
+        })
+        .filter(Boolean);
+    });
+    if (out.length) bad.push(`${width}: ${out.join('; ')}`);
+  }
+  ok(bad.length === 0, `quick actions at 320-1280 with ${set} labels (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
+  await h.context().close();
+}
 // ---- edge cases: id collisions, polling, navigation races, malformed data ----
 const env = (data) => JSON.stringify({ status: 'OK', message: null, data });
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: env(data) });
@@ -458,6 +502,85 @@ for (const slowLookup of [true, false]) {
   ok(await kd.getByText('no package').count() === 0, 'scan entries without a package are dropped');
   await b.keyboard.press('Escape');
   await ctx.close();
+}
+
+// ---- Sideways strips (the tabs, the control tab's choices) at every width from 320 to 1280, in English, French and
+// with long labels: the selected item is as clear of the edge fades as any scroll position allows, which is whole
+// whenever some position shows it whole. Placed on load, and again as the window narrows. ----
+{
+  const FR = {
+    Overview: 'Vue d’ensemble', Control: 'Contrôle', Activity: 'Activité', Telemetry: 'Télémétrie', Location: 'Localisation',
+    'Always-on': 'Connexion permanente', 'Battery-saver': 'Économie de batterie', Off: 'Désactivé',
+  };
+  const LONG = { ...FR, Location: 'Standortverlauf und Karte', 'Battery-saver': 'Akkusparmodus mit Einschränkung' };
+  // Swaps whole text nodes as the page renders them (a translation, or the browser's translate).
+  const swapText = (swap) => {
+    const fix = (n) => {
+      if (n.nodeType === Node.TEXT_NODE) { const t = swap[n.nodeValue.trim()]; if (t) n.nodeValue = t; return; }
+      if (n.nodeType !== Node.ELEMENT_NODE) return;
+      const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) fix(t);
+    };
+    const start = () => {
+      fix(document.body);
+      new MutationObserver((ms) => ms.forEach((m) => (m.type === 'characterData' ? fix(m.target) : m.addedNodes.forEach(fix))))
+        .observe(document.body, { subtree: true, childList: true, characterData: true });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  };
+  // In the page: each strip's selected item that shows less than the best scroll position would.
+  const notClear = () => [...document.querySelectorAll('[role=tablist], .v2-seg')].flatMap((s) => {
+    const sel = s.querySelector('.is-selected');
+    const max = s.scrollWidth - s.clientWidth;
+    // Strips only: a wrapping choice above the phone layout doesn't scroll (see the audit for a long option there).
+    if (!sel || max <= 0 || !/auto|scroll/.test(getComputedStyle(s).overflowX)) return [];
+    const fade = parseFloat(getComputedStyle(s).getPropertyValue('--space-8'));
+    const left = sel.getBoundingClientRect().left - s.getBoundingClientRect().left - s.clientLeft + s.scrollLeft;
+    const right = left + sel.getBoundingClientRect().width;
+    const clear = (at) => Math.max(0, Math.min(right, max - at > 1 ? at + s.clientWidth - fade : at + s.clientWidth) - Math.max(left, at > 1 ? at + fade : at));
+    let best = 0;
+    for (let at = 0; at <= max; at += 0.5) best = Math.max(best, clear(at));
+    const now = clear(s.scrollLeft);
+    return now < best - 0.5 ? [`"${sel.textContent.trim()}" ${Math.round(now)} of ${Math.round(right - left)}px clear, ${Math.round(best)} possible`] : [];
+  });
+  const widths = [];
+  for (let w = 1280; w >= 320; w -= 10) widths.push(w);
+  for (const [labels, swap] of [['English', null], ['French', FR], ['long', LONG]]) {
+    for (const tab of ['location', 'control']) {
+      const bad = [];
+      const settle = async (sp) => {
+        await sp.locator('[role=tablist] .is-selected').first().waitFor();
+        if (tab === 'control') await sp.locator('.v2-seg .is-selected').first().waitFor({ timeout: 6000 }).catch(() => {});
+        await sp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      };
+      // Opened at each phone width.
+      for (const width of widths.filter((w) => w <= 860)) {
+        const sp = await page({ viewport: { width, height: 844 } });
+        if (swap) await sp.context().addInitScript(swapText, swap);
+        await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
+        await settle(sp);
+        const out = await sp.evaluate(notClear);
+        if (out.length) bad.push(`opened at ${width}: ${out.join('; ')}`);
+        await sp.context().close();
+      }
+      // Opened wide, a vertical wheel notch over the tabs (it scrolls the page, not the tabs), then narrowed one step
+      // at a time.
+      const sp = await page({ viewport: { width: 1280, height: 844 } });
+      if (swap) await sp.context().addInitScript(swapText, swap);
+      await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
+      await settle(sp);
+      await sp.locator('[role=tablist]').first().hover();
+      await sp.mouse.wheel(0, 120);
+      for (const width of widths) {
+        await sp.setViewportSize({ width, height: 844 });
+        await settle(sp);
+        const out = await sp.evaluate(notClear);
+        if (out.length) bad.push(`narrowed to ${width}: ${out.join('; ')}`);
+      }
+      await sp.context().close();
+      ok(bad.length === 0, `${tab} tab, ${labels} labels, 320-1280: selected tab and choice clear of the fades (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
+    }
+  }
 }
 
 // ---- Return to configured kiosk (#71): the kiosk the configuration defines, as kiosk.enter ----

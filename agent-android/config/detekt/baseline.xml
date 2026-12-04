@@ -45,20 +45,20 @@
     <ID>MagicNumber:KioskLauncherActivity.kt$KioskLauncherActivity$6</ID>
     <ID>MagicNumber:KioskLauncherActivity.kt$KioskLauncherActivity$72</ID>
     <ID>MagicNumber:KioskLauncherActivity.kt$KioskLauncherActivity$96</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$0.10f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$11f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$12f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$13f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$14f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$15f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$16</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$16f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$20</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$24</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$28</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$30f</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$4</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$40</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$0.10f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$11f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$12f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$13f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$14f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$15f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$16</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$16f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$20</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$24</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$28</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$30f</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$4</ID>
+    <ID>MagicNumber:StatusActivity.kt$StatusActivity$40</ID>
     <ID>MagicNumber:ResetPasswordTokenStore.kt$ResetPasswordTokenStore$32</ID>
     <ID>MagicNumber:TransportManager.kt$TransportManager$1_000L</ID>
     <ID>MagicNumber:TransportManager.kt$TransportManager$5</ID>
@@ -105,7 +105,7 @@
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = 0L))</ID>
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = 10L))</ID>
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = null))</ID>
-    <ID>NestedBlockDepth:InstallManager.kt$InstallManager$suspend fun install(req: InstallRequest): InstallOutcome</ID>
+    <ID>NestedBlockDepth:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
     <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun protectAgentProcess(context: Context)</ID>
     <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun setStableOrganizationId(context: Context)</ID>
     <ID>ReturnCount:AppIconsHandler.kt$AppIconsHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
@@ -118,7 +118,7 @@
     <ID>ReturnCount:CrashLoopGuard.kt$CrashLoopGuard$fun isCrashLoopDetected(): Boolean</ID>
     <ID>ReturnCount:DeviceRebootHandler.kt$DeviceRebootHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:DynamicStateCollector.kt$DynamicStateCollector$@Suppress("DEPRECATION") @SuppressLint("MissingPermission") // ACCESS_NETWORK_STATE is declared in the app manifest private fun networkInfo(): Net</ID>
-    <ID>ReturnCount:InstallManager.kt$InstallManager$suspend fun install(req: InstallRequest): InstallOutcome</ID>
+    <ID>ReturnCount:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
     <ID>ReturnCount:LocationCollector.kt$LocationCollector$@SuppressLint("MissingPermission") // gated by collect()'s hasPermission() check private fun currentFix(lm: LocationManager): Location?</ID>
     <ID>ReturnCount:LocationCollector.kt$LocationCollector$fun collect(): LocationDto?</ID>
     <ID>ReturnCount:PolicyApplyHandler.kt$PolicyApplyHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
@@ -136,7 +136,7 @@
     <ID>TooManyFunctions:AgentModule.kt$AgentModule</ID>
     <ID>TooManyFunctions:InstallManager.kt$InstallManager</ID>
     <ID>TooManyFunctions:KioskLauncherActivity.kt$KioskLauncherActivity : ComponentActivity</ID>
-    <ID>TooManyFunctions:MainActivity.kt$MainActivity : ComponentActivity</ID>
+    <ID>TooManyFunctions:StatusActivity.kt$StatusActivity : ComponentActivity</ID>
     <ID>UseCheckOrError:CommandDispatcherTest.kt$CommandDispatcherTest.&lt;no name provided&gt;$throw IllegalStateException("kaboom")</ID>
     <ID>WildcardImport:ConfigApplierTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:KioskApplierTest.kt$import org.junit.Assert.*</ID>

@@ -14,6 +14,7 @@ import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
+import com.hmdm.security.Actor;
 
 import java.util.List;
 import org.mybatis.guice.transactional.Transactional;
@@ -42,9 +43,11 @@ public class AgentCommandDAO {
         this.eventMapper = eventMapper;
     }
 
-    /** @throws DeviceGoneException the device was deleted meanwhile (as for every history write here) */
+    /** Records who is acting ({@link Actor#current}) on {@code command}.
+     *  @throws DeviceGoneException the device was deleted meanwhile (as for every history write here) */
     @Transactional
     public void insert(AgentCommand command) {
+        command.recordActor(Actor.current());
         DeviceGoneException.guard(command.getDeviceNumber(), () -> mapper.insert(command));
     }
 

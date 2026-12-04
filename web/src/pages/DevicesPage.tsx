@@ -4,6 +4,7 @@ import { forceSync } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
+import { useNow } from '../data/useNow';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { withCoreDevicesParts } from '../ext/core/lists';
 import { ORDER } from '../ext/core/order';
@@ -233,11 +234,7 @@ export function DevicesPage() {
   }, []);
 
   // Online / offline decays as devices go quiet.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(t);
-  }, []);
+  const now = useNow(30_000);
 
   // Server-side search (debounced): the list is one request of up to 1000, so the query goes to the API too. Until
   // that answer arrives the loaded list is filtered here; after it, the server's matches are shown as they are (it
@@ -630,6 +627,7 @@ export function DevicesPage() {
       order: C.status,
       header: 'Status',
       sortable: true,
+      className: 'v2-devices-status',
       cell: (d) => {
         const s = statusOf(d);
         return <PresenceStatus status={s.p} reason={s.reason} />;

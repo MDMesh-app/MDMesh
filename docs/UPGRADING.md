@@ -114,6 +114,11 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 - **Unattended (`--update`, `-y`):** never erases unless you set `REPLACE_DATA=yes`. It keeps the current port unless you set
   `HTTP_PORT`.
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.
+- **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
+  the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
+  jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
+- **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
+  the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
@@ -176,6 +181,113 @@ Then step 4.
 A release before 0.6.0 doesn't know the proxy mode, so while an install runs behind your own proxy the updater (and
 `./setup.sh --update`) refuses an update or a Roll back to one, saying so, and changes nothing. Move the install back
 to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still says `host`: set `TRUSTED_PROXIES=`.
+
+## PostgreSQL 18
+
+From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier releases ran, reached its end of life in
+November 2026). A new major version can't open an older one's data, so an existing install moves its database once,
+with `scripts/pg-upgrade-18.sh`. Run it in the install directory, as the user who runs `docker compose` there. It needs
+Docker Compose 2.3 or newer, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about
+2.5 times the size of the PostgreSQL 14 volume (measured on the 14 volume's disk). It:
+
+1. checks the volumes, the compose file and the free space, and pulls the PostgreSQL 14 image the install ran and
+   `postgres:18`, before it changes anything;
+2. asks, then stops the stack (devices and the console are offline until the end: a few minutes for a small database);
+3. dumps the database from the PostgreSQL 14 volume (`pgdata`) into `./pg-upgrade-18/`;
+4. restores it into PostgreSQL 18 in a new volume (`pgdata18`) and gives the database role the same password;
+5. counts the rows of every table on both sides, and stops if any count differs (`pgdata18` is then removed and
+   `docker compose start` starts the install on 14 as before), then marks `pgdata18` as moved;
+6. on a quick start, moves the compose file's postgres service to `postgres:18` on `pgdata18`, with the release's
+   check that keeps PostgreSQL 18 from starting on an unfinished or out-of-date `pgdata18` (the original is kept in
+   `./pg-upgrade-18/`), then starts the stack.
+
+It never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move. If it stops
+part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the postgres container won't start on it,
+and running the script again starts the move over from the 14 volume. It removes a `pgdata18` only when that is its
+own unfinished move. Next to any other `pgdata18` with data in it, or when Docker can't tell it what the volumes hold,
+it stops and changes nothing. When it stops after the stack stopped, it says how to start it again: on a quick start
+`docker compose start` (or `docker compose up -d`, as it says); on a from-source install, `docker compose start` while
+the old 14 container is still there, otherwise check out the release you ran before and run `./setup.sh`. The 14 volume keeps using its disk space until you remove it (Afterwards, below). Only the
+database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the restore, and
+changes nothing, so move those by hand. A database the postgres service keeps outside the volumes (a bind mount) is
+not the script's either: move it by hand (`pg_dump` from 14, restore into 18 with its data mounted on
+`/var/lib/postgresql`); with PostgreSQL 18's data mounted there, the script and `./setup.sh` leave it alone.
+
+The move is a dump and restore, not `pg_upgrade`: the official images hold one major version each, and a restore
+builds every index anew under PostgreSQL 18 and its image's text sort order, where a copied data directory would keep
+indexes sorted by the old image's rules.
+
+**Quick-start installs** keep running PostgreSQL 14 after the 0.7.0 update: updates never touch the database
+container. Until the script has run, don't copy the `postgres` `image:` line of a 0.7.0 or later
+`docker-compose.release.yml` into your compose file: PostgreSQL 18 does not start on the PostgreSQL 14 volume. The
+script writes that line (a compose file whose `image:` line was changed by hand, as `postgres:14-trixie`, stops it:
+put back the line as the release had it). Move the database when you can be offline for a few minutes, after the
+update to 0.7.0 or later. This downloads the script and the release's `docker-compose.release.yml` (whose postgres
+service it moves to) for the release in `.env`, checks the release's signed `manifest.json` against the release key,
+checks both files against it, and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
+
+```bash
+cd /path/to/install     # the directory with .env and docker-compose.yml
+(
+  V=$(sed -n "s/^CURRENT_VERSION=//p" .env); G=$(sed -n "s/^GITHUB_REPO=//p" .env)
+  R=https://github.com/${G:-MDMesh-app/MDMesh}
+  d=$(mktemp -d) || exit 1; trap 'rm -f -- "$d"/scripts/* "$d"/*.*; rmdir -- "$d/scripts" "$d"' EXIT
+  mkdir "$d/scripts" || exit 1
+  for f in manifest.json manifest.json.minisig; do
+    [ -n "$V" ] && curl -fsSL -o "$d/$f" "$R/releases/download/v$V/$f" || V=
+  done
+  for f in docker-compose.release.yml scripts/pg-upgrade-18.sh; do
+    [ -n "$V" ] && curl -fsSL -o "$d/$f" "$R/raw/refs/tags/v$V/$f" || V=
+  done
+  [ -n "$V" ] && minisign -V -m "$d/manifest.json" -P RWQbf0pIhddaWnDsFknIG4X325wHR05pUxEQJmuuQRdBlQm3zi8/Eqcd &&
+    grep -qxF "  \"version\": \"$V\"," "$d/manifest.json" &&
+    grep -qF "\"docker-compose.release.yml\": \"$(sha256sum "$d/docker-compose.release.yml" | cut -d' ' -f1)\"" "$d/manifest.json" &&
+    grep -qF "\"scripts/pg-upgrade-18.sh\": \"$(sha256sum "$d/scripts/pg-upgrade-18.sh" | cut -d' ' -f1)\"" "$d/manifest.json" ||
+    { echo "Not running pg-upgrade-18.sh: a download or check failed (see above). Nothing was changed." >&2; exit 1; }
+  bash "$d/scripts/pg-upgrade-18.sh"
+)
+```
+
+**From-source installs:** `./setup.sh --update` to 0.7.0 stops with the command to run, before it backs up, writes
+or starts anything. Run `scripts/pg-upgrade-18.sh`, then `./setup.sh` again: its backup before the update is then
+taken from the PostgreSQL 18 database. (Running the script first, before any `./setup.sh`, works as well.) If the
+stack was started some other way (`docker compose up -d`),
+the postgres container refuses to start next to the PostgreSQL 14 volume and logs why, and the server waits for it:
+it never starts on an empty database.
+
+**Going back to 14** (what was written since is not carried over):
+
+- Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
+- From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
+
+From then on `pgdata18` is out of date: an 18 compose file's postgres container won't start on it, and the script
+stops next to it, naming it.
+
+**Moving again after going back:** `pgdata18` still holds what was written on 18 before going back, and the script
+leaves that to you. To keep a copy, dump it (`mdmesh_pgdata18` is your `COMPOSE_PROJECT_NAME_pgdata18`):
+
+```bash
+docker run -d --name pgdata18-copy --network none -v mdmesh_pgdata18:/var/lib/postgresql postgres:18  # or the pinned image
+docker exec pgdata18-copy pg_isready      # again until it says "accepting connections"
+(umask 077; docker exec pgdata18-copy pg_dump -U mdmesh -d mdmesh -Fc > pgdata18-before-going-back.dump)  # your DB_USER and DB_NAME
+docker rm -f pgdata18-copy
+```
+
+Then remove it (`docker volume rm mdmesh_pgdata18`) and run the script again.
+
+**Afterwards:** once the install has run well on 18 for a while, free the space the old volume and the dump take:
+
+```bash
+docker compose down && docker volume rm mdmesh_pgdata && docker compose up -d    # your COMPOSE_PROJECT_NAME_pgdata
+rm -r pg-upgrade-18
+```
+
+(`down` without `-v`: the postgres container mounts the old volume read-only to check it, and compose creates an empty
+one again, as on a new install.)
+
+**Native installs** use the distribution's PostgreSQL package and are not changed. To move one to a newer major, use
+the distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a
+[backup](OPERATIONS.md#backups-and-restore).
 
 ## Recovery and rollback
 
@@ -272,6 +384,35 @@ Downgrading the agent below 0.5.1 and upgrading again can bring back agent state
 exited or credentials cleared while the older agent ran.
 
 ## Version notes
+
+### Unreleased
+
+- **Docker installs move to PostgreSQL 18, once, by hand.** PostgreSQL 14 is end of life. New installs start on 18;
+  an existing one keeps running on 14 until you move it with `scripts/pg-upgrade-18.sh` (a few minutes offline).
+  From source, `./setup.sh --update` stops before it changes anything until you have. See
+  [PostgreSQL 18](#postgresql-18).
+- **Quick starts: the `postgres` image line is no longer copied by hand.** The v0.6.0 note below says to copy the
+  `cloudflared` and `postgres` `image:` lines from the release's `docker-compose.release.yml` once a year. From 0.7.0
+  that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
+  line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
+  release's `postgres:18.x` line can be copied again.
+- **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
+  recorded* after you update again.
+
+### v0.6.2
+
+- **Kiosk devices over an unfinished setup wizard.** A device whose kiosk covered a setup wizard that never finished
+  shows the wizard again once its agent is updated. Finish setup on each such device; the kiosk then enters by
+  itself.
+
+### v0.6.1
+
+- **API clients: a device's app settings need their permission.** `GET` and
+  `POST /rest/private/devices/{id}/applicationSettings` now answer `PERMISSION_DENIED` unless the user's role has
+  `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with any other role (User,
+  Observer or a custom role) and uses these routes needs that permission added to the role.
+- **Native installs download Tomcat 9.0.124** from `archive.apache.org` during the update. A host that can't reach it
+  stops before the server or its data change; allow it and run the update again ([Native installs](#native-installs)).
 
 ### v0.6.0
 
@@ -383,7 +524,8 @@ exited or credentials cleared while the older agent ran.
   `cloudflared:latest`, and one from 0.6.0 on keeps its pinned cloudflared until you change that line. Cloudflare
   supports cloudflared releases up to a year old, so at least once a year copy the `cloudflared` and `postgres`
   `image:` lines from the release's `docker-compose.release.yml` (on GitHub, at the release's tag) into
-  `docker-compose.yml`, then run `docker compose up -d`. Native installs use neither image.
+  `docker-compose.yml`, then run `docker compose up -d`. (From 0.7.0, the `cloudflared` line only: see
+  [PostgreSQL 18](#postgresql-18).) Native installs use neither image.
 
 ### v0.6.0 for forks
 
@@ -753,7 +895,7 @@ Where they went (paths under `web/src/`):
 | `components/UpdateBanner.tsx`, `ReloadPrompt.tsx` | `ui/Sidebar.tsx` (the update card), `pages/settings/UpdatesSection.tsx` (Update and its progress), `ui/ReloadPrompt.tsx` | — |
 | `pages/EnrollPage.tsx`, `components/QrCanvas.tsx` | `pages/EnrollPage.tsx` (rewritten), `ui/QrCode.tsx`, `ui/QrPanel.tsx` | — |
 | `pages/LoginPage.tsx`, `SetPasswordPage.tsx`, `ui/Wordmark.tsx` | `pages/LoginPage.tsx`, `SetPasswordPage.tsx` (rewritten), `pages/authCommon.ts`, `ui/AuthLayout.tsx`, `ui/Sidebar.tsx` (`Wordmark`) | — |
-| `ui/status.ts` | `data/presence.ts` (`isOnline`), `ui/Status.tsx` (status pills); `statusMeta` is gone, and only `ui/DeployModal.tsx` still reads a device's `statusCode` | — |
+| `ui/status.ts` | `data/presence.ts` (`isOnline`), `ui/Status.tsx` (status pills); `statusMeta` is gone, and the console no longer reads a device's `statusCode` (presence is `data/fleetHealth.ts` `presenceOf`) | — |
 | `styles.css` | `tokens.css`, one CSS file per page | the design tokens, `x-<id>-` classes |
 
 **Port a page or tab onto slots:**

@@ -62,7 +62,8 @@ interface ConfigStateStore {
 
 /**
  * The revision the check-in reports as applied: [ConfigStateStore.STALE_REVISION] while the newest delivered
- * document is not the saved one (a section of it failed) or none is saved, else the saved revision.
+ * document is not the saved one (a section of it failed) or none is saved (or the saved one no longer reads, its
+ * revision intact), else the saved revision.
  *
  * Never null: the server keeps the last revision it stored for a missing one, so a device whose store was lost would
  * show in sync with a configuration it no longer has and never be sent it again.
@@ -74,7 +75,7 @@ interface ConfigStateStore {
  * [ConfigStateStore.revision] itself is left as it is.
  */
 fun ConfigStateStore.reportedRevision(): String {
-    val saved = revision() ?: return ConfigStateStore.STALE_REVISION
+    val saved = revision()?.takeIf { load() != null } ?: return ConfigStateStore.STALE_REVISION
     val newest = delivered?.revision ?: saved
     return if (newest == saved) saved else ConfigStateStore.STALE_REVISION
 }

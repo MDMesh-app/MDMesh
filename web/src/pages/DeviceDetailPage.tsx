@@ -86,6 +86,7 @@ import {
 } from '../data/kiosk';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
+import { useNow } from '../data/useNow';
 import {
   DASH,
   cleanFixes,
@@ -107,16 +108,6 @@ import './DeviceDetailPage.css';
 
 const POLL_MS = 5000;
 const DAY = 24 * 3600 * 1000;
-
-/** Re-render on an interval so relative times ("checked in 3m ago") and presence stay current. */
-function useNow(ms: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
 
 /* ===============================================================================================================
    Name (description) editing, in the rail header
@@ -1176,47 +1167,49 @@ export function DeviceDetailPage() {
               >
                 Sync now
               </Button>
-              <Tooltip content={TEMPLATE.lock.description}>
-                <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
-                  Lock
-                </Button>
-              </Tooltip>
-              {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
-              <Menu
-                label="More actions"
-                iconSize="md"
-                disabled={wiped}
-                items={[
-                  // While a command is sending, only the commands wait: All actions is navigation.
-                  {
-                    key: 'ring',
-                    label: 'Ring',
-                    icon: <IconRing />,
-                    disabled: busy,
-                    onSelect: () => runAction(TEMPLATE.ring),
-                  },
-                  {
-                    key: 'reboot',
-                    label: 'Reboot',
-                    icon: <IconPower />,
-                    disabled: busy,
-                    onSelect: () => runAction(TEMPLATE.reboot),
-                  },
-                  'separator',
-                  {
-                    key: 'all',
-                    label: (
-                      <>
-                        All actions <span aria-hidden="true">→</span>
-                      </>
-                    ),
-                    textValue: 'All actions',
-                    icon: <IconControl />,
-                    movesFocus: true,
-                    onSelect: showAllActions,
-                  },
-                ]}
-              />
+              <div className="v2-device-id__more">
+                <Tooltip content={TEMPLATE.lock.description}>
+                  <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
+                    Lock
+                  </Button>
+                </Tooltip>
+                {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
+                <Menu
+                  label="More actions"
+                  iconSize="md"
+                  disabled={wiped}
+                  items={[
+                    // While a command is sending, only the commands wait: All actions is navigation.
+                    {
+                      key: 'ring',
+                      label: 'Ring',
+                      icon: <IconRing />,
+                      disabled: busy,
+                      onSelect: () => runAction(TEMPLATE.ring),
+                    },
+                    {
+                      key: 'reboot',
+                      label: 'Reboot',
+                      icon: <IconPower />,
+                      disabled: busy,
+                      onSelect: () => runAction(TEMPLATE.reboot),
+                    },
+                    'separator',
+                    {
+                      key: 'all',
+                      label: (
+                        <>
+                          All actions <span aria-hidden="true">→</span>
+                        </>
+                      ),
+                      textValue: 'All actions',
+                      icon: <IconControl />,
+                      movesFocus: true,
+                      onSelect: showAllActions,
+                    },
+                  ]}
+                />
+              </div>
             </div>
           ) : null}
         </div>

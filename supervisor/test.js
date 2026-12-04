@@ -277,6 +277,25 @@ t.test('fetchAsset — no token: browser_download_url; non-redirect errors are r
   await a.rejects(fetchAsset({}, 'tok', mockFetch({})), /no download URL/);
 });
 
+t.test('fetchAsset — a 618 (the CDN refused its signed URL) is tried once more from the first URL, which signs a new one', async () => {
+  const bdu = 'https://github.com/dl/m.json';
+  const script = (refusals) => {
+    const f = async (url) => {
+      f.urls.push(url);
+      if (url === bdu) return new Response(null, { status: 302, headers: { location: 'https://cdn.example/s' + f.urls.length } });
+      return refusals-- > 0 ? { status: 618, ok: false, headers: new Headers(), body: null } : new Response('BYTES');
+    };
+    f.urls = [];
+    return f;
+  };
+  const once = script(1);
+  a.equal(await (await fetchAsset({ browser_download_url: bdu }, '', once)).text(), 'BYTES');
+  a.deepEqual(once.urls, [bdu, 'https://cdn.example/s1', bdu, 'https://cdn.example/s3']);
+  const twice = script(2);
+  a.equal((await fetchAsset({ browser_download_url: bdu }, '', twice)).status, 618, 'only once');
+  a.equal(twice.urls.length, 4);
+});
+
 t.test('envValue — reads KEY=value from .env text the way apply.sh get_env does (first match), tolerating quotes/CRLF', () => {
   const env = 'A=1\nCURRENT_VERSION=0.0.2\nCURRENT_VERSION=9.9.9\n# CURRENT_VERSION=bad\n';
   a.equal(envValue(env, 'CURRENT_VERSION'), '0.0.2');

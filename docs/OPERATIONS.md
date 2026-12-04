@@ -129,12 +129,15 @@ The server logs to stdout at INFO:
 - **Native:** `journalctl -u mdmesh-server -f`
 
 Audit events (sign-ins, password changes and resets, account and role changes, signing in as another account, edits,
-commands sent to devices) are logged by `AuditLogger`, for example `docker compose logs server | grep AuditLogger`.
+commands sent to devices, agent rollouts started, promoted or stopped) are logged by `AuditLogger`, for example
+`docker compose logs server | grep AuditLogger`.
 They are also stored in the `plugin_audit_log` table. A configuration or device change keeps only the fields that
 hold no secret; every other body has its passwords, tokens, PINs and signed-URL parameters masked. A body that can't be
 read as JSON, or is over 1 MB, is not stored. For an action in a session signed in as another account, the record also
 holds the admin who signed in (`impersonatedBy`, in the table and the audit API). A sign-in (`/rest/public/auth/login`, `/rest/public/jwt/login`)
 keeps at most its first 8 KB, masked, then "(truncated)"; its login is cut to 100 characters.
+To users with the settings permission, a device's command history names the admin who signed in and the account they
+signed in as (Support, for an admin of another customer). The audit log names the account acted as.
 
 After an upgrade to 0.5.1 the server scrubs the audit records older releases stored, in the background
 ([UPGRADING](UPGRADING.md#v051)). After an error it tries again later, waiting up to 5 minutes. A fatal JVM error (out of

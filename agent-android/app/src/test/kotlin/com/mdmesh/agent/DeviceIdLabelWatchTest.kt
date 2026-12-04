@@ -22,7 +22,7 @@ class DeviceIdLabelWatchTest {
     private val marks = MutableStateFlow<Long?>(null)
     private val syncStatus = SyncStatus() // the real one, over an in-memory last check-in
 
-    /** What the open screen has shown, in order (MainActivity collects the same stream while STARTED). */
+    /** What the open screen has shown, in order (StatusActivity collects the same stream while STARTED). */
     private fun TestScope.openScreen(): List<DeviceIdLabel.Status> {
         val shown = mutableListOf<DeviceIdLabel.Status>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

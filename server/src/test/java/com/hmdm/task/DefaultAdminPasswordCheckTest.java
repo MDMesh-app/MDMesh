@@ -8,18 +8,13 @@ import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.persistence.mapper.UserMapper;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.LogCapture;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.PasswordUtil;
-import org.apache.log4j.AppenderSkeleton;
 import org.apache.log4j.Level;
-import org.apache.log4j.Logger;
-import org.apache.log4j.spi.LoggingEvent;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-
-import java.util.ArrayList;
-import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -31,23 +26,7 @@ public class DefaultAdminPasswordCheckTest {
     /** MD5("admin"), as the clients send it. */
     private static final String ADMIN_MD5 = "21232F297A57A5A743894A0E4A801FC3";
 
-    private final List<LoggingEvent> logged = new ArrayList<>();
-    private final AppenderSkeleton capture = new AppenderSkeleton() {
-        @Override
-        protected void append(LoggingEvent event) {
-            logged.add(event);
-        }
-
-        @Override
-        public void close() {
-        }
-
-        @Override
-        public boolean requiresLayout() {
-            return false;
-        }
-    };
-    private Level previous;
+    private LogCapture log;
     private User admin;
     /** The shared-mode super-admin, seeded with admin's password at the time (changeset 16.01.19-16:10). */
     private User superadmin;
@@ -57,10 +36,7 @@ public class DefaultAdminPasswordCheckTest {
 
     @Before
     public void setUp() {
-        Logger logger = Logger.getLogger(DefaultAdminPasswordCheck.class);
-        previous = logger.getLevel();
-        logger.setLevel(Level.ALL);
-        logger.addAppender(capture);
+        log = LogCapture.of(DefaultAdminPasswordCheck.class);
         Fakes.FakeMapper<UserMapper> users = new Fakes.FakeMapper<>(UserMapper.class);
         users.answer("findByLogin", a -> "admin".equals(a[0]) ? admin : "superadmin".equals(a[0]) ? superadmin : null);
         check = new DefaultAdminPasswordCheck(new UnsecureDAO(null, users.mapper, null, null, null, null, null, null,
@@ -74,9 +50,7 @@ public class DefaultAdminPasswordCheckTest {
 
     @After
     public void tearDown() {
-        Logger logger = Logger.getLogger(DefaultAdminPasswordCheck.class);
-        logger.removeAppender(capture);
-        logger.setLevel(previous);
+        log.close();
     }
 
     @Test
@@ -99,21 +73,21 @@ public class DefaultAdminPasswordCheckTest {
         seeded = false;
         admin = admin(CryptoUtil.getSHA1String(ADMIN_MD5 + "5YdSYHyg2U"));
         check.run();
-        assertTrue(logged.isEmpty());
+        assertTrue(log.events().isEmpty());
     }
 
     @Test
     public void staysQuietOnceThePasswordIsChanged() {
         admin = admin(PasswordUtil.getHashFromRaw("something else"));
         check.run();
-        assertTrue(logged.isEmpty());
+        assertTrue(log.events().isEmpty());
     }
 
     @Test
     public void staysQuietWithoutAnAccountNamedAdmin() {
         admin = null;
         check.run();
-        assertTrue(logged.isEmpty());
+        assertTrue(log.events().isEmpty());
     }
 
     @Test
@@ -123,8 +97,8 @@ public class DefaultAdminPasswordCheckTest {
         superadmin.setLogin("superadmin");
         check.run();
 
-        assertEquals(1, logged.size());
-        String message = String.valueOf(logged.get(0).getRenderedMessage());
+        assertEquals(1, log.events().size());
+        String message = log.messages().get(0);
         assertTrue(message, message.contains("account 'superadmin'"));
     }
 
@@ -134,13 +108,13 @@ public class DefaultAdminPasswordCheckTest {
         superadmin = admin(PasswordUtil.getHashFromRaw("admin"));
         superadmin.setLogin("superadmin");
         check.run();
-        assertEquals(2, logged.size());
+        assertEquals(2, log.events().size());
     }
 
     private void assertWarned() {
-        assertEquals(1, logged.size());
-        assertEquals(Level.WARN, logged.get(0).getLevel());
-        String message = String.valueOf(logged.get(0).getRenderedMessage());
+        assertEquals(1, log.events().size());
+        assertEquals(Level.WARN, log.events().get(0).getLevel());
+        String message = log.messages().get(0);
         assertTrue(message, message.contains("admin"));
         assertFalse(message, message.contains(admin.getPassword()));
     }

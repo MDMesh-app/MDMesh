@@ -14,7 +14,7 @@ import javax.inject.Singleton
 
 /**
  * As Device Owner, grant POST_NOTIFICATIONS (Android 13+) when the agent is missing it: a QR-enrolled agent never
- * opens MainActivity, and without it alerts and the "MDMesh active" notification are dropped without an error.
+ * opens StatusActivity, and without it alerts and the "MDMesh active" notification are dropped without an error.
  * Called where the agent posts notifications (alerts, CheckInService start), so devices enrolled before provisioning
  * granted it are repaired too. Cheap when granted; a missing grant is logged only when that changes.
  */

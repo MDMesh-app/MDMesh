@@ -66,7 +66,8 @@ class ConfigReapplyWorker @AssistedInject constructor(
         fun scheduleNow(context: Context) = enqueue(context, UNIQUE_NAME, ExistingWorkPolicy.KEEP)
 
         /**
-         * The re-apply for a wipe hold that ended. A re-apply already running may have deferred the block while the
+         * The re-apply for a wipe hold that ended, and for a kiosk's wait for the setup wizard that ended
+         * ([com.mdmesh.core.kiosk.UserSetup]). A re-apply already running may have deferred the block while the
          * hold was on, so KEEP on its name would drop this one (PR #227 review). Under its own name, a running boot
          * re-apply that fails or is cancelled can't take it down with it; the configuration lock in [ConfigApplier]
          * still orders it after any apply that deferred the block. Appended to one of its own that is running.

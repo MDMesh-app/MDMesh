@@ -12,8 +12,11 @@
 #   - securityReleases is CHANGELOG.md's list (release/security-releases.py: a version with a Security heading), the
 #     release workflow's check refuses a manifest whose list differs, and the rule itself holds on a fixture changelog;
 #   - the manifest records quickstart.sh's own SHA-256, and release.yml publishes quickstart.sh as a release asset;
+#   - docs/UPGRADING.md's PostgreSQL 18 block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
 #   - DEPLOY.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
-#     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's.
+#     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's;
+#   - each host kind's signature check: install/lib/release.sh and setup.sh's release check with minisign, with only
+#     the supervisor image's (OpenSSL 1.1.1, apt failing) or none, and quickstart.sh's with OpenSSL 3, 1.1.1 or none.
 # Needs bash, python3, node, openssl and minisign. Run from anywhere: scripts/release-manifest-check.sh
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,11 +26,14 @@ cleanup() {
     "$T/agent.apk" "$T/tampered.json" "$T/qs.sh" "$T/changelog.md" "$T/sec.json" "$T/sec.out" "$T/inspect.json" \
     "$T/bin/docker" "$T/old.json" "$T/rc/apk-checksum.sh" "$T/rc/agent-signature-checksum" \
     "$T/bin/curl" "$T/rel.json" "$T/fetch.urls" "$T/fetch.log" "$T/fetch/agent.apk" "$T/fetch/manifest.json" \
-    "$T/fetch/manifest.json.minisig" "$T/fetch/release.json"
-  rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T" 2>/dev/null || true
+    "$T/fetch/manifest.json.minisig" "$T/fetch/release.json" "$T/fetch.5xx" "$T/fetch.problem" "$T/up/bin/curl" \
+    "$T/up/block.sh" "$T/up/out" "$T/up/pg-upgrade-18.sh" "$T/up/.env" "$T/tc.minisig"
+  [ ! -d "$T/ms" ] || rm -r -- "$T/ms"
+  rmdir -- "$T/bin" "$T/rc" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
 fail() { echo "release-manifest-check: $*" >&2; exit 1; }
+command -v minisign >/dev/null || { echo "release-manifest-check: minisign is required" >&2; exit 2; }
 
 O=example-owner
 D1=sha256:$(printf '1%.0s' $(seq 64)); D2=sha256:$(printf '2%.0s' $(seq 64)); D3=sha256:$(printf '3%.0s' $(seq 64))
@@ -188,18 +194,13 @@ sed 's/9\.8\.7/9.8.8/' "$T/manifest.json" > "$T/tampered.json"
 ! mdm_minisign_verify "$PK" "$T/tampered.json" "$T/manifest.json.minisig" 2>/dev/null || fail "a tampered manifest verified"
 ! mdm_minisign_verify "$(sed -n 2p "$T/x.pub")" "$T/manifest.json" "$T/manifest.json.minisig" 2>/dev/null \
   || fail "a manifest signed by another key verified"
+# The trusted comment is signed too (the global signature): a changed one is refused.
+sed '3s/$/ changed/' "$T/manifest.json.minisig" > "$T/tc.minisig"
+err=$(mdm_minisign_verify "$PK" "$T/manifest.json" "$T/tc.minisig" 2>&1) && fail "a signature with a changed trusted comment verified"
+[ "$err" = "the signature's trusted comment does not verify" ] || fail "a changed trusted comment was refused saying: $err"
 
-# The same through mdm_verify_manifest: openssl when it can (3.0+), else minisign, else rc 2 (neither tool; nothing checked).
+# The same through mdm_verify_manifest: openssl when it can (3.0+), else minisign (other hosts: below).
 mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || fail "mdm_verify_manifest refused a good signature"
-(
-  # shellcheck disable=SC2317  # called by mdm_verify_manifest
-  mdm_openssl_can_verify() { return 1; }   # an OpenSSL 1.1.1 host
-  mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || fail "the minisign fallback refused a good signature"
-  rc=0; mdm_verify_manifest "$PK" "$T/tampered.json" "$T/manifest.json.minisig" 2>/dev/null || rc=$?
-  [ "$rc" = 1 ] || fail "the minisign fallback accepted a tampered manifest (rc $rc)"
-  rc=0; PATH=/nonexistent mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || rc=$?
-  [ "$rc" = 2 ] || fail "with neither openssl 3 nor minisign, mdm_verify_manifest must return 2 (got $rc)"
-)
 
 [ "$(mdm_manifest_field "$T/manifest.json" version '[0-9A-Za-z.+-]+')" = 9.8.7 ] || fail "version not read"
 [ "$(mdm_manifest_field "$T/manifest.json" server "$MDM_IMAGE_REF_ERE")" = "ghcr.io/$O/mdmesh-server@$D1" ] || fail "server ref not read"
@@ -216,7 +217,7 @@ mdm_manifest_has_platform "$T/old.json" linux/amd64 || fail "a manifest without 
 [ "$(mdm_manifest_platforms "$T/manifest.json")" = "$P2" ] || fail "the quick start does not print the manifest's platforms"
 [ "$(mdm_manifest_platforms "$T/old.json")" = linux/amd64 ] || fail "the quick start does not print linux/amd64 for a manifest without platforms"
 grep -q '^  "files": {$' "$T/manifest.json" || fail "quickstart.sh would not find the files block"
-for f in $MDM_QUICKSTART_FILES quickstart.sh; do
+for f in $MDM_QUICKSTART_FILES quickstart.sh scripts/pg-upgrade-18.sh; do
   [ "$(mdm_manifest_field "$T/manifest.json" "$f" "$MDM_SHA256_ERE")" = "$(mdm_sha256 "$ROOT/$f")" ] || fail "sha256 of $f not read or wrong"
 done
 # The release asset quickstart.sh, which README.md and DEPLOY.md's install block download, is in the files: list of
@@ -240,6 +241,9 @@ if len(checked) != 1 or len(shortcut) != 1:
     sys.exit(f"DEPLOY.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
 keys = re.findall(r"-P (\S+)", checked[0])
 if keys != [key]: sys.exit(f"install block key {keys} is not release/minisign.pub's {key}")
+pg = [b for b in bash_blocks("docs/UPGRADING.md") if "minisign -V -m" in b]
+if len(pg) != 1 or re.findall(r"-P (\S+)", pg[0]) != [key]:
+    sys.exit("docs/UPGRADING.md: expected one checked PostgreSQL 18 block, with release/minisign.pub's key")
 one_liner = "bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)\n"
 readme = [b for b in bash_blocks("README.md") if "quickstart.sh" in b]
 if readme != [one_liner]:
@@ -266,13 +270,24 @@ node -e '
 python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); a=m["components"]["apk"]; assert m["version"]=="9.8.7" and a["sha256"] and a["signatureChecksum"]=="CKSUM"' "$T/manifest.json" \
   || fail "the installers' fields changed"
 # install/lib/release.sh fetches the agent of the checkout's release (the native installer passes it), never a newer
-# one; the latest release's only without a version, or when that release isn't published (404). curl stubbed.
+# one; the latest release's only without a version, or when that release isn't published (404). curl stubbed: GitHub
+# answers HTTP FAKE_CODE (default 503) to the first FAKE_5XX requests for a URL matching FAKE_5XX_ON (default: the
+# release lookups), and the stub tries again only when given --retry, and for a code curl doesn't count as transient
+# only with -f and --retry-all-errors too, as curl does. Its --help lists --retry-all-errors, as a current curl's does;
+# with FAKE_OLD_CURL set it doesn't, and the stub refuses the option (exit 2), as curl before 7.71 does.
 mkdir -p "$T/bin" "$T/fetch"
 printf '{"tag_name":"v9.8.7","assets":[{"name":"mdmesh-agent.apk","browser_download_url":"https://dl/agent.apk"},{"name":"manifest.json","browser_download_url":"https://dl/manifest.json"},{"name":"manifest.json.minisig","browser_download_url":"https://dl/manifest.json.minisig"}]}' > "$T/rel.json"
 # shellcheck disable=SC2016  # the stub expands them when it runs
-printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""' \
-  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; https://*) url=$1 ;; esac; shift; done' \
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""; tries=1; all=""; f=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; --retry) tries=$((1 + $2)); shift ;;' \
+  '  -f*) f=1 ;; --retry-all-errors) [ -z "${FAKE_OLD_CURL:-}" ] || exit 2; all=1 ;;' \
+  '  --help) [ -n "${FAKE_OLD_CURL:-}" ] || echo --retry-all-errors; exit 0 ;; https://*) url=$1 ;; esac; shift; done' \
   'echo "$url" >> "$FAKE_T/fetch.urls"' \
+  'case "$url" in ${FAKE_5XX_ON:-*/releases/*}) while [ "$(wc -c < "$FAKE_T/fetch.5xx")" -lt "${FAKE_5XX:-0}" ]; do' \
+  '  printf x >> "$FAKE_T/fetch.5xx"; tries=$((tries - 1))' \
+  '  [ "$tries" -gt 0 ] && { [ "${FAKE_CODE:-503}" = 503 ] || { [ -n "$all" ] && [ -n "$f" ]; }; } && continue' \
+  '  [ -z "$w" ] || { : > "$out"; printf %s "${FAKE_CODE:-503}"; exit 0; }; exit 22' \
+  'done ;; esac' \
   'case "$url" in' \
   '  */releases/tags/v9.8.7|*/releases/latest) src=$FAKE_T/rel.json ;;' \
   '  https://dl/agent.apk) src=$FAKE_T/agent.apk ;; https://dl/manifest.json) src=$FAKE_T/manifest.json ;;' \
@@ -282,11 +297,12 @@ printf '%s\n' '#!/usr/bin/env bash' 'out=""; w=""; url=""' \
   '[ -z "$w" ] || { : > "$out"; printf 404; exit 0; }; exit 22' > "$T/bin/curl"
 chmod +x "$T/bin/curl"
 fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one per line; fails when it fails
-  : > "$T/fetch.urls"; rm -f -- "$T/fetch/"*
+  : > "$T/fetch.urls"; : > "$T/fetch.5xx"; rm -f -- "$T/fetch/"* "$T/fetch.problem"
   ( PATH="$T/bin:$PATH" FAKE_T="$T"; export FAKE_T
     # shellcheck source=../install/lib/release.sh
     . "$ROOT/install/lib/release.sh"
-    mdm_fetch_release_apk o/r "$T/k.pub" "$T/fetch" "$T/fetch.log" "$@" && [ "$MDM_AGENT_CK" = CKSUM ] ) || return 1
+    mdm_fetch_release_apk o/r "$T/k.pub" "$T/fetch" "$T/fetch.log" "$@" || { echo "$MDM_RELEASE_PROBLEM" > "$T/fetch.problem"; exit 1; }
+    [ "$MDM_AGENT_CK" = CKSUM ] ) || return 1
   grep releases/ "$T/fetch.urls"
 }
 [ "$(fetch_for 9.8.7)" = "https://api.github.com/repos/o/r/releases/tags/v9.8.7" ] || fail "release.sh did not fetch the checkout's release"
@@ -294,4 +310,189 @@ fetch_for() {   # VERSION: the release URLs mdm_fetch_release_apk asked for, one
   || fail "release.sh did not fall back to the latest release for an unpublished version"
 [ "$(fetch_for)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh without a version did not fetch the latest"
 [ "$(fetch_for 0.0.0)" = "https://api.github.com/repos/o/r/releases/latest" ] || fail "release.sh looked up 0.0.0"
+# A GitHub 5xx on the lookup is retried; when GitHub keeps failing, the reason says so.
+[ "$(FAKE_5XX=1 fetch_for 9.8.7)" = "https://api.github.com/repos/o/r/releases/tags/v9.8.7" ] \
+  || fail "release.sh did not retry a GitHub 5xx on the release lookup"
+if FAKE_5XX=99 fetch_for 9.8.7 >/dev/null || ! grep -q 'GitHub kept failing the release lookup for o/r (HTTP 503)' "$T/fetch.problem"; then
+  fail "release.sh did not say GitHub failed the release lookup"
+fi
+# So is a 5xx on a download (curl -f: exit 22).
+FAKE_5XX=1 FAKE_5XX_ON=https://dl/agent.apk fetch_for 9.8.7 >/dev/null || fail "release.sh did not retry a GitHub 5xx on the APK download"
+# And a download GitHub's file servers refuse once (HTTP 618: they rejected the signed URL github.com redirected to).
+for u in https://dl/manifest.json https://dl/agent.apk; do
+  FAKE_5XX=1 FAKE_CODE=618 FAKE_5XX_ON=$u fetch_for 9.8.7 >/dev/null \
+    || fail "release.sh did not retry $u after GitHub's file servers refused it (HTTP 618)"
+done
+# A curl without --retry-all-errors (before 7.71) still fetches the release.
+FAKE_OLD_CURL=1 fetch_for 9.8.7 >/dev/null || fail "release.sh failed with a curl that has no --retry-all-errors"
+
+# How the release signature is checked on each kind of host, pinned. tests/lib/openssl-111-stub.sh plays OpenSSL 1.1.1
+# (as LibreSSL, it has no `pkeyutl -rawin`), a PATH without minisign plays a host without it (tests/lib/nopath.sh),
+# and tests/lib/docker-stub.sh runs this host's minisign as the supervisor image's (STUB_MINISIGN).
+S=$T/ms
+mkdir -p "$S/stubs" "$S/co/release"
+# shellcheck source=../tests/lib/nopath.sh
+. "$ROOT/tests/lib/nopath.sh"
+nopath "$S/nominisign" minisign
+MS=$(command -v minisign); export STUB_OPENSSL; STUB_OPENSSL=$(command -v openssl)
+cp -- "$T/bin/curl" "$S/stubs/curl"; cp -- "$ROOT/tests/lib/docker-stub.sh" "$S/stubs/docker"
+cp -- "$ROOT/tests/lib/openssl-111-stub.sh" "$S/stubs/openssl"
+# id says uid STUB_UID (default 1000); apt-get fails, as with no package lists or a broken source.
+# shellcheck disable=SC2016  # the stubs expand them when they run
+printf '#!/bin/sh\n[ "$1" != -u ] || { echo "${STUB_UID:-1000}"; exit 0; }\nexec %s "$@"\n' "$(command -v id)" > "$S/stubs/id"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "apt-get $*" >> "$STUB_LOG"\necho "E: Unable to locate package minisign"\nexit 100\n' > "$S/stubs/apt-get"
+chmod +x "$S/stubs/"*
+O111="$S/stubs:$S/nominisign"   # neither OpenSSL 3.0+ nor minisign
+
+# quickstart.sh and setup.sh --update (mdm_verify_manifest): OpenSSL 1.1.1 can't check it, so minisign does (another
+# key's signature refused); with neither, nothing is checked (rc 2). A legacy, not prehashed ("Ed") signature by the
+# release key: the openssl check refuses it (minisign's own accepts it).
+( PATH="$S/stubs:$PATH"; ! mdm_openssl_can_verify ) || fail "mdm_openssl_can_verify took OpenSSL 1.1.1 for 3.0+"
+# An OpenSSL 3 built without BLAKE2b (this host's, but for `dgst -blake2b512`) can't check it either.
+mkdir -p "$S/noblake"
+# shellcheck disable=SC2016  # the stub expands it when it runs
+printf '#!/bin/sh\ncase " $* " in *" -blake2b512 "*) echo "dgst: Unknown option or message digest: blake2b512" >&2; exit 1 ;; esac\nexec %s "$@"\n' \
+  "$STUB_OPENSSL" > "$S/noblake/openssl"; chmod +x "$S/noblake/openssl"
+( PATH="$S/noblake:$PATH"; ! mdm_openssl_can_verify ) || fail "mdm_openssl_can_verify took an OpenSSL without BLAKE2b for one that can check"
+(
+  PATH="$S/stubs:$PATH"
+  mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || fail "on OpenSSL 1.1.1, minisign refused a good signature"
+  rc=0; mdm_verify_manifest "$PK" "$T/tampered.json" "$T/manifest.json.minisig" 2>/dev/null || rc=$?
+  [ "$rc" = 1 ] || fail "on OpenSSL 1.1.1, minisign accepted a tampered manifest (rc $rc)"
+  rc=0; mdm_verify_manifest "$(sed -n 2p "$T/x.pub")" "$T/manifest.json" "$T/manifest.json.minisig" 2>/dev/null || rc=$?
+  [ "$rc" = 1 ] || fail "on OpenSSL 1.1.1, minisign did not refuse another key's signature (rc $rc)"
+  rc=0; PATH=$O111; mdm_verify_manifest "$PK" "$T/manifest.json" "$T/manifest.json.minisig" || rc=$?
+  [ "$rc" = 2 ] || fail "with OpenSSL 1.1.1 and no minisign, mdm_verify_manifest must return 2 (got $rc)"
+)
+minisign -S -l -s "$T/k.key" -m "$T/manifest.json" -x "$S/legacy.sig" >/dev/null
+[ "$(sed -n 2p "$S/legacy.sig" | openssl base64 -d -A | head -c 2)" = Ed ] || fail "minisign -l made no legacy signature"
+err=$(mdm_minisign_verify "$PK" "$T/manifest.json" "$S/legacy.sig" 2>&1) && fail "the openssl check accepted a legacy signature"
+[ "$err" = "the signature is not in minisign's prehashed format (ED)" ] || fail "the openssl check refused a legacy signature saying: $err"
+
+# install/lib/release.sh with no MDM_MINISIGN (the native installer) and neither tool: the APK is not trusted.
+( PATH=$O111; ! fetch_for 9.8.7 >/dev/null ) && grep -qF 'the release manifest cannot be verified and its APK is not trusted' "$T/fetch.problem" \
+  || fail "release.sh with neither OpenSSL 3.0+ nor minisign trusted the APK, or did not say why"
+
+# setup.sh's release check, as setup.sh has it (its "Checking GitHub Releases" block), in a checkout whose release key
+# is k.pub, the curl stub serving the release from a fixture directory. A manifest whose APK signing checksum setup.sh
+# takes (43 base64url characters), signed by the release key and by another; the same with its checksum changed.
+sed -n '/^say "Checking GitHub Releases for the signed agent APK…"$/,/^export VITE_AGENT_PACKAGE VITE_AGENT_CHECKSUM VITE_AGENT_APK_URL$/p' \
+  "$ROOT/setup.sh" > "$S/co/qr.sh"
+grep -q '^      MDM_MINISIGN=mdm_container_minisign$' "$S/co/qr.sh" && grep -q 'mdm_fetch_release_apk ' "$S/co/qr.sh" \
+  || fail "setup.sh's release check (from 'Checking GitHub Releases' to 'export VITE_AGENT_PACKAGE') was not found"
+cp -- "$T/k.pub" "$S/co/release/minisign.pub"
+CK=$(printf 'A%.0s' $(seq 43))
+ck_manifest() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["components"]["apk"]["signatureChecksum"]=sys.argv[2]; print(json.dumps(m, indent=2))' "$T/manifest.json" "$1"; }
+ck_manifest "$CK" > "$S/m.json"; ck_manifest "$(printf 'B%.0s' $(seq 43))" > "$S/changed.json"
+minisign -S -s "$T/k.key" -m "$S/m.json" -x "$S/k.sig" >/dev/null
+minisign -S -s "$T/x.key" -m "$S/m.json" -x "$S/x.sig" >/dev/null
+rel_fixture() {  # rel_fixture NAME MANIFEST [SIG]: the release the curl stub serves (FAKE_T); no SIG: it publishes none
+  local f=$S/rel/$1; mkdir -p "$f"; : > "$f/fetch.5xx"; cp -- "$T/agent.apk" "$f/"; cp -- "$2" "$f/manifest.json"
+  if [ -n "${3:-}" ]; then cp -- "$3" "$f/manifest.json.minisig"; cp -- "$T/rel.json" "$f/"
+  else sed 's/,{"name":"manifest.json.minisig"[^}]*}//' "$T/rel.json" > "$f/rel.json"; fi
+}
+rel_fixture good "$S/m.json" "$S/k.sig"; rel_fixture otherkey "$S/m.json" "$S/x.sig"
+rel_fixture changed "$S/changed.json" "$S/k.sig"; rel_fixture unsigned "$S/m.json"
+# qr RELEASE PATH [NAME=VALUE...]: the block, run as setup.sh runs it; its output in $S/out, docker's and apt-get's
+# calls in $S/calls, the checksum it bakes into the console's QR (empty: the debug defaults) from qr_ck.
+qr() {
+  local r=$1 p=$2; shift 2
+  : > "$S/calls"; : > "$S/co/setenv.out"
+  ( cd "$S/co" && env -i HOME="$S" PATH="$p" FAKE_T="$S/rel/$r" STUB_LOG="$S/calls" STUB_OPENSSL="$STUB_OPENSSL" GITHUB_REPO=o/r "$@" \
+      bash -c 'set -euo pipefail
+        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { echo "$1=$2" >> setenv.out; }; COMPOSE_ARGS=()
+        . "$1/install/lib/apt.sh"; . "$1/install/lib/release.sh"; . ./qr.sh' _ "$ROOT" ) > "$S/out" 2>&1 \
+    || { cat "$S/out" >&2; fail "setup.sh's release check stopped setup.sh ($r)"; }
+}
+qr_ck() { sed -n 's/^VITE_AGENT_CHECKSUM=//p' "$S/co/setenv.out"; }
+debug_qr() {  # debug_qr WHY TEXT: the last qr kept the debug QR, saying TEXT
+  { [ -z "$(qr_ck)" ] && grep -qF -- "$2" "$S/out" && grep -qF 'the console keeps its debug enrollment defaults' "$S/out"; } \
+    || { cat "$S/out" >&2; fail "setup.sh's release check: $1 does not keep the debug QR saying \"$2\""; }
+}
+INVALID="The release manifest's signature is invalid (it does not verify with ./release/minisign.pub)"
+# minisign on the host verifies, and the image is never used; another key's signature, a changed manifest and a release
+# without a signature keep the debug QR.
+qr good "$S/stubs:$PATH"
+{ [ "$(qr_ck)" = "$CK" ] && grep -qF 'Release APK verified' "$S/out" && [ ! -s "$S/calls" ]; } \
+  || { cat "$S/out" >&2; fail "setup.sh with minisign on the host does not verify the release with it"; }
+qr otherkey "$S/stubs:$PATH"; debug_qr "another key's signature" "$INVALID"
+qr changed "$S/stubs:$PATH"; debug_qr "a changed manifest" "$INVALID"
+qr unsigned "$S/stubs:$PATH"; debug_qr "a release without a signature" "has no manifest signature (manifest.json.minisig)"
+# Neither OpenSSL 3.0+ nor minisign: the supervisor image's minisign verifies, with no network and the key and the
+# release read-only (MDM_MINISIGN=mdm_container_minisign); another key's signature or a changed manifest keep the debug QR.
+qr good "$O111" STUB_MINISIGN="$MS"
+{ [ "$(qr_ck)" = "$CK" ] && grep -qF 'minisign is not on this host — using the one in the supervisor image' "$S/out" \
+  && grep -qE '^docker run --rm --pull never --network none --entrypoint minisign -v [^ ]+:/verify/minisign\.pub:ro -v [^ ]+:/verify/release:ro [^ ]+ -V -p /verify/minisign\.pub -m /verify/release/manifest\.json$' "$S/calls"; } \
+  || { cat "$S/out" "$S/calls" >&2; fail "setup.sh without minisign or OpenSSL 3.0+ does not verify with the supervisor image's minisign"; }
+qr otherkey "$O111" STUB_MINISIGN="$MS"; debug_qr "the image's minisign, another key's signature" "$INVALID"
+qr changed "$O111" STUB_MINISIGN="$MS"; debug_qr "the image's minisign, a changed manifest" "$INVALID"
+# ... as root on an apt system whose apt-get fails: it tries to install minisign first.
+qr good "$O111" STUB_MINISIGN="$MS" STUB_UID=0
+{ [ "$(qr_ck)" = "$CK" ] && grep -qF 'Installing minisign' "$S/out" && grep -q '^apt-get .* install -y -qq minisign$' "$S/calls"; } \
+  || { cat "$S/out" "$S/calls" >&2; fail "setup.sh as root with apt-get failing does not fall back to the supervisor image's minisign"; }
+# ... and when the image has no usable minisign either: the debug QR, saying how to get minisign.
+qr good "$O111"
+debug_qr "no minisign anywhere" "minisign is unavailable (not on this host, and the supervisor image's could not be used)"
+
+# install/install-native.sh's release check (its fetch_agent_apk, as the script has it), in the same checkout: with
+# minisign, the good release is fetched and another key's refused; with OpenSSL 3 but no minisign (it checks with
+# minisign only, and has no image to fall back on), the APK is not trusted. Either way the install goes on, saying why.
+sed -n '/^  fetch_agent_apk() {$/,/^  }$/p' "$ROOT/install/install-native.sh" > "$S/co/native.sh"
+grep -q 'mdm_fetch_release_apk ' "$S/co/native.sh" || fail "install-native.sh's fetch_agent_apk was not found"
+mkdir -p "$S/curl" "$S/tmp"; cp -- "$T/bin/curl" "$S/curl/curl"
+# native RELEASE PATH [NAME=VALUE...]: fetch_agent_apk, run as install-native.sh runs it; its output in $S/out.
+native() {
+  local r=$1 p=$2; shift 2
+  ( cd "$S/co" && env -i HOME="$S" TMPDIR="$S/tmp" PATH="$p" FAKE_T="$S/rel/$r" "$@" \
+      bash -c 'set -euo pipefail
+        info() { echo "$*"; }; c_yel=""; c_reset=""; GITHUB_REPO=o/r REPO=$PWD LOGFILE=$PWD/native.log AGENT_APK="" AGENT_FETCH_DIR=""
+        . "$1/install/lib/version.sh"; . "$1/install/lib/release.sh"; . ./native.sh; fetch_agent_apk
+        echo "AGENT_CK=$AGENT_CK AGENT_APK=${AGENT_APK:+set}"' _ "$ROOT" ) > "$S/out" 2>&1 \
+    || { cat "$S/out" >&2; fail "install-native.sh's release check stopped the install ($r)"; }
+}
+native_refused() {  # native_refused WHY TEXT: the last native trusted no APK, saying TEXT
+  { grep -qx 'AGENT_CK= AGENT_APK=' "$S/out" && grep -qF -- "$2" "$S/out" && grep -qF 'console uses debug defaults' "$S/out"; } \
+    || { cat "$S/out" >&2; fail "install-native.sh's release check: $1 is not refused saying \"$2\""; }
+}
+native good "$S/curl:$PATH"
+grep -qx "AGENT_CK=$CK AGENT_APK=set" "$S/out" || { cat "$S/out" >&2; fail "install-native.sh does not fetch a good release with minisign"; }
+native otherkey "$S/curl:$PATH"; native_refused "another key's signature" "signature is invalid (it does not verify with $S/co/release/minisign.pub)"
+native good "$S/curl:$S/nominisign"
+native_refused "OpenSSL 3 without minisign" "minisign is unavailable, so the release manifest cannot be verified and its APK is not trusted"
+
+# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
+# runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
+# list. curl stubbed: the manifest built above, the checkout's files, or UP_SCRIPT for the script.
+mkdir -p "$T/up/bin"
+python3 -c '
+import re, sys
+b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b][0]
+b = b.replace(sys.argv[2], sys.argv[3])
+print("\n".join(l for l in b.splitlines() if not l.startswith("cd ")))
+' "$ROOT/docs/UPGRADING.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
+# shellcheck disable=SC2016  # the stub expands them when it runs
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
+  'case "$url" in' \
+  '  */releases/download/v9.8.7/manifest.json) src=$FAKE_T/manifest.json ;;' \
+  '  */releases/download/v9.8.7/manifest.json.minisig) src=$FAKE_T/manifest.json.minisig ;;' \
+  '  */raw/refs/tags/v9.8.7/docker-compose.release.yml) src=$FAKE_ROOT/docker-compose.release.yml ;;' \
+  '  */raw/refs/tags/v9.8.7/scripts/pg-upgrade-18.sh) src=${UP_SCRIPT:-$FAKE_ROOT/scripts/pg-upgrade-18.sh} ;;' \
+  '  *) exit 22 ;;' \
+  'esac' \
+  'cat "$src" > "$out"' > "$T/up/bin/curl"
+chmod +x "$T/up/bin/curl"
+echo CURRENT_VERSION=9.8.7 > "$T/up/.env"
+# up_block: the block, run in $T/up; its output in $T/up/out. Both runs below fail: at the block's check, or in the
+# script it runs, as $T/up is no install directory.
+up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT" bash block.sh ) > "$T/up/out" 2>&1; }
+{ up_block || :; } && grep -q 'run this in the install directory' "$T/up/out" \
+  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block did not run the script it checked"; }
+{ cat "$ROOT/scripts/pg-upgrade-18.sh"; echo '# changed'; } > "$T/up/pg-upgrade-18.sh"
+{ ! UP_SCRIPT="$T/up/pg-upgrade-18.sh" up_block && grep -q '^Not running pg-upgrade-18.sh' "$T/up/out" \
+  && ! grep -q 'run this in the install directory' "$T/up/out"; } \
+  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
+[ "$(ls -A "$T/up" | tr '\n' ' ')" = ".env bin block.sh out pg-upgrade-18.sh " ] \
+  || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
 echo "release-manifest-check: ok"

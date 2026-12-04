@@ -37,8 +37,8 @@ HEALTH_TIMEOUT="$(health_timeout)"
 # --- Which backup: the one /backups/latest names, and only while .env still names the update it undoes (UPDATED_TO,
 # the server pin apply.sh wrote with it). latest goes once its dump is restored, here or by apply.sh's own rollback, so
 # a dump is never restored twice, and never after ./setup.sh changed the version (it writes a plain tag). Anything
-# else is refused before anything stops. ---
-refuse() { if [ -n "$CHECK" ]; then echo "NO $1"; else errln "$1"; phase failed; fi; exit 1; }
+# else is refused before anything stops: exit 75 with the reason and no phase, as for the lock (lib.js refusal). ---
+refuse() { if [ -n "$CHECK" ]; then echo "NO $1"; exit 1; fi; errln "$1"; exit 75; }
 BY_HAND="To restore a backup by hand, see Restoring by hand in docs/UPGRADING.md."
 STAMP="$(cat "$BACKUP_DIR/latest" 2>/dev/null)"
 ENV_SNAP="$BACKUP_DIR/$STAMP.env"

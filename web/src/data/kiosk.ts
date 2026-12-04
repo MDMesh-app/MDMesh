@@ -266,8 +266,17 @@ export function cachedIcon(pkg: string, v?: number): string | undefined {
   }
 }
 
+/** Drops the Return to configured kiosk command ids 0.6 kept per device: the server marks the return now. */
+export function forgetConfiguredKioskIds() {
+  try {
+    removeKeys('mdm.kiosk.configured.');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** Remove every localStorage key with the given prefix, except `keep`. */
-function evictIcons(prefix: string, keep?: string) {
+function removeKeys(prefix: string, keep?: string) {
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i);
     if (k && k.startsWith(prefix) && k !== keep) localStorage.removeItem(k);
@@ -278,12 +287,12 @@ export function cacheIcon(pkg: string, v: number | undefined, dataUrl: string) {
   const key = iconKey(pkg, v);
   try {
     // Drop stale versions of this package's icon so the cache doesn't grow without bound.
-    evictIcons(`mdm.icon.${pkg}@`, key);
+    removeKeys(`mdm.icon.${pkg}@`, key);
     localStorage.setItem(key, dataUrl);
   } catch {
     // Quota: evict every cached icon once and retry before giving up silently.
     try {
-      evictIcons('mdm.icon.');
+      removeKeys('mdm.icon.');
       localStorage.setItem(key, dataUrl);
     } catch {
       /* still over quota */

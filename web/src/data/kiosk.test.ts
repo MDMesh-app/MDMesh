@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Configuration, ConfigApp } from '../api/configurations';
 import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, kioskTheme } from './kiosk';
 import type { CommandHistoryItem } from '../api/commands';
-import { configuredKioskState } from './kiosk';
+import { configuredKioskState, forgetConfiguredKioskIds } from './kiosk';
 
 const IMAGE_SHA256 = 'a'.repeat(64);
 
@@ -156,5 +156,18 @@ describe('the configured kiosk', () => {
     });
     expect(configuredKiosk({ ...cfg, password: '' }, apps)?.hasPin).toBe(false);
     expect(JSON.parse(CONFIGURED_KIOSK_COMMAND)).toEqual({ configured: true });
+  });
+});
+
+describe('forgetConfiguredKioskIds', () => {
+  it('removes the command ids 0.6 kept per device, and nothing else', () => {
+    localStorage.setItem('mdm.kiosk.configured.WH-1', '[41]');
+    localStorage.setItem('mdm.kiosk.configured.WH-2', '[7]');
+    localStorage.setItem('mdm.icon.com.acme@1', 'data:');
+    forgetConfiguredKioskIds();
+    expect(localStorage.getItem('mdm.kiosk.configured.WH-1')).toBeNull();
+    expect(localStorage.getItem('mdm.kiosk.configured.WH-2')).toBeNull();
+    expect(localStorage.getItem('mdm.icon.com.acme@1')).toBe('data:');
+    localStorage.clear();
   });
 });

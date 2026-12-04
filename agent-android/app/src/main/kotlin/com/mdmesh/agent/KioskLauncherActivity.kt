@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
@@ -193,11 +194,8 @@ class KioskLauncherActivity : ComponentActivity() {
      * like the steps before it: on a storage error the kiosk locks as before, rather than HOME crash at every start.
      */
     private suspend fun leftForSetup(): Boolean = runCatching {
-        if (!applier.armSetupWait()) return@runCatching false
-        stopLockTaskSafely()
-        applier.holdForSetup(unlocked = true)
-        finish()
-        true
+        applier.armSetupWait(unlock = { withContext(Dispatchers.Main) { stopLockTaskSafely() } })
+            .also { if (it) finish() }
     }.getOrElse {
         if (it is CancellationException) throw it
         Log.w(TAG, "the setup wizard check failed: the kiosk locks", it)

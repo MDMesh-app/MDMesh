@@ -2,6 +2,8 @@ package com.mdmesh.core.config
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -21,6 +23,7 @@ import com.mdmesh.core.kiosk.SetupWait
 import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
+import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
@@ -30,6 +33,9 @@ import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigApplyResult
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,18 +71,21 @@ class ConfigApplierSetupWizardTest {
     )
 
     /** One process of the agent: a new one after a reboot or a kill, sharing the device's storage. */
-    private fun setup() =
-        AndroidUserSetup(context, bootCount = { boot }, elapsed = { now }, bootId = { kernel }, updatedAt = { updated })
+    private fun setup(ctx: Context = context) =
+        AndroidUserSetup(ctx, bootCount = { boot }, elapsed = { now }, bootId = { kernel }, updatedAt = { updated })
 
     /** The applier and its kiosk, wired as in AgentModule: an entry ends the wait, an exit forgets it. */
-    private fun appliers(userSetup: AndroidUserSetup = setup()): Pair<ConfigApplier, KioskApplier> {
+    private fun appliers(
+        userSetup: AndroidUserSetup = setup(),
+        desiredKioskOn: () -> Boolean = { true },
+    ): Pair<ConfigApplier, KioskApplier> {
         val wifi = object : TogglePolicy {
             override val capabilityKey = "wifi"
             override fun isSupported() = true
             override fun setEnabled(enabled: Boolean) = PolicyOutcome.Applied
         }
         val kiosk = KioskApplier(controller, saved, home, ComponentName("a", "b"), onEntered = { userSetup.endWait() },
-            onExited = { userSetup.kioskExited() }, userSetup = userSetup) { locked }
+            onExited = { userSetup.kioskExited() }, desiredKioskOn = desiredKioskOn, userSetup = userSetup) { locked }
         val toggles = fixedToggles("wifi" to wifi)
         return ConfigApplier(toggles, kiosk, {}, config, setPowerMode = {}, userSetup = userSetup) to kiosk
     }
@@ -301,8 +310,6 @@ class ConfigApplierSetupWizardTest {
 
         assertTrue(kiosk.armSetupWait())
         assertTrue(waiting())
-        locked = false
-        kiosk.holdForSetup()
         assertEquals(listOf("claim:false"), home.log)
     }
 
@@ -395,8 +402,65 @@ class ConfigApplierSetupWizardTest {
 
         kiosk.holdForSetup()
         assertTrue(home.log.isEmpty())
-        kiosk.holdForSetup(unlocked = true)
+        assertTrue(kiosk.armSetupWait()) // its unlock, which doesn't read as off yet
         assertEquals(listOf("claim:false"), home.log)
+    }
+
+    @Test fun `a kiosk the launcher locks with none configured is entered, so the configuration's replaces it`() =
+        runTest {
+            saved.save(KioskApplyPayload(mode = "single", pinPackage = "com.b")) // a kiosk.enter before this boot
+            val (a, kiosk) = appliers(desiredKioskOn = { config.configuredKiosk() != null })
+            assertFalse("the launcher locks it", kiosk.armSetupWait())
+            locked = true
+
+            assertEquals(ConfigOutcome.APPLIED, a.apply(kioskDoc).outcomes["kiosk"])
+            assertEquals("the configuration's kiosk replaces it", listOf(listOf("com.a")), controller.enters)
+        }
+
+    @Test fun `under the boot lock of another kiosk, the configuration's still waits for the launcher's check`() =
+        runTest {
+            saved.save(KioskApplyPayload(mode = "single", pinPackage = "com.b"))
+            config.save(kioskDoc)
+            locked = true // the system's boot lock, before the launcher's check: it unlocks for setup
+
+            assertHeld(applier().apply(kioskDoc))
+        }
+
+    @Test fun `an entry while the launcher leaves for setup comes after it, and locks again`() = runTest {
+        saved.save(kioskDoc.kiosk!!)
+        val kiosk = appliers().second
+        locked = true // the system's boot lock
+        lateinit var entry: Deferred<KioskResult>
+
+        assertTrue(kiosk.armSetupWait(unlock = {
+            entry = async(start = CoroutineStart.UNDISPATCHED) { kiosk.enter(kioskDoc.kiosk!!) } // Enter kiosk
+            locked = false
+        }))
+        assertEquals(KioskResult.Ok, entry.await())
+        assertEquals("locked again", listOf(listOf("com.a")), controller.enters)
+        assertTrue(setup().enteredThisRun())
+    }
+
+    @Test fun `a mark that can't be written holds for the process`() {
+        val s = setup(NoCommit(context))
+        s.entered()
+
+        assertTrue(s.enteredThisRun())
+        assertFalse("not written", setup().enteredThisRun())
+    }
+
+    /** `user_setup` prefs that never commit, as on a full disk. */
+    private class NoCommit(base: Context) : ContextWrapper(base) {
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor by real.edit() {
+                    override fun putString(key: String?, value: String?) = this
+                    override fun commit() = false
+                }
+            }
+        }
     }
 
     /** Held for the wizard: reported applied, nothing entered (beyond [enters] before), and the wait armed. */

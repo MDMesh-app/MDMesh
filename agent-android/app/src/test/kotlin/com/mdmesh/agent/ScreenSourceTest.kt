@@ -47,6 +47,6 @@ class ScreenSourceTest {
     @Test fun `the launcher's setup wizard check is guarded`() {
         // Its store reads can fail: the kiosk then locks as before, rather than the kiosk HOME crash on every start.
         val src = File(main, "KioskLauncherActivity.kt").readText()
-        assertTrue(Regex("""runCatching\s*\{[^}]*\bapplier\.armSetupWait\(\)""").containsMatchIn(src))
+        assertTrue(Regex("""runCatching\s*\{\s*applier\.armSetupWait\(""").containsMatchIn(src))
     }
 }

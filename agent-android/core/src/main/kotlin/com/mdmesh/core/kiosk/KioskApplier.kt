@@ -408,21 +408,31 @@ class KioskApplier(
 
     /**
      * The launcher's check before it locks a saved kiosk, even one the system locked at boot: true when it waits for
-     * the setup wizard. One about to lock because the wait is over is marked entered.
+     * the setup wizard. Then [unlock] stops lock task and HOME is released, under the lock an entry takes: an entry
+     * meanwhile comes after, and locks again. A kiosk the launcher is about to lock is marked entered.
      */
-    suspend fun armSetupWait(): Boolean = withContext(io) {
-        if (!desiredKioskOn() || enteredThisRun()) return@withContext false
-        mutex.withLock { waitsForSetup().also { waits -> if (!waits && store.load() != null) markEntered() } }
+    suspend fun armSetupWait(unlock: suspend () -> Unit = {}): Boolean = withContext(io) {
+        if (enteredThisRun()) return@withContext false
+        mutex.withLock {
+            waitsForSetup().also { waits ->
+                if (waits) {
+                    unlock()
+                    holdForSetupLocked(unlocked = true)
+                } else if (store.load() != null) {
+                    markEntered()
+                }
+            }
+        }
     }
 
     /**
      * A configuration's kiosk waits for the setup wizard ([UserSetup]): HOME is released while a kiosk is saved but
      * not locked, or the kiosk HOME an older agent claimed would lock over the wizard at the next HOME press or boot.
-     * Not for a kiosk entered this run. [unlocked]: the caller just stopped lock task, which can still read as on.
+     * Not for a kiosk entered this run.
      */
-    suspend fun holdForSetup(unlocked: Boolean = false): Unit =
-        withContext(io) { mutex.withLock { holdForSetupLocked(unlocked) } }
+    suspend fun holdForSetup(): Unit = withContext(io) { mutex.withLock { holdForSetupLocked(unlocked = false) } }
 
+    /** [unlocked]: the caller just stopped lock task, which can still read as on. */
     private suspend fun holdForSetupLocked(unlocked: Boolean) {
         if (store.load() == null || enteredThisRun()) return
         if (!unlocked && isLockTaskActive()) return

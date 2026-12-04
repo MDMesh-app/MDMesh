@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { scanApps, fetchIcons, getLatestScan, type AppInfo } from '../api/deviceApps';
 import { listApplications, appCategory, type Application } from '../api/applications';
 import { getConfiguration } from '../api/configurations';
+import { FormattedMessage } from 'react-intl';
 import { Link } from 'react-router';
 import { queueCommand, type CommandHistoryItem } from '../api/commands';
 import {
@@ -15,6 +16,7 @@ import {
   EXIT_PIN_PLACEHOLDER,
   kioskTheme,
   NO_PIN_MEANS,
+  setupWaitMessages,
   versionAtLeast,
   type ConfiguredKiosk,
   type KioskTheme,
@@ -65,6 +67,7 @@ export function DeviceKioskDialog({
   open = true,
   device,
   configName,
+  waitsForSetup,
   onClose,
   onQueued,
 }: {
@@ -73,6 +76,8 @@ export function DeviceKioskDialog({
   device: { number: string; configurationId?: number; description?: string };
   /** The device's configuration, named in the description; undefined when it has none (or it isn't loaded). */
   configName?: string;
+  /** The configured kiosk is held for the setup wizard (kioskWaitsForSetup): entering now covers it. */
+  waitsForSetup?: boolean;
   onClose: () => void;
   onQueued: () => void;
 }) {
@@ -464,6 +469,7 @@ export function DeviceKioskDialog({
           </Field>
         </div>
       </div>
+      {waitsForSetup ? <SetupWaitHint /> : null}
     </Modal>
   );
 }
@@ -501,6 +507,7 @@ export function ConfiguredKioskDialog({
   history,
   agentVersion,
   agentReported,
+  waitsForSetup,
   onClose,
   onQueued,
 }: {
@@ -514,6 +521,8 @@ export function ConfiguredKioskDialog({
   agentVersion: string | null | undefined;
   /** False when the device has never sent an agent state report. */
   agentReported: boolean;
+  /** The kiosk is held for the setup wizard (kioskWaitsForSetup): entering now covers it. */
+  waitsForSetup?: boolean;
   onClose: () => void;
   /** After the command was queued, with its id. */
   onQueued: (id: number | string | undefined) => void;
@@ -614,11 +623,21 @@ export function ConfiguredKioskDialog({
           This device hasn’t reported from the MDMesh agent yet. The command waits until it checks in.
         </Callout>
       ) : null}
+      {waitsForSetup ? <SetupWaitHint /> : null}
       {error ? (
         <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
           Couldn’t queue the command: {error}
         </Callout>
       ) : null}
     </Modal>
+  );
+}
+
+/** Entering a kiosk the device holds for its setup wizard covers the wizard: said in both kiosk dialogs. */
+function SetupWaitHint() {
+  return (
+    <Callout tone="warn" icon={<IconWarning size={16} />}>
+      <FormattedMessage {...setupWaitMessages.enterCovers} />
+    </Callout>
   );
 }

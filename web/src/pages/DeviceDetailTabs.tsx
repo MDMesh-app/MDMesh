@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
@@ -44,6 +45,7 @@ import {
 import { CommandsCard } from './DeviceDetailControl';
 import { LocationMap } from '../ui/LocationMap';
 import { EVENT_LABELS, eventDetail } from '../data/deviceActivity';
+import { setupWaitMessages } from '../data/kiosk';
 import {
   DASH,
   capitalise,
@@ -169,7 +171,14 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
     rows: [
       { label: 'Screen', keys: [['dynamic', 'screenOn']], render: (s) => yesNo(s.dynamic.screenOn, 'On', 'Off') },
       { label: 'Lock', keys: [['dynamic', 'locked']], render: (s) => yesNo(s.dynamic.locked, 'Locked', 'Unlocked') },
-      { label: 'Kiosk', keys: [['dynamic', 'kioskActive']], render: (s) => yesNo(s.dynamic.kioskActive, 'Running', 'Off') },
+      {
+        label: 'Kiosk',
+        keys: [['dynamic', 'kioskActive'], ['dynamic', 'kioskWaitsFor']],
+        render: (s) =>
+          s.dynamic.kioskActive !== true && s.dynamic.kioskWaitsFor === 'setupWizard'
+            ? <FormattedMessage {...setupWaitMessages.waiting} />
+            : yesNo(s.dynamic.kioskActive, 'Running', 'Off'),
+      },
       { label: 'Foreground app', keys: [['dynamic', 'foregroundApp']], render: (s) => str(s.dynamic.foregroundApp), mono: true },
       { label: 'Uptime', keys: [['dynamic', 'uptimeMs']], render: (s) => (teleNum(s.dynamic.uptimeMs) != null ? duration(s.dynamic.uptimeMs as number) : undefined) },
       { label: 'Last boot', keys: [['dynamic', 'lastBootAt']], render: (s) => (teleNum(s.dynamic.lastBootAt) ? fmtDateTime(s.dynamic.lastBootAt as number) : undefined) },

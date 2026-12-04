@@ -24,6 +24,9 @@ New
   only.
 
 Fixes
+- Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
+  and the device page says **Waiting for setup to finish**.
+- Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.

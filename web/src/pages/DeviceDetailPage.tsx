@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useIntl } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   getDeviceByNumber,
@@ -82,7 +83,9 @@ import {
   configuredKiosk,
   configuredKioskIds,
   configuredKioskState,
+  kioskWaitsForSetup,
   rememberConfiguredKiosk,
+  setupWaitMessages,
 } from '../data/kiosk';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
@@ -239,6 +242,7 @@ export function DeviceDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
+  const intl = useIntl();
   const now = useNow(30_000);
   const tabsId = useId();
   // What the role may change (ext/core/access.ts); the reads stay for everyone.
@@ -591,6 +595,7 @@ export function DeviceDetailPage() {
   const dyn = teleObj(tele?.dynamic);
   const foreground = teleStr(dyn.foregroundApp);
   const kioskRunning = ds?.kioskActive === true;
+  const waitsForSetup = kioskWaitsForSetup(dyn, ds?.kioskActive, cfgStatus?.lastCommand?.detail);
   useEffect(() => {
     if (!kioskRunning || !foreground || library) return;
     let active = true;
@@ -855,7 +860,7 @@ export function DeviceDetailPage() {
   } else if (kioskState === 'active') {
     kioskReturn = { offered: true, disabled: true, onReturn: openReturn, hint: `The device is already in the kiosk that ${cfgMid} defines.` };
   } else {
-    kioskReturn = { offered: true, onReturn: openReturn };
+    kioskReturn = { offered: true, onReturn: openReturn, hint: waitsForSetup ? intl.formatMessage(setupWaitMessages.enterCovers) : undefined };
   }
 
   function onReturnQueued(cmdId: number | string | undefined) {
@@ -932,7 +937,8 @@ export function DeviceDetailPage() {
       ? `${Math.round(ds.battery)}% · ${ds.charging ? 'charging' : 'not charging'}`
       : DASH;
   const kioskApp = foreground ? library?.find((a) => a.pkg === foreground)?.name ?? foreground : undefined;
-  const kioskText = ds ? (ds.kioskActive ? (kioskApp ? `Running · ${kioskApp}` : 'Running') : 'Off') : DASH;
+  const kioskOff = waitsForSetup ? intl.formatMessage(setupWaitMessages.waiting) : 'Off';
+  const kioskText = ds ? (ds.kioskActive ? (kioskApp ? `Running · ${kioskApp}` : 'Running') : kioskOff) : DASH;
   const net = networkLabel(teleStr(dyn.networkType));
   const power = powerLabel(ds?.powerMode);
   const connection = net && power ? `${net} · ${power.toLowerCase()}` : net ?? power ?? DASH;
@@ -1250,6 +1256,7 @@ export function DeviceDetailPage() {
           open={kioskOpen}
           device={device}
           configName={configName}
+          waitsForSetup={waitsForSetup}
           onClose={() => setKioskOpen(false)}
           onQueued={refresh}
         />
@@ -1264,6 +1271,7 @@ export function DeviceDetailPage() {
           history={history}
           agentVersion={ds?.agentVersion}
           agentReported={!dsLoaded || ds != null}
+          waitsForSetup={waitsForSetup}
           onClose={() => setReturnOpen(false)}
           onQueued={onReturnQueued}
         />

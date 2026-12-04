@@ -31,5 +31,12 @@
   },
   "device.commands.by.user": {
     "defaultMessage": "by a user"
+  },
+  "device.kiosk.setupWait.enterCovers": {
+    "defaultMessage": "Setup isn’t finished; entering now covers it.",
+    "description": "The kiosk would cover the device’s setup wizard"
+  },
+  "device.kiosk.setupWait.waiting": {
+    "defaultMessage": "Waiting for setup to finish"
   }
 }

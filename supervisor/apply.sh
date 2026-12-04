@@ -20,7 +20,8 @@
 # .env names the new versions only from just before the recreate, so a failed pull or digest check changes nothing (no
 # container, no .env) → rolled_back. A later failure → rollback (stop the server, restore the DB, restore the versions,
 # recreate the old images, re-health-check) → rolled_back, or failed (non-zero, with ERR lines saying what state it is
-# in) if the rollback itself can't recover. A .env it can't write (a full disk) fails the step it is in.
+# in) if the rollback itself can't recover. A .env it can't write (a full disk) fails the step it is in. /backups/latest
+# arms the backup for Roll back (rollback.sh) from just before the recreate; whoever restores its dump removes it.
 #
 # supervisor/test.js drives it with a stub docker (order, exit codes, messages). tests/rollback-e2e runs the update and
 # the rollback for real (docker:dind, the compose file's postgres): across a schema change, from v0.4.0 and from main,
@@ -125,8 +126,11 @@ rollback() {
     phase failed
     return
   fi
+  # The dump is used: Roll back won't restore it again. Unchecked: should it stay, .env no longer names UPDATED_TO, so
+  # rollback.sh refuses it all the same.
+  rm -f "$BACKUP_DIR/latest"
   if ! dc up -d --no-deps server caddy; then
-    errln "could not start the old server (see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory, or Roll back again from /recovery."
+    errln "could not start the old server (see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
     phase failed
     return
   fi
@@ -136,14 +140,15 @@ rollback() {
 # ---------------- backup ----------------
 phase backup
 mkdir -p "$BACKUP_DIR"
-{ echo "SERVER_VERSION=$OLD_SERVER"; echo "WEB_VERSION=$OLD_WEB"; echo "CURRENT_VERSION=$OLD_CURRENT"; } > "$BACKUP_ENV"
+# UPDATED_TO: the update this backup undoes. rollback.sh restores it only while .env still names that server pin.
+{ echo "SERVER_VERSION=$OLD_SERVER"; echo "WEB_VERSION=$OLD_WEB"; echo "CURRENT_VERSION=$OLD_CURRENT"
+  echo "UPDATED_TO=$SERVER_PIN"; } > "$BACKUP_ENV"
 if ! dc exec -T postgres pg_dump --clean --if-exists -U "$DB_USER" "$DB_NAME" > "$BACKUP_SQL"; then
   errln "pg_dump failed — aborting before any change"
   rm -f "$BACKUP_SQL"
   phase failed
   exit 1
 fi
-echo "$STAMP" > "$BACKUP_DIR/latest"   # pointer the recovery page / rollback read
 
 # ---------------- pull ----------------
 phase pull
@@ -165,8 +170,10 @@ done
 
 # ---------------- recreate ----------------
 phase recreate
-# .env names the new release from here on, all three versions in one write.
-if ! set_env SERVER_VERSION "$SERVER_PIN" WEB_VERSION "$WEB_PIN" CURRENT_VERSION "$VERSION"; then
+# From here on the data can change: the backup is armed for Roll back, then .env names the new release, all three
+# versions in one write.
+if ! echo "$STAMP" > "$BACKUP_DIR/latest" ||
+   ! set_env SERVER_VERSION "$SERVER_PIN" WEB_VERSION "$WEB_PIN" CURRENT_VERSION "$VERSION"; then
   errln "could not write .env, so nothing was changed. If the disk is full, free some space, then update again."
   phase failed
   exit 1

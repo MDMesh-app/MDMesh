@@ -22,8 +22,7 @@ import kotlinx.serialization.Serializable
  * Unknown / unsupported keys degrade to `unsupported`, mirroring the open-registry contract;
  * a key whose support check threw fails the command instead.
  *
- * [exclusive] (`ConfigApplier.exclusive`) keeps applies out while the toggle changes and reads back, so a re-apply's
- * release can't land in between.
+ * [exclusive] (`ConfigApplier.exclusive`) keeps a re-apply's release out from the toggle's change to its readback.
  */
 class PolicyApplyHandler(
     private val toggles: () -> ResolvedToggles,
@@ -52,23 +51,18 @@ class PolicyApplyHandler(
     private fun apply(command: CommandEnvelope, parsed: Payload): CommandResult {
         val resolved = toggles()
         // Fail closed: a check that threw fails the command (retryable), it does not make the key unsupported.
-        val error = resolved.errors[parsed.policy]
-        val toggle = resolved[parsed.policy]
-        return when {
-            error != null -> CommandResults.failed(command, error.reason)
-            toggle == null -> CommandResults.unsupported(command, "policy not supported: ${parsed.policy}")
-            else -> outcomeResult(command, toggle.setEnabled(parsed.enabled))
-        }
-    }
+        val outcome = resolved.errors[parsed.policy]?.let { PolicyOutcome.Failed(it.reason) }
+            ?: resolved[parsed.policy]?.setEnabled(parsed.enabled)
+            ?: return CommandResults.unsupported(command, "policy not supported: ${parsed.policy}")
 
-    private fun outcomeResult(command: CommandEnvelope, outcome: PolicyOutcome): CommandResult =
-        when (outcome) {
+        return when (outcome) {
             PolicyOutcome.Applied -> CommandResults.done(command)
             PolicyOutcome.Unsupported -> CommandResults.unsupported(command)
             is PolicyOutcome.Failed -> CommandResults.failed(command, outcome.reason)
             // Not a failure, as in config.apply: skipped on purpose for now (e.g. Wi-Fi radio Off on the only network).
             is PolicyOutcome.Deferred -> CommandResults.done(command, ConfigOutcome.deferred(outcome.reason))
         }
+    }
 
     companion object {
         const val TYPE = "policy.apply"

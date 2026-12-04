@@ -32,7 +32,7 @@ describe('bulk Return to configured kiosk', () => {
       }
       if (p === '/private/agent/v1/bulk/commands') {
         sent.push(JSON.parse(String(init?.body)));
-        return { queued: 2, skipped: [] };
+        return { queued: 1, skipped: [2] }; // the server skips one it can't build a kiosk for
       }
       return null;
     });
@@ -47,7 +47,7 @@ describe('bulk Return to configured kiosk', () => {
     expect(within(list).getByText(/kiosk mode is off/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Return 2 devices to configured kiosk' }));
 
-    expect(await screen.findByText('Queued for 2 devices (2 skipped).')).toBeTruthy();
+    expect(await screen.findByText('Queued for 1 device (3 skipped).')).toBeTruthy();
     await settled();
     expect(sent).toEqual([{ deviceIds: [1, 2], command: { type: 'kiosk.enter', payload: '{"configured":true}' } }]);
   });

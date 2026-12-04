@@ -132,11 +132,7 @@ export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): Configur
   };
 }
 
-/**
- * The `kiosk.enter` payload of Return to configured kiosk: the server builds each device's kiosk from its own
- * configuration, as config.apply does, when the device picks the command up (AgentResource, KioskExitPin). No stored
- * PIN travels from the console, and the history marks the command `configured`.
- */
+/** Return to configured kiosk: the server builds each device's kiosk from its configuration when it picks it up. */
 export const CONFIGURED_KIOSK_COMMAND = '{"configured":true}';
 
 /** "Pinned to Signage Player" / "Launcher grid with 3 apps": what the configured kiosk shows. */

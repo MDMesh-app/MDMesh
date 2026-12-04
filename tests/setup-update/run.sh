@@ -161,14 +161,21 @@ ok
 # exit 75. A dry run takes no lock and still says what it would do.
 clone locked
 exec 8<"$WORK/locked"; flock -n 8
+upd locked ok MDMESH_DRY_RUN=1 --
+{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "a dry run is stopped by the lock"; show; }
+ok
 upd locked ok
 { [ "$RC" = 75 ] && head_is locked "$cmain" && grep -qF 'Another update, Roll back or ./setup.sh is running in this install' "$WORK/out"; } \
   || { fail "--update runs while another updater holds the install"; show; }
 ok
-upd locked ok MDMESH_DRY_RUN=1 --
-{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "a dry run is stopped by the lock"; show; }
-ok
 exec 8<&-
+# The native installer gets no lock: a Tomcat it starts without systemd (catalina.sh start, a daemon) would inherit it
+# and hold it for as long as it runs, refusing every later ./setup.sh.
+clone natfd
+printf '#!/usr/bin/env bash\nif { : >&9; } 2>/dev/null; then echo "fd 9 open"; else echo "fd 9 closed"; fi\n' > "$WORK/natfd/install/install-native.sh"
+RC=0; (cd "$WORK/natfd" && env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" bash ./setup.sh --native < /dev/null > "$WORK/out" 2>&1) || RC=$?
+{ [ "$RC" = 0 ] && grep -qx 'fd 9 closed' "$WORK/out"; } || { fail "the native installer inherits the install lock"; show; }
+ok
 # The tunnel token: no program --update runs (curl, and the docker the next setup.sh runs) has it in its environment.
 clone tok
 upd tok ok MDMESH_TUNNEL_TOKEN=c0ffee0token0c0ffee MDMESH_MODE=tunnel MDMESH_HOST=mdm.example.com --
@@ -632,5 +639,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 84 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 84 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 85 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 85 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

@@ -333,8 +333,9 @@ fi
 
 # Hand off to the native (non-Docker) installer, passing the remaining flags through so
 # `./setup.sh --native -y` really is unattended.
-# The native installer has no tunnel: the token is not passed on.
-if [ "$NATIVE" = 1 ]; then unset MDMESH_TUNNEL_TOKEN; exec ./install/install-native.sh "${NATIVE_ARGS[@]}"; fi
+# The native installer has no tunnel: the token is not passed on. Nor the lock (fd 9): a Tomcat it starts without
+# systemd would inherit it and hold it for as long as it runs. The native install has no one-click updater to race.
+if [ "$NATIVE" = 1 ]; then unset MDMESH_TUNNEL_TOKEN; exec ./install/install-native.sh "${NATIVE_ARGS[@]}" 9<&-; fi
 
 # Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else.
 # Only a fresh .env asks questions: a re-run reuses its .env, and then they are not used. (The file was read above.)

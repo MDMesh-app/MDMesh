@@ -31,5 +31,18 @@
   },
   "device.commands.by.user": {
     "defaultMessage": "by a user"
+  },
+  "settings.server.updatesFromConsole": {
+    "defaultMessage": "From the console (Docker)"
+  },
+  "settings.server.updatesFromShell": {
+    "defaultMessage": "From the server’s shell, not from the console"
+  },
+  "settings.server.updatesLabel": {
+    "defaultMessage": "Updates",
+    "description": "Row label: how the server is updated"
+  },
+  "settings.updates.manualIntro": {
+    "defaultMessage": "This server doesn’t update itself from the console. Update it from the server’s shell, in the MDMesh folder:"
   }
 }

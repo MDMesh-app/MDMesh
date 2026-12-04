@@ -24,6 +24,10 @@ New
   only.
 
 Fixes
+- Console: a server without one-click update (`APPLY_SUPPORTED=0`) no longer says in **Settings** that it was
+  installed from source or with the native installer, which was wrong for a Docker install set that way. **Server**
+  and **Updates** say it updates from the server's shell, not from the console; **Server** names how the server is
+  updated, not how it was installed.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.

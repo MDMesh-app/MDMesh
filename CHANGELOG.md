@@ -33,6 +33,8 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
+  refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
 
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they

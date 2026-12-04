@@ -5,9 +5,11 @@ import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.CommandStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -168,5 +170,20 @@ class CommandDispatcherTest {
         assertNull(cancelled)
         assertEquals(CommandStatus.DONE, again.status)
         assertEquals(2, runs)
+    }
+
+    /** A handler's own timeout ends its command as failed: it is not a cancellation of the check-in. */
+    @Test
+    fun `a timeout inside a handler is that command's failure`() = runTest {
+        val timingOut = object : CommandHandler {
+            override val type = "slow"
+            override suspend fun handle(command: CommandEnvelope): CommandResult =
+                withTimeout(10) { awaitCancellation() }
+        }
+        val dispatcher = CommandDispatcher(listOf(timingOut))
+
+        val result = dispatcher.dispatch(envelope("slow"))
+
+        assertEquals(CommandStatus.FAILED, result.status)
     }
 }

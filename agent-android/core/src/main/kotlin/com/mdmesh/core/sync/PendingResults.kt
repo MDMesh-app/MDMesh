@@ -26,6 +26,8 @@ class PendingResults(private val backup: Backup = Backup.None) {
     interface Backup {
         fun read(): String?
         fun write(raw: String?)
+        /** Returns once every earlier [write] is on disk. */
+        fun flush() = Unit
 
         object None : Backup {
             override fun read(): String? = null
@@ -46,6 +48,8 @@ class PendingResults(private val backup: Backup = Backup.None) {
         override fun write(raw: String?) {
             writer.execute { prefs.edit().apply { if (raw == null) remove(KEY) else putString(KEY, raw) }.commit() }
         }
+        /** Waits for [writer], where the writes commit (EventLog's empty `commit()` wouldn't). Never throws. */
+        override fun flush() { runCatching { writer.submit {}.get() } }
     }
 
     @Inject constructor(@ApplicationContext context: Context) : this(PrefsBackup(context))
@@ -71,8 +75,20 @@ class PendingResults(private val backup: Backup = Backup.None) {
     fun add(results: List<CommandResult>) {
         load()
         if (results.isEmpty()) return
-        buffer.addAll(results.map(::bounded))
+        buffer.addAll(results.map(::bounded).filterNot { it in buffer }) // a result [addNow] already saved
         persist()
+    }
+
+    /** Saves [result] to disk before returning, in place of one buffered for its command, for a handler about to end
+     *  the process. Outside a check-in, a result already drained for that command stays. */
+    fun addNow(result: CommandResult) {
+        synchronized(this) {
+            load()
+            val index = buffer.indexOfFirst { it.commandId == result.commandId }
+            if (index < 0) buffer += bounded(result) else buffer[index] = bounded(result)
+            persist()
+        }
+        backup.flush()
     }
 
     /**

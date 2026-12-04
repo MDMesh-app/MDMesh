@@ -1,33 +1,31 @@
 package com.mdmesh.core.command.handlers
 
-import android.os.Build
 import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
-import com.mdmesh.policy.wifi.DpmHandle
+import com.mdmesh.core.command.DeviceReboot
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 
-/**
- * `device.reboot` — reboot the device (Device Owner, API 24+). The device restarts, so the
- * result may not be delivered before reboot; we ack optimistically. `reboot()` throws if a
- * call is in progress — caught and reported.
- */
+/** `device.reboot` (Device Owner). A reboot never returns, so `done: rebooting` is [save]d to disk first and goes out
+ *  on the first check-in after the boot; a refusal replaces it with `failed`. */
 class DeviceRebootHandler(
-    private val handle: DpmHandle,
+    private val reboot: DeviceReboot,
+    private val save: (CommandResult) -> Unit,
 ) : CommandHandler {
 
     override val type: String = "device.reboot"
 
     override suspend fun handle(command: CommandEnvelope): CommandResult {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            return CommandResults.unsupported(command, "reboot requires API 24+")
+        val rebooting = CommandResults.done(command, "rebooting")
+        return when (val outcome = reboot.reboot(before = { save(rebooting) })) {
+            DeviceReboot.Outcome.Rebooting -> rebooting
+            DeviceReboot.Outcome.NotDeviceOwner -> CommandResults.unsupported(command, "reboot requires Device Owner")
+            is DeviceReboot.Outcome.Failed -> CommandResults.failed(command, detail(outcome.cause)).also(save)
         }
-        if (!handle.dpm.isDeviceOwnerApp(handle.admin.packageName)) {
-            return CommandResults.unsupported(command, "reboot requires Device Owner")
-        }
-        return runCatching {
-            handle.dpm.reboot(handle.admin)
-            CommandResults.done(command, "rebooting")
-        }.getOrElse { CommandResults.failed(command, it.message ?: "reboot failed") }
+    }
+
+    private fun detail(cause: Throwable): String = when (cause) {
+        is IllegalStateException -> "Android refused to reboot, as it does during a phone call."
+        else -> cause.message ?: "reboot failed"
     }
 }

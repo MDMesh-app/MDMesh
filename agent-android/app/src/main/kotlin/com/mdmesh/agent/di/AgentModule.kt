@@ -13,6 +13,7 @@ import com.mdmesh.core.capability.CapabilityCollector
 import com.mdmesh.core.capability.CapabilitySource
 import com.mdmesh.core.command.CommandDispatcher
 import com.mdmesh.core.command.CommandHandler
+import com.mdmesh.core.command.DeviceReboot
 import com.mdmesh.core.action.AlertNotifier
 import com.mdmesh.core.action.ResetPasswordTokenStore
 import com.mdmesh.core.action.RingController
@@ -52,6 +53,7 @@ import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.LastCheckIn
+import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
@@ -414,8 +416,8 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideDeviceRebootHandler(handle: DpmHandle): CommandHandler =
-        DeviceRebootHandler(handle)
+    fun provideDeviceRebootHandler(handle: DpmHandle, pending: PendingResults): CommandHandler =
+        DeviceRebootHandler(DeviceReboot(handle), pending::addNow)
 
     @Provides
     @IntoSet

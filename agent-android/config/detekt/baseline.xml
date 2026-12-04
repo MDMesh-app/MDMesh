@@ -116,7 +116,6 @@
     <ID>ReturnCount:CommandDispatcher.kt$CommandDispatcher$suspend fun dispatch(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:ConfigApplyHandler.kt$ConfigApplyHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:CrashLoopGuard.kt$CrashLoopGuard$fun isCrashLoopDetected(): Boolean</ID>
-    <ID>ReturnCount:DeviceRebootHandler.kt$DeviceRebootHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:DynamicStateCollector.kt$DynamicStateCollector$@Suppress("DEPRECATION") @SuppressLint("MissingPermission") // ACCESS_NETWORK_STATE is declared in the app manifest private fun networkInfo(): Net</ID>
     <ID>ReturnCount:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
     <ID>ReturnCount:LocationCollector.kt$LocationCollector$@SuppressLint("MissingPermission") // gated by collect()'s hasPermission() check private fun currentFix(lm: LocationManager): Location?</ID>

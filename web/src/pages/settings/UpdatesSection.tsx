@@ -372,6 +372,12 @@ export function UpdatesSection({
                 id="settings.updates.failedNoRollback"
                 defaultMessage="It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
               />
+            ) : s.rollback && s.rollback.from !== apply.toVersion ? (
+              // It stopped before it armed its own backup: Roll back would undo the update before this one.
+              <FormattedMessage
+                id="settings.updates.failedNothingChanged"
+                defaultMessage="It stopped before it changed anything, so there is nothing to roll back: the detail below says why."
+              />
             ) : (
               <>It stopped and could not roll back on its own. Recovery can roll back to the backup or retry.</>
             )}

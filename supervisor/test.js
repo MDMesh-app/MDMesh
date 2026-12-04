@@ -2616,7 +2616,7 @@ const brkRestores = (d) => d.calls().filter((c) => / psql .*-c BEGIN /.test(c)).
 const brkComposeEnv = (text, key) => { const m = [...text.matchAll(new RegExp('^' + key + '=(.*)$', 'gm'))]; return m.length ? m[m.length - 1][1] : null; };
 const brkClean = (d) => { const fs = require('fs'); try { fs.chmodSync(d.project, 0o755); } catch { /* gone */ } fs.rmSync(d.dir, { recursive: true, force: true }); };
 
-t.test('BRK R3-01: a second Roll back must not restore the same pre-update dump again', () => {
+t.test('a second Roll back does not restore the same pre-update dump again', () => {
   const d = makeDeploy(V1);
   try {
     let r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);
@@ -2630,7 +2630,7 @@ t.test('BRK R3-01: a second Roll back must not restore the same pre-update dump 
   } finally { brkClean(d); }
 });
 
-t.test('BRK R3-01: an apply that failed at the pull leaves no backup armed for Roll back', () => {
+t.test('an apply that failed at the pull leaves no backup armed for Roll back', () => {
   const d = makeDeploy(V1);
   try {
     let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_RE: 'compose pull' });
@@ -2641,7 +2641,7 @@ t.test('BRK R3-01: an apply that failed at the pull leaves no backup armed for R
   } finally { brkClean(d); }
 });
 
-t.test('BRK R3-03: Roll back after ./setup.sh --update must not go back two releases to an older supervisor dump', () => {
+t.test('Roll back after ./setup.sh --update does not go back two releases to an older supervisor dump', () => {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy('IMAGE_OWNER=mdmesh-app\nSERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nSUPERVISOR_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
@@ -2729,7 +2729,7 @@ const V0 = 'SERVER_VERSION=0.0.0\nWEB_VERSION=0.0.0\nCURRENT_VERSION=0.0.0\n';
 // The backup of the update to 0.0.1 (one-click too), still armed when the update to 0.0.2 starts.
 const armOlder = (d) => armBackup(d, V0, '0.0.1', '-- the older dump\nSELECT 1;\n-- PostgreSQL database dump complete\n', '20200101-000000');
 
-t.test('B1: after an update whose restore failed, or that was killed after `up`, Roll back restores that update\'s dump', () => {
+t.test('after an update whose restore failed, or that was killed after `up`, Roll back restores that update\'s dump', () => {
   const fs = require('fs'), path = require('path');
   for (const knob of [{ STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0', STUB_PSQL_FAIL: '1' }, { STUB_KILL_RE: 'compose up -d --no-deps' }]) {
     const d = makeDeploy(V1);
@@ -2746,7 +2746,7 @@ t.test('B1: after an update whose restore failed, or that was killed after `up`,
   }
 });
 
-t.test('Q4: once an update rolled back by itself, its dump is used: Roll back is refused, the update before is not undone', () => {
+t.test('once an update rolled back by itself, its dump is used: Roll back is refused, the update before is not undone', () => {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy(V1);
   try {

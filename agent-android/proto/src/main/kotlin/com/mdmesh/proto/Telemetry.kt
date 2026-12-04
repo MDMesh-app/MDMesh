@@ -66,10 +66,7 @@ data class DynamicState(
     val lastBootAt: Long,
     /** Last-known (or freshly-fixed, in active mode) device location; null without permission/fix. */
     val location: LocationDto? = null,
-    /**
-     * What a configured kiosk that isn't running waits for: `"setupWizard"`, or absent (protocol 1.13). Only an agent's
-     * own wait; a kiosk exited or never configured is just not running.
-     */
+    /** What a configured kiosk that isn't running waits for: `"setupWizard"`, or absent (protocol 1.13). */
     val kioskWaitsFor: String? = null,
 )
 

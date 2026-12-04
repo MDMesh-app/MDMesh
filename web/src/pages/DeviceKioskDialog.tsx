@@ -76,7 +76,6 @@ export function DeviceKioskDialog({
   device: { number: string; configurationId?: number; description?: string };
   /** The device's configuration, named in the description; undefined when it has none (or it isn't loaded). */
   configName?: string;
-  /** The configured kiosk is held for the setup wizard (kioskWaitsForSetup): entering now covers it. */
   waitsForSetup?: boolean;
   onClose: () => void;
   onQueued: () => void;
@@ -521,7 +520,6 @@ export function ConfiguredKioskDialog({
   agentVersion: string | null | undefined;
   /** False when the device has never sent an agent state report. */
   agentReported: boolean;
-  /** The kiosk is held for the setup wizard (kioskWaitsForSetup): entering now covers it. */
   waitsForSetup?: boolean;
   onClose: () => void;
   /** After the command was queued, with its id. */
@@ -633,7 +631,7 @@ export function ConfiguredKioskDialog({
   );
 }
 
-/** Entering a kiosk the device holds for its setup wizard covers the wizard: said in both kiosk dialogs. */
+/** Both kiosk dialogs, for a kiosk held for the setup wizard (kioskWaitsForSetup): entering now covers the wizard. */
 function SetupWaitHint() {
   return (
     <Callout tone="warn" icon={<IconWarning size={16} />}>

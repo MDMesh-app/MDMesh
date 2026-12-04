@@ -395,10 +395,7 @@ class ConfigApplier(
         return waits
     }
 
-    /**
-     * [applyKiosk], unless the kiosk [waits] for the setup wizard ([kioskWaits]): held then, not entered, and applied
-     * all the same (the kiosk is the device's and enters by itself; telemetry says it waits).
-     */
+    /** [applyKiosk], unless the kiosk [waits] for the setup wizard ([kioskWaits]): held then, and reported applied. */
     private suspend fun kioskOutcome(doc: ConfigApplyPayload, previousKiosk: Boolean, waits: Boolean): String? =
         if (waits) ConfigOutcome.APPLIED.also { kiosk.holdForSetup() } else applyKiosk(doc, previousKiosk)
 

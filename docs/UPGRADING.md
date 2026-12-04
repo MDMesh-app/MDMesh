@@ -399,11 +399,9 @@ exited or credentials cleared while the older agent ran.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
-  minutes or until their third restart, then return to it by themselves. This hits devices put in kiosk over the
-  wizard by agent 0.6.1 or earlier, or by 0.6.2 when its wait didn't hold. While setup reads unfinished, any restart
-  starts the wait again, even after **Enter kiosk**, and so does a restart after **Exit kiosk**, even once a wait
-  has ended. A 0.6.2 device keeps its old *deferred* kiosk result, shown as **Waiting for setup to finish**, until
-  its next configuration change.
+  minutes or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or
+  earlier, or 0.6.2). While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**,
+  waits again. A 0.6.2 device shows **Waiting for setup to finish** until its next configuration change.
 
 ### v0.6.2
 

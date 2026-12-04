@@ -393,7 +393,7 @@ class KioskApplier(
         mutex.withLock {
             val saved = store.load() != null && !isLockTaskActive()
             val away = saved && !waitsForSetup()
-            if (saved && !away) holdForSetupLocked()
+            if (saved && !away) holdForSetupLocked(unlocked = false)
             if (away) {
                 warn("kiosk saved but lock task is off: showing the kiosk again")
                 home.setClaimEnabled(true)
@@ -407,9 +407,8 @@ class KioskApplier(
     }
 
     /**
-     * The launcher's check before it locks a saved kiosk, whatever the lock state (the system locks it at boot): true
-     * when the kiosk waits for the setup wizard. A kiosk entered this run is read without the lock ([exclusive]); one
-     * about to lock because the wait is over is marked entered.
+     * The launcher's check before it locks a saved kiosk, even one the system locked at boot: true when it waits for
+     * the setup wizard. One about to lock because the wait is over is marked entered.
      */
     suspend fun armSetupWait(): Boolean = withContext(io) {
         if (!desiredKioskOn() || enteredThisRun()) return@withContext false
@@ -424,7 +423,7 @@ class KioskApplier(
     suspend fun holdForSetup(unlocked: Boolean = false): Unit =
         withContext(io) { mutex.withLock { holdForSetupLocked(unlocked) } }
 
-    private suspend fun holdForSetupLocked(unlocked: Boolean = false) {
+    private suspend fun holdForSetupLocked(unlocked: Boolean) {
         if (store.load() == null || enteredThisRun()) return
         if (!unlocked && isLockTaskActive()) return
         warn("kiosk saved but the setup wizard isn't finished: HOME released, the kiosk waits for it")

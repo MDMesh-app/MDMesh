@@ -62,7 +62,14 @@ function render(s){
        '<span class="mono">'+(esc(a.fromVersion)||'?')+(a.toVersion?(' → '+esc(a.toVersion)):'')+'</span></div>'+
      (a.error?'<div class="row"><span class="k">Detail</span><span class="warn">'+esc(a.error)+'</span></div>':'');
   } else { card.style.display='none'; }
+  // A Roll back started here (rbSent) that has ended, or that the lock refused: the button works again, and the note
+  // says why when it never started.
+  if(rbSent&&!(a&&TERMINAL.indexOf(a.phase)<0)){
+    rbSent=false; document.getElementById('rb').disabled=false;
+    document.getElementById('rbmsg').textContent=s.busy&&s.busy.trigger==='rollback'?'The Roll back didn’t start: another update, Roll back or ./setup.sh is running. Nothing was changed; try again once it has finished.':'';
+  }
 }
+var rbSent=false;
 function tick(){fetch('/update/status').then(function(r){return r.json()}).then(render).catch(function(){document.getElementById('status').innerHTML='<div class="row"><span class="err">Status unavailable.</span></div>';});}
 tick();setInterval(tick,3000);
 document.getElementById('rb').onclick=function(){
@@ -70,7 +77,7 @@ document.getElementById('rb').onclick=function(){
   var btn=this, msg=document.getElementById('rbmsg'); btn.disabled=true; msg.textContent='Starting rollback…'; msg.className='note';
   var h={'Accept':'application/json','X-MDMesh-Console':'1'}; var t=document.getElementById('tok').value.trim(); if(t)h['X-Recovery-Token']=t;
   fetch('/update/rollback',{method:'POST',credentials:'include',headers:h}).then(function(r){
-    if(r.status===202){msg.textContent='Rollback started — watch the progress above.';tick();}
+    if(r.status===202){rbSent=true;msg.textContent='Rollback started — watch the progress above.';tick();}
     else{r.json().then(function(b){msg.innerHTML='<span class="err">'+esc(b.error||('HTTP '+r.status))+'</span>';});btn.disabled=false;}
   }).catch(function(e){msg.innerHTML='<span class="err">'+esc(e)+'</span>';btn.disabled=false;});
 };

@@ -2725,6 +2725,31 @@ t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failur
   }
 });
 
+t.test('recovery.html: a Roll back the lock refused leaves the button usable and says why', async () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, 'recovery.html'), 'utf8');
+  const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+  const els = {};
+  const el = (id) => (els[id] ||= { id, value: '', disabled: false, textContent: '', innerHTML: '', className: '', style: {} });
+  let status = { current: '0.0.2', apply: null, busy: null };
+  const fetch = async (url, opt) => {
+    if (url === '/update/rollback' && opt && opt.method === 'POST') {
+      // The supervisor answers 202, and rollback.sh then finds the lock held: no record, only `busy`.
+      status = { ...status, busy: { trigger: 'rollback', at: Date.now() } };
+      return { status: 202, json: async () => ({}) };
+    }
+    return { status: 200, json: async () => status };
+  };
+  const document = { getElementById: el, body: { setAttribute() {} } };
+  require('vm').runInNewContext(script, { document, fetch, confirm: () => true, setInterval: () => 0 });
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  await settle();
+  el('rb').onclick.call(el('rb'));
+  await settle();
+  a.equal(el('rb').disabled, false, 'the Roll back button stays disabled after a refused Roll back');
+  a.doesNotMatch(el('rbmsg').textContent + el('rbmsg').innerHTML, /Rollback started/);
+  a.match(el('rbmsg').textContent + el('rbmsg').innerHTML, /didn’t start: another update, Roll back or \.\/setup\.sh/);
+});
+
 t.test('rollback.sh: no dump and a .env it cannot write: says nothing was changed, not that the database was restored', () => {
   const fs = require('fs'), path = require('path');
   const d = rollbackDeploy();

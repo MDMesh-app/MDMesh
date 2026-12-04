@@ -234,16 +234,8 @@ ok
 # The tools --update needs are checked before it does anything: without curl, or without openssl 3.0+ and minisign, it
 # stops at once, naming them and how to install them, and never as "could not reach GitHub". (A PATH of every command
 # on this host except those; the stubs without curl.) A curl that can't run (exit 127) isn't a network failure either.
-nopath() {  # nopath DIR CMD...: DIR holds a link to every command on PATH except CMD...
-  local d=$1 f n skip; shift; skip=" $* "; mkdir -p "$d"
-  local IFS=:; for f in $PATH; do
-    for n in "$f"/*; do
-      { [ -f "$n" ] && [ -x "$n" ]; } || continue
-      case "$skip" in *" ${n##*/} "*) continue ;; esac
-      [ -e "$d/${n##*/}" ] || ln -s "$n" "$d/${n##*/}"
-    done
-  done
-}
+# shellcheck source=../lib/nopath.sh
+. "$REPO/tests/lib/nopath.sh"
 mkdir -p "$WORK/stubs-nocurl"; for c in "$WORK"/stubs/*; do [ "${c##*/}" = curl ] || cp -- "$c" "$WORK/stubs-nocurl/"; done
 nopath "$WORK/bin-nocurl" curl
 nopath "$WORK/bin-noverify" openssl minisign
@@ -409,6 +401,25 @@ for c in nosig:"has a published, signed manifest" otherkey:"is not signed by the
   clone "bad-${c%%:*}"
   expect_refused "bad-${c%%:*}" "${c%%:*}" "a release with ${c%%:*}" "${c#*:}"
 done
+# The same on an OpenSSL 1.1.1 host (tests/lib/openssl-111-stub.sh), where minisign checks the signature: a good one
+# verifies, another key's or a changed manifest is refused. Without minisign as well, it stops at once, naming minisign.
+mkdir -p "$WORK/stubs-111"; cp -- "$REPO/tests/lib/openssl-111-stub.sh" "$WORK/stubs-111/openssl"; chmod +x "$WORK/stubs-111/openssl"
+nopath "$WORK/bin-nominisign" minisign
+O111=(PATH="$WORK/stubs:$WORK/stubs-111:$PATH" STUB_OPENSSL="$(command -v openssl)")
+clone o111
+upd o111 ok "${O111[@]}" MDMESH_DRY_RUN=1 --
+{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "--update on OpenSSL 1.1.1 does not verify a good release with minisign"; show; }
+ok
+for c in otherkey tampered; do
+  clone "o111-$c"
+  expect_refused_env "o111-$c" "$c" "on OpenSSL 1.1.1, a release with $c" "is not signed by the release key" "${O111[@]}"
+done
+clone o111-none
+upd o111-none ok PATH="$WORK/stubs:$WORK/stubs-111:$WORK/bin-nominisign" STUB_OPENSSL="$(command -v openssl)" --
+{ [ "$RC" != 0 ] && head_is o111-none "$cmain" && grep -qF 'openssl 3.0+ or minisign' "$WORK/out" \
+  && grep -qF 'apt-get install minisign' "$WORK/out" && ! grep -q 'Looking up' "$WORK/out"; } \
+  || { fail "--update on OpenSSL 1.1.1 without minisign does not stop at once naming minisign"; show; }
+ok
 
 # Behind your own proxy (0.6.0 on), never to a release before 0.6.0, --allow-downgrade or not, dry run or not: that
 # release's setup.sh and edge don't know the mode. An origin whose only release is v0.5.9; the same move without the

@@ -8,6 +8,7 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
@@ -17,6 +18,8 @@ import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.TogglePolicy
+import com.mdmesh.policy.UserRestrictionToggle
+import com.mdmesh.policy.UserRestrictions
 import com.mdmesh.policy.wifi.InMemoryWifiRadioOffState
 import com.mdmesh.policy.wifi.WifiRadio
 import com.mdmesh.policy.wifi.WifiRadioPolicy
@@ -387,6 +390,20 @@ class ConfigApplierTest {
         // B failed again, but it was never saved: the saved revision stays and the check-in reports stale.
         assertEquals("A", store.revision())
         assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+    }
+
+    /** A 0.6 agent left Bluetooth blocked and never saved the document that dropped it; the 0.7 re-apply lifts it. */
+    @Test fun `the boot re-apply lifts a Bluetooth block only the saved document managed`() = runTest {
+        val access = FakeRestrictionAccess(held = mutableSetOf(UserRestrictions.DISALLOW_BLUETOOTH))
+        val bluetooth = requireNotNull(UserRestrictionToggle.create("bluetooth", access, sdkInt = 34))
+        val store = InMemoryConfigStateStore()
+        store.save(ConfigApplyPayload(revision = "A", policies = mapOf("bluetooth" to false)))
+        store.delivered = ConfigApplyPayload(revision = "B", location = ConfigLocation(FAIL))
+
+        applier(fixedToggles("bluetooth" to bluetooth), kiosk(FakeController()), failLocation, store).reapplyPersisted()
+
+        assertEquals(emptySet<String>(), access.held)
+        assertEquals("A", store.revision())
     }
 
     /** A stale report makes the server re-send the document, which enters its kiosk: an exit must not cause one. */

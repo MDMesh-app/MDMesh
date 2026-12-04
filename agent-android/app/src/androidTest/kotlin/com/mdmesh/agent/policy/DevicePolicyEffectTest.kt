@@ -5,10 +5,12 @@ import android.content.Context
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.UserManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.policy.CapabilityRegistry
+import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.TogglePolicy
@@ -61,6 +63,7 @@ class DevicePolicyEffectTest {
     private lateinit var dpm: DevicePolicyManager
     private lateinit var handle: DpmHandle
     private lateinit var location: LocationManager
+    private lateinit var users: UserManager
 
     /** Pre-test device state, restored unconditionally so a failure cannot brick the device's UX. */
     private lateinit var original: Map<String, Boolean>
@@ -75,6 +78,7 @@ class DevicePolicyEffectTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         location = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        users = context.getSystemService(UserManager::class.java)
         handle = DpmHandle(dpm, AdminReceiver.componentName(context))
 
         assumeTrue(doProvisioningHint, dpm.isDeviceOwnerApp(context.packageName))
@@ -94,7 +98,7 @@ class DevicePolicyEffectTest {
      */
     @Test
     fun deviceOwnerRegistersTheDoGatedPoliciesInTheCapabilityRegistry() {
-        val toggles = CapabilityRegistry(handle).togglePolicies()
+        val toggles = registry().togglePolicies()
 
         assertTrue(
             "a Device Owner must advertise factoryReset; the server gates on this token",
@@ -106,8 +110,11 @@ class DevicePolicyEffectTest {
         )
         assertTrue(
             "a Device Owner must advertise the other DO-gated toggles too",
-            "camera" in toggles && "screenshots" in toggles,
+            "camera" in toggles && "screenshots" in toggles && "usbStorage" in toggles,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            assertTrue("Android 8+ Device Owners must advertise bluetooth", "bluetooth" in toggles)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             assertTrue(
                 "Android 11+ Device Owners must advertise location-services control",
@@ -179,6 +186,28 @@ class DevicePolicyEffectTest {
         )
     }
 
+    @Test
+    fun bluetoothFalseBlocksBluetoothAndTrueReleasesIt() {
+        assumeTrue("Bluetooth restriction needs Android 8/API 26", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+        assertTogglesRestrictions("bluetooth")
+    }
+
+    @Test
+    fun usbStorageFalseBlocksUsbStorageAndTrueReleasesIt() = assertTogglesRestrictions("usbStorage")
+
+    /**
+     * A restriction toggle, read back through [UserManager] (every source). A device where another source already
+     * holds one of them is skipped: Allow is deferred there, by design.
+     */
+    private fun assertTogglesRestrictions(key: String) {
+        val restrictions = requireNotNull(UserRestrictions.forKey(key))
+        assumeTrue(
+            "another admin or the system already blocks $key on this device",
+            restrictions.none { users.hasUserRestriction(it) && !restrictionActive(it) },
+        )
+        assertTogglesDeviceState(toggleFor(key), key) { restrictions.all(users::hasUserRestriction) }
+    }
+
     /**
      * The polarity contract, asserted against the platform rather than a fake: `setEnabled(false)`
      * must leave the device *blocked*, `setEnabled(true)` must leave it *usable*. An inversion here
@@ -197,9 +226,14 @@ class DevicePolicyEffectTest {
     }
 
     private fun toggleFor(capabilityKey: String): TogglePolicy =
-        requireNotNull(CapabilityRegistry(handle).togglePolicies()[capabilityKey]) {
+        requireNotNull(registry().togglePolicies()[capabilityKey]) {
             "no strategy registered for '$capabilityKey' on a Device Owner"
         }
+
+    private fun registry() = CapabilityRegistry(handle, DpmRestrictionAccess(handle, users))
+
+    /** The restrictions of every restriction toggle, which the tests above may change. */
+    private val toggleRestrictions get() = UserRestrictions.TOGGLE_KEYS.keys.flatMap { UserRestrictions.forKey(it)!! }
 
     private fun restrictionActive(key: String): Boolean =
         readRestrictions().getBoolean(key, false)
@@ -216,6 +250,7 @@ class DevicePolicyEffectTest {
             restrictionKey(UserRestrictions.DISALLOW_SAFE_BOOT),
             restrictionActive(UserRestrictions.DISALLOW_SAFE_BOOT),
         )
+        toggleRestrictions.forEach { put(restrictionKey(it), restrictionActive(it)) }
         put("cameraDisabled", dpm.getCameraDisabled(handle.admin))
         put("screenCaptureDisabled", dpm.getScreenCaptureDisabled(handle.admin))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -230,12 +265,17 @@ class DevicePolicyEffectTest {
     /** Restores the pre-test state through the same public strategies the agent uses. */
     private fun restoreDeviceState(state: Map<String, Boolean>) {
         runCatching {
-            val toggles = CapabilityRegistry(handle).togglePolicies()
+            val toggles = registry().togglePolicies()
             // The strategies speak "allowed", the DPM speaks "blocked": invert on the way back.
             toggles[FactoryResetPolicy.CAPABILITY_KEY]
                 ?.setEnabled(state.getValue(restrictionKey(UserRestrictions.DISALLOW_FACTORY_RESET)).not())
             toggles[SafeBootPolicy.CAPABILITY_KEY]
                 ?.setEnabled(state.getValue(restrictionKey(UserRestrictions.DISALLOW_SAFE_BOOT)).not())
+            // Our admin's own entries, one by one: a toggle sets all of its restrictions together.
+            toggleRestrictions.forEach {
+                if (state.getValue(restrictionKey(it))) dpm.addUserRestriction(handle.admin, it)
+                else dpm.clearUserRestriction(handle.admin, it)
+            }
             toggles[CameraPolicy.CAPABILITY_KEY]?.setEnabled(state.getValue("cameraDisabled").not())
             toggles[ScreenshotsPolicy.CAPABILITY_KEY]?.setEnabled(state.getValue("screenCaptureDisabled").not())
             state["locationEnabled"]?.let { enabled ->

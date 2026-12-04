@@ -97,6 +97,17 @@ class UserRestrictionsTest {
     }
 
     @Test
+    fun `every toggle key has both rows, and no restriction another MDMesh feature writes`() {
+        val others = UserRestrictions.forKey("factoryReset")!! + UserRestrictions.forKey("safeBoot")!! +
+            UserRestrictions.DISALLOW_CONFIG_LOCATION + UserRestrictions.DISALLOW_CHANGE_WIFI_STATE
+        for (key in UserRestrictions.TOGGLE_KEYS.keys) {
+            val restrictions = requireNotNull(UserRestrictions.forKey(key)) { "$key has no forKey row" }
+            requireNotNull(UserRestrictions.minSdkForKey(key)) { "$key has no minSdkForKey row" }
+            assertEquals("$key shares a restriction", emptySet<String>(), restrictions intersect others)
+        }
+    }
+
+    @Test
     fun `min SDK is null for keys this helper does not own`() {
         assertNull(UserRestrictions.minSdkForKey("camera"))
         assertNull(UserRestrictions.minSdkForKey("factoryResetProtection"))

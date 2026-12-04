@@ -1376,7 +1376,7 @@ t.test('HEALTH_TIMEOUT: .env wins over the supervisor environment, and an unusab
       const env = { ...d.env, STUB_CURL_FAIL: '1' };
       if (envVar === null) delete env.HEALTH_TIMEOUT; else env.HEALTH_TIMEOUT = envVar;
       const r = runScript('rollback.sh', [], env);
-      const m = /still unhealthy after rollback \((\d+)s\)/.exec(r.err);
+      const m = /still unhealthy after the rollback \((\d+)s\)/.exec(r.err);
       a.ok(m, r.all);
       return { seconds: Number(m[1]), err: r.err };
     } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }

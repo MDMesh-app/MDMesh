@@ -52,7 +52,8 @@ object UserRestrictions {
 
     /**
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
-     * restrictions have no other writer: never one that factoryReset, safeBoot, the kiosk or the wipe also sets.
+     * restrictions have no other writer: never one that another policy (factoryReset, safeBoot, wifi, ...), the kiosk
+     * or the wipe also sets.
      */
     val TOGGLE_KEYS = mapOf("bluetooth" to "Bluetooth", "usbStorage" to "USB storage")
 

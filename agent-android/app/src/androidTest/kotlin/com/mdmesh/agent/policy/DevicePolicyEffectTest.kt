@@ -196,14 +196,15 @@ class DevicePolicyEffectTest {
     fun usbStorageFalseBlocksUsbStorageAndTrueReleasesIt() = assertTogglesRestrictions("usbStorage")
 
     /**
-     * A restriction toggle, read back through [UserManager] (every source). A device where another source already
-     * holds one of them is skipped: Allow is deferred there, by design.
+     * A restriction toggle, read back through [UserManager] (every source). A device where another source also
+     * holds one of them is skipped: Allow is deferred there, by design. Ours is cleared first ([tearDown] restores it).
      */
     private fun assertTogglesRestrictions(key: String) {
         val restrictions = requireNotNull(UserRestrictions.forKey(key))
+        restrictions.forEach { dpm.clearUserRestriction(handle.admin, it) }
         assumeTrue(
-            "another admin or the system already blocks $key on this device",
-            restrictions.none { users.hasUserRestriction(it) && !restrictionActive(it) },
+            "another admin or the system also blocks $key on this device",
+            restrictions.none(users::hasUserRestriction),
         )
         assertTogglesDeviceState(toggleFor(key), key) { restrictions.all(users::hasUserRestriction) }
     }

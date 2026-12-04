@@ -45,8 +45,9 @@ interface, write its strategies, add a factory, and register the probe in
 An on/off setting that is only `DISALLOW_*` restrictions needs no class: add its `forKey` and `minSdkForKey` rows,
 its `UserRestrictions.TOGGLE_KEYS` entry, one `restrictionToggle(key)` probe line and a `UserRestrictionsTest` row.
 `UserRestrictionToggle` reads back each change and releases the key on Not managed. A toggle's restrictions have no
-other writer: never one that factoryReset, safeBoot, the kiosk or the wipe also sets. `UserRestrictionsTest` checks
-the keys in `UserRestrictions`; for the kiosk's own keys this rule is the only guard.
+other writer: never one that factoryReset, safeBoot, wifi (`no_config_wifi`), locationServices, wifiRadio, the kiosk or
+the wipe also sets. `UserRestrictionsTest` checks all but the kiosk's and the wipe's keys; for the kiosk's own keys this
+rule is the only guard.
 
 For any other on/off policy the shortest path is three files (`XPolicy`, `XStrategy`/`XRestrictionPolicy`,
 `XPolicyFactory`) plus one probe line in `CapabilityRegistry`'s probe map (the `TogglePolicyResolver`) —

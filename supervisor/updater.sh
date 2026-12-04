@@ -8,14 +8,21 @@ dc()    { docker compose "$@"; }
 
 # update_lock DIR: one updater at a time in this install. It locks the install directory itself (fd 9), which the host
 # and the supervisor container share through the bind mount, so the lock holds across both. A fd 9 that already is DIR
-# (inherited from the setup.sh that exec'd this one) is reused, so a handover keeps the lock. Non-zero when another
-# updater holds it: the caller says UPDATE_LOCK_HELD and exits 75. The lock goes when the holder exits, killed or not.
-# Docker Desktop's file sharing between the host and its VM may not carry the lock: no worse than before it existed.
-# shellcheck disable=SC2034  # read by the scripts that source this file
+# (inherited from the setup.sh that exec'd this one) is reused, so a handover keeps the lock. The lock goes when the
+# holder exits, killed or not. Docker Desktop's file sharing between the host and its VM may not carry the lock: no
+# worse than before it existed.
+# Returns 75 when another updater holds the lock, and 1 when it can't be taken at all (a directory this user can't
+# open, a file system without locks), each after its ERR line. The caller exits with it.
 UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished."
 update_lock() {
-  [ /dev/fd/9 -ef "$1" ] || exec 9<"$1" || return
-  flock -n 9
+  local why
+  if ! [ /dev/fd/9 -ef "$1" ] && ! exec 9<"$1"; then
+    errln "could not lock the install directory $1 (see the line above): nothing was changed."; return 1
+  fi
+  why="$(flock -n 9 2>&1)" && return 0
+  # flock says nothing when another holder has the lock; any other failure says why.
+  if [ -z "$why" ]; then errln "$UPDATE_LOCK_HELD"; return 75; fi
+  errln "could not lock the install directory $1 ($why): nothing was changed."; return 1
 }
 
 # set_env KEY VALUE [KEY VALUE ...]: writes the keys to $ENV_FILE in one sed -i, which is one rename, so all of them

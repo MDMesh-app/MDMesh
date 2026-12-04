@@ -316,7 +316,7 @@ fi
 # setup.sh that --update execs keeps the lock (fd 9).
 if [ "${MDMESH_DRY_RUN:-0}" != 1 ]; then
   command -v flock >/dev/null || { err "setup.sh needs flock (util-linux): install it, then re-run. Nothing was changed."; exit 1; }
-  update_lock . || { err "$UPDATE_LOCK_HELD"; exit 75; }
+  update_lock . || exit
 fi
 if [ "$UPDATE" = 1 ]; then
   update_to_release

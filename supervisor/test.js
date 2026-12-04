@@ -2707,6 +2707,24 @@ t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, no
   }
 });
 
+t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failure with its reason, not "another updater"', () => {
+  for (const [script, args] of [['apply.sh', applyArgs('0.0.3')], ['rollback.sh', []]]) {
+    const d = rollbackDeploy();
+    try {
+      const before = d.envFile();
+      require('fs').chmodSync(d.project, 0o311);   // the scripts can cd into it, but not open it to lock it
+      const r = runScript(script, args, d.env);
+      a.equal(r.code, 1, `${script}: ${r.all}`);
+      a.match(r.out, /PHASE failed/);
+      a.doesNotMatch(r.err, /Another update/, r.all);
+      a.match(r.err, /^ERR could not lock the install directory .*: nothing was changed/m, r.all);
+      a.deepEqual(d.calls(), [], `${script} ran docker`);
+      require('fs').chmodSync(d.project, 0o755);
+      a.equal(d.envFile(), before);
+    } finally { cleanDeploy(d); }
+  }
+});
+
 t.test('rollback.sh: no dump and a .env it cannot write: says nothing was changed, not that the database was restored', () => {
   const fs = require('fs'), path = require('path');
   const d = rollbackDeploy();

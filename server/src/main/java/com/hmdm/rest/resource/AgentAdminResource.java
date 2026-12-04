@@ -267,7 +267,8 @@ public class AgentAdminResource {
         if (body == null || body.getType() == null || body.getType().trim().isEmpty()) {
             return Response.ERROR("error.agent.command.invalid");
         }
-        if (AdminCommandPolicy.isServerOwned(body.getType())) {
+        final String type = body.getType().trim();
+        if (AdminCommandPolicy.isServerOwned(type)) {
             return Response.ERROR(AdminCommandPolicy.SERVER_OWNED);
         }
 
@@ -287,22 +288,22 @@ public class AgentAdminResource {
 
         final String payload;
         try {
-            payload = payloadToQueue(body.getType(), body.getPayload(), customerId.get());
+            payload = payloadToQueue(type, body.getPayload(), customerId.get());
         } catch (CommandRejectedException e) {
             return e.response;
         }
 
-        final boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(body.getType(), payload);
+        final boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
         final String devicePayload;
         try {
-            devicePayload = forDevice(body.getType(), payload, device, new HashMap<>());
+            devicePayload = forDevice(type, payload, device, new HashMap<>());
         } catch (ConfiguredKioskUnavailable e) {
             return Response.ERROR(e.getMessage());
         }
 
         AgentCommand command;
         try {
-            command = enqueue(device, body.getType(), devicePayload, body.getRequiresCapability(), configured);
+            command = enqueue(device, type, devicePayload, body.getRequiresCapability(), configured);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "queue command");
         }
@@ -440,28 +441,27 @@ public class AgentAdminResource {
         List<Integer> skipped = new ArrayList<>();
         Map<Integer, Object> configuredKiosks = new HashMap<>();
         boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
+        // Each device on its own: one that fails is skipped, so the answer always counts what was queued.
         for (Integer id : req.getDeviceIds()) {
             if (id == null) { continue; }
-            Device device = unsecureDAO.getDeviceById(id);
-            if (device == null || queueRefusal(device) != null) {
-                skipped.add(id);
-                continue;
-            }
-            final String devicePayload;
             try {
-                devicePayload = forDevice(type, payload, device, configuredKiosks);
+                Device device = unsecureDAO.getDeviceById(id);
+                if (device == null || queueRefusal(device) != null) {
+                    skipped.add(id);
+                    continue;
+                }
+                enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
+                        req.getCommand().getRequiresCapability(), configured);
+                queued++;
             } catch (ConfiguredKioskUnavailable e) {
                 skipped.add(id); // asks for its configuration's kiosk or PIN, and that has none to give
-                continue;
-            }
-            try {
-                enqueue(device, type, devicePayload, req.getCommand().getRequiresCapability(), configured);
             } catch (DeviceGoneException e) {
                 logger.warn("Bulk command {}: device {} was deleted meanwhile, skipped", type, id);
                 skipped.add(id);
-                continue;
+            } catch (RuntimeException e) {
+                logger.warn("Bulk command {}: device {} not queued, skipped: {}", type, id, e.toString());
+                skipped.add(id);
             }
-            queued++;
         }
 
         logger.info("Bulk command {} queued for {} device(s), {} skipped", type, queued, skipped.size());

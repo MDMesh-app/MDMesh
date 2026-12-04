@@ -230,7 +230,7 @@ public final class DesiredConfigBuilder {
      * Builds the kiosk block. The main (pinned) app is matched by application VERSION id:
      * {@code cfg.mainAppId == app.usedVersionId}, never by {@code app.id}.
      */
-    private static DesiredKiosk kiosk(Configuration cfg, List<Application> apps) {
+    public static DesiredKiosk kiosk(Configuration cfg, List<Application> apps) {
         String mainPkg = null;
         for (Application a : apps) {
             if (a == null || a.getPkg() == null || a.getPkg().trim().isEmpty()

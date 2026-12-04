@@ -83,6 +83,7 @@ public class AgentDeviceAccessTest {
     /** The configurations' kiosk mode, and the configuration a plugin's contributor fails on (null: none). */
     private boolean kioskMode = true;
     private Integer brokenConfiguration;
+    private String insertFailsFor;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
     private int revisionReads;
@@ -134,6 +135,7 @@ public class AgentDeviceAccessTest {
         };
         AgentCommandDAO commandDAO = new AgentCommandDAO(null, null, null, null) {
             @Override public void insert(AgentCommand c) {
+                if (c.getDeviceNumber().equals(insertFailsFor)) throw new org.apache.ibatis.exceptions.PersistenceException("connection lost");
                 c.recordActor(Actor.current());             // as the real insert does
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
@@ -485,7 +487,7 @@ public class AgentDeviceAccessTest {
         assertEquals("both devices are on one configuration", 1, configurationReads);
 
         configurationReads = 0;
-        brokenConfiguration = OWN_CONFIG;
+        kioskMode = false;
         assertEquals("a refusal is kept too", Fakes.list(VISIBLE_ID, HIDDEN_ID), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
         assertEquals(1, configurationReads);
     }
@@ -496,10 +498,6 @@ public class AgentDeviceAccessTest {
         kioskMode = false;
         assertEquals(ConfigReconciler.NO_CONFIGURED_KIOSK, resource.queueCommand(VISIBLE, cmd).getMessage());
         kioskMode = true;
-        brokenConfiguration = OWN_CONFIG;
-        assertEquals("The configuration can't be built: DesiredConfigContributor fixture-broken failed",
-                resource.queueCommand(VISIBLE, cmd).getMessage());
-        brokenConfiguration = null;
         devices.get(VISIBLE).setConfigurationId(99); // its configuration row is gone
         assertEquals(ConfigReconciler.NO_CONFIGURATION, resource.queueCommand(VISIBLE, cmd).getMessage());
         devices.get(VISIBLE).setConfigurationId(null); // as delivery refuses it (AgentCheckInConfigResyncTest)
@@ -508,13 +506,41 @@ public class AgentDeviceAccessTest {
 
         // In bulk only the devices on that configuration are skipped.
         login(true);
-        devices.get(VISIBLE).setConfigurationId(OWN_CONFIG);
         devices.get(HIDDEN).setConfigurationId(OTHER_OWN_CONFIG);
-        brokenConfiguration = OWN_CONFIG;
         assertEquals(Fakes.list(VISIBLE_ID), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
-        brokenConfiguration = null;
+        devices.get(VISIBLE).setConfigurationId(OWN_CONFIG);
         kioskMode = false;
         assertEquals(Fakes.list(VISIBLE_ID, HIDDEN_ID), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
+        assertEquals(Collections.singletonList(HIDDEN), inserted.stream().map(AgentCommand::getDeviceNumber)
+                .collect(java.util.stream.Collectors.toList()));
+    }
+
+    @Test
+    public void returnToConfiguredKioskIsQueuedWhenAPluginCannotBuildTheConfiguration() {
+        String kiosk = configuredKioskOf(VISIBLE);
+        brokenConfiguration = OWN_CONFIG; // its contributor throws: the kiosk doesn't depend on plugins
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, kioskEnter("{\"configured\":true}")).getStatus());
+        assertEquals(kiosk, inserted.get(0).getPayload());
+    }
+
+    @Test
+    public void aSingleCommandIsQueuedUnderItsTrimmedType() {
+        AgentCommand cmd = kioskEnter("{\"configured\":true}");
+        cmd.setType(" kiosk.enter ");
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
+        assertEquals("as bulk stores it, so the delivery advances the kiosk generation", "kiosk.enter",
+                inserted.get(0).getType());
+        assertTrue(inserted.get(0).isConfigured());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aBulkCommandThatFailsForOneDeviceSkipsItAndQueuesTheRest() {
+        login(true);
+        insertFailsFor = VISIBLE;
+        Response r = bulk(kioskEnter("{\"configured\":true}"), VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Fakes.list(VISIBLE_ID), skipped(r));
+        assertEquals(1, ((Map<String, Object>) r.getData()).get("queued"));
         assertEquals(Collections.singletonList(HIDDEN), inserted.stream().map(AgentCommand::getDeviceNumber)
                 .collect(java.util.stream.Collectors.toList()));
     }

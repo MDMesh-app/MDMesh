@@ -951,11 +951,12 @@ public class AgentCheckInConfigResyncTest {
     }
 
     @Test
-    public void return_to_configured_kiosk_fails_with_the_reason_when_a_plugin_cannot_build_it() throws Exception {
+    public void return_to_configured_kiosk_is_delivered_when_a_plugin_cannot_build_the_configuration() throws Exception {
         String x = kioskConfiguration("111111");
         checkIn("0.5.0", null);
         checkIn("0.5.0", x);
         AgentCommand enter = queueConfiguredKiosk();
+        com.fasterxml.jackson.databind.JsonNode kiosk = configuredKiosk();
         DesiredConfigContributor broken = new DesiredConfigContributor() {
             @Override public String pluginId() { return "fixture-broken"; }
             @Override public java.util.Map<String, Boolean> policies(Configuration c, List<Application> a) {
@@ -966,10 +967,9 @@ public class AgentCheckInConfigResyncTest {
                 Collections.<com.hmdm.extension.ConfigurationExtensionValidator>emptySet(), Collections.singleton(broken)));
         resource = checkInResource(new AppReconciler(null, null, null, null), new InstallHashes(null, unsecureDAO));
 
-        assertEquals(0, checkIn("0.5.0", x).size());
-        assertEquals("failed", enter.getStatus());
-        assertEquals("The configuration can't be built: DesiredConfigContributor fixture-broken failed",
-                enter.getDetail());
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", x);
+        assertEquals("the kiosk doesn't depend on plugins", kiosk, ofType(got, "kiosk.enter").getPayload());
+        assertEquals("delivered", enter.getStatus());
     }
 
     @Test

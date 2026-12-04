@@ -70,30 +70,34 @@ public class ConfigReconciler {
 
     /** The desired-state document for the device's configuration, or null when it has none. */
     public DesiredConfig currentDocument(Device device) {
-        if (device == null || device.getConfigurationId() == null) return null;
-        Configuration cfg = unsecureDAO.getConfigurationById(device.getConfigurationId());
+        Configuration cfg = configurationOf(device);
         if (cfg == null) return null;
         // Null means a legacy server did not understand the section; an empty list deliberately means release every
         // explicit app-permission override the agent applied previously.
         cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
-        // Built now, not when the image was picked: a later base.url change (HTTP -> HTTPS, a new domain) reaches the
-        // devices as a new revision instead of a URL the agent refuses.
-        if (backgroundImageUrls != null) cfg.setBackgroundImageUrl(backgroundImageUrls.current(cfg));
         List<Application> apps = unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId());
         return DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
     }
 
-    /** Return to configured kiosk: the kiosk the device's current document carries, as config.apply sends it. */
+    private Configuration configurationOf(Device device) {
+        if (device == null || device.getConfigurationId() == null) return null;
+        Configuration cfg = unsecureDAO.getConfigurationById(device.getConfigurationId());
+        // Built now, not when the image was picked: a later base.url change (HTTP -> HTTPS, a new domain) reaches the
+        // devices as a new revision instead of a URL the agent refuses.
+        if (cfg != null && backgroundImageUrls != null) cfg.setBackgroundImageUrl(backgroundImageUrls.current(cfg));
+        return cfg;
+    }
+
+    /**
+     * Return to configured kiosk: the kiosk config.apply sends, built alone (plugins don't touch it). Refused only
+     * when there is none to give; any other error (the database) is thrown as it is.
+     */
     public String configuredKiosk(Device device) throws ConfiguredKioskUnavailable {
-        DesiredConfig doc;
-        try {
-            doc = currentDocument(device);
-        } catch (IllegalStateException e) { // a plugin couldn't build it
-            throw new ConfiguredKioskUnavailable("The configuration can't be built: " + e.getMessage());
-        }
-        if (doc == null) throw new ConfiguredKioskUnavailable(NO_CONFIGURATION);
-        if (doc.getKiosk() == null) throw new ConfiguredKioskUnavailable(NO_CONFIGURED_KIOSK);
-        return DesiredConfigBuilder.toPayloadJson(doc.getKiosk());
+        Configuration cfg = configurationOf(device);
+        if (cfg == null) throw new ConfiguredKioskUnavailable(NO_CONFIGURATION);
+        if (!cfg.isKioskMode()) throw new ConfiguredKioskUnavailable(NO_CONFIGURED_KIOSK);
+        return DesiredConfigBuilder.toPayloadJson(
+                DesiredConfigBuilder.kiosk(cfg, unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId())));
     }
 
     public static final String NO_CONFIGURATION =

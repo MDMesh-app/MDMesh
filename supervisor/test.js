@@ -977,6 +977,12 @@ function makeStubs(dir) {
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
+# brk/updaters knobs: STUB_RO_RE (the disk fills at this call: the project dir turns read-only, so sed -i can no longer
+# write .env), STUB_KILL_RE (the supervisor dies here: apply.sh/rollback.sh is SIGKILLed), STUB_FAIL_ONCE_RE (the first
+# matching call fails, later ones succeed).
+if [ -n "\${STUB_RO_RE:-}" ] && echo "$*" | grep -Eq "$STUB_RO_RE"; then chmod a-w .; fi
+if [ -n "\${STUB_KILL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_KILL_RE"; then kill -9 "$PPID"; exit 1; fi
+if [ -n "\${STUB_FAIL_ONCE_RE:-}" ] && [ ! -e "$STUB_LOG.once" ] && echo "$*" | grep -Eq "$STUB_FAIL_ONCE_RE"; then : > "$STUB_LOG.once"; echo "stub: forced failure (once): $*" >&2; exit 1; fi
 if [ -n "\${STUB_FAIL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_FAIL_RE"; then echo "stub: forced failure: $*" >&2; exit 1; fi
 case "$*" in
   "compose config --images "*)
@@ -1527,8 +1533,7 @@ t.test('apply.sh: a failed pull changed no container, so it resets .env only: no
     const calls = d.calls();
     a.equal(idx(calls, /^compose stop /), -1, calls.join('\n'));
     a.equal(idx(calls, PSQL_RE), -1, calls.join('\n'));
-    a.match(d.envFile(), /^SERVER_VERSION=0\.0\.1$/m);
-    a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
+    a.equal(d.envFile(), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n', '.env was never written');
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
 });
 
@@ -2612,3 +2617,74 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
   a.equal(s2.autoSkipped, null, 'after a restart with 0.0.2 running and no live failure, the skip is cleared');
 });
+
+// --- The updaters' failure points found by a break test (each failed before 0.6.3), driven with the stub docker above
+// (makeDeploy/runScript). ---
+const brkRestores = (d) => d.calls().filter((c) => / psql .*-c BEGIN /.test(c)).length;
+/** KEY in .env as compose reads it: the last KEY= line wins (checked against docker compose 5.8.1). */
+const brkComposeEnv = (text, key) => { const m = [...text.matchAll(new RegExp('^' + key + '=(.*)$', 'gm'))]; return m.length ? m[m.length - 1][1] : null; };
+const brkClean = (d) => { const fs = require('fs'); try { fs.chmodSync(d.project, 0o755); } catch { /* gone */ } fs.rmSync(d.dir, { recursive: true, force: true }); };
+
+t.test('BRK R3-04/#7: the disk fills during the pull: "rolled_back" must mean .env names what runs', () => {
+  const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'compose pull', STUB_FAIL_RE: 'compose pull' });
+    require('fs').chmodSync(d.project, 0o755);
+    a.match(r.out, /PHASE rolled_back/);
+    a.equal(brkComposeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
+      'apply.sh said rolled_back, but .env pins 0.0.2 images that never ran (the next `docker compose up -d` '
+      + 'starts them, with no health check or rollback around it):\n' + d.envFile() + r.all);
+  } finally { brkClean(d); }
+});
+
+t.test('BRK R3-04/#7: the disk fills during a full rollback: it must not start the NEW images on the restored OLD database', () => {
+  const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScript('apply.sh', applyArgs('0.0.2'),
+      { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy', STUB_RO_RE: 'psql .*-c BEGIN' });
+    require('fs').chmodSync(d.project, 0o755);
+    // The database is restored and .env can't be written: no `up` after the restore (it would start the 0.0.2 pins on the
+    // 0.0.1 data), failed, and the ERR says what to do. .env and latest still name this update, so Roll back retries it.
+    const calls = d.calls();
+    a.equal(brkRestores(d), 1, r.all);
+    a.equal(calls.slice(idx(calls, PSQL_RE) + 1).filter((c) => /^compose up /.test(c)).length, 0, calls.join('\n'));
+    a.match(r.out, /PHASE failed/); a.doesNotMatch(r.out, /PHASE rolled_back/);
+    a.match(r.err, /^ERR .*disk is full: free space outside \/backups.*then Roll back from \/recovery/m, r.all);
+  } finally { brkClean(d); }
+});
+
+// A by-hand restore (docs/UPGRADING.md "Restoring by hand": copy the snapshot's versions into .env) pasted at the end:
+// compose runs the last lines (0.0.1); the first ones still name the failed 0.0.2.
+const brkDupEnv = () => { const pin = (v) => v + '@sha256:' + 'a'.repeat(64);
+  return `SERVER_VERSION=${pin('0.0.2')}\nWEB_VERSION=${pin('0.0.2')}\nCURRENT_VERSION=0.0.2\n`
+    + 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n'; };
+t.test('BRK R3-05: duplicate keys: the supervisor reports the version compose runs (lib.js envValue)', () => {
+  a.equal(envValue(brkDupEnv(), 'CURRENT_VERSION'), brkComposeEnv(brkDupEnv(), 'CURRENT_VERSION'),
+    'lib.js envValue reads the first CURRENT_VERSION (0.0.2), compose the last (0.0.1): the console says the failed 0.0.2 '
+    + 'runs and refuses to apply it again ("already running")');
+});
+t.test('BRK R3-05: duplicate keys: the rollback restores the version compose ran, not the first line', () => {
+  const d = makeDeploy(brkDupEnv());
+  try {
+    // A fix release 0.0.3 is applied; its recreate fails, so apply.sh rolls back.
+    const r = runScript('apply.sh', applyArgs('0.0.3'), { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy' });
+    a.match(r.out, /PHASE rolled_back/, r.all);
+    a.equal(brkComposeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
+      'the rollback put back the first-line 0.0.2 (the failed release) over the dump of 0.0.1\'s database:\n' + d.envFile());
+  } finally { brkClean(d); }
+});
+
+t.test('BRK R3-16: a supervisor killed mid-pull leaves a record; the restarted one must not report the new version as running',
+  { timeout: 20000 }, async (tt) => {
+    const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+    let sup = null;
+    tt.after(async () => { await stopChild(sup && sup.child); brkClean(d); });
+    // docker restart supervisor / setup.sh's `up -d --build` recreating it / pg-upgrade-18.sh's `compose stop`, mid-pull.
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_KILL_RE: 'compose pull' });
+    a.equal(r.code, null, 'apply.sh was killed: ' + r.all);
+    a.equal(d.envFile(), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n', '.env is written only just before `up`');
+    sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1' }, /supervisor on/);
+    const s = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    a.ok(s.current !== '0.0.2' || (s.apply && s.apply.phase !== 'done' && s.apply.phase !== null),
+      'the restarted supervisor reports current 0.0.2 with no apply on record (apply: ' + JSON.stringify(s.apply) + ')');
+  });

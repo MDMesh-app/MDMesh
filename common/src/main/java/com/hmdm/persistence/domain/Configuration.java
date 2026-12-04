@@ -125,6 +125,8 @@ public class Configuration implements CustomerData, Serializable {
     private Boolean disableFactoryReset;
     @ApiModelProperty("Flag indicating if rebooting into Safe Mode is disabled on the device")
     private Boolean disableSafeBoot;
+    @ApiModelProperty("Flag indicating if uninstalling apps is disabled on the device")
+    private Boolean disableAppUninstall;
     @ApiModelProperty("Block volume changes while in kiosk (Android mutes the device meanwhile); sent as kiosk.features.lockVolume")
     private Boolean kioskLockVolume;
     @ApiModelProperty("Wi-Fi radio: null = not managed, true = turn on, false = turn off (sent as policies.wifiRadio)")
@@ -139,6 +141,10 @@ public class Configuration implements CustomerData, Serializable {
             allowableValues = "keep,on,off,notManaged")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String locationServicesAction;
+    @ApiModelProperty(value = "How to update App uninstall settings: keep, allow, block, or notManaged",
+            allowableValues = "keep,allow,block,notManaged")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String appUninstallAction;
     @ApiModelProperty("Agent connectivity: null = not managed, adaptive = battery-saver, alwaysOn = always connected (connectivity.mode)")
     private String connectivityMode;
     @ApiModelProperty("Server plugins' and console extensions' data, by namespace (an extension id, or <id>.<name>), each "
@@ -1016,6 +1022,14 @@ public class Configuration implements CustomerData, Serializable {
     public void setDisableSafeBoot(Boolean disableSafeBoot) {
         this.disableSafeBoot = disableSafeBoot;
     }
+    
+    public Boolean getDisableAppUninstall() {
+        return disableAppUninstall;
+    }
+
+    public void setDisableAppUninstall(Boolean disableAppUninstall) {
+        this.disableAppUninstall = disableAppUninstall;
+    }
 
     public Boolean getKioskLockVolume() {
         return kioskLockVolume;
@@ -1048,6 +1062,15 @@ public class Configuration implements CustomerData, Serializable {
     public void setLocationServicesAction(String locationServicesAction) {
         this.locationServicesAction = locationServicesAction;
     }
+    
+    public String getAppUninstallAction() {
+        return appUninstallAction;
+    }
+
+    public void setAppUninstallAction(String appUninstallAction) {
+        this.appUninstallAction = appUninstallAction;
+    }
+
 
     public String getConnectivityMode() {
         return connectivityMode;
@@ -1159,6 +1182,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setDefaultFilePath(getDefaultFilePath());
         copy.setDisableFactoryReset(getDisableFactoryReset());
         copy.setDisableSafeBoot(getDisableSafeBoot());
+        copy.setDisableAppUninstall(getDisableAppUninstall());
         copy.setKioskLockVolume(getKioskLockVolume());
         copy.setWifiRadio(getWifiRadio());
         copy.setLocationServices(getLocationServices());

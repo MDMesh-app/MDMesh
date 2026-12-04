@@ -291,6 +291,19 @@ public class DesiredConfigBuilderTest {
         assertEquals("disableSafeBoot=false -> policies.safeBoot=true", Boolean.TRUE,
                 build(allowed, Collections.emptyList()).getPolicies().get("safeBoot"));
     }
+    
+    @Test
+    public void app_uninstall_is_inverted_into_the_blocking_policy() {
+        Configuration blocked = policiesConfig();
+        blocked.setDisableAppUninstall(true);
+        assertEquals(Boolean.FALSE, build(blocked, Collections.emptyList()).getPolicies().get("appUninstall"));
+
+        Configuration allowed = policiesConfig();
+        allowed.setDisableAppUninstall(false);
+        assertEquals(Boolean.TRUE, build(allowed, Collections.emptyList()).getPolicies().get("appUninstall"));
+
+        assertFalse(build(policiesConfig(), Collections.emptyList()).getPolicies().containsKey("appUninstall"));
+    }
 
     @Test
     public void null_safe_boot_is_unmanaged_and_the_key_is_omitted() {

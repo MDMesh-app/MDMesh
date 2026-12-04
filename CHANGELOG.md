@@ -9,7 +9,7 @@ Unreleased.
 
 ## Unreleased
 
-Upgrading
+### Upgrading
 - Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
   install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
   offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
@@ -18,6 +18,7 @@ Upgrading
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 New
+- Security restrictions: add an "App uninstall" (Allow / Block) setting backed by `UserManager.DISALLOW_UNINSTALL_APPS`.
 - A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log

@@ -3339,6 +3339,13 @@
         ]]></sql>
         <rollback>ALTER TABLE device_state DROP COLUMN reportedImeis;</rollback>
     </changeSet>
+    
+    
+    <changeSet id="26.11.24-configurations-disableAppUninstall" author="kott9ra" context="common">
+        <comment>Column,new: configurations#disableAppUninstall (sent inverted as policies.appUninstall). No DEFAULT: NULL = unmanaged, so existing configurations keep their revision.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN disableAppUninstall BOOLEAN;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN disableAppUninstall;</rollback>
+    </changeSet>
 
     <changeSet id="26.12.03-agentCommand-agentEnrollmentToken-actor" author="lunacy" context="common">
         <comment>Column,new: agentCommand and agentEnrollmentToken#origin, #createdBy, #createdByLogin, #createdAs: who

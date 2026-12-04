@@ -279,6 +279,7 @@ public class ConfigurationResource {
                     imageApplied = canonicalizeBackgroundImage(configuration, null);
                     imageHeld = imageApplied;
                     applyLocationServicesUpdate(configuration, null);
+                    applyAppUninstallUpdate(configuration, null);
                     Response refused = refuseExtensions(configuration, null);
                     if (refused != null) {
                         undo(imageApplied);
@@ -303,6 +304,7 @@ public class ConfigurationResource {
                     imageApplied = canonicalizeBackgroundImage(configuration, stored);
                     imageHeld = imageApplied;
                     applyLocationServicesUpdate(configuration, stored);
+                    applyAppUninstallUpdate(configuration, stored);
                     keepBackgroundImageFit(configuration, stored);
                     Response refused = refuseExtensions(configuration, storedExtensions(id, configuration));
                     if (refused != null) {
@@ -450,6 +452,27 @@ public class ConfigurationResource {
             return;
         }
         throw new BadRequestException("locationServicesAction must be keep, on, off, or notManaged");
+    }
+    
+    private static void applyAppUninstallUpdate(Configuration configuration, Configuration stored) {
+        String action = configuration.getAppUninstallAction();
+        if (action == null || "keep".equals(action)) {
+            if (stored != null) configuration.setDisableAppUninstall(stored.getDisableAppUninstall());
+            return;
+        }
+        if ("allow".equals(action)) {
+            configuration.setDisableAppUninstall(false);
+            return;
+        }
+        if ("block".equals(action)) {
+            configuration.setDisableAppUninstall(true);
+            return;
+        }
+        if ("notManaged".equals(action)) {
+            configuration.setDisableAppUninstall(null);
+            return;
+        }
+        throw new BadRequestException("appUninstallAction must be keep, allow, block, or notManaged");
     }
 
     /**

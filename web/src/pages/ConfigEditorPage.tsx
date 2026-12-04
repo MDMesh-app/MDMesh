@@ -36,6 +36,7 @@ import {
   hasNoPin,
   isLocked,
   locationServicesAction,
+  appUninstallAction,
 } from '../data/configurationRules';
 import { configuredKiosk } from '../data/kiosk';
 import { kioskAffectingChanges } from '../data/kioskChanges';
@@ -278,7 +279,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'iconSize',
   ],
   network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
-  security: ['camera', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
+  security: ['camera', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot', 'disableAppUninstall'],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
@@ -438,6 +439,9 @@ function Editor({
   const set = useCallback((key: string, value: unknown) => setDraft((d) => {
     if (key === 'locationServices') {
       return { ...d, locationServices: value, locationServicesAction: locationServicesAction(value) };
+    }
+    if (key === 'disableAppUninstall') {
+      return { ...d, disableAppUninstall: value, appUninstallAction: appUninstallAction(value) };
     }
     return { ...d, [key]: value };
   }), []);

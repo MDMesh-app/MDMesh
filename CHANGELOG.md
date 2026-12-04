@@ -24,6 +24,8 @@ New
   only.
 
 Fixes
+- Console: a device's **Apps** tab names an app from the Library by the name set in the Library, as the Library shows
+  it, instead of the name the app gives itself on the device. Other apps keep the device's label.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.

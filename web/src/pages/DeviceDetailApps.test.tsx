@@ -30,11 +30,12 @@ const APPS = [
  * DEVICE's API with `history` as its command history. A queued apps.scan (id 42) is answered with `answer` in the
  * next history read, if given.
  */
-function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin } = {}) {
+function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown } = {}) {
   let rows = history;
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     const post = init?.method === 'POST';
+    if (p === '/applications/search') return library;
     if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: {} };
     if (p === `/devices/number/${DEVICE.number}`) return DEVICE;
     if (p === `/agent/v1/devices/${DEVICE.number}/commands`) {
@@ -74,6 +75,17 @@ describe('the Apps tab', () => {
     expect(appNames()).toEqual(['Settings']);
     fireEvent.change(within(panel()).getByRole('searchbox', { name: 'Search apps' }), { target: { value: 'nothing' } });
     expect(within(panel()).getByText('No apps match.')).toBeTruthy();
+  });
+
+  it('names an app the library has by its library name; a system record and an unknown app keep the device’s label', async () => {
+    const library = [
+      { id: 1, name: 'Acme Scanner for Business', pkg: 'com.acme.scanner', type: 'app' },
+      { id: 2, name: 'Settings (usually must be disabled!)', pkg: 'com.android.settings', type: 'app', system: true },
+    ];
+    openApps({ history: [scan(9, 'done', APPS)], library });
+    await within(await screen.findByRole('tabpanel')).findByText('Acme Scanner for Business');
+    fireEvent.click(within(panel()).getByRole('checkbox', { name: 'Show system apps' }));
+    expect(appNames()).toEqual(['Acme Scanner for Business', 'com.acme.nolabel', 'com.acme.odd', 'Settings']);
   });
 
   it('says there is no recent scan rather than never scanned, offers Scan now to a role with edit_devices, and hides Export CSV', async () => {

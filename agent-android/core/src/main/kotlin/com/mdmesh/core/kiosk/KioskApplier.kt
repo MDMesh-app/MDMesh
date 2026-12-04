@@ -393,7 +393,7 @@ class KioskApplier(
         mutex.withLock {
             val saved = store.load() != null && !isLockTaskActive()
             val away = saved && !waitsForSetup()
-            if (saved && !away) holdForSetupLocked(unlocked = false)
+            if (saved && !away) holdForSetupLocked()
             if (away) {
                 warn("kiosk saved but lock task is off: showing the kiosk again")
                 home.setClaimEnabled(true)
@@ -417,7 +417,7 @@ class KioskApplier(
             waitsForSetup().also { waits ->
                 if (waits) {
                     unlock()
-                    holdForSetupLocked(unlocked = true)
+                    holdForSetupLocked()
                 } else if (store.load() != null) {
                     markEntered()
                 }
@@ -430,12 +430,12 @@ class KioskApplier(
      * not locked, or the kiosk HOME an older agent claimed would lock over the wizard at the next HOME press or boot.
      * Not for a kiosk entered this run.
      */
-    suspend fun holdForSetup(): Unit = withContext(io) { mutex.withLock { holdForSetupLocked(unlocked = false) } }
+    suspend fun holdForSetup(): Unit = withContext(io) {
+        mutex.withLock { if (!isLockTaskActive()) holdForSetupLocked() } // a locked kiosk: the launcher's check decides
+    }
 
-    /** [unlocked]: the caller just stopped lock task, which can still read as on. */
-    private suspend fun holdForSetupLocked(unlocked: Boolean) {
+    private suspend fun holdForSetupLocked() {
         if (store.load() == null || enteredThisRun()) return
-        if (!unlocked && isLockTaskActive()) return
         warn("kiosk saved but the setup wizard isn't finished: HOME released, the kiosk waits for it")
         home.setClaimEnabled(false)
     }

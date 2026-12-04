@@ -130,10 +130,10 @@ class AndroidUserSetup(
 
     /** Kept in memory, for this process only, where the run can't be read or the mark can't be written. */
     override fun entered() {
-        val stamp = thisRun
-        if (stamp != null && prefs.edit().putString(KEY_ENTERED, stamp).commit()) return
-        if (stamp != null) Log.w(TAG, "kiosk entry mark not written: kept for this process only")
         inMemory = true
+        val stamp = thisRun ?: return
+        val written = prefs.edit().putString(KEY_ENTERED, stamp).commit()
+        if (!written) Log.w(TAG, "kiosk entry mark not written: kept for this process only")
     }
 
     override fun enteredThisRun(): Boolean =

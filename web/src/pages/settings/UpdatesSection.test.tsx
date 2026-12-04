@@ -178,15 +178,31 @@ describe('Settings → Updates: the new release’s agent when the updater alrea
   });
 });
 
-describe('Settings → Updates: a refused update', () => {
-  const render = async (over: Partial<UpdateStatus>) => {
-    stubApi();
-    const status = { ...STATUS, ...over } as UpdateStatus;
-    const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
-    await settled();
-  };
+const render = async (over: Partial<UpdateStatus>) => {
+  stubApi();
+  const status = { ...STATUS, ...over } as UpdateStatus;
+  const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
+  renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+  await settled();
+};
 
+describe('Settings → Updates: a failed update', () => {
+  const apply = { phase: 'failed', fromVersion: '0.3.7', toVersion: '0.3.8', trigger: 'manual', startedAt: 1, finishedAt: 2, error: 'x' } as const;
+
+  it('points to Roll back in recovery while the updater has a backup for it', async () => {
+    await render({ apply, rollback: { to: '0.3.7', from: '0.3.8', takenAt: 1 } });
+    expect(await screen.findByText(/Recovery can roll back to the backup or retry/)).toBeTruthy();
+  });
+
+  it('does not once its own rollback used the backup (status.rollback null)', async () => {
+    await render({ apply, rollback: null });
+    await screen.findByText(/could not roll back on its own/);
+    expect(screen.queryByText(/Recovery can roll back/)).toBeNull();
+    expect(screen.getByText(/Roll back has no backup left to restore/)).toBeTruthy();
+  });
+});
+
+describe('Settings → Updates: a refused update', () => {
   it('gives its reason as a note: no failure, no recovery, and the update is still offered', async () => {
     await render({ refused: { reason: 'Another update is running. Nothing was changed.', trigger: 'manual', at: Date.now() - 60_000 } });
     const note = await screen.findByText(/didn’t start/);

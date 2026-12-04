@@ -21,7 +21,7 @@ import com.mdmesh.kiosk.Boot
  */
 interface UserSetup {
     /**
-     * Whether a configuration's kiosk, with lock task off, waits for the setup wizard rather than enter now. While it
+     * Whether a configuration's kiosk waits for the setup wizard rather than enter now; never once [entered]. While it
      * waits, the configuration is re-applied the moment setup finishes or the wait reaches its cap ([SetupWait]), even
      * across a process restart.
      */
@@ -30,15 +30,16 @@ interface UserSetup {
     /** No wait any more: the kiosk entered or runs, the configuration has none, or it no longer waits. */
     fun endWait()
 
+    /** A kiosk was locked in on purpose: [kioskWaits] is false until the next boot, agent update or kiosk exit. */
+    fun entered() = Unit
+
+    /** Whether [entered] was called this boot and agent install, and the kiosk wasn't left since. */
+    fun enteredThisRun(): Boolean = false
+
     /** A device whose setup is always complete: tests, and callers that never wait. */
     object Complete : UserSetup {
         override fun kioskWaits() = false
         override fun endWait() = Unit
-    }
-
-    companion object {
-        /** The reason reported for a kiosk waiting on the setup wizard. */
-        const val INCOMPLETE = "setup wizard not finished: kiosk enters when it is"
     }
 }
 
@@ -52,12 +53,16 @@ interface UserSetup {
  * re-apply, under the configuration lock ([com.mdmesh.core.config.ConfigApplier]): a flag set or cleared out of turn
  * (a `kiosk.enter` racing an apply) is put right by the re-apply every release schedules.
  *
+ * [entered] is stored as this boot and agent install, so a kiosk outlives its agent's process.
+ *
  * @param bootCount [Boot.count], [elapsed] the uptime clock: for [SetupWait], set by tests.
+ * @param updatedAt when this agent was installed or last updated (`PackageInfo.lastUpdateTime`), set by tests.
  */
 class AndroidUserSetup(
     context: Context,
     private val bootCount: () -> Long = { Boot.count(context) },
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    private val updatedAt: () -> Long = { installedAt(context) },
 ) : UserSetup {
     private val context = context.applicationContext
 
@@ -65,6 +70,11 @@ class AndroidUserSetup(
     private val prefs by lazy { this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val wait by lazy { SetupWait(SharedPrefsSetupWaitStore(prefs), bootCount, elapsed) }
     private var observer: ContentObserver? = null // guarded by this
+
+    /** This boot and agent install, fixed for the process; null where BOOT_COUNT can't be read (then [inMemory]). */
+    private val thisRun by lazy { bootCount().takeIf { it > 0 }?.let { "$it/${updatedAt()}" } }
+
+    @Volatile private var inMemory = false
 
     /**
      * `user_setup_complete`; where that can't be read, `device_provisioned`. Neither readable reads as complete: the
@@ -80,6 +90,7 @@ class AndroidUserSetup(
     override fun kioskWaits(): Boolean {
         val waits = when {
             isComplete() -> false.also { wait.end() }
+            enteredThisRun() -> false
             capped() -> false
             else -> true
         }
@@ -107,7 +118,19 @@ class AndroidUserSetup(
     fun kioskExited() {
         endWait()
         wait.end()
+        inMemory = false
+        if (prefs.contains(KEY_ENTERED)) prefs.edit().remove(KEY_ENTERED).commit()
     }
+
+    override fun entered() {
+        val stamp = thisRun
+        if (stamp == null) inMemory = true else prefs.edit().putString(KEY_ENTERED, stamp).commit()
+    }
+
+    override fun enteredThisRun(): Boolean = thisRun?.let { prefs.getString(KEY_ENTERED, null) == it } ?: inMemory
+
+    /** Whether a configuration's kiosk waits for the setup wizard now, for telemetry: a read, which writes nothing. */
+    fun waitsNow(): Boolean = prefs.getBoolean(KEY_WAITING, false) && !isComplete()
 
     /** The wait is over its cap; logged once, as the wait that was running ends. */
     private fun capped(): Boolean = (wait.check() == 0L).also {
@@ -157,5 +180,10 @@ class AndroidUserSetup(
         const val USER_SETUP_COMPLETE = "user_setup_complete"
         const val PREFS = "user_setup"
         const val KEY_WAITING = "kiosk_waiting"
+        const val KEY_ENTERED = "kiosk_entered"
+
+        fun installedAt(context: Context): Long =
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }
+                .getOrDefault(0L)
     }
 }

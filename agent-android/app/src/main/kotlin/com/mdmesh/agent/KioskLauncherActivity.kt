@@ -182,9 +182,17 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
+                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
+                    .collect { p -> if (p != null && applier.armSetupWait()) leaveForSetup() else applyState(p) }
             }
         }
+    }
+
+    /** The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. */
+    private suspend fun leaveForSetup() {
+        stopLockTaskSafely()
+        applier.holdForSetup(unlocked = true)
+        finish()
     }
 
     /**

@@ -94,9 +94,6 @@ class KioskApplier(
 
     suspend fun enter(p: KioskApplyPayload): KioskResult = mutex.withLock { enterLocked(p) }
 
-    /** Whether lock task is active now, whatever entered it (a read, outside the lock). */
-    fun lockTaskActive(): Boolean = isLockTaskActive()
-
     /** [reassert]: skip the "already in this kiosk" short-circuit (a relock after a cut-off exit). */
     private suspend fun enterLocked(p: KioskApplyPayload, reassert: Boolean = false): KioskResult {
         val current = store.load()
@@ -117,6 +114,8 @@ class KioskApplier(
         current: KioskApplyPayload?,
         pending: ExitJournal.Pending?,
     ): KioskResult {
+        // An entry of the kiosk the system locked at boot is one on purpose: the setup wait no longer releases it.
+        markEntered()
         // Re-asserted first: anything changed out of band (a policy another tool reset) is put right. Its result is
         // the guard's own ([lastGuardResult]), never the kiosk's: the kiosk is up whatever the guard could set.
         guardFor(targetOf(p), p.pinPackage)
@@ -188,7 +187,8 @@ class KioskApplier(
         if (r == KioskResult.Ok) {
             // The device IS in kiosk now, so the state says so even if the volume lock fails below: a failed volume
             // lock is reported (the config document is then not persisted and is re-applied), and [stayIn]
-            // re-asserts it without relaunching the kiosk.
+            // re-asserts it without relaunching the kiosk. Marked entered before the save reaches the launcher.
+            markEntered()
             store.save(p)
             // Locked and saved: nothing is left to settle. Not before: see [supersede].
             if (pending != null) clearJournal("kiosk locked")
@@ -214,6 +214,17 @@ class KioskApplier(
         }
         return r
     }
+
+    /** A kiosk locked in on purpose this run ([UserSetup.entered]): on [io], written once. */
+    private suspend fun markEntered() = withContext(io) {
+        runCatching { if (!userSetup.enteredThisRun()) userSetup.entered() }.onFailure { warn("kiosk entry mark: $it") }
+    }
+
+    private fun enteredThisRun(): Boolean = runCatching { userSetup.enteredThisRun() }.getOrDefault(false)
+
+    /** Whether the configuration's kiosk waits for the setup wizard ([UserSetup.kioskWaits], which arms the wait). */
+    private fun waitsForSetup(): Boolean =
+        desiredKioskOn() && runCatching { userSetup.kioskWaits() }.getOrDefault(false)
 
     /** Hands on a kiosk just entered; guarded, so it can never skip the volume lock or the Safe Mode block after it. */
     private fun entered(p: KioskApplyPayload) {
@@ -381,7 +392,7 @@ class KioskApplier(
     suspend fun returnToKiosk(): Boolean = withContext(io) {
         mutex.withLock {
             val saved = store.load() != null && !isLockTaskActive()
-            val away = saved && !(desiredKioskOn() && runCatching { userSetup.kioskWaits() }.getOrDefault(false))
+            val away = saved && !waitsForSetup()
             if (saved && !away) holdForSetupLocked()
             if (away) {
                 warn("kiosk saved but lock task is off: showing the kiosk again")
@@ -396,14 +407,25 @@ class KioskApplier(
     }
 
     /**
+     * The launcher's check before it locks a saved kiosk, whatever the lock state (the system locks it at boot): true
+     * when the kiosk waits for the setup wizard. A kiosk entered this run is read without the lock ([exclusive]); one
+     * about to lock because the wait is over is marked entered.
+     */
+    suspend fun armSetupWait(): Boolean = withContext(io) {
+        if (!desiredKioskOn() || enteredThisRun()) return@withContext false
+        mutex.withLock { waitsForSetup().also { waits -> if (!waits && store.load() != null) markEntered() } }
+    }
+
+    /**
      * A configuration's kiosk waits for the setup wizard ([UserSetup]): HOME is released while a kiosk is saved but
      * not locked, or the kiosk HOME an older agent claimed would lock over the wizard at the next HOME press or boot.
-     * The entry when the wait ends claims HOME again ([lockIn]).
+     * Not for a kiosk entered this run. [unlocked]: the caller just stopped lock task, which can still read as on.
      */
-    suspend fun holdForSetup(): Unit = withContext(io) { mutex.withLock { holdForSetupLocked() } }
+    suspend fun holdForSetup(unlocked: Boolean = false): Unit =
+        withContext(io) { mutex.withLock { holdForSetupLocked(unlocked) } }
 
-    private suspend fun holdForSetupLocked() {
-        if (store.load() == null || isLockTaskActive()) return
+    private suspend fun holdForSetupLocked(unlocked: Boolean = false) {
+        if (store.load() == null || enteredThisRun() || (!unlocked && isLockTaskActive())) return
         warn("kiosk saved but the setup wizard isn't finished: HOME released, the kiosk waits for it")
         home.setClaimEnabled(false)
     }

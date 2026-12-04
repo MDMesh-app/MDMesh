@@ -170,13 +170,16 @@ On a device page, open **Control → Remote actions → Kiosk & apps**:
 - **Exit kiosk** ends kiosk on the device and restores its normal home screen. The device must be online to receive
   it. Staff can still go back in with **Return to kiosk** on the device (agent 0.5.0 or later); to prevent that,
   turn kiosk off in the configuration.
-- **Return to configured kiosk** puts the device back into the kiosk its configuration defines.
+- **Return to configured kiosk** puts the device back into the kiosk its configuration defines. The server builds
+  that kiosk when the device picks the command up, so a configuration saved in the meantime counts. Every browser
+  shows when the device is already in it.
 - **Custom kiosk** locks the device to apps you pick now, as a one-time kiosk the configuration doesn't define. Its
   **Exit mode** can also be **Remote only**: no exit on the device. A custom kiosk always allows the home button and
   notifications.
 
 To act on many devices, select them on **Devices** and choose **Run action**: the **Kiosk** group has Return to
-configured kiosk and Custom kiosk, and **Exit kiosk** is under **Disruptive**.
+configured kiosk and Custom kiosk, and **Exit kiosk** is under **Disruptive**. Return to configured kiosk skips devices
+whose configuration has kiosk off.
 
 To take devices out of kiosk for good, turn **Kiosk mode** off in their configuration and save. Turning it off ends
 whatever kiosk is running on devices whose configuration had kiosk on, a custom kiosk included. On devices whose

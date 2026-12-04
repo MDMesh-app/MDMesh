@@ -251,7 +251,7 @@ try {
       (await p.locator('#updates input[value="./setup.sh --update"]').count()) === 1 &&
       (await p.locator('#updates button:has-text("Update server and console")').count()) === 0 &&
       (await p.locator('#updates [role=switch]').count()) === 0);
-    check('Installed with reflects a source install', (await p.locator('#server >> text=Source or native installer').count()) === 1);
+    check('Server says it is updated from the shell', (await p.locator('#server >> text=From the server’s shell').count()) === 1);
     await ctx.close();
   }
 

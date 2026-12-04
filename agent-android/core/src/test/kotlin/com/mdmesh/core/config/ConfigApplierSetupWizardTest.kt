@@ -35,6 +35,7 @@ import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -433,7 +434,8 @@ class ConfigApplierSetupWizardTest {
         lateinit var entry: Deferred<KioskResult>
 
         assertTrue(kiosk.armSetupWait(unlock = {
-            entry = async(start = CoroutineStart.UNDISPATCHED) { kiosk.enter(kioskDoc.kiosk!!) } // Enter kiosk
+            // Enter kiosk, run inline until it blocks: on the test dispatcher it would yield before its lock check.
+            entry = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { kiosk.enter(kioskDoc.kiosk!!) }
             locked = false
         }))
         assertEquals(KioskResult.Ok, entry.await())

@@ -11,8 +11,12 @@ import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.name.Names;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.AgentEnrollmentTokenDAO;
+import com.hmdm.persistence.domain.AgentCommand;
+import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
+import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.rest.json.Response;
@@ -24,6 +28,9 @@ import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
+import com.hmdm.security.Actor;
+import com.hmdm.security.SecurityContext;
+import com.hmdm.testsupport.Fakes;
 import com.hmdm.util.CryptoUtil;
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
@@ -80,6 +87,7 @@ public class AgentEventIngestPgTest {
 
     private static String schema;
     private static AgentResource resource;
+    private static Injector injector;
 
     @BeforeClass
     public static void setUpClass() throws Exception {
@@ -122,7 +130,7 @@ public class AgentEventIngestPgTest {
         props.setProperty("JDBC.url", url);
         props.setProperty("JDBC.username", user());
         props.setProperty("JDBC.password", password());
-        Injector injector = Guice.createInjector(new MyBatisModule() {
+        injector = Guice.createInjector(new MyBatisModule() {
             @Override
             protected void initialize() {
                 environmentId("test");
@@ -133,6 +141,7 @@ public class AgentEventIngestPgTest {
                 addMapperClass(AgentDeviceMapper.class);
                 addMapperClass(DeviceStateMapper.class);
                 addMapperClass(DeviceEventMapper.class);
+                addMapperClass(AgentEnrollmentTokenMapper.class);
             }
         });
         resource = new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null,
@@ -521,5 +530,60 @@ public class AgentEventIngestPgTest {
                 }
             }
         }
+    }
+
+    @Test
+    public void aCommandRecordsWhoSentItAndTheHistoryReadsItBack() throws Exception {
+        queueCommand();                                     // as a server before 0.7.0 inserts it
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType("device.reboot");
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        SecurityContext.init(Fakes.user(5, 7), Fakes.superAdmin(1, 1));
+        try {
+            injector.getInstance(AgentCommandDAO.class).insert(cmd);
+        } finally {
+            SecurityContext.release();
+        }
+        List<AgentCommand> history = injector.getInstance(AgentCommandDAO.class)
+                .listHistory(AgentCheckInLimitsTest.DEVICE, 0L, 10);
+        assertEquals(2, history.size());
+        assertEquals(new Actor("support", 1, "user1", "user5"), history.get(0).actor());
+        assertEquals("not recorded", new Actor(null, null, null, null), history.get(1).actor());
+    }
+
+    @Test
+    public void theDatabaseRefusesAnOriginItDoesNotKnow() throws Exception {
+        queueCommand();
+        assertRefused("UPDATE " + schema + ".agentCommand SET origin = 'admin'");
+        assertRefused("INSERT INTO " + schema + ".agentEnrollmentToken (token, customerId, origin) "
+                + "SELECT 'unknown-origin', customerId, 'admin' FROM " + schema + ".devices");
+    }
+
+    private static void assertRefused(String statement) throws Exception {
+        try {
+            sql(statement);
+            fail(statement);
+        } catch (java.sql.SQLException e) {
+            assertEquals(statement, "23514", e.getSQLState());
+        }
+    }
+
+    @Test
+    public void anEnrollmentTokenRecordsWhoMintedIt() throws Exception {
+        AgentEnrollmentToken token = new AgentEnrollmentToken();
+        token.setToken("who-minted-it");
+        token.setCustomerId(Integer.parseInt(value("customerId", "devices")));
+        token.setCreatedAt(1L);
+        token.setMaxUses(1);
+        SecurityContext.init(Fakes.user(5, 7));
+        try {
+            injector.getInstance(AgentEnrollmentTokenDAO.class).insert(token);
+        } finally {
+            SecurityContext.release();
+        }
+        assertEquals("user,5,user5,", value("concat_ws(',', origin, createdBy, createdByLogin, "
+                + "coalesce(createdAs, ''))", "agentEnrollmentToken WHERE id = " + token.getId()));
     }
 }

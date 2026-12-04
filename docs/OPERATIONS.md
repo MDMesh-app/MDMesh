@@ -136,6 +136,8 @@ hold no secret; every other body has its passwords, tokens, PINs and signed-URL 
 read as JSON, or is over 1 MB, is not stored. For an action in a session signed in as another account, the record also
 holds the admin who signed in (`impersonatedBy`, in the table and the audit API). A sign-in (`/rest/public/auth/login`, `/rest/public/jwt/login`)
 keeps at most its first 8 KB, masked, then "(truncated)"; its login is cut to 100 characters.
+To users with the settings permission, a device's command history names the admin who signed in and the account they
+signed in as (Support, for an admin of another customer). The audit log names the account acted as.
 
 After an upgrade to 0.5.1 the server scrubs the audit records older releases stored, in the background
 ([UPGRADING](UPGRADING.md#v051)). After an error it tries again later, waiting up to 5 minutes. A fatal JVM error (out of

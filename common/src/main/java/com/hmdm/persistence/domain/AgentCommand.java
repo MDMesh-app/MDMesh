@@ -15,7 +15,7 @@ import java.io.Serializable;
  * by {@code requiresCapability} set-membership against the device's flattened capability tokens.</p>
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class AgentCommand implements Serializable {
+public class AgentCommand extends CreatedByRow implements Serializable {
 
     private static final long serialVersionUID = 1L;
 

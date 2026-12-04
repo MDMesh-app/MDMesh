@@ -3347,4 +3347,27 @@
         <rollback>ALTER TABLE configurations DROP COLUMN disableAppUninstall;</rollback>
     </changeSet>
 
+    <changeSet id="26.12.03-agentCommand-agentEnrollmentToken-actor" author="lunacy" context="common">
+        <comment>Column,new: agentCommand and agentEnrollmentToken#origin, #createdBy, #createdByLogin, #createdAs: who
+            created the row (user, support or server), the person who signed in (id, and the login as it was), and the
+            account they signed in as. No foreign key: the history keeps the name after the user is deleted. Rows from
+            before stay NULL ("not recorded"). The checks are NOT VALID: checked for new rows, without a scan.</comment>
+        <sql>
+            ALTER TABLE agentCommand ADD COLUMN origin VARCHAR(16), ADD COLUMN createdBy INT,
+                ADD COLUMN createdByLogin VARCHAR(100), ADD COLUMN createdAs VARCHAR(100);
+            ALTER TABLE agentCommand ADD CONSTRAINT agentCommand_origin_check
+                CHECK (origin IN ('user', 'support', 'server')) NOT VALID;
+            ALTER TABLE agentEnrollmentToken ADD COLUMN origin VARCHAR(16), ADD COLUMN createdBy INT,
+                ADD COLUMN createdByLogin VARCHAR(100), ADD COLUMN createdAs VARCHAR(100);
+            ALTER TABLE agentEnrollmentToken ADD CONSTRAINT agentEnrollmentToken_origin_check
+                CHECK (origin IN ('user', 'support', 'server')) NOT VALID;
+        </sql>
+        <rollback>
+            ALTER TABLE agentCommand DROP CONSTRAINT agentCommand_origin_check, DROP COLUMN origin,
+                DROP COLUMN createdBy, DROP COLUMN createdByLogin, DROP COLUMN createdAs;
+            ALTER TABLE agentEnrollmentToken DROP CONSTRAINT agentEnrollmentToken_origin_check, DROP COLUMN origin,
+                DROP COLUMN createdBy, DROP COLUMN createdByLogin, DROP COLUMN createdAs;
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

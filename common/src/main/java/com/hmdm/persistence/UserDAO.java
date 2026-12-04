@@ -120,20 +120,22 @@ public class UserDAO extends AbstractDAO<User> {
      * ({@link #manageableAccounts}): a limited admin's session does not gain what the account was given later.</p>
      *
      * <p>Reads the impersonator unscoped: a super-admin's account is in another customer than the session's user.</p>
+     *
+     * @return the account that signed in, when the session may go on; null when it may not.
      */
-    public boolean mayStillImpersonate(Integer impersonatorId, String token, User target) {
+    public User impersonatorIfStillAllowed(Integer impersonatorId, String token, User target) {
         if (impersonatorId == null || token == null || token.isEmpty() || target == null) {
-            return false;
+            return null;
         }
         User by = mapper.findById(impersonatorId);
         if (by == null || by.isPasswordReset() || by.getAuthToken() == null
                 || !com.hmdm.util.CryptoUtil.constantTimeEquals(token, by.getAuthToken())) {
-            return false;
+            return null;
         }
         if (by.getUserRole() != null && by.getUserRole().isSuperAdmin()) {
-            return true;
+            return by;
         }
-        return by.getUserRole() != null && isOrgAdmin(by) && administers(by, target);
+        return by.getUserRole() != null && isOrgAdmin(by) && administers(by, target) ? by : null;
     }
 
     /**

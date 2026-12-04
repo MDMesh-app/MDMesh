@@ -17,10 +17,25 @@ Unreleased.
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
-### New
+New
 - Security restrictions: add an "App uninstall" (Allow / Block) setting backed by `UserManager.DISALLOW_UNINSTALL_APPS`.
+- A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
+  settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
+  recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
+  only.
 
-### Under the hood
+Fixes
+- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
+  one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
+  instead of running out of the card.
+- Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
+  of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
+  shows that tab instead of hiding it past the edge.
+- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
+  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
+  status and is shown in full, on cards too.
+
+Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
 

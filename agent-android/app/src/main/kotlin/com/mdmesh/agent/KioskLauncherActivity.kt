@@ -44,8 +44,8 @@ import com.mdmesh.kiosk.ExitPinGate
 import com.mdmesh.kiosk.HoldStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
-import com.mdmesh.kiosk.LockTask
 import com.mdmesh.kiosk.KioskReturnPolicy
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
 import dagger.hilt.android.AndroidEntryPoint
@@ -183,16 +183,25 @@ class KioskLauncherActivity : ComponentActivity() {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
                 store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
-                    .collect { p -> if (p != null && applier.armSetupWait()) leaveForSetup() else applyState(p) }
+                    .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }
         }
     }
 
-    /** The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. */
-    private suspend fun leaveForSetup() {
+    /**
+     * The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. Guarded
+     * like the steps before it: on a storage error the kiosk locks as before, rather than HOME crash at every start.
+     */
+    private suspend fun leftForSetup(): Boolean = runCatching {
+        if (!applier.armSetupWait()) return@runCatching false
         stopLockTaskSafely()
         applier.holdForSetup(unlocked = true)
         finish()
+        true
+    }.getOrElse {
+        if (it is CancellationException) throw it
+        Log.w(TAG, "the setup wizard check failed: the kiosk locks", it)
+        false
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.mdmesh.agent.stress
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
@@ -17,6 +18,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
@@ -68,6 +73,18 @@ class KioskBreakTest : KioskHarness() {
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, homeClaim())
     }
 
+    /** On a device the lock can still read as on just after the launcher stops it: HOME is released all the same. */
+    @Config(shadows = [LockLagShadow::class])
+    @Test fun launcherLeavingForSetupReleasesHomeWhileTheLockStillReadsOn() {
+        configure(grid)
+        lockTask(ActivityManager.LOCK_TASK_MODE_LOCKED)
+
+        launch(grid)
+
+        assertTrue(activity.isFinishing)
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, homeClaim())
+    }
+
     /** Enter kiosk from the console over an unfinished setup locks, and stays locked when HOME comes back. */
     @Test fun kioskEnteredOnPurposeStaysInAcrossProcessDeath() {
         configure(grid)
@@ -91,5 +108,11 @@ class KioskBreakTest : KioskHarness() {
         launch(grid)
 
         assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, lockTaskState())
+    }
+
+    /** `stopLockTask` that leaves the state as it was, like the moment before the system applies it. */
+    @Implements(Activity::class)
+    class LockLagShadow : ShadowActivity() {
+        @Implementation override fun stopLockTask() = Unit
     }
 }

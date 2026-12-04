@@ -21,9 +21,13 @@ import kotlinx.serialization.Serializable
  * per-policy `when` — adding a policy means registering its strategy, not editing here.
  * Unknown / unsupported keys degrade to `unsupported`, mirroring the open-registry contract;
  * a key whose support check threw fails the command instead.
+ *
+ * [exclusive] (`ConfigApplier.exclusive`) keeps applies out while the toggle changes and reads back, so a re-apply's
+ * release can't land in between.
  */
 class PolicyApplyHandler(
     private val toggles: () -> ResolvedToggles,
+    private val exclusive: suspend (suspend () -> CommandResult) -> CommandResult = { it() },
 ) : CommandHandler {
 
     override val type: String = TYPE
@@ -42,20 +46,29 @@ class PolicyApplyHandler(
             ProtocolJson.json.decodeFromJsonElement(Payload.serializer(), payload)
         }.getOrElse { return CommandResults.failed(command, "bad payload: ${it.message}") }
 
+        return exclusive { apply(command, parsed) }
+    }
+
+    private fun apply(command: CommandEnvelope, parsed: Payload): CommandResult {
         val resolved = toggles()
         // Fail closed: a check that threw fails the command (retryable), it does not make the key unsupported.
-        resolved.errors[parsed.policy]?.let { return CommandResults.failed(command, it.reason) }
+        val error = resolved.errors[parsed.policy]
         val toggle = resolved[parsed.policy]
-            ?: return CommandResults.unsupported(command, "policy not supported: ${parsed.policy}")
+        return when {
+            error != null -> CommandResults.failed(command, error.reason)
+            toggle == null -> CommandResults.unsupported(command, "policy not supported: ${parsed.policy}")
+            else -> outcomeResult(command, toggle.setEnabled(parsed.enabled))
+        }
+    }
 
-        return when (val outcome = toggle.setEnabled(parsed.enabled)) {
+    private fun outcomeResult(command: CommandEnvelope, outcome: PolicyOutcome): CommandResult =
+        when (outcome) {
             PolicyOutcome.Applied -> CommandResults.done(command)
             PolicyOutcome.Unsupported -> CommandResults.unsupported(command)
             is PolicyOutcome.Failed -> CommandResults.failed(command, outcome.reason)
             // Not a failure, as in config.apply: skipped on purpose for now (e.g. Wi-Fi radio Off on the only network).
             is PolicyOutcome.Deferred -> CommandResults.done(command, ConfigOutcome.deferred(outcome.reason))
         }
-    }
 
     companion object {
         const val TYPE = "policy.apply"

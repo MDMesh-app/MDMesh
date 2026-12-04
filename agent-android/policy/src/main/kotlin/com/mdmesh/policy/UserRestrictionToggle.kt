@@ -25,10 +25,7 @@ class UserRestrictionToggle private constructor(
     /** Not wrapped: a throw reaches [TogglePolicyResolver] as a probe error, so the key fails closed. */
     override fun isSupported() = sdkInt >= minSdk && access.isDeviceOwner()
 
-    /**
-     * `policy.apply` calls this outside the configuration's lock, so a boot re-apply in between can make one
-     * readback see the other's write: one spurious deferred, cleared by the next apply.
-     */
+    /** Callers hold the configuration's lock (policy.apply too): no release lands between a change and its readback. */
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
         restrictions.forEach { if (enabled) access.clearRestriction(it) else access.addRestriction(it) }
         val wrong = restrictions.filter { access.hasRestriction(it) == enabled }.joinToString()

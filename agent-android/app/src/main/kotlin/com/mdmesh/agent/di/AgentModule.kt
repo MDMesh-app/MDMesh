@@ -290,9 +290,9 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun providePolicyApplyHandler(registry: CapabilityRegistry): CommandHandler =
+    fun providePolicyApplyHandler(registry: CapabilityRegistry, applier: ConfigApplier): CommandHandler =
         // A function, not a map: the toggles are resolved per command (Device Owner arrives after process start, #76).
-        PolicyApplyHandler(registry::togglePolicies)
+        PolicyApplyHandler(registry::togglePolicies) { apply -> applier.exclusive(apply) }
 
     @Provides
     @Singleton

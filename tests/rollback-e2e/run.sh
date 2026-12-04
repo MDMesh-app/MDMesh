@@ -16,9 +16,10 @@
 #           what was written after the update is gone. Then the same database is updated again (no leftovers), and the
 #           docs' Docker restores (OPERATIONS "Backups and restore", UPGRADING "Restoring by hand") are run as written;
 #           UPGRADING's first with the backup cut short, which must leave the database exactly as it was.
-#   main    origin/main (0.5.0) updated to this branch (0.5.1) by main's apply.sh; the new supervisor refuses that backup,
-#           and it is restored by hand. Then the new supervisor updates again: a restore that fails at its very end, and a
-#           backup cut short, must leave the database exactly as it was; then the real Roll back works.
+#   main    origin/main (0.5.0) updated to this branch (0.5.1) by main's apply.sh; the new supervisor refuses that backup
+#           if main's apply.sh predates 0.6.3, and it is restored by hand, else its Roll back uses it. Then the new
+#           supervisor updates again: a restore that fails at its very end, and a backup cut short, must leave the
+#           database exactly as it was; then the real Roll back works.
 #   native  the native restore command from docs/OPERATIONS.md, as the mdmesh role (not a superuser) on PostgreSQL 16,
 #           onto a 0.5.1 database (dumps taken by the 040 run), and with a damaged dump.
 #
@@ -216,7 +217,11 @@ EOF
 }
 
 teardown() { dc "$1" down -v --remove-orphans >>"$LOG" 2>&1; }
-this_supervisor() { dc "$1" exec -T supervisor grep -q UPDATED_TO /app/apply.sh; }   # the running supervisor is this branch's
+# this_supervisor DIR: the running supervisor's scripts are this branch's.
+this_supervisor() {
+  dc "$1" exec -T supervisor cat /app/apply.sh /app/rollback.sh \
+    | cmp -s - <(cat "$ROOT/supervisor/apply.sh" "$ROOT/supervisor/rollback.sh")
+}
 no_latest() { ! dc "$1" exec -T supervisor test -e /backups/latest; }   # no backup armed for Roll back
 
 # by_hand DIR STAMP OUT: docs/UPGRADING.md "Restoring by hand", its restore block as written, with STAMP set.
@@ -489,15 +494,22 @@ phase_main() {
   login "$d" >>"$LOG"; t3="$(mint "$d")"; r="$(enroll "$d" "$t3")"; d2="$(device_of "$r")"
   check "0.5.1: a device enrolls after the update (${d2:-$r})" test -n "$d2"
   stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"
-  refused_legacy "$d" "$WORK/main-rb-legacy.out"
-  check "the refused Roll back left the server running" server_running "$d"
-
-  echo "-- docs/UPGRADING.md, Restoring by hand, as written, with that backup"
-  by_hand "$d" "$stamp" "$WORK/main-by-hand.out"
-  check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/main-by-hand.out"
-  by_hand_then "$d" "$stamp"
-  check "after Restoring by hand, 0.5.0 runs and answers" wait_healthy "$d"
-  assert_old_works "$d" "restored by hand to 0.5.0:" "$d1" "$d2" "$n0"
+  if dc "$d" exec -T supervisor grep -q '^UPDATED_TO=' "/backups/$stamp.env"; then
+    echo "-- main's apply.sh records the update its backup undoes (0.6.3 on): the new Roll back uses it"
+    dc "$d" exec -T supervisor /app/rollback.sh > "$WORK/main-rb0.out" 2>&1
+    sed 's/^/      rollback: /' "$WORK/main-rb0.out" | cut -c1-220
+    check "rollback.sh: OK 0.5.0" grep -qx 'OK 0.5.0' "$WORK/main-rb0.out"
+    assert_old_works "$d" "rolled back to 0.5.0:" "$d1" "$d2" "$n0"
+  else
+    refused_legacy "$d" "$WORK/main-rb-legacy.out"
+    check "the refused Roll back left the server running" server_running "$d"
+    echo "-- docs/UPGRADING.md, Restoring by hand, as written, with that backup"
+    by_hand "$d" "$stamp" "$WORK/main-by-hand.out"
+    check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/main-by-hand.out"
+    by_hand_then "$d" "$stamp"
+    check "after Restoring by hand, 0.5.0 runs and answers" wait_healthy "$d"
+    assert_old_works "$d" "restored by hand to 0.5.0:" "$d1" "$d2" "$n0"
+  fi
 
   echo "-- update again, by this branch's apply.sh: its backup is the one Roll back uses"
   dc "$d" exec -T supervisor /app/apply.sh 0.5.1 "$(ref_of 0.5.1 server)" "$(ref_of 0.5.1 web)" "$(ref_of 0.5.1 supervisor)" \

@@ -23,6 +23,11 @@ New
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
   only.
 
+Fixes
+- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
+  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
+  status and is shown in full, on cards too.
+
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.

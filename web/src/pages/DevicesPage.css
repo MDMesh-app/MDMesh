@@ -69,6 +69,10 @@
 }
 
 /* ---- table ---- */
+/* Status takes a fixed share of the table and its reason wraps inside it, instead of the reason sizing the column. */
+.v2 .v2-devices-status {
+  width: 30%;
+}
 .v2 .v2-devices-seen {
   color: var(--text-2);
   white-space: nowrap;

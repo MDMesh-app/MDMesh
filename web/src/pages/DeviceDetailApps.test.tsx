@@ -76,6 +76,13 @@ describe('the Apps tab', () => {
     expect(within(panel()).getByText('No apps match.')).toBeTruthy();
   });
 
+  it('lets a package name wrap after its dots, so a long one doesn’t widen the table', async () => {
+    openApps({ history: [scan(9, 'done', APPS)] });
+    await within(await screen.findByRole('tabpanel')).findByRole('table');
+    const cell = within(panel()).getByText('com.acme.scanner');
+    expect(cell.innerHTML).toBe('com.<wbr>acme.<wbr>scanner');
+  });
+
   it('says there is no recent scan rather than never scanned, offers Scan now to a role with edit_devices, and hides Export CSV', async () => {
     openApps({ history: [scan(5, 'pending'), scan(4, 'failed', undefined, 'Result too large')] });
     expect(await screen.findByText('No recent scan')).toBeTruthy();

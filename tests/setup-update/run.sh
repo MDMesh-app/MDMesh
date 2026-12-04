@@ -160,7 +160,7 @@ ok
 # Another updater (a one-click update, Roll back, another setup.sh) holds the install: refused before anything moves,
 # exit 75. A dry run takes no lock and still says what it would do.
 clone locked
-exec 8<"$WORK/locked"; flock -n 8
+exec 8<>"$WORK/locked/.update.lock"; flock -n 8
 upd locked ok MDMESH_DRY_RUN=1 --
 { [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "a dry run is stopped by the lock"; show; }
 ok
@@ -171,7 +171,7 @@ ok
 exec 8<&-
 # The native install runs under the lock too: a second ./setup.sh can't take it while the installer runs.
 clone natfd
-printf '#!/usr/bin/env bash\nexec 7<.; if flock -n 7; then echo "lock free"; else echo "lock held"; fi\n' > "$WORK/natfd/install/install-native.sh"
+printf '#!/usr/bin/env bash\nexec 7<>.update.lock; if flock -n 7; then echo "lock free"; else echo "lock held"; fi\n' > "$WORK/natfd/install/install-native.sh"
 RC=0; (cd "$WORK/natfd" && env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" bash ./setup.sh --native < /dev/null > "$WORK/out" 2>&1) || RC=$?
 { [ "$RC" = 0 ] && grep -qx 'lock held' "$WORK/out"; } || { fail "the native installer runs without the install lock"; show; }
 ok

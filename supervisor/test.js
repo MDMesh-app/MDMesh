@@ -2866,10 +2866,11 @@ t.test('rollback.sh --check: the version Roll back goes to, from which, and when
   } finally { cleanDeploy(d); }
 });
 
-// --- One updater at a time (updater.sh update_lock): another holder of the install directory's lock (a ./setup.sh, a
+// --- One updater at a time (updater.sh update_lock): another holder of the install's .update.lock (a ./setup.sh, a
 // Roll back) makes apply.sh and rollback.sh stop at once with exit 75, before they touch anything. ---
-// runLocked: runs the script while the holder has the lock on its own open of the directory (fd 8), as setup.sh does.
-const runLocked = (d, script, args) => cp.spawnSync('bash', ['-c', 'exec 8<"$1" && flock -n 8 && shift && exec bash "$@"', '_',
+// runLocked: runs the script while the holder has the lock on its own open of the lock file (fd 8), as setup.sh does,
+// and keeps it while the script runs.
+const runLocked = (d, script, args) => cp.spawnSync('bash', ['-c', 'exec 8<>"$1/.update.lock" && flock -n 8 && shift && exec bash "$@"', '_',
   d.project, require('path').join(__dirname, script), ...args], { env: d.env, encoding: 'utf8', timeout: 30000 });
 t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, nothing changed', () => {
   for (const [script, args] of [['apply.sh', applyArgs('0.0.3')], ['rollback.sh', []]]) {
@@ -2892,15 +2893,50 @@ t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failur
     const d = rollbackDeploy();
     try {
       const before = d.envFile();
-      require('fs').chmodSync(d.project, 0o311);   // the scripts can cd into it, but not open it to lock it
+      require('fs').writeFileSync(require('path').join(d.project, '.update.lock'), '', { mode: 0 });   // can't be opened
       const r = runScript(script, args, d.env);
       a.equal(r.code, 1, `${script}: ${r.all}`);
       a.match(r.out, /PHASE failed/);
       a.doesNotMatch(r.err, /Another update/, r.all);
       a.match(r.err, /^ERR could not lock the install directory .*: nothing was changed/m, r.all);
       a.deepEqual(d.calls(), [], `${script} ran docker`);
-      require('fs').chmodSync(d.project, 0o755);
       a.equal(d.envFile(), before);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('update_lock: fd 9 is the install\'s .update.lock, a regular file opened read-write (an exclusive flock on NFS needs it)', () => {
+  const d = makeDeploy('');
+  try {
+    const r = cp.spawnSync('bash', ['-c', 'source "$1" && update_lock "$2" && readlink /proc/self/fd/9 && grep ^flags: /proc/self/fdinfo/9', '_',
+      require('path').join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8' });
+    const [file, flags] = r.stdout.trim().split('\n');
+    a.equal(file, require('path').join(d.project, '.update.lock'), r.stdout + r.stderr);
+    a.ok(require('fs').statSync(file).isFile());
+    a.equal(parseInt(flags.split(/\s+/)[1], 8) & 3, 2, 'O_RDWR: ' + flags);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a warning, as before the lock; another flock error still fails', () => {
+  // What busybox and util-linux flock print and return for ENOLCK and EBADF (seen with a seccomp filter on flock(2)),
+  // translated unless LC_ALL=C.
+  const flock = (who, rc, msg) => `#!/bin/sh\n[ "$LC_ALL" = C ] || exit 3\necho "flock: ${who}: ${msg}" >&2\nexit ${rc}\n`;
+  for (const [stub, ok] of [[flock('', 1, 'No locks available'), true], [flock('9', 71, 'No locks available'), true],
+    [flock('9', 65, 'Bad file descriptor'), false]]) {
+    const d = rollbackDeploy();
+    try {
+      require('fs').writeFileSync(require('path').join(d.env.PATH.split(':')[0], 'flock'), stub, { mode: 0o755 });
+      const r = runScript('rollback.sh', [], d.env);
+      if (ok) {
+        a.equal(r.code, 0, r.all);
+        a.match(r.err, /^WARNING: this file system doesn't support locks \(.*\); running without the update lock\.$/m, r.all);
+        a.match(d.envFile(), /^SERVER_VERSION=0\.0\.1$/m, 'it rolled back');
+      } else {
+        a.equal(r.code, 1, r.all);
+        a.match(r.out, /PHASE failed/);
+        a.match(r.err, /^ERR could not lock the install directory .*\(flock: 9: Bad file descriptor\): nothing was changed/m, r.all);
+        a.deepEqual(d.calls(), [], r.all);
+      }
     } finally { cleanDeploy(d); }
   }
 });
@@ -2949,6 +2985,7 @@ t.test('rollback.sh: no dump and a .env it cannot write: says nothing was change
   const d = rollbackDeploy();
   try {
     fs.rmSync(path.join(d.backups, '20260927-120000.sql'));
+    fs.writeFileSync(path.join(d.project, '.update.lock'), '');   // made by an earlier updater, before the disk filled
     fs.chmodSync(d.project, 0o555);   // a full disk: sed -i can't write its temp file
     const r = runScript('rollback.sh', [], d.env);
     fs.chmodSync(d.project, 0o755);
@@ -2971,7 +3008,7 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
       fs.rmSync(d.dir, { recursive: true, force: true });
     });
     // Another updater (a ./setup.sh still running, say) holds the install all through.
-    holder = cp.spawn('bash', ['-c', 'exec 8<"$1" && flock -n 8 && echo held && exec cat', '_', d.project], { stdio: ['pipe', 'pipe', 'ignore'] });
+    holder = cp.spawn('bash', ['-c', 'exec 8<>"$1/.update.lock" && flock -n 8 && echo held && exec cat', '_', d.project], { stdio: ['pipe', 'pipe', 'ignore'] });
     await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
     gh = await fakeGitHub(d.dir, { version: '0.0.2' });
     authz = await fakeAuthz();

@@ -396,6 +396,9 @@ exited or credentials cleared while the older agent ran.
   that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
+- **Bluetooth and USB storage: Not managed lifts a block.** Nothing to do. A Bluetooth or USB storage block left by
+  an earlier Not managed stays until you choose Allow, unless the device hadn't applied that configuration yet when
+  it updated. The update then lifts the block.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
 

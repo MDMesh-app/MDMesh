@@ -26,7 +26,9 @@ class UserRestrictionToggleTest {
 
     @Test fun `keys another MDMesh feature also writes can't be toggles`() {
         for (key in listOf("safeBoot", "factoryReset", "camera")) {
-            assertThrows(IllegalArgumentException::class.java) { UserRestrictionToggle.create(key, FakeRestrictionAccess(), sdkInt = 34) }
+            assertThrows(IllegalArgumentException::class.java) {
+                UserRestrictionToggle.create(key, FakeRestrictionAccess(), sdkInt = 34)
+            }
         }
     }
 
@@ -57,13 +59,16 @@ class UserRestrictionToggleTest {
         val access = FakeRestrictionAccess(dropped = setOf(DISALLOW_MOUNT_PHYSICAL_MEDIA))
         val outcome = toggle("usbStorage", access).setEnabled(false)
         assertEquals(
-            PolicyOutcome.Deferred("USB storage: blocked, but Android didn't record it ($DISALLOW_MOUNT_PHYSICAL_MEDIA)"),
+            PolicyOutcome.Deferred(
+                "USB storage: blocked, but Android didn't record it ($DISALLOW_MOUNT_PHYSICAL_MEDIA)",
+            ),
             outcome,
         )
     }
 
     @Test fun `Allow while something else still blocks it is deferred`() {
-        val access = FakeRestrictionAccess(held = mutableSetOf(DISALLOW_BLUETOOTH), elsewhere = mutableSetOf(DISALLOW_BLUETOOTH))
+        val access =
+            FakeRestrictionAccess(held = mutableSetOf(DISALLOW_BLUETOOTH), elsewhere = mutableSetOf(DISALLOW_BLUETOOTH))
         val outcome = toggle("bluetooth", access).setEnabled(true)
         assertEquals(
             PolicyOutcome.Deferred(

@@ -1,8 +1,6 @@
 package com.mdmesh.policy
 
 import android.util.Log
-import com.mdmesh.policy.bluetooth.BluetoothPolicy
-import com.mdmesh.policy.bluetooth.BluetoothPolicyFactory
 import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
@@ -15,8 +13,6 @@ import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
-import com.mdmesh.policy.usb.UsbStoragePolicy
-import com.mdmesh.policy.usb.UsbStoragePolicyFactory
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.WifiPolicy
 import com.mdmesh.policy.wifi.WifiPolicyFactory
@@ -42,6 +38,8 @@ import com.mdmesh.policy.wifi.WifiRadioPolicyFactory
  */
 class CapabilityRegistry(
     private val handle: DpmHandle,
+    /** For the [UserRestrictionToggle]s; shared with `device.wipe`. */
+    private val restrictions: RestrictionAccess,
     /** The Wi-Fi radio surface for `wifiRadio`; null (e.g. in instrumented tests) leaves that key unadvertised. */
     private val wifiRadio: WifiRadio? = null,
     /** Persisted `wifiRadio` off state (self-heal across reboots); in memory when not given. */
@@ -70,8 +68,8 @@ class CapabilityRegistry(
             CameraPolicy.CAPABILITY_KEY to { CameraPolicyFactory.create(handle) },
             LocationServicesPolicy.CAPABILITY_KEY to { LocationServicesPolicyFactory.create(handle) },
             ScreenshotsPolicy.CAPABILITY_KEY to { ScreenshotsPolicyFactory.create(handle) },
-            BluetoothPolicy.CAPABILITY_KEY to { BluetoothPolicyFactory.create(handle) },
-            UsbStoragePolicy.CAPABILITY_KEY to { UsbStoragePolicyFactory.create(handle) },
+            restrictionToggle("bluetooth"),
+            restrictionToggle("usbStorage"),
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
@@ -100,6 +98,9 @@ class CapabilityRegistry(
      * Each entry corresponds to a row in `proto/registry.md` § policy.
      */
     fun supportedPolicyKeys(): List<String> = togglePolicies().advertisedKeys
+
+    private fun restrictionToggle(key: String): Pair<String, () -> TogglePolicy?> =
+        key to { UserRestrictionToggle.create(key, restrictions) }
 
     /** Convenience: resolve the live [DeviceControl] facade for this device. */
     fun deviceControl(): DeviceControl? {

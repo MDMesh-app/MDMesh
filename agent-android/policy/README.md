@@ -7,9 +7,9 @@ an interface here; feature code never touches DPM directly.
 
 - `DeviceControl` — the narrow surface feature code may use. Exposes policy areas
   (currently `wifi`).
-- Policies, one directory each: `wifi/` (`wifi`, and `wifiRadio`), `bluetooth/`, `camera/`, `location/`
-  (`locationServices`), `usb/` (`usbStorage`), `screenshots/`, `factoryreset/` (`factoryReset`), `safeboot/`
-  (`safeBoot`). These are the keys `CapabilityRegistry` can advertise.
+- Policies, one directory each: `wifi/` (`wifi`, and `wifiRadio`), `camera/`, `location/` (`locationServices`),
+  `screenshots/`, `factoryreset/` (`factoryReset`), `safeboot/` (`safeBoot`); `bluetooth` and `usbStorage` are a
+  `UserRestrictionToggle`. These are the keys `CapabilityRegistry` can advertise.
 - `PolicyStrategy` — base for SDK-gated implementations. `isSupported()` carries the
   `Build.VERSION.SDK_INT` (+ Device-Owner) check, evaluated once at selection.
 - `TogglePolicy` — the sub-interface for every on/off policy (Wi-Fi, camera, Bluetooth,
@@ -42,7 +42,13 @@ Adding a new policy (mobileData, gps, ...) means: define its
 interface, write its strategies, add a factory, and register the probe in
 `CapabilityRegistry`. Nothing in `:core`/`:app` needs to know the SDK details.
 
-For an on/off policy the shortest path is three files (`XPolicy`, `XStrategy`/`XRestrictionPolicy`,
+An on/off setting that is only `DISALLOW_*` restrictions needs no class: add its `forKey` and `minSdkForKey` rows,
+its `UserRestrictions.TOGGLE_KEYS` entry, one `restrictionToggle(key)` probe line and a `UserRestrictionsTest` row.
+`UserRestrictionToggle` reads back each change and releases the key on Not managed. A toggle's restrictions have no
+other writer: never one that factoryReset, safeBoot, the kiosk or the wipe also sets. `UserRestrictionsTest` checks
+the keys in `UserRestrictions`; for the kiosk's own keys this rule is the only guard.
+
+For any other on/off policy the shortest path is three files (`XPolicy`, `XStrategy`/`XRestrictionPolicy`,
 `XPolicyFactory`) plus one probe line in `CapabilityRegistry`'s probe map (the `TogglePolicyResolver`) —
 that single registration is enough for both the capability advertisement and the generic command routing.
 Probes are resolved per call until a strategy is supported (Device Owner arrives partway through QR

@@ -51,6 +51,12 @@ object UserRestrictions {
     const val DISALLOW_CHANGE_WIFI_STATE = "no_change_wifi_state"
 
     /**
+     * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
+     * restrictions have no other writer: never one that factoryReset, safeBoot, the kiosk or the wipe also sets.
+     */
+    val TOGGLE_KEYS = mapOf("bluetooth" to "Bluetooth", "usbStorage" to "USB storage")
+
+    /**
      * The set of `DISALLOW_*` restriction keys backing a capability, or `null` if
      * the capability is not implemented via user restrictions.
      */

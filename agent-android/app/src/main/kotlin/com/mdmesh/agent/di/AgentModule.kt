@@ -90,7 +90,9 @@ import com.mdmesh.oem.OemAdapter
 import com.mdmesh.policy.CapabilityRegistry
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
+import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
@@ -131,14 +133,21 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideRestrictionAccess(@ApplicationContext context: Context, handle: DpmHandle): RestrictionAccess =
+        DpmRestrictionAccess(handle, context.getSystemService(UserManager::class.java))
+
+    @Provides
+    @Singleton
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
         handle: DpmHandle,
+        restrictions: RestrictionAccess,
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
     ): CapabilityRegistry =
         CapabilityRegistry(
-            handle, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold, kioskHold = guard,
+            handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
+            kioskHold = guard,
         )
 
     /**
@@ -455,15 +464,15 @@ object AgentModule {
     @IntoSet
     @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideWipeHandler(
-        @ApplicationContext context: Context,
         handle: DpmHandle,
+        restrictions: RestrictionAccess,
         applier: ConfigApplier,
         wipeHold: FactoryResetWipeHold,
         configStore: ConfigStateStore,
         kiosk: KioskApplier,
     ): CommandHandler =
         DeviceWipeHandler(
-            DpmWipeTarget(handle, context.getSystemService(UserManager::class.java)),
+            DpmWipeTarget(handle, restrictions),
             wipeHold,
             markConfigStale = configStore::markStale,
             // No apply and no kiosk guard step (which sets Factory reset: Block in kiosk) between the lift and the wipe

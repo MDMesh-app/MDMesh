@@ -33,6 +33,10 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
+  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
+  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
+  backup was taken.
 - A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
   of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
   to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads

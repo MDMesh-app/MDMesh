@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { listApplications } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
 import {
@@ -114,6 +115,25 @@ function downloadCsv(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
+/** The library's names for its uploaded apps, by package; empty until it answers, or when it can't be read. */
+function useLibraryNames(): ReadonlyMap<string, string> {
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  useEffect(() => {
+    let active = true;
+    listApplications()
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const named = list.filter((a) => !a.system && typeof a.pkg === 'string' && typeof a.name === 'string' && a.name.trim());
+        setNames(new Map(named.map((a) => [a.pkg, a.name.trim()])));
+      })
+      .catch(() => undefined); // a role without the library, or the server down: the device's labels
+    return () => {
+      active = false;
+    };
+  }, []);
+  return names;
+}
+
 /**
  * The device's installed apps from its latest apps.scan in the polled history: the apps with a launcher icon, as the
  * agent reports them. Scan now (`scan`, only for a role with edit_devices) asks the device again; Export CSV writes
@@ -134,7 +154,13 @@ export function AppsTab({
   const [query, setQuery] = useState('');
   const [showSystem, setShowSystem] = useState(false);
   const latest = useMemo(() => latestScan(history), [history]);
-  const all = useMemo(() => [...(latest?.apps ?? [])].sort(byLabel), [latest]);
+  const names = useLibraryNames();
+  // An app in the library goes by the name the admin set there, as the library shows it, not the name the app gives
+  // itself on the device. The library's system records (Settings, …) and unknown apps keep the device's label.
+  const all = useMemo(
+    () => (latest?.apps ?? []).map((a) => (names.has(a.pkg) ? { ...a, label: names.get(a.pkg) as string } : a)).sort(byLabel),
+    [latest, names],
+  );
   const shown = filterApps(all, query, showSystem);
   const systemHidden = !showSystem && all.some((a) => a.system);
   const counted = showSystem ? all.length : all.filter((a) => !a.system).length;

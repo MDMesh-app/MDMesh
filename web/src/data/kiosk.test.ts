@@ -133,6 +133,11 @@ describe('kioskWaitsForSetup', () => {
     expect(kioskWaitsForSetup({}, false, outcome('deferred: something else'))).toBe(false);
   });
 
+  it('leaves the deferred outcome to agents before 0.7.0, which report kioskWaitsFor themselves', () => {
+    expect(kioskWaitsForSetup({}, false, OLD, '0.6.2')).toBe(true);
+    expect(kioskWaitsForSetup({}, false, OLD, '0.7.0')).toBe(false);
+  });
+
   it('is false with nothing to go on', () => {
     expect(kioskWaitsForSetup({}, false, outcome('applied'))).toBe(false);
     expect(kioskWaitsForSetup({}, false, null)).toBe(false);

@@ -595,7 +595,7 @@ export function DeviceDetailPage() {
   const dyn = teleObj(tele?.dynamic);
   const foreground = teleStr(dyn.foregroundApp);
   const kioskRunning = ds?.kioskActive === true;
-  const waitsForSetup = kioskWaitsForSetup(dyn, ds?.kioskActive, cfgStatus?.lastCommand?.detail);
+  const waitsForSetup = kioskWaitsForSetup(dyn, ds?.kioskActive, cfgStatus?.lastCommand?.detail, ds?.agentVersion);
   useEffect(() => {
     if (!kioskRunning || !foreground || library) return;
     let active = true;

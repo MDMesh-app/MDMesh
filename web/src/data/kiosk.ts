@@ -226,12 +226,14 @@ export function configuredKioskState({
 
 /**
  * Whether the configured kiosk isn't running because the device holds it for the setup wizard: telemetry
- * `kioskWaitsFor` (agent 0.7.0+), or agent 0.6.2's `deferred` kiosk outcome in the last apply's `detail`.
+ * `kioskWaitsFor` (agent 0.7.0+), or, from an older agent, 0.6.2's `deferred` kiosk outcome in the last apply's `detail`.
  */
-export function kioskWaitsForSetup(dynamic: Record<string, unknown>, kioskActive?: boolean, detail?: string | null) {
+export function kioskWaitsForSetup(
+  dynamic: Record<string, unknown>, kioskActive?: boolean, detail?: string | null, agentVersion?: string | null,
+) {
   if (kioskActive !== false) return false;
-  return dynamic.kioskWaitsFor === 'setupWizard'
-    || (parseOutcomes(detail)?.outcomes?.kiosk?.startsWith('deferred: setup wizard not finished') ?? false);
+  return dynamic.kioskWaitsFor === 'setupWizard' || (versionAtLeast(agentVersion, '0.7.0') !== true
+    && (parseOutcomes(detail)?.outcomes?.kiosk?.startsWith('deferred: setup wizard not finished') ?? false));
 }
 
 export const setupWaitMessages = defineMessages({

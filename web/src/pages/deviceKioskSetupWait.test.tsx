@@ -16,6 +16,7 @@ function openControl({
   kioskActive = false,
   kioskWaitsFor = 'setupWizard' as string | null,
   kioskOutcome = 'applied',
+  agentVersion = '0.7.0',
   dynamic = { kioskActive, kioskWaitsFor } as Record<string, unknown>,
   tab = 'control',
 } = {}) {
@@ -24,7 +25,7 @@ function openControl({
     if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: {} };
     if (p === `/devices/number/${DEVICE.number}`) return DEVICE;
     if (p === `/agent/v1/devices/${DEVICE.number}/state`) {
-      return { battery: 80, charging: false, locked: false, kioskActive, agentVersion: '0.7.0', updatedAt: Date.now() };
+      return { battery: 80, charging: false, locked: false, kioskActive, agentVersion, updatedAt: Date.now() };
     }
     if (p === `/agent/v1/devices/${DEVICE.number}/telemetry`) return { dynamic };
     if (p === `/agent/v1/devices/${DEVICE.number}/configStatus`) {
@@ -53,7 +54,7 @@ describe('a configured kiosk held for the setup wizard', () => {
   });
 
   it('reads agent 0.6.2’s deferred kiosk outcome the same way', async () => {
-    openControl({ kioskWaitsFor: null, kioskOutcome: 'deferred: setup wizard not finished: kiosk enters when it is' });
+    openControl({ kioskWaitsFor: null, kioskOutcome: 'deferred: setup wizard not finished: kiosk enters when it is', agentVersion: '0.6.2' });
     await screen.findByText(WAITING);
     await settled();
   });
@@ -71,7 +72,8 @@ describe('the rail and the telemetry tab’s Kiosk row read the same decision', 
   const DEFERRED = 'deferred: setup wizard not finished: kiosk enters when it is';
   it.each([
     ['agent 0.7.0’s kioskWaitsFor', {}, true],
-    ['agent 0.6.2’s deferred outcome', { dynamic: { kioskActive: false }, kioskOutcome: DEFERRED }, true],
+    ['agent 0.6.2’s deferred outcome', { dynamic: { kioskActive: false }, kioskOutcome: DEFERRED, agentVersion: '0.6.2' }, true],
+    ['agent 0.7.0 after a deferred outcome from 0.6.2', { dynamic: { kioskActive: false }, kioskOutcome: DEFERRED }, false],
     ['telemetry without kioskActive', { dynamic: { kioskWaitsFor: 'setupWizard' } }, true],
     ['kioskWaitsFor absent', { dynamic: { kioskActive: false } }, false],
     ['kioskWaitsFor null', { kioskWaitsFor: null }, false],

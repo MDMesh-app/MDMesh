@@ -111,13 +111,15 @@ class PendingResultsTest {
     }
 
     @Test
-    fun `add of another result for that command still appends`() {
-        val backup = FakeBackup()
-        val pending = PendingResults(backup)
-        pending.addNow(result("a", "rebooting"))
-        pending.add(listOf(result("a", "refused", CommandStatus.FAILED)))
+    fun `add drops a later result for a command addNow saved, drained or not`() {
+        val pending = PendingResults(FakeBackup())
+        val rebooting = result("a", "rebooting")
+        pending.addNow(rebooting)
+        pending.add(listOf(result("a", "handler threw", CommandStatus.FAILED))) // the dispatcher's, if save threw
 
-        assertEquals(listOf("a", "a"), PendingResults(backup).drain().map { it.commandId })
+        assertEquals(listOf(rebooting), pending.drain())
+        pending.add(listOf(result("a", "handler threw", CommandStatus.FAILED)))
+        assertEquals(emptyList<CommandResult>(), pending.drain())
     }
 
     @Test

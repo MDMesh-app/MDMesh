@@ -1,10 +1,16 @@
 package com.mdmesh.core.command
 
+import android.os.DeadSystemException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class) // the real android.os exceptions
+@Config(sdk = [35])
 class DeviceRebootTest {
 
     @Test
@@ -42,6 +48,19 @@ class DeviceRebootTest {
         for (cause in listOf(inCall, other)) {
             val outcome = DeviceReboot(isDeviceOwner = { true }, call = { throw cause }).reboot(before = {})
             assertEquals(DeviceReboot.Outcome.Failed(cause), outcome)
+        }
+    }
+
+    @Test
+    fun `system_server dying during the call keeps the reboot`() {
+        // What DevicePolicyManager.reboot throws then (RemoteException.rethrowFromSystemServer): up to API 32 a
+        // RuntimeException(DeadSystemException), from 33 the hidden DeadSystemRuntimeException.
+        val api32 = RuntimeException(DeadSystemException())
+        val api33 = Class.forName("android.os.DeadSystemRuntimeException").getDeclaredConstructor().newInstance()
+
+        for (cause in listOf(api32, api33 as RuntimeException)) {
+            val outcome = DeviceReboot(isDeviceOwner = { true }, call = { throw cause }).reboot(before = {})
+            assertEquals(DeviceReboot.Outcome.Rebooting, outcome)
         }
     }
 }

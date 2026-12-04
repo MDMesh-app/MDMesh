@@ -12,6 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /** The buffer on the real SharedPreferences. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,16 +35,24 @@ class PendingResultsPrefsTest {
     }
 
     @Test
-    fun `flush never throws, and an interrupt stays set`() {
+    fun `flush never throws, and waits for the write through an interrupt, keeping it set`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val stopped = Executors.newSingleThreadExecutor().apply { shutdown() }
         PendingResults.PrefsBackup(context, stopped).flush() // submit is rejected
 
         val busy = CountDownLatch(1)
         val writer = Executors.newSingleThreadExecutor().apply { execute { busy.await() } }
+        val backup = PendingResults.PrefsBackup(context, writer)
+        backup.write("saved")
+        val caller = Thread.currentThread()
+        thread(isDaemon = true) { // frees the writer once flush is waiting
+            while (caller.state != Thread.State.WAITING) Thread.yield()
+            busy.countDown()
+        }
         try {
-            Thread.currentThread().interrupt()
-            PendingResults.PrefsBackup(context, writer).flush() // the wait is interrupted
+            caller.interrupt()
+            backup.flush()
+            assertEquals("on disk", "saved", backup.read())
             assertTrue("the interrupt is still set", Thread.interrupted())
         } finally {
             Thread.interrupted()

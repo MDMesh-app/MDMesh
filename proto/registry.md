@@ -105,7 +105,7 @@ can arrive first or alone. Agents must not rely on the order: each command stand
 | `kiosk.exit` | — | none |
 | `kiosk.clearPinLockout` | `device.kioskClearPinLockout` | none (1.11): clears the exit PIN's wrong-PIN count and any lockout; the device stays in kiosk. Result `done` with a detail saying what it cleared (also when there was nothing), `failed` when the cleared count couldn't be saved |
 | `device.lock` | `device.lock` | none |
-| `device.reboot` | `device.reboot` | none (DO) |
+| `device.reboot` | `device.reboot` | none (DO). The agent saves `done: rebooting` before the reboot and sends it on the first check-in after boot; a refusal (such as during a phone call) is `failed` with a plain detail |
 | `device.lockscreenMessage` | `device.lockscreenMessage` | `{ message }` (empty clears it) |
 | `device.alert` | `device.alert` | `{ title?, body }` |
 | `device.ring` | `device.ring` | `{ durationMs? }` |

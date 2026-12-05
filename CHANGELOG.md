@@ -40,6 +40,8 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: newer agents may prefetch one verified APK while Android installs the preceding app; package installation
+  remains serial.
 
 ## v0.6.2 — 2026-12-01
 

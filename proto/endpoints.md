@@ -120,6 +120,17 @@ is re-posted every check-in (cheap, keeps the token set fresh as the OS/agent ch
 takes at most 1000 per check-in). The agent drops those and keeps the rest for its next check-in. Absent (an older
 server) means all of them were taken.
 
+`moreCommands` (protocol 1.13) is set when the server deliberately bounded the response and more eligible commands
+remain. A newer agent checks in again after it has persisted the current batch's outcomes; absence means false, so an
+older server or agent retains its normal heartbeat scheduling.
+
+`resultOnly` (protocol 1.13) asks the server to accept the posted terminal outcomes, but return no commands. The
+agent uses it after the final command in a bounded sequence so the console reaches `done` without waiting for the
+normal heartbeat. `appInstallWindow` (protocol 1.13) is the number of adjacent `app.install` commands the agent can
+stage safely from one response (currently 2). The server defaults omitted values to 1, so older agents retain the
+one-install response behavior. An agent still commits PackageInstaller sessions one at a time; only the following APK
+download may overlap the preceding Android install.
+
 `events` are the agent's buffered lifecycle events, oldest first. `eventsAccepted` (protocol 1.12) is how many of
 them, counted from the first, the server consumed; the agent drops those and sends the rest on its next check-in. The
 server stores at most 500 per check-in, in one transaction. It skips an event whose `type` isn't 1 to 64 of

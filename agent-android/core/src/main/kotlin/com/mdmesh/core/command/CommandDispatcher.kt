@@ -1,6 +1,7 @@
 package com.mdmesh.core.command
 
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
+import com.mdmesh.core.command.handlers.AppInstallHandler
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.DeviceAction
@@ -64,6 +65,47 @@ class CommandDispatcher(
         }
     }
 
+    /**
+     * Dispatches a server batch serially; adjacent app installs may overlap only download of the following APK.
+     *
+     * [onResult] runs before the following command starts. The coordinator uses that boundary to persist a terminal
+     * result immediately: an agent update or cancellation during the following command must not lose earlier work.
+     */
+    // Preserve dispatch(): a handler bug is a failed command, not a crashed loop.
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun dispatchBatch(
+        commands: List<CommandEnvelope>,
+        onResult: suspend (CommandResult) -> Unit = {},
+    ): List<CommandResult> {
+        val results = ArrayList<CommandResult>(commands.size)
+        try {
+            commands.forEachIndexed { index, command ->
+                val handler = handlersByType[command.type]
+                val result = if (handler is AppInstallHandler && command.type == handler.type) {
+                // Let normal dispatch retain expiry/wipe/dedupe behaviour; only the actual install path gets a hint.
+                if (isExpired(command) || (command.type !in RUN_WHILE_WIPING && wiping())) dispatch(command)
+                else if (!executed.add(command.commandId)) CommandResults.done(command, "duplicate ignored")
+                else try {
+                    handler.handleWithPrefetch(command, prefetchCandidate(commands.getOrNull(index + 1)))
+                } catch (error: CancellationException) {
+                    // Same contract as [dispatch]: an interrupted install is not terminal and may run on re-fetch.
+                    executed.remove(command.commandId)
+                    throw error
+                } catch (error: Throwable) {
+                    CommandResults.failed(command, error.message ?: "handler threw")
+                }
+                } else {
+                    dispatch(command)
+                }
+                onResult(result)
+                results += result
+            }
+        } finally {
+            handlersByType.values.filterIsInstance<AppInstallHandler>().forEach { it.discardPrefetch() }
+        }
+        return results
+    }
+
     private fun isExpired(command: CommandEnvelope): Boolean {
         val ttl = command.ttlSeconds ?: return false
         if (ttl <= 0) return false
@@ -71,6 +113,12 @@ class CommandDispatcher(
             java.time.Instant.parse(command.issuedAt).epochSecond
         }.getOrNull() ?: return false
         return nowEpochSeconds() - issuedAtEpoch > ttl
+    }
+
+    /** A staged APK must still be a command the following dispatch would be allowed to run. */
+    private fun prefetchCandidate(command: CommandEnvelope?): CommandEnvelope? = command?.takeIf {
+        it.type == AppInstallHandler.TYPE && !isExpired(it) &&
+            (it.type in RUN_WHILE_WIPING || !wiping()) && it.commandId !in executed
     }
 
     companion object {

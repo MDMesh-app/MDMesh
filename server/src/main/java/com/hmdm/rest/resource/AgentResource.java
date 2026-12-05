@@ -49,6 +49,8 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -107,6 +109,9 @@ public class AgentResource {
     // next ones. Past this count the server stops and reports how many it took (resultsAccepted), so the agent
     // resends the remainder rather than losing it. Older agents that send everything at once never get near it.
     static final int MAX_RESULTS_PER_CHECKIN = 1000;
+    /** A response may carry policy plus one APK job, never a whole configuration's downloads. */
+    static final int MAX_COMMANDS_PER_CHECKIN = 3;
+    static final int MAX_APP_INSTALLS_PER_CHECKIN = 2;
     /**
      * The enroll failed on the server; its transaction rolled back, so nothing was kept and the code's use is not spent.
      * Agents retry it (it matches none of their final markers: token.used/invalid/expired, enrollment.disabled).
@@ -553,10 +558,29 @@ public class AgentResource {
         // retry window (markCheckedIn), so that now closes only after a check-in gets this far.
         commandDAO.touchLastUpdate(deviceNumber);
 
+        if (Boolean.TRUE.equals(request.getResultOnly())) {
+            AgentCheckInResponse response = new AgentCheckInResponse(Collections.emptyList());
+            response.setResultsAccepted(resultsAccepted);
+            response.setEventsAccepted(eventsAccepted);
+            response.setMoreCommands(false);
+            return Response.OK(response);
+        }
+
         List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
+        pending.sort(Comparator.comparingInt(AgentResource::deliveryPriority)
+                .thenComparing(AgentCommand::getId, Comparator.nullsLast(Comparator.naturalOrder())));
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
+        int appInstalls = 0;
+        int appInstallLimit = request.getAppInstallWindow() == null ? 1
+                : Math.max(1, Math.min(MAX_APP_INSTALLS_PER_CHECKIN, request.getAppInstallWindow()));
+        boolean moreCommands = false;
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
+                continue;
+            }
+            boolean appInstall = InstallIntegrity.INSTALL_TYPE.equals(stored.getType());
+            if (commands.size() >= MAX_COMMANDS_PER_CHECKIN || (appInstall && appInstalls >= appInstallLimit)) {
+                moreCommands = true;
                 continue;
             }
             // An app.install queued before hashes were required has none: give it one now (this response tells the
@@ -574,6 +598,7 @@ public class AgentResource {
             // Atomically claim it so a concurrent check-in can't deliver the same command twice.
             if (commandDAO.claimForDelivery(stored, now)) {
                 commands.add(toWire(stored));
+                if (appInstall) appInstalls++;
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);
                     logger.info("Device {} received its wipe (command {}): marked wiped", deviceNumber, stored.getId());
@@ -584,7 +609,15 @@ public class AgentResource {
         AgentCheckInResponse response = new AgentCheckInResponse(commands);
         response.setResultsAccepted(resultsAccepted);
         response.setEventsAccepted(eventsAccepted);
+        response.setMoreCommands(moreCommands);
         return Response.OK(response);
+    }
+
+    /** Apply desired policy first; all other commands retain their queue order. */
+    private static int deliveryPriority(AgentCommand command) {
+        if (command == null || command.getType() == null) return 1;
+        if (DesiredConfigBuilder.COMMAND_TYPE.equals(command.getType())) return 0;
+        return 1;
     }
 
     /**

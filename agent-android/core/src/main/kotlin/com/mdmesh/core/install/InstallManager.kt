@@ -37,8 +37,14 @@ import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -145,6 +151,26 @@ class InstallManager @Inject constructor(
     private val integrity: InstallIntegrityPolicy,
 ) {
 
+    /**
+     * A narrow test seam around Android's PackageInstaller. Production always uses [commitInstall]; tests can make
+     * the platform result immediate and assert the download/prefetch lifecycle without a real install session.
+     */
+    internal fun interface SessionCommitter {
+        suspend fun commit(packageName: String, apks: List<File>, committed: () -> Unit): InstallOutcome
+    }
+
+    private var testCommitter: SessionCommitter? = null
+
+    internal constructor(
+        context: Context,
+        resultBus: InstallResultBus,
+        httpClient: OkHttpClient,
+        integrity: InstallIntegrityPolicy,
+        testCommitter: SessionCommitter,
+    ) : this(context, resultBus, httpClient, integrity) {
+        this.testCommitter = testCommitter
+    }
+
     private val packageInstaller: PackageInstaller
         get() = context.packageManager.packageInstaller
 
@@ -152,18 +178,24 @@ class InstallManager @Inject constructor(
     private val httpsClient by lazy { httpClient.newBuilder().followSslRedirects(false).build() }
 
     private val downloads = DownloadCache({ context.cacheDir }, owner = Process.myPid())
+    private val prefetchLock = Any()
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefetched: PrefetchJob? = null
+
+    /** Verified private bytes retained only for the immediately following install command. */
+    private data class PrefetchedInstall(val key: String, val files: List<File>, val downloaded: List<File>)
+    private data class PrefetchJob(val key: String, val deferred: Deferred<PrefetchedInstall?>)
 
     /**
      * Downloads (or reads) the APK, applies the version policy, then performs a silent
-     * install and awaits the platform's result. Returns the mapped [InstallOutcome]. Logs how it ended and the total
-     * time once: "stopped" when cancelled, and only the class of anything else it throws, never the message.
+     * install and awaits the platform's result. Returns the mapped [InstallOutcome].
      */
-    suspend fun install(req: InstallRequest): InstallOutcome {
+    suspend fun install(req: InstallRequest, prefetchNext: InstallRequest? = null): InstallOutcome {
         val started = SystemClock.elapsedRealtime()
         fun ended(how: String) =
             Log.i(TAG, "install ${req.packageName}: $how after ${SystemClock.elapsedRealtime() - started} ms")
         return try {
-            installOnce(req).also { ended(logName(it)) }
+            installOnce(req, prefetchNext).also { ended(logName(it)) }
         } catch (e: CancellationException) {
             ended("stopped")
             throw e
@@ -173,67 +205,103 @@ class InstallManager @Inject constructor(
         }
     }
 
-    private suspend fun installOnce(req: InstallRequest): InstallOutcome {
+    private suspend fun installOnce(
+        req: InstallRequest,
+        prefetchNext: InstallRequest?,
+    ): InstallOutcome = coroutineScope {
         // 0. Integrity gate (when the server guarantees hashes) — refuse before any network or session work.
-        integrity.problem(req)?.let { return InstallOutcome.Failure(status = null, reason = it) }
+        integrity.problem(req)?.let {
+            discardPrefetchFor(req)
+            return@coroutineScope InstallOutcome.Failure(status = null, reason = it)
+        }
 
         // 1. Version gate (pure) — skip / block before touching the network.
         when (val decision = VersionPolicy.shouldInstall(installedVersionCode(req.packageName), req.versionCode)) {
             VersionPolicy.Decision.Install -> Unit
-            is VersionPolicy.Decision.Skip -> return InstallOutcome.Skipped(decision.reason)
-            VersionPolicy.Decision.DowngradeBlocked ->
-                return InstallOutcome.Failure(
+            is VersionPolicy.Decision.Skip -> {
+                discardPrefetchFor(req)
+                return@coroutineScope InstallOutcome.Skipped(decision.reason)
+            }
+            VersionPolicy.Decision.DowngradeBlocked -> {
+                discardPrefetchFor(req)
+                return@coroutineScope InstallOutcome.Failure(
                     status = null,
                     reason = "downgrade blocked for ${req.packageName}: uninstall the current version first",
                 )
+            }
         }
 
         // 2. Obtain every part (single APK, or base + splits of a bundle), verifying each
         // part's checksum. All parts install together in one session (step 3).
+        val staged = takePrefetched(req)
         val parts = req.apkParts
         val fetched = ArrayList<File>(parts.size)
         // Every file we download, recorded as soon as it is named, so it is released even when this is cancelled
         // between the download and the line that would have kept it. Never a caller-provided APK.
-        val downloaded: MutableList<File> = Collections.synchronizedList(mutableListOf())
+        val downloaded: MutableList<File> = Collections.synchronizedList(
+            staged?.downloaded?.toMutableList() ?: mutableListOf(),
+        )
         var fetchMs = 0L
-        Log.i(TAG, "install ${req.packageName}: fetching ${parts.size} part(s)")
+        if (staged == null) Log.i(TAG, "install ${req.packageName}: fetching ${parts.size} part(s)")
         try {
-            for (part in parts) {
+            if (staged != null) fetched += staged.files
+            for (part in if (staged == null) parts else emptyList()) {
                 val partStarted = SystemClock.elapsedRealtime()
                 val file = runCatching { obtainPart(part, downloaded) }
                     .getOrElse {
                         if (it is CancellationException) throw it
                         val what = if (part.localPath != null) "read" else "fetch"
-                        return InstallOutcome.Failure(null, "apk $what failed: ${it.message}")
+                        return@coroutineScope InstallOutcome.Failure(null, "apk $what failed: ${it.message}")
                     }
                 fetchMs += SystemClock.elapsedRealtime() - partStarted
                 fetched += file
-                part.sha256?.trim()?.let { expected ->
-                    val actual = sha256Of(file)
-                    if (!actual.equals(expected, ignoreCase = true)) {
-                        return InstallOutcome.Failure(null, "checksum mismatch: expected $expected got $actual")
-                    }
+            }
+            // A staged localPath remains caller-owned and can change after prefetch. Re-verify every part immediately
+            // before it enters PackageInstaller; downloaded files are cheap to verify again and follow the same rule.
+            for ((index, part) in parts.withIndex()) {
+                val expected = part.sha256?.trim() ?: continue
+                val actual = sha256Of(fetched[index])
+                if (!actual.equals(expected, ignoreCase = true)) {
+                    return@coroutineScope InstallOutcome.Failure(null, "checksum mismatch: expected $expected got $actual")
                 }
             }
 
-            // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
-            // Downloaded bytes only (a caller-provided APK is already on the device); fetchMs leaves out the hashing.
-            val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
-            Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms, committing")
-            val outcome = runCatching { commitInstall(req.packageName, fetched) }
-                .getOrElse {
-                    if (it is CancellationException) throw it
-                    return InstallOutcome.Failure(null, "install session error: ${it.message}")
-                }
-
-            // 4. Optionally launch the app on success.
-            if (outcome is InstallOutcome.Success && req.runAfterInstall) {
-                launchApp(req.packageName)
-            }
-            return outcome
+            return@coroutineScope commitAndPrefetch(req, fetched, downloaded, fetchMs, staged != null, prefetchNext)
         } finally {
             synchronized(downloaded) { downloaded.forEach(downloads::release) }
         }
+    }
+
+    /** Commits serially; only the following verified download may overlap the platform install. */
+    @Suppress("LongParameterList", "TooGenericExceptionCaught")
+    private suspend fun commitAndPrefetch(
+        req: InstallRequest,
+        fetched: List<File>,
+        downloaded: MutableList<File>,
+        fetchMs: Long,
+        usedPrefetched: Boolean,
+        prefetchNext: InstallRequest?,
+    ): InstallOutcome {
+        val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
+        val fetchSummary = if (usedPrefetched) {
+            "using prefetched $bytes bytes"
+        } else {
+            "downloaded $bytes bytes in $fetchMs ms"
+        }
+        Log.i(TAG, "install ${req.packageName}: $fetchSummary, committing")
+        val outcome = try {
+            commit(req.packageName, fetched) {
+                if (prefetchNext != null) startPrefetch(prefetchNext)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return InstallOutcome.Failure(null, "install session error: ${error.message}")
+        }
+        // The speculative job belongs to the following install; never make this command's outcome, launch, rules, or
+        // kiosk reconciliation wait for a network download.
+        if (outcome is InstallOutcome.Success && req.runAfterInstall) launchApp(req.packageName)
+        outcome
     }
 
     /**
@@ -277,7 +345,11 @@ class InstallManager @Inject constructor(
      * app; several install a split set (base + config/feature splits) atomically — the platform
      * validates on commit that they share package, version, and signing cert.
      */
-    private suspend fun commitInstall(packageName: String, apks: List<File>): InstallOutcome =
+    private suspend fun commitInstall(
+        packageName: String,
+        apks: List<File>,
+        committed: () -> Unit = {},
+    ): InstallOutcome =
         withContext(Dispatchers.IO) {
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(packageName)
@@ -304,6 +376,7 @@ class InstallManager @Inject constructor(
                 }
                 resultBus.expect(sessionId)
                 session.commit(resultSender(sessionId).intentSender)
+                committed()
             }
 
             resultBus.await(sessionId, RESULT_TIMEOUT_MS)?.let(::mapResult) ?: run {
@@ -314,6 +387,9 @@ class InstallManager @Inject constructor(
                 InstallOutcome.Failure(null, "install result timed out")
             }
         }
+
+    private suspend fun commit(packageName: String, apks: List<File>, committed: () -> Unit): InstallOutcome =
+        testCommitter?.commit(packageName, apks, committed) ?: commitInstall(packageName, apks, committed)
 
     /**
      * Builds the explicit, immutable [PendingIntent] for a session's result broadcast.
@@ -366,8 +442,6 @@ class InstallManager @Inject constructor(
         val request = Request.Builder().url(url).build()
         val client = if (request.isHttps) httpsClient else httpClient
         client.newCall(request).execute().use { response ->
-            // httpsClient follows redirects except to plain HTTP, or to an address it can't follow (another scheme,
-            // malformed). Scheme and host only, here and below: a presigned URL carries its token in the query.
             val refused = response.header("Location")?.takeIf { request.isHttps && response.isRedirect }
             if (refused != null) {
                 val target = response.request.url.resolve(refused)
@@ -379,6 +453,86 @@ class InstallManager @Inject constructor(
             body.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
         }
         return dest
+    }
+
+    // Download/verification failures are intentionally non-fatal to this install.
+    // Cancellation must propagate, while speculative failures stay non-fatal.
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    private suspend fun prefetch(req: InstallRequest): PrefetchedInstall? {
+        integrity.problem(req)?.let { return null }
+        // A following command is speculative. Do not spend bandwidth on one the real install path would skip or block.
+        val nextDecision = VersionPolicy.shouldInstall(
+            installedVersionCode(req.packageName),
+            req.versionCode,
+        )
+        if (nextDecision != VersionPolicy.Decision.Install) return null
+        val downloaded = Collections.synchronizedList(mutableListOf<File>())
+        return try {
+            val files = req.apkParts.map { part ->
+                val file = obtainPart(part, downloaded)
+                val expected = part.sha256?.trim()
+                if (expected != null && !sha256Of(file).equals(expected, ignoreCase = true)) error("checksum mismatch")
+                file
+            }
+            PrefetchedInstall(requestKey(req), files, downloaded)
+        } catch (error: CancellationException) {
+            synchronized(downloaded) { downloaded.forEach(downloads::release) }
+            throw error
+        } catch (error: Exception) {
+            runCatching { android.util.Log.w(TAG, "APK prefetch failed for ${req.packageName}", error) }
+            synchronized(downloaded) { downloaded.forEach(downloads::release) }
+            null
+        }
+    }
+
+    /** Stable enough to prevent a staged download being used for a different command after a retry/reorder. */
+    private fun requestKey(req: InstallRequest): String = buildString {
+        append(req.packageName).append('|').append(req.versionCode).append('|')
+        req.apkParts.forEach { part ->
+            append(part.url).append('|').append(part.localPath).append('|').append(part.sha256).append('\n')
+        }
+    }
+    private suspend fun takePrefetched(req: InstallRequest): PrefetchedInstall? {
+        val value = synchronized(prefetchLock) {
+            val current = prefetched ?: return@synchronized null
+            prefetched = null
+            if (current.key == requestKey(req)) current else {
+                discard(current)
+                null
+            }
+        } ?: return null
+        return try {
+            value.deferred.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Called when the following command is skipped, expires, or the batch is cancelled. */
+    fun discardPrefetch() = synchronized(prefetchLock) {
+        prefetched?.let(::discard)
+        prefetched = null
+    }
+    private fun discardPrefetchFor(req: InstallRequest) = synchronized(prefetchLock) {
+        if (prefetched?.key == requestKey(req)) {
+            prefetched?.let(::discard)
+            prefetched = null
+        }
+    }
+    private fun startPrefetch(req: InstallRequest) {
+        val value = PrefetchJob(requestKey(req), prefetchScope.async { prefetch(req) })
+        synchronized(prefetchLock) {
+            prefetched?.let(::discard)
+            prefetched = value
+        }
+    }
+    private fun discard(value: PrefetchJob) {
+        value.deferred.cancel()
+        prefetchScope.launch {
+            runCatching { value.deferred.await() }.getOrNull()?.downloaded?.forEach(downloads::release)
+        }
     }
 
     private fun installedVersionCode(packageName: String): Long? = runCatching {

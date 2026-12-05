@@ -88,6 +88,9 @@ class CheckInCoordinator @Inject constructor(
     private val current = mutableListOf<CompletableDeferred<Boolean>>()
     private val handOff = mutableListOf<CompletableDeferred<Boolean>>()
 
+    /** Set by a successful response that deliberately bounded command delivery (protocol 1.13). */
+    private var moreCommandsRequested = false
+
     suspend fun runOnce(): Unit = withContext(ioDispatcher) {
         mutex.withLock { holderCycles() }
     }
@@ -136,30 +139,56 @@ class CheckInCoordinator @Inject constructor(
      * [MAX_TRAILING_CYCLES]. Requests past that, and those of a cycle that failed before sending or was cancelled,
      * are let go unserved; the next trigger covers them.
      */
+    @Suppress("CyclomaticComplexMethod") // It serializes bounded delivery, result acknowledgement, and handoffs.
     private suspend fun holderCycles() {
         synchronized(handOffLock) {
             holderOpen = true
             currentSent = false
         }
         try {
-            servedCycle()
+            var progress = servedCycle()
             var trailing = 0
+            var finalAcknowledgementSent = false
             while (true) {
-                val proceed = synchronized(handOffLock) {
+                val nextResultOnly = synchronized(handOffLock) {
                     when {
-                        handOff.isEmpty() -> false
-                        trailing >= MAX_TRAILING_CYCLES -> false // let go: the finally releases them unserved
-                        else -> {
-                            current += handOff // the next cycle serves them, and anyone who asks before it sends
-                            handOff.clear()
+                        // A legacy or rolled-back server may ignore resultOnly and return commands anyway. Run that
+                        // one response so its outcomes are durable, then release this holder rather than extending
+                        // the immediate sequence indefinitely.
+                        finalAcknowledgementSent -> null
+                        trailing >= MAX_TRAILING_CYCLES && progress.ranCommands -> {
+                            // Never leave the last terminal result merely delivered. A result-only request cannot
+                            // pull more work, so the ordinary scheduler owns the next bounded batch.
+                            finalAcknowledgementSent = true
                             currentSent = false
                             true
                         }
-                    }.also { if (!it) holderOpen = false }
+                        trailing >= MAX_TRAILING_CYCLES -> null // let go: the finally releases them unserved
+                        handOff.isNotEmpty() -> {
+                            current += handOff // the next cycle serves them, and anyone who asks before it sends
+                            handOff.clear()
+                            currentSent = false
+                            false
+                        }
+                        progress.ranCommands && !progress.moreCommands -> {
+                            // The final command in a bounded delivery needs one acknowledgement-only check-in.
+                            finalAcknowledgementSent = true
+                            currentSent = false
+                            true
+                        }
+                        progress.moreCommands -> {
+                            // The server deliberately kept the response small. The completed command results are
+                            // durable already; immediately send them and pull the next item rather than waiting for
+                            // the normal heartbeat. The cap above remains the battery/network safety boundary.
+                            currentSent = false
+                            false
+                        }
+                        else -> null
+                    }.also { if (it == null) holderOpen = false }
                 }
-                if (!proceed) return
+                if (nextResultOnly == null) return
                 trailing++
-                servedCycle()
+                progress = servedCycle(nextResultOnly)
             }
         } finally {
             synchronized(handOffLock) {
@@ -175,11 +204,11 @@ class CheckInCoordinator @Inject constructor(
      * One cycle, then its joined requests: served if it ran no commands; moved on to the next cycle if it did (that
      * one reports their results); on a failure, served only if the request had gone out.
      */
-    private suspend fun servedCycle() {
+    private suspend fun servedCycle(resultOnly: Boolean = false): CycleProgress {
         var made = false
         var ranCommands = false
         try {
-            ranCommands = recordedCycle()
+            ranCommands = recordedCycle(resultOnly)
             made = true
         } catch (e: CancellationException) {
             throw e
@@ -196,15 +225,16 @@ class CheckInCoordinator @Inject constructor(
                 current.clear()
             }
         }
+        return CycleProgress(ranCommands, moreCommandsRequested)
     }
 
     /** From here on this cycle's request is (being) sent: later hand-offs need a cycle of their own. */
     private fun sending() = synchronized(handOffLock) { currentSent = true }
 
     /** Returns whether the cycle ran commands. */
-    private suspend fun recordedCycle(): Boolean {
+    private suspend fun recordedCycle(resultOnly: Boolean): Boolean {
         try {
-            return cycle()
+            return cycle(resultOnly)
         } catch (t: Throwable) {
             if (t !is CancellationException) syncStatus.recordFailure(t)
             throw t
@@ -217,7 +247,7 @@ class CheckInCoordinator @Inject constructor(
         private const val HAND_OFF_RETRY_MS = 10L
     }
 
-    private suspend fun cycle(): Boolean {
+    private suspend fun cycle(resultOnly: Boolean): Boolean {
         wipeHold.expireIfDue()
         val deviceId = enrollment.ensureEnrolled()
         val authorization = "Bearer ${identity.secret().orEmpty()}"
@@ -237,6 +267,7 @@ class CheckInCoordinator @Inject constructor(
                     telemetry = runCatching { telemetrySource.snapshot() }.getOrNull(),
                     events = bufferedEvents,
                     hardwareId = runCatching { hardwareIdSource.get() }.getOrNull(),
+                    resultOnly = resultOnly,
                 ),
             )
         } catch (t: Throwable) {
@@ -260,9 +291,9 @@ class CheckInCoordinator @Inject constructor(
         eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
+        moreCommandsRequested = data.moreCommands
 
-        for (command in data.commands) {
-            val result = dispatcher.dispatch(command)
+        dispatcher.dispatchBatch(data.commands) { result ->
             // Saved one by one: a later command can end the process (an agent self-update does), and the results
             // before it must still reach the server.
             pending.add(listOf(result))
@@ -272,6 +303,8 @@ class CheckInCoordinator @Inject constructor(
         return data.commands.isNotEmpty()
     }
 }
+
+private data class CycleProgress(val ranCommands: Boolean, val moreCommands: Boolean)
 
 /** What [CheckInCoordinator.runOrHandOff] did with a request. */
 enum class CheckInOutcome {

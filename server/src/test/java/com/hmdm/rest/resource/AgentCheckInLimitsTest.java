@@ -65,6 +65,7 @@ public class AgentCheckInLimitsTest {
 
     private static final class FakeCommandDAO extends AgentCommandDAO {
         final List<String> details = new ArrayList<>();
+        final List<AgentCommand> pending = new ArrayList<>();
         final List<String> events = new ArrayList<>();
         final List<String> eventDetails = new ArrayList<>();
         final List<String> hardwareIds = new ArrayList<>();
@@ -76,6 +77,7 @@ public class AgentCheckInLimitsTest {
         final List<DeviceLocation> locations = new ArrayList<>();
         String telemetry;
         int capabilityReads;
+        int pendingReads;
         FakeCommandDAO() { super(null, null, null, null); }
         @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
         int lastSeenStamps;
@@ -101,7 +103,11 @@ public class AgentCheckInLimitsTest {
             capabilityReads++;
             return "{\"device\":[\"lock\"]}";
         }
-        @Override public List<AgentCommand> listPending(String n) { return Collections.emptyList(); }
+        @Override public List<AgentCommand> listPending(String n) { pendingReads++; return new ArrayList<>(pending); }
+        @Override public boolean claimForDelivery(AgentCommand command, Long at) {
+            return claimForDelivery(command.getId(), at);
+        }
+        @Override public boolean claimForDelivery(Integer id, Long at) { return true; }
         DeviceState state;
         final List<String> androidVersions = new ArrayList<>();
         /** Set: the database fails the state's write with this SQL state. */
@@ -195,6 +201,29 @@ public class AgentCheckInLimitsTest {
         r.setStatus("done");
         r.setDetail(detail);
         return r;
+    }
+
+    private static AgentCommand appInstall(int id) {
+        AgentCommand command = new AgentCommand();
+        command.setId(id);
+        command.setDeviceNumber(DEVICE);
+        command.setType("app.install");
+        command.setStatus("pending");
+        command.setCreatedAt(System.currentTimeMillis());
+        command.setPayload("{\"url\":\"https://example.test/" + id + ".apk\",\"packageName\":\"app." + id
+                + "\",\"sha256\":\"" + String.join("", Collections.nCopies(64, "a")) + "\"}");
+        return command;
+    }
+
+    private static AgentCommand command(int id, String type) {
+        AgentCommand command = new AgentCommand();
+        command.setId(id);
+        command.setDeviceNumber(DEVICE);
+        command.setType(type);
+        command.setStatus("pending");
+        command.setCreatedAt(System.currentTimeMillis());
+        command.setPayload("{}");
+        return command;
     }
 
     private static int accepted(Response r) {
@@ -638,6 +667,94 @@ public class AgentCheckInLimitsTest {
 
         checkin(req);
         assertEquals(Collections.singletonList("output"), commands.details);
+    }
+
+    @Test
+    public void aResultOnlyCheckInAcknowledgesResultsWithoutClaimingMoreCommands() {
+        commands.pending.add(appInstall(8));
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setResultOnly(true);
+        req.setResults(Collections.singletonList(result(7, "installed")));
+
+        Response response = checkin(req);
+
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertEquals(1, accepted(response));
+        assertTrue(((com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData()).getCommands().isEmpty());
+        assertFalse(((com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData()).getMoreCommands());
+        assertEquals("result-only must not claim a pending command", 0, commands.pendingReads);
+        assertEquals(1, commands.pending.size());
+        assertEquals(Collections.singletonList("installed"), commands.details);
+    }
+
+    @Test
+    public void aLegacyAgentGetsOnlyOneAppInstallPerResponse() {
+        commands.pending.add(appInstall(1));
+        commands.pending.add(appInstall(2));
+        commands.pending.add(appInstall(3));
+
+        Response response = checkin(new AgentCheckInRequest());
+
+        com.hmdm.rest.json.agent.AgentCheckInResponse data =
+                (com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData();
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertEquals(1, data.getCommands().size());
+        assertTrue(data.getMoreCommands());
+    }
+
+    @Test
+    public void aTwoAppWindowGetsTwoAdjacentAppInstallsAndLeavesTheRestPending() {
+        commands.pending.add(appInstall(1));
+        commands.pending.add(appInstall(2));
+        commands.pending.add(appInstall(3));
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+
+        Response response = checkin(request);
+
+        com.hmdm.rest.json.agent.AgentCheckInResponse data =
+                (com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData();
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertEquals(2, data.getCommands().size());
+        assertEquals("app.install", data.getCommands().get(0).getType());
+        assertEquals("app.install", data.getCommands().get(1).getType());
+        assertTrue(data.getMoreCommands());
+    }
+
+    @Test
+    public void aTwoAppWindowStillDeliversConfigurationBeforeBothApps() {
+        commands.pending.add(appInstall(1));
+        commands.pending.add(command(2, "config.apply"));
+        commands.pending.add(appInstall(3));
+        commands.pending.add(appInstall(4));
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+
+        Response response = checkin(request);
+
+        com.hmdm.rest.json.agent.AgentCheckInResponse data =
+                (com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData();
+        assertEquals(Arrays.asList("config.apply", "app.install", "app.install"),
+                data.getCommands().stream().map(com.hmdm.rest.json.agent.AgentCommand::getType)
+                        .collect(java.util.stream.Collectors.toList()));
+        assertTrue(data.getMoreCommands());
+    }
+
+    @Test
+    public void anAppInstallWindowIsClampedToTheSafeOneOrTwoRange() {
+        for (int requested : Arrays.asList(0, -5, 99)) {
+            setUp();
+            commands.pending.add(appInstall(1));
+            commands.pending.add(appInstall(2));
+            commands.pending.add(appInstall(3));
+            AgentCheckInRequest request = new AgentCheckInRequest();
+            request.setAppInstallWindow(requested);
+
+            Response response = checkin(request);
+            int expected = requested > 2 ? 2 : 1;
+            assertEquals("window " + requested, expected,
+                    ((com.hmdm.rest.json.agent.AgentCheckInResponse) response.getData()).getCommands().size());
+        }
     }
 
     @Test

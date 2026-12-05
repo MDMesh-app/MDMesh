@@ -61,6 +61,11 @@ data class AgentCheckInRequest(
     val capabilities: Capabilities,
     /** Acks for commands delivered in a previous cycle. */
     val results: List<CommandResult> = emptyList(),
+    /** Accept/report only: do not pull another command in this cycle (protocol 1.13). */
+    val resultOnly: Boolean = false,
+    /** This agent can stage one following app while the preceding app installs (protocol 1.13). */
+    @EncodeDefault
+    val appInstallWindow: Int = 2,
     /** Compact device-state snapshot piggybacked on each check-in (powers the admin console). */
     val state: AgentDeviceStateDto? = null,
     /** Full device census (supersedes [state], which stays for one version for back-compat). */
@@ -108,6 +113,11 @@ data class AgentCheckInResponse(
      * the agent sends the rest on the next check-in. Null (servers before protocol 1.12): the first 100.
      */
     val eventsAccepted: Int? = null,
+    /**
+     * More commands remain after this bounded response (protocol 1.13). A newer agent continues immediately after
+     * it has persisted the outcomes from this response; absent from older servers means no requested continuation.
+     */
+    val moreCommands: Boolean = false,
 ) {
     companion object {
         const val INSTALL_INTEGRITY_REQUIRED: String = "required"

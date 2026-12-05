@@ -495,6 +495,38 @@ RC=0; env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" MDMESH_DRY_RUN=1 bash "$WORK/
   < /dev/null > "$WORK/out/o" 2> "$WORK/out/e" || RC=$?
 { [ "$RC" = 2 ] && grep -q 'Unknown option: --update' "$WORK/out/e"; } || { fail "install-native.sh accepts an unknown option"; show; }
 ok
+# The native installer's AGENT_ADDRESSES check (it runs before the server stops; a dry run ends before it): entries are
+# checked like BASE_URL, and BASE_URL counts as one of the 3 unless it is listed; repeats count once, compared as the
+# server compares them (host case, default port, path). LIST#BASE_URL#expected stderr ("" = ok).
+for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#https://mdm.example.com#' \
+  'HTTPS://mdm.example.com/,a.example,b.example#https://mdm.example.com#' \
+  'a.example,b.example,c.example#https://mdm.example.com#lists 3 addresses besides BASE_URL' \
+  'a.example,b.example,c.example##lists 3 addresses' 'https://a b#https://mdm.example.com#Fix that entry' \
+  'ftp://x#https://mdm.example.com#Fix that entry' 'host:99999#https://mdm.example.com#Fix that entry' \
+  'https://MDM.example.com:443,a.example,b.example#https://mdm.example.com/mdm#' \
+  'http://mdm.example.com:80,a.example,b.example#http://mdm.example.com#' \
+  'a.example,A.example:443/x,a.example,b.example#https://mdm.example.com#' \
+  'a.example:8443,a.example,b.example#https://mdm.example.com#lists 3 addresses' \
+  $'a.example,\nb.example,c.example#https://mdm.example.com#line break' \
+  '[2001:DB8::1]:8443,https://[::ffff:1.2.3.4]#https://mdm.example.com#' \
+  'https://[1:2:3:4:5:6:7:8],[1:2:3:4:5:6:1.2.3.4]#https://mdm.example.com#' \
+  'https://[1:2:3:4:5::1.2.3.4]#https://mdm.example.com#' \
+  'https://1mdm,1b.example#https://mdm.example.com#' \
+  'https://[1:2]#https://mdm.example.com#"[1:2]" is not a host name' \
+  'https://[::1.2.3]#https://mdm.example.com#is not a host name' 'a.1b#https://mdm.example.com#is not a host name'; do
+  list=${c%%#*}; base=${c#*#}; want=${base#*#}; base=${base%%#*}
+  RC=0; out=$(env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" "$3"' _ "$REPO/install/lib/url.sh" "$list" "$base" 2>&1) || RC=$?
+  if [ -z "$want" ]; then [ "$RC" = 0 ] || fail "AGENT_ADDRESSES '$list' is refused: $out"
+  else { [ "$RC" != 0 ] && grep -qF -- "$want" <<< "$out"; } || fail "AGENT_ADDRESSES '$list' (BASE_URL '$base') is not refused with '$want': $out"; fi
+  ok
+done
+# Every address the server refuses (proto/vectors/server-addresses.json) is refused before the server stops.
+while IFS= read -r a; do
+  env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" https://mdm.example.com' _ "$REPO/install/lib/url.sh" "$a" \
+    > /dev/null 2>&1 && fail "AGENT_ADDRESSES '$a' passes the installer's check, but the server refuses it"
+  ok
+done < <(jq -r '.serverRefuses[], (.origins[] | select(.out == null and .in != "") | .in)' \
+  "$REPO/proto/vectors/server-addresses.json")
 # A custom release key shows in the plan.
 dry quickstart.sh MDMESH_RELEASE_PUBKEY=RWQexample
 [ "$(plan_field release-pubkey)" = "(custom) [MDMESH_RELEASE_PUBKEY]" ] || { fail "the plan does not show MDMESH_RELEASE_PUBKEY"; show; }
@@ -1082,6 +1114,30 @@ qs_run MDMESH_MODE=proxy
   && grep -qxF DB_PASSWORD=keepme "$WORK/qs7/mdmesh/.env" && grep -qF 'MDMESH_DIR=' "$WORK/out/e"; } \
   || { fail "quickstart.sh does not resume an unfinished install by verifying the release again and replacing its files"; show; }
 ok
+# The release check on other hosts: another key's signature stops the resume, and so does a host with neither OpenSSL
+# 3.0+ nor minisign (tests/lib/openssl-111-stub.sh plays OpenSSL 1.1.1, tests/lib/nopath.sh a host without minisign);
+# on OpenSSL 1.1.1 with minisign, minisign verifies it and the resume goes on.
+mkdir -p "$WORK/stubs-111"; cp -- "$REPO/tests/lib/openssl-111-stub.sh" "$WORK/stubs-111/openssl"; chmod +x "$WORK/stubs-111/openssl"
+# shellcheck source=../lib/nopath.sh
+. "$REPO/tests/lib/nopath.sh"
+nopath "$WORK/bin-nominisign" minisign
+minisign -G -W -p "$FIX/x.pub" -s "$FIX/x.key" > /dev/null
+for c in "otherkey#is not signed by the release key (reason above)" "neither#needs OpenSSL 3.0+ or minisign (this host: OpenSSL 1.1.1w" "o111#"; do
+  want=${c#*#}; c=${c%%#*}
+  qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
+  case "$c" in
+    otherkey) qs_run MDMESH_MODE=proxy MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/x.pub")" ;;
+    neither) qs_run MDMESH_MODE=proxy PATH="$WORK/stubs-rel:$WORK/stubs:$WORK/stubs-111:$WORK/bin-nominisign" STUB_OPENSSL="$(command -v openssl)" ;;
+    o111) qs_run MDMESH_MODE=proxy PATH="$WORK/stubs-rel:$WORK/stubs:$WORK/stubs-111:$PATH" STUB_OPENSSL="$(command -v openssl)" ;;
+  esac
+  if [ -n "$want" ]; then
+    { [ ! -e "$WORK/PWNED" ] && ! grep -q '/docker compose ' "$WORK/docker.log" && grep -qF 'Nothing was installed.' "$WORK/out/e" \
+      && grep -qF -- "$want" "$WORK/out/e"; } || { fail "quickstart.sh resumes when the release can't be verified ($c), or not saying \"$want\""; show; }
+  else
+    grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh on OpenSSL 1.1.1 does not verify the release with minisign"; show; }
+  fi
+  ok
+done
 # Refused before anything is sourced or run: a value .env must not hold, image pins that aren't the manifest's, an .env
 # others may read, a directory or a file in it that others may write.
 # Each case is "CASE#MESSAGE": the refusal must be this case's own, not an earlier check's.

@@ -9,7 +9,7 @@ you edit it, run `docker compose up -d`.
 
 **Native:** pass a setting to `sudo ./setup.sh --native` in its environment. The installer writes it to
 `/opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml` or `/etc/mdmesh/supervisor.env`. Later runs keep `BASE_URL`,
-`SMTP_*`, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` until you pass a new value. `HTTP_PORT` follows the
+`SMTP_*`, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` until you pass a new value. `HTTP_PORT` follows the
 port the install serves on, `REPLACE_DATA` applies to one run, and the rest of `supervisor.env` is rewritten on every
 run: only `GITHUB_REPO` and `GITHUB_TOKEN` survive a hand edit there (a hand-edited `GITHUB_REPO` also needs
 `GITHUB_REPO_FROM=setting`, or the next run follows `origin` again).
@@ -19,6 +19,7 @@ run: only `GITHUB_REPO` and `GITHUB_TOKEN` survive a hand edit there (a hand-edi
 | Setting | Where | Default | Meaning |
 |---------|-------|---------|---------|
 | `BASE_URL` | `.env`; native: env or prompt → `ROOT.xml` | none | Public address of the server ([rules](#base-url-and-hostname-rules)). Open the console there to make enrollment QR codes: a code carries the address the console is open at, and Enroll warns when that isn't `BASE_URL`. |
+| `AGENT_ADDRESSES` | `.env`; native env → `ROOT.xml` `agent.addresses` | empty: `BASE_URL` only | Up to 2 more addresses that devices may use to reach this server, comma-separated. `BASE_URL` is always one of them. Write an international name in its `xn--` form. An entry that isn't an address, or more than 3 addresses in all, stops the server from starting. Each address is as sensitive as `BASE_URL`: remove one before you lose control of its name. Devices don't use the list yet. |
 | `HTTP_PORT` | native env | current port; fresh install `8080` | Tomcat's HTTP port. |
 | `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run. |
 | `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
@@ -136,6 +137,8 @@ hold no secret; every other body has its passwords, tokens, PINs and signed-URL 
 read as JSON, or is over 1 MB, is not stored. For an action in a session signed in as another account, the record also
 holds the admin who signed in (`impersonatedBy`, in the table and the audit API). A sign-in (`/rest/public/auth/login`, `/rest/public/jwt/login`)
 keeps at most its first 8 KB, masked, then "(truncated)"; its login is cut to 100 characters.
+To users with the settings permission, a device's command history names the admin who signed in and the account they
+signed in as (Support, for an admin of another customer). The audit log names the account acted as.
 
 After an upgrade to 0.5.1 the server scrubs the audit records older releases stored, in the background
 ([UPGRADING](UPGRADING.md#v051)). After an error it tries again later, waiting up to 5 minutes. A fatal JVM error (out of
@@ -535,6 +538,9 @@ left, the server logs no `SECURITY:` lines about customers at startup, and the i
 Enrolled devices keep polling the old URL until you factory-reset or re-provision them. So keep the old address
 reachable (or point its DNS at the new host). Library APKs keep the address they were uploaded under, and agents from
 v0.3.2 on download from exactly that address. After a move, re-upload them.
+
+With `AGENT_ADDRESSES` set, keep at most 2 addresses in it besides the new `BASE_URL`, or the server won't start. A
+native re-run keeps the old list unless you pass a new one, and checks it before it stops the running server.
 
 ## Uninstalling
 

@@ -19,6 +19,8 @@
 #   PG14          1: the pgdata volume holds a PostgreSQL 14 database, and there is no pgdata18; fail: Docker can't read it
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
+#   STUB_MINISIGN a real minisign: `run … --entrypoint minisign IMAGE ARGS` (setup.sh's supervisor-image minisign) runs
+#                 it, with the -v mounts' container paths in ARGS turned back into this host's; unset, the image has none
 : "${STUB_LOG:?docker-stub.sh needs STUB_LOG}"
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
@@ -29,6 +31,15 @@ case "$*" in
     m='{"type":"volume","source":"pgdata18","target":"/var/lib/postgresql"}'
     [ "${PG18_BIND:-}" != 1 ] || m='{"type":"bind","source":"/srv/pg18","target":"/var/lib/postgresql"}'
     echo '{"name":"mdmesh","services":{"postgres":{"image":"postgres:18","environment":{"POSTGRES_USER":"mdmesh","POSTGRES_DB":"mdmesh","POSTGRES_PASSWORD":"x"},"volumes":['"$m"']}},"volumes":{"pgdata":{"name":"mdmesh_pgdata"},"pgdata18":{"name":"mdmesh_pgdata18"}}}' ;;
+  run*" --entrypoint minisign "*)
+    # shellcheck disable=SC2016  # docker's own message, $PATH as written
+    [ -n "${STUB_MINISIGN:-}" ] || { echo 'docker: exec: "minisign": executable file not found in $PATH' >&2; exit 127; }
+    # setup.sh's form: … --entrypoint minisign [-v SRC:DST[:ro]]... IMAGE ARGS. m: a sed s command per mount, DST to SRC.
+    while [ "$1" != --entrypoint ]; do shift; done; shift 2; m=''
+    while [ "$1" = -v ]; do d=${2#*:}; m="$m;s#^${d%%:*}#${2%%:*}#"; shift 2; done
+    shift; n=$#
+    while [ "$n" -gt 0 ]; do a=$(printf '%s' "$1" | sed "${m#;}"); shift; set -- "$@" "$a"; n=$((n - 1)); done
+    exec "$STUB_MINISIGN" "$@" ;;
   run*" --entrypoint perl "*) while [ "$1" != perl ]; do shift; done; shift 2; exec perl "$@" ;;
   "volume ls -q --filter name=mdmesh_pgdata") [ -z "${PG14:-}" ] || echo mdmesh_pgdata ;;
   run*PG_VERSION*)

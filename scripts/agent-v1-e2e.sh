@@ -67,12 +67,16 @@ DID=$(echo "$ENR" | field "d['data']['deviceId']"); SEC=$(echo "$ENR" | field "d
 
 echo "== queue wifi command (requires policy.wifi) =="
 QRES=$(curl -s -b "$CJ" -X POST -H 'Content-Type: application/json' \
-  -d '{"type":"policy.apply","requiresCapability":"policy.wifi","payload":"{\"policy\":\"wifi\",\"value\":false}"}' \
+  -d '{"type":"policy.apply","requiresCapability":"policy.wifi","payload":"{\"policy\":\"wifi\",\"value\":false}","origin":"server","createdByLogin":"x"}' \
   "$BASE/rest/private/agent/v1/devices/$DID/commands")
 # The admin API answers with the payload-free command view: an id, but never the payload, device or gate it was given.
 chk "queue response has an id, no payload/deviceNumber/requiresCapability" \
   "$(echo "$QRES" | field "str(bool((d.get('data') or {}).get('id')))+':'+','.join(k for k in ('payload','deviceNumber','requiresCapability') if k in (d.get('data') or {}))")" \
   "True:"
+# Who sent it is the signed-in admin (a super-admin sees logins), whatever the body claims.
+chk "queue response names who sent it" \
+  "$(echo "$QRES" | field "(d.get('data') or {}).get('origin','')+':'+(d.get('data') or {}).get('createdByLogin','')")" \
+  "user:admin"
 
 echo "== authenticated check-in delivers the command =="
 C1=$(curl -s -X POST -H "Authorization: Bearer $SEC" -H 'Content-Type: application/json' \

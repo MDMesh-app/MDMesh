@@ -9,7 +9,7 @@ import {
   buildKioskPayload,
   cacheIcon,
   cachedIcon,
-  configuredKioskCommand,
+  CONFIGURED_KIOSK_COMMAND,
   configuredKioskSummary,
   EXIT_PIN_HELP,
   EXIT_PIN_PLACEHOLDER,
@@ -491,7 +491,7 @@ function lastScan(history: CommandHistoryItem[]): { id: number; pkgs: Set<string
 
 /**
  * Confirms "Return to configured kiosk": says what the configuration's kiosk is, warns about what would make it
- * differ on this device, then queues `kiosk.enter` with the configuration's own kiosk document.
+ * differ on this device, then queues `kiosk.enter` that the server fills from the device's configuration.
  */
 export function ConfiguredKioskDialog({
   open = true,
@@ -515,13 +515,12 @@ export function ConfiguredKioskDialog({
   /** False when the device has never sent an agent state report. */
   agentReported: boolean;
   onClose: () => void;
-  /** After the command was queued, with its id. */
-  onQueued: (id: number | string | undefined) => void;
+  /** After the command was queued. */
+  onQueued: () => void;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const p = kiosk.payload;
 
   const missing = useMemo(() => {
     const scan = lastScan(history);
@@ -537,16 +536,16 @@ export function ConfiguredKioskDialog({
   }, [history, kiosk.apps]);
 
   const scanWhen = missing?.at ? ` (${fmtDateTime(missing.at)})` : '';
-  const pinnedMissing = p.mode === 'single' && missing?.list.some((a) => a.pkg === p.pinPackage);
-  const oldAgentForVolume = p.features.lockVolume === true && versionAtLeast(agentVersion, LOCK_VOLUME_AGENT) === false;
+  const pinnedMissing = kiosk.mode === 'single' && missing?.list.some((a) => a.pkg === kiosk.pinPackage);
+  const oldAgentForVolume = kiosk.lockVolume && versionAtLeast(agentVersion, LOCK_VOLUME_AGENT) === false;
 
   async function send() {
     setBusy(true);
     setError(null);
     try {
-      const res = await queueCommand(device.number, { type: 'kiosk.enter', payload: configuredKioskCommand(kiosk) });
+      const res = await queueCommand(device.number, { type: 'kiosk.enter', payload: CONFIGURED_KIOSK_COMMAND });
       toast.push('ok', 'Return to configured kiosk queued', res?.id != null ? `Command ${res.id}` : '');
-      onQueued(res?.id);
+      onQueued();
       onClose();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'The server didn’t accept the command.');
@@ -580,13 +579,13 @@ export function ConfiguredKioskDialog({
         variant="facts"
         items={[
           { key: 'kiosk', label: 'Kiosk', value: configuredKioskSummary(kiosk) },
-          ...(p.mode === 'launcher' ? [{ key: 'apps', label: 'Apps', value: appNames }] : []),
+          ...(kiosk.mode === 'launcher' ? [{ key: 'apps', label: 'Apps', value: appNames }] : []),
           {
             key: 'exit',
             label: 'Exit',
-            value: p.exitMode === 'visible' ? 'Visible exit button' : 'Hidden gesture: 7 taps in the top-right corner',
+            value: kiosk.exitMode === 'visible' ? 'Visible exit button' : 'Hidden gesture: 7 taps in the top-right corner',
           },
-          { key: 'pin', label: 'Exit PIN', value: p.password ? 'The configuration’s PIN' : `None: ${NO_PIN_MEANS}` },
+          { key: 'pin', label: 'Exit PIN', value: kiosk.hasPin ? 'The configuration’s PIN' : `None: ${NO_PIN_MEANS}` },
         ]}
       />
       {kiosk.mainAppLeftOut ? (
@@ -598,7 +597,7 @@ export function ConfiguredKioskDialog({
       {missing ? (
         <Callout tone="warn" icon={<IconWarning size={16} />}>
           {pinnedMissing
-            ? `${missing.list.find((a) => a.pkg === p.pinPackage)?.name} wasn’t on the device at its last app scan${scanWhen}. Until it is installed, the kiosk shows a launcher grid instead of pinning it.`
+            ? `${missing.list.find((a) => a.pkg === kiosk.pinPackage)?.name} wasn’t on the device at its last app scan${scanWhen}. Until it is installed, the kiosk shows a launcher grid instead of pinning it.`
             : `Not on the device at its last app scan${scanWhen}: ${missing.list.map((a) => a.name).join(', ')}. The kiosk can’t open an app that isn’t installed.`}{' '}
           Use Install configuration apps first.
         </Callout>

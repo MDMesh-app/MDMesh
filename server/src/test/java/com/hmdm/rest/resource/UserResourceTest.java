@@ -1175,13 +1175,39 @@ public class UserResourceTest {
         signIn(tenantUser);                                 // as JWTFilter leaves it
         boolean[] impersonated = {true};
         int[] status = {0};
+        com.hmdm.security.Actor[] actor = {null};
         new com.hmdm.rest.filter.AuthFilter(userDAO).doFilter(sessions.request(), errors(status), (req, res) -> {
             status[0] = 200;
             impersonated[0] = com.hmdm.security.ConsoleSession.isImpersonated(
                     (javax.servlet.http.HttpServletRequest) req);
+            actor[0] = com.hmdm.security.Actor.current();
         });
         assertEquals(200, status[0]);
         assertFalse(impersonated[0]);
+        assertEquals("commands it sends are the token's user's own",
+                new com.hmdm.security.Actor("user", tenantUser.getId(), "operator", null), actor[0]);
+    }
+
+    @Test
+    public void aSessionSignedInAsAnotherRecordsTheAdminWhoSignedIn() throws Exception {
+        assertEquals(new com.hmdm.security.Actor("user", orgAdmin.getId(), "orgadmin", "operator"),
+                actorSignedInAs(orgAdmin, tenantUser));
+        assertEquals("from another customer", new com.hmdm.security.Actor("support", superAdmin.getId(), "admin",
+                "orgadmin"), actorSignedInAs(superAdmin, orgAdmin));
+    }
+
+    /** Who {@code by}'s session signed in as {@code target} acts as, in AuthFilter's chain. */
+    private com.hmdm.security.Actor actorSignedInAs(User by, User target) throws Exception {
+        signIn(by);
+        FakeSessions sessions = new FakeSessions();
+        assertEquals(Response.ResponseStatus.OK, resource.login(target.getId(), sessions.request(), null).getStatus());
+        SecurityContext.release();
+        com.hmdm.security.Actor[] actor = {null};
+        int[] status = {0};
+        new com.hmdm.rest.filter.AuthFilter(userDAO).doFilter(sessions.request(), errors(status),
+                (req, res) -> actor[0] = com.hmdm.security.Actor.current());
+        assertEquals(0, status[0]);
+        return actor[0];
     }
 
     @Test

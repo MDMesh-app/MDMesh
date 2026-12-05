@@ -80,9 +80,7 @@ import { DeviceTabs, useDeviceTabs } from '../ext/hosts/DeviceTabs';
 import { DeviceProvider } from '../ext/useDevice';
 import {
   configuredKiosk,
-  configuredKioskIds,
   configuredKioskState,
-  rememberConfiguredKiosk,
 } from '../data/kiosk';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
@@ -273,8 +271,6 @@ export function DeviceDetailPage() {
   const [cfgApps, setCfgApps] = useState<ConfigApp[] | null>(null);
   const [cfgAppsError, setCfgAppsError] = useState<string | null>(null);
   const [cfgAppsAttempt, setCfgAppsAttempt] = useState(0);
-  // kiosk.enter command ids this browser sent as the configured kiosk (the history can't tell them from a custom one).
-  const [configuredIds, setConfiguredIds] = useState<Set<string>>(() => new Set());
   const [library, setLibrary] = useState<Application[] | null>(null);
 
   const deviceTabs = useDeviceTabs();
@@ -418,7 +414,6 @@ export function DeviceDetailPage() {
     setDialog(null);
     setKioskOpen(false);
     setReturnOpen(false);
-    setConfiguredIds(number ? configuredKioskIds(number) : new Set());
   }, [number]);
 
   /* ---- polling: state, telemetry, config status, command history, events ----
@@ -807,7 +802,6 @@ export function DeviceDetailPage() {
     inSync: cfgStatus?.inSync,
     kioskGeneration: ds?.kioskGeneration,
     kioskReturnGeneration: ds?.kioskReturnGeneration,
-    configuredIds,
   });
   const cfgStart = configName ?? 'Its configuration';
   const cfgMid = configName ?? 'its configuration';
@@ -858,12 +852,8 @@ export function DeviceDetailPage() {
     kioskReturn = { offered: true, onReturn: openReturn };
   }
 
-  function onReturnQueued(cmdId: number | string | undefined) {
+  function onReturnQueued() {
     if (!number) return;
-    if (cmdId != null) {
-      rememberConfiguredKiosk(number, cmdId);
-      setConfiguredIds((prev) => new Set([...prev, String(cmdId)]));
-    }
     void forceSync(number) // nudge the device
       .catch(() => undefined)
       .then((nudge) => {
@@ -1167,47 +1157,49 @@ export function DeviceDetailPage() {
               >
                 Sync now
               </Button>
-              <Tooltip content={TEMPLATE.lock.description}>
-                <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
-                  Lock
-                </Button>
-              </Tooltip>
-              {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
-              <Menu
-                label="More actions"
-                iconSize="md"
-                disabled={wiped}
-                items={[
-                  // While a command is sending, only the commands wait: All actions is navigation.
-                  {
-                    key: 'ring',
-                    label: 'Ring',
-                    icon: <IconRing />,
-                    disabled: busy,
-                    onSelect: () => runAction(TEMPLATE.ring),
-                  },
-                  {
-                    key: 'reboot',
-                    label: 'Reboot',
-                    icon: <IconPower />,
-                    disabled: busy,
-                    onSelect: () => runAction(TEMPLATE.reboot),
-                  },
-                  'separator',
-                  {
-                    key: 'all',
-                    label: (
-                      <>
-                        All actions <span aria-hidden="true">→</span>
-                      </>
-                    ),
-                    textValue: 'All actions',
-                    icon: <IconControl />,
-                    movesFocus: true,
-                    onSelect: showAllActions,
-                  },
-                ]}
-              />
+              <div className="v2-device-id__more">
+                <Tooltip content={TEMPLATE.lock.description}>
+                  <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
+                    Lock
+                  </Button>
+                </Tooltip>
+                {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
+                <Menu
+                  label="More actions"
+                  iconSize="md"
+                  disabled={wiped}
+                  items={[
+                    // While a command is sending, only the commands wait: All actions is navigation.
+                    {
+                      key: 'ring',
+                      label: 'Ring',
+                      icon: <IconRing />,
+                      disabled: busy,
+                      onSelect: () => runAction(TEMPLATE.ring),
+                    },
+                    {
+                      key: 'reboot',
+                      label: 'Reboot',
+                      icon: <IconPower />,
+                      disabled: busy,
+                      onSelect: () => runAction(TEMPLATE.reboot),
+                    },
+                    'separator',
+                    {
+                      key: 'all',
+                      label: (
+                        <>
+                          All actions <span aria-hidden="true">→</span>
+                        </>
+                      ),
+                      textValue: 'All actions',
+                      icon: <IconControl />,
+                      movesFocus: true,
+                      onSelect: showAllActions,
+                    },
+                  ]}
+                />
+              </div>
             </div>
           ) : null}
         </div>

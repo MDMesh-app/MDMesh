@@ -36,8 +36,8 @@ WORK=$(mktemp -d)
 cleanup() { rm -r -- "$WORK" 2>/dev/null || true; }
 trap cleanup EXIT
 mkdir -p "$WORK/src/install" "$WORK/qs" "$WORK/out"
-# cp_setup DIR: setup.sh and what it sources from outside install/ (supervisor/mode-guard.sh, the updater's version rule)
-cp_setup() { cp -- "$REPO/setup.sh" "$1/"; mkdir -p "$1/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$1/supervisor/"; }
+# cp_setup DIR: setup.sh and what it sources from outside install/ (supervisor/mode-guard.sh and updater.sh)
+cp_setup() { cp -- "$REPO/setup.sh" "$1/"; mkdir -p "$1/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$REPO/supervisor/updater.sh" "$1/supervisor/"; }
 cp_setup "$WORK/src"
 cp -R -- "$REPO/install/lib" "$WORK/src/install/"
 cp -- "$REPO/install/install-native.sh" "$WORK/src/install/"

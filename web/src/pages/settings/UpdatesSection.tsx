@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { applyUpdate, checkForUpdates, setAutoUpdate, type UpdateStatus } from '../../api/updates';
 import { useMayManageDeployment } from '../../auth/useMayManageDeployment';
 import {
@@ -377,6 +378,17 @@ export function UpdatesSection({
             </ButtonAnchor>
           </div>
         </div>
+      ) : null}
+
+      {/* A refused Update or Roll back: nothing ran, so no failure and nothing to recover. */}
+      {s && s.refused && !running ? (
+        <Callout tone="info" role="status" icon={<IconInfo />}>
+          <FormattedMessage
+            id="settings.updates.refused"
+            defaultMessage="{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
+            values={{ trigger: s.refused.trigger, ago: ago(s.refused.at), reason: s.refused.reason }}
+          />
+        </Callout>
       ) : null}
 
       {s && justDone && apply && !running ? (

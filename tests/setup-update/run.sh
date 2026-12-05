@@ -66,7 +66,7 @@ minisign -G -W -p "$WORK/k.pub" -s "$WORK/k.key" >/dev/null
 minisign -G -W -p "$WORK/x.pub" -s "$WORK/x.key" >/dev/null
 O="$WORK/origin"
 mkdir -p "$O/release"
-mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$O/supervisor/"
+mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$REPO/supervisor/updater.sh" "$O/supervisor/"
 cp -R -- "$REPO/setup.sh" "$REPO/quickstart.sh" "$REPO/install" "$REPO/docker-compose.release.yml" \
   "$REPO/docker-compose.domain.yml" "$O/"
 # setup.sh asks it, over an install, whether the database still has to move to PostgreSQL 18 (it wants the clone's
@@ -156,6 +156,30 @@ upd dry ok MDMESH_ANSWERS="$WORK/answers.env" --
 ok
 upd dry ok MDMESH_DRY_RUN=yes --
 { [ "$RC" != 0 ] && head_is dry "$cmain" && grep -q 'MDMESH_DRY_RUN must be 1 or 0' "$WORK/out"; } || { fail "an invalid MDMESH_DRY_RUN does not stop --update before it changes anything"; show; }
+ok
+# Another updater (a one-click update, Roll back, another setup.sh) holds the install: refused before anything moves,
+# exit 75. A dry run takes no lock and still says what it would do.
+clone locked
+exec 8<>"$WORK/locked/.update.lock"; flock -n 8
+upd locked ok MDMESH_DRY_RUN=1 --
+{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "a dry run is stopped by the lock"; show; }
+ok
+upd locked ok
+{ [ "$RC" = 75 ] && head_is locked "$cmain" && grep -qF 'Another update, Roll back or ./setup.sh is running in this install' "$WORK/out"; } \
+  || { fail "--update runs while another updater holds the install"; show; }
+ok
+exec 8<&-
+# The native install runs under the lock too: a second ./setup.sh can't take it while the installer runs.
+clone natfd
+printf '#!/usr/bin/env bash\nexec 7<>.update.lock; if flock -n 7; then echo "lock free"; else echo "lock held"; fi\n' > "$WORK/natfd/install/install-native.sh"
+RC=0; (cd "$WORK/natfd" && env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" bash ./setup.sh --native < /dev/null > "$WORK/out" 2>&1) || RC=$?
+{ [ "$RC" = 0 ] && grep -qx 'lock held' "$WORK/out"; } || { fail "the native installer runs without the install lock"; show; }
+ok
+# But the Tomcat it starts without systemd (catalina.sh start, a daemon) gets no lock: it would hold it for as long as
+# it runs, refusing every later ./setup.sh.
+# shellcheck disable=SC2016  # the installer's own text, $CATALINA included
+grep -qE '^ *as_svc_user "\$CATALINA/bin/catalina\.sh" start 9<&- ' "$REPO/install/install-native.sh" \
+  || fail "install-native.sh starts Tomcat with the install lock (fd 9) open"
 ok
 # The tunnel token: no program --update runs (curl, and the docker the next setup.sh runs) has it in its environment.
 clone tok
@@ -620,5 +644,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 82 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 82 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 86 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 86 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

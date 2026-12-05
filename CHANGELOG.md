@@ -38,6 +38,10 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
+  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
+  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
+  the last one, as Docker Compose does.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

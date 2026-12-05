@@ -177,3 +177,22 @@ describe('Settings → Updates: the new release’s agent when the updater alrea
     expect(screen.queryByText(/The release carries agent/)).toBeNull();
   });
 });
+
+describe('Settings → Updates: a refused update', () => {
+  const render = async (over: Partial<UpdateStatus>) => {
+    stubApi();
+    const status = { ...STATUS, ...over } as UpdateStatus;
+    const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    await settled();
+  };
+
+  it('gives its reason as a note: no failure, no recovery, and the update is still offered', async () => {
+    await render({ refused: { reason: 'Another update is running. Nothing was changed.', trigger: 'manual', at: Date.now() - 60_000 } });
+    const note = await screen.findByText(/didn’t start/);
+    expect(note.textContent).toMatch(/^An update .+ didn’t start: Another update is running. Nothing was changed.$/);
+    expect(screen.queryByRole('link', { name: 'Open recovery' })).toBeNull();
+    expect(screen.queryByText(/failed|could not roll back/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Update server and console' })).toBeTruthy();
+  });
+});

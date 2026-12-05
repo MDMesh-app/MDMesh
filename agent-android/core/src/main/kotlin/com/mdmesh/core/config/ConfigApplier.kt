@@ -85,6 +85,7 @@ class ConfigApplier(
     /**
      * Runs [block] with no apply in progress and none able to start. `device.wipe` lifts Factory reset: Block
      * for the wipe; a boot re-apply must not put it back in between (#222).
+     * `policy.apply` changes a toggle and reads it back: a re-apply's release must not land in between.
      */
     suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock { block() }
 

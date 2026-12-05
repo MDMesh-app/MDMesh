@@ -7,9 +7,9 @@ an interface here; feature code never touches DPM directly.
 
 - `DeviceControl` — the narrow surface feature code may use. Exposes policy areas
   (currently `wifi`).
-- Policies, one directory each: `wifi/` (`wifi`, and `wifiRadio`), `bluetooth/`, `camera/`, `location/`
-  (`locationServices`), `usb/` (`usbStorage`), `screenshots/`, `factoryreset/` (`factoryReset`), `safeboot/`
-  (`safeBoot`). These are the keys `CapabilityRegistry` can advertise.
+- Policies, one directory each: `wifi/` (`wifi`, and `wifiRadio`), `camera/`, `location/` (`locationServices`),
+  `screenshots/`, `factoryreset/` (`factoryReset`), `safeboot/` (`safeBoot`); `bluetooth` and `usbStorage` are a
+  `UserRestrictionToggle`. These are the keys `CapabilityRegistry` can advertise.
 - `PolicyStrategy` — base for SDK-gated implementations. `isSupported()` carries the
   `Build.VERSION.SDK_INT` (+ Device-Owner) check, evaluated once at selection.
 - `TogglePolicy` — the sub-interface for every on/off policy (Wi-Fi, camera, Bluetooth,
@@ -42,8 +42,11 @@ Adding a new policy (mobileData, gps, ...) means: define its
 interface, write its strategies, add a factory, and register the probe in
 `CapabilityRegistry`. Nothing in `:core`/`:app` needs to know the SDK details.
 
-For an on/off policy the shortest path is three files (`XPolicy`, `XStrategy`/`XRestrictionPolicy`,
-`XPolicyFactory`) plus one probe line in `CapabilityRegistry`'s probe map (the `TogglePolicyResolver`) —
+An on/off setting backed only by a user restriction that nothing else sets is a `UserRestrictionToggle`: add its
+restrictions to `UserRestrictions.forKey`, its minimum SDK to `UserRestrictions.minSdkForKey`, its name to
+`UserRestrictions.TOGGLE_KEYS`, and a `restrictionToggle("x")` line to `CapabilityRegistry`'s probe map. Any other
+on/off policy takes three files (`XPolicy`, `XStrategy`/`XRestrictionPolicy`, `XPolicyFactory`) plus one probe line in
+that map (the `TogglePolicyResolver`) —
 that single registration is enough for both the capability advertisement and the generic command routing.
 Probes are resolved per call until a strategy is supported (Device Owner arrives partway through QR
 provisioning, after the process started), and that instance is then kept. Consumers take

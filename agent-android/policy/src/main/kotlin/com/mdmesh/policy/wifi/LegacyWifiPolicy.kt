@@ -1,7 +1,7 @@
 package com.mdmesh.policy.wifi
 
-import android.os.UserManager
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.UserRestrictions
 
 /**
  * Wi-Fi strategy for API 24–29 (Android 7–10).
@@ -21,9 +21,9 @@ internal class LegacyWifiPolicy(
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
         if (enabled) {
-            handle.dpm.clearUserRestriction(handle.admin, UserManager.DISALLOW_CONFIG_WIFI)
+            handle.dpm.clearUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
         } else {
-            handle.dpm.addUserRestriction(handle.admin, UserManager.DISALLOW_CONFIG_WIFI)
+            handle.dpm.addUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
         }
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "legacy wifi setEnabled failed") }
@@ -31,9 +31,9 @@ internal class LegacyWifiPolicy(
     override fun setUserChangesBlocked(blocked: Boolean): PolicyOutcome = runCatching {
         // No lockdown API on this SDK; the user restriction is the strongest lever.
         if (blocked) {
-            handle.dpm.addUserRestriction(handle.admin, UserManager.DISALLOW_CONFIG_WIFI)
+            handle.dpm.addUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
         } else {
-            handle.dpm.clearUserRestriction(handle.admin, UserManager.DISALLOW_CONFIG_WIFI)
+            handle.dpm.clearUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
         }
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "legacy wifi lockdown failed") }

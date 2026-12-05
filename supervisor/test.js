@@ -1040,9 +1040,20 @@ function makeDeploy(envText) {
     envFile: () => fs.readFileSync(path.join(project, '.env'), 'utf8'),
     calls: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
 }
-function runScript(name, args, env) {
-  const r = cp.spawnSync('bash', [require('path').join(__dirname, name), ...args], { env, encoding: 'utf8', timeout: 30000 });
+function runScript(name, args, env, as = {}) {
+  const r = cp.spawnSync('bash', [require('path').join(__dirname, name), ...args], { env, encoding: 'utf8', timeout: 30000, ...as });
   return { code: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
+}
+
+/**
+ * runScript for a test that makes a write or the lock fail with file modes (a full disk, a lock that can't be opened).
+ * File modes don't bind root, and CI runs these tests as root in the supervisor image, so there the script runs as
+ * nobody, owning the deploy, or the test would pass without the failure ever happening.
+ */
+function runScriptUnprivileged(d, name, args, env) {
+  if (process.getuid() !== 0) return runScript(name, args, env);
+  cp.execFileSync('chown', ['-R', '65534:65534', d.dir]);
+  return runScript(name, args, env, { uid: 65534, gid: 65534 });
 }
 
 t.test('supervisor start: CURRENT_VERSION comes from the project .env (what apply/rollback write), not the stale container env',
@@ -2625,7 +2636,7 @@ const cleanDeploy = (d) => { const fs = require('fs'); try { fs.chmodSync(d.proj
 t.test('apply.sh: the disk fills during the pull: "rolled_back" means .env names what runs', () => {
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
-    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'compose pull', STUB_FAIL_RE: 'compose pull' });
+    const r = runScriptUnprivileged(d, 'apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'compose pull', STUB_FAIL_RE: 'compose pull' });
     require('fs').chmodSync(d.project, 0o755);
     a.match(r.out, /PHASE rolled_back/);
     a.equal(composeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
@@ -2637,7 +2648,7 @@ t.test('apply.sh: the disk fills during the pull: "rolled_back" means .env names
 t.test('apply.sh: the disk fills during a full rollback: the new images do not start on the restored old database', () => {
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
-    const r = runScript('apply.sh', applyArgs('0.0.2'),
+    const r = runScriptUnprivileged(d, 'apply.sh', applyArgs('0.0.2'),
       { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy', STUB_RO_RE: 'psql .*-c BEGIN' });
     require('fs').chmodSync(d.project, 0o755);
     // The database is restored and .env can't be written: no `up` after the restore (it would start the 0.0.2 pins on the
@@ -2713,7 +2724,7 @@ t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failur
     try {
       const before = d.envFile();
       require('fs').writeFileSync(require('path').join(d.project, '.update.lock'), '', { mode: 0 });   // can't be opened
-      const r = runScript(script, args, d.env);
+      const r = runScriptUnprivileged(d, script, args, d.env);
       a.equal(r.code, 1, `${script}: ${r.all}`);
       a.match(r.out, /PHASE failed/);
       a.doesNotMatch(r.err, /Another update/, r.all);
@@ -2806,7 +2817,7 @@ t.test('rollback.sh: no dump and a .env it cannot write: says nothing was change
     fs.rmSync(path.join(d.backups, '20260927-120000.sql'));
     fs.writeFileSync(path.join(d.project, '.update.lock'), '');   // made by an earlier updater, before the disk filled
     fs.chmodSync(d.project, 0o555);   // a full disk: sed -i can't write its temp file
-    const r = runScript('rollback.sh', [], d.env);
+    const r = runScriptUnprivileged(d, 'rollback.sh', [], d.env);
     fs.chmodSync(d.project, 0o755);
     a.equal(r.code, 1, r.all);
     a.match(r.out, /PHASE failed/);

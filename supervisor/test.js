@@ -2793,6 +2793,26 @@ t.test('update_lock: a lock file this user can\'t write stops with what to do, a
   } finally { cleanDeploy(d); }
 });
 
+t.test('update_lock refuses a lock file that is a link, and as root gives nothing away through one', () => {
+  const fs = require('fs'), path = require('path');
+  const root = process.getuid() === 0;
+  for (const kind of root ? ['symlink', 'hard link'] : ['symlink']) {
+    const d = makeDeploy('');
+    try {
+      const f = path.join(d.project, '.update.lock'), other = path.join(d.dir, 'someone-elses');
+      fs.writeFileSync(other, 'x', { mode: 0o600 });
+      if (root) cp.execFileSync('chown', ['-R', '65534:65534', d.project]);   // as in CI: root's file, nobody's install
+      if (kind === 'symlink') fs.symlinkSync(other, f); else fs.linkSync(other, f);
+      const before = fs.statSync(other);
+      const r = lockAs(d);
+      a.equal(r.status, 1, kind + ': ' + r.stdout + r.stderr);
+      a.match(r.stderr, /^ERR \S+\/\.update\.lock is a (symbolic )?link, not a file: nothing was changed\. Remove it, then try again\.$/m, r.stderr);
+      const after = fs.statSync(other);
+      a.deepEqual([after.uid, after.gid, after.mode], [before.uid, before.gid, before.mode], kind);
+    } finally { cleanDeploy(d); }
+  }
+});
+
 t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a warning, as before the lock; another flock error still fails', () => {
   // What busybox and util-linux flock print and return for ENOLCK and EBADF (seen with a seccomp filter on flock(2)),
   // translated unless LC_ALL=C.

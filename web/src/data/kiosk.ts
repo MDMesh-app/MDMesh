@@ -74,10 +74,19 @@ export function buildKioskPayload(c: KioskChoice, theme?: KioskTheme): KioskPayl
 
 const ACTION_INSTALL = 1;
 
-/** What a configuration's kiosk is, for the "Return to configured kiosk" actions. */
+/**
+ * What a configuration's kiosk is, for the "Return to configured kiosk" actions to show. The server builds the kiosk
+ * itself when the device picks the command up ({@link CONFIGURED_KIOSK_COMMAND}); this is only what the dialogs say.
+ */
 export interface ConfiguredKiosk {
-  /** The `kiosk.enter` payload: the same document the configuration's `config.apply` carries as `kiosk`. */
-  payload: KioskPayload;
+  mode: KioskPayload['mode'];
+  /** The main app, when it is one of the kiosk's apps. */
+  pinPackage?: string;
+  exitMode: KioskPayload['exitMode'];
+  /** The configuration has an exit PIN (the console never sends it). */
+  hasPin: boolean;
+  /** The configuration locks the volume buttons (kioskLockVolume). */
+  lockVolume: boolean;
   /** The kiosk's apps, main app first, with the names the configuration shows. */
   apps: { pkg: string; name: string }[];
   /** The configuration sets a main app, but it isn't an app set to Install and shown in kiosk, so the kiosk leaves it out. */
@@ -87,18 +96,15 @@ export interface ConfiguredKiosk {
 /** The configuration's apps that its kiosk shows: set to Install, shown in kiosk, with a package name. */
 const kioskApp = (a: ConfigApp) => typeof a.pkg === 'string' && a.pkg.trim() !== '' && a.action === ACTION_INSTALL && a.showIcon !== false;
 
-const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
 
 /**
- * The kiosk a configuration defines, or null when its kiosk mode is off. A port of the server's
- * DesiredConfigBuilder.kiosk (common/src/main/java/com/hmdm/util/DesiredConfigBuilder.java), so the payload equals the
- * `kiosk` block of the configuration's `config.apply` field for field (the agent then treats both as the same kiosk):
+ * The kiosk a configuration defines, or null when its kiosk mode is off. Follows the server's DesiredConfigBuilder.kiosk
+ * (common/src/main/java/com/hmdm/util/DesiredConfigBuilder.java) for what the dialogs show:
  * - the main app is the app whose usedVersionId equals mainAppId (an applicationVersions.id, not an applications.id);
- * - allowed packages: the main app first, then every other kiosk app by package name, de-duplicated, in Java's
- *   TreeSet order (UTF-16 code units, which is also what Array.prototype.sort does);
- * - single (pinned) when the main app is the only app, otherwise the launcher grid (pinPackage still names the main app);
- * - features from the kiosk* columns (unset ones left out), exit by visible button when kioskExit is on, the exit PIN
- *   as stored, and the launcher theme.
+ * - the apps: the main app first, then every other kiosk app by package name, de-duplicated, in Java's TreeSet order
+ *   (UTF-16 code units, which is also what Array.prototype.sort does);
+ * - single (pinned) when the main app is the only app, otherwise the launcher grid;
+ * - exit by visible button when kioskExit is on.
  * `apps` must be the configuration's assigned apps (getConfigurationApps), not the library.
  */
 export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): ConfiguredKiosk | null {
@@ -116,48 +122,23 @@ export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): Configur
   }
   const others = [...new Set(eligible.map((a) => a.pkg!.trim()))].filter((p) => p !== mainPkg).sort();
   const allowed = mainPkg ? [mainPkg, ...others] : others;
-  const features: KioskPayload['features'] = {};
-  const feature = (key: keyof KioskPayload['features'], column: string) => {
-    const v = bool(cfg[column]);
-    if (v !== undefined) features[key] = v;
-  };
-  feature('home', 'kioskHome');
-  feature('recents', 'kioskRecents');
-  feature('notifications', 'kioskNotifications');
-  feature('systemInfo', 'kioskSystemInfo');
-  feature('keyguard', 'kioskKeyguard');
-  feature('lockButtons', 'kioskLockButtons');
-  feature('lockVolume', 'kioskLockVolume');
-  const payload: KioskPayload = {
-    mode: mainPkg && allowed.length === 1 ? 'single' : 'launcher',
-    allowedPackages: allowed,
-    ...(mainPkg ? { pinPackage: mainPkg } : {}),
-    features,
-    exitMode: cfg.kioskExit === true ? 'visible' : 'gesture',
-    ...(typeof cfg.password === 'string' ? { password: cfg.password } : {}),
-    theme: kioskTheme(cfg) ?? {},
-  };
   return {
-    payload,
+    mode: mainPkg && allowed.length === 1 ? 'single' : 'launcher',
+    ...(mainPkg ? { pinPackage: mainPkg } : {}),
+    exitMode: cfg.kioskExit === true ? 'visible' : 'gesture',
+    hasPin: typeof cfg.password === 'string' && cfg.password !== '',
+    lockVolume: cfg.kioskLockVolume === true,
     apps: allowed.map((pkg) => ({ pkg, name: names.get(pkg) ?? pkg })),
     mainAppLeftOut: mainAppId != null && !mainPkg,
   };
 }
 
-/**
- * The `kiosk.enter` payload to queue for a configured kiosk (Return to configured kiosk), as JSON. It carries no PIN:
- * `configuredPin` asks the server to put in each target device's own configuration PIN, so a stored PIN never travels
- * from the console and the server has nothing to check it against (AgentAdminResource, KioskExitPin).
- */
-export function configuredKioskCommand(k: ConfiguredKiosk): string {
-  const payload: Record<string, unknown> = { ...k.payload, configuredPin: true };
-  delete payload.password;
-  return JSON.stringify(payload);
-}
+/** Return to configured kiosk: the server builds each device's kiosk from its configuration when it picks it up. */
+export const CONFIGURED_KIOSK_COMMAND = '{"configured":true}';
 
 /** "Pinned to Signage Player" / "Launcher grid with 3 apps": what the configured kiosk shows. */
 export function configuredKioskSummary(k: ConfiguredKiosk): string {
-  if (k.payload.mode === 'single') return `Pinned to ${k.apps[0]?.name ?? k.payload.pinPackage}`;
+  if (k.mode === 'single') return `Pinned to ${k.apps[0]?.name ?? k.pinPackage}`;
   const n = k.apps.length;
   return `Launcher grid with ${n} app${n === 1 ? '' : 's'}`;
 }
@@ -189,9 +170,9 @@ export type ConfiguredKioskState =
   | 'active';
 
 /**
- * Whether the device is already in the kiosk its configuration defines. The history carries no payloads, so a
- * `kiosk.enter` counts as the configured kiosk only when this console sent it as one (`configuredIds`); otherwise the
- * action stays on offer (sending the same kiosk again is harmless: the agent keeps a kiosk it already runs).
+ * Whether the device is already in the kiosk its configuration defines. A `kiosk.enter` counts as the configured kiosk
+ * when the history marks it `configured` (Return to configured kiosk, from any browser or a bulk send); a custom kiosk
+ * leaves the action on offer (sending the same kiosk again is harmless: the agent keeps a kiosk it already runs).
  */
 export function configuredKioskState({
   history,
@@ -199,7 +180,6 @@ export function configuredKioskState({
   inSync,
   kioskGeneration,
   kioskReturnGeneration,
-  configuredIds,
 }: {
   history: CommandHistoryItem[];
   kioskActive: boolean | undefined;
@@ -208,7 +188,6 @@ export function configuredKioskState({
   /** Server-owned generations, which are neither paged nor device-clock based. */
   kioskGeneration: number | null | undefined;
   kioskReturnGeneration: number | null | undefined;
-  configuredIds: ReadonlySet<string>;
 }): ConfiguredKioskState {
   const last = lastKioskCommand(history);
   // A local return records the current server-owned generation. A later Custom kiosk, exit, or configuration apply
@@ -217,7 +196,7 @@ export function configuredKioskState({
       && kioskActive === true && inSync === true) return 'active';
   if (!last) return 'ready';
   const fromConfig = last.type === 'config.apply';
-  const configured = fromConfig || (last.type === 'kiosk.enter' && configuredIds.has(String(last.id)));
+  const configured = fromConfig || (last.type === 'kiosk.enter' && last.configured === true);
   if (!configured) return 'ready';
   if (OPEN.has(last.status)) return 'sending';
   const entered = fromConfig ? parseOutcomes(last.detail)?.outcomes?.kiosk === 'applied' : last.status === 'done';
@@ -240,28 +219,6 @@ export const setupWaitMessages = defineMessages({
   waiting: { id: 'device.kiosk.setupWait.waiting', defaultMessage: 'Waiting for setup to finish' },
   enterCovers: { id: 'device.kiosk.setupWait.enterCovers', defaultMessage: 'Setup isn’t finished; entering now covers it.' },
 });
-
-// The `kiosk.enter` command ids this browser sent as a configured kiosk, per device (the history can't tell them from a
-// custom kiosk). A convenience only: without it the action simply stays on offer.
-const configuredKey = (device: string) => `mdm.kiosk.configured.${device}`;
-
-export function configuredKioskIds(device: string): Set<string> {
-  try {
-    const v = JSON.parse(localStorage.getItem(configuredKey(device)) ?? '[]') as unknown;
-    return new Set(Array.isArray(v) ? v.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function rememberConfiguredKiosk(device: string, id: number | string) {
-  try {
-    const ids = [...configuredKioskIds(device), String(id)].slice(-20);
-    localStorage.setItem(configuredKey(device), JSON.stringify(ids));
-  } catch {
-    /* storage unavailable: the action just stays on offer */
-  }
-}
 
 /** `version` is at least `min` (dotted numbers, e.g. "0.3.4"); null when it can't be read. */
 export function versionAtLeast(version: string | null | undefined, min: string): boolean | null {
@@ -327,8 +284,17 @@ export function cachedIcon(pkg: string, v?: number): string | undefined {
   }
 }
 
+/** Drops the Return to configured kiosk command ids 0.6 kept per device: the server marks the return now. */
+export function forgetConfiguredKioskIds() {
+  try {
+    removeKeys('mdm.kiosk.configured.');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** Remove every localStorage key with the given prefix, except `keep`. */
-function evictIcons(prefix: string, keep?: string) {
+function removeKeys(prefix: string, keep?: string) {
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i);
     if (k && k.startsWith(prefix) && k !== keep) localStorage.removeItem(k);
@@ -339,12 +305,12 @@ export function cacheIcon(pkg: string, v: number | undefined, dataUrl: string) {
   const key = iconKey(pkg, v);
   try {
     // Drop stale versions of this package's icon so the cache doesn't grow without bound.
-    evictIcons(`mdm.icon.${pkg}@`, key);
+    removeKeys(`mdm.icon.${pkg}@`, key);
     localStorage.setItem(key, dataUrl);
   } catch {
     // Quota: evict every cached icon once and retry before giving up silently.
     try {
-      evictIcons('mdm.icon.');
+      removeKeys('mdm.icon.');
       localStorage.setItem(key, dataUrl);
     } catch {
       /* still over quota */

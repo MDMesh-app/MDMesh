@@ -47,6 +47,19 @@ public class CommandHistoryViewTest {
         assertEquals(Arrays.asList("completedAt", "createdAt", "deliveredAt", "detail", "id", "status", "type"), keys);
     }
 
+    @Test public void a_return_to_configured_kiosk_adds_only_configured() throws Exception {
+        AgentCommand c = cmd("kiosk.enter", "{\"mode\":\"launcher\",\"password\":\"SECRET\"}");
+        c.setConfigured(true);
+        c.setDeliveredKioskGeneration(3L);
+        String json = new ObjectMapper().writeValueAsString(CommandHistoryView.from(c, true));
+        List<String> keys = new java.util.ArrayList<String>();
+        new ObjectMapper().readTree(json).fieldNames().forEachRemaining(keys::add);
+        Collections.sort(keys);
+        assertEquals(Arrays.asList("completedAt", "configured", "createdAt", "deliveredAt", "detail", "id", "status",
+                "type"), keys);
+        assertTrue(json, json.contains("\"configured\":true"));
+    }
+
     @Test public void subject_is_the_package_for_app_commands() {
         assertEquals("com.example", CommandHistoryView.subjectOf("app.install", "{\"packageName\":\"com.example\",\"url\":\"https://x/a.apk\"}"));
         assertEquals("com.example", CommandHistoryView.subjectOf("app.uninstall", "{\"packageName\":\"com.example\"}"));

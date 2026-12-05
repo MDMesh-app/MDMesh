@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Configuration, ConfigApp } from '../api/configurations';
-import { configuredKiosk, configuredKioskCommand, kioskTheme } from './kiosk';
+import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, kioskTheme } from './kiosk';
 import type { CommandHistoryItem } from '../api/commands';
-import { configuredKioskState, kioskWaitsForSetup } from './kiosk';
+import { configuredKioskState, forgetConfiguredKioskIds, kioskWaitsForSetup } from './kiosk';
 
 const IMAGE_SHA256 = 'a'.repeat(64);
 
@@ -14,19 +14,15 @@ const configuration = (extra: Record<string, unknown> = {}): Configuration => ({
   ...extra,
 });
 
-const apps: ConfigApp[] = [
-  { id: 1, name: 'Reader', pkg: 'example.reader', action: 1, showIcon: true },
-];
-
 describe('kioskTheme', () => {
-  it('carries the managed image descriptor into a configured kiosk command', () => {
+  it('carries the managed image descriptor into the kiosk theme', () => {
     const cfg = configuration({
       backgroundImageFileId: 42,
       backgroundImageUrl: 'https://mdmesh.example/files/background.jpg',
       backgroundImageSha256: IMAGE_SHA256.toUpperCase(),
     });
 
-    expect(configuredKiosk(cfg, apps)?.payload.theme).toEqual({
+    expect(kioskTheme(cfg)).toEqual({
       backgroundColor: '#9141ac',
       backgroundImage: {
         url: 'https://mdmesh.example/files/background.jpg',
@@ -69,11 +65,12 @@ describe('kioskTheme', () => {
   });
 });
 
-const command = (type: string, createdAt: number): CommandHistoryItem => ({
+const command = (type: string, createdAt: number, extra: Partial<CommandHistoryItem> = {}): CommandHistoryItem => ({
   id: createdAt,
   type,
   status: 'done',
   createdAt,
+  ...extra,
 });
 
 describe('configuredKioskState', () => {
@@ -89,7 +86,6 @@ describe('configuredKioskState', () => {
     inSync,
     kioskGeneration: generation,
     kioskReturnGeneration: returnGeneration,
-    configuredIds: new Set(),
   });
 
   it('recognizes an on-device return at the current server-owned generation', () => {
@@ -105,15 +101,19 @@ describe('configuredKioskState', () => {
     expect(state(2, 2, [], true, false)).toBe('ready');
   });
 
-  it('keeps recognizing a configured kiosk command sent by this console', () => {
-    expect(configuredKioskState({
-      history: [command('kiosk.enter', 200)],
-      kioskActive: true,
-      inSync: true,
-      kioskGeneration: null,
-      kioskReturnGeneration: null,
-      configuredIds: new Set(['200']),
-    })).toBe('active');
+  it('recognizes a configured kiosk command in any browser, from the history alone', () => {
+    expect(state(null, null, [command('kiosk.enter', 200, { configured: true, status: 'delivered' })])).toBe('sending');
+    expect(state(null, null, [command('kiosk.enter', 200, { configured: true })])).toBe('active');
+  });
+
+  it('leaves Return on offer after a custom kiosk', () => {
+    expect(state(null, null, [command('kiosk.enter', 200)])).toBe('ready');
+  });
+
+  // A failed config.apply with no kiosk outcome didn't touch the kiosk, so the configured enter before it still counts.
+  it('stays active after a configured enter when a later config.apply fails without a kiosk outcome', () => {
+    const failed = command('config.apply', 201, { status: 'failed', detail: 'download failed' });
+    expect(state(null, null, [command('kiosk.enter', 200, { configured: true }), failed])).toBe('active');
   });
 });
 
@@ -165,16 +165,36 @@ describe('kioskTheme fit and focal point (protocol 1.10)', () => {
   });
 });
 
-describe('configuredKioskCommand', () => {
-  it('never carries the stored PIN: it asks the server for each device’s own configuration PIN', () => {
-    const cfg = { id: 3, name: 'Lobby', kioskMode: true, password: '4931', mainAppId: 11 } as Configuration;
+describe('the configured kiosk', () => {
+  it('is only what the dialogs show: the server builds the kiosk and its PIN for each device', () => {
+    const cfg = {
+      id: 3, name: 'Lobby', kioskMode: true, kioskExit: true, kioskLockVolume: true, kioskHome: true, password: '4931',
+      mainAppId: 11,
+    } as Configuration;
     const apps = [{ id: 1, name: 'Player', pkg: 'com.acme.player', action: 1, usedVersionId: 11 }] as ConfigApp[];
-    const kiosk = configuredKiosk(cfg, apps)!;
-    expect(kiosk.payload.password).toBe('4931'); // still shown as "the configuration's PIN" in the dialog
-    const sent = JSON.parse(configuredKioskCommand(kiosk)) as Record<string, unknown>;
-    expect(sent.password).toBeUndefined();
-    expect(sent.configuredPin).toBe(true);
-    expect(sent.allowedPackages).toEqual(['com.acme.player']);
-    expect(JSON.stringify(sent)).not.toContain('4931');
+    expect(configuredKiosk(cfg, apps)).toEqual({
+      mode: 'single',
+      pinPackage: 'com.acme.player',
+      exitMode: 'visible',
+      hasPin: true,
+      lockVolume: true,
+      apps: [{ pkg: 'com.acme.player', name: 'Player' }],
+      mainAppLeftOut: false,
+    });
+    expect(configuredKiosk({ ...cfg, password: '' }, apps)?.hasPin).toBe(false);
+    expect(JSON.parse(CONFIGURED_KIOSK_COMMAND)).toEqual({ configured: true });
+  });
+});
+
+describe('forgetConfiguredKioskIds', () => {
+  it('removes the command ids 0.6 kept per device, and nothing else', () => {
+    localStorage.setItem('mdm.kiosk.configured.WH-1', '[41]');
+    localStorage.setItem('mdm.kiosk.configured.WH-2', '[7]');
+    localStorage.setItem('mdm.icon.com.acme@1', 'data:');
+    forgetConfiguredKioskIds();
+    expect(localStorage.getItem('mdm.kiosk.configured.WH-1')).toBeNull();
+    expect(localStorage.getItem('mdm.kiosk.configured.WH-2')).toBeNull();
+    expect(localStorage.getItem('mdm.icon.com.acme@1')).toBe('data:');
+    localStorage.clear();
   });
 });

@@ -115,6 +115,8 @@ cat > "$_root_xml_tmp" <<EOF
     <Parameter name="secure.enrollment" value="${SECURE_ENROLLMENT}"/>
     <!-- Legacy launcher device routes: off unless 1. The MDMesh agent never uses them. -->
     <Parameter name="legacy.device.api" value="$(xml_attr "${LEGACY_DEVICE_API}")"/>
+    <!-- Addresses devices may use besides base.url (AGENT_ADDRESSES); empty: base.url only. -->
+    <Parameter name="agent.addresses"   value="$(xml_attr "${AGENT_ADDRESSES:-}")"/>
     <Parameter name="hash.secret"       value="${HASH_SECRET}"/>
     <Parameter name="jwt.secretkey"     value="${JWT_SECRET}"/>
 

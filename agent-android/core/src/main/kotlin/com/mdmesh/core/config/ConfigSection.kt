@@ -40,8 +40,9 @@ interface ConfigSection {
 
 /**
  * A section made of entries, one outcome key each. [apply] sets every entry the document has, then releases every
- * entry a previous document, the [record] or a failed release had and this document doesn't. Only a failed release
- * is reported: it stays in `unreleased` and in the record, so the next document retries it.
+ * entry a previous document, the [record] or a failed release had and this document doesn't. A released entry leaves
+ * the record at once ([releasing]). Only a failed release is reported: it stays in `unreleased` and in the record, so
+ * the next document retries it.
  */
 // Every hook is one small question a section answers; together they are the whole contract.
 @Suppress("TooManyFunctions")
@@ -58,6 +59,8 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
     /** What the section set and may still have to lift, kept across documents. */
     protected open fun record(): Map<String, E> = emptyMap()
     protected open fun saveRecord(record: Map<String, E>) = Unit
+    /** Runs one release and the record write after it as one step, for a reader of the record that takes a lock. */
+    protected open fun <T> releasing(block: () -> T): T = block()
     override fun manages(doc: ConfigApplyPayload, key: String): Boolean = entries(doc)?.containsKey(key) == true
     override fun names(doc: ConfigApplyPayload, pkg: String): Boolean =
         entries(doc).orEmpty().any { (key, entry) -> packageOf(key, entry) == pkg }
@@ -68,14 +71,16 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
         val prior = LinkedHashMap<String, E?>(record())
         run.previous.forEach { doc -> entries(doc).orEmpty().forEach { (key, entry) -> prior.putIfAbsent(key, entry) } }
         run.unreleased.filter(::owns).forEach { key -> prior.putIfAbsent(key, entryOf(key)) }
-        val failed = linkedMapOf<String, E>()
-        (prior - desired.keys).forEach { (key, entry) ->
-            section(key) { release(key, entry) }?.takeIf(ConfigOutcome::isFailed)?.let {
-                run.outcomes[key] = it
-                if (entry != null) failed[key] = entry
+        val releases = prior - desired.keys
+        val kept = LinkedHashMap<String, E>(desired)
+        releases.forEach { (key, entry) -> if (entry != null) kept[key] = entry }
+        releases.forEach { (key, entry) ->
+            releasing {
+                val failed = section(key) { release(key, entry) }?.takeIf(ConfigOutcome::isFailed)
+                if (failed != null) run.outcomes[key] = failed else if (kept.remove(key) != null) saveRecord(kept)
             }
         }
-        saveRecord(desired + failed)
+        saveRecord(kept)
     }
 
     override fun applyPackage(doc: ConfigApplyPayload, pkg: String): Map<String, String> =

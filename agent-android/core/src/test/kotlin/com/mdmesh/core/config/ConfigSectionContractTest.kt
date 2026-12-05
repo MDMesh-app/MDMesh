@@ -213,6 +213,24 @@ class ConfigSectionContractTest {
         assertNull(store.load())
     }
 
+    @Test fun `a released rule leaves the record under the grant lock, before the next release`() = runTest {
+        val lock = PermissionGrantLock()
+        val writes = mutableListOf<Pair<List<ConfigAppPermissions>, Boolean>>()
+        val recording = object : ConfigStateStore by store {
+            override var activeAppPermissions: List<ConfigAppPermissions>
+                get() = store.activeAppPermissions
+                set(v) { writes += v to lock.isHeldByCurrentThread(); store.activeAppPermissions = v }
+        }
+        val applier = ConfigApplier(fixedToggles(), noKiosk(), store,
+            listOf(AppPermissionsSection(recording, permissions, lock)))
+        applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera, mic)))
+        writes.clear()
+
+        applier.apply(ConfigApplyPayload(revision = "p2", appPermissions = emptyList()))
+        assertEquals(rules(mic) to true, writes.first())
+        assertEquals(emptyList<ConfigAppPermissions>(), store.activeAppPermissions)
+    }
+
     @Test fun `a cancellation from a rule is not taken for its failure`() = runTest {
         permissions.throwsFor += "org.example/$camera"
         permissions.throwing = CancellationException("stop")

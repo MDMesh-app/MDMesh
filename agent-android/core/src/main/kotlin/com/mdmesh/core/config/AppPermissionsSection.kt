@@ -32,10 +32,13 @@ class AppPermissionsSection(
             outcomeOf(grantLock.withLock { appPermissions.set(entry.packageName, entry.permission, entry.state) })
         }
 
-    /** A rule's release to default, under the same lock as its write. */
+    /** A rule's release to default, under the same lock as its write ([releasing]). */
     override fun release(key: String, entry: Rule?): String? = entry?.let {
-        outcomeOf(grantLock.withLock { appPermissions.release(it.packageName, it.permission) })
+        outcomeOf(appPermissions.release(it.packageName, it.permission))
     }
+
+    /** The release and the record write under one hold of the lock the kiosk guard reads the record under. */
+    override fun <T> releasing(block: () -> T): T = grantLock.withLock(block)
 
     override fun entryOf(key: String): Rule? {
         val parts = key.removePrefix("$name.").split(".android.permission.", limit = 2)

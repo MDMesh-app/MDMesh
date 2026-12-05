@@ -98,7 +98,7 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 
 - **App permissions:** the kiosk's apps get the permissions they ask for (camera, microphone, location and the
   rest) without Android asking the person at the device. An app permission rule set to **Deny** in the configuration
-  still wins. On Android 12 or later devices set up without letting the admin grant sensor permissions, the agent
+  still wins. On Android 12+ devices set up without letting the admin grant sensor permissions, the agent
   leaves requests for camera, microphone, location, physical activity and body sensors to Android, and denies the
   kiosk's apps the background ones (location and body sensors) they don't already have, unless an app permission rule
   covers them.

@@ -52,7 +52,7 @@ describe('outcomeKeyLabel', () => {
 
   it('distinguishes an old Android release from an agent that lacks Location-services support', () => {
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 28, isDeviceOwner: true }))
-      .toBe('Requires Android 11 or later (this device is API 28).');
+      .toBe('Requires Android 11+ (this device is API 28).');
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 34, isDeviceOwner: true }))
       .toBe('Requires an agent that supports Location services.');
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 34, isDeviceOwner: false }))

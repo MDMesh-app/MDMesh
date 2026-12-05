@@ -2953,6 +2953,26 @@ t.test('update_lock: fd 9 is the install\'s .update.lock, a regular file opened 
   } finally { cleanDeploy(d); }
 });
 
+t.test('update_lock: a lock file this user can only read (root made it, 644) is opened read-only and still locks', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy('');
+  try {
+    const f = path.join(d.project, '.update.lock'), as = {};
+    fs.writeFileSync(f, '');
+    if (process.getuid() === 0) {   // as in CI: the lock is root's and the script runs as nobody, who can only read it
+      cp.execFileSync('chown', ['-R', '65534:65534', d.dir]); fs.chownSync(f, 0, 0); fs.chmodSync(f, 0o644);
+      Object.assign(as, { uid: 65534, gid: 65534 });
+    } else fs.chmodSync(f, 0o444);
+    // A second open of the file (fd 8, in a subshell) can't take the lock while fd 9 holds it.
+    const r = cp.spawnSync('bash', ['-c', 'source "$1" && update_lock "$2" && grep ^flags: /proc/self/fdinfo/9 && (exec 8<"$2/.update.lock"; flock -n 8; echo "second=$?")', '_',
+      path.join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8', ...as });
+    a.equal(r.status, 0, r.stdout + r.stderr);
+    const flags = r.stdout.split('\n')[0];
+    a.equal(parseInt(flags.split(/\s+/)[1], 8) & 3, 0, 'O_RDONLY: ' + flags);
+    a.match(r.stdout, /^second=1$/m, r.stdout + r.stderr);
+  } finally { cleanDeploy(d); }
+});
+
 t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a warning, as before the lock; another flock error still fails', () => {
   // What busybox and util-linux flock print and return for ENOLCK and EBADF (seen with a seccomp filter on flock(2)),
   // translated unless LC_ALL=C.

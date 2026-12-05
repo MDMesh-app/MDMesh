@@ -1,5 +1,6 @@
 // Kiosk entry shared by the device page and the bulk dialogs: the `kiosk.enter` payloads (a custom kiosk picked in the
 // console, and the kiosk a configuration defines), the configuration's launcher theme, and the app-icon cache.
+import { defineMessages } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { ConfigApp, Configuration } from '../api/configurations';
 import { parseOutcomes } from '../api/configSync';
@@ -201,6 +202,23 @@ export function configuredKioskState({
   const entered = fromConfig ? parseOutcomes(last.detail)?.outcomes?.kiosk === 'applied' : last.status === 'done';
   return entered && kioskActive === true && (!fromConfig || inSync === true) ? 'active' : 'ready';
 }
+
+/**
+ * Whether the configured kiosk isn't running because the device holds it for the setup wizard: telemetry
+ * `kioskWaitsFor` (agent 0.7.0+), or, from an older agent, 0.6.2's `deferred` kiosk outcome in the last apply's `detail`.
+ */
+export function kioskWaitsForSetup(
+  dynamic: Record<string, unknown>, kioskActive?: boolean, detail?: string | null, agentVersion?: string | null,
+) {
+  if (kioskActive !== false) return false;
+  return dynamic.kioskWaitsFor === 'setupWizard' || (versionAtLeast(agentVersion, '0.7.0') !== true
+    && (parseOutcomes(detail)?.outcomes?.kiosk?.startsWith('deferred: setup wizard not finished') ?? false));
+}
+
+export const setupWaitMessages = defineMessages({
+  waiting: { id: 'device.kiosk.setupWait.waiting', defaultMessage: 'Waiting for setup to finish' },
+  enterCovers: { id: 'device.kiosk.setupWait.enterCovers', defaultMessage: 'Setup isn’t finished; entering now covers it.' },
+});
 
 /** `version` is at least `min` (dotted numbers, e.g. "0.3.4"); null when it can't be read. */
 export function versionAtLeast(version: string | null | undefined, min: string): boolean | null {

@@ -6,7 +6,7 @@ phase() { echo "PHASE $1"; }
 errln() { echo "ERR $1" >&2; }
 dc()    { docker compose "$@"; }
 
-# update_lock DIR: one updater at a time in this install. It locks DIR/.update.lock (fd 9; made if missing, never
+# update_lock DIR: one updater at a time in this install. It locks DIR/.update.lock (fd 9; made if missing, mode 644, never
 # deleted), which the host and the supervisor container share through the bind mount, so the lock holds across both. It
 # is opened read-write, as an exclusive flock on NFS (a POSIX lock there) needs; read-only only when this user can't
 # write another user's file (root's supervisor made it), which still locks on a local file system. A fd 9 that already
@@ -21,7 +21,9 @@ UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this ins
 update_lock() {
   local f="$1/.update.lock" why
   if ! [ /dev/fd/9 -ef "$f" ]; then
-    if [ -w "$f" ] || ! [ -e "$f" ]; then exec 9<>"$f"; else exec 9<"$f"; fi \
+    # Made readable by all (644): the supervisor runs as root under umask 077, and ./setup.sh must still open its lock.
+    [ -e "$f" ] || (umask 022 && : >>"$f") || true
+    if [ -w "$f" ]; then exec 9<>"$f"; else exec 9<"$f"; fi \
       || { errln "could not lock the install directory $1 (see the line above): nothing was changed."; return 1; }
   fi
   why="$(LC_ALL=C flock -n 9 2>&1)" && return 0

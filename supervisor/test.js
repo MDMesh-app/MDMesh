@@ -2767,6 +2767,24 @@ t.test('update_lock: a lock file this user can only read (root made it, 644) is 
   } finally { cleanDeploy(d); }
 });
 
+t.test('update_lock: the lock file it makes is 644 even under umask 077, so ./setup.sh can open the one the supervisor made', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy('');
+  const lock = (as) => cp.spawnSync('bash', ['-c', 'umask 077 && source "$1" && update_lock "$2"', '_',
+    path.join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8', ...as });
+  try {
+    const f = path.join(d.project, '.update.lock');
+    const r = lock({});
+    a.equal(r.status, 0, r.stdout + r.stderr);
+    a.equal(fs.statSync(f).mode & 0o777, 0o644);
+    if (process.getuid() === 0) {   // as in CI: root's lock, then the install's owner (nobody here) takes it
+      cp.execFileSync('chown', ['-R', '65534:65534', d.dir]); fs.chownSync(f, 0, 0);
+      const o = lock({ uid: 65534, gid: 65534 });
+      a.equal(o.status, 0, o.stdout + o.stderr);
+    }
+  } finally { cleanDeploy(d); }
+});
+
 t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a warning, as before the lock; another flock error still fails', () => {
   // What busybox and util-linux flock print and return for ENOLCK and EBADF (seen with a seccomp filter on flock(2)),
   // translated unless LC_ALL=C.

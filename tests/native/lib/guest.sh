@@ -14,6 +14,7 @@
 #                                  the manifest); with rig-key the release itself carries that key too
 #   update <out> <repo>            the documented update, as t2user: `sudo ./setup.sh --update --native`, without -y and
 #                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
+#   update-locked <out> <repo>     the same update while another updater holds the install's update lock
 #   move-clone <version>           as t2user, with sudo: the checkout detached at origin's v<version>, as an update that stopped
 #                                  after moving it leaves it (an older setup.sh's --update, then "no" at its question)
 #   decline <out>                  as t2user: `sudo ./setup.sh --native`, answering "no" to its question; output to <out>
@@ -261,6 +262,10 @@ cmd_update() {
   return "$rc"
 }
 
+# cmd_update_locked OUT REPO: cmd_update while another updater (flock(1) here) holds the update lock, as a one-click
+# update, Roll back or another ./setup.sh would (supervisor/updater.sh). -o: the update itself gets no lock fd.
+cmd_update_locked() { flock -n -E 98 -o "$CHECKOUT/.update.lock" bash "$0" update "$@"; }
+
 # cmd_move_clone VERSION: as an older setup.sh's --update moves it, under sudo from t2user (so as root, with SUDO_UID
 # set, which is how git accepts t2user's checkout): fetch the tag from origin, then a detached checkout of it. Not as
 # t2user: origin (/t2/origin.git, made by update-release) is root's, and git refuses another user's repository
@@ -441,7 +446,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

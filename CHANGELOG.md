@@ -45,6 +45,9 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: an app hidden with `setApplicationHidden` (MDMesh hides none; an extension or another tool might) still
+  counts as installed: `app.uninstall` removes it instead of answering "not installed", and the version gate skips or
+  blocks its install as for any installed app.
 
 ## v0.6.2 — 2026-12-01
 

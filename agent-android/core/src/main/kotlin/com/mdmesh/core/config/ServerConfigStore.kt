@@ -62,6 +62,8 @@ class ServerConfigStore @Inject constructor(@ApplicationContext private val cont
         val source = if (saved == null) EndpointsRecord.Source.BUILD else EndpointsRecord.Source.QR
         stored ?: EndpointsRecord(listOfNotNull(ServerUrls.normalize(effective(saved))), source)
     }
+    
+    fun hasSavedUrl(): Boolean = saved() != null
 
     /**
      * Moves the agent to [active], one of [record]'s endpoints, if what is stored is still [expected] (compare and

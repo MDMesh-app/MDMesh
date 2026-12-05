@@ -67,7 +67,7 @@ public class AgentCheckInWipeTest {
             @Override public void updateDeviceCapabilities(String n, String json) { }
             @Override public String getDeviceCapabilities(String n) { return null; }
             @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) { }
-            @Override public void recordConfigApplyDone(String n, Integer id) { }
+            @Override public void recordDone(String n, Integer id) { }
             @Override public List<AgentCommand> listPending(String n) {
                 if (pendingType == null) return Collections.emptyList();
                 AgentCommand c = new AgentCommand();

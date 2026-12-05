@@ -230,7 +230,7 @@ public final class DesiredConfigBuilder {
      * Builds the kiosk block. The main (pinned) app is matched by application VERSION id:
      * {@code cfg.mainAppId == app.usedVersionId}, never by {@code app.id}.
      */
-    private static DesiredKiosk kiosk(Configuration cfg, List<Application> apps) {
+    public static DesiredKiosk kiosk(Configuration cfg, List<Application> apps) {
         String mainPkg = null;
         for (Application a : apps) {
             if (a == null || a.getPkg() == null || a.getPkg().trim().isEmpty()
@@ -336,8 +336,8 @@ public final class DesiredConfigBuilder {
         }
     }
 
-    /** Full JSON (with revision) - the {@code agentCommand.payload} string. */
-    public static String toPayloadJson(DesiredConfig doc) {
+    /** Full JSON (with revision) - the {@code agentCommand.payload} string; or a section alone, such as the kiosk. */
+    public static String toPayloadJson(Object doc) {
         try { return PLAIN.writeValueAsString(doc); }
         catch (Exception e) { throw new IllegalStateException(e); }
     }

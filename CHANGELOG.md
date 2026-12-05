@@ -24,6 +24,11 @@ New
   only.
 
 Fixes
+- Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
+  configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has
+  kiosk off.
+- A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
+  the answer counts both. It used to stop with an error partway through.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.
@@ -37,6 +42,9 @@ Fixes
   refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
 
 Under the hood
+- A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to
+  reach this server. Unset, it is `BASE_URL`. It prepares moving devices to a new address without a factory reset;
+  devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
 

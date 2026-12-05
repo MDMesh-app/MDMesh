@@ -2728,7 +2728,7 @@ t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failur
       a.equal(r.code, 1, `${script}: ${r.all}`);
       a.match(r.out, /PHASE failed/);
       a.doesNotMatch(r.err, /Another update/, r.all);
-      a.match(r.err, /^ERR could not lock the install directory .*: nothing was changed/m, r.all);
+      a.match(r.err, /^ERR could not open .*\/\.update\.lock \(see the line above\): nothing was changed\./m, r.all);
       a.deepEqual(d.calls(), [], `${script} ran docker`);
       a.equal(d.envFile(), before);
     } finally { cleanDeploy(d); }
@@ -2747,41 +2747,49 @@ t.test('update_lock: fd 9 is the install\'s .update.lock, a regular file opened 
   } finally { cleanDeploy(d); }
 });
 
-t.test('update_lock: a lock file this user can only read (root made it, 644) is opened read-only and still locks', () => {
+// Runs update_lock on the deploy as the given user (spawnSync options), then prints fd 9's open flags and whether a
+// second open of the file (fd 8, in a subshell) can take the lock while fd 9 holds it.
+const lockAs = (d, as = {}) => cp.spawnSync('bash', ['-c',
+  'umask 077 && source "$1" && update_lock "$2" && grep ^flags: /proc/self/fdinfo/9 && (exec 8<"$2/.update.lock"; flock -n 8; echo "second=$?")',
+  '_', require('path').join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8', ...as });
+
+t.test('update_lock run as root gives the lock file to the install\'s owner, who then opens it read-write and locks it',
+  { skip: process.getuid() !== 0 && 'needs root, as the supervisor and CI run it' }, () => {
+  const fs = require('fs'), path = require('path');
+  const nobody = { uid: 65534, gid: 65534 };
+  for (const before of ['none', 'root 600']) {   // made now, or left by root before this
+    const d = makeDeploy('');
+    try {
+      const f = path.join(d.project, '.update.lock');
+      cp.execFileSync('chown', ['-R', '65534:65534', d.dir]);
+      if (before !== 'none') { fs.writeFileSync(f, ''); fs.chownSync(f, 0, 0); fs.chmodSync(f, 0o600); }
+      const root = lockAs(d);
+      a.equal(root.status, 0, before + ': ' + root.stdout + root.stderr);
+      const st = fs.statSync(f);
+      a.deepEqual([st.uid, st.gid], [65534, 65534], before);
+      const own = lockAs(d, nobody);
+      a.equal(own.status, 0, before + ': ' + own.stdout + own.stderr);
+      a.equal(parseInt(own.stdout.split('\n')[0].split(/\s+/)[1], 8) & 3, 2, 'O_RDWR: ' + own.stdout);
+      a.match(own.stdout, /^second=1$/m, own.stdout + own.stderr);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('update_lock: a lock file this user can\'t write stops with what to do, and nothing was changed', () => {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy('');
   try {
     const f = path.join(d.project, '.update.lock'), as = {};
     fs.writeFileSync(f, '');
-    if (process.getuid() === 0) {   // as in CI: the lock is root's and the script runs as nobody, who can only read it
+    if (process.getuid() === 0) {   // as in CI: root's lock, and the script runs as nobody
       cp.execFileSync('chown', ['-R', '65534:65534', d.dir]); fs.chownSync(f, 0, 0); fs.chmodSync(f, 0o644);
       Object.assign(as, { uid: 65534, gid: 65534 });
     } else fs.chmodSync(f, 0o444);
-    // A second open of the file (fd 8, in a subshell) can't take the lock while fd 9 holds it.
-    const r = cp.spawnSync('bash', ['-c', 'source "$1" && update_lock "$2" && grep ^flags: /proc/self/fdinfo/9 && (exec 8<"$2/.update.lock"; flock -n 8; echo "second=$?")', '_',
-      path.join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8', ...as });
-    a.equal(r.status, 0, r.stdout + r.stderr);
-    const flags = r.stdout.split('\n')[0];
-    a.equal(parseInt(flags.split(/\s+/)[1], 8) & 3, 0, 'O_RDONLY: ' + flags);
-    a.match(r.stdout, /^second=1$/m, r.stdout + r.stderr);
-  } finally { cleanDeploy(d); }
-});
-
-t.test('update_lock: the lock file it makes is 644 even under umask 077, so ./setup.sh can open the one the supervisor made', () => {
-  const fs = require('fs'), path = require('path');
-  const d = makeDeploy('');
-  const lock = (as) => cp.spawnSync('bash', ['-c', 'umask 077 && source "$1" && update_lock "$2"', '_',
-    path.join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8', ...as });
-  try {
-    const f = path.join(d.project, '.update.lock');
-    const r = lock({});
-    a.equal(r.status, 0, r.stdout + r.stderr);
-    a.equal(fs.statSync(f).mode & 0o777, 0o644);
-    if (process.getuid() === 0) {   // as in CI: root's lock, then the install's owner (nobody here) takes it
-      cp.execFileSync('chown', ['-R', '65534:65534', d.dir]); fs.chownSync(f, 0, 0);
-      const o = lock({ uid: 65534, gid: 65534 });
-      a.equal(o.status, 0, o.stdout + o.stderr);
-    }
+    const r = lockAs(d, as);
+    a.equal(r.status, 1, r.stdout + r.stderr);
+    const fix = as.uid ? / Give it to this user \(sudo chown 65534 \S+\)/ : / Make it writable \(chmod 600 \S+\)/;
+    a.match(r.stderr, new RegExp(String.raw`^ERR could not open \S+/\.update\.lock \(see the line above\): nothing was changed\.` +
+      fix.source + String.raw`, then try again\.$`, 'm'), r.stderr);
   } finally { cleanDeploy(d); }
 });
 

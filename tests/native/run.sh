@@ -190,7 +190,7 @@ case "$SCENARIO" in
       rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit run_install "$label" || rc=$?
       check "the $label exits 0" "$rc" 0
       check "Tomcat answers after the $label" "$(wait_api 120 || true; http_code /rest/public/name)" 200
-      check "the update lock is root's, 644, and free after the $label" "$(guest update-lock)" "root:root 644 free"
+      check "the update lock is the checkout owner's (setup.sh ran as root), 644, and free after the $label" "$(guest update-lock)" "t2user:t2user 644 free"
     done
     result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "$(minutes "$T0") min"
     ;;

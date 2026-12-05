@@ -6,11 +6,11 @@ phase() { echo "PHASE $1"; }
 errln() { echo "ERR $1" >&2; }
 dc()    { docker compose "$@"; }
 
-# update_lock DIR: one updater at a time in this install. It locks DIR/.update.lock (fd 9; made if missing, mode 644, never
-# deleted), which the host and the supervisor container share through the bind mount, so the lock holds across both. It
-# is opened read-write, as an exclusive flock on NFS (a POSIX lock there) needs; read-only only when this user can't
-# write another user's file (root's supervisor made it), which still locks on a local file system. A fd 9 that already
-# is the file (inherited from the setup.sh that exec'd this one) is reused, so a handover keeps the lock. The lock goes when the
+# update_lock DIR: one updater at a time in this install. It locks DIR/.update.lock (fd 9; made if missing, never
+# deleted), which the host and the supervisor container share through the bind mount, so the lock holds across both.
+# The file is the install's: run as root (the supervisor, or ./setup.sh under sudo), this gives it to DIR's owner, so
+# everyone opens it read-write, as an exclusive flock on NFS (a POSIX lock there) needs. A fd 9 that already is the
+# file (inherited from the setup.sh that exec'd this one) is reused, so a handover keeps the lock. The lock goes when the
 # holder exits, killed or not. Docker Desktop's file sharing between the host and its VM may not carry the lock: no
 # worse than before it existed.
 # Returns 75 when another updater holds the lock: a refusal, which apply.sh and rollback.sh signal by exiting 75 with
@@ -19,12 +19,18 @@ dc()    { docker compose "$@"; }
 # system without locks (ENOLCK: NFSv3 without lockd) gets a warning and runs unlocked, as before the lock existed.
 UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished."
 update_lock() {
-  local f="$1/.update.lock" why
+  local f="$1/.update.lock" why owner
   if ! [ /dev/fd/9 -ef "$f" ]; then
-    # Made readable by all (644): the supervisor runs as root under umask 077, and ./setup.sh must still open its lock.
-    [ -e "$f" ] || (umask 022 && : >>"$f") || true
-    if [ -w "$f" ]; then exec 9<>"$f"; else exec 9<"$f"; fi \
-      || { errln "could not lock the install directory $1 (see the line above): nothing was changed."; return 1; }
+    if ! exec 9<>"$f"; then
+      why=''
+      if [ -O "$f" ]; then why=" Make it writable (chmod 600 $f), then try again."
+      elif [ -e "$f" ]; then why=" Give it to this user (sudo chown $(id -u) $f), then try again."; fi
+      errln "could not open $f (see the line above): nothing was changed.$why"; return 1
+    fi
+    owner="$(stat -c %u:%g "$1")"
+    if [ "$EUID" = 0 ] && [ "$(stat -c %u:%g "$f")" != "$owner" ] && ! chown "$owner" "$f"; then
+      echo "WARNING: could not give $f to the owner of $1 ($owner); ./setup.sh run as that user will ask for it." >&2
+    fi
   fi
   why="$(LC_ALL=C flock -n 9 2>&1)" && return 0
   # flock says nothing when another holder has the lock; any other failure says why. busybox and util-linux both print

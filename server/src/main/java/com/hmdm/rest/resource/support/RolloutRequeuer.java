@@ -7,6 +7,7 @@ import com.hmdm.persistence.RolloutDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.util.RolloutProgress;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,8 @@ import javax.inject.Singleton;
  * still targets when none was queued, the last one expired before reaching it, or the last one failed or expired
  * after reaching it (the result was lost: the agent died mid-install, say) within {@link RolloutProgress#MAX_ATTEMPTS}. Without this, such a device shows "queued" forever,
  * since the rollout only enqueues on create and promote, and v0.3.2-and-older agents can lose a result.
+ * A device that reports the target version gets the rollout's install still open there (or expired after reaching
+ * it) ended as done.
  */
 @Singleton
 public class RolloutRequeuer {
@@ -54,9 +57,15 @@ public class RolloutRequeuer {
             if (r == null) return false;
             String number = device.getNumber();
             if (!"fleet".equals(r.getStage()) && !rolloutDAO.isCanary(r.getId(), number)) return false;
-            // Steady state stays cheap: an updated or ineligible device stops here, before its commands are read.
-            if (RolloutProgress.classify(r.getTargetVersion(), rolloutDAO.findDeviceRow(number), false)
-                    != RolloutProgress.Status.OUTSTANDING) return false;
+            // Steady state stays cheap: an updated or ineligible device stops here, before its commands are read (an
+            // updated one only ends an install still open there, with one UPDATE).
+            RolloutDeviceRow row = rolloutDAO.findDeviceRow(number);
+            RolloutProgress.Status status = RolloutProgress.classify(r.getTargetVersion(), row, false);
+            if (status == RolloutProgress.Status.UPDATED) {
+                completeInstalls(r, number, row.getAgentVersion(), now);
+                return false;
+            }
+            if (status != RolloutProgress.Status.OUTSTANDING) return false;
             // This rollout's commands for the device (queued since it was created); the newest one decides.
             AgentCommand latest = null;
             int attempts = 0;   // commands that reached the device
@@ -76,6 +85,19 @@ public class RolloutRequeuer {
         } catch (Exception e) {
             logger.warn("rollout requeue skipped for {}", device == null ? "?" : device.getNumber(), e);
             return false;
+        }
+    }
+
+    /** The device runs the target version or a newer one ({@code reported}): this rollout's app.install still open
+     *  there, or expired after reaching it, did its job. The agent replaces itself while running it, so its result can
+     *  be lost with the old process; without this the command stays delivered until the 6 h expiry and then reads as
+     *  expired. One UPDATE that usually matches nothing. */
+    private void completeInstalls(AgentRollout r, String number, String reported, long now) {
+        int ended = rolloutDAO.completeOpenInstalls(number, installPayload(r),
+                r.getCreatedAt() == null ? 0L : r.getCreatedAt(), now, "agent reports version " + reported);
+        if (ended > 0) {
+            logger.info("Rollout {}: {} reports {}, its app.install ended as done ({})", r.getId(), number,
+                    reported, ended);
         }
     }
 

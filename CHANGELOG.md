@@ -26,8 +26,8 @@ New
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
   only.
-- Enroll page: the Wi-Fi security field says that WPA / WPA2 also joins a WPA2/WPA3 network (with WPA3 where the
-  phone supports it), and that a WPA3-only network can't go in a QR code, because Android's setup doesn't support it.
+- Enroll page: the Wi-Fi security field says that WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone
+  supports it.
 
 Fixes
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs

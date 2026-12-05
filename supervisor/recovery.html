@@ -18,7 +18,7 @@ body[data-apply="0"] #rbcard{display:none}body:not([data-apply="0"]) #manual{dis
 <div class="card" id="applycard" style="display:none"><div class="k" style="margin-bottom:6px">Update in progress</div><div id="apply"></div></div>
 <div class="card" id="rbcard">
   <div class="k">Roll back</div>
-  <p class="note">Restore the most recent pre-update backup (previous images + database) and restart the server. Use this if an update left the console unreachable.</p>
+  <p class="note">Undo the last one-click update: restore the backup taken before it (previous images + database) and restart the server. Use this if an update left the console unreachable.</p>
   <div class="actions">
     <input class="tok" id="tok" type="password" placeholder="Recovery token (only if the server is down)" autocomplete="off">
     <button class="btn btn-danger" id="rb">Roll back to previous version</button>
@@ -41,7 +41,9 @@ var PH={authorizing:'Authorizing…',backup:'Backing up database…',pull:'Downl
 var TERMINAL=['done','rolled_back','failed'];
 function esc(x){return x==null?'':String(x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function v(x){return x==null?'—':esc(x)}
+var last={};
 function render(s){
+  last=s;
   if(typeof s.applySupported==='boolean')document.body.setAttribute('data-apply',s.applySupported?'1':'0');
   var badge=s.verified?'<span class="ok">verified</span>':'<span class="warn">unverified</span>';
   var no=s.refused?(s.refused.trigger==='rollback'?'The Roll back':'The update')+' didn’t start: '+s.refused.reason:'';
@@ -73,7 +75,9 @@ var rbSent=false;
 function tick(){fetch('/update/status').then(function(r){return r.json()}).then(render).catch(function(){document.getElementById('status').innerHTML='<div class="row"><span class="err">Status unavailable.</span></div>';});}
 tick();setInterval(tick,3000);
 document.getElementById('rb').onclick=function(){
-  if(!confirm('Roll back to the previous version? This restores the last database backup and restarts the server.'))return;
+  var rb=last.rollback;
+  if(!confirm(rb?'Roll back to '+rb.to+'? This restores the backup taken '+new Date(rb.takenAt).toLocaleString()+', before the update to '+rb.from+'. Everything written since is lost.'
+    :'Roll back to the previous version? This restores the last database backup and restarts the server.'))return;
   var btn=this, msg=document.getElementById('rbmsg'); btn.disabled=true; msg.textContent='Starting rollback…'; msg.className='note';
   var h={'Accept':'application/json','X-MDMesh-Console':'1'}; var t=document.getElementById('tok').value.trim(); if(t)h['X-Recovery-Token']=t;
   fetch('/update/rollback',{method:'POST',credentials:'include',headers:h}).then(function(r){

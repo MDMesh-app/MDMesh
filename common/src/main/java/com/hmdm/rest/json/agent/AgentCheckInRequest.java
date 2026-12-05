@@ -35,6 +35,9 @@ public class AgentCheckInRequest {
 
     private List<AgentCommandResult> results;
 
+    /** Protocol 1.13: accept this acknowledgement batch but deliberately do not deliver new commands. */
+    private Boolean resultOnly;
+
     private AgentDeviceState state;
 
     /** Full device census (opaque JSON tree, stored as-is). */

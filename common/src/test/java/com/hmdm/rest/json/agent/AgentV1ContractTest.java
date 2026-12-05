@@ -88,6 +88,14 @@ public class AgentV1ContractTest {
     }
 
     @Test
+    public void checkin_response_can_request_a_bounded_delivery_continuation() throws Exception {
+        AgentCheckInResponse resp = new AgentCheckInResponse(Collections.emptyList());
+        resp.setMoreCommands(true);
+        String json = mapper.writeValueAsString(resp);
+        assertTrue(json, json.contains("\"moreCommands\":true"));
+    }
+
+    @Test
     public void enroll_response_keeps_secret_fields() throws Exception {
         String json = mapper.writeValueAsString(new AgentEnrollResponse("dev-1", "Default", "s3cr3t"));
         assertTrue(json.contains("\"deviceId\""));

@@ -46,6 +46,13 @@ public class AgentCheckInResponse {
      */
     private Integer eventsAccepted;
 
+    /**
+     * More capability-gated work remains after this deliberately bounded response. Additive (protocol 1.13): a
+     * newer agent immediately checks in again after it persists this batch's outcomes, rather than waiting for its
+     * normal heartbeat. Older agents ignore it and continue on their normal schedule.
+     */
+    private Boolean moreCommands;
+
     public AgentCheckInResponse() {
     }
 

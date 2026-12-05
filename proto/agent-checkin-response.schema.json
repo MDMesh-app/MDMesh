@@ -26,6 +26,10 @@
       "type": "integer",
       "minimum": 0,
       "description": "Protocol 1.12. How many of the request's events, counted from the first, the server consumed (stored, or skipped as invalid). The agent drops those and resends the rest on its next check-in. Absent from older servers: treat as 100 (they store the first 100 and drop the rest)."
+    },
+    "moreCommands": {
+      "type": "boolean",
+      "description": "Protocol 1.13. More capability-gated work remains after this deliberately bounded response. A newer agent immediately checks in again after persisting this batch's outcomes; absent means false."
     }
   }
 }

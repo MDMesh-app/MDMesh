@@ -31,9 +31,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
+@Suppress("LargeClass") // Existing coordinator lifecycle cases share one realistic test fixture.
 class CheckInCoordinatorTest {
 
-    private class TestHandler : CommandHandler {
+    private open class TestHandler : CommandHandler {
         override val type: String = "test.cmd"
         override suspend fun handle(command: CommandEnvelope): CommandResult =
             CommandResults.done(command)
@@ -126,19 +127,111 @@ class CheckInCoordinatorTest {
                 data = AgentCheckInResponse(commands = listOf(command("c1"))),
             )
         }
-        val pending = PendingResults()
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
 
         coordinator(api, pending).runOnce()
 
-        assertEquals(1, api.checkInRequests.size)
+        assertEquals(2, api.checkInRequests.size)
         assertEquals("dev-1", api.checkInRequests.first().deviceId)
         assertEquals("must present the per-device secret as a bearer token", "Bearer sek-1", api.checkInAuth.first())
         assertTrue("first cycle sends no acks", api.checkInRequests.first().results.isEmpty())
-        // The dispatched command's result is buffered for the next cycle.
+        assertTrue("terminal result is acknowledged without pulling more work", api.checkInRequests[1].resultOnly)
+        assertEquals(listOf("c1"), api.checkInRequests[1].results.map { it.commandId })
+        // The acknowledgement was accepted, so nothing is left for the normal heartbeat.
         val buffered = pending.drain()
-        assertEquals(1, buffered.size)
-        assertEquals("c1", buffered.first().commandId)
-        assertEquals(CommandStatus.DONE, buffered.first().status)
+        assertTrue(buffered.isEmpty())
+    }
+
+    @Test
+    fun `bounded delivery immediately reports its result and pulls the next response`() = runTest {
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(
+                status = "OK",
+                data = AgentCheckInResponse(commands = listOf(command("c1")), moreCommands = true),
+            )
+        }
+        val probe = object : TestHandler() {
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+                return CommandResults.done(command)
+            }
+        }
+        val coordinator = CheckInCoordinator(
+            api = api,
+            enrollment = EnrollmentManager(api, FakeIdentity(initialId = "dev-1", initialSecret = "sek-1"),
+                FakeTokenProvider("t"), FakeCapabilitySource(), object : com.mdmesh.core.telemetry.EventSink {
+                    override fun record(type: String, detail: String?) = Unit
+                    override fun drain(max: Int) = emptyList<com.mdmesh.proto.TelemetryEventDto>()
+                    override fun restore(events: List<com.mdmesh.proto.TelemetryEventDto>) = Unit
+                }),
+            identity = FakeIdentity(initialId = "dev-1", initialSecret = "sek-1"),
+            capabilitySource = FakeCapabilitySource(), dispatcher = CommandDispatcher(listOf(probe)),
+            pending = PendingResults(), stateSource = { null }, telemetrySource = { null },
+            eventSink = object : com.mdmesh.core.telemetry.EventSink {
+                override fun record(type: String, detail: String?) = Unit
+                override fun drain(max: Int) = emptyList<com.mdmesh.proto.TelemetryEventDto>()
+                override fun restore(events: List<com.mdmesh.proto.TelemetryEventDto>) = Unit
+            }, installIntegrity = InstallIntegrityPolicy(), ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        coordinator.runOnce()
+
+        assertEquals(2, api.checkInRequests.size)
+        assertEquals(listOf("c1"), api.checkInRequests[1].results.map { it.commandId })
+    }
+
+    @Test
+    fun `bounded delivery ends with one result-only acknowledgement after the final command`() = runTest {
+        val api = FakeMdmApi()
+        api.checkInResponder = {
+            when (api.checkInRequests.size) {
+                1 -> ResponseEnvelope(status = "OK", data = AgentCheckInResponse(
+                    commands = listOf(command("c1")), moreCommands = true,
+                ))
+                2 -> ResponseEnvelope(status = "OK", data = AgentCheckInResponse(
+                    commands = listOf(command("c2")), moreCommands = false,
+                ))
+                3 -> ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+                else -> error("unexpected check-in")
+            }
+        }
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+
+        coordinator(api, pending).runOnce()
+
+        assertEquals(3, api.checkInRequests.size)
+        assertFalse(api.checkInRequests[0].resultOnly)
+        assertEquals(listOf("c1"), api.checkInRequests[1].results.map { it.commandId })
+        assertFalse(api.checkInRequests[1].resultOnly)
+        assertEquals(listOf("c2"), api.checkInRequests[2].results.map { it.commandId })
+        assertTrue(api.checkInRequests[2].resultOnly)
+        assertTrue(pending.drain().isEmpty())
+    }
+
+    @Test
+    fun `a failed result-only acknowledgement keeps the terminal result for retry`() = runTest {
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(
+                status = "OK", data = AgentCheckInResponse(commands = listOf(command("c1"))),
+            )
+        }
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+        // The first result-only request reaches no server; its pending result must survive.
+        api.checkInResponder = { request ->
+            if (request.resultOnly) throw IOException("temporary network loss")
+            api.checkInResponse
+        }
+
+        runCatching { coordinator(api, pending).runOnce() }
+        assertEquals(listOf("c1"), PendingResults(backup).drain().map { it.commandId })
+
+        api.checkInResponder = null
+        coordinator(api, pending).runOnce()
+        assertEquals(listOf("c1"), api.checkInRequests.last().results.map { it.commandId })
+        assertTrue(pending.drain().isEmpty())
     }
 
     @Test
@@ -414,7 +507,10 @@ class CheckInCoordinatorTest {
         val api = FakeMdmApi().apply {
             checkInResponse = ResponseEnvelope(
                 status = "OK",
-                data = AgentCheckInResponse(commands = listOf(command("c").copy(type = "test.thread"))),
+                data = AgentCheckInResponse(
+                    commands = listOf(command("c").copy(type = "test.thread")),
+                    moreCommands = true,
+                ),
             )
         }
         val probe = object : ThreadProbeHandler() {
@@ -422,8 +518,9 @@ class CheckInCoordinatorTest {
             override suspend fun handle(command: CommandEnvelope): CommandResult {
                 // A new command id each time: the dispatcher never runs the same command twice.
                 api.checkInResponse = ResponseEnvelope(
-                    status = "OK",
-                    data = AgentCheckInResponse(commands = listOf(command("c${++next}").copy(type = "test.thread"))),
+                    status = "OK", data = AgentCheckInResponse(
+                        commands = listOf(command("c${++next}").copy(type = "test.thread")), moreCommands = true,
+                    ),
                 )
                 waiters += async { coordinator.runOrHandOff() }
                 repeat(5) { kotlinx.coroutines.yield() } // let it start, switch dispatchers and be turned away
@@ -434,9 +531,30 @@ class CheckInCoordinatorTest {
         coordinator.runOnce()
         testScheduler.advanceUntilIdle()
 
-        assertEquals("one cycle plus at most three trailing", 1 + CheckInCoordinator.MAX_TRAILING_CYCLES,
+        assertEquals("one cycle, at most three command cycles, and one final acknowledgement",
+            1 + CheckInCoordinator.MAX_TRAILING_CYCLES + 1,
             api.checkInRequests.size)
+        assertTrue("the final bounded cycle is result-only", api.checkInRequests.last().resultOnly)
         assertTrue("every waiter returned", waiters.all { it.isCompleted })
+    }
+
+    @Test
+    fun `a legacy server cannot extend a final result-only acknowledgement`() = runTest {
+        val api = FakeMdmApi()
+        var next = 0
+        api.checkInResponder = {
+            ResponseEnvelope(
+                status = "OK",
+                // Deliberately ignore resultOnly as a pre-1.13 server would, and always offer another command.
+                data = AgentCheckInResponse(commands = listOf(command("c${next++}")), moreCommands = true),
+            )
+        }
+
+        coordinator(api, PendingResults()).runOnce()
+
+        assertEquals(1 + CheckInCoordinator.MAX_TRAILING_CYCLES + 1, api.checkInRequests.size)
+        assertTrue("the final bounded cycle acknowledges only", api.checkInRequests.last().resultOnly)
+        assertTrue(api.checkInRequests.dropLast(1).none { it.resultOnly })
     }
 
     @Test

@@ -87,6 +87,8 @@ Fixes
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.
+- New enrollments apply their configuration before downloading a configuration's apps, and newer agents report
+  bounded app-install batches without waiting for the regular heartbeat.
 - Releases: an urgent patch can be tagged from a protected `maint/vX.Y` branch without `main`'s unreleased work
   ([RELEASING.md](https://github.com/MDMesh-app/MDMesh/blob/main/RELEASING.md#patch-releases)).
 

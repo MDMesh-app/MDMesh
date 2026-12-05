@@ -83,6 +83,7 @@ fingerprint() { dc "$1" exec -T postgres pg_dump -U mdmesh mdmesh 2>>"$LOG" | gr
 server_running() { [ -n "$(dc "$1" ps --status running -q server 2>>"$LOG")" ]; }
 server_stopped() { ! server_running "$1"; }
 server_image() { in_dind docker inspect -f '{{.Config.Image}}' "$(dc "$1" ps -aq server)" 2>>"$LOG"; }
+this_supervisor() { dc "$1" exec -T supervisor grep -q update_lock /app/updater.sh; }   # the running supervisor is this branch's
 
 # HTTP from inside the supervisor container (it has curl), through caddy as a browser or an agent would come. The
 # session id is kept by hand: the curl in the current supervisor image does not send a cookie jar's session back to
@@ -280,7 +281,7 @@ phase_first() {
   echo "-- UPGRADING v0.5.0: docker compose pull supervisor && docker compose up -d supervisor (:latest is this branch's)"
   push_latest_supervisor "$(ref_of 0.5.1 supervisor)"
   in_dir "$d" sh -c 'docker compose pull supervisor && docker compose up -d supervisor' >>"$LOG" 2>&1
-  check "the running supervisor is this branch's" dc "$d" exec -T supervisor grep -q 'DROP SCHEMA public CASCADE' /app/rollback.sh
+  check "the running supervisor is this branch's" this_supervisor "$d"
   sleep 5
   r="$(http "$d" GET /update/status)"
   check "new supervisor on 0.4.0: /update/status 200, current 0.4.0 (${r:0:120})" grep -q '^200 .*"current":"0.4.0"' <<< "$r"
@@ -380,8 +381,7 @@ phase_040() {
   echo "-- the UPGRADING remedy: docker compose pull supervisor && docker compose up -d supervisor, then Roll back"
   push_latest_supervisor "$(ref_of 0.5.1 supervisor)"
   in_dir "$d" sh -c 'docker compose pull supervisor && docker compose up -d supervisor' >>"$LOG" 2>&1
-  check "the running supervisor is this branch's (its rollback.sh resets the schema)" \
-    dc "$d" exec -T supervisor grep -q 'DROP SCHEMA public CASCADE' /app/rollback.sh
+  check "the running supervisor is this branch's" this_supervisor "$d"
   dc "$d" exec -T supervisor /app/rollback.sh > "$WORK/040-rb-new.out" 2>&1
   sed 's/^/      rollback(new): /' "$WORK/040-rb-new.out" | cut -c1-220
   check "the new rollback.sh: OK 0.4.0" grep -qx 'OK 0.4.0' "$WORK/040-rb-new.out"
@@ -461,7 +461,7 @@ phase_main() {
   sed 's/^/      apply: /' "$WORK/main-apply.out" | cut -c1-220
   if grep -qx "OK 0.5.1" "$WORK/main-apply.out"; then pass "0.5.0 -> 0.5.1 applied"; else fail "0.5.0 -> 0.5.1 apply"; teardown "$d"; return; fi
   dc "$d" up -d supervisor >>"$LOG" 2>&1   # UPGRADING: picks up the supervisor apply.sh pinned
-  check "the running supervisor is this branch's" dc "$d" exec -T supervisor grep -q 'DROP SCHEMA public CASCADE' /app/rollback.sh
+  check "the running supervisor is this branch's" this_supervisor "$d"
   login "$d" >>"$LOG"; t3="$(mint "$d")"; r="$(enroll "$d" "$t3")"; d2="$(device_of "$r")"
   check "0.5.1: a device enrolls after the update (${d2:-$r})" test -n "$d2"
   stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"

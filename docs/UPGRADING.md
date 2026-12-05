@@ -401,8 +401,9 @@ exited or credentials cleared while the older agent ran.
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
   minutes or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or
   earlier, or 0.6.2). While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**,
-  waits again. With an agent 0.6.2, its stored **deferred: setup wizard not finished** outcome stays until the next
-  configuration change, but the label clears once the kiosk runs: check whether the **Kiosk** row says **Running**.
+  waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
+  configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
+  even once setup is done.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.

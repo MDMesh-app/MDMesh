@@ -64,7 +64,7 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     await settled();
   });
 
-  it('says on the Security field that a WPA3-only network can’t go in the code', async () => {
+  it('says on the Security field that WPA / WPA2 also joins a WPA2/WPA3 network', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
       const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
       if (p === '/configurations/search') return [];
@@ -76,7 +76,7 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
     const ids = main.getByLabelText('Security').getAttribute('aria-describedby')?.split(' ') ?? [];
     const help = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(help).toMatch(/WPA3-only network can’t go in a QR code/);
+    expect(help).toMatch(/WPA \/ WPA2 also joins a WPA2\/WPA3 network, with WPA3 where the phone supports it/);
     await settled();
   });
 

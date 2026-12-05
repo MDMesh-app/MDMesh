@@ -185,7 +185,8 @@ class ConfigApplier(
         section("safe mode") { (kiosk.syncSafeMode() as? KioskResult.Failed)?.let { ConfigOutcome.failed(it.reason) } }
             ?.let { outcomes["$POLICIES${SafeBootPolicy.CAPABILITY_KEY}"] = it }
         val run = SectionRun(doc, previous, unreleased, outcomes)
-        sections.forEach { it.apply(run) }
+        // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
+        sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
         val result = ConfigApplyResult(doc.revision, outcomes)
         if (persist && succeeded(result)) store.save(doc)
         return result

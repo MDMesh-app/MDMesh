@@ -194,6 +194,25 @@ class ConfigSectionContractTest {
         assertEquals(listOf("active"), locations)
     }
 
+    @Test fun `a section that throws outside its keys is its failure and the next sections still run`() = runTest {
+        val broken = object : ConfigStateStore by store {
+            override var activeAppPermissions: List<ConfigAppPermissions>
+                get() = error("record unreadable")
+                set(_) = error("record unreadable")
+        }
+        val sections = listOf(
+            AppPermissionsSection(broken, permissions, PermissionGrantLock()),
+            LocationSection { locations += it },
+        )
+        val r = ConfigApplier(fixedToggles(), noKiosk(), store, sections).apply(
+            ConfigApplyPayload("p1", location = ConfigLocation("active"), appPermissions = rules(camera)),
+        )
+        assertEquals(ConfigOutcome.APPLIED, r.outcomes[key(camera)])
+        assertEquals(ConfigOutcome.failed("record unreadable"), r.outcomes["appPermissions"])
+        assertEquals(ConfigOutcome.APPLIED, r.outcomes["location"])
+        assertNull(store.load())
+    }
+
     @Test fun `a cancellation from a rule is not taken for its failure`() = runTest {
         permissions.throwsFor += "org.example/$camera"
         permissions.throwing = CancellationException("stop")

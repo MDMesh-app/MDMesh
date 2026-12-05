@@ -217,7 +217,7 @@ jobs:
         name: Build image + unit tests + compose-shaped smoke
         run: |
           docker build -f docker/supervisor.Dockerfile -t "$SUP_IMG" .
-          docker run --rm -w /app "$SUP_IMG" node --test test.js
+          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$SUP_IMG" node --test test.js   # tests read ../docs/UPGRADING.md
           scripts/supervisor-smoke.sh "$SUP_IMG"
       - if: always() && matrix.name == 'supervisor'
         name: Remove the per-run supervisor image
@@ -397,7 +397,7 @@ jobs:
       - if: matrix.image == 'supervisor'
         name: Supervisor unit tests + compose-shaped smoke on arm64
         run: |
-          docker run --rm -w /app "$IMG" node --test test.js
+          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$IMG" node --test test.js   # tests read ../docs/UPGRADING.md
           scripts/supervisor-smoke.sh "$IMG"
 
   # The console's accessibility sweep in a real browser: axe (WCAG 2.0-2.2 A/AA) on every page and its key states

@@ -190,7 +190,7 @@ jobs:
           REF: ${{ steps.push.outputs.ref }}
         run: |
           docker pull --quiet "$REF"
-          docker run --rm -w /app "$REF" node --test test.js
+          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$REF" node --test test.js   # tests read ../docs/UPGRADING.md
           scripts/supervisor-smoke.sh "$REF"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

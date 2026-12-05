@@ -73,7 +73,7 @@ class WifiNetworkWriter(
             spec.ssid.isEmpty() || spec.ssid.toByteArray(Charsets.UTF_8).size > MAX_SSID_BYTES ->
                 "the network name must be 1 to 32 bytes"
             spec.security !in setOf(OPEN, WEP, WPA, WPA3) -> "unsupported security type: ${spec.security}"
-            spec.security == WPA3 && sdkInt < Build.VERSION_CODES.R -> "WPA3 needs Android 11 or later"
+            spec.security == WPA3 && sdkInt < Build.VERSION_CODES.R -> "WPA3 needs Android 11+"
             else -> passwordProblem(spec.security, spec.password.orEmpty())
         }
 

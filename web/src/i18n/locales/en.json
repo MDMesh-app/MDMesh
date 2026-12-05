@@ -148,13 +148,13 @@
     "defaultMessage": "Open (no password)"
   },
   "config.wifiNetworks.security.wep": {
-    "defaultMessage": "WEP (outdated, not secure)"
+    "defaultMessage": "WEP (not secure)"
   },
   "config.wifiNetworks.security.wpa": {
     "defaultMessage": "WPA/WPA2 Personal"
   },
   "config.wifiNetworks.security.wpa3": {
-    "defaultMessage": "WPA3 Personal (Android 11 or later)"
+    "defaultMessage": "WPA3 Personal (Android 11+)"
   },
   "config.wifiNetworks.short.open": {
     "defaultMessage": "Open"

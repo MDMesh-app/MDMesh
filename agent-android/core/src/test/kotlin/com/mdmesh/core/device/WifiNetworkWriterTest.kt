@@ -102,7 +102,7 @@ class WifiNetworkWriterTest {
             "a WPA password must be 8 to 63 characters, or 64 hex digits",
             problem(WifiNetworkSpec("Office", "wpa", "pässword")),
         )
-        assertEquals("WPA3 needs Android 11 or later", problem(WifiNetworkSpec("Lab", "wpa3", "12345678"), sdk = 29))
+        assertEquals("WPA3 needs Android 11+", problem(WifiNetworkSpec("Lab", "wpa3", "12345678"), sdk = 29))
         assertEquals(
             "a WPA3 password must be 8 to 63 characters",
             problem(WifiNetworkSpec("Lab", "wpa3", "a".repeat(64))),

@@ -24,6 +24,11 @@ New
   only.
 
 Fixes
+- Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
+  configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has
+  kiosk off.
+- A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
+  the answer counts both. It used to stop with an error partway through.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.

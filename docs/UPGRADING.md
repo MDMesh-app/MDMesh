@@ -398,6 +398,9 @@ exited or credentials cleared while the older agent ran.
   release's `postgres:18.x` line can be copied again.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
+- **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
+  server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
+  A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
 
 ### v0.6.2
 

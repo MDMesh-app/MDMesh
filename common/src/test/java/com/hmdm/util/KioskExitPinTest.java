@@ -61,6 +61,8 @@ public class KioskExitPinTest {
                 KioskExitPin.enterCommandProblem("kiosk.enter", "{\"configuredPin\":true,\"password\":\"1\"}"));
         assertEquals("only true asks for it", KioskExitPin.FORMAT_MESSAGE,
                 KioskExitPin.enterCommandProblem("kiosk.enter", "{\"configuredPin\":\"no\",\"password\":\"1\"}"));
+        assertNull("the configured kiosk is built by the server, its PIN ignored",
+                KioskExitPin.enterCommandProblem("kiosk.enter", "{\"configured\":true,\"password\":\"12\"}"));
     }
 
     @Test

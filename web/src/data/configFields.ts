@@ -91,9 +91,9 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Kiosk: 'Everything below kiosk mode applies only while kiosk mode is on.',
   'Kiosk appearance': 'The look of the MDMesh kiosk launcher, while kiosk mode is on.',
   Network:
-    'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Bluetooth (agent 0.7.0+: it lifts an MDMesh block).',
+    'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Bluetooth (agent 0.7.0+: switching from Block lifts the block).',
   Restrictions:
-    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+) and USB storage (agent 0.7.0+), where it lifts an MDMesh block, and Safe Mode (see its setting).',
+    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+) and USB storage (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode (see its setting).',
   Enrollment: 'Not sent to devices: the Enroll page can put this Wi-Fi in the enrollment QR.',
 };
 

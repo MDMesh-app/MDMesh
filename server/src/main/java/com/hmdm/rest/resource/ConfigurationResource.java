@@ -230,7 +230,7 @@ public class ConfigurationResource {
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
                     "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
-                    "wifiNetworks ({ssid, security: open, wpa or wpa3, password, hidden}) left out (null) are kept; a " +
+                    "wifiNetworks ({ssid, security: open, wep, wpa or wpa3, password, hidden}) left out (null) are kept; a " +
                     "network Android would refuse, a name used twice or more than 50 networks is refused with HTTP 400. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +

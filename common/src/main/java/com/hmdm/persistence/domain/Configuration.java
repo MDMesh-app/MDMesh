@@ -150,7 +150,7 @@ public class Configuration implements CustomerData, Serializable {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private ObjectNode extensions;
     @ApiModelProperty("Wi-Fi networks the configuration saves on its devices (wifiNetworks in config.apply, protocol 1.13): "
-            + "{ssid, security (open, wpa or wpa3), password, hidden}. A save without it, or with null, keeps what is "
+            + "{ssid, security (open, wep, wpa or wpa3), password, hidden}. A save without it, or with null, keeps what is "
             + "stored. Only one configuration's GET returns it, with the passwords: the lists leave it out")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private ArrayNode wifiNetworks;

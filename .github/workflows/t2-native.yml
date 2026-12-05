@@ -10,6 +10,8 @@
 #            say the install is unchanged, then name the installed release as the one it updates from (Debian 12 only,
 #            unless a distro is chosen)
 #   rollback the change installed, then the latest release's installer over it: data, settings and Tomcat's files kept
+#   nosystemd the change installed and re-run on a host without systemd: Tomcat, which the installer starts itself, must
+#            not keep the update lock (Debian 12 only, unless a distro is chosen)
 # Every install is followed by the same check step: units active, initialized.txt OK, /rest/public/name 200, and that
 # version's scripts/agent-v1-e2e.sh with FAIL=0.
 #
@@ -42,7 +44,7 @@ on:
       scenario:
         description: Scenario to run (all = the whole matrix)
         type: choice
-        options: [all, fresh, upgrade, killed, update, update-resumed, rollback]
+        options: [all, fresh, upgrade, killed, update, update-resumed, rollback, nosystemd]
         default: all
       from-ref:
         description: Release to upgrade from (empty = the latest GitHub release).
@@ -81,11 +83,11 @@ jobs:
           import json, os
           d, s = os.environ["IN_DISTRO"], os.environ["IN_SCENARIO"]
           distros = ["debian-12", "debian-13", "ubuntu-24.04"] if d == "all" else [d]
-          scenarios = ["fresh", "upgrade", "killed", "update", "update-resumed", "rollback"] if s == "all" else [s]
-          # update-resumed adds only distro-independent steps to update (git, the installer's question and its text): one
-          # distro covers it, unless a run names its distro.
+          scenarios = ["fresh", "upgrade", "killed", "update", "update-resumed", "rollback", "nosystemd"] if s == "all" else [s]
+          # update-resumed adds only distro-independent steps to update (git, the installer's question and its text), and
+          # nosystemd one code path (Tomcat started by catalina.sh): one distro covers each, unless a run names its distro.
           jobs = [{"distro": x, "scenario": y} for x in distros for y in scenarios
-                  if y != "update-resumed" or d != "all" or x == "debian-12"]
+                  if y not in ("update-resumed", "nosystemd") or d != "all" or x == "debian-12"]
           # One killed job keeps upgrading from v0.5.1, the last release without the installed-version record: only
           # from such a release does it check the installer's early record write (tests/native/run.sh, killed).
           # A run that names a from-ref or a distro uses what it names.
@@ -117,7 +119,7 @@ jobs:
       DISTRO: ${{ matrix.distro }}
       SCENARIO: ${{ matrix.scenario }}
       M2_BUILD: >-
-        ${{ (matrix.scenario == 'fresh' || matrix.scenario == 'update') && 'head'
+        ${{ (matrix.scenario == 'fresh' || matrix.scenario == 'update' || matrix.scenario == 'nosystemd') && 'head'
             || format('from-{0}', needs.plan.outputs.from-ref) }}
       # The one cell that installs without the Maven cache (see "Restore the guest's Maven repository").
       M2_COLD: ${{ github.event_name == 'schedule' && matrix.distro == 'debian-13' && matrix.scenario == 'fresh' }}

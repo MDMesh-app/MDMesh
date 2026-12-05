@@ -14,6 +14,8 @@
 #                                  the manifest); with rig-key the release itself carries that key too
 #   update <out> <repo>            the documented update, as t2user: `sudo ./setup.sh --update --native`, without -y and
 #                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
+#   pg-start                       PostgreSQL installed and started with its init script, as on a host without systemd
+#                                  (where nothing else starts it)
 #   update-locked <out> <repo>     the same update while another updater holds the install's update lock
 #   update-lock                    the update lock (the checkout's .update.lock): its owner and mode, then "free" when no
 #                                  process has it open and it can be taken, else "held" and who has it open; or "missing"
@@ -264,6 +266,10 @@ cmd_update() {
   return "$rc"
 }
 
+cmd_pg_start() {
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql > /dev/null && service postgresql start
+}
+
 # cmd_update_locked OUT REPO: cmd_update while another updater (flock(1) here) holds the update lock, as a one-click
 # update, Roll back or another ./setup.sh would (supervisor/updater.sh). -o: the update itself gets no lock fd.
 cmd_update_locked() { flock -n -E 98 -o "$CHECKOUT/.update.lock" bash "$0" update "$@"; }
@@ -459,7 +465,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

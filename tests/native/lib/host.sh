@@ -86,22 +86,25 @@ disk_guard() {
     || die "only ${free} GB free under $root (T2_MIN_FREE_GB=${T2_MIN_FREE_GB:-8}); not starting a container"
 }
 
-# start_container NAME IMAGE: a privileged systemd container with its own network namespace (Docker's default bridge).
-# Privileged + a private cgroup namespace is what systemd as PID 1 needs on cgroup v2; no host path is mounted. The
-# optional cache volumes (T2_CACHE=1) are named Docker volumes, never host directories.
+# start_container NAME IMAGE [nosystemd]: a privileged systemd container with its own network namespace (Docker's default
+# bridge). Privileged + a private cgroup namespace is what systemd as PID 1 needs on cgroup v2; no host path is mounted.
+# The optional cache volumes (T2_CACHE=1) are named Docker volumes, never host directories. nosystemd: the same
+# container without an init system (a container or chroot host), still privileged, as root on a VPS is.
 start_container() {
-  local name=$1 image=$2 i
-  local -a extra=()
+  local name=$1 image=$2 nosd=${3:-} i
+  local -a extra=() cmd=()
   if [ "${T2_CACHE:-0}" = 1 ]; then
     extra+=(-v mdmesh-t2-cache-m2:/root/.m2 -v mdmesh-t2-cache-npm:/root/.npm)
   fi
+  if [ -n "$nosd" ]; then extra+=(--init --entrypoint /bin/sleep); cmd=(infinity); fi
   disk_guard
   CONTAINERS+=("$name")
   docker run -d --name "$name" --hostname "t2-${DISTRO}" --label mdmesh-t2=1 \
     --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
-    --memory "${T2_MEMORY:-6g}" "${extra[@]}" "$image" > /dev/null
+    --memory "${T2_MEMORY:-6g}" "${extra[@]}" "$image" "${cmd[@]}" > /dev/null
   CTR=$name
   for i in $(seq 1 60); do
+    [ -z "$nosd" ] || break
     case "$(docker exec "$CTR" systemctl is-system-running 2>/dev/null || true)" in
       running|degraded) break ;;
     esac

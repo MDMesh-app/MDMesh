@@ -2829,7 +2829,7 @@ t.test('a failed .env write at the recreate does not say nothing was changed: Ro
   const d = makeDeploy(V1);
   try {
     armOlder(d);
-    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'image inspect' });   // the disk fills at the digest check
+    const r = runScriptUnprivileged(d, 'apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'image inspect' });   // the disk fills at the digest check
     require('fs').chmodSync(d.project, 0o755);
     a.match(r.out, /PHASE failed/, r.all);
     a.equal(d.envFile(), V1);

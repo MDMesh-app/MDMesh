@@ -16,6 +16,17 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Check each configuration's System updates before rolling out this release's agent: the setting now reaches devices.
+  Immediately (now Install automatically) makes Android install any update already waiting at once, with its restart,
+  so those devices can start installing when the new agent arrives. Configurations on Device default don't change.
+- A daily window with blank, equal or invalid times is sent as Device default. Other edits to that configuration still
+  save; changing System updates or its times needs a valid window.
+
+New
+- System updates now apply to devices: install automatically, in a daily window, or postpone (device makers or carriers
+  might exempt important security updates). Android installs an update your device maker offers; MDMesh can't make it
+  download one now. Needs this release's agent (thanks @Przemek-Magic).
+- The device page's Telemetry shows an OS update waiting on the device, if its updater reports one.
 
 New
 - A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
@@ -40,6 +51,8 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent protocol 1.13 (additive): the config.apply `systemUpdate` section and outcome, the `systemUpdatePolicy` policy
+  capability, and telemetry `security.pendingSystemUpdateAt` and `security.pendingSystemUpdateSecurityPatch`.
 
 ## v0.6.2 — 2026-12-01
 

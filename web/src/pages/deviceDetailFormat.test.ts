@@ -2,7 +2,37 @@ import { describe, expect, it } from 'vitest';
 import { DEVICE_RESET_REVISION } from '../api/configSync';
 import { LOCATION_HISTORY_LIMIT } from '../api/deviceLocations';
 import { EVENT_LABELS, EVENT_VERBS } from '../data/deviceActivity';
-import { LOCATION_RANGES, eventTone, fixesCount, locationSince, rangePhrase, shortRevision } from './deviceDetailFormat';
+import { fmtDateTime } from '../ui/format';
+import {
+  LOCATION_RANGES,
+  eventTone,
+  fixesCount,
+  locationSince,
+  pendingUpdateLabel,
+  rangePhrase,
+  shortRevision,
+} from './deviceDetailFormat';
+
+describe('a waiting OS update (telemetry security)', () => {
+  const at = Date.UTC(2026, 10, 3, 9, 30);
+
+  it('says since when it waits, and whether it is a security patch when the device knows', () => {
+    const since = `Waiting since ${fmtDateTime(at)}`;
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: at, pendingSystemUpdateSecurityPatch: true })).toBe(`${since} (security patch)`);
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: at, pendingSystemUpdateSecurityPatch: false })).toBe(
+      `${since} (not a security patch)`,
+    );
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: at, pendingSystemUpdateSecurityPatch: null })).toBe(since);
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: at })).toBe(since);
+  });
+
+  it('says none was reported without a time, and leaves a time that is not a date to a dash', () => {
+    expect(pendingUpdateLabel({})).toBe('None reported');
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: null, pendingSystemUpdateSecurityPatch: true })).toBe('None reported');
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: 'yesterday' })).toBeUndefined();
+    expect(pendingUpdateLabel({ pendingSystemUpdateAt: -5 })).toBeUndefined();
+  });
+});
 
 describe('the agent’s storage events (#220)', () => {
   it('are named and shown as warnings', () => {

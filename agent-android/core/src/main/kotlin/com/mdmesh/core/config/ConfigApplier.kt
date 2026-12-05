@@ -14,6 +14,7 @@ import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.UnsupportedAppRuntimePermissions
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicy
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigApplyResult
@@ -30,7 +31,8 @@ import kotlinx.coroutines.withContext
 /**
  * Converges the device to a desired-state document. Each present section is applied through the code that
  * already serves the imperative commands (toggle strategies, [KioskApplier], location mode, connectivity mode), so
- * `config.apply` adds no new device behavior — only orchestration and reporting.
+ * `config.apply` adds no new device behavior — only orchestration and reporting. The exception is the OS update
+ * policy (`systemUpdate`, 1.13): no command sets it, only a configuration ([SystemUpdateControl]).
  *
  * Idempotent: applying the same document twice is a no-op at the OS level. The document is persisted (and its
  * revision reported to the server) only when no section failed; `unsupported` is final and `deferred` (1.4) is
@@ -49,6 +51,8 @@ import kotlinx.coroutines.withContext
  * @param setPowerMode sets the live-connection mode for the `connectivity` section (1.5), as `device.powerMode` does.
  *   Only called with a mode this agent knows; another one is reported unsupported.
  * @param userSetup the setup wizard, which a configuration's kiosk waits for ([UserSetup]). The default is for tests.
+ * @param systemUpdate sets the OS update policy for the `systemUpdate` section (1.13), and clears it once a document
+ *   stops managing it. Null (tests that don't need it): the section is unsupported, as a toggle without a strategy.
  */
 // Coordinator for independently releasable desired-state sections; each collaborator is one section's device side.
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -62,6 +66,7 @@ class ConfigApplier(
     /** Shared with the kiosk guard, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
     private val userSetup: UserSetup = UserSetup.Complete,
+    private val systemUpdate: SystemUpdateControl? = null,
 ) {
     private val mutex = Mutex()
 
@@ -156,6 +161,7 @@ class ConfigApplier(
 
     private fun manages(doc: ConfigApplyPayload, outcomeKey: String): Boolean = when {
         outcomeKey == KIOSK -> doc.kiosk != null
+        outcomeKey == SYSTEM_UPDATE -> doc.systemUpdate != null
         outcomeKey.startsWith(POLICIES) -> outcomeKey.removePrefix(POLICIES) in doc.policies
         outcomeKey.startsWith(APP_PERMISSIONS) -> appPermissionKeys(doc).contains(outcomeKey)
         else -> true
@@ -215,9 +221,20 @@ class ConfigApplier(
             }
         }
         applyAppPermissions(doc, previous, unreleased, outcomes)
+        applySystemUpdate(doc, previous, unreleased, outcomes)
         val result = ConfigApplyResult(doc.revision, outcomes)
         if (persist && succeeded(result)) store.save(doc)
         return result
+    }
+
+    /** Sets or clears the OS update policy, and reports its outcome when there is one ([systemUpdateOutcome]). */
+    private fun applySystemUpdate(
+        doc: ConfigApplyPayload,
+        previous: List<ConfigApplyPayload>,
+        unreleased: Set<String>,
+        outcomes: MutableMap<String, String>,
+    ) {
+        systemUpdateOutcome(systemUpdate, doc, previous, unreleased)?.let { outcomes[SYSTEM_UPDATE] = it }
     }
 
     /** Applies desired app rules; an explicit empty section releases rules in the prior desired document. */
@@ -466,6 +483,7 @@ class ConfigApplier(
         private const val CONNECTIVITY = "connectivity"
         private const val APP_PERMISSIONS = "appPermissions."
         private const val NOT_REQUESTED = "not-requested"
+        private const val SYSTEM_UPDATE = "systemUpdate"
         private val POWER_MODES = setOf(DeviceAction.POWER_ADAPTIVE, DeviceAction.POWER_ALWAYS_ON)
 
         private fun appPermissionKey(packageName: String, permission: String): String =
@@ -481,6 +499,26 @@ class ConfigApplier(
         private const val NO_REVISION = ""
 
         fun succeeded(r: ConfigApplyResult): Boolean = r.outcomes.values.none(ConfigOutcome::isFailed)
+
+        /**
+         * The `systemUpdate` outcome, or null when there is none to report (the key is then omitted). Absent = not
+         * managed: a policy that a previous document set, or whose clear failed, goes back to the device default. As
+         * for a policy release, only a failed clear is reported, which keeps it in [ConfigStateStore.unreleased].
+         */
+        private fun systemUpdateOutcome(
+            control: SystemUpdateControl?,
+            doc: ConfigApplyPayload,
+            previous: List<ConfigApplyPayload>,
+            unreleased: Set<String>,
+        ): String? {
+            val section = doc.systemUpdate
+            return when {
+                section != null -> toOutcome(control?.apply(section))
+                previous.any { it.systemUpdate != null } || SYSTEM_UPDATE in unreleased ->
+                    toOutcome(control?.release()).takeIf(ConfigOutcome::isFailed)
+                else -> null
+            }
+        }
     }
 }
 

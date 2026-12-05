@@ -503,8 +503,14 @@ object AgentModule {
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, location::set, store,
-        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup)
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies, kiosk, location::set, store,
+        setPowerMode = power::set,
+        appPermissions = appPermissions,
+        grantLock = grantLock,
+        userSetup = userSetup,
+        systemUpdate = registry.systemUpdate,
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

@@ -55,6 +55,8 @@ export interface FieldDef {
   /** Configuration metadata (name, description): always shown, never sent to devices, not "Enforced". */
   metadata?: boolean;
   options?: FieldOption[];
+  /** enum: a Java primitive (the server saves null as 0), so the select offers no "—" (unset) choice. */
+  primitive?: boolean;
   /** tri: the segments in display order. Default: Not managed / On / Off. */
   segments?: TriSegment[];
   /** flag: [label for off/null, label for true]; renders two segments instead of a checkbox. */
@@ -78,6 +80,7 @@ export const DEFAULT_SEGMENTS: TriSegment[] = [
 // Behaviour that depends on the agent version (agent 0.3.4 / protocol 1.4): `help` is one line, `more` the detail.
 const WIFI_RADIO_MORE = 'Off is skipped (shown as deferred) while Wi-Fi is the only network, so the device stays reachable, and is tried again at the next configuration change, reboot or agent update. Phones that switch mobile data off while on Wi-Fi cannot apply it. If the device cannot reach the server for about 30 minutes after Wi-Fi was turned off (SIM removed, server only reachable on the Wi-Fi network), the agent turns Wi-Fi back on and keeps it on until the configuration is changed; Off then shows as deferred. A longer server outage, or a user cutting the device off (airplane mode, pulling the SIM), does the same. Any change to the configuration applies Off again. Not managed lifts the lock and leaves the radio as it is.';
 const CONNECTIVITY_MORE = 'Older agents ignore it. Battery-saver holds the live connection only while the screen is on or the device is charging, so a command sent to a locked phone on battery waits for the next heartbeat (about 10 minutes, longer in deep Doze) or for the screen to come on. Always-on keeps the connection up 24/7, so commands such as Lock, Ring or Wipe reach a locked phone without waiting for the heartbeat, at a battery cost. The mode set here is applied again when the configuration changes, the device restarts or the agent updates, so a mode set on a device page lasts only until then. To keep a lost device on Always-on, set its configuration to Always-on (or move the device to one that is). To switch devices back, choose Battery-saver; — (not managed) leaves each device as it is.';
+const SYSTEM_UPDATE_MORE = 'Older agents ignore it. Device default leaves it to the device and clears a policy set here before. Install automatically installs an update as soon as it is available, and installs any update already waiting straight away, restarting the device. A configuration already on it (Immediately in earlier versions) does this when the new agent rolls out, so check it first. Install in a daily window installs it only between the two times below, for up to 30 days per update; after that the update is left for manual install. Postpone holds an update back for up to 30 days, once per update, then prompts the user to install it. Device makers or carriers might exempt important security updates from Postpone, so don\'t rely on it either way.';
 const LOCATION_MORE = 'Do not track collects no location with agent 0.3.4 or later, and the server drops any location an older agent still reports. Last known (passive) reports the location the device already has at each check-in; GPS (fresh fix) asks for a new fix each time (more accurate, more battery).';
 const LOCATION_SERVICES_MORE = 'Needs an Android 11+ Device Owner device; older agents report it unsupported. While managed, the user cannot change the setting. Not managed restores the user setting control but leaves Location services in their current state. This is separate from Location reporting, which controls what MDMesh collects.';
 
@@ -192,11 +195,12 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'displayStatus', label: 'Show status bar', type: 'switch', group: 'Display', help: 'Legacy launcher status strip (battery, time).' },
 
   // ── Updates ───────────────────────────────────────────────────────────────
-  { key: 'systemUpdateType', label: 'System updates', type: 'enum', group: 'Updates', help: 'When the legacy launcher let Android OS updates install.', options: [
-    { value: 0, label: 'Default' }, { value: 1, label: 'Immediately' }, { value: 2, label: 'Scheduled' }, { value: 3, label: 'Postponed' },
+  // System updates keep the Headwind-era values (0..3, "HH:MM"): the server and the legacy launcher read the same.
+  { key: 'systemUpdateType', wire: 'systemUpdate', label: 'System updates', type: 'enum', group: 'Updates', enforced: true, primitive: true, help: 'How the device installs Android system updates its maker offers.', more: SYSTEM_UPDATE_MORE, agent: '0.7.0', options: [
+    { value: 0, label: 'Device default' }, { value: 1, label: 'Install automatically' }, { value: 2, label: 'Install in a daily window' }, { value: 3, label: 'Postpone (up to 30 days)' },
   ] },
-  { key: 'systemUpdateFrom', label: 'System update from', type: 'time', group: 'Updates', help: 'Start of the system-update window (HH:MM, when Scheduled).' },
-  { key: 'systemUpdateTo', label: 'System update to', type: 'time', group: 'Updates', help: 'End of the system-update window (HH:MM, when Scheduled).' },
+  { key: 'systemUpdateFrom', label: 'Window from', type: 'time', group: 'Updates', enforced: true, help: 'Used with Install in a daily window. Device local time.' },
+  { key: 'systemUpdateTo', label: 'Window to', type: 'time', group: 'Updates', enforced: true, help: 'Device local time. The window may cross midnight, e.g. 22:00 to 04:00.' },
   { key: 'scheduleAppUpdate', label: 'Schedule app updates', type: 'switch', group: 'Updates', help: 'Legacy launcher installed app updates only within a time window.' },
   { key: 'appUpdateFrom', label: 'App update from', type: 'time', group: 'Updates', help: 'Start of the app-update window (HH:MM).' },
   { key: 'appUpdateTo', label: 'App update to', type: 'time', group: 'Updates', help: 'End of the app-update window (HH:MM).' },

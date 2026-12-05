@@ -7,6 +7,8 @@ package com.hmdm.rest.json.agent;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -28,6 +30,7 @@ import java.util.regex.Pattern;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DesiredWifiNetwork {
     public static final int MAX_NETWORKS = 50;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Set<String> SECURITY = new HashSet<String>(java.util.Arrays.asList("open", "wep", "wpa", "wpa3"));
     private static final Pattern PASSPHRASE = Pattern.compile("[ -~]{8,63}");
     private static final Pattern HEX_KEY = Pattern.compile("[0-9A-Fa-f]{64}");
@@ -78,6 +81,24 @@ public class DesiredWifiNetwork {
             result.add(n);
         }
         return result;
+    }
+
+    /**
+     * A config.apply payload without its Wi-Fi networks' passwords, for the stored copy once the device has it, or
+     * null when there is none to leave out (or the payload doesn't parse). The configuration keeps the passwords.
+     */
+    public static String withoutPasswords(String configApplyPayload) {
+        if (configApplyPayload == null || !configApplyPayload.contains("\"password\"")) return null;
+        try {
+            JsonNode doc = MAPPER.readTree(configApplyPayload);
+            boolean removed = false;
+            for (JsonNode n : doc.path("wifiNetworks")) {
+                if (n instanceof ObjectNode && ((ObjectNode) n).remove("password") != null) removed = true;
+            }
+            return removed ? MAPPER.writeValueAsString(doc) : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static DesiredWifiNetwork of(JsonNode element) {

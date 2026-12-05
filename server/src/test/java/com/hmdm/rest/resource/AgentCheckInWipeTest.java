@@ -42,6 +42,7 @@ public class AgentCheckInWipeTest {
 
     /** What the check-in finds queued, and the device's stored wipedAt. */
     private String pendingType;
+    private String pendingPayload;
     private Long wipedAt;
 
     private final List<String> calls = new ArrayList<>();
@@ -78,10 +79,14 @@ public class AgentCheckInWipeTest {
                 c.setId(9);
                 c.setDeviceNumber(DEVICE);
                 c.setType(pendingType);
+                c.setPayload(pendingPayload);
                 c.setStatus("pending");
                 return c;
             }
+            // A config.apply moves the kiosk order, which needs the database: claimed here without it.
+            @Override public AgentCommand claimForDelivery(AgentCommand c, Long at) { return stored(); }
             @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
+            @Override public void replacePayload(Integer id, String payload) { calls.add("replacePayload:" + id + ":" + payload); }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
                 calls.add("clearWipedForCommand:" + id);
                 return true;
@@ -135,6 +140,25 @@ public class AgentCheckInWipeTest {
     @Test
     public void deliveringAnotherCommandMarksNothing() {
         pendingType = "device.lock";
+        assertEquals(1, checkIn().size());
+        assertTrue(calls.toString(), calls.isEmpty());
+    }
+
+    @Test
+    public void aDeliveredConfigApplyIsStoredWithoutItsWifiPasswords() {
+        pendingType = "config.apply";
+        pendingPayload = "{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\",\"password\":\"correct horse\"}]}";
+        List<com.hmdm.rest.json.agent.AgentCommand> delivered = checkIn();
+        // The device gets the password; the stored copy doesn't keep it.
+        assertEquals("correct horse", delivered.get(0).getPayload().get("wifiNetworks").get(0).get("password").asText());
+        assertEquals(Collections.singletonList(
+                "replacePayload:9:{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\"}]}"), calls);
+    }
+
+    @Test
+    public void aConfigApplyWithoutWifiPasswordsIsStoredAsItIs() {
+        pendingType = "config.apply";
+        pendingPayload = "{\"revision\":\"r1\"}";
         assertEquals(1, checkIn().size());
         assertTrue(calls.toString(), calls.isEmpty());
     }

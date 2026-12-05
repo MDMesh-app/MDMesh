@@ -57,6 +57,10 @@ public interface AgentCommandMapper {
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     AgentCommand claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
 
+    /** Replace a delivered command's payload (with a copy that leaves out a secret it carried). */
+    @Update({"UPDATE agentCommand SET payload = #{payload} WHERE id = #{id}"})
+    void replacePayload(@Param("id") Integer id, @Param("payload") String payload);
+
     /**
      * Record a terminal result, but only if the command isn't already GENUINELY terminal — first
      * real result wins; a late/duplicate ack can't overwrite a done/failed (+ its detail). A

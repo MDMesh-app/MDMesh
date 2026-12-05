@@ -71,4 +71,18 @@ public class DesiredWifiNetworkTest {
         for (int i = 0; i <= DesiredWifiNetwork.MAX_NETWORKS; i++) many.append(i == 0 ? "" : ",").append(network("N" + i, "open", null));
         assertEquals("at most 50 Wi-Fi networks", refusal(many.append("]").toString()));
     }
+
+    @Test
+    public void aDeliveredConfigApplyKeepsEverythingButTheWifiPasswords() {
+        String payload = "{\"revision\":\"r7\",\"kiosk\":{\"password\":\"1234\"},\"wifiNetworks\":["
+                + network("Office", "wpa", "correct horse") + "," + network("Guest", "open", null) + "]}";
+        assertEquals("{\"revision\":\"r7\",\"kiosk\":{\"password\":\"1234\"},\"wifiNetworks\":["
+                + "{\"ssid\":\"Office\",\"security\":\"wpa\"},{\"ssid\":\"Guest\",\"security\":\"open\"}]}",
+                DesiredWifiNetwork.withoutPasswords(payload));
+        // Nothing to leave out: the stored copy stays as it is.
+        assertNull(DesiredWifiNetwork.withoutPasswords("{\"revision\":\"r7\",\"wifiNetworks\":[" + network("Guest", "open", null) + "]}"));
+        assertNull(DesiredWifiNetwork.withoutPasswords("{\"revision\":\"r7\",\"kiosk\":{\"password\":\"1234\"}}"));
+        assertNull(DesiredWifiNetwork.withoutPasswords("{\"password\": not json"));
+        assertNull(DesiredWifiNetwork.withoutPasswords(null));
+    }
 }

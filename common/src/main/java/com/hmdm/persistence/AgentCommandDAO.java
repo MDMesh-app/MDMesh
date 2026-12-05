@@ -109,6 +109,11 @@ public class AgentCommandDAO {
         mapper.markResultWithTime(deviceNumber, commandId, status, detail, completedAt);
     }
 
+    /** Replace a delivered command's payload with a copy that leaves out a secret it carried. */
+    public void replacePayload(Integer commandId, String payload) {
+        mapper.replacePayload(commandId, payload);
+    }
+
     /**
      * The server refuses a command it has not handed out: 'failed' with {@code reason}. True when it was still pending
      * and is now failed; false when a concurrent check-in delivered it (or something else ended it) first.

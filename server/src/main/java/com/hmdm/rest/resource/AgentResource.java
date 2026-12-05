@@ -27,6 +27,7 @@ import com.hmdm.rest.json.agent.AgentEnrollRequest;
 import com.hmdm.rest.json.agent.AgentEnrollResponse;
 import com.hmdm.rest.json.agent.AgentProtocol;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.WindowLimiter;
@@ -78,6 +79,7 @@ public class AgentResource {
 
     /** The factory reset. Delivering it marks the device wiped: it erases itself before it can report. */
     static final String WIPE_COMMAND = "device.wipe";
+    static final String CONFIG_APPLY_COMMAND = "config.apply";
     // A wiped device never checks in again under its old identity, so one that does, this long after its wipe was
     // delivered, didn't erase itself. The grace covers a check-in the agent may still make before the reset starts.
     static final long WIPE_GRACE_MS = 5L * 60L * 1000L;
@@ -603,6 +605,12 @@ public class AgentResource {
                     stored.setPayload(claimed.getPayload());
                 }
                 commands.add(toWire(stored));
+                // The device has its configuration's Wi-Fi passwords now: the stored copy leaves them out (a command
+                // is delivered once; the configuration keeps them).
+                if (CONFIG_APPLY_COMMAND.equals(stored.getType())) {
+                    String withoutPasswords = DesiredWifiNetwork.withoutPasswords(stored.getPayload());
+                    if (withoutPasswords != null) commandDAO.replacePayload(stored.getId(), withoutPasswords);
+                }
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);
                     logger.info("Device {} received its wipe (command {}): marked wiped", deviceNumber, stored.getId());

@@ -45,6 +45,8 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: a command handler whose own `withTimeout` expires reports its command failed, instead of stopping the
+  check-in with no result for it and the commands after it (no stock handler times out this way).
 
 ## v0.6.2 — 2026-12-01
 

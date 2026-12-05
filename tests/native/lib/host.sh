@@ -86,22 +86,25 @@ disk_guard() {
     || die "only ${free} GB free under $root (T2_MIN_FREE_GB=${T2_MIN_FREE_GB:-8}); not starting a container"
 }
 
-# start_container NAME IMAGE: a privileged systemd container with its own network namespace (Docker's default bridge).
-# Privileged + a private cgroup namespace is what systemd as PID 1 needs on cgroup v2; no host path is mounted. The
-# optional cache volumes (T2_CACHE=1) are named Docker volumes, never host directories.
+# start_container NAME IMAGE [nosystemd]: a privileged systemd container with its own network namespace (Docker's default
+# bridge). Privileged + a private cgroup namespace is what systemd as PID 1 needs on cgroup v2; no host path is mounted.
+# The optional cache volumes (T2_CACHE=1) are named Docker volumes, never host directories. nosystemd: the same
+# container without an init system (a container or chroot host), still privileged, as root on a VPS is.
 start_container() {
-  local name=$1 image=$2 i
-  local -a extra=()
+  local name=$1 image=$2 nosd=${3:-} i
+  local -a extra=() cmd=()
   if [ "${T2_CACHE:-0}" = 1 ]; then
     extra+=(-v mdmesh-t2-cache-m2:/root/.m2 -v mdmesh-t2-cache-npm:/root/.npm)
   fi
+  if [ -n "$nosd" ]; then extra+=(--init --entrypoint /bin/sleep); cmd=(infinity); fi
   disk_guard
   CONTAINERS+=("$name")
   docker run -d --name "$name" --hostname "t2-${DISTRO}" --label mdmesh-t2=1 \
     --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
-    --memory "${T2_MEMORY:-6g}" "${extra[@]}" "$image" > /dev/null
+    --memory "${T2_MEMORY:-6g}" "${extra[@]}" "$image" "${cmd[@]}" > /dev/null
   CTR=$name
   for i in $(seq 1 60); do
+    [ -z "$nosd" ] || break
     case "$(docker exec "$CTR" systemctl is-system-running 2>/dev/null || true)" in
       running|degraded) break ;;
     esac
@@ -259,13 +262,13 @@ run_install() {
   return "$rc"
 }
 
-# run_update LABEL: the documented update in the guest (guest.sh update, with run.sh's SET_REPO, the updater setting the
-# install has); its output lands in $OUT/LABEL.out. Returns its exit code.
+# run_update LABEL [SUB]: the documented update in the guest (guest.sh update, or SUB: update-locked, with run.sh's
+# SET_REPO, the updater setting the install has); its output lands in $OUT/LABEL.out. Returns its exit code.
 run_update() {
-  local label=$1 rc=0 t0
+  local label=$1 sub=${2:-update} rc=0 t0
   t0=$(date +%s)
-  log "update [$label]: sudo ./setup.sh --update --native (no -y, stdin closed)"
-  timeout "${T2_STEP_TIMEOUT:-3600}" docker exec "$CTR" bash /t2/guest.sh update "/t2/out/$label.out" "$SET_REPO" \
+  log "update [$label]: sudo ./setup.sh --update --native (no -y, stdin closed)${2:+ ($sub)}"
+  timeout "${T2_STEP_TIMEOUT:-3600}" docker exec "$CTR" bash /t2/guest.sh "$sub" "/t2/out/$label.out" "$SET_REPO" \
     > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 update timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true
@@ -344,6 +347,11 @@ check_install() {
     check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
   fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
+  # The update lock (supervisor/updater.sh), from the version that takes it: setup.sh made it as root, and no process
+  # keeps it once the run is over (a daemon the run started with it would refuse every later ./setup.sh).
+  if git -C "$REPO" cat-file -e "$ref:supervisor/updater.sh" 2>/dev/null; then
+    check "the update lock is root's, 644, and free" "$(guest update-lock)" "root:root 644 free"
+  fi
   check "admin can sign in (status:passwordReset)" "$(admin_login_ok)" "OK:False"
   e2e="$WORK/e2e-$label.sh"
   if git -C "$REPO" show "$ref:scripts/agent-v1-e2e.sh" > "$e2e" 2>/dev/null; then

@@ -35,6 +35,8 @@ public class DesiredConfig {
      * keeps the mode it has, and documents without it keep their revision.
      */
     private DesiredConnectivity connectivity;
+    /** Shared-mode profile assertion, emitted only to agents that advertise support (protocol 1.13). */
+    private String operatingProfile;
     /** Null for a legacy configuration row; empty means release all managed app permission overrides. */
     private List<DesiredAppPermissions> appPermissions;
 }

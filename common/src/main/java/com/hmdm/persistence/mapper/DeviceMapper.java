@@ -165,10 +165,11 @@ public interface DeviceMapper {
     /** The ids among {@code ids} the user may not reach (the rule of {@code DeviceDAO.isAccessibleToUser}), in order. */
     @Select({"SELECT devices.id FROM devices LEFT JOIN users ON users.id = #{userId} " +
             "WHERE devices.id = ANY(" + IDS + ") " +
-            "AND NOT COALESCE(devices.customerId = #{customerId} AND (#{superAdmin} OR " + USER_DEVICE_ACCESS + "), " +
+            "AND NOT COALESCE((#{crossCustomer} OR devices.customerId = #{customerId}) AND (#{superAdmin} OR " + USER_DEVICE_ACCESS + "), " +
             "FALSE) ORDER BY devices.id"})
     List<Integer> inaccessibleDevices(@Param("ids") Integer[] ids, @Param("userId") int userId,
-                                      @Param("customerId") int customerId, @Param("superAdmin") boolean superAdmin);
+                                      @Param("customerId") int customerId, @Param("superAdmin") boolean superAdmin,
+                                      @Param("crossCustomer") boolean crossCustomer);
 
     /**
      * Moves the devices to the configuration, in one statement; only into a configuration of the device's own customer.

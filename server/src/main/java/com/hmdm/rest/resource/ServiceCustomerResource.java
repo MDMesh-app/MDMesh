@@ -7,12 +7,15 @@ import com.hmdm.persistence.CustomerDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.UserDAO;
 import com.hmdm.persistence.domain.ServiceCustomerStatus;
+import com.hmdm.persistence.domain.SharedOperatingProfile;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.CurrentPassword;
 import com.hmdm.rest.json.ServiceCustomerDeleteRequest;
 import com.hmdm.rest.json.ServiceCustomerCreateRequest;
 import com.hmdm.rest.json.ServiceCustomerSummary;
 import com.hmdm.rest.json.ServiceCustomerLimitsRequest;
+import com.hmdm.rest.json.SharedOperatingProfileRequest;
+import com.hmdm.rest.json.SharedOperatingProfileView;
 import com.hmdm.persistence.domain.Customer;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.LoginThrottle;
@@ -69,6 +72,36 @@ public class ServiceCustomerResource {
                 .map(customer -> new ServiceCustomerSummary(customer, customers.deviceCount(customer.getId()), customers.userCount(customer.getId())))
                 .collect(Collectors.toList());
         return Response.OK(result);
+    }
+
+    /** The policy boundary is visible only to the Shared platform operator, never to tenant accounts. */
+    @GET
+    @Path("/profile")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response profile() {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        return Response.OK(new SharedOperatingProfileView(customers.sharedOperatingProfile()));
+    }
+
+    /**
+     * Permanently promotes a trusted Shared installation to the customer-isolating service-provider boundary. It never
+     * creates, moves, or deletes tenant data, but ends every session because its access semantics change immediately.
+     */
+    @POST
+    @Path("/profile")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response updateProfile(SharedOperatingProfileRequest body, @Context HttpServletRequest request) {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        SharedOperatingProfile profile = body == null ? null : SharedOperatingProfile.requested(body.getProfile());
+        if (profile == null) return Response.ERROR("error.service.profile.invalid");
+        if (!body.confirmsPromotion()) return Response.ERROR("error.service.profile.confirmation.required");
+        if (!customers.sharedOperatingProfile().canPromoteTo(profile)) return Response.ERROR("error.service.profile.sealed");
+        Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
+                body.getOldPassword(), request);
+        if (refused != null) return refused;
+        if (!customers.updateSharedOperatingProfile(profile)) return Response.ERROR("error.service.profile.update");
+        return Response.OK(new SharedOperatingProfileView(profile));
     }
 
     /** A tenant can inspect its own plan and usage, but never change it. */

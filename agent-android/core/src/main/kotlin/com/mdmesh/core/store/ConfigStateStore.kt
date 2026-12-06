@@ -57,6 +57,9 @@ interface ConfigStateStore {
      */
     var holdEndedFor: String?
 
+    /** Monotonic local floor for Shared operating profile. Cleared only with agent state/factory reset. */
+    var serviceProviderSealed: Boolean
+
     companion object {
         /** Well-formed (64 hex) but never a real revision, so it never matches the configuration. */
         val STALE_REVISION = "0".repeat(64)
@@ -116,6 +119,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
             .remove(KEY_UNRELEASED)
             .remove(KEY_APP_PERMISSIONS)
             .remove(KEY_HOLD_ENDED)
+            .remove(KEY_SERVICE_PROVIDER_SEALED)
             .commit()
     }
     override fun markStale() { prefs.edit().putString(KEY_REV, ConfigStateStore.STALE_REVISION).commit() }
@@ -134,11 +138,15 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
     override var holdEndedFor: String?
         get() = prefs.getString(KEY_HOLD_ENDED, null)
         set(v) { prefs.edit().putString(KEY_HOLD_ENDED, v).commit() }
+    override var serviceProviderSealed: Boolean
+        get() = prefs.getBoolean(KEY_SERVICE_PROVIDER_SEALED, false)
+        set(v) { prefs.edit().putBoolean(KEY_SERVICE_PROVIDER_SEALED, v).commit() }
     private companion object {
         const val KEY_DOC = "doc"; const val KEY_REV = "revision"; const val KEY_DELIVERED = "deliveredDoc"
         const val KEY_UNRELEASED = "unreleased"
         const val KEY_APP_PERMISSIONS = "appPermissions"
         const val KEY_HOLD_ENDED = "holdEndedFor"
+        const val KEY_SERVICE_PROVIDER_SEALED = "serviceProviderSealed"
     }
 }
 
@@ -159,6 +167,7 @@ class InMemoryConfigStateStore : ConfigStateStore {
         unreleased = emptySet()
         activeAppPermissions = emptyList()
         holdEndedFor = null
+        serviceProviderSealed = false
         configuredKioskState.value = configuredKiosk()
     }
     override fun markStale() { rev = ConfigStateStore.STALE_REVISION }
@@ -167,4 +176,5 @@ class InMemoryConfigStateStore : ConfigStateStore {
     override var unreleased: Set<String> = emptySet()
     override var activeAppPermissions: List<ConfigAppPermissions> = emptyList()
     override var holdEndedFor: String? = null
+    override var serviceProviderSealed: Boolean = false
 }

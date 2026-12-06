@@ -2,6 +2,7 @@ package com.hmdm.rest.resource.support;
 
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.CustomerDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
@@ -16,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.inject.Singleton;
 import java.sql.SQLException;
 import java.util.Collections;
@@ -47,6 +49,8 @@ public class ConfigReconciler {
     private final AgentCommandDAO commandDAO;
     private final ExtensionPoints extensionPoints;
     private final KioskBackgroundImageUrls backgroundImageUrls;
+    private final CustomerDAO customerDAO;
+    private final boolean sharedInstallation;
 
     /**
      * @param extensionPoints     the server plugins' policy keys, from the plugins on for each configuration's
@@ -56,16 +60,25 @@ public class ConfigReconciler {
      */
     @Inject
     public ConfigReconciler(UnsecureDAO unsecureDAO, AgentCommandDAO commandDAO, ExtensionPoints extensionPoints,
-                            KioskBackgroundImageUrls backgroundImageUrls) {
+                            KioskBackgroundImageUrls backgroundImageUrls, CustomerDAO customerDAO,
+                            @Named("usage.scenario") String usageScenario) {
         this.unsecureDAO = unsecureDAO;
         this.commandDAO = commandDAO;
         this.extensionPoints = extensionPoints;
         this.backgroundImageUrls = backgroundImageUrls;
+        this.customerDAO = customerDAO;
+        this.sharedInstallation = "shared".equalsIgnoreCase(usageScenario);
     }
 
     /** Sends the stored kiosk background image URL as is (tests that don't involve the image). */
     public ConfigReconciler(UnsecureDAO unsecureDAO, AgentCommandDAO commandDAO, ExtensionPoints extensionPoints) {
-        this(unsecureDAO, commandDAO, extensionPoints, null);
+        this(unsecureDAO, commandDAO, extensionPoints, null, null, "private");
+    }
+
+    /** Test/extension constructor that supplies an image URL builder but no Shared-profile context. */
+    public ConfigReconciler(UnsecureDAO unsecureDAO, AgentCommandDAO commandDAO, ExtensionPoints extensionPoints,
+                            KioskBackgroundImageUrls backgroundImageUrls) {
+        this(unsecureDAO, commandDAO, extensionPoints, backgroundImageUrls, null, "private");
     }
 
     /** The desired-state document for the device's configuration, or null when it has none. */
@@ -119,6 +132,13 @@ public class ConfigReconciler {
         DesiredConfig doc = currentDocument(device);
         if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
             doc.setAppPermissions(null);
+            doc.setRevision(DesiredConfigBuilder.revision(doc));
+        }
+        // An older agent must receive precisely the old document and revision. A capable agent gets the monotonic
+        // profile assertion as part of the canonical desired state, not as a side-channel command it could miss.
+        if (doc != null && sharedInstallation && customerDAO != null
+                && AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.OPERATING_PROFILE_CAPABILITY, deviceTokens)) {
+            doc.setOperatingProfile(customerDAO.sharedOperatingProfile().value());
             doc.setRevision(DesiredConfigBuilder.revision(doc));
         }
         return doc;

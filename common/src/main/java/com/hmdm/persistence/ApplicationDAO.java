@@ -493,7 +493,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final User user = SecurityContext.get().getCurrentUser().get();
         final int userCustomerId = user.getCustomerId();
 
-        if (application.isCommon() || application.getCustomerId() == userCustomerId) {
+        if (application.isCommon() || SecurityContext.get().canAccessCustomer(application.getCustomerId())) {
             return this.mapper.getApplicationVersionConfigurationsWithCandidates(userCustomerId, user.getId(),
                     application.getId(), versionId);
         } else {
@@ -513,7 +513,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             throw SecurityException.onApplicationAccessViolation(id);
         }
         SecurityContext.get().getCurrentUser()
-                .filter(u -> u.isSuperAdmin() || u.getCustomerId() == application.getCustomerId())
+                .filter(u -> SecurityContext.get().canAccessCustomer(application.getCustomerId()))
                 .orElseThrow(() -> SecurityException.onApplicationAccessViolation(application));
         return application;
     }
@@ -533,7 +533,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
     /** {@code application} when it is the user's customer's or a common one; a security exception otherwise. */
     private static Application requireVisible(User user, Application application) {
-        if (!application.isCommonApplication() && application.getCustomerId() != user.getCustomerId()) {
+        if (!application.isCommonApplication() && !SecurityContext.get().canAccessCustomer(application.getCustomerId())) {
             throw SecurityException.onApplicationAccessViolation(application);
         }
         return application;
@@ -880,6 +880,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     
     public void turnApplicationIntoCommon(Integer id) {
         if (SecurityContext.get().isSuperAdmin()) {
+            getEditableApplication(id);
             final Map<File, File> filesToCopy = new HashMap<>();
 
             turnApplicationIntoCommon_Transaction(id, filesToCopy);
@@ -940,7 +941,8 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 .map(currentUser -> {
                     Application dbApplication = this.mapper.findById(id);
                     if (dbApplication != null) {
-                        if (dbApplication.getCustomerId() == currentUser.getCustomerId() || dbApplication.isCommonApplication()) {
+                        if (dbApplication.isCommonApplication()
+                                || SecurityContext.get().canAccessCustomer(dbApplication.getCustomerId())) {
                             return this.mapper.getApplicationVersions(id);
                         }
                     }

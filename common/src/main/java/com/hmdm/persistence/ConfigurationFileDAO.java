@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -60,11 +61,13 @@ public class ConfigurationFileDAO {
     }
 
     public List<ConfigurationFile> getConfigurationFiles(Integer configurationId) {
+        requireConfigurationAccess(configurationId);
         return this.configurationFileMapper.getConfigurationFiles(configurationId);
     }
 
     @Deprecated
     public ConfigurationFile getConfigurationFileByPath(Integer configurationId, String path) {
+        requireConfigurationAccess(configurationId);
         return this.configurationFileMapper.getConfigurationFileByPath(configurationId, path);
     }
 
@@ -77,7 +80,7 @@ public class ConfigurationFileDAO {
                     if (configuration == null) {
                         throw new IllegalArgumentException("Configuration id " + configurationFile.getConfigurationId() + " does not exist");
                     }
-                    if (u.isSuperAdmin() || u.getCustomerId() == configuration.getCustomerId()) {
+                    if (SecurityContext.get().canAccessCustomer(configuration.getCustomerId())) {
                         this.configurationFileMapper.insertConfigurationFile(configurationFile);
                     } else {
                         throw SecurityException.onConfigurationAccessViolation(configurationFile.getConfigurationId());
@@ -85,11 +88,24 @@ public class ConfigurationFileDAO {
                 });
     }
 
+    private void requireConfigurationAccess(Integer configurationId) {
+        Configuration configuration = configurationMapper.getConfigurationById(configurationId);
+        if (configuration == null) {
+            throw SecurityException.onConfigurationAccessViolation(configurationId);
+        }
+        SecurityContext.get().getCurrentUser()
+                .filter(u -> SecurityContext.get().canAccessCustomer(configuration.getCustomerId()))
+                .orElseThrow(() -> SecurityException.onConfigurationAccessViolation(configurationId));
+    }
+
     public boolean isFileUsed(Integer fileId) {
         return this.configurationFileMapper.countFileUsedAsConfigFile(fileId) > 0;
     }
 
     public List<String> getUsingConfigurations(Integer customerId, Integer fileId) {
+        SecurityContext.get().getCurrentUser()
+                .filter(u -> SecurityContext.get().canAccessCustomer(customerId))
+                .orElseThrow(() -> SecurityException.onAdminDataAccessViolation("read configuration-file references"));
         return this.configurationFileMapper.getUsingConfigurations(customerId, fileId);
     }
 

@@ -489,6 +489,28 @@ public class CustomerDAO {
         return mapper.updateServiceStatus(customerId, status.value()) == 1;
     }
 
+    /** Shared installations fail closed to service-provider when upgrading an older schema or reading a bad value. */
+    public SharedOperatingProfile sharedOperatingProfile() {
+        // The durable promotion marker wins even if a manual SQL edit changes the descriptive column back.
+        if (mapper.findSharedOperatingProfileSealedAt() != null) return SharedOperatingProfile.SERVICE_PROVIDER;
+        return SharedOperatingProfile.from(mapper.findSharedOperatingProfile());
+    }
+
+    /**
+     * Changes the policy boundary and revokes every identity token in one transaction. Tenant records are deliberately
+     * untouched; users must sign in again before any request is evaluated under the new profile.
+     */
+    @Transactional
+    public boolean updateSharedOperatingProfile(SharedOperatingProfile profile) {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw SecurityException.onAdminDataAccessViolation("change shared operating profile");
+        }
+        if (profile == null) throw new IllegalArgumentException("A shared operating profile is required");
+        boolean changed = mapper.updateSharedOperatingProfile(profile.value()) > 0;
+        if (changed) userDAO.revokeAllSessions();
+        return changed;
+    }
+
     /** Changes only Service Mode plan fields; the inherited CRM profile update route remains untouched. */
     public boolean updateServiceCustomerLimits(Customer customer) {
         if (!SecurityContext.get().isSuperAdmin()) {

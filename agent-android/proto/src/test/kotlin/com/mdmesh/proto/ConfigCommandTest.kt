@@ -73,4 +73,16 @@ class ConfigCommandTest {
         )
         assertEquals("1.13", ProtocolJson.PROTOCOL_VERSION)
     }
+
+    @Test
+    fun `shared operating profile is optional and decodes when present`() {
+        val absent = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        val sealed = ProtocolJson.json.decodeFromString(
+            ConfigApplyPayload.serializer(),
+            """{"revision":"r","operatingProfile":"service-provider"}""",
+        )
+
+        assertNull(absent.operatingProfile)
+        assertEquals("service-provider", sealed.operatingProfile)
+    }
 }

@@ -8,6 +8,7 @@ import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.persistence.mapper.UserMapper;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.ServiceCustomerSummary;
+import com.hmdm.rest.json.SharedOperatingProfileView;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
 import org.junit.After;
@@ -26,6 +27,7 @@ public class ServiceCustomerResourceTest {
     private Fakes.FakeMapper<CustomerMapper> customers;
     private Fakes.FakeMapper<DeviceMapper> devices;
     private Fakes.FakeMapper<UserMapper> users;
+    private CustomerDAO dao;
     private ServiceCustomerResource resource;
 
     @Before
@@ -34,7 +36,7 @@ public class ServiceCustomerResourceTest {
         devices = new Fakes.FakeMapper<>(DeviceMapper.class);
         users = new Fakes.FakeMapper<>(UserMapper.class);
         users.answer("countByCustomerId", a -> 1L);
-        CustomerDAO dao = new CustomerDAO(customers.mapper, null, null, devices.mapper, new com.hmdm.persistence.UserDAO(users.mapper, 2), null, null,
+        dao = new CustomerDAO(customers.mapper, null, null, devices.mapper, new com.hmdm.persistence.UserDAO(users.mapper, 2), null, null,
                 "target/service-customer-resource-test", 2, null);
         resource = new ServiceCustomerResource(dao, null, null, null, "shared");
     }
@@ -103,6 +105,30 @@ public class ServiceCustomerResourceTest {
 
         assertEquals("error.permission.denied", privateResource.list().getMessage());
         assertTrue(customers.calls.isEmpty());
+    }
+
+    @Test
+    public void onlySuperadminCanReadTheSharedOperatingProfile() {
+        customers.answer("findSharedOperatingProfile", a -> "trusted-family")
+                .answer("findSharedOperatingProfileSealedAt", a -> null);
+        SecurityContext.init(Fakes.user(7, 2, "devices"));
+        assertEquals("error.permission.denied", resource.profile().getMessage());
+
+        SecurityContext.release();
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+        Response response = resource.profile();
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertEquals("trusted-family", ((SharedOperatingProfileView) response.getData()).getProfile());
+    }
+
+    @Test
+    public void profileChangeRevokesEveryExistingSessionToken() {
+        customers.answer("updateSharedOperatingProfile", a -> 1);
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+
+        assertTrue(dao.updateSharedOperatingProfile(com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY));
+        assertEquals(1, customers.callsTo("updateSharedOperatingProfile").size());
+        assertEquals(1, users.callsTo("clearAllAuthTokens").size());
     }
 
     @Test

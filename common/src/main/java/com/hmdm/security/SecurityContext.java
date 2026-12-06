@@ -50,6 +50,8 @@ public class SecurityContext {
 
     /** Whether this request gave the current user's password; a context lasts for one request. */
     private boolean currentPasswordConfirmed;
+    /** Whether this request's super-admin is allowed to cross customer boundaries (trusted-family only). */
+    private boolean crossCustomerSuperAdminAccess = true;
 
     /** The account that signed in as {@link #currentUser}, or null. Package-private: the row carries its secrets. */
     private User signedInBy;
@@ -155,6 +157,17 @@ public class SecurityContext {
      */
     public boolean isSuperAdmin() {
         return getCurrentUser().map(u -> u.getUserRole().isSuperAdmin()).orElse(false);
+    }
+
+    /** Applies the Shared operating-profile boundary after authentication has loaded the authoritative user. */
+    public void setCrossCustomerSuperAdminAccess(boolean allowed) {
+        this.crossCustomerSuperAdminAccess = allowed;
+    }
+
+    /** Customer-data access, centrally profile-aware. Role administration remains governed by {@link #isSuperAdmin()}. */
+    public boolean canAccessCustomer(int targetCustomerId) {
+        return getCurrentUser().map(u -> u.getCustomerId() == targetCustomerId ||
+                (u.isSuperAdmin() && crossCustomerSuperAdminAccess)).orElse(false);
     }
 
     /** True when the current user may reach every device of the customer (super-admin, or not limited to groups). */

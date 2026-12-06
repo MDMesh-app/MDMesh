@@ -162,8 +162,8 @@
         LEFT JOIN groups ON deviceGroups.groupId = groups.id
         LEFT JOIN userDeviceGroupsAccess access ON groups.id = access.groupId AND access.userId = users.id
         LEFT JOIN device_state deviceState ON deviceState.deviceNumber = devices.number
-        WHERE devices.customerId = #{customerId}
-        AND (users.allDevicesAvailable = TRUE OR NOT access.id IS NULL)
+        WHERE (#{crossCustomer} = TRUE OR devices.customerId = #{customerId})
+        AND (#{crossCustomer} = TRUE OR users.allDevicesAvailable = TRUE OR NOT access.id IS NULL)
         <if test="value != null &amp;&amp; !fastSearch">
             AND (
             devices.number ILIKE #{value}
@@ -308,8 +308,8 @@
         LEFT JOIN groups ON deviceGroups.groupId = groups.id
         LEFT JOIN userDeviceGroupsAccess access ON groups.id = access.groupId AND access.userId = users.id
         LEFT JOIN device_state deviceState ON deviceState.deviceNumber = devices.number
-        WHERE devices.customerId = #{customerId}
-        AND (users.allDevicesAvailable = TRUE OR NOT access.id IS NULL)
+        WHERE (#{crossCustomer} = TRUE OR devices.customerId = #{customerId})
+        AND (#{crossCustomer} = TRUE OR users.allDevicesAvailable = TRUE OR NOT access.id IS NULL)
         <if test="value != null &amp;&amp; !fastSearch">
             AND (
             devices.number ILIKE #{value}

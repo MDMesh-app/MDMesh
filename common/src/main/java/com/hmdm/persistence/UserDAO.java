@@ -121,7 +121,7 @@ public class UserDAO extends AbstractDAO<User> {
             return target -> false;
         }
         if (current.isSuperAdmin()) {
-            return target -> true;
+            return target -> SecurityContext.get().canAccessCustomer(target.getCustomerId());
         }
         User caller = mapper.findById(current.getId());
         return target -> caller != null && administers(caller, target);
@@ -152,7 +152,8 @@ public class UserDAO extends AbstractDAO<User> {
                 || !com.hmdm.util.CryptoUtil.constantTimeEquals(token, by.getAuthToken())) {
             return null;
         }
-        if (by.getUserRole() != null && by.getUserRole().isSuperAdmin()) {
+        if (by.getUserRole() != null && by.getUserRole().isSuperAdmin()
+                && SecurityContext.get().canAccessCustomer(target.getCustomerId())) {
             return by;
         }
         return by.getUserRole() != null && isOrgAdmin(by) && administers(by, target) ? by : null;
@@ -234,6 +235,7 @@ public class UserDAO extends AbstractDAO<User> {
     public void updatePasswordBySuperAdmin(User user ) {
         if (SecurityContext.get().isSuperAdmin()) {
             requireCurrentPassword(user);
+            requireStillManageable(lockAndRead(user.getId()));
             user.setAuthToken(PasswordUtil.generateToken());
             if (user.isPasswordReset()) {
                 PasswordResetTokens.issue(user, System.currentTimeMillis());
@@ -244,6 +246,17 @@ public class UserDAO extends AbstractDAO<User> {
         } else {
             throw new IllegalArgumentException("Super-admin is allowed only");
         }
+    }
+
+    /**
+     * Revokes every browser session and JWT. This is intentionally restricted to a super-admin because it affects
+     * every tenant, and is used when a Shared installation's operating profile changes.
+     */
+    public void revokeAllSessions() {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw new IllegalArgumentException("Super-admin is allowed only");
+        }
+        this.mapper.clearAllAuthTokens();
     }
 
     /**
@@ -392,6 +405,9 @@ public class UserDAO extends AbstractDAO<User> {
      * only not widen it.</p>
      */
     void checkGrantableAccess(User user, User stored) {
+        if (!SecurityContext.get().canAccessCustomer(user.getCustomerId())) {
+            throw SecurityException.onAdminDataAccessViolation("set the access of user " + user.getLogin());
+        }
         if (SecurityContext.get().isSuperAdmin()) {
             return;
         }
@@ -499,7 +515,7 @@ public class UserDAO extends AbstractDAO<User> {
     }
 
     public List<User> findAllCustomerUsers(int customerId) {
-        if (SecurityContext.get().isSuperAdmin()) {
+        if (SecurityContext.get().isSuperAdmin() && SecurityContext.get().canAccessCustomer(customerId)) {
             return this.mapper.findAll(customerId);
         } else {
             throw new IllegalArgumentException("Super-admin is allowed only");

@@ -21,6 +21,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -61,8 +62,9 @@ public class DeviceGroupAccessTest {
                 .answer("lockDevicesForUpdate", a -> java.util.Arrays.stream((Integer[]) a[0])
                         .map(id -> id == OTHER_CUSTOMER_DEVICE ? otherCustomerDevice() : device(id))
                         .collect(java.util.stream.Collectors.toList()))
-                .answer("inaccessibleDevices", a -> java.util.Arrays.stream((Integer[]) a[0])
-                        .filter(id -> id != VISIBLE).collect(java.util.stream.Collectors.toList()))
+                .answer("inaccessibleDevices", a -> (Boolean) a[4] ? new ArrayList<Integer>()
+                        : java.util.Arrays.stream((Integer[]) a[0])
+                                .filter(id -> id != VISIBLE).collect(java.util.stream.Collectors.toList()))
                 .answer("unusableGroups", a -> new ArrayList<Integer>())
                 .answer("updateDevicesConfiguration", a -> java.util.Arrays.asList((Integer[]) a[0]))
                 .answer("isCustomerConfiguration", a -> ((Integer) a[1]) == 1
@@ -220,6 +222,45 @@ public class DeviceGroupAccessTest {
         SecurityContext.init(admin);
         dao.updateDeviceDescription(HIDDEN, "x");
         assertEquals(1, fake.callsTo("updateDeviceDescription").size());
+    }
+
+    @Test
+    public void serviceProviderSuperAdminCannotAccessAnotherCustomersDevice() {
+        com.hmdm.persistence.domain.User admin = Fakes.superAdmin(1, 1);
+        SecurityContext.release();
+        SecurityContext.init(admin);
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+
+        assertFalse(dao.isAccessibleToUser(otherCustomerDevice()));
+
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
+        assertTrue(dao.isAccessibleToUser(otherCustomerDevice()));
+    }
+
+    @Test
+    public void serviceProviderSuperAdminCannotBulkChangeAnotherCustomersDevice() {
+        com.hmdm.persistence.domain.User admin = Fakes.superAdmin(1, 1);
+        SecurityContext.release();
+        SecurityContext.init(admin);
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+
+        expectDenied("bulk configuration",
+                () -> dao.updateDevicesConfiguration(Fakes.list(OTHER_CUSTOMER_DEVICE), OWN_CONFIG));
+        assertTrue(fake.calls.toString(), noDeviceWrites());
+        assertFalse("service-provider mode must not request a cross-customer bulk query",
+                (Boolean) fake.callsTo("inaccessibleDevices").get(0).args[4]);
+    }
+
+    @Test
+    public void trustedFamilySuperAdminCanBulkChangeAnotherCustomersDevice() {
+        com.hmdm.persistence.domain.User admin = Fakes.superAdmin(1, 1);
+        SecurityContext.release();
+        SecurityContext.init(admin);
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
+
+        assertEquals(1, dao.updateDevicesConfiguration(Fakes.list(OTHER_CUSTOMER_DEVICE), OWN_CONFIG).size());
+        assertTrue("trusted-family mode must request the explicit cross-customer bulk query",
+                (Boolean) fake.callsTo("inaccessibleDevices").get(0).args[4]);
     }
 
     @Test

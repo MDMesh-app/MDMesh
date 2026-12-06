@@ -87,6 +87,9 @@ class ConfigApplier(
         mutex.withLock { withContext(NonCancellable) { block() } }
 
     private suspend fun applyDeliveredLocked(doc: ConfigApplyPayload): ConfigApplyResult {
+        operatingProfileOutcome(doc)?.let { outcome ->
+            return ConfigApplyResult(doc.revision, mapOf(OPERATING_PROFILE to outcome))
+        }
         // What came before: the last saved document, and the last delivered one if a failed section kept it unsaved.
         val previous = listOfNotNull(store.load(), store.delivered)
         val policies = toggles()
@@ -96,6 +99,21 @@ class ConfigApplier(
         // A release or kiosk exit that failed is retried with the next document, whatever that one says.
         store.unreleased = result.outcomes.filter { (k, o) -> ConfigOutcome.isFailed(o) && !manages(doc, k) }.keys
         return result
+    }
+
+    /**
+     * A service-provider device never accepts a later document that omits the profile or claims trusted-family.
+     * Seal before the other sections run: a partially failed config must not leave a restore/downgrade window.
+     */
+    private fun operatingProfileOutcome(doc: ConfigApplyPayload): String? = when (doc.operatingProfile) {
+        null -> if (store.serviceProviderSealed) {
+            ConfigOutcome.failed("service-provider profile assertion is missing")
+        } else null
+        "trusted-family" -> if (store.serviceProviderSealed) {
+            ConfigOutcome.failed("operating profile downgrade rejected")
+        } else null
+        "service-provider" -> { store.serviceProviderSealed = true; null }
+        else -> ConfigOutcome.failed("unknown operating profile")
     }
 
     /**
@@ -335,6 +353,7 @@ class ConfigApplier(
     }
 
     companion object {
+        private const val OPERATING_PROFILE = "operatingProfile"
         private const val POLICIES = "policies."
         private const val KIOSK = "kiosk"
 

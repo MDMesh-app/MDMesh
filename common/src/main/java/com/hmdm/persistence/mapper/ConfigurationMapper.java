@@ -42,6 +42,18 @@ public interface ConfigurationMapper {
             "ORDER BY configurations.name"})
     List<Configuration> getAllConfigurations(@Param("customerId") int customerId, @Param("userId") int userId);
 
+    /**
+     * The trusted-family Shared profile deliberately lets the platform super-admin review every family configuration.
+     * This query is never selected for the service-provider profile, where the tenant boundary remains strict.
+     */
+    @Select({"SELECT configurations.* FROM configurations " +
+            "WHERE NOT EXISTS (SELECT 1 FROM settings " +
+            "INNER JOIN customers platformCustomer ON platformCustomer.id = settings.customerId " +
+            "WHERE platformCustomer.name = 'DEFAULT' " +
+            "AND settings.newDeviceConfigurationId = configurations.id) " +
+            "ORDER BY configurations.name"})
+    List<Configuration> getAllConfigurationsForTrustedSuperAdmin();
+
     @Select({"SELECT configurations.* " +
             "FROM configurations " +
             "INNER JOIN users ON users.id = #{userId} " +
@@ -53,6 +65,22 @@ public interface ConfigurationMapper {
     List<Configuration> getAllConfigurationsByValue(@Param("customerId") int customerId,
                                                     @Param("value") String value,
                                                     @Param("userId") int userId);
+
+    @Select({"SELECT configurations.* FROM configurations " +
+            "WHERE NOT EXISTS (SELECT 1 FROM settings " +
+            "INNER JOIN customers platformCustomer ON platformCustomer.id = settings.customerId " +
+            "WHERE platformCustomer.name = 'DEFAULT' " +
+            "AND settings.newDeviceConfigurationId = configurations.id) " +
+            "AND (configurations.name ILIKE #{value} OR configurations.description ILIKE #{value}) " +
+            "ORDER BY configurations.name"})
+    List<Configuration> getAllConfigurationsByValueForTrustedSuperAdmin(@Param("value") String value);
+
+    /** Whether this is the platform-only starter referenced by DEFAULT's new-customer setting. */
+    @Select({"SELECT EXISTS (SELECT 1 FROM settings " +
+            "INNER JOIN customers platformCustomer ON platformCustomer.id = settings.customerId " +
+            "WHERE platformCustomer.name = 'DEFAULT' " +
+            "AND settings.newDeviceConfigurationId = #{configurationId})"})
+    boolean isPlatformCustomerStarterConfiguration(@Param("configurationId") Integer configurationId);
 
     @Select({"SELECT configurations.* " +
             "FROM configurations " +

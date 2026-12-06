@@ -43,6 +43,8 @@ object DeviceAction {
     /** Desired-state document push (see ConfigApplyPayload). Advertised as device key [CONFIG_APPLY_KEY]. */
     const val CONFIG_APPLY = "config.apply"
     const val CONFIG_APPLY_KEY = "configApply"
+    /** Agent persists the Shared-mode operating-profile floor from config.apply (protocol 1.13). */
+    const val CONFIG_PROFILE_SEAL_KEY = "configProfileSeal"
 
     /**
      * Clear the kiosk exit PIN's wrong-PIN count and lockout (protocol 1.11). No payload. Advertised as device key
@@ -54,7 +56,7 @@ object DeviceAction {
     /** Keys (after the `device.` prefix) advertised in `capabilities.device`. */
     val ADVERTISED_KEYS: List<String> = listOf(
         "lock", "reboot", "lockscreenMessage", "alert", "ring", "ringStop",
-        "passcodeReset", "wipe", "powerMode", "locationMode", "configApply", LOCATION_OFF_KEY,
+        "passcodeReset", "wipe", "powerMode", "locationMode", "configApply", CONFIG_PROFILE_SEAL_KEY, LOCATION_OFF_KEY,
         KIOSK_CLEAR_PIN_LOCKOUT_KEY,
     )
 }

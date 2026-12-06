@@ -123,7 +123,7 @@ public abstract class AbstractDAO<T extends CustomerData> {
 
             return SecurityContext.get()
                     .getCurrentUser()
-                    .filter(u -> u.getCustomerId() == record.getCustomerId())
+                    .filter(u -> SecurityContext.get().canAccessCustomer(record.getCustomerId()))
                     .map(u -> record)
                     .orElseThrow(() -> exceptionProvider.apply(record));
         } else {
@@ -174,7 +174,7 @@ public abstract class AbstractDAO<T extends CustomerData> {
                                 Consumer<T> recordUpdateLogic,
                                 Function<T, SecurityException> exceptionProvider) {
         SecurityContext.get().getCurrentUser()
-                .filter(u -> u.isSuperAdmin() || u.getCustomerId() == record.getCustomerId())
+                .filter(u -> SecurityContext.get().canAccessCustomer(record.getCustomerId()))
                 .map(u -> {
                     recordUpdateLogic.accept(record);
                     return 1;
@@ -201,7 +201,7 @@ public abstract class AbstractDAO<T extends CustomerData> {
             throw exceptionProvider.apply(record);
         }
         SecurityContext.get().getCurrentUser()
-                .filter(u -> u.isSuperAdmin() || u.getCustomerId() == dbRecord.getCustomerId())
+                .filter(u -> SecurityContext.get().canAccessCustomer(dbRecord.getCustomerId()))
                 .orElseThrow(() -> exceptionProvider.apply(dbRecord));
         record.setCustomerId(dbRecord.getCustomerId());
         recordUpdateLogic.accept(record);

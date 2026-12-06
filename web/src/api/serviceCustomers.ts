@@ -32,10 +32,15 @@ export interface ServiceCustomerLimits {
   sizeLimit: number;
   oldPassword: string;
 }
+export type SharedOperatingProfile = 'trusted-family' | 'service-provider';
+export interface SharedOperatingProfileView { profile: SharedOperatingProfile; }
 
 export const listServiceCustomers = () => apiClient.get<ServiceCustomer[]>('/private/service/customers');
 /** Read-only plan/usage view for the signed-in service customer. */
 export const getServiceCustomerPlan = () => apiClient.get<ServiceCustomer>('/private/service/customers/plan');
+export const getSharedOperatingProfile = () => apiClient.get<SharedOperatingProfileView>('/private/service/customers/profile');
+export const updateSharedOperatingProfile = (profile: SharedOperatingProfile, oldPassword: string, confirmation: string) =>
+  apiClient.post<SharedOperatingProfileView>('/private/service/customers/profile', { profile, confirmation, oldPassword: hashPassword(oldPassword) });
 export const createServiceCustomer = (body: CreateServiceCustomer) =>
   apiClient.post<string>('/private/service/customers', { ...body, oldPassword: hashPassword(body.oldPassword) });
 export const suspendServiceCustomer = (id: number, oldPassword: string) =>

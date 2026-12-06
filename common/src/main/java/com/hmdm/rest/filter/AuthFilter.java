@@ -80,6 +80,7 @@ public class AuthFilter implements Filter {
         // If security context is already established then let the request to continue without check
         if (SecurityContext.get() != null && SecurityContext.get().getCurrentUser().isPresent()) {
             User user = SecurityContext.get().getCurrentUser().get();
+            applyOperatingProfileBoundary(user);
             if (suspended(user)) {
                 ((HttpServletResponse) servletResponse).sendError(403);
                 return;
@@ -149,11 +150,21 @@ public class AuthFilter implements Filter {
             // Changing user data in cookies may be used, for example, to elevate user's permissions to admin
             SecurityContext.release();
             SecurityContext.init(dbUser, impersonator);
+            // Super-admin role remains necessary for platform administration. Only trusted-family grants that role
+            // cross-tenant customer-data access; service-provider fails closed to the user's own platform customer.
+            applyOperatingProfileBoundary(dbUser);
             // What the resource asks about this session is answered as checked here (ConsoleSession.isImpersonated)
             ConsoleSession.mark(servletRequest, markers);
             filterChain.doFilter(servletRequest, servletResponse);
         } finally {
             SecurityContext.release();
+        }
+    }
+
+    private void applyOperatingProfileBoundary(User user) {
+        if (sharedMode && user != null && user.isSuperAdmin() && customerDAO != null) {
+            SecurityContext.get().setCrossCustomerSuperAdminAccess(
+                    customerDAO.sharedOperatingProfile() == com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY);
         }
     }
 }

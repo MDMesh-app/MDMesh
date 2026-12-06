@@ -118,6 +118,19 @@ public interface CustomerMapper {
     @Select("SELECT serviceStatus FROM customers WHERE id = #{id} AND master = FALSE AND name <> 'DEFAULT'")
     String findServiceStatus(@Param("id") int customerId);
 
+    /** Shared-install policy belongs to the DEFAULT platform customer, never to a tenant. */
+    @Select("SELECT sharedOperatingProfile FROM customers WHERE name = 'DEFAULT' LIMIT 1")
+    String findSharedOperatingProfile();
+
+    /** Non-null after a one-way promotion; this is a durable database seal, not merely a UI state. */
+    @Select("SELECT sharedOperatingProfileSealedAt FROM customers WHERE name = 'DEFAULT' LIMIT 1")
+    Long findSharedOperatingProfileSealedAt();
+
+    @Update("UPDATE customers SET sharedOperatingProfile = #{profile}, sharedOperatingProfileSealedAt = " +
+            "COALESCE(sharedOperatingProfileSealedAt, (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT) " +
+            "WHERE name = 'DEFAULT' AND sharedOperatingProfileSealedAt IS NULL")
+    int updateSharedOperatingProfile(@Param("profile") String profile);
+
     /** Plan fields are intentionally separate from the legacy customer profile update path. */
     @Update("UPDATE customers SET deviceLimit=#{deviceLimit}, sizeLimit=#{sizeLimit}, userLimit=#{userLimit}, " +
             "applicationLimit=#{applicationLimit} WHERE id=#{id} AND master = FALSE AND name <> 'DEFAULT'")

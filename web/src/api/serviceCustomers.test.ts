@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stubApi } from '../test/console';
-import { createServiceCustomer, deleteServiceCustomer, resumeServiceCustomer, suspendServiceCustomer, updateServiceCustomerLimits } from './serviceCustomers';
+import { createServiceCustomer, deleteServiceCustomer, resumeServiceCustomer, suspendServiceCustomer, updateServiceCustomerLimits, updateSharedOperatingProfile } from './serviceCustomers';
 
 const CURRENT_PASSWORD = 'my-own-secret';
 const CURRENT_PASSWORD_MD5 = 'CE92A62EEF7AC5BD657D8E82E613F1C7';
@@ -21,6 +21,7 @@ describe('Service customer lifecycle API', () => {
     await resumeServiceCustomer(7, CURRENT_PASSWORD);
     await deleteServiceCustomer(7, CURRENT_PASSWORD, true);
     await updateServiceCustomerLimits(7, { deviceLimit: 2, userLimit: 3, applicationLimit: 4, sizeLimit: 512, oldPassword: CURRENT_PASSWORD });
+    await updateSharedOperatingProfile('service-provider', CURRENT_PASSWORD, 'PROMOTE');
 
     expect(body(fetch, '/private/service/customers', 'POST')).toMatchObject({
       name: 'Addison Family', oldPassword: CURRENT_PASSWORD_MD5,
@@ -32,6 +33,9 @@ describe('Service customer lifecycle API', () => {
     });
     expect(body(fetch, '/private/service/customers/7/limits', 'POST')).toEqual({
       deviceLimit: 2, userLimit: 3, applicationLimit: 4, sizeLimit: 512, oldPassword: CURRENT_PASSWORD_MD5,
+    });
+    expect(body(fetch, '/private/service/customers/profile', 'POST')).toEqual({
+      profile: 'service-provider', confirmation: 'PROMOTE', oldPassword: CURRENT_PASSWORD_MD5,
     });
   });
 });

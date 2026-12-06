@@ -52,14 +52,19 @@ public class DeviceDAO extends AbstractDAO<Device> {
     private final Set<DeviceListHook> deviceListHooks;
     private final EventService eventService;
     private final int fastSearchChars;
+    private final CustomerDAO customerDAO;
+    private final boolean sharedInstallation;
 
     @Inject
     public DeviceDAO(DeviceMapper mapper, ApplicationSettingDAO applicationSettingDAO, Injector injector,
-                     EventService eventService, @Named("device.fast.search.chars") int fastSearchChars) {
+                     EventService eventService, @Named("device.fast.search.chars") int fastSearchChars,
+                     CustomerDAO customerDAO, @Named("usage.scenario") String usageScenario) {
         this.mapper = mapper;
         this.applicationSettingDAO = applicationSettingDAO;
         this.eventService = eventService;
         this.fastSearchChars = fastSearchChars;
+        this.customerDAO = customerDAO;
+        this.sharedInstallation = "shared".equalsIgnoreCase(usageScenario);
 
         // TODO : Such a logic needs to be extracted into some utility service
         Set<DeviceListHook> hooks = new HashSet<>();
@@ -71,6 +76,12 @@ public class DeviceDAO extends AbstractDAO<Device> {
         }
 
         this.deviceListHooks = hooks;
+    }
+
+    /** Compatibility constructor for focused tests and extensions that construct this DAO directly. */
+    public DeviceDAO(DeviceMapper mapper, ApplicationSettingDAO applicationSettingDAO, Injector injector,
+                     EventService eventService, int fastSearchChars) {
+        this(mapper, applicationSettingDAO, injector, eventService, fastSearchChars, null, "private");
     }
 
     // UNSECURE, for sending stats (by superadmin in multi-tenant setup) only
@@ -127,6 +138,7 @@ public class DeviceDAO extends AbstractDAO<Device> {
         List<Device> devices = getListWithCurrentUser(currentUser -> {
             request.setCustomerId(currentUser.getCustomerId());
             request.setUserId(currentUser.getId());
+            request.setCrossCustomer(mayReviewAllSharedDevices(currentUser));
             request.setPageSize(1000000);
             return this.mapper.getAllDevices(request);
         });
@@ -137,6 +149,7 @@ public class DeviceDAO extends AbstractDAO<Device> {
         List<Device> devices = getListWithCurrentUser(currentUser -> {
             request.setCustomerId(currentUser.getCustomerId());
             request.setUserId(currentUser.getId());
+            request.setCrossCustomer(mayReviewAllSharedDevices(currentUser));
             return this.mapper.getAllDevices(request);
         });
 
@@ -148,6 +161,12 @@ public class DeviceDAO extends AbstractDAO<Device> {
 
         Long totalItemsCount = this.mapper.countAllDevices(request);
         return new PaginatedData<>(devices, totalItemsCount);
+    }
+
+    /** Trusted-family support may review all tenant devices; service-provider remains tenant-isolated. */
+    private boolean mayReviewAllSharedDevices(User currentUser) {
+        return sharedInstallation && customerDAO != null && currentUser.isSuperAdmin()
+                && customerDAO.sharedOperatingProfile() == SharedOperatingProfile.TRUSTED_FAMILY;
     }
 
     public List<Device> getDeviceIdsByConfigurationId(int configurationId) {
@@ -311,10 +330,12 @@ public class DeviceDAO extends AbstractDAO<Device> {
             return locked;
         }
         User user = SecurityContext.get().getCurrentUser().orElse(null);
+        boolean crossCustomer = user != null && user.isSuperAdmin() && locked.stream()
+                .allMatch(device -> SecurityContext.get().canAccessCustomer(device.getCustomerId()));
         List<Integer> refused = user == null
                 ? locked.stream().map(Device::getId).collect(Collectors.toList())
                 : this.mapper.inaccessibleDevices(locked.stream().map(Device::getId).toArray(Integer[]::new),
-                        user.getId(), user.getCustomerId(), user.isSuperAdmin());
+                        user.getId(), user.getCustomerId(), user.isSuperAdmin(), crossCustomer);
         if (!refused.isEmpty()) {
             Integer first = refused.get(0);
             throw SecurityException.onDeviceAccessViolation(
@@ -441,7 +462,7 @@ public class DeviceDAO extends AbstractDAO<Device> {
             return false;
         }
         return SecurityContext.get().getCurrentUser()
-                .filter(u -> u.getCustomerId() == device.getCustomerId())
+                .filter(u -> SecurityContext.get().canAccessCustomer(device.getCustomerId()))
                 .map(u -> u.isSuperAdmin()
                         || this.mapper.isDeviceAccessibleToUser(device.getId(), u.getId(), u.getCustomerId()))
                 .orElse(false);

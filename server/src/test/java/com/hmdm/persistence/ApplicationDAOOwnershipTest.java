@@ -88,6 +88,7 @@ public class ApplicationDAOOwnershipTest {
         fake = new FakeMapper<>(ApplicationMapper.class)
                 .answer("findById", a -> dbApp((Integer) a[0]))
                 .answer("findVersionById", a -> dbVersion((Integer) a[0]))
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(OTHER_VERSION)))
                 .answer("getCustomerConfigurationIds", a -> {
                     int customerId = (Integer) a[0];
                     if (customerId == CUSTOMER) return Fakes.list(OWN_CONFIG, OWN_CONFIG_2);
@@ -160,6 +161,31 @@ public class ApplicationDAOOwnershipTest {
         List<Call> updates = fake.callsTo("updateApplication");
         assertEquals(1, updates.size());
         assertEquals(OTHER_CUSTOMER, ((Application) updates.get(0).args[0]).getCustomerId());
+    }
+
+    @Test
+    public void serviceProviderSuperAdminCannotUpdateAnotherCustomersApplication() {
+        login(Fakes.superAdmin(1, MASTER));
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+
+        expectDenied(() -> dao.updateApplication(request(OTHER_APP, MASTER)));
+        assertNoMutation();
+
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
+        dao.updateApplication(request(OTHER_APP, MASTER));
+        assertEquals(1, fake.callsTo("updateApplication").size());
+    }
+
+    @Test
+    public void serviceProviderSuperAdminCannotReadOrPromoteAnotherCustomersApplication() {
+        login(Fakes.superAdmin(1, MASTER));
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+
+        expectDenied(() -> dao.getApplicationVersions(OTHER_APP));
+        expectDenied(() -> dao.turnApplicationIntoCommon(OTHER_APP));
+
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
+        assertEquals(1, dao.getApplicationVersions(OTHER_APP).size());
     }
 
     @Test

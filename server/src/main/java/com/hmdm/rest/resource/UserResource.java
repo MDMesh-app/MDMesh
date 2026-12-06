@@ -517,7 +517,7 @@ public class UserResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response getCustomerUsersBySuperAdmin(@PathParam("customerId") Integer customerId) {
-        if (SecurityContext.get().isSuperAdmin()) {
+        if (SecurityContext.get().isSuperAdmin() && SecurityContext.get().canAccessCustomer(customerId)) {
             return Response.OK(userDAO.findAllCustomerUsers(customerId)
                     .stream()
                     .peek(user -> user.setPassword(null))

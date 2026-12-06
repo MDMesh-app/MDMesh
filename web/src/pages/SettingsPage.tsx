@@ -6,7 +6,7 @@ import { API_BASE } from '../api/client';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
-import { getServiceCustomerPlan, type ServiceCustomer } from '../api/serviceCustomers';
+import { getServiceCustomerPlan, getSharedOperatingProfile, updateSharedOperatingProfile, type ServiceCustomer, type SharedOperatingProfile } from '../api/serviceCustomers';
 import { useTheme, type ThemePreference } from '../ui/theme';
 import { paths } from '../routes';
 import {
@@ -21,6 +21,9 @@ import {
   Segmented,
   Select,
   LinkButton,
+  Field,
+  Modal,
+  PasswordInput,
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { UsersSection } from './settings/UsersSection';
@@ -138,6 +141,14 @@ export function SettingsPage() {
   } | null>(null);
   const [managementRetry, setManagementRetry] = useState(0);
   const [servicePlan, setServicePlan] = useState<ServiceCustomer | null>(null);
+  const [operatingProfile, setOperatingProfile] = useState<SharedOperatingProfile | null>(null);
+  const [profileReviewOpen, setProfileReviewOpen] = useState(false);
+  const [profileAcknowledged, setProfileAcknowledged] = useState(false);
+  const [profileTarget, setProfileTarget] = useState<SharedOperatingProfile | null>(null);
+  const [profileConfirmation, setProfileConfirmation] = useState('');
+  const [profilePassword, setProfilePassword] = useState('');
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState('');
   useEffect(() => {
     if (!mayAdminister || !user) return;
     const controller = new AbortController();
@@ -155,6 +166,12 @@ export function SettingsPage() {
     if (!user?.serviceMode || user.superAdmin) { setServicePlan(null); return; }
     let live = true;
     getServiceCustomerPlan().then((plan) => { if (live) setServicePlan(plan); }, () => { if (live) setServicePlan(null); });
+    return () => { live = false; };
+  }, [user?.serviceMode, user?.superAdmin]);
+  useEffect(() => {
+    if (!user?.serviceMode || !user.superAdmin) { setOperatingProfile(null); return; }
+    let live = true;
+    getSharedOperatingProfile().then((value) => { if (live) setOperatingProfile(value.profile); }, () => { if (live) setOperatingProfile(null); });
     return () => { live = false; };
   }, [user?.serviceMode, user?.superAdmin]);
   const administration = management?.user === user && mayAdminister ? management : null;
@@ -207,6 +224,13 @@ export function SettingsPage() {
   // A stored default whose configuration is gone shows as "No default".
   const known = configs === null || configs.some((c) => String(c.id) === defaultConfig);
   const version = versionLine(s);
+  const profileName = operatingProfile === 'trusted-family' ? 'Trusted family' : 'Service provider';
+  const submitProfile = async () => {
+    if (!profileTarget || !profilePassword || profileBusy) return;
+    setProfileBusy(true); setProfileError('');
+    try { await updateSharedOperatingProfile(profileTarget, profilePassword, profileConfirmation); window.location.assign(paths.login); }
+    catch (error) { setProfileError((error as Error).message); } finally { setProfileBusy(false); }
+  };
   // What's new again, beside the version, when this console has notes for it.
   const whatsNew = useWhatsNew();
   const versionValue = whatsNew?.target ? (
@@ -300,6 +324,13 @@ export function SettingsPage() {
         />
       </Card>
     ),
+    operatingProfile: operatingProfile ? (
+      <Card id={S.operatingProfile} aria-labelledby={`${S.operatingProfile}-title`} padding="rows" className="v2-settings-card">
+        <CardHeader title="Operating profile" titleId={`${S.operatingProfile}-title`} spacing={8} actions={operatingProfile === 'trusted-family' ? <Button size="sm" onClick={() => { setProfileAcknowledged(false); setProfileReviewOpen(true); }}>Review promotion</Button> : undefined} />
+        <KeyValueList variant="rows" items={[{ key: 'profile', label: 'Active profile', value: profileName }]} />
+        <p className="v2-settings-pref__help">Trusted family gives the superadmin full family-management access. Service provider isolates customer data from the platform operator. A promotion to service provider is permanent.</p>
+      </Card>
+    ) : null,
     updates: (
       <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} />
     ),
@@ -387,6 +418,14 @@ export function SettingsPage() {
       </CoreSettingsProvider>
 
       <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
+      <Modal open={profileReviewOpen} onClose={() => setProfileReviewOpen(false)} title="Review service-provider promotion" description="Promotion preserves customers, devices, configurations, applications, and quotas, but permanently changes who may access them. The platform superadmin can no longer use trusted-family access to customer operational data. All sessions end, and supported upgrades or database restores must preserve service-provider mode. Returning to trusted-family is unsupported; it requires a deliberate destructive rebuild and device re-enrollment." dismissOnBackdrop={false} footer={<><Button size="lg" onClick={() => setProfileReviewOpen(false)}>Cancel</Button><Button size="lg" variant="danger-primary" disabled={!profileAcknowledged} onClick={() => { setProfileReviewOpen(false); setProfileConfirmation(''); setProfilePassword(''); setProfileTarget('service-provider'); }}>Continue to final confirmation</Button></>}>
+        <label><input type="checkbox" checked={profileAcknowledged} onChange={(event) => setProfileAcknowledged(event.target.checked)} /> I understand that this server cannot return to trusted-family mode.</label>
+      </Modal>
+      <Modal open={profileTarget !== null} onClose={() => !profileBusy && setProfileTarget(null)} title="Final promotion confirmation" description="This cannot be undone through the console, API, supported upgrade, or supported database restore. Customer data is retained, but every console and API session ends immediately. Type PROMOTE and enter your superadmin password to seal this server as a service provider." dismissOnBackdrop={false} footer={<><Button size="lg" disabled={profileBusy} onClick={() => setProfileTarget(null)}>Cancel</Button><Button size="lg" variant="danger-primary" disabled={profileBusy || profileConfirmation !== 'PROMOTE' || !profilePassword} onClick={() => void submitProfile()}>{profileBusy ? 'Promoting…' : 'Promote and sign out'}</Button></>}>
+        {profileError ? <ErrorState thing="operating profile" detail={profileError} /> : null}
+        <Field label="Type PROMOTE to confirm" help="This exact confirmation is required by the server."><input value={profileConfirmation} autoComplete="off" onChange={(event) => setProfileConfirmation(event.target.value)} /></Field>
+        <Field label="Your current password" help="Required to permanently tighten the Shared-install authority boundary."><PasswordInput value={profilePassword} autoComplete="current-password" onChange={(event) => setProfilePassword(event.target.value)} /></Field>
+      </Modal>
     </>
   );
 }

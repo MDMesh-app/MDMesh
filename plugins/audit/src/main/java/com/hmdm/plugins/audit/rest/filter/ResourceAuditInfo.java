@@ -66,6 +66,8 @@ public enum ResourceAuditInfo {
     UPDATE_CUSTOMER("PUT", "/rest/private/customers", true, "plugin.audit.action.update.customer", true, true),
     REMOVE_CUSTOMER("DELETE", "/rest/private/customers", false, "plugin.audit.action.remove.customer", true, true),
     // Supported Service Mode lifecycle surface. Kept distinct from the legacy CRM customer routes.
+    UPDATE_SHARED_OPERATING_PROFILE("POST", "/rest/private/service/customers/profile", true,
+            "plugin.audit.action.service.operating.profile", true, true),
     CREATE_SERVICE_CUSTOMER("POST", "/rest/private/service/customers", true, "plugin.audit.action.service.customer.create", true, true),
     UPDATE_SERVICE_CUSTOMER("POST", Pattern.compile("/rest/private/service/customers/[^/]+/(suspend|resume)/?"),
             "plugin.audit.action.service.customer.lifecycle", true, true, true),

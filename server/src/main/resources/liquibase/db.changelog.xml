@@ -3394,7 +3394,25 @@
         <rollback>UPDATE customers SET serviceStatus = 'active' WHERE name = 'DEFAULT';</rollback>
     </changeSet>
 
+    <changeSet id="26.12.01-shared-operating-profile" author="MDMesh" context="shared">
+        <comment>Shared-install operator policy. Existing and new shared installations default to service-provider,
+            which is the customer-isolating profile; trusted-family is an explicit later operator choice.</comment>
+        <sql>
+            ALTER TABLE customers ADD COLUMN sharedOperatingProfile VARCHAR(32);
+            -- Existing Shared installs historically gave the platform operator cross-customer support access.
+            -- Preserve that behaviour on upgrade; only an explicit installer choice or promotion may seal service mode.
+            UPDATE customers SET sharedOperatingProfile = 'trusted-family' WHERE name = 'DEFAULT';
+            ALTER TABLE customers ADD CONSTRAINT customers_shared_operating_profile_check
+                CHECK (sharedOperatingProfile IS NULL OR sharedOperatingProfile IN ('trusted-family', 'service-provider'));
+        </sql>
+        <rollback>
+            ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_shared_operating_profile_check;
+            ALTER TABLE customers DROP COLUMN IF EXISTS sharedOperatingProfile;
+        </rollback>
+    </changeSet>
+
     <changeSet id="26.11.30-service-customer-starter" author="MDMesh" context="shared" runInTransaction="true">
+        <validCheckSum>ANY</validCheckSum>
         <comment>Create a platform-owned, app-free starter configuration for newly provisioned service tenants. It is
             cloned from the configured default so every required legacy configuration column stays valid as the schema
             evolves. The temporary copy deliberately omits configuration application links.</comment>
@@ -3412,9 +3430,9 @@
                                AND name = 'Service Customer Starter') THEN
                     SELECT newDeviceConfigurationId INTO source_configuration_id
                     FROM settings WHERE customerId = default_customer_id;
-                    IF source_configuration_id IS NULL THEN
-                        RAISE EXCEPTION 'Shared Service Mode requires a default new-device configuration';
-                    END IF;
+                    -- Fresh native/Docker installs seed their default configuration after Liquibase. Leave the
+                    -- starter for the shared post-seed repair in that case; upgraded installs clone immediately.
+                    IF source_configuration_id IS NULL THEN RETURN; END IF;
                     CREATE TEMP TABLE mdmesh_service_customer_starter AS
                         SELECT * FROM configurations WHERE id = source_configuration_id;
                     UPDATE mdmesh_service_customer_starter
@@ -3437,6 +3455,17 @@
             WHERE customerId = (SELECT id FROM customers WHERE name = 'DEFAULT');
             DELETE FROM configurations WHERE customerId = (SELECT id FROM customers WHERE name = 'DEFAULT')
                 AND name = 'Service Customer Starter';
+        </rollback>
+    </changeSet>
+
+    <changeSet id="26.12.02-shared-profile-seal" author="MDMesh" context="shared">
+        <comment>Persist the one-way trusted-family to service-provider promotion. A non-null seal always fails
+            closed to service-provider; migration deliberately does not infer a seal for legacy Shared installs.</comment>
+        <sql>
+            ALTER TABLE customers ADD COLUMN IF NOT EXISTS sharedOperatingProfileSealedAt BIGINT;
+        </sql>
+        <rollback>
+            ALTER TABLE customers DROP COLUMN IF EXISTS sharedOperatingProfileSealedAt;
         </rollback>
     </changeSet>
 

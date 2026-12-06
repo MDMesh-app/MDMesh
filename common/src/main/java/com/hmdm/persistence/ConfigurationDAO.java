@@ -43,6 +43,7 @@ import com.hmdm.persistence.domain.ApplicationSetting;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.ConfigurationFile;
 import com.hmdm.persistence.domain.ManagedAppPermission;
+import com.hmdm.persistence.domain.SharedOperatingProfile;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
@@ -69,6 +70,8 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
     private String baseUrl;
     private HostedFiles hostedFiles;
     private final EventService eventService;
+    private final CustomerDAO customerDAO;
+    private final boolean sharedInstallation;
 
 
     @Inject
@@ -78,7 +81,9 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                             ConfigurationFileDAO configurationFileDAO,
                             @Named("base.url") String baseUrl,
                             @Named("files.directory") String filesDirectory,
-                            EventService eventService) {
+                            EventService eventService,
+                            CustomerDAO customerDAO,
+                            @Named("usage.scenario") String usageScenario) {
         this.mapper = mapper;
         this.applicationMapper = applicationMapper;
         this.applicationSettingDAO = applicationSettingDAO;
@@ -86,19 +91,49 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         this.baseUrl = baseUrl;
         this.hostedFiles = new HostedFiles(filesDirectory, baseUrl);
         this.eventService = eventService;
+        this.customerDAO = customerDAO;
+        this.sharedInstallation = "shared".equalsIgnoreCase(usageScenario);
         log.info("Base URL: " + baseUrl);
+    }
+
+    /**
+     * Compatibility constructor for focused tests and extensions that construct this DAO directly. Production Guice
+     * construction uses the profile-aware constructor above.
+     */
+    public ConfigurationDAO(ConfigurationMapper mapper,
+                            ApplicationMapper applicationMapper,
+                            ApplicationSettingDAO applicationSettingDAO,
+                            ConfigurationFileDAO configurationFileDAO,
+                            String baseUrl,
+                            String filesDirectory,
+                            EventService eventService) {
+        this(mapper, applicationMapper, applicationSettingDAO, configurationFileDAO, baseUrl, filesDirectory,
+                eventService, null, "private");
     }
 
     /** The user's configurations, as list rows: without their {@code extensions} (see {@link #withoutExtensions}). */
     public List<Configuration> getAllConfigurations() {
         return withoutExtensions(getListWithCurrentUser(currentUser ->
-                this.mapper.getAllConfigurations(currentUser.getCustomerId(), currentUser.getId())));
+                mayReviewAllSharedConfigurations(currentUser)
+                        ? this.mapper.getAllConfigurationsForTrustedSuperAdmin()
+                        : this.mapper.getAllConfigurations(currentUser.getCustomerId(), currentUser.getId())));
     }
 
     /** The user's configurations matching {@code value}, as list rows: without their {@code extensions}. */
     public List<Configuration> getAllConfigurationsByValue(String value) {
         return withoutExtensions(getListWithCurrentUser(currentUser ->
-                this.mapper.getAllConfigurationsByValue(currentUser.getCustomerId(), "%" + value + "%", currentUser.getId())));
+                mayReviewAllSharedConfigurations(currentUser)
+                        ? this.mapper.getAllConfigurationsByValueForTrustedSuperAdmin("%" + value + "%")
+                        : this.mapper.getAllConfigurationsByValue(currentUser.getCustomerId(), "%" + value + "%", currentUser.getId())));
+    }
+
+    /**
+     * Trusted-family is an explicit operator-assistance profile. Service-provider remains fail-closed: its
+     * super-admin sees customer administration but never tenant configuration rows through this shortcut.
+     */
+    private boolean mayReviewAllSharedConfigurations(com.hmdm.persistence.domain.User currentUser) {
+        return sharedInstallation && customerDAO != null && currentUser.isSuperAdmin()
+                && customerDAO.sharedOperatingProfile() == SharedOperatingProfile.TRUSTED_FAMILY;
     }
 
     /**
@@ -184,6 +219,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
 
     @Transactional
     public void updateConfiguration(Configuration config) {
+        rejectPlatformCustomerStarter(config == null ? null : config.getId());
         updateRecord(
                 config,
                 this.mapper::getConfigurationById,
@@ -260,6 +296,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
 
     @Transactional
     public void removeConfigurationById(Integer id) {
+        rejectPlatformCustomerStarter(id);
         long count = this.mapper.countDevices(id);
         if (count > 0) {
             throw new ConfigurationReferenceExistsException(id, "devices");
@@ -299,11 +336,13 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
     }
 
     public Configuration getConfigurationById(Integer id) {
+        rejectPlatformCustomerStarter(id);
         return getSingleRecord(() -> this.mapper.getConfigurationById(id), SecurityException::onConfigurationAccessViolation);
     }
 
     @Transactional
     public Configuration getConfigurationByIdFull(Integer id) {
+        rejectPlatformCustomerStarter(id);
         final Configuration configuration = getSingleRecord(() -> this.mapper.getConfigurationById(id), SecurityException::onConfigurationAccessViolation);
         if (configuration != null) {
             final List<ApplicationSetting> appSettings = this.applicationSettingDAO.getApplicationSettingsByConfigurationId(id);
@@ -319,6 +358,18 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         }
 
         return configuration;
+    }
+
+    /**
+     * The shared platform's starter is an implementation template, not a tenant configuration. It is intentionally
+     * neither an editable global baseline nor an API back door into a customer policy. New customers receive their own
+     * editable copy when provisioned.
+     */
+    private void rejectPlatformCustomerStarter(Integer configurationId) {
+        if (sharedInstallation && configurationId != null
+                && this.mapper.isPlatformCustomerStarterConfiguration(configurationId)) {
+            throw SecurityException.onAdminDataAccessViolation("access the internal customer starter configuration");
+        }
     }
 
     /**

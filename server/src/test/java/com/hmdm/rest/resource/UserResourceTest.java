@@ -122,6 +122,20 @@ public class UserResourceTest {
     }
 
     @Test
+    public void serviceProviderSuperAdminCannotReadAnotherCustomersUsers() {
+        signIn(superAdmin);
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+
+        assertEquals(Response.PERMISSION_DENIED().getStatus(), resource.getUserDetails(otherTenantUser.getId()).getStatus());
+        assertEquals(Response.PERMISSION_DENIED().getStatus(),
+                resource.getCustomerUsersBySuperAdmin(OTHER_TENANT).getStatus());
+
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
+        assertEquals(Response.ResponseStatus.OK, resource.getUserDetails(otherTenantUser.getId()).getStatus());
+        assertEquals(Response.ResponseStatus.OK, resource.getCustomerUsersBySuperAdmin(OTHER_TENANT).getStatus());
+    }
+
+    @Test
     public void editingAnAccountWithoutAPasswordPreservesItsPendingReset() {
         tenantUser.setPasswordReset(true);
         signIn(orgAdmin);

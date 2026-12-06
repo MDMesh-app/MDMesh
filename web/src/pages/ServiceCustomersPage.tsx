@@ -60,7 +60,7 @@ export function ServiceCustomersPage() {
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   return <>
-    <PageHeader title="Customers" subtitle="Isolated Service Mode tenants. Customer administrators manage their own users, devices, configurations, and data." subtitleMaxCh={72} actions={<Button variant="primary" size="lg" onClick={openCreate}>Create customer</Button>} />
+    <PageHeader title="Customers" subtitle="Isolated Shared-install tenants. Customer administrators manage their own users, devices, configurations, and data." subtitleMaxCh={72} actions={<Button variant="primary" size="lg" onClick={openCreate}>Create customer</Button>} />
     {error ? <Callout tone="alert" role="alert">{error}</Callout> : null}
     {loading ? <Card padding="none" clip aria-busy="true"><SkeletonRows count={3} label="Loading customers…" /></Card> : null}
     {!loading && customers.length === 0 ? <Card><EmptyState title="No customers yet" action={<Button variant="primary" onClick={openCreate}>Create customer</Button>}>Create an isolated customer tenant when they are ready to manage devices.</EmptyState></Card> : null}

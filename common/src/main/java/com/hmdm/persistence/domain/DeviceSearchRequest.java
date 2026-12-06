@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,7 +31,7 @@ import java.io.Serializable;
 import java.util.Date;
 
 @ApiModel(description = "A request for searching the devices")
-@JsonIgnoreProperties(value = {"customerId", "userId"}, ignoreUnknown = true)
+@JsonIgnoreProperties(value = {"customerId", "userId", "crossCustomer"}, ignoreUnknown = true)
 public class DeviceSearchRequest implements Serializable {
 
     private static final long serialVersionUID = -8435796711101758494L;
@@ -48,6 +49,10 @@ public class DeviceSearchRequest implements Serializable {
 
     @ApiModelProperty(hidden = true)
     private int userId;
+
+    /** Internal trusted-family operator scope; never supplied by a console client. */
+    @ApiModelProperty(hidden = true)
+    private boolean crossCustomer;
 
     /**
      * <p>A number of records per single page of data to be retrieved.</p>
@@ -187,6 +192,14 @@ public class DeviceSearchRequest implements Serializable {
 
     public void setUserId(int userId) {
         this.userId = userId;
+    }
+
+    public boolean isCrossCustomer() {
+        return crossCustomer;
+    }
+
+    public void setCrossCustomer(boolean crossCustomer) {
+        this.crossCustomer = crossCustomer;
     }
 
     public int getPageSize() {

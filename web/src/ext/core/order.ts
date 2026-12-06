@@ -38,6 +38,7 @@ export const ORDER = Object.freeze({
     account: 100,
     users: 150,
     server: 200,
+    operatingProfile: 250,
     updates: 300,
     agentRollout: 400,
     enrollment: 500,

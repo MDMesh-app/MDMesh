@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -67,7 +68,7 @@ public abstract class AbstractLinkedDAO<T extends CustomerData, L extends Custom
             T record = byId.get();
             return SecurityContext.get()
                     .getCurrentUser()
-                    .filter(u -> record.isCommon() || u.getCustomerId() == record.getCustomerId())
+                    .filter(u -> record.isCommon() || SecurityContext.get().canAccessCustomer(record.getCustomerId()))
                     .map(u -> listRetrievalLogic.apply(record.isCommon() ? u.getCustomerId() : record.getCustomerId()))
                     .orElseThrow(() -> exceptionProvider.apply(recordId));
         } else {
@@ -96,7 +97,7 @@ public abstract class AbstractLinkedDAO<T extends CustomerData, L extends Custom
 
             SecurityContext.get()
                     .getCurrentUser()
-                    .filter(u -> record.isCommon() || u.getCustomerId() == record.getCustomerId())
+                    .filter(u -> record.isCommon() || SecurityContext.get().canAccessCustomer(record.getCustomerId()))
                     .map(u -> {
                         linkedDataUpdateLogic.accept(record);
                         return 1;

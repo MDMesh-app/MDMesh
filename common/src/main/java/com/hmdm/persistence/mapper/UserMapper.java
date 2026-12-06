@@ -121,6 +121,10 @@ public interface UserMapper {
     @Update({"UPDATE users SET authToken=#{authToken} WHERE id=#{id}"})
     void setAuthToken(User user);
 
+    /** Ends all browser and JWT sessions after a platform-wide security boundary changes. */
+    @Update({"UPDATE users SET authToken = NULL"})
+    void clearAllAuthTokens();
+
     /** Stores a password reset token and when it was issued; the password and the sessions are untouched. */
     @Update({"UPDATE users SET passwordResetToken=#{passwordResetToken}, " +
             "passwordResetTokenTime=#{passwordResetTokenTime} WHERE id=#{id}"})

@@ -79,6 +79,7 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.PROMOTE_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/promote");
         route(ResourceAuditInfo.CANCEL_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/cancel");
         route(ResourceAuditInfo.CREATE_SERVICE_CUSTOMER, "POST", "/rest/private/service/customers");
+        route(ResourceAuditInfo.UPDATE_SHARED_OPERATING_PROFILE, "POST", "/rest/private/service/customers/profile");
         route(ResourceAuditInfo.UPDATE_SERVICE_CUSTOMER, "POST", "/rest/private/service/customers/7/suspend");
         route(ResourceAuditInfo.UPDATE_SERVICE_CUSTOMER_LIMITS, "POST", "/rest/private/service/customers/7/limits");
         route(ResourceAuditInfo.TERMINATE_SERVICE_CUSTOMER, "DELETE", "/rest/private/service/customers/7");
@@ -209,7 +210,8 @@ public class AuditBodyMaskingTest {
                 "86428642864286", "13579135791357", "tok-8", "sec-9", "totp-10", "at-11", "prt-12", "st-13"};
         for (ResourceAuditInfo rule : new ResourceAuditInfo[]{ResourceAuditInfo.UPDATE_APP,
                 ResourceAuditInfo.UPDATE_GROUP, ResourceAuditInfo.UPDATE_DESIGN, ResourceAuditInfo.MINT_ENROLL_TOKEN,
-                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
+                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT,
+                ResourceAuditInfo.UPDATE_SHARED_OPERATING_PROFILE}) {
             AuditLogRecord record = audit(rule, body);
             assertNoSecret(record, secrets);
 

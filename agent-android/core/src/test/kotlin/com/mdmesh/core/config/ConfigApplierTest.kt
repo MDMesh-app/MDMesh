@@ -80,6 +80,29 @@ class ConfigApplierTest {
         },
     ) = ConfigApplier(toggles, kiosk, setLocationMode, store, setPowerMode = {}, appPermissions = appPermissions)
 
+    @Test fun `service profile seals the device and rejects a later missing or trusted assertion`() = runTest {
+        val store = InMemoryConfigStateStore()
+        val a = applier(fixedToggles(), kiosk(FakeController()), {}, store)
+
+        val service = a.apply(ConfigApplyPayload(revision = "service", operatingProfile = "service-provider"))
+        assertTrue(ConfigApplier.succeeded(service))
+        assertTrue(store.serviceProviderSealed)
+        val missing = a.apply(ConfigApplyPayload(revision = "missing"))
+        assertTrue(missing.outcomes["operatingProfile"]!!.startsWith("failed"))
+        assertTrue(a.apply(ConfigApplyPayload(revision = "trusted", operatingProfile = "trusted-family"))
+            .outcomes["operatingProfile"]!!.startsWith("failed"))
+    }
+
+    @Test fun `trusted profile remains accepted until a service profile is received`() = runTest {
+        val store = InMemoryConfigStateStore()
+        val a = applier(fixedToggles(), kiosk(FakeController()), {}, store)
+
+        val trusted = a.apply(ConfigApplyPayload(revision = "trusted", operatingProfile = "trusted-family"))
+        assertTrue(ConfigApplier.succeeded(trusted))
+        assertFalse(store.serviceProviderSealed)
+        assertTrue(ConfigApplier.succeeded(a.apply(ConfigApplyPayload(revision = "legacy"))))
+    }
+
     @Test fun `app permissions apply explicit rules and release rules removed by an explicit section`() = runTest {
         val calls = mutableListOf<Triple<String, String, String>>()
         val permissions = object : AppRuntimePermissions {

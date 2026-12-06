@@ -13,6 +13,8 @@ import kotlinx.serialization.Serializable
  * @property location capture cadence (`passive`, `active`, or `off` since 1.4), see [DeviceAction.LOCATION_MODE].
  * @property connectivity (1.5) present = set the live-connection mode (`adaptive` or `alwaysOn`), the same modes as
  *   [DeviceAction.POWER_MODE]; absent = not managed, the device keeps its mode.
+ * @property operatingProfile Shared-server assertion (1.13). Once `service-provider` is received, a missing or
+ *   `trusted-family` assertion is rejected until factory reset/re-enrollment clears app state.
  */
 @Serializable
 data class ConfigApplyPayload(
@@ -22,6 +24,7 @@ data class ConfigApplyPayload(
     val kiosk: KioskApplyPayload? = null,
     val location: ConfigLocation? = null,
     val connectivity: ConfigConnectivity? = null,
+    val operatingProfile: String? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
 )

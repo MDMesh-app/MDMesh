@@ -551,6 +551,9 @@ if [ -z "$BASE_URL" ]; then
 fi
 # install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
 [ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before
+# the running server stops.
+mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1
 
 # HTTP port Tomcat listens on. HTTP_PORT=9090 sets it. Otherwise a re-run keeps the port the install already serves on (the
 # HTTP/1.1 connector in its server.xml, read as $SVC_USER), and a fresh install takes 8080: -y takes that default, an
@@ -1015,6 +1018,10 @@ if [ "$_url_deferred" = 1 ]; then
     || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL=https://mdm.example.com (your public address) set."
   info "Keeping the base URL ${BASE_URL} (read from ROOT.xml after handing the tree back)"
 fi
+# The kept AGENT_ADDRESSES list could not be checked before the stop either; ROOT.xml isn't rewritten until it passes.
+[ "$_old_root_deferred" = 0 ] \
+  || mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" \
+  || _fail "The server stays down until you re-run with AGENT_ADDRESSES set to a valid list (empty for none)."
 if [ "$_sup_old_deferred" = 1 ]; then
   _sup_old=$(svc_cat "$SUP_ENV_LEGACY" 2>>"$LOGFILE") \
     || { _sup_old=; info "Could not read $SUP_ENV_LEGACY as $SVC_USER: the updater settings start from their defaults"; }
@@ -1121,6 +1128,8 @@ X_SMTP_FROM=$(root_param SMTP_FROM smtp.from "mdm@localhost")
 # audit log), comma-separated: env PROXY_ADDRESSES, else what ROOT.xml has (an admin may have added it by hand). A proxy
 # on this host needs no entry. Unlisted, a proxy on another host is limited as one client at sign-in.
 X_PROXY_ADDRESSES=$(root_param PROXY_ADDRESSES proxy.addresses "")
+# The addresses devices may use besides BASE_URL (AGENT_ADDRESSES), comma-separated; empty: BASE_URL only.
+X_AGENT_ADDRESSES=$(root_param AGENT_ADDRESSES agent.addresses "")
 # ROOT.xml carries the DB password, hash.secret and jwt.secretkey: tc_write makes it mode 600.
 tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1140,6 +1149,7 @@ tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
     <Parameter name="usage.scenario"    value="private"/>
     <Parameter name="secure.enrollment" value="0"/>
     <Parameter name="legacy.device.api" value="${X_LEGACY_DEVICE_API}"/>
+    <Parameter name="agent.addresses"   value="${X_AGENT_ADDRESSES}"/>
     <Parameter name="hash.secret"       value="${HASH_SECRET}"/>
     <Parameter name="jwt.secretkey"     value="${JWT_SECRET}"/>
     <Parameter name="plugins.files.directory" value="${BASE_DIR}/plugins"/>

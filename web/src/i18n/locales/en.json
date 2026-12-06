@@ -32,6 +32,12 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.kiosk.setupWait.enterCovers": {
+    "defaultMessage": "Setup isn’t finished; entering now covers it."
+  },
+  "device.kiosk.setupWait.waiting": {
+    "defaultMessage": "Waiting for setup to finish"
+  },
   "settings.updates.failedNoRollback": {
     "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
   },

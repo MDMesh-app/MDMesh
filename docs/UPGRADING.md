@@ -119,7 +119,7 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
   jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
 - **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
   the newer version, which older releases run on too.
-- **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
+- **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
   settings file in time: pass `GITHUB_TOKEN` and `GITHUB_REPO` once more if that download needs them.
@@ -434,6 +434,15 @@ exited or credentials cleared while the older agent ran.
   release's `postgres:18.x` line can be copied again.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
+- **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
+  minutes or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or
+  earlier, or 0.6.2). While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**,
+  waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
+  configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
+  even once setup is done.
+- **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
+  server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
+  A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
 
 ### v0.6.2
 

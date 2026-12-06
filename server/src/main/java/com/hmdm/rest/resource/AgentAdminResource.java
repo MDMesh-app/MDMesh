@@ -26,6 +26,7 @@ import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.resource.support.ConfigReconciler;
+import com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailable;
 import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
@@ -266,7 +267,8 @@ public class AgentAdminResource {
         if (body == null || body.getType() == null || body.getType().trim().isEmpty()) {
             return Response.ERROR("error.agent.command.invalid");
         }
-        if (AdminCommandPolicy.isServerOwned(body.getType())) {
+        final String type = body.getType().trim();
+        if (AdminCommandPolicy.isServerOwned(type)) {
             return Response.ERROR(AdminCommandPolicy.SERVER_OWNED);
         }
 
@@ -286,21 +288,22 @@ public class AgentAdminResource {
 
         final String payload;
         try {
-            payload = payloadToQueue(body.getType(), body.getPayload(), customerId.get());
+            payload = payloadToQueue(type, body.getPayload(), customerId.get());
         } catch (CommandRejectedException e) {
             return e.response;
         }
 
+        final boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
         final String devicePayload;
         try {
-            devicePayload = forDevice(body.getType(), payload, device);
-        } catch (NoConfigurationException e) {
-            return Response.ERROR("error.agent.command.noConfiguration");
+            devicePayload = forDevice(type, payload, device, new HashMap<>());
+        } catch (ConfiguredKioskUnavailable e) {
+            return Response.ERROR(e.getMessage());
         }
 
         AgentCommand command;
         try {
-            command = enqueue(device, body.getType(), devicePayload, body.getRequiresCapability());
+            command = enqueue(device, type, devicePayload, body.getRequiresCapability(), configured);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "queue command");
         }
@@ -347,21 +350,27 @@ public class AgentAdminResource {
     }
 
     /**
-     * The payload as {@code device} gets it: a {@code kiosk.enter} that asks for the configured PIN gets its own
-     * configuration's PIN (Return to configured kiosk).
-     *
-     * @throws NoConfigurationException when it asks for one and the device has no configuration
+     * The payload as {@code device} gets it: a {@code kiosk.enter} that asks for the configured kiosk gets the kiosk its
+     * configuration defines (Return to configured kiosk), memoised in {@code configuredKiosks} by configuration id,
+     * refusals included. One that asks only for the configured PIN gets its own configuration's PIN.
      */
-    private String forDevice(String type, String payload, Device device) throws NoConfigurationException {
+    private String forDevice(String type, String payload, Device device, Map<Integer, Object> configuredKiosks)
+            throws ConfiguredKioskUnavailable {
+        if (com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload)) {
+            Integer cfgId = device.getConfigurationId();
+            if (!configuredKiosks.containsKey(cfgId)) {
+                try { configuredKiosks.put(cfgId, configReconciler.configuredKiosk(device)); }
+                catch (ConfiguredKioskUnavailable e) { configuredKiosks.put(cfgId, e); }
+            }
+            Object kiosk = configuredKiosks.get(cfgId);
+            if (kiosk instanceof ConfiguredKioskUnavailable) throw (ConfiguredKioskUnavailable) kiosk;
+            return (String) kiosk;
+        }
         if (!com.hmdm.util.KioskExitPin.wantsConfiguredPin(type, payload)) return payload;
         com.hmdm.persistence.domain.Configuration cfg = device.getConfigurationId() == null ? null
                 : unsecureDAO.getConfigurationById(device.getConfigurationId());
-        if (cfg == null) throw new NoConfigurationException();
+        if (cfg == null) throw new ConfiguredKioskUnavailable("error.agent.command.noConfiguration");
         return com.hmdm.util.KioskExitPin.withConfiguredPin(payload, cfg.getPassword());
-    }
-
-    /** A command asks for the device's configuration, and it has none. */
-    private static final class NoConfigurationException extends Exception {
     }
 
     /** The answer when the device was deleted while the request ran: the one an unknown device gets. */
@@ -372,11 +381,13 @@ public class AgentAdminResource {
 
     /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it.
      *  @throws DeviceGoneException the device was deleted meanwhile */
-    private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability) {
+    private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability,
+                                 boolean configured) {
         AgentCommand command = new AgentCommand();
         command.setDeviceNumber(device.getNumber());
         command.setType(type);
         command.setPayload(payload);
+        command.setConfigured(configured);
         command.setRequiresCapability(requiresCapability);
         command.setStatus("pending");
         command.setCreatedAt(System.currentTimeMillis());
@@ -428,28 +439,29 @@ public class AgentAdminResource {
 
         int queued = 0;
         List<Integer> skipped = new ArrayList<>();
+        Map<Integer, Object> configuredKiosks = new HashMap<>();
+        boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
+        // Each device on its own: one that fails is skipped, so the answer always counts what was queued.
         for (Integer id : req.getDeviceIds()) {
             if (id == null) { continue; }
-            Device device = unsecureDAO.getDeviceById(id);
-            if (device == null || queueRefusal(device) != null) {
-                skipped.add(id);
-                continue;
-            }
-            final String devicePayload;
             try {
-                devicePayload = forDevice(type, payload, device);
-            } catch (NoConfigurationException e) {
-                skipped.add(id); // asks for its configuration's kiosk PIN, and it has no configuration
-                continue;
-            }
-            try {
-                enqueue(device, type, devicePayload, req.getCommand().getRequiresCapability());
+                Device device = unsecureDAO.getDeviceById(id);
+                if (device == null || queueRefusal(device) != null) {
+                    skipped.add(id);
+                    continue;
+                }
+                enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
+                        req.getCommand().getRequiresCapability(), configured);
+                queued++;
+            } catch (ConfiguredKioskUnavailable e) {
+                skipped.add(id); // asks for its configuration's kiosk or PIN, and that has none to give
             } catch (DeviceGoneException e) {
                 logger.warn("Bulk command {}: device {} was deleted meanwhile, skipped", type, id);
                 skipped.add(id);
-                continue;
+            } catch (RuntimeException e) {
+                logger.warn("Bulk command {}: device {} not queued, skipped: {}", type, id, e.toString());
+                skipped.add(id);
             }
-            queued++;
         }
 
         logger.info("Bulk command {} queued for {} device(s), {} skipped", type, queued, skipped.size());

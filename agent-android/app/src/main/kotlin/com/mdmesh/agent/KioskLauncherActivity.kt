@@ -1,6 +1,5 @@
 package com.mdmesh.agent
 
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -17,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
@@ -46,6 +46,7 @@ import com.mdmesh.kiosk.HoldStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.KioskReturnPolicy
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
 import dagger.hilt.android.AndroidEntryPoint
@@ -182,9 +183,23 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
+                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
+                    .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }
         }
+    }
+
+    /**
+     * The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. Guarded
+     * like the steps before it: on a storage error the kiosk locks as before, rather than HOME crash at every start.
+     */
+    private suspend fun leftForSetup(): Boolean = runCatching {
+        applier.armSetupWait(unlock = { withContext(Dispatchers.Main) { stopLockTaskSafely() } })
+            .also { if (it) finish() }
+    }.getOrElse {
+        if (it is CancellationException) throw it
+        Log.w(TAG, "the setup wizard check failed: the kiosk locks", it)
+        false
     }
 
     /**
@@ -464,8 +479,7 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
+            if (!LockTask.on(this)) {
                 startLockTask()
                 lockedHere = true
             }
@@ -478,10 +492,7 @@ class KioskLauncherActivity : ComponentActivity() {
 
     private fun stopLockTaskSafely() {
         lockedHere = false
-        runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
-        }
+        runCatching { if (LockTask.on(this)) stopLockTask() }
     }
 
     // --- Exit flow ---------------------------------------------------------------------------

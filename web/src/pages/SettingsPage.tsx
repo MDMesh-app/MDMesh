@@ -6,6 +6,7 @@ import { API_BASE } from '../api/client';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
+import { getServiceCustomerPlan, type ServiceCustomer } from '../api/serviceCustomers';
 import { useTheme, type ThemePreference } from '../ui/theme';
 import { paths } from '../routes';
 import {
@@ -136,6 +137,7 @@ export function SettingsPage() {
     error: string;
   } | null>(null);
   const [managementRetry, setManagementRetry] = useState(0);
+  const [servicePlan, setServicePlan] = useState<ServiceCustomer | null>(null);
   useEffect(() => {
     if (!mayAdminister || !user) return;
     const controller = new AbortController();
@@ -149,6 +151,12 @@ export function SettingsPage() {
     );
     return () => controller.abort();
   }, [mayAdminister, user, managementRetry]);
+  useEffect(() => {
+    if (!user?.serviceMode || user.superAdmin) { setServicePlan(null); return; }
+    let live = true;
+    getServiceCustomerPlan().then((plan) => { if (live) setServicePlan(plan); }, () => { if (live) setServicePlan(null); });
+    return () => { live = false; };
+  }, [user?.serviceMode, user?.superAdmin]);
   const administration = management?.user === user && mayAdminister ? management : null;
   const showUsers = administration?.capabilities?.users === true || !!administration?.error;
 
@@ -243,6 +251,12 @@ export function SettingsPage() {
             { key: 'login', label: 'Login', value: user?.login || '—' },
             { key: 'email', label: 'Email', value: user?.email || '—' },
             { key: 'role', label: 'Role', value: roleLabel(user) },
+            ...(servicePlan ? [
+              { key: 'plan-devices', label: 'Device plan', value: `${servicePlan.deviceCount} / ${servicePlan.deviceLimit > 0 ? servicePlan.deviceLimit : 'Unlimited'}` },
+              { key: 'plan-users', label: 'User plan', value: `${servicePlan.userCount} / ${servicePlan.userLimit > 0 ? servicePlan.userLimit : 'Unlimited'}` },
+              { key: 'plan-apps', label: 'Personal app plan', value: servicePlan.applicationLimit > 0 ? String(servicePlan.applicationLimit) : 'Unlimited' },
+              { key: 'plan-storage', label: 'Storage plan', value: servicePlan.sizeLimit > 0 ? `${servicePlan.sizeLimit} MiB` : 'Unlimited' },
+            ] : []),
           ]}
         />
       </Card>

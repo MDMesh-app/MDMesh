@@ -32,7 +32,7 @@ import {
 import { EXT_SOURCES, SHA256_HEX, isBundleName, isHostedHere, type DeploySubject } from '../data/apps';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
-import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes } from './appsModel';
+import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes, quotaErrorText } from './appsModel';
 
 type Mode = 'upload' | 'link';
 
@@ -192,7 +192,7 @@ export function AppsCustom({
               setSavedAppId(saved.id); // enables the deploy dialog's "Add to a configuration"
               onLibraryChanged();
               toast.push('ok', 'APK ready', 'Hosted, added to your Library — review and deploy.');
-            } catch {
+            } catch (e) {
               // Most likely it's already in the Library (same package+version). Reuse that entry so it stays
               // assignable to a configuration instead of silently dropping it (#60: never a second row).
               const existing = (await listApplications(fd.pkg).catch(() => [])).find((a) => a.pkg === fd.pkg);
@@ -200,7 +200,9 @@ export function AppsCustom({
                 setSavedAppId(existing.id);
                 toast.push('ok', 'APK ready', 'Already in your Library — review and deploy.');
               } else {
-                toast.push('ok', 'APK ready', 'Hosted — review and deploy. (Could not add to Library.)');
+                const quota = quotaErrorText(e);
+                toast.push('err', quota ? 'Hosted, but app limit reached' : 'Hosted, but not added to Library',
+                  quota ?? 'The APK is hosted, but the server rejected its Library entry. You can retry Add to library.');
               }
             }
           } else {
@@ -213,7 +215,7 @@ export function AppsCustom({
         toast.push('ok', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
       }
     } catch (e) {
-      toast.push('err', 'Upload failed', errorText(e));
+      toast.push('err', quotaErrorText(e) ? 'Storage limit reached' : 'Upload failed', quotaErrorText(e) ?? errorText(e));
       setFile(null);
     } finally {
       setUploading(false);

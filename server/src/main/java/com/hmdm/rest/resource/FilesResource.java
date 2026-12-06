@@ -708,9 +708,12 @@ public class FilesResource {
                     if (userDir.exists()) {
                         userDirSize = FileUtils.sizeOfDirectory(userDir);
                     }
-                    long totalSizeMb = (userDirSize + uploadFileSize) / 1048576l;
-                    if (totalSizeMb > currentCustomer.getSizeLimit()) {
+                    long totalBytes = userDirSize + uploadFileSize;
+                    long limitBytes = currentCustomer.getSizeLimit() * 1048576L;
+                    // Compare bytes, not a rounded-down MiB count: otherwise a 1 MiB plan accepted almost 2 MiB.
+                    if (totalBytes > limitBytes) {
                         uploadFile.delete();
+                        long totalSizeMb = (totalBytes + 1048575L) / 1048576L;
                         logger.warn("Storage limit exceeded for customer {}: {}/{}", currentCustomer.getName(),
                                 totalSizeMb, currentCustomer.getSizeLimit());
                         return Response.ERROR("error.size.limit.exceeded",
@@ -725,6 +728,15 @@ public class FilesResource {
                 final APKFileDetails apkFileDetails;
                 apkFileDetails = this.apkFileAnalyzer.analyzeFile(uploadFile.getAbsolutePath());
                 result.setFileDetails(apkFileDetails);
+
+                // Do this before returning a temp path. The Custom APK console would otherwise host an APK before
+                // its later Library create discovers the plan has no app identity slot left.
+                try {
+                    this.applicationDAO.requireApplicationSlotForPackage(apkFileDetails.getPkg());
+                } catch (ServiceQuotaExceededException e) {
+                    uploadFile.delete();
+                    return Response.ERROR(e.getErrorCode());
+                }
 
                 ApplicationVersion version;
                 if (apkFileDetails.getVersionCode() != 0) {
@@ -836,6 +848,14 @@ public class FilesResource {
             APKFileDetails meta = selectBundleMetadata(partMetadata);
             if (meta == null || meta.getPkg() == null) {
                 return Response.ERROR("error.bundle.unreadable");
+            }
+
+            // All parts describe one application identity. Refuse before hosting any of them when the customer has
+            // no remaining app slot; a version of an owned package is still allowed by the DAO's package check.
+            try {
+                applicationDAO.requireApplicationSlotForPackage(meta.getPkg());
+            } catch (ServiceQuotaExceededException e) {
+                return Response.ERROR(e.getErrorCode());
             }
 
             List<java.util.Map<String, Object>> parts = new LinkedList<>();

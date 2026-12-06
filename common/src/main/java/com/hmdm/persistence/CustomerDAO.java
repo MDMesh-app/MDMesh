@@ -152,6 +152,15 @@ public class CustomerDAO {
         return userDAO.countByCustomerId(customerId);
     }
 
+    /** A tenant may read only its own aggregate quota usage; no account rows cross this boundary. */
+    public long ownUserCount(int customerId) {
+        if (!SecurityContext.get().isSuperAdmin() && SecurityContext.get().getCurrentCustomerId()
+                .map(id -> id != customerId).orElse(true)) {
+            throw SecurityException.onAdminDataAccessViolation("count users for another customer");
+        }
+        return userDAO.mapperCountByCustomerId(customerId);
+    }
+
     public List<Customer> getAllCustomersByValue(String value) {
         if (!SecurityContext.get().isSuperAdmin()) {
             throw SecurityException.onAdminDataAccessViolation("get the list of customers");
@@ -478,6 +487,21 @@ public class CustomerDAO {
             throw new IllegalArgumentException("A service customer status is required");
         }
         return mapper.updateServiceStatus(customerId, status.value()) == 1;
+    }
+
+    /** Changes only Service Mode plan fields; the inherited CRM profile update route remains untouched. */
+    public boolean updateServiceCustomerLimits(Customer customer) {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw SecurityException.onAdminDataAccessViolation("change service customer limits");
+        }
+        if (!isServiceCustomer(mapper.findCustomerById(customer.getId()))) {
+            return false;
+        }
+        if (customer.getDeviceLimit() < 0 || customer.getUserLimit() < 0
+                || customer.getApplicationLimit() < 0 || customer.getSizeLimit() < 0) {
+            throw new IllegalArgumentException("Service customer limits cannot be negative");
+        }
+        return mapper.updateServiceLimits(customer) == 1;
     }
 
     /** Deletion safety gate for Service Mode: no tenant with device records may be removed. */

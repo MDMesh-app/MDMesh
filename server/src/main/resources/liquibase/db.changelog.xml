@@ -3440,4 +3440,23 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.11.30-service-customer-quotas" author="MDMesh" context="shared">
+        <comment>Columns,new: customers#userLimit, customers#applicationLimit. In Service Mode zero means unlimited.
+            deviceLimit and sizeLimit are inherited customer limits with the same zero-is-unlimited convention; sizeLimit
+            is measured in MiB. Keeping all four limits on the tenant row makes a plan atomic and avoids exposing the
+            legacy CRM account-type vocabulary as a service plan.</comment>
+        <sql>
+            ALTER TABLE customers ADD COLUMN userLimit INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE customers ADD COLUMN applicationLimit INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE customers ADD CONSTRAINT customers_user_limit_check CHECK (userLimit &gt;= 0);
+            ALTER TABLE customers ADD CONSTRAINT customers_application_limit_check CHECK (applicationLimit &gt;= 0);
+        </sql>
+        <rollback>
+            ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_application_limit_check;
+            ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_user_limit_check;
+            ALTER TABLE customers DROP COLUMN IF EXISTS applicationLimit;
+            ALTER TABLE customers DROP COLUMN IF EXISTS userLimit;
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

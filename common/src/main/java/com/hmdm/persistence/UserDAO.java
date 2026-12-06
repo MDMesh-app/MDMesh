@@ -50,11 +50,18 @@ import java.util.stream.Collectors;
 public class UserDAO extends AbstractDAO<User> {
     private final UserMapper mapper;
     private final int orgAdminRoleId;
+    private final ServiceQuotaDAO quotas;
 
     @Inject
-    public UserDAO(UserMapper mapper, @Named("role.orgadmin.id") int orgAdminRoleId) {
+    public UserDAO(UserMapper mapper, @Named("role.orgadmin.id") int orgAdminRoleId, ServiceQuotaDAO quotas) {
         this.mapper = mapper;
         this.orgAdminRoleId = orgAdminRoleId;
+        this.quotas = quotas;
+    }
+
+    /** Compatibility constructor for focused persistence tests. */
+    public UserDAO(UserMapper mapper, int orgAdminRoleId) {
+        this(mapper, orgAdminRoleId, null);
     }
 
     public User findByLoginOrEmail( String login ) {
@@ -76,6 +83,11 @@ public class UserDAO extends AbstractDAO<User> {
         if (!SecurityContext.get().isSuperAdmin()) {
             throw SecurityException.onAdminDataAccessViolation("count users for customer " + customerId);
         }
+        return mapper.countByCustomerId(customerId);
+    }
+
+    /** Aggregate only. Authorization belongs to the caller's customer-bound resource. */
+    public long mapperCountByCustomerId(int customerId) {
         return mapper.countByCustomerId(customerId);
     }
 
@@ -242,6 +254,9 @@ public class UserDAO extends AbstractDAO<User> {
     public void insert(User user) {
         requireConfirmedPassword("create user " + user.getLogin());
         checkGrantableAccess(user, null);
+        if (quotas != null) {
+            quotas.requireUserSlot(user.getCustomerId());
+        }
         this.mapper.insert(user);
         if (!user.isAllDevicesAvailable()) {
             List<LookupItem> groups = user.getGroups();

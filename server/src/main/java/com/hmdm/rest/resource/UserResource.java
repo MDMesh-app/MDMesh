@@ -132,6 +132,9 @@ public class UserResource {
             User userDetails;
             try {
                 userDetails = u.getId() == id ? userDAO.getUserDetails(id) : userDAO.getManagedUser(id);
+            } catch (com.hmdm.persistence.ServiceQuotaExceededException e) {
+                logger.info("User creation refused by service plan: {}", e.getErrorCode());
+                return Response.ERROR(e.getErrorCode());
             } catch (SecurityException e) {
                 logger.warn("Failed to get details of user {}: not allowed for {}", id, u.getLogin());
                 return Response.PERMISSION_DENIED();

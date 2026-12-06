@@ -105,6 +105,12 @@ public class Customer implements Serializable {
      */
     private int sizeLimit;
 
+    /** Service Mode limit of user accounts. Zero means unlimited. */
+    private int userLimit;
+
+    /** Service Mode limit of customer-owned application identities. Zero means unlimited. */
+    private int applicationLimit;
+
     /**
      * <p>Customer account type (primary / demo / small business / enterprise)</p>
      */
@@ -288,6 +294,22 @@ public class Customer implements Serializable {
 
     public void setSizeLimit(int sizeLimit) {
         this.sizeLimit = sizeLimit;
+    }
+
+    public int getUserLimit() {
+        return userLimit;
+    }
+
+    public void setUserLimit(int userLimit) {
+        this.userLimit = userLimit;
+    }
+
+    public int getApplicationLimit() {
+        return applicationLimit;
+    }
+
+    public void setApplicationLimit(int applicationLimit) {
+        this.applicationLimit = applicationLimit;
     }
 
     public int getAccountType() {

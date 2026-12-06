@@ -92,6 +92,10 @@ public interface CustomerMapper {
             "WHERE id = #{id}"})
     Customer findCustomerByIdForUpdate(@Param("id") Integer id);
 
+    /** Serializes a Service Mode plan consumption with another tenant write in the same transaction. */
+    @Select("SELECT id FROM customers WHERE id = #{id} FOR UPDATE")
+    Integer lockServiceQuotaCustomer(@Param("id") int customerId);
+
     @Select({SELECT_BASE + " WHERE LOWER(name) = LOWER(#{name}) LIMIT 1"})
     Customer findCustomerByName(@Param("name") String name);
 
@@ -113,6 +117,11 @@ public interface CustomerMapper {
 
     @Select("SELECT serviceStatus FROM customers WHERE id = #{id} AND master = FALSE AND name <> 'DEFAULT'")
     String findServiceStatus(@Param("id") int customerId);
+
+    /** Plan fields are intentionally separate from the legacy customer profile update path. */
+    @Update("UPDATE customers SET deviceLimit=#{deviceLimit}, sizeLimit=#{sizeLimit}, userLimit=#{userLimit}, " +
+            "applicationLimit=#{applicationLimit} WHERE id=#{id} AND master = FALSE AND name <> 'DEFAULT'")
+    int updateServiceLimits(Customer customer);
 
     List<Customer> searchCustomers(CustomerSearchRequest request);
 

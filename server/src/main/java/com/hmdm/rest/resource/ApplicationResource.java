@@ -252,6 +252,9 @@ public class ApplicationResource {
                 }
                 return Response.OK();
             }
+        } catch (ServiceQuotaExceededException e) {
+            logger.info("Application creation refused by service plan: {}", e.getErrorCode());
+            return Response.ERROR(e.getErrorCode());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application", e);
             return Response.DUPLICATE_APPLICATION();
@@ -305,6 +308,9 @@ public class ApplicationResource {
 
                 return Response.OK();
             }
+        } catch (ServiceQuotaExceededException e) {
+            logger.info("Web application creation refused by service plan: {}", e.getErrorCode());
+            return Response.ERROR(e.getErrorCode());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application", e);
             return Response.DUPLICATE_APPLICATION();

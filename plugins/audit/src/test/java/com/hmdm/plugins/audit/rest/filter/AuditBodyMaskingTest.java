@@ -78,6 +78,10 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.START_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout");
         route(ResourceAuditInfo.PROMOTE_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/promote");
         route(ResourceAuditInfo.CANCEL_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/cancel");
+        route(ResourceAuditInfo.CREATE_SERVICE_CUSTOMER, "POST", "/rest/private/service/customers");
+        route(ResourceAuditInfo.UPDATE_SERVICE_CUSTOMER, "POST", "/rest/private/service/customers/7/suspend");
+        route(ResourceAuditInfo.UPDATE_SERVICE_CUSTOMER_LIMITS, "POST", "/rest/private/service/customers/7/limits");
+        route(ResourceAuditInfo.TERMINATE_SERVICE_CUSTOMER, "DELETE", "/rest/private/service/customers/7");
     }
 
     /** Rules that store no body: it is mostly secret, or there is none. */

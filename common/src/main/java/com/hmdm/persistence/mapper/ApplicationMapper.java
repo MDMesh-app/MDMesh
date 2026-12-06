@@ -39,6 +39,10 @@ import com.hmdm.persistence.domain.Application;
 
 public interface ApplicationMapper {
 
+    /** Customer-owned application identities only; platform-curated applications belong to the master customer. */
+    @Select("SELECT COUNT(*) FROM applications WHERE customerId = #{customerId}")
+    long countOwnedByCustomer(@Param("customerId") int customerId);
+
     String SELECT_BASE =
             "SELECT applications.*, customers.name AS customerName, customers.master AS commonApplication, " +
                     "applicationVersions.version, applicationVersions.versionCode, applicationVersions.url, applicationVersions.parts, applicationVersions.requestedPermissions," +

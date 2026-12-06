@@ -69,6 +69,8 @@ public enum ResourceAuditInfo {
     CREATE_SERVICE_CUSTOMER("POST", "/rest/private/service/customers", true, "plugin.audit.action.service.customer.create", true, true),
     UPDATE_SERVICE_CUSTOMER("POST", Pattern.compile("/rest/private/service/customers/[^/]+/(suspend|resume)/?"),
             "plugin.audit.action.service.customer.lifecycle", true, true, true),
+    UPDATE_SERVICE_CUSTOMER_LIMITS("POST", Pattern.compile("/rest/private/service/customers/[^/]+/limits/?"),
+            "plugin.audit.action.service.customer.limits", true, true, true),
     TERMINATE_SERVICE_CUSTOMER("DELETE", Pattern.compile("/rest/private/service/customers/[^/]+/?"),
             "plugin.audit.action.service.customer.terminate", true, true, true),
     REMOVE_USER("DELETE", "/rest/private/users", false, "plugin.audit.action.remove.user", true, true),

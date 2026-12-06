@@ -78,6 +78,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     private final String baseUrl;
     private final String apkTrustedUrl;
     private final HostedFiles hostedFiles;
+    private final ServiceQuotaDAO quotas;
     private APKFileAnalyzer apkFileAnalyzer;
 
     @Inject
@@ -85,7 +86,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                           @Named("files.directory") String filesDirectory,
                           @Named("base.url") String baseUrl,
                           @Named("apk.trusted.url") String apkTrustedUrl,
-                          APKFileAnalyzer apkFileAnalyzer) {
+                          APKFileAnalyzer apkFileAnalyzer, ServiceQuotaDAO quotas) {
         this.mapper = mapper;
         this.customerDAO = customerDAO;
         this.filesDirectory = filesDirectory;
@@ -93,6 +94,14 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         this.apkTrustedUrl = apkTrustedUrl;
         this.apkFileAnalyzer = apkFileAnalyzer;
         this.hostedFiles = new HostedFiles(filesDirectory, baseUrl);
+        this.quotas = quotas;
+    }
+
+    /** Compatibility constructor for tests and callers that do not construct a Guice graph. */
+    public ApplicationDAO(ApplicationMapper mapper, CustomerDAO customerDAO,
+                          String filesDirectory, String baseUrl, String apkTrustedUrl,
+                          APKFileAnalyzer apkFileAnalyzer) {
+        this(mapper, customerDAO, filesDirectory, baseUrl, apkTrustedUrl, apkFileAnalyzer, null);
     }
 
     public List<Application> getAllApplications() {
@@ -146,6 +155,9 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         if (filePath != null && !filePath.trim().isEmpty()) {
             final int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
             Customer customer = customerDAO.findById(customerId);
+            // Parse the temporary APK before moving it into hosted storage, so an exhausted plan leaves no stray APK.
+            final APKFileDetails parsedFileDetails = this.apkFileAnalyzer.analyzeFile(filePath);
+            requireApplicationSlotForPackage(parsedFileDetails.getPkg());
 
             File movedFile = null;
             try {
@@ -175,6 +187,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             }
         }
 
+        requireApplicationSlotForPackage(application.getPkg());
         insertRecord(application, this.mapper::insertApplication);
         final ApplicationVersion applicationVersion = new ApplicationVersion(application);
 
@@ -204,6 +217,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
             application.setPkg(pkg);
             application.setVersion("0");
+            requireApplicationSlotForPackage(pkg);
 
             insertRecord(application, this.mapper::insertApplication);
 
@@ -216,6 +230,14 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         } else {
             throw SecurityException.onAnonymousAccess();
         }
+    }
+
+    /** Used by upload endpoints before they commit APK bytes to the tenant's hosted-file area. */
+    public void requireApplicationSlotForPackage(String pkg) {
+        if (quotas == null) return;
+        int customerId = SecurityContext.get().getCurrentCustomerId()
+                .orElseThrow(SecurityException::onAnonymousAccess);
+        quotas.requireApplicationSlotForPackage(customerId, pkg);
     }
 
     /**

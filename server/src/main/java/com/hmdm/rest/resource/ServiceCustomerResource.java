@@ -12,6 +12,7 @@ import com.hmdm.rest.json.CurrentPassword;
 import com.hmdm.rest.json.ServiceCustomerDeleteRequest;
 import com.hmdm.rest.json.ServiceCustomerCreateRequest;
 import com.hmdm.rest.json.ServiceCustomerSummary;
+import com.hmdm.rest.json.ServiceCustomerLimitsRequest;
 import com.hmdm.persistence.domain.Customer;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.LoginThrottle;
@@ -68,6 +69,20 @@ public class ServiceCustomerResource {
                 .map(customer -> new ServiceCustomerSummary(customer, customers.deviceCount(customer.getId()), customers.userCount(customer.getId())))
                 .collect(Collectors.toList());
         return Response.OK(result);
+    }
+
+    /** A tenant can inspect its own plan and usage, but never change it. */
+    @GET
+    @Path("/plan")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response currentPlan() {
+        if (!shared || SecurityContext.get() == null) return Response.PERMISSION_DENIED();
+        return SecurityContext.get().getCurrentUser().map(user -> {
+            Customer customer = customers.findById(user.getCustomerId());
+            if (!customers.isServiceCustomer(customer)) return Response.PERMISSION_DENIED();
+            return Response.OK(new ServiceCustomerSummary(customer, customers.deviceCount(customer.getId()),
+                    customers.ownUserCount(customer.getId())));
+        }).orElse(Response.PERMISSION_DENIED());
     }
 
     /** Export only tenant-safe metadata. Credentials, hashes, tokens, and server file paths never leave this route. */
@@ -129,6 +144,29 @@ public class ServiceCustomerResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response resume(@PathParam("id") int id, CurrentPassword password, @Context HttpServletRequest request) {
         return change(id, ServiceCustomerStatus.ACTIVE, password, request);
+    }
+
+    @POST
+    @Path("/{id}/limits")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response updateLimits(@PathParam("id") int id, ServiceCustomerLimitsRequest body,
+                                 @Context HttpServletRequest request) {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        if (body == null) return Response.ERROR("error.service.customer.invalid");
+        if (body.getDeviceLimit() < 0 || body.getUserLimit() < 0 || body.getApplicationLimit() < 0 || body.getSizeLimit() < 0) {
+            return Response.ERROR("error.service.quota.invalid");
+        }
+        Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
+                body.getOldPassword(), request);
+        if (refused != null) return refused;
+        Customer customer = customers.findById(id);
+        if (!customers.isServiceCustomer(customer)) return Response.OBJECT_NOT_FOUND_ERROR();
+        customer.setDeviceLimit(body.getDeviceLimit());
+        customer.setUserLimit(body.getUserLimit());
+        customer.setApplicationLimit(body.getApplicationLimit());
+        customer.setSizeLimit(body.getSizeLimit());
+        return customers.updateServiceCustomerLimits(customer) ? Response.OK() : Response.OBJECT_NOT_FOUND_ERROR();
     }
 
     @DELETE

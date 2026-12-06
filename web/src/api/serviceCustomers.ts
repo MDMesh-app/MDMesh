@@ -11,6 +11,10 @@ export interface ServiceCustomer {
   lastLoginTime?: number;
   deviceCount: number;
   userCount: number;
+  deviceLimit: number;
+  userLimit: number;
+  applicationLimit: number;
+  sizeLimit: number;
 }
 
 export interface CreateServiceCustomer {
@@ -20,14 +24,26 @@ export interface CreateServiceCustomer {
   administratorName: string;
   oldPassword: string;
 }
+export interface ServiceCustomerLimits {
+  deviceLimit: number;
+  userLimit: number;
+  applicationLimit: number;
+  /** MiB; zero means unlimited. */
+  sizeLimit: number;
+  oldPassword: string;
+}
 
 export const listServiceCustomers = () => apiClient.get<ServiceCustomer[]>('/private/service/customers');
+/** Read-only plan/usage view for the signed-in service customer. */
+export const getServiceCustomerPlan = () => apiClient.get<ServiceCustomer>('/private/service/customers/plan');
 export const createServiceCustomer = (body: CreateServiceCustomer) =>
   apiClient.post<string>('/private/service/customers', { ...body, oldPassword: hashPassword(body.oldPassword) });
 export const suspendServiceCustomer = (id: number, oldPassword: string) =>
   apiClient.post<void>(`/private/service/customers/${id}/suspend`, { oldPassword: hashPassword(oldPassword) });
 export const resumeServiceCustomer = (id: number, oldPassword: string) =>
   apiClient.post<void>(`/private/service/customers/${id}/resume`, { oldPassword: hashPassword(oldPassword) });
+export const updateServiceCustomerLimits = (id: number, body: ServiceCustomerLimits) =>
+  apiClient.post<void>(`/private/service/customers/${id}/limits`, { ...body, oldPassword: hashPassword(body.oldPassword) });
 export const exportServiceCustomer = (id: number) => apiClient.get<Record<string, unknown>>(`/private/service/customers/${id}/export`);
 export const deleteServiceCustomer = (id: number, oldPassword: string, terminateDevices = false) =>
   apiClient.del<void>(`/private/service/customers/${id}`, { oldPassword: hashPassword(oldPassword), terminateDevices });

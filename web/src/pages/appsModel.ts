@@ -218,3 +218,18 @@ export function formatBytes(n: number): string {
 export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : '';
 }
+
+/** Human-readable Service Mode plan refusals. The server error keys stay stable for API clients. */
+export function quotaErrorText(e: unknown): string | null {
+  const message = errorText(e);
+  switch (message) {
+    case 'error.service.quota.applications.exceeded':
+      return 'Your personal app limit has been reached. Remove an app or ask the service administrator to raise the plan limit.';
+    case 'error.service.quota.users.exceeded':
+      return 'Your user limit has been reached. Ask the service administrator to raise the plan limit.';
+    case 'error.size.limit.exceeded':
+      return 'Your storage limit has been reached. Remove uploaded files or ask the service administrator to raise the plan limit.';
+    default:
+      return null;
+  }
+}

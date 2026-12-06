@@ -104,4 +104,22 @@ public class ServiceCustomerResourceTest {
         assertEquals("error.permission.denied", privateResource.list().getMessage());
         assertTrue(customers.calls.isEmpty());
     }
+
+    @Test
+    public void tenantCanReadOnlyItsOwnQuotaSummary() {
+        Customer customer = new Customer();
+        customer.setId(2); customer.setName("Family"); customer.setDeviceLimit(3); customer.setUserLimit(4);
+        customer.setApplicationLimit(5); customer.setSizeLimit(512);
+        customers.answer("findCustomerById", a -> customer);
+        devices.answer("countAllDevicesForCustomer", a -> 2L);
+        SecurityContext.init(Fakes.user(7, 2, "devices"));
+
+        Response response = resource.currentPlan();
+
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        ServiceCustomerSummary summary = (ServiceCustomerSummary) response.getData();
+        assertEquals(2, summary.getDeviceCount());
+        assertEquals(3, summary.getDeviceLimit());
+        assertEquals(4, summary.getUserLimit());
+    }
 }

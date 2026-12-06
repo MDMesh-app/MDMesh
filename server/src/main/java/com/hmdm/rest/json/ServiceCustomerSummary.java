@@ -18,6 +18,10 @@ public class ServiceCustomerSummary {
     private final Long lastLoginTime;
     private final long deviceCount;
     private final long userCount;
+    private final int deviceLimit;
+    private final int userLimit;
+    private final int applicationLimit;
+    private final int sizeLimit;
 
     public ServiceCustomerSummary(Customer customer, long deviceCount, long userCount) {
         this.id = customer.getId();
@@ -29,6 +33,10 @@ public class ServiceCustomerSummary {
         this.lastLoginTime = customer.getLastLoginTime();
         this.deviceCount = deviceCount;
         this.userCount = userCount;
+        this.deviceLimit = customer.getDeviceLimit();
+        this.userLimit = customer.getUserLimit();
+        this.applicationLimit = customer.getApplicationLimit();
+        this.sizeLimit = customer.getSizeLimit();
     }
 
     public int getId() { return id; }
@@ -40,4 +48,8 @@ public class ServiceCustomerSummary {
     public Long getLastLoginTime() { return lastLoginTime; }
     public long getDeviceCount() { return deviceCount; }
     public long getUserCount() { return userCount; }
+    public int getDeviceLimit() { return deviceLimit; }
+    public int getUserLimit() { return userLimit; }
+    public int getApplicationLimit() { return applicationLimit; }
+    public int getSizeLimit() { return sizeLimit; }
 }

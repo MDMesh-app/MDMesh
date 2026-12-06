@@ -29,8 +29,8 @@ New
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
   only.
 - Configurations can block adding and removing accounts (Security → **Accounts**), so nobody adds a second Google
-  account to a managed phone or removes the one it was set up with. Accounts already on the device stay. Needs agent
-  0.7.0; Not managed lifts the block (#141).
+  account to a managed phone or removes the one it was set up with. Accounts already on the device stay, and an app
+  that manages its own accounts can still add them itself. Needs agent 0.7.0; Not managed lifts the block (#141).
 
 Fixes
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs

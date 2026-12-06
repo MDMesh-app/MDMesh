@@ -228,6 +228,19 @@ describe('configuration sections: changes', () => {
     await waitFor(() => expect(toastText()).toContain('Configuration saved'));
   });
 
+  it.each([
+    { stored: null, pick: 'Block', saved: false },
+    { stored: false, pick: 'Allow', saved: true },
+    { stored: false, pick: 'Not managed', saved: null },
+  ])('saves Accounts $pick as $saved', async ({ stored, pick, saved }) => {
+    const { puts } = open({ config: { modifyAccounts: stored } });
+    const accounts = await screen.findByRole('radiogroup', { name: 'Accounts' });
+    fireEvent.click(within(accounts).getByRole('radio', { name: pick }));
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toHaveProperty('modifyAccounts', saved);
+  });
+
   it('leaves extensions out of a save that changes none of them, as before', async () => {
     const { puts } = open({ config });
     await demoLabel();

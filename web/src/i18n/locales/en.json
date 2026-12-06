@@ -31,5 +31,9 @@
   },
   "device.commands.by.user": {
     "defaultMessage": "by a user"
+  },
+  "enroll.wifi.securityHelp": {
+    "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
+    "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
   }
 }

@@ -84,3 +84,6 @@ tests/proxy-e2e/.e2e-data/
 
 # setup.sh: the database dumps it takes before an update
 /backups
+
+# the updaters' lock: one of setup.sh, the one-click update and Roll back at a time (supervisor/updater.sh)
+/.update.lock

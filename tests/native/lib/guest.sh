@@ -14,6 +14,11 @@
 #                                  the manifest); with rig-key the release itself carries that key too
 #   update <out> <repo>            the documented update, as t2user: `sudo ./setup.sh --update --native`, without -y and
 #                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
+#   pg-start                       PostgreSQL installed and started with its init script, as on a host without systemd
+#                                  (where nothing else starts it)
+#   update-locked <out> <repo>     the same update while another updater holds the install's update lock
+#   update-lock                    the update lock (the checkout's .update.lock): its owner and mode, then "free" when no
+#                                  process has it open and it can be taken, else "held" and who has it open; or "missing"
 #   move-clone <version>           as t2user, with sudo: the checkout detached at origin's v<version>, as an update that stopped
 #                                  after moving it leaves it (an older setup.sh's --update, then "no" at its question)
 #   decline <out>                  as t2user: `sudo ./setup.sh --native`, answering "no" to its question; output to <out>
@@ -261,6 +266,25 @@ cmd_update() {
   return "$rc"
 }
 
+cmd_pg_start() {
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql > /dev/null && service postgresql start
+}
+
+# cmd_update_locked OUT REPO: cmd_update while another updater (flock(1) here) holds the update lock, as a one-click
+# update, Roll back or another ./setup.sh would (supervisor/updater.sh). -o: the update itself gets no lock fd.
+cmd_update_locked() { flock -n -E 98 -o "$CHECKOUT/.update.lock" bash "$0" update "$@"; }
+
+# cmd_update_lock: see the header. A process that keeps the lock open (a daemon an installer run started, say) keeps
+# it held, and every later ./setup.sh stops.
+cmd_update_lock() {
+  local f=$CHECKOUT/.update.lock who
+  [ -e "$f" ] || { echo missing; return 0; }
+  who=$(find /proc/[0-9]*/fd -maxdepth 1 -lname "$f" 2>/dev/null | cut -d/ -f3 | sort -un \
+        | while read -r p; do printf ' %s(%s)' "$(cat "/proc/$p/comm" 2>/dev/null)" "$p"; done) || true
+  if [ -z "$who" ] && flock -n "$f" true; then echo "$(stat -c '%U:%G %a' "$f") free"
+  else echo "$(stat -c '%U:%G %a' "$f") held${who:- (no open fd found)}"; fi
+}
+
 # cmd_move_clone VERSION: as an older setup.sh's --update moves it, under sudo from t2user (so as root, with SUDO_UID
 # set, which is how git accepts t2user's checkout): fetch the tag from origin, then a detached checkout of it. Not as
 # t2user: origin (/t2/origin.git, made by update-release) is root's, and git refuses another user's repository
@@ -441,7 +465,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

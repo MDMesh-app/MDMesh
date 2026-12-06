@@ -37,5 +37,8 @@
   },
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
+  },
+  "settings.updates.refused": {
+    "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   }
 }

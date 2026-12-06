@@ -83,7 +83,7 @@ class OfflineKioskReturnTest {
         applier = KioskApplier(controller, store, AndroidKioskHomeSwitch(context, home), home) {
             controller.isLocked(context)
         }
-        configApplier = ConfigApplier({ ResolvedToggles(emptyMap()) }, applier, {}, config, setPowerMode = {})
+        configApplier = ConfigApplier({ ResolvedToggles(emptyMap()) }, applier, config, emptyList())
     }
 
     @After

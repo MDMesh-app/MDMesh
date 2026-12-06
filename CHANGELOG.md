@@ -48,6 +48,9 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
+  An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
+  when another rule in the same configuration failed.
 
 ## v0.6.2 — 2026-12-01
 

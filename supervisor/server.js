@@ -8,7 +8,7 @@ const cp = require('child_process');
 const path = require('path');
 const crypto = require('crypto');
 const { semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, hostPlatform, imageTags, imagePins, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp, fetchAsset,
-  envValue, applyLine, applyRefusal, deploymentAdminVerdict, legacyDeploymentAdmin } = require('./lib');
+  envValue, applyLine, applyRefusal, refusal, deploymentAdminVerdict, legacyDeploymentAdmin } = require('./lib');
 
 const PORT = +(process.env.SUPERVISOR_PORT || 9000);
 // Bind address. Docker keeps the default (all interfaces — the container has no published ports);
@@ -32,6 +32,9 @@ const POLL_MS = (+(process.env.POLL_INTERVAL_HOURS || 6)) * 3600 * 1000;
 // not only at the next poll.
 const RETRY_MS = Math.min(POLL_MS / 10, 5 * 60 * 1000);
 const ROLLBACK_SCRIPT = path.join(__dirname, 'rollback.sh');
+// A run apply.sh or rollback.sh refused (lib.js refusal), and the pending auto-apply retry after a refused update.
+let refused = null;
+let lockWait = null;
 
 // The running release. With one-click apply (Docker) the source of truth is CURRENT_VERSION in the project's .env
 // (mounted at /project): apply.sh and rollback.sh rewrite it there, and compose reads the image tags from the same
@@ -110,7 +113,7 @@ function blockAuto(v) {
   console.log('[auto] will not auto-apply', v, 'again (apply failed or rolled back); Update still applies it by hand');
 }
 
-let state = { current: currentVersion, latest: null, updateAvailable: false, blocked: null, blockedCode: null, platform: hostPlatform(), verified: false, checkedAt: null, error: 'not polled yet', missedSecurity: [], apply: null, auto: autoUpdate, autoSkipped: skipVersion, applySupported: APPLY_SUPPORTED };
+let state = { current: currentVersion, latest: null, updateAvailable: false, blocked: null, blockedCode: null, platform: hostPlatform(), verified: false, checkedAt: null, error: 'not polled yet', missedSecurity: [], apply: null, auto: autoUpdate, autoSkipped: skipVersion, applySupported: APPLY_SUPPORTED, refused: null };
 
 async function ghJson(url) {
   const headers = { 'User-Agent': 'mdmesh-updater', Accept: 'application/vnd.github+json' };
@@ -295,6 +298,7 @@ function setStatus(args) {
   state = {
     ...shapeStatus({ ...args, blocked }),
     apply,
+    refused,
     auto: autoUpdate,
     autoSkipped: skipVersion,
     applySupported: APPLY_SUPPORTED,
@@ -479,6 +483,7 @@ function maybeAutoApply() {
   if (!APPLY_SUPPORTED) return;
   if (!autoUpdate || !state.updateAvailable) return;
   if (apply && !isTerminal(apply.phase)) return; // an apply is already running
+  if (lockWait) return; // the last update was refused: tried again when the wait ends
   const { version } = imageTags(lastManifest);
   if (version && version === skipVersion) return; // failed or rolled back from — don't loop
   console.log('[auto] verified update', version, '→ self-applying');
@@ -551,6 +556,13 @@ function spawnPhases(args, onClose) {
   child.on('close', (code) => onClose(code, final));
 }
 
+// True when the run that ended with `code` was refused: then the record is put back to `before`, never 'failed'.
+function wasRefused(code, before) {
+  const r = refusal(code, apply, before);
+  if (r) { ({ apply, refused } = r); state = { ...state, apply, refused }; }
+  return !!r;
+}
+
 // Apply the verified update. `trigger` is 'manual' or 'auto'. Only called when an update is available.
 function startApply(trigger) {
   if (apply && !isTerminal(apply.phase)) return { ok: false, code: 409, msg: 'apply already in progress' };
@@ -563,9 +575,16 @@ function startApply(trigger) {
   // The signed digests apply.sh pins (applyRefusal has checked them; apply.sh checks them again against .env).
   const pins = imagePins(lastManifest, imageOwner);
 
+  const before = apply;
   apply = { phase: 'authorizing', fromVersion: currentVersion, toVersion, trigger, startedAt: Date.now(), finishedAt: null, error: null };
-  state.apply = apply;
+  state.apply = apply; state.refused = refused = null;
   spawnPhases([APPLY_SCRIPT, toVersion, pins.server, pins.web, pins.supervisor], (code, final) => {
+    if (wasRefused(code, before)) {
+      // Not a failed version. Auto-apply waits RETRY_MS, one wait at a time: a refresh now would start it again at
+      // once, and there is nothing new to ask GitHub.
+      if (!lockWait) lockWait = setTimeout(() => { lockWait = null; maybeAutoApply(); }, RETRY_MS);
+      return;
+    }
     // .env is the record of what is running now: toVersion on success, the restored version after apply.sh rolled back.
     currentVersion = readCurrentVersion(code === 0 ? toVersion : currentVersion);
     // apply.sh exits non-zero after any failure, ending at rolled_back or failed.
@@ -583,9 +602,11 @@ function startApply(trigger) {
 // the safety net when an apply leaves the deployment broken — reachable from the recovery page.
 function startRollback() {
   if (apply && !isTerminal(apply.phase)) return { ok: false, code: 409, msg: 'an apply/rollback is already in progress' };
+  const before = apply;
   apply = { phase: 'rollback', fromVersion: currentVersion, toVersion: null, trigger: 'rollback', startedAt: Date.now(), finishedAt: null, error: null };
-  state.apply = apply;
+  state.apply = apply; state.refused = refused = null;
   spawnPhases([ROLLBACK_SCRIPT], (code) => {
+    if (wasRefused(code, before)) return;
     // After a good restore rollback.sh wrote the restored CURRENT_VERSION to .env, so `current` follows it and the
     // version just rolled away from is offered again; after a failed one .env (and so `current`) is unchanged.
     currentVersion = readCurrentVersion(currentVersion);

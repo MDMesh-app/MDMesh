@@ -11,5 +11,8 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "settings.updates.refused": {
+    "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   }
 }

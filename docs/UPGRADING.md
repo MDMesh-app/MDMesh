@@ -396,6 +396,10 @@ exited or credentials cleared while the older agent ran.
   that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
+- **Bluetooth and USB storage: Not managed lifts a block.** Nothing to do. A Bluetooth or USB storage block that an
+  older agent kept after a switch to Not managed stays until you choose Allow. The exception is a device that updated
+  before it received that configuration, or while that configuration still had a failed setting. Agent 0.7.0 lifts
+  the block when it applies the configuration.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45

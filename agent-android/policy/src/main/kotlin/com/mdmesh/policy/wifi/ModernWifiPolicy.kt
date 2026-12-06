@@ -1,8 +1,8 @@
 package com.mdmesh.policy.wifi
 
 import android.os.Build
-import android.os.UserManager
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.UserRestrictions
 
 /**
  * Wi-Fi strategy for API 30+ (Android 11+).
@@ -26,9 +26,9 @@ internal class ModernWifiPolicy(
         // itself is the separate `wifiRadio` policy (WifiRadioPolicy), so a stored wifi=false
         // never turns a device's Wi-Fi off.
         if (enabled) {
-            handle.dpm.clearUserRestriction(handle.admin, UserManager.DISALLOW_CONFIG_WIFI)
+            handle.dpm.clearUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
         } else {
-            handle.dpm.addUserRestriction(handle.admin, UserManager.DISALLOW_CONFIG_WIFI)
+            handle.dpm.addUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
         }
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "modern wifi setEnabled failed") }

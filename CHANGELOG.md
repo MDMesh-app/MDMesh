@@ -18,6 +18,9 @@ Upgrading
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 New
+- Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
+  choose Allow to lift it. Allow now reports deferred when something other than MDMesh still blocks Bluetooth or USB
+  storage, and Block when Android didn't record the block (thanks @steveclarke for the design).
 - A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log

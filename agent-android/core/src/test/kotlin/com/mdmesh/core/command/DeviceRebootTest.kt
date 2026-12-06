@@ -1,6 +1,7 @@
 package com.mdmesh.core.command
 
 import android.os.DeadSystemException
+import android.os.RemoteException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -43,9 +44,11 @@ class DeviceRebootTest {
     @Test
     fun `a call that throws fails with that cause`() {
         val inCall = IllegalStateException("Cannot be called with ongoing call on the device")
-        val other = SecurityException("not admin")
+        val notAdmin = SecurityException("not admin")
+        val binder = RuntimeException(RemoteException("binder reply failed")) // rethrowFromSystemServer, not a death
+        val other = RuntimeException("unexpected")
 
-        for (cause in listOf(inCall, other)) {
+        for (cause in listOf(inCall, notAdmin, binder, other)) {
             val outcome = DeviceReboot(isDeviceOwner = { true }, call = { throw cause }).reboot(before = {})
             assertEquals(DeviceReboot.Outcome.Failed(cause), outcome)
         }

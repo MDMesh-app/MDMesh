@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -31,6 +32,9 @@ class PendingResultsPrefsTest {
 
         PendingResults(context).addNow(rebooting)
 
+        // On disk, not only in the preferences this process caches (the second PendingResults shares them).
+        val file = File(context.dataDir, "shared_prefs/mdm_pending_results.xml")
+        assertTrue(file.readText(), file.readText().contains("rebooting"))
         assertEquals(listOf(rebooting), PendingResults(context).drain())
     }
 

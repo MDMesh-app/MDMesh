@@ -23,6 +23,20 @@ android {
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.15"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        
+        val envBaseUrl = (project.findProperty("mdmBaseUrl") as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("MDM_BASE_URL").orEmpty()
+        val envEnrollToken = (project.findProperty("mdmEnrollToken") as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("MDM_ENROLL_TOKEN").orEmpty()
+        val envHidePackages = (project.findProperty("mdmHidePackages") as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("MDM_HIDE_PACKAGES").orEmpty()
+        buildConfigField("String", "MDM_BASE_URL", "\"$envBaseUrl\"")
+        buildConfigField("String", "MDM_ENROLL_TOKEN", "\"$envEnrollToken\"")
+        buildConfigField("String", "MDM_HIDE_PACKAGES", "\"$envHidePackages\"")
+
 
         // The agent is English-only (app/src/main/res/values). Drop the libraries' translations (AppCompat's
         // action-bar and search strings, which no agent screen shows): about -105 KB in the release APK.
@@ -59,7 +73,6 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
-            buildConfigField("String", "MDM_BASE_URL", "\"https://mdm.local/\"")
         }
         getByName("release") {
             isMinifyEnabled = true
@@ -73,7 +86,6 @@ android {
             if (System.getenv("MDM_RELEASE_STORE_FILE") != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            buildConfigField("String", "MDM_BASE_URL", "\"https://mdm.example.com/\"")
         }
     }
 

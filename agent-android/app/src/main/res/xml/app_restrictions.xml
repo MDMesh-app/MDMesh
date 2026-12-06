@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+    <restriction
+        android:key="com.mdmesh.SERVER_URL"
+        android:restrictionType="string"
+        android:title="Server URL" />
+    <restriction
+        android:key="com.mdmesh.ENROLL_TOKEN"
+        android:restrictionType="string"
+        android:title="Enrollment token" />
+    <restriction
+        android:key="com.mdmesh.HIDE_PACKAGES"
+        android:restrictionType="string"
+        android:title="Packages to hide" />
+</restrictions>
+

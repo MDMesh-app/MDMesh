@@ -3363,4 +3363,12 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.03-agentCommand-configuredKiosk" author="lunacy" context="common">
+        <comment>Columns,new: agentCommand#configured (Return to configured kiosk), #deliveredKioskGeneration</comment>
+        <sql>ALTER TABLE agentCommand ADD COLUMN configured BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE agentCommand ADD COLUMN deliveredKioskGeneration BIGINT;</sql>
+        <rollback>ALTER TABLE agentCommand DROP COLUMN deliveredKioskGeneration;
+            ALTER TABLE agentCommand DROP COLUMN configured;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

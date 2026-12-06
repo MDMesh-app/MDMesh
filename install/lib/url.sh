@@ -105,3 +105,48 @@ mdm_check_host() {
   return 1
 }
 # <<< url.sh functions <<<
+# _mdm_origin URL: scheme://host[:port] of a URL mdm_check_base_url passed, as the server compares addresses: the host
+# in lowercase, the default port (443, 80) and any path dropped.
+_mdm_origin() {
+  local scheme=${1%%://*} hp=${1#*://}
+  hp=$(printf '%s' "${hp%%/*}" | tr '[:upper:]' '[:lower:]')
+  case "$scheme:$hp" in https:*:443) hp=${hp%:443} ;; http:*:80) hp=${hp%:80} ;; esac
+  printf '%s://%s' "$scheme" "$hp"
+}
+# _mdm_uri_host HOST: succeeds when HOST (from a URL mdm_check_base_url passed) is one java.net.URI, and so the server,
+# takes: an IPv4 address, a host name (with dots, its last label starts with a letter), or a well-formed [IPv6] address.
+_mdm_uri_host() {
+  local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
+  case "$h" in
+    \[*\]) h=${h:1:-1} ;;
+    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
+  esac
+  [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
+  case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac
+  [[ $lo =~ ^($g(:$g)*)?$ && $hi =~ ^($g(:$g)*)?$ ]] || return 1
+  lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
+  [ $((${#lo} + ${#hi})) -le 7 ]
+}
+# mdm_check_agent_addresses LIST BASE_URL: checks AGENT_ADDRESSES as far as an installer can before the server stops:
+# each comma-separated entry like a base URL (no scheme means https) and with a host the server takes, and at most 2
+# distinct addresses besides BASE_URL. Otherwise it prints why to stderr and fails. The server applies the exact rule
+# when it starts.
+mdm_check_agent_addresses() {
+  local a o h n=0 seen=' ' addrs
+  case "$1" in
+    *$'\n'*) echo "AGENT_ADDRESSES has a line break: list the addresses on one line, comma-separated." >&2; return 1 ;;
+  esac
+  [ -z "$2" ] || seen=" $(_mdm_origin "$2") "
+  IFS=, read -ra addrs <<< "$1"
+  for a in ${addrs[@]+"${addrs[@]}"}; do
+    read -r a <<< "$a"; [ -n "$a" ] || continue
+    case "$a" in *://*) ;; *) a="https://$a" ;; esac
+    mdm_check_base_url a || { echo "Fix that entry in AGENT_ADDRESSES." >&2; return 1; }
+    o=$(_mdm_origin "$a"); h=${o#*://}
+    case "$h" in \[*) h=${h%%]*}] ;; *) h=${h%%:*} ;; esac
+    _mdm_uri_host "$h" \
+      || { echo "AGENT_ADDRESSES: \"$h\" is not a host name or IP address the server accepts." >&2; return 1; }
+    case "$seen" in *" $o "*) ;; *) seen="$seen$o "; n=$((n + 1)) ;; esac
+  done
+  [ "$n" -le 2 ] || { echo "AGENT_ADDRESSES lists $n addresses besides BASE_URL; at most 2 are allowed." >&2; return 1; }
+}

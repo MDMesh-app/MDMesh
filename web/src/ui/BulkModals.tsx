@@ -25,7 +25,7 @@ import { EXIT_PIN_RULE, exitPinValid } from '../data/configurationRules';
 import {
   buildKioskPayload,
   configuredKiosk,
-  configuredKioskCommand,
+  CONFIGURED_KIOSK_COMMAND,
   configuredKioskSummary,
   EXIT_PIN_HELP,
   EXIT_PIN_PLACEHOLDER,
@@ -279,31 +279,23 @@ export function RunActionModal({
     }
   }
 
-  /** One `kiosk.enter` per configuration, each carrying the kiosk that configuration defines. */
+  /** One `kiosk.enter` for the devices whose configuration has a kiosk; the server fills in each one's own. */
   async function returnToConfiguredKiosk() {
     if (!groups) return;
     setBusy(true);
     setSendErr(null);
-    let queued = 0;
-    let skipped = groups.filter((g) => !g.kiosk).reduce((n, g) => n + g.ids.length, 0);
+    const ready = groups.filter((g) => g.kiosk).flatMap((g) => g.ids);
     try {
-      for (const g of groups) {
-        if (!g.kiosk) continue;
-        const res = await bulkQueueCommand(g.ids, { type: 'kiosk.enter', payload: configuredKioskCommand(g.kiosk) });
-        queued += res.queued ?? 0;
-        skipped += res.skipped?.length ?? 0;
-      }
+      const res = await bulkQueueCommand(ready, { type: 'kiosk.enter', payload: CONFIGURED_KIOSK_COMMAND });
+      const skipped = groups.filter((g) => !g.kiosk).reduce((n, g) => n + g.ids.length, 0) + (res.skipped?.length ?? 0);
       toast.push(
         'ok',
         'Return to configured kiosk queued',
-        `Queued for ${plural(queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.',
+        `Queued for ${plural(res.queued ?? 0)}` + (skipped ? ` (${skipped} skipped)` : '') + '.',
       );
       finish();
     } catch (e) {
-      setSendErr(
-        `Couldn’t queue the command: ${errText(e) || 'the server didn’t accept it'}.` +
-          (queued ? ` It was already queued for ${plural(queued)}.` : ''),
-      );
+      setSendErr(`Couldn’t queue the command: ${errText(e) || 'the server didn’t accept it'}.`);
     } finally {
       setBusy(false);
     }

@@ -28,6 +28,7 @@ import com.hmdm.auth.HmdmAuthInterface;
 import com.hmdm.auth.LocalAuth;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.rest.filter.LegacyDeviceApiFilter;
+import com.hmdm.util.AgentAddresses;
 import org.slf4j.LoggerFactory;
 
 import javax.servlet.ServletContext;
@@ -114,6 +115,9 @@ public class ConfigureModule extends AbstractModule {
     protected void configure() {
         this.bindConstant().annotatedWith(Names.named(filesDirectoryParameter)).to(this.context.getInitParameter(filesDirectoryParameter));
         this.bindConstant().annotatedWith(Names.named(baseUrlParameter)).to(this.context.getInitParameter(baseUrlParameter));
+        // AGENT_ADDRESSES: an invalid entry stops the server here (Initializer reports it).
+        this.bind(AgentAddresses.class).toInstance(AgentAddresses.parse(
+                this.context.getInitParameter("agent.addresses"), this.context.getInitParameter(baseUrlParameter)));
         this.bindConstant().annotatedWith(Names.named(pluginFilesDirectoryParameter)).to(this.context.getInitParameter(pluginFilesDirectoryParameter));
         this.bindConstant().annotatedWith(Names.named(usageScenarioParameter)).to(this.context.getInitParameter(usageScenarioParameter));
         this.bindConstant().annotatedWith(Names.named(secureEnrollmentParameter)).to(secureEnrollment(this.context));

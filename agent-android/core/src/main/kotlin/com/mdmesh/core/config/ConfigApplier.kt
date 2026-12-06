@@ -383,21 +383,21 @@ class ConfigApplier(
     }
 
     /**
-     * Whether [doc]'s kiosk waits for the setup wizard rather than enter now ([UserSetup]): only with lock task off,
-     * as a running kiosk has nothing to wait for. Not waiting ends a wait. Decided here, under the configuration lock,
+     * Whether [doc]'s kiosk waits for the setup wizard rather than enter now ([UserSetup]). A kiosk running now was
+     * entered this run, so it doesn't wait; lock task itself is no sign of that, as the system starts the kiosk HOME
+     * locked at boot, while this re-apply runs. Not waiting ends a wait. Decided here, under the configuration lock,
      * at every apply and re-apply: whatever flag a wait left is only the watch for setup and the cap. A check that
      * throws waits for nothing: the kiosk enters, as it always has.
      */
     private fun kioskWaits(doc: ConfigApplyPayload): Boolean {
-        val waits = doc.kiosk != null &&
-            runCatching { !kiosk.lockTaskActive() && userSetup.kioskWaits() }.getOrDefault(false)
+        val waits = doc.kiosk != null && runCatching { userSetup.kioskWaits() }.getOrDefault(false)
         if (!waits) runCatching { userSetup.endWait() }
         return waits
     }
 
-    /** [applyKiosk], unless the kiosk [waits] for the setup wizard ([kioskWaits]): reported then, not entered. */
+    /** [applyKiosk], unless the kiosk [waits] for the setup wizard ([kioskWaits]): held then, and reported applied. */
     private suspend fun kioskOutcome(doc: ConfigApplyPayload, previousKiosk: Boolean, waits: Boolean): String? =
-        if (waits) KIOSK_WAITS.also { kiosk.holdForSetup() } else applyKiosk(doc, previousKiosk)
+        if (waits) ConfigOutcome.APPLIED.also { kiosk.holdForSetup() } else applyKiosk(doc, previousKiosk)
 
     /** @return the kiosk outcome, or null when nothing was asserted or exited (the key is then omitted). */
     private suspend fun applyKiosk(doc: ConfigApplyPayload, previousConfigHadKiosk: Boolean): String? {
@@ -457,9 +457,6 @@ class ConfigApplier(
     companion object {
         private const val POLICIES = "policies."
         private const val KIOSK = "kiosk"
-
-        /** What a kiosk waiting for the setup wizard reports: chosen here only. */
-        private val KIOSK_WAITS = ConfigOutcome.deferred(UserSetup.INCOMPLETE)
 
         /** The kiosk guard's own outcome, apart from [KIOSK]: never a configured kiosk's, never in `unreleased`. */
         const val KIOSK_GUARD = "kiosk.guard"

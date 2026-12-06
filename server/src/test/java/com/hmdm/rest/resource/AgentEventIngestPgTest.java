@@ -553,6 +553,61 @@ public class AgentEventIngestPgTest {
         assertEquals("not recorded", new Actor(null, null, null, null), history.get(1).actor());
     }
 
+    /** A command inserted and claimed through the real DAO, as the console queues it and a check-in delivers it. */
+    private static AgentCommand deliver(String type, boolean configured) {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType(type);
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        cmd.setConfigured(configured);
+        dao.insert(cmd);
+        assertTrue(dao.claimForDelivery(cmd, System.currentTimeMillis()));
+        return cmd;
+    }
+
+    /** The device reports {@code cmd} done, as the check-in records it. */
+    private static void done(AgentCommand cmd) {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        dao.markResultWithTime(AgentCheckInLimitsTest.DEVICE, cmd.getId(), "done", null, System.currentTimeMillis());
+        dao.recordDone(AgentCheckInLimitsTest.DEVICE, cmd.getId());
+    }
+
+    private static String commandValue(String column, AgentCommand cmd) throws Exception {
+        return value("SELECT " + column + " FROM " + schema + ".agentCommand WHERE id = " + cmd.getId(), "devices");
+    }
+
+    @Test
+    public void eachKioskDeliveryStampsItsGenerationAndOnlyTheCurrentConfiguredReturnMarks() throws Exception {
+        AgentCommand ring = deliver("device.ring", false);
+        assertEquals("false", commandValue("configured", ring));
+        assertNull("no generation for a command that doesn't change the kiosk",
+                commandValue("deliveredKioskGeneration", ring));
+
+        AgentCommand configured = deliver("kiosk.enter", true);
+        AgentCommand exit = deliver("kiosk.exit", false);
+        assertEquals("true", commandValue("configured", configured));
+        assertEquals("1", commandValue("deliveredKioskGeneration", configured));
+        assertEquals("2", commandValue("deliveredKioskGeneration", exit));
+        assertEquals("2", value("kioskGeneration", "device_state"));
+
+        done(configured);
+        assertNull("an exit went out after it", value("kioskReturnGeneration", "device_state"));
+
+        AgentCommand custom = deliver("kiosk.enter", false);
+        done(custom);
+        assertNull("a custom kiosk is not the configured one", value("kioskReturnGeneration", "device_state"));
+
+        AgentCommand current = deliver("kiosk.enter", true);
+        injector.getInstance(AgentCommandDAO.class).recordDone(AgentCheckInLimitsTest.DEVICE, current.getId());
+        assertNull("not done yet", value("kioskReturnGeneration", "device_state"));
+        done(current);
+        assertEquals("4", value("kioskReturnGeneration", "device_state"));
+        done(current);
+        assertEquals("a done sent again marks it again", "4", value("kioskReturnGeneration", "device_state"));
+    }
+
     @Test
     public void theDatabaseRefusesAnOriginItDoesNotKnow() throws Exception {
         queueCommand();

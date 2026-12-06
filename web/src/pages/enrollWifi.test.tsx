@@ -29,7 +29,7 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     const note = document.getElementById('v2-enroll-wifi-issue');
     expect(note?.textContent).toMatch(/Enter the Wi-Fi password/);
     expect(note?.closest('[role="status"]')).not.toBeNull();
-    expect(main.getByLabelText('Security').getAttribute('aria-describedby')).toBe('v2-enroll-wifi-issue');
+    expect(main.getByLabelText('Security').getAttribute('aria-describedby')?.split(' ')).toContain('v2-enroll-wifi-issue');
 
     fireEvent.change(password, { target: { value: 'long-enough-1' } });
     await waitFor(() => expect(password.getAttribute('aria-describedby')).toBeNull(), LOAD);
@@ -61,6 +61,22 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     await waitFor(() => expect(region.textContent).toMatch(/Enter the Wi-Fi password/), LOAD);
     expect(document.getElementById('v2-enroll-wifi-issue')).toBe(region);
     expect(region.isConnected).toBe(true);
+    await settled();
+  });
+
+  it('says on the Security field that WPA / WPA2 also joins a WPA2/WPA3 network', async () => {
+    stubApi((path: string, init?: RequestInit): unknown => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/configurations/search') return [];
+      if (p === '/agent/v1/token' && init?.method === 'POST') return { token: 'tok-1', expiresAt: Date.now() + 3600_000 };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/enroll' });
+    const main = within(await screen.findByRole('main', undefined, LOAD));
+    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
+    const ids = main.getByLabelText('Security').getAttribute('aria-describedby')?.split(' ') ?? [];
+    const help = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(help).toMatch(/WPA \/ WPA2 also joins a WPA2\/WPA3 network, with WPA3 where the phone supports it/);
     await settled();
   });
 

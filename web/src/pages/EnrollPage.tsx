@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { defineMessages, useIntl } from 'react-intl';
 import { ApiError } from '../api/client';
 import { getConfigurations, type Configuration } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
@@ -222,7 +223,16 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
 }
 
 /** Enroll. Classic: pages/EnrollPage.tsx. */
+const wifiMessages = defineMessages({
+  securityHelp: {
+    id: 'enroll.wifi.securityHelp',
+    defaultMessage: 'WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.',
+    description: 'Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)',
+  },
+});
+
 export function EnrollPage() {
+  const intl = useIntl();
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
 
@@ -570,7 +580,10 @@ export function EnrollPage() {
                   spellCheck={false}
                 />
               </Field>
-              <Field label="Security">
+              <Field
+                label="Security"
+                help={intl.formatMessage(wifiMessages.securityHelp)}
+              >
                 <Select
                   value={wifiSec}
                   aria-describedby={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}

@@ -147,7 +147,7 @@ class ProbeErrorFailClosedTest {
 
     @Test
     fun `policy apply fails the command for a key whose check throws`() = runTest {
-        val handler = PolicyApplyHandler(resolver::current)
+        val handler = PolicyApplyHandler(resolver::current) { it() }
         fun command() = CommandEnvelope(
             commandId = "c1",
             issuedAt = "2026-01-01T00:00:00Z",

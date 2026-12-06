@@ -166,6 +166,7 @@ public class UserResource {
             userDetails.setDeploymentAdmin(unsecureDAO.mayManageDeployment(userDetails));
             userDetails.setResourceDeletionAllowed(SecurityContext.get().getResourceDeletionAllowed());
             userDetails.setPlatformOnly(SecurityContext.get().isServiceProviderOperator());
+            userDetails.setCustomerAgentRolloutAllowed(unsecureDAO.mayManageCustomerAgentRollouts(userDetails));
 
             return Response.OK(userDetails);
         }).orElse(Response.OK(null));

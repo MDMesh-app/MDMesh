@@ -55,6 +55,7 @@ export interface CurrentUser {
   serviceMode: boolean;
   /** The server restricts this superadmin to Service Provider platform operations. */
   platformOnly?: boolean;
+  customerAgentRolloutAllowed?: boolean;
   /**
    * Whether the user reaches every device of the customer: false for one an admin limited to some device groups
    * (the server's SecurityContext.canReachAllDevices). Super-admins always do.

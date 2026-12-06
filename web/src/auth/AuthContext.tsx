@@ -93,6 +93,7 @@ const roleOf = (u: AuthUser) =>
     u.allDevicesAvailable !== false,
     u.deploymentAdmin === true,
     u.platformOnly,
+    u.customerAgentRolloutAllowed,
     u.resourceDeletionAllowed,
   ]);
 
@@ -112,6 +113,7 @@ function withRole(current: AuthUser, fresh: AuthUser | null): AuthUser | null {
     // Absent (a server before 0.3.8) counts as no: the console only hides what the updater would refuse.
     deploymentAdmin: fresh.deploymentAdmin === true,
     platformOnly: fresh.platformOnly,
+    customerAgentRolloutAllowed: fresh.customerAgentRolloutAllowed,
     resourceDeletionAllowed: fresh.resourceDeletionAllowed,
     userRole: {
       id: role.id,

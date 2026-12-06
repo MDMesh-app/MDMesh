@@ -55,6 +55,14 @@ it('hides agent rollout from a Trusted Family customer admin with full device ac
   expect(fetch.mock.calls.some(([url]) => String(url).includes('/agent/v1/rollout'))).toBe(false);
 });
 
+it('shows agent rollout to a Service Provider customer admin when the server grants it', async () => {
+  const operator = { ...customer, customerAgentRolloutAllowed: true };
+  const fetch = open('/settings', 2, operator);
+  expect(await screen.findByRole('link', { name: 'Agent rollout' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Agent rollout' })).toBeTruthy();
+  await settled();
+  expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/agent/v1/rollout/active'))).toBe(true);
+});
 
 const operator = { ...ROLES.superAdmin, serviceMode: true };
 

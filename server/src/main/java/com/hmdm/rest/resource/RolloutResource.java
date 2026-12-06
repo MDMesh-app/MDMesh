@@ -8,6 +8,7 @@ import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.RolloutDAO;
+import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.rest.json.Response;
@@ -54,6 +55,7 @@ public class RolloutResource {
 
     private RolloutDAO rolloutDAO;
     private DeviceDAO deviceDAO;
+    private UnsecureDAO unsecureDAO;
     private RolloutRequeuer requeuer;
     private AgentWakeHub wakeHub;
     private String baseUrl;
@@ -63,9 +65,10 @@ public class RolloutResource {
 
     @Inject
     public RolloutResource(RolloutDAO rolloutDAO, DeviceDAO deviceDAO, RolloutRequeuer requeuer, AgentWakeHub wakeHub,
-                           @Named("base.url") String baseUrl) {
+                           @Named("base.url") String baseUrl, UnsecureDAO unsecureDAO) {
         this.rolloutDAO = rolloutDAO;
         this.deviceDAO = deviceDAO;
+        this.unsecureDAO = unsecureDAO;
         this.requeuer = requeuer;
         this.wakeHub = wakeHub;
         this.baseUrl = baseUrl;
@@ -73,16 +76,24 @@ public class RolloutResource {
 
     /**
      * <p>Rollout mutations enqueue {@code app.install} commands on the customer's devices, so they need
-     * {@code edit_devices} like {@link AgentAdminResource#queueCommand}. Reads stay open to any user of
-     * the customer.</p>
+     * {@code edit_devices} like {@link AgentAdminResource#queueCommand}. The operating profile decides
+     * whether the Shared platform operator or customer admin manages rollouts.</p>
      */
-    private static boolean canEditDevices(String action) {
+    private boolean canEditDevices(String action) {
+        if (!canViewRollouts()) return false;
         if (SecurityContext.get().hasPermission("edit_devices")) {
             return true;
         }
         logger.warn("Permission denied: {} requires edit_devices (user {})", action,
                 SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
         return false;
+    }
+
+    private boolean canViewRollouts() {
+        if (!unsecureDAO.isSharedInstallation()) return true;
+        SecurityContext context = SecurityContext.get();
+        if (context.isSuperAdmin()) return !context.isServiceProviderOperator();
+        return context.getCurrentUser().map(unsecureDAO::mayManageCustomerAgentRollouts).orElse(false);
     }
 
     /** The fleet stage reaches every device of the customer, so it is only for users not limited to some device groups. */
@@ -254,6 +265,7 @@ public class RolloutResource {
     @Path("/active")
     @Produces(MediaType.APPLICATION_JSON)
     public Response active() {
+        if (!canViewRollouts()) return Response.PERMISSION_DENIED();
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         AgentRollout r = completeCanaryWhenItIsTheWholeFleet(rolloutDAO.findActiveByCustomer(customerId.get()));
@@ -270,6 +282,7 @@ public class RolloutResource {
     @Produces(MediaType.APPLICATION_JSON)
     @ApiOperation(value = "Rollout target summary", notes = "Counts devices current, pending, outstanding, or ineligible for an agent version.")
     public Response summary(@QueryParam("targetVersion") String targetVersion) {
+        if (!canViewRollouts()) return Response.PERMISSION_DENIED();
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         if (isBlank(targetVersion)) return Response.ERROR("error.rollout.invalid");

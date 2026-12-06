@@ -331,6 +331,7 @@ export interface CurrentUser {
     superAdmin: boolean;
     serviceMode: boolean;
     platformOnly?: boolean;
+    customerAgentRolloutAllowed?: boolean;
     allDevices: boolean;
     permissions: readonly string[];
 }

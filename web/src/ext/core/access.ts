@@ -6,7 +6,7 @@ export const CUSTOMER_OPERATIONS_ACCESS = {
   when: ({ user }) => !user.platformOnly,
 } as const satisfies Requirement;
 export const AGENT_ROLLOUT_ACCESS = {
-  when: ({ user }) => !user.platformOnly && (!user.serviceMode || user.superAdmin),
+  when: ({ user }) => !user.platformOnly && (!user.serviceMode || user.superAdmin || user.customerAgentRolloutAllowed === true),
 } as const satisfies Requirement;
 
 /**

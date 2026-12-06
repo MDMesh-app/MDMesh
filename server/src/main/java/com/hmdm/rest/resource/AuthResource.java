@@ -215,6 +215,7 @@ public class AuthResource {
             user.setResourceDeletionAllowed(sharedMode ? user.isSuperAdmin() || userDAO.isOrgAdmin(user) : null);
             user.setPlatformOnly(sharedMode && user.isSuperAdmin()
                     && customerDAO.sharedOperatingProfile() != com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY);
+            user.setCustomerAgentRolloutAllowed(userDAO.mayManageCustomerAgentRollouts(user));
             return Response.OK(new UserView(user, sharedMode));
         } catch (Exception e) {
             e.printStackTrace();

@@ -59,6 +59,9 @@ public class UserView {
     public boolean isPlatformOnly() {
         return user.isPlatformOnly();
     }
+    public boolean isCustomerAgentRolloutAllowed() {
+        return user.isCustomerAgentRolloutAllowed();
+    }
     public Boolean getResourceDeletionAllowed() {
         return user.getResourceDeletionAllowed();
     }

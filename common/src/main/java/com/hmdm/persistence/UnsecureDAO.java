@@ -582,6 +582,13 @@ public class UnsecureDAO {
         return "shared".equalsIgnoreCase(usageScenario);
     }
 
+    /** A Service Provider customer administers upgrades for their own fleet. */
+    public boolean mayManageCustomerAgentRollouts(User user) {
+        return isSharedInstallation() && isOrgAdmin(user) && !user.isSuperAdmin()
+                && customerDAO.sharedOperatingProfile() == com.hmdm.persistence.domain.SharedOperatingProfile.SERVICE_PROVIDER
+                && customerDAO.isServiceCustomerActive(user.getCustomerId());
+    }
+
     public boolean canEnrollForCustomer(int customerId) {
         SecurityContext context = SecurityContext.get();
         return context.isSuperAdmin() ? customerDAO.canManageCustomerAsTrustedOperator(customerId)

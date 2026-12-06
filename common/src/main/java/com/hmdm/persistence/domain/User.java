@@ -79,6 +79,7 @@ public class User implements CustomerData, Serializable {
     private Boolean deploymentAdmin;
     private Boolean resourceDeletionAllowed;
     private boolean platformOnly;
+    private boolean customerAgentRolloutAllowed;
     @ApiModelProperty("Third party authentication data")
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String authData;
@@ -275,6 +276,14 @@ public class User implements CustomerData, Serializable {
 
     public void setPlatformOnly(boolean platformOnly) {
         this.platformOnly = platformOnly;
+    }
+
+    public boolean isCustomerAgentRolloutAllowed() {
+        return customerAgentRolloutAllowed;
+    }
+
+    public void setCustomerAgentRolloutAllowed(boolean customerAgentRolloutAllowed) {
+        this.customerAgentRolloutAllowed = customerAgentRolloutAllowed;
     }
 
     public Long getPasswordResetTokenTime() {

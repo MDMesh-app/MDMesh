@@ -36,6 +36,7 @@ export interface AuthUser {
   serviceMode?: boolean;
   /** Service Provider superadmin. Operational data routes are unavailable to this session. */
   platformOnly?: boolean;
+  customerAgentRolloutAllowed?: boolean;
   resourceDeletionAllowed?: boolean;
   userRole?: {
     /** Seeded roles: 1 super-admin, 2 admin, 3 user (UserRole.id). */

@@ -21,15 +21,24 @@ UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this ins
 update_lock() {
   local f="$1/.update.lock" why owner
   if ! [ /dev/fd/9 -ef "$f" ]; then
+    # Never through a link: as root, that would open, and then give away, another file.
+    if [ -L "$f" ]; then errln "$f is a symbolic link, not a file: nothing was changed. Remove it, then try again."; return 1; fi
     if ! exec 9<>"$f"; then
       why=''
       if [ -O "$f" ]; then why=" Make it writable (chmod 600 $f), then try again."
       elif [ -e "$f" ]; then why=" Give it to this user (sudo chown $(id -u) $f), then try again."; fi
       errln "could not open $f (see the line above): nothing was changed.$why"; return 1
     fi
-    owner="$(stat -c %u:%g "$1")"
-    if [ "$EUID" = 0 ] && [ "$(stat -c %u:%g "$f")" != "$owner" ] && ! chown "$owner" "$f"; then
-      echo "WARNING: could not give $f to the owner of $1 ($owner); ./setup.sh run as that user will ask for it." >&2
+    if [ "$EUID" = 0 ]; then
+      # Given away through fd 9, the file that is open, and only while it is still DIR's own entry with no other name:
+      # a link swapped in since the check above, or a hard link to another file, is refused.
+      if [ -L "$f" ] || ! [ /dev/fd/9 -ef "$f" ] || [ "$(stat -L -c %h /dev/fd/9)" != 1 ]; then
+        errln "$f is a link, not a file: nothing was changed. Remove it, then try again."; return 1
+      fi
+      owner="$(stat -c %u:%g "$1")"
+      if [ "$(stat -L -c %u:%g /dev/fd/9)" != "$owner" ] && ! chown "$owner" /dev/fd/9; then
+        echo "WARNING: could not give $f to the owner of $1 ($owner); ./setup.sh run as that user will ask for it." >&2
+      fi
     fi
   fi
   why="$(LC_ALL=C flock -n 9 2>&1)" && return 0

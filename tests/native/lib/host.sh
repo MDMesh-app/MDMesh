@@ -321,6 +321,13 @@ admin_login_ok() {
     | jq_py "str(d.get('status'))+':'+str((d.get('data') or {}).get('passwordReset'))"
 }
 
+# check_update_lock [WHEN]: the update lock (supervisor/updater.sh) is the checkout owner's, though setup.sh ran as root
+# and made it, and no process keeps it once the run is over (a daemon the run started with it would refuse every later
+# ./setup.sh).
+check_update_lock() {
+  check "the update lock is the checkout owner's, 644, and free${1:+ $1}" "$(guest update-lock)" "t2user:t2user 644 free"
+}
+
 # --- the reusable check step -----------------------------------------------------------------------------------------
 # check_install LABEL REF: everything an install or upgrade must leave behind, on the version REF.
 #   - the server unit (and the supervisor unit, when the version installs one) is active;
@@ -347,11 +354,7 @@ check_install() {
     check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
   fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
-  # The update lock (supervisor/updater.sh), from the version that takes it: setup.sh made it as root, and no process
-  # keeps it once the run is over (a daemon the run started with it would refuse every later ./setup.sh).
-  if git -C "$REPO" cat-file -e "$ref:supervisor/updater.sh" 2>/dev/null; then
-    check "the update lock is root's, 644, and free" "$(guest update-lock)" "root:root 644 free"
-  fi
+  if git -C "$REPO" cat-file -e "$ref:supervisor/updater.sh" 2>/dev/null; then check_update_lock; fi
   check "admin can sign in (status:passwordReset)" "$(admin_login_ok)" "OK:False"
   e2e="$WORK/e2e-$label.sh"
   if git -C "$REPO" show "$ref:scripts/agent-v1-e2e.sh" > "$e2e" 2>/dev/null; then

@@ -56,9 +56,11 @@ Fixes
   of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
   to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
   the last one, as Docker Compose does.
-- A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a stalled
-  download, no minisign) no longer switches new enrollment QR codes to the debug agent, which no install serves. It
-  keeps the agent an earlier run verified and says so.
+- A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
+  download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
+  an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
+  start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
+  manifest.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

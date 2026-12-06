@@ -863,8 +863,10 @@ echo "Next: $EXTRA_NOTE"
 if [ "$MODE" = 3 ] && [ "$ORIGIN_TLS" = 1 ]; then
   echo "      Your proxy trusts MDMesh's CA: docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./mdmesh-origin-ca.crt"
 fi
-if [ -n "${VITE_AGENT_CHECKSUM:-}" ]; then
+if [ -n "${VITE_AGENT_CHECKSUM:-}" ] && [ -z "$QR_PROBLEM" ]; then
   echo "Agent APK: ${BASE_URL}/files/agent.apk (served from the supervisor's verified release mirror; the enrollment QR is baked to match)."
+elif [ -n "${VITE_AGENT_CHECKSUM:-}" ]; then
+  echo "Agent APK: ${BASE_URL}/files/agent.apk, from the supervisor's verified release mirror (a release it hasn't kept yet, once GitHub answers). The enrollment QR keeps the agent an earlier run verified."
 else
   echo "No release agent verified yet, so the console's enrollment QR expects a debug agent: re-run ./setup.sh once the release check passes."
 fi

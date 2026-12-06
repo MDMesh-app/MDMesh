@@ -435,7 +435,7 @@ qr good "$O111" STUB_MINISIGN="$MS" STUB_UID=0
 qr good "$O111"
 debug_qr "no minisign anywhere" "minisign is unavailable (not on this host, and the supervisor image's could not be used)"
 # A re-run (PREV_AGENT_CK: the checksum an earlier run wrote to .env) whose check fails keeps that checksum, saying so:
-# GitHub unreachable, a rate limit, a stalled APK download, a refused manifest, no minisign, no repo. A passing check
+# GitHub unreachable, a rate limit, a failed APK download, a refused manifest, no minisign, no repo. A passing check
 # bakes the release's; a malformed earlier value is never written back.
 PREV=$(printf 'P%.0s' $(seq 43))
 kept_qr() {  # kept_qr WHY TEXT: the last qr kept PREV, all three keys written in one call, saying TEXT
@@ -446,7 +446,7 @@ kept_qr() {  # kept_qr WHY TEXT: the last qr kept PREV, all three keys written i
 qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" FAKE_5XX=99 FAKE_CODE=000; kept_qr "GitHub unreachable" "Could not reach GitHub"
 qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" FAKE_5XX=99 FAKE_CODE=403; kept_qr "a rate limit" "(HTTP 403: a rate limit"
 qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" FAKE_5XX=99 FAKE_5XX_ON=https://dl/agent.apk
-kept_qr "a stalled APK download" "Could not download the release APK"
+kept_qr "a failed APK download" "Could not download the release APK"
 qr otherkey "$S/stubs:$PATH" PREV_AGENT_CK="$PREV"; kept_qr "another key's signature" "$INVALID"
 qr unsigned "$S/stubs:$PATH" PREV_AGENT_CK="$PREV"; kept_qr "a release without a signature" "has no manifest signature"
 qr good "$O111" PREV_AGENT_CK="$PREV"; kept_qr "no minisign anywhere" "minisign is unavailable"
@@ -458,17 +458,18 @@ qr otherkey "$S/stubs:$PATH" PREV_AGENT_CK="${PREV}x"; debug_qr "a malformed ear
 # install/install-native.sh's release check (its fetch_agent_apk, as the script has it), in the same checkout: with
 # minisign, the good release is fetched and another key's refused; with OpenSSL 3 but no minisign (it checks with
 # minisign only, and has no image to fall back on), the APK is not trusted. Either way the install goes on, saying why.
-sed -n '/^  fetch_agent_apk() {$/,/^  }$/p' "$ROOT/install/install-native.sh" > "$S/co/native.sh"
+sed -n '/^fetch_agent_apk() {$/,/^}$/p' "$ROOT/install/install-native.sh" > "$S/co/native.sh"
 grep -q 'mdm_fetch_release_apk ' "$S/co/native.sh" || fail "install-native.sh's fetch_agent_apk was not found"
 mkdir -p "$S/curl" "$S/tmp"; cp -- "$T/bin/curl" "$S/curl/curl"
 # native RELEASE PATH [NAME=VALUE...]: fetch_agent_apk, run as install-native.sh runs it; its output in $S/out.
 native() {
   local r=$1 p=$2; shift 2
-  : > "$S/rel/$r/fetch.5xx"
+  : > "$S/rel/$r/fetch.5xx"; : > "$S/co/svc_cat.log"
   ( cd "$S/co" && env -i HOME="$S" TMPDIR="$S/tmp" PATH="$p" FAKE_T="$S/rel/$r" "$@" \
       bash -c 'set -euo pipefail
-        info() { echo "$*"; }; c_yel=""; c_reset=""; GITHUB_REPO=o/r REPO=$PWD LOGFILE=$PWD/native.log AGENT_APK="" AGENT_FETCH_DIR=""
-        BASE_DIR=$PWD/../base INSTALLED_VERSION=${INSTALLED_VERSION-}
+        info() { echo "$*"; }; c_yel=""; c_reset=""; GITHUB_REPO=${GITHUB_REPO-o/r} REPO=$PWD LOGFILE=$PWD/native.log AGENT_APK="" AGENT_FETCH_DIR=""
+        BASE_DIR=$PWD/../base CLONE_VERSION=${CLONE_VERSION-} INSTALLED_VERSION=${INSTALLED_VERSION-}
+        svc_cat() { echo "svc_cat $1" >> svc_cat.log; [ -f "$1" ] && head -c 65536 -- "$1"; }  # as the installer has it, no account
         . "$1/install/lib/version.sh"; . "$1/install/lib/release.sh"; . ./native.sh; fetch_agent_apk
         echo "AGENT_CK=$AGENT_CK AGENT_APK=${AGENT_APK:+set}"' _ "$ROOT" ) > "$S/out" 2>&1 \
     || { cat "$S/out" >&2; fail "install-native.sh's release check stopped the install ($r)"; }
@@ -491,17 +492,24 @@ cp -- "$S/m.json" "$K/v9.8.5.manifest.json"; cp -- "$S/x.sig" "$K/v9.8.5.manifes
 cp -- "$S/m.json" "$K/v9.8.6.manifest.json"; cp -- "$S/k.sig" "$K/v9.8.6.manifest.json.minisig"
 kept_native() {  # kept_native WHY TEXT: the last native kept the supervisor's kept agent, saying TEXT
   { grep -qx "AGENT_CK=$CK AGENT_APK=" "$S/out" && grep -qF -- "$2" "$S/out" \
-    && grep -qF "the console keeps the agent an earlier run verified (signing checksum $CK)" "$S/out"; } \
+    && grep -qF "the console keeps the agent an earlier run verified (signing checksum $CK)" "$S/out" \
+    && grep -qE "^svc_cat .*/base/supervisor/apk/v[0-9.]+\.manifest\.json\.minisig$" "$S/co/svc_cat.log"; } \
     || { cat "$S/out" >&2; fail "install-native.sh's release check: $1 does not keep the agent the supervisor kept"; }
 }
 native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.7; kept_native "another key's signature" "signature is invalid"
 native good "$S/curl:$PATH" INSTALLED_VERSION=9.8.7 FAKE_5XX=99 FAKE_CODE=000; kept_native "GitHub unreachable" "Could not reach GitHub"
 native good "$S/curl:$PATH" INSTALLED_VERSION=9.8.7 FAKE_5XX=99 FAKE_5XX_ON=https://dl/agent.apk
-kept_native "a stalled APK download" "Could not download the release APK"
+kept_native "a failed APK download" "Could not download the release APK"
 native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.5; native_refused "a kept manifest by another key" "signature is invalid"
 native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.6; native_refused "a kept manifest of another version" "signature is invalid"
 native otherkey "$S/curl:$S/nominisign" INSTALLED_VERSION=9.8.7
 native_refused "a kept manifest without minisign" "minisign is unavailable"
+# The checkout's release (CLONE_VERSION) is looked for too, and the installed one when that has none that passes. With
+# no GitHub repo, the kept agent is kept as well.
+native otherkey "$S/curl:$PATH" CLONE_VERSION=9.8.7 INSTALLED_VERSION=9.8.5; kept_native "the checkout's release kept" "signature is invalid"
+native otherkey "$S/curl:$PATH" CLONE_VERSION=9.8.6 INSTALLED_VERSION=9.8.7; kept_native "the installed release kept" "signature is invalid"
+native good "$S/curl:$PATH" GITHUB_REPO= INSTALLED_VERSION=9.8.7; kept_native "no GitHub repo" "No GitHub repo detected"
+native good "$S/curl:$PATH" GITHUB_REPO=; native_refused "no GitHub repo, nothing kept" "No GitHub repo detected"
 
 # docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
 # runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't

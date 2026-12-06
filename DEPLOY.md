@@ -317,7 +317,7 @@ The wizard asks how your phones will reach MDMesh, as the quick start does ([the
 the **admin** password. The password is shown only once, so save it.
 
 If the release's signed manifest verifies, setup.sh puts the agent's signing checksum in the enrollment QR. If it
-doesn't, a re-run keeps the checksum an earlier run verified, and a first run keeps the debug enrollment defaults
+doesn't, it keeps the checksum an earlier run verified, or with none the debug enrollment defaults
 ([trust chain](docs/OPERATIONS.md#agent-apk-trust-chain)).
 
 The stack runs `postgres`, `server` (Tomcat), `caddy` (the edge, serving the console), `supervisor` (updates and the

@@ -958,44 +958,44 @@ AGENT_APK=""; AGENT_CK=""
 AGENT_FETCH_DIR=""
 agent_fetch_cleanup() { if [ -n "$AGENT_FETCH_DIR" ]; then rm -rf -- "$AGENT_FETCH_DIR"; AGENT_FETCH_DIR=""; fi; }
 trap agent_fetch_cleanup EXIT
-if [ -n "$GITHUB_REPO" ]; then
-  # fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the APK of the checkout's release (the latest's when that isn't
-  # published) verifies (install/lib/release.sh); otherwise says why in one line, leaves AGENT_APK empty, and sets
-  # AGENT_CK to the agent an earlier run installed, from the supervisor's kept signed manifest of the release this
-  # install runs (verified again), when there is one: a failed check doesn't make it wrong, and the supervisor keeps
-  # serving it at /files/agent.apk. Always returns 0, so set -e still stops the run on anything else.
-  fetch_agent_apk() {
-    local problem=""
-    AGENT_CK=""; MDM_RELEASE_NOTE=""
-    # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
-    # would end without a word.
-    if ! AGENT_FETCH_DIR=$(mktemp -d); then
-      AGENT_FETCH_DIR=""; problem="Could not create a temporary directory for the release files"
-    elif mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
-      AGENT_CK=$MDM_AGENT_CK; AGENT_APK="$AGENT_FETCH_DIR/agent.apk"
-    else
-      problem=$MDM_RELEASE_PROBLEM
-    fi
-    if [ -z "$problem" ]; then :
-    elif AGENT_CK=$(mdm_kept_agent_ck "$BASE_DIR/supervisor/apk" "$INSTALLED_VERSION" "$REPO/release/minisign.pub"); then
-      info "${problem} — the console keeps the agent an earlier run verified (signing checksum ${AGENT_CK})"
-    else
-      AGENT_CK=""; info "${problem} — console uses debug defaults: re-run the installer once the release check passes"
-    fi
-    if [ -n "$MDM_RELEASE_NOTE" ]; then
-      printf '  %s!%s %s. The updater uses it too: re-run with GITHUB_TOKEN=<new token>, or GITHUB_TOKEN= to remove it\n' \
-        "$c_yel" "$c_reset" "$MDM_RELEASE_NOTE"
-    fi
-    return 0
-  }
-  fetch_agent_apk
-  if [ -n "$AGENT_APK" ]; then
-    ok "release agent APK fetched: manifest signature verified, sha256 matches (checksum ${AGENT_CK})"
+# fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the APK of the checkout's release (the latest's when that isn't
+# published) verifies (install/lib/release.sh). Otherwise, no GITHUB_REPO included, it says why in one line, leaves
+# AGENT_APK empty, and sets AGENT_CK to the agent an earlier run verified when the supervisor kept that release's signed
+# manifest (the checkout's release, else the installed one; checked again, and read as $SVC_USER with svc_cat): a failed
+# check doesn't make it wrong, and the supervisor keeps serving that agent at /files/agent.apk. Always returns 0, so
+# set -e still stops the run on anything else.
+fetch_agent_apk() {
+  local problem="" v
+  AGENT_CK=""; MDM_RELEASE_NOTE=""
+  # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
+  # would end without a word.
+  if [ -z "$GITHUB_REPO" ]; then
+    problem="No GitHub repo detected (set GITHUB_REPO=owner/name), so the release fetch was skipped"
+  elif ! AGENT_FETCH_DIR=$(mktemp -d); then
+    AGENT_FETCH_DIR=""; problem="Could not create a temporary directory for the release files"
+  elif mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
+    AGENT_CK=$MDM_AGENT_CK; AGENT_APK="$AGENT_FETCH_DIR/agent.apk"
   else
-    agent_fetch_cleanup
+    problem=$MDM_RELEASE_PROBLEM
   fi
+  if [ -n "$problem" ]; then
+    for v in "$CLONE_VERSION" "$INSTALLED_VERSION"; do
+      AGENT_CK=$(mdm_kept_agent_ck "$BASE_DIR/supervisor/apk" "$v" "$REPO/release/minisign.pub" svc_cat) && break
+    done
+    if [ -n "$AGENT_CK" ]; then info "${problem} — the console keeps the agent an earlier run verified (signing checksum ${AGENT_CK})"
+    else info "${problem} — console uses debug defaults: re-run the installer once the release check passes"; fi
+  fi
+  if [ -n "$MDM_RELEASE_NOTE" ]; then
+    printf '  %s!%s %s. The updater uses it too: re-run with GITHUB_TOKEN=<new token>, or GITHUB_TOKEN= to remove it\n' \
+      "$c_yel" "$c_reset" "$MDM_RELEASE_NOTE"
+  fi
+  return 0
+}
+fetch_agent_apk
+if [ -n "$AGENT_APK" ]; then
+  ok "release agent APK fetched: manifest signature verified, sha256 matches (checksum ${AGENT_CK})"
 else
-  info "No GitHub repo detected — skipping release fetch; console uses debug defaults (set GITHUB_REPO=owner/name and re-run)"
+  agent_fetch_cleanup
 fi
 # The QR follows this install's own records only, never VITE_AGENT_* from the caller's environment.
 if [ -n "${AGENT_CK:-}" ]; then
@@ -1007,7 +1007,7 @@ fi
 step "Building the admin console"
 # The React console (web/) calls the API at the same origin (/rest), so once it's served from the same
 # Tomcat as the server there's no proxy to configure. Build it to web/dist here; deploy overlays it below.
-# VITE_AGENT_* (exported above from the release, if any) bake the QR's package/checksum/APK URL.
+# VITE_AGENT_* (set above: the release's agent, or the one an earlier run verified) bake the QR's package/checksum/APK URL.
 run "npm ci + vite build (web/)" bash -c 'cd web && npm ci --no-audit --no-fund && npm run build'
 
 step "Tomcat 9 + app deploy"

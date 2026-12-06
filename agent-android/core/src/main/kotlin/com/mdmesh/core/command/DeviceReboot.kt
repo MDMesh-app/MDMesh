@@ -26,6 +26,6 @@ class DeviceReboot(private val isDeviceOwner: () -> Boolean, private val call: (
         return refusal?.let(Outcome::Failed) ?: Outcome.Rebooting
     }
 
-    private fun isSystemDeath(e: Throwable) =
-        e.cause is DeadSystemException || e.javaClass.name == "android.os.DeadSystemRuntimeException"
+    // DeadSystemRuntimeException (API 33+) carries a DeadSystemException cause too.
+    private fun isSystemDeath(e: Throwable) = e.cause is DeadSystemException
 }

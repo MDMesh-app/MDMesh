@@ -24,6 +24,9 @@ New
   only.
 
 Fixes
+- Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
+  and the device page says **Waiting for setup to finish**.
+- Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
 - Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
   configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has
   kiosk off.

@@ -45,7 +45,9 @@ configuration.
 - If that differs from the revision the device last applied, the same check-in carries one `config.apply`. No extra
   polling.
 - The agent applies each key through the existing strategies (kiosk via the same `KioskApplier` as `kiosk.enter`)
-  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`.
+  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`. `kiosk: applied`
+  means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
+  setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
 - After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
   connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
   the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier

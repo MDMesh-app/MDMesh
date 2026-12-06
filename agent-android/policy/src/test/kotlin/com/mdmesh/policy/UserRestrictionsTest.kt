@@ -40,6 +40,7 @@ class UserRestrictionsTest {
         assertEquals("no_factory_reset", UserRestrictions.DISALLOW_FACTORY_RESET)
         assertEquals("no_safe_boot", UserRestrictions.DISALLOW_SAFE_BOOT)
         assertEquals("no_config_location", UserRestrictions.DISALLOW_CONFIG_LOCATION)
+        assertEquals("no_modify_accounts", UserRestrictions.DISALLOW_MODIFY_ACCOUNTS)
     }
 
     @Test
@@ -56,6 +57,15 @@ class UserRestrictionsTest {
             setOf(UserRestrictions.DISALLOW_FACTORY_RESET),
             UserRestrictions.forKey("factoryReset"),
         )
+    }
+
+    @Test
+    fun `modifyAccounts maps to the single DISALLOW_MODIFY_ACCOUNTS restriction from API 18`() {
+        assertEquals(
+            setOf(UserRestrictions.DISALLOW_MODIFY_ACCOUNTS),
+            UserRestrictions.forKey("modifyAccounts"),
+        )
+        assertEquals(18, UserRestrictions.minSdkForKey("modifyAccounts"))
     }
 
     @Test

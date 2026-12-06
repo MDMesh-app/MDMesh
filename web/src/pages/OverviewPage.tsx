@@ -7,7 +7,8 @@ import type { ActiveRollout } from '../api/rollout';
 import { isOnline, notConnected } from '../data/presence';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
-import { CORE_ACTION_ACCESS } from '../ext/core/access';
+import { PlatformOverview } from './overview/PlatformOverview';
+import { AGENT_ROLLOUT_ACCESS, CORE_ACTION_ACCESS } from '../ext/core/access';
 import { CoreOverviewProvider } from '../ext/core/overview';
 import { OverviewRows, OverviewStats, useHasExtensionStats } from '../ext/hosts/OverviewCards';
 import { useCurrentUser, usePermission } from '../ext/permissions';
@@ -72,7 +73,12 @@ interface Counts {
 
 /** Overview. Classic: pages/DashboardPage.tsx. */
 export function OverviewPage() {
-  const data = useOverviewData();
+  return useCurrentUser()?.platformOnly ? <PlatformOverview /> : <FleetOverview />;
+}
+
+function FleetOverview() {
+  const showRollout = usePermission(AGENT_ROLLOUT_ACCESS);
+  const data = useOverviewData(showRollout);
   const now = useNow(30_000);
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
@@ -111,7 +117,7 @@ export function OverviewPage() {
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
   const core = {
     sync: <SyncStat summary={data.summary} failed={data.summaryFailed} />,
-    rollout: data.rollout ? <RolloutStat rollout={data.rollout} /> : null,
+    rollout: showRollout && data.rollout ? <RolloutStat rollout={data.rollout} /> : null,
     needsAttention: (
       <NeedsAttention
         loading={firstLoad}
@@ -388,6 +394,7 @@ function NeedsAttention({
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
+  const showRollout = usePermission(AGENT_ROLLOUT_ACCESS);
 
   async function syncNow(d: DeviceView) {
     setBusy((b) => ({ ...b, [d.number]: true }));
@@ -415,7 +422,7 @@ function NeedsAttention({
           {busy[d.number] ? 'Syncing…' : 'Sync now'}
         </Button>
       );
-    } else if (r.action === 'agent' && canEdit) {
+    } else if (r.action === 'agent' && canEdit && showRollout) {
       action = (
         <ButtonLink size="sm" to={SETTINGS_ROLLOUT} aria-label={`Update agent: ${name}`}>
           Update agent

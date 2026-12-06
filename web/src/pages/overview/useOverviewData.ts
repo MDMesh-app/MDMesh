@@ -71,7 +71,7 @@ function messageFor(err: unknown): string {
   return LOAD_DEVICES_FAILED;
 }
 
-export function useOverviewData(): OverviewData {
+export function useOverviewData(showRollout = true): OverviewData {
   const [devices, setDevices] = useState<DeviceView[]>([]);
   const [total, setTotal] = useState(0);
   const [configurations, setConfigurations] = useState<Record<string, ConfigurationLookup>>({});
@@ -113,9 +113,13 @@ export function useOverviewData(): OverviewData {
     const live = () => gen.current === g;
 
     // Side panel: independent of the device list, never blocks it.
-    void getActiveRollout()
-      .then((r) => live() && setRollout(rolloutActive(r) ? r : null))
-      .catch(() => live() && setRollout(null));
+    if (showRollout) {
+      void getActiveRollout()
+        .then((r) => live() && setRollout(rolloutActive(r) ? r : null))
+        .catch(() => live() && setRollout(null));
+    } else {
+      setRollout(null);
+    }
 
     const summaryP = getSyncSummary().catch(() => null);
     let list: DeviceView[];
@@ -222,7 +226,7 @@ export function useOverviewData(): OverviewData {
     }
     setIssues(next);
     setSyncCheck(suspects.length > probe.length || failed > 0 ? 'partial' : 'complete');
-  }, []);
+  }, [showRollout]);
 
   // First load, the 60 s refresh (visible tab only), and a refresh on return to a stale tab (a full one when due).
   useEffect(() => {

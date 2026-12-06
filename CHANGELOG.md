@@ -18,6 +18,9 @@ Upgrading
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 New
+- Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
+  choose Allow to lift it. Allow now reports deferred when something other than MDMesh still blocks Bluetooth or USB
+  storage, and Block when Android didn't record the block (thanks @steveclarke for the design).
 - A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
@@ -41,6 +44,8 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
+  refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
 - A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
   of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
   to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
@@ -52,6 +57,9 @@ Under the hood
   devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
+  An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
+  when another rule in the same configuration failed.
 
 ## v0.6.2 — 2026-12-01
 

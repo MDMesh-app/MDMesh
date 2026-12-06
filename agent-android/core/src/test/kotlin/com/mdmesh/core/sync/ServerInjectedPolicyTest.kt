@@ -122,7 +122,7 @@ class ServerInjectedPolicyTest {
             identity = identity,
             capabilitySource = FakeCapabilitySource(),
             dispatcher = CommandDispatcher(
-                listOf(PolicyApplyHandler({ ResolvedToggles(toggles) }), ConfigApplyHandler(applier))
+                listOf(PolicyApplyHandler({ ResolvedToggles(toggles) }) { it() }, ConfigApplyHandler(applier))
             ),
             pending = pending,
             // Same wiring as DeviceStateCollector: the applied revision is what the server reads back.

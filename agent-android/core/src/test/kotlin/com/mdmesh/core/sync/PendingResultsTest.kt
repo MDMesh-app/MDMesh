@@ -11,8 +11,17 @@ class PendingResultsTest {
     /** Stands in for SharedPreferences: survives a "process restart" (a new PendingResults on the same backup). */
     private class FakeBackup : PendingResults.Backup {
         var raw: String? = null
+        val calls = mutableListOf<String>()
+        var onFlush: () -> Unit = {}
         override fun read(): String? = raw
-        override fun write(raw: String?) { this.raw = raw }
+        override fun write(raw: String?) {
+            this.raw = raw
+            calls += "write"
+        }
+        override fun flush() {
+            calls += "flush"
+            onFlush()
+        }
     }
 
 
@@ -55,13 +64,73 @@ class PendingResultsTest {
         assertTrue(PendingResults(backup).drain().isEmpty())
     }
 
-    private fun result(id: String, detail: String? = null) =
+    private fun result(id: String, detail: String? = null, status: CommandStatus = CommandStatus.DONE) =
         CommandResult(
             commandId = id,
-            status = CommandStatus.DONE,
+            status = status,
             detail = detail,
             completedAt = "2026-10-12T00:00:00Z",
         )
+
+    @Test
+    fun `addNow writes, then flushes outside the lock`() {
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+        var lockedAtFlush: Boolean? = null
+        backup.onFlush = { lockedAtFlush = Thread.holdsLock(pending) }
+
+        pending.addNow(result("a"))
+
+        assertEquals(listOf("write", "flush"), backup.calls)
+        assertEquals(false, lockedAtFlush)
+    }
+
+    @Test
+    fun `adding the result addNow saved keeps one`() {
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+        val rebooting = result("a", "rebooting")
+        pending.addNow(rebooting)
+        pending.add(listOf(rebooting)) // the coordinator saving what the handler returned
+
+        assertEquals(listOf(rebooting), PendingResults(backup).drain())
+    }
+
+    @Test
+    fun `addNow replaces the buffered result for its command in place`() {
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+        pending.add(listOf(result("x")))
+        pending.addNow(result("a", "rebooting"))
+        pending.add(listOf(result("y")))
+        val refused = result("a", "refused", CommandStatus.FAILED)
+
+        pending.addNow(refused)
+
+        assertEquals(listOf(result("x"), refused, result("y")), PendingResults(backup).drain())
+    }
+
+    @Test
+    fun `add drops a later result for a command addNow saved, drained or not`() {
+        val pending = PendingResults(FakeBackup())
+        val rebooting = result("a", "rebooting")
+        pending.addNow(rebooting)
+        pending.add(listOf(result("a", "handler threw", CommandStatus.FAILED))) // the dispatcher's, if save threw
+
+        assertEquals(listOf(rebooting), pending.drain())
+        pending.add(listOf(result("a", "handler threw", CommandStatus.FAILED)))
+        assertEquals(emptyList<CommandResult>(), pending.drain())
+    }
+
+    @Test
+    fun `addNow in a new process keeps what the last one left`() {
+        val backup = FakeBackup()
+        PendingResults(backup).add(listOf(result("a")))
+
+        PendingResults(backup).addNow(result("r"))
+
+        assertEquals(listOf("a", "r"), PendingResults(backup).drain().map { it.commandId })
+    }
 
     @Test
     fun `drain hands out at most one batch by count`() {

@@ -48,6 +48,11 @@ configuration.
   and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`. `kiosk: applied`
   means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
   setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
+- After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
+  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
+  the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
+  document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
+  A document without `appPermissions` leaves the app permission rules alone.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.

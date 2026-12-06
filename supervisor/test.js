@@ -656,6 +656,16 @@ async function waitFor(fn, what, ms = 10000) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+/** PATH (the deploy's own, after it) with a `bash` that answers `rollback.sh --check` a second late, as on a slow disk:
+ *  a status published before the check lands still names the backup from before the run. */
+function slowRollbackCheck(dir, PATH) {
+  const fs = require('fs'), path = require('path');
+  const bin = path.join(dir, 'slow-check-bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const bash = cp.execFileSync('sh', ['-c', 'command -v bash']).toString().trim();
+  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\ncase "$2" in --check) sleep 1 ;; esac\nexec ${bash} "$@"\n`, { mode: 0o755 });
+  return bin + path.delimiter + PATH;
+}
 
 /** A --require preload that maps logical https origins (FAKE_ORIGINS: {"https://api.github.com": "http://127.0.0.1:N/api",
  *  ...}) onto local http servers. server.js keeps seeing the real https URLs (so its https-only and api.github.com
@@ -1101,8 +1111,8 @@ t.test('rollback resets /update/status current to the version it restored; statu
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
-  sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9' },
-    /supervisor on/);
+  sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
+    PATH: slowRollbackCheck(d.dir, d.env.PATH) }, /supervisor on/);
   const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
   a.equal((await status()).current, '0.0.2');
   const before = await waitFor(async () => (await status()).rollback, 'status.rollback');
@@ -1115,7 +1125,7 @@ t.test('rollback resets /update/status current to the version it restored; statu
   a.equal(s.current, '0.0.1', 'current follows the rollback');
   a.equal(s.apply.toVersion, '0.0.1', 'the rollback view names the version it restored');
   a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
-  await waitFor(async () => (await status()).rollback === null, 'status.rollback null: the backup is used');
+  a.equal(s.rollback, null, 'the backup is used, in the very status that says the rollback finished');
 
   // Pressed again: refused, with nothing started. That is no failed update: the record stays "rolled back" and
   // `refused` says why.
@@ -2125,7 +2135,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
     // failAfter: polls after the first one fail, so only the offer on a version change can switch the agent.
     await withDeploy(envOf('mdmesh-app'), { ...GH(), failAfter: 1 }, async (d, gh, authz) => {
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
-      const sup = await supervisorOn(d, gh, authz);
+      const sup = await supervisorOn(d, gh, authz, { PATH: slowRollbackCheck(d.dir, d.env.PATH) });
       const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
       const get = (q) => fetch(`http://127.0.0.1:${sup.port}/update/agent.apk${q}`);
       try {
@@ -2139,6 +2149,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
         a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
         const applied = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'done' && x; }, 'the apply', 20000);
         a.equal(applied.current, '0.0.2');
+        a.deepEqual(applied.rollback && [applied.rollback.to, applied.rollback.from], ['0.0.1', '0.0.2'], 'its backup, at once');
         a.deepEqual(applied.apk && [applied.apk.version, applied.apk.of], ['0.0.2', 'running'], 'at once, with GitHub down');
         gh.control.down = false;
         a.deepEqual(await agentOf(sup), NEW_AGENT);
@@ -2150,6 +2161,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
         a.equal(rb.status, 202, await rb.text());
         const back = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'rolled_back' && x; }, 'the rollback', 20000);
         a.equal(back.current, '0.0.1');
+        a.equal(back.rollback, null, 'the backup is used, at once');
         a.deepEqual(back.apk && [back.apk.version, back.apk.of], ['0.0.1', 'running'], 'at once');
         a.deepEqual(await agentOf(sup), RUNNING_AGENT);
         const newer = await get('?v=999');

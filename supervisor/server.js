@@ -38,12 +38,25 @@ let lockWait = null;
 // What Roll back would restore ({to, from, takenAt}), from `rollback.sh --check`; null when it would be refused.
 // Asked at start-up and after each apply or Roll back, the only times it changes from here.
 let rollbackInfo = null;
-function checkRollback() {
-  if (!APPLY_SUPPORTED) return;
+/** What Roll back would restore now, into status.rollback; then `then`. */
+function checkRollback(then = () => {}) {
+  if (!APPLY_SUPPORTED) return then();
   cp.execFile('bash', [ROLLBACK_SCRIPT, '--check'], { cwd: process.env.COMPOSE_PROJECT_DIR || '/project', env: process.env }, (err, out) => {
     const m = /^OK (\S+) (\S+) (\d+)$/m.exec(out || '');
     rollbackInfo = m ? { to: m[1], from: m[2], takenAt: +m[3] * 1000 } : null;
     state.rollback = rollbackInfo;
+    then();
+  });
+}
+
+// finishRun(finish): a finished apply or rollback. `finish` (the new current, the auto-update skip, the finished
+// `apply`) runs once status.rollback says what Roll back can do after the run, so no status pairs the finished run with
+// the backup from before it: the console's advice reads both.
+function finishRun(finish) {
+  checkRollback(() => {
+    finish();
+    refreshStatus(); // current + updateAvailable now, then ask GitHub
+    poll();
   });
 }
 
@@ -597,16 +610,16 @@ function startApply(trigger) {
       if (!lockWait) lockWait = setTimeout(() => { lockWait = null; maybeAutoApply(); }, RETRY_MS);
       return;
     }
-    // .env is the record of what is running now: toVersion on success, the restored version after apply.sh rolled back.
-    currentVersion = readCurrentVersion(code === 0 ? toVersion : currentVersion);
-    // apply.sh exits non-zero after any failure, ending at rolled_back or failed.
-    const phase = code === 0 ? 'done' : (final && final !== 'done' ? final : 'failed');
-    apply = { ...apply, phase, finishedAt: Date.now() };
-    if (code !== 0) blockAuto(toVersion); // never auto-retry a version that failed, however it was started
-    else if (toVersion === skipVersion) clearAutoSkip(); // it runs now (applied by hand): nothing left to skip
-    refreshStatus(); // current + updateAvailable now, then ask GitHub
-    checkRollback();
-    poll();
+    const finishedAt = Date.now();
+    finishRun(() => {
+      // .env is the record of what is running now: toVersion on success, the restored version after apply.sh rolled back.
+      currentVersion = readCurrentVersion(code === 0 ? toVersion : currentVersion);
+      // apply.sh exits non-zero after any failure, ending at rolled_back or failed.
+      const phase = code === 0 ? 'done' : (final && final !== 'done' ? final : 'failed');
+      apply = { ...apply, phase, finishedAt };
+      if (code !== 0) blockAuto(toVersion); // never auto-retry a version that failed, however it was started
+      else if (toVersion === skipVersion) clearAutoSkip(); // it runs now (applied by hand): nothing left to skip
+    });
   });
   return { ok: true };
 }
@@ -620,14 +633,14 @@ function startRollback() {
   state.apply = apply; state.refused = refused = null;
   spawnPhases([ROLLBACK_SCRIPT], (code) => {
     if (wasRefused(code, before)) return;
-    // After a good restore rollback.sh wrote the restored CURRENT_VERSION to .env, so `current` follows it and the
-    // version just rolled away from is offered again; after a failed one .env (and so `current`) is unchanged.
-    currentVersion = readCurrentVersion(currentVersion);
-    if (apply.fromVersion && apply.fromVersion !== currentVersion) blockAuto(apply.fromVersion);
-    apply = { ...apply, phase: code === 0 ? 'rolled_back' : 'failed', toVersion: currentVersion, finishedAt: Date.now() };
-    refreshStatus();
-    checkRollback();
-    poll();
+    const finishedAt = Date.now();
+    finishRun(() => {
+      // After a good restore rollback.sh wrote the restored CURRENT_VERSION to .env, so `current` follows it and the
+      // version just rolled away from is offered again; after a failed one .env (and so `current`) is unchanged.
+      currentVersion = readCurrentVersion(currentVersion);
+      if (apply.fromVersion && apply.fromVersion !== currentVersion) blockAuto(apply.fromVersion);
+      apply = { ...apply, phase: code === 0 ? 'rolled_back' : 'failed', toVersion: currentVersion, finishedAt };
+    });
   });
   return { ok: true };
 }

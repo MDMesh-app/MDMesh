@@ -9,7 +9,8 @@ import com.mdmesh.policy.TogglePolicy
  *
  * Polarity follows [TogglePolicy] and the `config.apply` contract (`true = allowed`): `setEnabled(false)` blocks
  * account changes, `setEnabled(true)` lifts the block. Accounts already on the device stay; the block only stops
- * new ones and the removal of existing ones.
+ * new ones and the removal of existing ones. As Android documents for `DISALLOW_MODIFY_ACCOUNTS`, an installed
+ * authenticator can still add accounts itself (`AccountManager.addAccountExplicitly`).
  *
  * Selected by [ModifyAccountsPolicyFactory].
  */

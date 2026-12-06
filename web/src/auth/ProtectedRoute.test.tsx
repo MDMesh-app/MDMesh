@@ -1,6 +1,6 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { useEffect } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { renderInConsole, ROLES, settled, stubApi } from '../test/console';
@@ -13,6 +13,47 @@ function otherTabWrites(value: AuthUser) {
   localStorage.setItem(KEY, JSON.stringify(value));
   window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: JSON.stringify(value) }));
 }
+
+function SignOutButton() {
+  const { signOut } = useAuth();
+  return <button onClick={() => void signOut()}>Sign out</button>;
+}
+
+function LoginLocation() {
+  const { pathname, search } = useLocation();
+  return <output>{pathname + search}</output>;
+}
+
+const GATED_DEVICE = '/devices/WH-12?tab=control#configuration';
+
+function renderProtectedDevice(user: AuthUser | null) {
+  renderInConsole(
+    <Routes>
+      <Route path="/login" element={<LoginLocation />} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/devices/:id" element={<SignOutButton />} />
+      </Route>
+    </Routes>,
+    { user, path: GATED_DEVICE },
+  );
+}
+
+describe('ProtectedRoute: sign-in redirects', () => {
+  it('drops the previous device URL on explicit sign-out', async () => {
+    stubApi((path) => path.endsWith('/rest/private/users/current') ? ROLES.admin : null);
+    renderProtectedDevice(ROLES.admin);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('status')).textContent).toBe('/login');
+    await settled();
+  });
+
+  it('retains a protected deep link on session expiry', async () => {
+    stubApi().mockResolvedValueOnce(new Response(null, { status: 401 }));
+    renderProtectedDevice(ROLES.admin);
+    expect((await screen.findByRole('status')).textContent).toBe(`/login?from=${encodeURIComponent(GATED_DEVICE)}`);
+    await settled();
+  });
+});
 
 /** A page that counts its mounts, as a page's loading effect would run. */
 function mountCounter() {

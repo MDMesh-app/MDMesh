@@ -53,6 +53,7 @@ Fixes
   kiosk off.
 - A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
   the answer counts both. It used to stop with an error partway through.
+- Console: signing out clears the return link to the previous account's page.
 - Shared console users need the customer administrator role to delete configurations or remove library apps and versions.
 - Console: the sidebar device count refreshes as you move between pages and while the console is visible.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on

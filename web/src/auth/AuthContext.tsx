@@ -46,6 +46,8 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   signIn: (username: string, password: string) => Promise<AuthUser>;
   signOut: () => Promise<void>;
+  /** An explicit sign-out in this tab discards the previous account's return URL. */
+  explicitlySignedOut: boolean;
   /** True after a signed-in session was rejected by the server, until the next sign-in. */
   sessionExpired: boolean;
   /**
@@ -127,7 +129,7 @@ function withRole(current: AuthUser, fresh: AuthUser | null): AuthUser | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(loadStoredUser);
-  const [sessionExpired, setSessionExpired] = useState(false);
+  const [signOutReason, setSignOutReason] = useState<'explicit' | 'expired' | null>(null);
   const [sessionConfirmed, setSessionConfirmed] = useState(false);
   // The user as of the last change, ahead of the render that shows it: a role refresh that answers in between (say,
   // while a sign-out is being rendered) must see the change, or it would sign the old user back in.
@@ -182,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       // The same account keeps what only this tab holds (a reset token); the same values keep the object.
+      if (!prev || prev.id !== next.id) setSignOutReason(null);
       const merged = prev && prev.id === next.id ? { ...prev, ...next } : next;
       if (!prev || JSON.stringify(merged) !== JSON.stringify(prev)) replaceUser(merged);
     };
@@ -192,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => onSessionExpired(() => {
     if (!userRef.current) return; // e.g. polls still in flight after an explicit sign-out
     replaceUser(null);
-    setSessionExpired(true);
+    setSignOutReason((reason) => reason === 'explicit' ? reason : 'expired');
     setSessionConfirmed(false);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -205,13 +208,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { authToken, ...u } = (await apiLogin(username, password)) as AuthUser & { authToken?: unknown };
     replaceUser(u);
-    setSessionExpired(false);
+    setSignOutReason(null);
     setSessionConfirmed(true);
     storeUser(u);
     return u;
   }, [replaceUser]);
 
   const signOut = useCallback(async () => {
+    setSignOutReason('explicit');
     await apiLogout();
     replaceUser(null);
     setSessionConfirmed(false);
@@ -223,8 +227,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [replaceUser]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isAuthenticated: user !== null, signIn, signOut, sessionExpired, sessionConfirmed }),
-    [user, signIn, signOut, sessionExpired, sessionConfirmed],
+    () => ({
+      user, isAuthenticated: user !== null, signIn, signOut, sessionConfirmed,
+      explicitlySignedOut: signOutReason === 'explicit', sessionExpired: signOutReason === 'expired',
+    }),
+    [user, signIn, signOut, signOutReason, sessionConfirmed],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

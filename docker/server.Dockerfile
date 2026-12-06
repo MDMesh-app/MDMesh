@@ -29,6 +29,7 @@ RUN mvn -q -B -DskipTests package
 # install/tomcat-setenv.sh turns the affected code off on either, and release.yml checks the built image
 # (scripts/server-jvm-check.sh).
 FROM tomcat:9.0.124-jdk17-temurin@sha256:3a78549294409e66975d1a02507be2dc42561877d52f8dbe62f0fca196d199d6
+LABEL net.mdmesh.shared-profile-seal="1"
 RUN rm -rf /usr/local/tomcat/webapps/*
 COPY --from=build /src/server/target/launcher.war /usr/local/tomcat/webapps/ROOT.war
 # MDMesh's licence, NOTICE (with the source offer for the image's GPL software) and the WAR's third-party list.

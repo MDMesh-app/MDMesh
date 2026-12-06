@@ -45,6 +45,16 @@ public class SeedDefaultsTest {
     }
 
     @Test
+    public void theDemoDeviceRequiresAnEnabledSeedFlag() throws Exception {
+        String seed = read("install/sql/hmdm_init.en.sql");
+        assertTrue(Pattern.compile("(?ms)^\\\\if :mdmesh_seed_demo_device\\nINSERT INTO devices .*?\\n\\\\endif$")
+                .matcher(seed).find());
+        String seedHelper = read("install/lib/db.sh");
+        assertTrue(seedHelper.contains("if [ \"$login\" = superadmin ]; then\n    seed_demo_device=false"));
+        assertTrue(seedHelper.contains("-v mdmesh_seed_demo_device=\"$seed_demo_device\""));
+    }
+
+    @Test
     public void theSeedDrawsThePinApartFromTheQrKey() throws Exception {
         String seed = read("install/sql/hmdm_init.en.sql");
         Matcher pin = Pattern.compile("password = [^\\n]*substr\\(%s").matcher(seed);

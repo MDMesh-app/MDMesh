@@ -54,6 +54,11 @@ mdm_answer assume-yes ASSUME_YES flag MDMESH_ASSUME_YES ASSUME_YES
 mdm_answer base-url BASE_URL base-url MDMESH_BASE_URL BASE_URL
 mdm_answer http-port HTTP_PORT port MDMESH_HTTP_PORT HTTP_PORT
 mdm_answer replace-data REPLACE_DATA yes-no MDMESH_REPLACE_DATA REPLACE_DATA
+mdm_answer shared-profile SHARED_PROFILE shared-profile MDMESH_SHARED_PROFILE
+case "${USAGE_SCENARIO:-private}" in
+  private|shared) ;;
+  *) printf 'USAGE_SCENARIO must be private or shared.\n' >&2; exit 1 ;;
+esac
 
 ASSUME_YES="${ASSUME_YES:-0}"; VERBOSE="${VERBOSE:-0}"
 for a in "$@"; do
@@ -87,6 +92,9 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   else mdm_plan_row base-url '(current)' keep; _keep=1; fi
   mdm_plan_line http-port 8080 "$ASSUME_YES"
   mdm_plan_line replace-data no "$ASSUME_YES"
+  if [ "${USAGE_SCENARIO:-private}" = shared ]; then
+    mdm_plan_line shared-profile ''
+  fi
   [ "$_keep" = 0 ] || echo "  base-url: a re-run keeps the current one; a fresh install stops without one (set MDMESH_BASE_URL)."
   echo "  A re-run keeps its HTTP port unless one is given. replace-data is asked only when the database holds data."
   echo "  Then, as root: install the packages and runtimes, build the server and run it under systemd (the list a"
@@ -837,6 +845,7 @@ if [ "$DB_STATE" = inconsistent ]; then
   printf '  %s✗ the database has devices but no settings row — refusing to seed (it would delete configurations).%s\n' "$c_red" "$c_reset"
   printf '  %sRestore a backup or repair the settings table by hand, then re-run.%s\n' "$c_yel" "$c_reset"; exit 1
 fi
+replace_database=0
 if [ "$DB_STATE" = seeded ]; then
   # count(*) is a bigint; keep only a plain integer (else "?") so nothing the mdmesh role owns can put control bytes
   # into the prompt printed to the terminal.
@@ -864,18 +873,57 @@ if [ "$DB_STATE" = seeded ]; then
     fi
   fi
   if [ "$REPLACE_DATA" = yes ]; then
-    info "Replacing the database — dropping $dc device(s), $uc user(s)"
-    stop_tomcat   # release DB connections first
-    {
-      as_postgres psql -X -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='mdmesh' AND pid<>pg_backend_pid();"
-      as_postgres psql -X -c "DROP DATABASE mdmesh;"
-      as_postgres psql -X -c "CREATE DATABASE mdmesh OWNER mdmesh;"
-    } >> "$LOGFILE" 2>&1
-    SEED=yes
+    replace_database=1
   else
     SEED=no
     ok "Keeping existing data — $dc device(s), $uc user(s) preserved (code + migrations only)"
   fi
+fi
+
+# Keep a shared install shared when the native installer is re-run.  Historically the generated
+# context hard-coded `private`, which could make Liquibase attempt the mutually-exclusive private
+# bootstrap changeset against an established shared database.  A fresh native install remains
+# private unless the operator explicitly supplies USAGE_SCENARIO=shared.
+X_USAGE_SCENARIO=$(root_param USAGE_SCENARIO usage.scenario private)
+case "$X_USAGE_SCENARIO" in
+  private|shared) ;;
+  *) _fail "Invalid usage.scenario. Use private or shared." ;;
+esac
+_prior_scenario=$(old_root_param usage.scenario)
+if [ "$SEED" = no ] && [ "$X_USAGE_SCENARIO" != "${_prior_scenario:-private}" ]; then
+  _fail "Cannot change usage.scenario while keeping an existing database."
+fi
+if [ -e "$BASE_DIR/service-provider.seal" ] || [ -L "$BASE_DIR/service-provider.seal" ]; then
+  [ "$X_USAGE_SCENARIO" = shared ] || _fail "A sealed service-provider installation must remain Shared."
+  [ "${SHARED_PROFILE:-service-provider}" = service-provider ] ||
+    _fail "A sealed service-provider installation cannot use trusted-family."
+fi
+# A Shared install has an operator/tenant boundary that must be chosen deliberately on first bootstrap. An existing
+# database is authoritative: do not let an environment value silently relabel or unseal an upgrade.
+X_SHARED_PROFILE=''
+if [ "$X_USAGE_SCENARIO" = shared ] && [ "$SEED" = yes ]; then
+  if [ -e "$BASE_DIR/service-provider.seal" ] || [ -L "$BASE_DIR/service-provider.seal" ]; then
+    X_SHARED_PROFILE=service-provider
+  else
+    if [ "$ASSUME_YES" = 1 ] && ! mdm_given shared-profile; then
+      _fail "Fresh Shared install with -y requires MDMESH_SHARED_PROFILE."
+    fi
+    if ! mdm_answered shared-profile; then
+      read -rp "  Shared operating profile [trusted-family/service-provider]: " SHARED_PROFILE   # answer: shared-profile
+      mdm_prompt_ok shared-profile SHARED_PROFILE || exit 1
+    fi
+    X_SHARED_PROFILE=$SHARED_PROFILE
+  fi
+fi
+
+if [ "$replace_database" = 1 ]; then
+  info "Replacing the database — dropping $dc device(s), $uc user(s)"
+  stop_tomcat   # release DB connections first
+  {
+    as_postgres psql -X -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='mdmesh' AND pid<>pg_backend_pid();"
+    as_postgres psql -X -c "DROP DATABASE mdmesh;"
+    as_postgres psql -X -c "CREATE DATABASE mdmesh OWNER mdmesh;"
+  } >> "$LOGFILE" 2>&1
 fi
 
 step "Building the server"
@@ -1146,7 +1194,7 @@ tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
     <Parameter name="base.directory"  value="${BASE_DIR}"/>
     <Parameter name="files.directory" value="${BASE_DIR}/files"/>
     <Parameter name="base.url"        value="${BASE_URL}"/>
-    <Parameter name="usage.scenario"    value="private"/>
+    <Parameter name="usage.scenario"    value="${X_USAGE_SCENARIO}"/>
     <Parameter name="secure.enrollment" value="0"/>
     <Parameter name="legacy.device.api" value="${X_LEGACY_DEVICE_API}"/>
     <Parameter name="agent.addresses"   value="${X_AGENT_ADDRESSES}"/>
@@ -1188,6 +1236,10 @@ if ! id -u "$SVC_USER" >/dev/null 2>&1; then
 fi
 # chown -R follows no links, but it would chown a hard link's target: relies on fs.protected_hardlinks=1 (the default).
 chown -R "$SVC_USER:$SVC_USER" "$CATALINA" "$BASE_DIR"
+if [ "$X_SHARED_PROFILE" = service-provider ]; then
+  as_svc_user touch -- "$BASE_DIR/service-provider.seal" &&
+    as_svc_user sync -f "$BASE_DIR" || _fail "Could not persist the service-provider seal"
+fi
 ok "server + console deployed (console at /, API at /rest); ROOT.xml written; owned by $SVC_USER"
 
 if [ "$SEED" = no ]; then
@@ -1409,11 +1461,13 @@ if ! grep -q '^OK' < <(svc_cat "$INIT_MARKER" 2>/dev/null); then
 fi
 ok "database schema ready"
 
+BOOTSTRAP_LOGIN=admin
+[ "$X_USAGE_SCENARIO" != shared ] || BOOTSTRAP_LOGIN=superadmin
 if [ "$SEED" = yes ]; then
   step "Seeding settings + admin account"
   HOST=$(printf '%s' "$BASE_URL" | sed -E 's#https?://##; s#/.*##')
   # mdm_seed is strict and checks its own postcondition; a half-seed must never look like success.
-  if mdm_seed "admin@${HOST}" install/sql/hmdm_init.en.sql "$ADMIN_PASSWORD" "$RESET_TOKEN" 2>>"$LOGFILE"; then
+  if mdm_seed "admin@${HOST}" install/sql/hmdm_init.en.sql "$ADMIN_PASSWORD" "$RESET_TOKEN" "$BOOTSTRAP_LOGIN" 2>>"$LOGFILE"; then
     ok "admin account seeded"
   else
     printf '  %s✗ seeding failed — the install is NOT usable yet. Details: %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
@@ -1428,11 +1482,29 @@ fi
 # EVERY install/upgrade, deliberately OUTSIDE the seed gate so upgrades of older installs get them
 # too: the enrollment-settings fix (createnewdevices + a default configuration, without which every
 # /agent/v1/enroll fails) and the legacy seed-app scrub. Idempotent; no-op on an empty database.
+MDMESH_SHARED_INSTALL=0
+[ "$X_USAGE_SCENARIO" = shared ] && MDMESH_SHARED_INSTALL=1
+export MDMESH_SHARED_INSTALL
 if mdm_post_seed install/sql/post_seed.sql 2>>"$LOGFILE"; then
   ok "post-seed repairs applied (enrollment settings + aux-app scrub)"
 else
   printf '  %s✗ post-seed repairs failed — device enrollment would not work. Details: %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
   tail -n 15 "$LOGFILE" | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; exit 1
+fi
+
+# Liquibase creates a conservative trusted-family default for a fresh Shared schema. The installer is the sole
+# first-bootstrap authority that may choose service-provider and its irreversible server seal.
+if [ -n "$X_SHARED_PROFILE" ]; then
+  if ! mdmesh_psql -v ON_ERROR_STOP=1 -v profile="$X_SHARED_PROFILE" <<'SQL' >>"$LOGFILE" 2>&1
+UPDATE customers SET sharedOperatingProfile = :'profile',
+  sharedOperatingProfileSealedAt = CASE WHEN :'profile' = 'service-provider'
+    THEN (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT ELSE NULL END
+WHERE name = 'DEFAULT';
+SQL
+  then
+    printf '  %s✗ could not persist the Shared operating profile. Details: %s%s\n' "$c_red" "$LOGFILE" "$c_reset"; exit 1
+  fi
+  ok "Shared operating profile initialized as $X_SHARED_PROFILE"
 fi
 
 # Runtimes an earlier run fetched that this one no longer uses (an older pin, or the host now has its own).
@@ -1454,8 +1526,8 @@ else printf '\n  %s%s✓ MDMesh installed (native)%s\n\n' "$c_grn" "$c_bold" "$c
 printf '  %sConsole%s        %s\n' "$c_dim" "$c_reset" "${BASE_URL}"
 printf '  %sREST API%s       %s/rest\n' "$c_dim" "$c_reset" "${BASE_URL}"
 if [ "$SEED" = yes ]; then
-  printf '  %sLogin%s          %sadmin%s / %s%s%s   %s(temporary — set your own on first login)%s\n' \
-    "$c_dim" "$c_reset" "$c_bold" "$c_reset" "$c_bold" "${ADMIN_PASSWORD}" "$c_reset" "$c_dim" "$c_reset"
+  printf '  %sLogin%s          %s%s%s / %s%s%s   %s(temporary — set your own on first login)%s\n' \
+    "$c_dim" "$c_reset" "$c_bold" "$BOOTSTRAP_LOGIN" "$c_reset" "$c_bold" "${ADMIN_PASSWORD}" "$c_reset" "$c_dim" "$c_reset"
 else
   printf '  %sLogin%s          %syour existing admin credentials (unchanged)%s\n' "$c_dim" "$c_reset" "$c_dim" "$c_reset"
 fi

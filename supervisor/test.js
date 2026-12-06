@@ -1002,7 +1002,10 @@ case "$*" in
     # Like compose: the environment wins over .env.
     v() { if [ -n "\${!1:-}" ]; then printf '%s' "\${!1}"; else grep -E "^$1=" .env | tail -1 | cut -d= -f2-; fi; }
     o=$(v IMAGE_OWNER); o=\${o:-mdmesh-app}
-    echo "ghcr.io/$o/mdmesh-server:$(v SERVER_VERSION)"; echo "ghcr.io/$o/mdmesh-web:$(v WEB_VERSION)";;
+    echo "ghcr.io/$o/mdmesh-server:$(v SERVER_VERSION)"
+    if [[ "$*" = *" caddy" ]]; then echo "ghcr.io/$o/mdmesh-web:$(v WEB_VERSION)"; fi;;
+  "image inspect "*"net.mdmesh.shared-profile-seal"*)
+    if [ -n "\${STUB_SHARED_PROFILE_IMAGE_RE:-}" ] && [[ "\${@: -1}" =~ $STUB_SHARED_PROFILE_IMAGE_RE ]]; then echo 1; fi;;
   "image inspect "*)
     # RepoDigests of the image named by the last argument: that very ref, unless STUB_REPO_DIGESTS says otherwise.
     printf '%s\n' "\${STUB_REPO_DIGESTS:-\${@: -1}}";;
@@ -1304,6 +1307,63 @@ function rollbackDeploy() {
   armBackup(d, V1, '0.0.2', '-- dump\nSET lock_timeout = 0;\nSELECT 1;\n-- PostgreSQL database dump complete\n');
   return d;
 }
+
+t.test('a sealed rollback requires a compatible local server image before restoring the database', () => {
+  const fs = require('fs'), path = require('path');
+  const d = rollbackDeploy();
+  try {
+    fs.writeFileSync(path.join(d.dir, 'service-provider.seal'), '');
+    const env = { ...d.env, MDMESH_SERVER_DATA_DIR: d.dir };
+    const original = d.envFile();
+    const refused = runScript('rollback.sh', [], env);
+    a.notEqual(refused.code, 0);
+    a.match(refused.all, /local server image must support the service-provider seal/);
+    a.equal(d.envFile(), original);
+    a.ok(!d.calls().some((c) => /compose (stop|exec|up) /.test(c)));
+    const allowed = runScript('rollback.sh', [], { ...env, STUB_SHARED_PROFILE_IMAGE_RE: ':0[.]0[.]1$' });
+    a.equal(allowed.code, 0, allowed.all);
+    a.ok(d.calls().includes('compose up -d --no-deps --pull never server caddy'));
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+});
+
+t.test('Shared updates verify rollback support and reject an incompatible target before recreating', () => {
+  const fs = require('fs');
+  const original = 'USAGE_SCENARIO=shared\nSERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n';
+  const d = makeDeploy(original);
+  try {
+    const missingRollback = runScript('apply.sh', applyArgs('0.0.2'), d.env);
+    a.notEqual(missingRollback.code, 0);
+    a.match(missingRollback.all, /rollback server image does not support/);
+    a.ok(!d.calls().some((c) => /pg_dump|compose pull/.test(c)));
+    const missingTarget = runScript('apply.sh', applyArgs('0.0.2'),
+      { ...d.env, STUB_SHARED_PROFILE_IMAGE_RE: ':0[.]0[.]1$' });
+    a.notEqual(missingTarget.code, 0);
+    a.match(missingTarget.all, /target server image could not be verified/);
+    a.equal(d.envFile(), original);
+    a.ok(!d.calls().some((c) => /pg_dump|compose (stop|up) /.test(c)));
+    const compatible = runScript('apply.sh', applyArgs('0.0.2'),
+      { ...d.env, STUB_SHARED_PROFILE_IMAGE_RE: '(:0[.]0[.]1|@sha256:[a-f0-9]{64})$' });
+    a.equal(compatible.code, 0, compatible.all);
+    a.match(d.envFile(), /^CURRENT_VERSION=0[.]0[.]2$/m);
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+});
+
+t.test('a failed Shared update rolls back using the verified local image', () => {
+  const fs = require('fs');
+  const original = 'USAGE_SCENARIO=shared\nSERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n';
+  const d = makeDeploy(original);
+  try {
+    const result = runScript('apply.sh', applyArgs('0.0.2'), {
+      ...d.env, STUB_SHARED_PROFILE_IMAGE_RE: '(:0[.]0[.]1|@sha256:[a-f0-9]{64})$',
+      STUB_FAIL_RE: '^compose up -d --no-deps server caddy$',
+    });
+    a.notEqual(result.code, 0);
+    a.match(result.all, /^PHASE rolled_back$/m);
+    a.equal(d.envFile(), original);
+    a.ok(d.calls().some((c) => PSQL_RE.test(c)));
+    a.ok(d.calls().includes('compose up -d --no-deps --pull never server caddy'));
+  } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
+});
 
 function assertSafeRestoreOrder(calls, all) {
   const stop = idx(calls, /^compose stop server$/), psql = idx(calls, PSQL_RE), up = calls.findLastIndex((c) => /^compose up -d --no-deps server caddy$/.test(c));

@@ -109,6 +109,18 @@ OLD_CURRENT="$(_mode_env CURRENT_VERSION)"
 # runs SERVER_VERSION=latest with CURRENT_VERSION=0.0.0), so it is snapshotted and restored on its own.
 [ -n "$OLD_CURRENT" ] || OLD_CURRENT="${CURRENT_VERSION:-$OLD_SERVER}"
 
+if ! shared_profile_rollback_supported "$OLD_SERVER"; then
+  errln "Cannot update this Shared installation automatically: its rollback server image does not support the service-provider seal. Install a compatible release manually first."
+  phase failed
+  exit 1
+fi
+if requires_shared_profile_support &&
+   { ! docker pull --quiet "$SERVER_REF" || ! shared_profile_image_supported "$SERVER_REF"; }; then
+  errln "The target server image could not be verified to support the service-provider seal."
+  phase failed
+  exit 1
+fi
+
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_SQL="$BACKUP_DIR/$STAMP.sql"
 BACKUP_ENV="$BACKUP_DIR/$STAMP.env"
@@ -117,6 +129,11 @@ BACKUP_ENV="$BACKUP_DIR/$STAMP.env"
 # and re-health-check. ---
 rollback() {
   phase rollback
+  if ! shared_profile_rollback_supported "$OLD_SERVER"; then
+    errln "Automatic rollback refused: the previous server image does not support the service-provider seal."
+    phase failed
+    return 1
+  fi
   if [ -s "$BACKUP_SQL" ]; then
     restore_db "$BACKUP_SQL" "$BACKUP_DIR/$STAMP.restore.log" || { phase failed; return; }
   fi
@@ -130,7 +147,9 @@ rollback() {
   # The dump is used: Roll back won't restore it again. Unchecked: should it stay, .env no longer names UPDATED_TO, so
   # rollback.sh refuses it all the same.
   rm -f "$BACKUP_DIR/latest"
-  if ! dc up -d --no-deps server caddy; then
+  local -a pull_policy=()
+  if requires_shared_profile_support; then pull_policy=(--pull never); fi
+  if ! SERVER_VERSION="$OLD_SERVER" WEB_VERSION="$OLD_WEB" dc up -d --no-deps "${pull_policy[@]}" server caddy; then
     errln "could not start the old server (see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
     phase failed
     return

@@ -291,6 +291,16 @@ the distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a
 
 ## Recovery and rollback
 
+Fresh Shared installs print temporary credentials for `superadmin` and require a password change at first
+sign-in. Existing Shared installs keep their accounts and passwords during upgrades.
+
+For a Shared service-provider installation, preserve the application data directory alongside PostgreSQL backups.
+The server keeps `service-provider.seal` in that directory (normally `/opt/mdmesh`, on the `mdmeshdata` volume in
+Docker). Keep the seal in place when restoring an older PostgreSQL dump. The current Docker supervisor checks that
+both the update image and the local rollback image support the seal. To move an older Shared deployment onto the
+first compatible release, update it manually and recreate the supervisor with the current Compose file. A manual
+restore must use a seal-aware release. A full host or volume restore can remove the seal.
+
 ### The recovery page
 
 With one-click updates (`APPLY_SUPPORTED=1`), `https://<host>/recovery` shows the update status and a **Roll back**

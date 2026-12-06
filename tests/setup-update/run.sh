@@ -400,6 +400,14 @@ expect_refused ahead ok "going back from main over an install" "would run older 
 upd ahead ok -- --allow-downgrade
 head_is ahead "$c910" || { fail "--allow-downgrade does not go back to v9.1.0"; show; }
 ok
+# A Shared install may only switch to a release that understands the seal, including with --allow-downgrade.
+clone shared_ahead
+printf '%s\n' 'USAGE_SCENARIO=shared' > "$WORK/shared_ahead/.env"
+upd shared_ahead ok -- --allow-downgrade
+{ [ "$RC" != 0 ] && head_is shared_ahead "$cmain" &&
+  grep -qF 'does not support the Shared operating-profile seal' "$WORK/out"; } ||
+  { fail "--allow-downgrade changes a Shared install to an incompatible checkout"; show; }
+ok
 # A clone on a release branch before its squash merge, with an install: v9.0.0 plus commits of its own, which the
 # release v9.1.0 holds under other hashes, so they are not its ancestors. Its version is older than v9.1.0: an upgrade.
 clone squash v9.0.0; : > "$WORK/squash/.env"; "${G[@]}" -C "$WORK/squash" commit -q --allow-empty -m pre-squash

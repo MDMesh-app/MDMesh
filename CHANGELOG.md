@@ -30,6 +30,19 @@ New
 - Shared Mode installations gain a superadmin-only Customers console for creating, suspending, resuming,
   exporting, and explicitly terminating isolated customer tenants. New tenants begin with an administrator, an empty
   device group, and an initial configuration; no placeholder devices are created. Private installations are unchanged.
+- Shared installs can choose trusted-family or service-provider operation. Promotion to service-provider is
+  one-way, and the server retains that choice across a PostgreSQL-only restore when its application data is preserved.
+  See the [Shared Mode operator guide](docs/service-mode-operator-guide.md) for setup and promotion.
+- Shared customers get an enrollment group for new and previously ungrouped devices. Customer admins can manage
+  device groups in Settings and change selected devices' group memberships on the Devices page.
+- Shared customer accounts see their own enrollment default in Settings and Enroll. Enrollment codes bind to a
+  configuration the customer user can access. The Operating profile section appears only for platform superadmins.
+- Trusted Family superadmins choose a customer when creating configurations or enrolling devices. Shared promotion
+  checks for existing platform-owned devices and revokes old platform enrollment codes.
+- Service Provider customer admins manage rollouts for their own device fleet. Trusted Family rollouts stay with
+  the superadmin.
+- Service Provider superadmins get a platform Overview and can manage customers and server updates. Device,
+  configuration, enrollment and application operations stay in the customer console.
 
 Fixes
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
@@ -40,6 +53,8 @@ Fixes
   kiosk off.
 - A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
   the answer counts both. It used to stop with an error partway through.
+- Shared console users need the customer administrator role to delete configurations or remove library apps and versions.
+- Console: the sidebar device count refreshes as you move between pages and while the console is visible.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.

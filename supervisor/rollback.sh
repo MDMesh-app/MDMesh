@@ -66,6 +66,8 @@ OLD_CURRENT="$(ENV_FILE=$ENV_SNAP _mode_env CURRENT_VERSION)"
 _why="$(mode_problem "$OLD_CURRENT")"
 [ -n "$_why" ] || _why="$(mode_problem "$OLD_WEB")"
 [ -z "$_why" ] || refuse "$_why"
+shared_profile_rollback_supported "$OLD_SERVER" ||
+  refuse "Cannot roll back this Shared installation: the backup's local server image must support the service-provider seal."
 if [ -n "$CHECK" ]; then echo "OK $OLD_CURRENT ${UPDATED_TO%@*} $(stat -c %Y "$SQL_SNAP")"; exit 0; fi
 
 phase rollback
@@ -85,7 +87,9 @@ fi
 # UPDATED_TO, so the check above refuses it all the same.
 rm -f "$BACKUP_DIR/latest"
 
-if ! dc up -d --no-deps server caddy; then
+pull_policy=()
+if requires_shared_profile_support; then pull_policy=(--pull never); fi
+if ! SERVER_VERSION="$OLD_SERVER" WEB_VERSION="$OLD_WEB" dc up -d --no-deps "${pull_policy[@]}" server caddy; then
   errln "could not start the old server (see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
   phase failed
   exit 1

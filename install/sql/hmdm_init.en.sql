@@ -441,6 +441,13 @@ INSERT INTO configurationapplications (id, configurationid, applicationid, remov
     
 SELECT pg_catalog.setval('public.configurationapplications_id_seq', 271, true);
 
+-- The Private demo is kept for legacy callers. Shared bootstraps pass false.
+\if :{?mdmesh_seed_demo_device}
+\else
+\set mdmesh_seed_demo_device true
+\endif
+\if :mdmesh_seed_demo_device
 INSERT INTO devices (id, number, description, lastupdate, configurationid, oldconfigurationid, info, imei, phone, customerid) VALUES (1, 'h0001', 'My first Android device', 0, 1, NULL, NULL, NULL, NULL, 1);
 
 SELECT pg_catalog.setval('public.devices_id_seq', 1, true);
+\endif

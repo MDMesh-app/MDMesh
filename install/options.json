@@ -12,6 +12,14 @@
   ],
   "settings": [
     {
+      "id": "usage-scenario", "env": "MDMESH_USAGE_SCENARIO", "type": "enum", "allowed": ["private", "shared"], "default": "private",
+      "installers": ["setup.sh"], "description": "Choose the scenario for a fresh source Docker install. Existing installs keep their scenario."
+    },
+    {
+      "id": "native-usage-scenario", "env": "USAGE_SCENARIO", "type": "enum", "allowed": ["private", "shared"], "default": "private",
+      "installers": ["install-native.sh"], "description": "Choose the scenario for a fresh native install. Keeping an existing database also keeps its scenario."
+    },
+    {
       "id": "noninteractive", "env": "MDMESH_NONINTERACTIVE", "type": "boolean", "allowed": ["0", "1"], "default": "0",
       "installers": ["quickstart.sh", "setup.sh", "install-native.sh"],
       "description": "1: never ask. A missing answer with a default takes it; a missing answer without one stops the installer, naming its variable."
@@ -41,6 +49,15 @@
     }
   ],
   "options": [
+    {
+      "id": "shared-profile", "env": "MDMESH_SHARED_PROFILE", "aliases": [], "installers": ["setup.sh", "install-native.sh"],
+      "type": "enum", "allowed": ["trusted-family", "service-provider"], "default": null,
+      "required": true, "when": { "usageScenario": "shared" }, "secret": false, "rule": "shared-profile",
+      "regex": "^(trusted-family|service-provider)$",
+      "description": "Required when bootstrapping a fresh Shared database. Choose Trusted Family or Service Provider. Existing Shared databases keep their profile.",
+      "prompts": [{ "id": "shared-profile.choose", "text": "Shared operating profile [trusted-family/service-provider]:", "script": "  Shared operating profile [trusted-family/service-provider]: " }],
+      "examples": { "valid": ["trusted-family", "service-provider"], "invalid": ["", "private", "trusted", "Shared"] }
+    },
     {
       "id": "mode", "env": "MDMESH_MODE", "aliases": [], "installers": ["quickstart.sh", "setup.sh"],
       "type": "enum", "allowed": ["tunnel", "domain", "proxy"], "synonyms": { "1": "tunnel", "2": "domain", "3": "proxy" },

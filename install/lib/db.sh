@@ -66,20 +66,27 @@ mdm_db_state() {
 # Postcondition: exactly one settings row, at least one configuration, and the admin row carries
 # the password hash we just wrote. Returns 1 (with psql output on stderr) otherwise.
 mdm_seed() {
-  local email=$1 seed_file=$2 admin_pw=$3 reset_token=$4 out hash st vars
+  local email=$1 seed_file=$2 admin_pw=$3 reset_token=$4 login=${5:-admin} out hash st vars seed_demo_device=true
+  case "$login" in admin|superadmin) ;; *) return 1 ;; esac
   hash=$(mdm_pwhash "$admin_pw")
   # The hash and the reset token reach psql on stdin as psql variables (:'h' quotes them as SQL literals), never on
   # its argv, which every local user can read (ps, /proc/<pid>/cmdline).
   vars="\\set h $(_mdm_psql_arg "$hash")"$'\n'"\\set t $(_mdm_psql_arg "$reset_token")"
+  if [ "$login" = superadmin ]; then
+    seed_demo_device=false
+    local recovery_email=$email
+    vars+=$'\n'"\\set recovery_email $(_mdm_psql_arg "$recovery_email")"
+    vars+=$'\n'"\\set disabled_hash $(_mdm_psql_arg "$(mdm_pwhash "$(openssl rand -hex 32)")")"
+    vars+=$'\n'"UPDATE users SET password=:'disabled_hash', email=NULL, authtoken=NULL, passwordresettoken=NULL WHERE login='admin';"
+    vars+=$'\n'"UPDATE users SET email=:'recovery_email' WHERE login='superadmin';"
+  fi
   # --single-transaction: the seed is all-or-nothing, so a failure never leaves a half-seeded database.
-  if ! out=$(sed "s/_ADMIN_EMAIL_/${email}/g" "$seed_file" | mdm_psql --single-transaction 2>&1); then
+  if ! out=$({ sed "s/_ADMIN_EMAIL_/${email}/g" "$seed_file" &&
+    printf '%s\n' "$vars" "UPDATE users SET password=:'h', passwordreset=true, passwordresettoken=:'t', passwordresettokentime=(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT WHERE login='$login';"
+  } | mdm_psql --single-transaction -v mdmesh_seed_demo_device="$seed_demo_device" -f - 2>&1); then
     printf 'seed SQL failed:\n%s\n' "$(printf '%s\n' "$out" | tail -n 20)" >&2; return 1
   fi
-  if ! out=$(printf '%s\n' "$vars" "UPDATE users SET password=:'h', passwordreset=true, passwordresettoken=:'t' WHERE login='admin';" \
-             | mdm_psql 2>&1); then
-    printf 'setting the admin password failed:\n%s\n' "$out" >&2; return 1
-  fi
-  st=$(printf '%s\n' "$vars" "SELECT (SELECT count(*) FROM settings)||'/'||(SELECT count(*) FROM configurations)||'/'||(SELECT count(*) FROM users WHERE login='admin' AND password=:'h');" \
+  st=$(printf '%s\n' "\\set h $(_mdm_psql_arg "$hash")" "SELECT (SELECT count(*) FROM settings)||'/'||(SELECT count(*) FROM configurations)||'/'||(SELECT count(*) FROM users WHERE login='$login' AND password=:'h');" \
        | mdm_psql 2>/dev/null | tr -d '[:space:]')
   case "$st" in
     1/0/*|1/*/0|0/*) printf 'seed postcondition failed (settings/configurations/admin-with-new-password = %s)\n' "$st" >&2; return 1 ;;
@@ -90,12 +97,12 @@ mdm_seed() {
 
 # Idempotent repairs that must run on EVERY install and upgrade (enrollment flags, aux-app scrub).
 # Arg: post-seed SQL file. Postcondition: on-demand device creation is on and a default
-# configuration is set — without both, every /agent/v1/enroll fails.
+# configuration is set for the installation's DEFAULT customer — without both, enrollment cannot use its defaults.
 mdm_post_seed() {
   local file=$1 out st
-  if ! out=$(mdm_psql < "$file" 2>&1); then
+  if ! out=$(mdm_psql -v shared_install="${MDMESH_SHARED_INSTALL:-0}" < "$file" 2>&1); then
     printf 'post-seed repairs failed:\n%s\n' "$out" >&2; return 1
   fi
-  st=$(mdm_psql -c "SELECT count(*) FROM settings WHERE createnewdevices AND newdeviceconfigurationid IS NOT NULL" 2>/dev/null | tr -d '[:space:]')
+  st=$(mdm_psql -c "SELECT count(*) FROM settings JOIN customers ON customers.id = settings.customerId WHERE customers.name = 'DEFAULT' AND createnewdevices AND newdeviceconfigurationid IS NOT NULL" 2>/dev/null | tr -d '[:space:]')
   [ "$st" = "1" ] || { printf 'post-seed postcondition failed: enrollment defaults not set (%s)\n' "${st:-?}" >&2; return 1; }
 }

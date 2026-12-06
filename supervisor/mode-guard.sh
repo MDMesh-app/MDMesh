@@ -44,3 +44,23 @@ _mode_env() {
   printf '%s\n' "$v"
 }
 # <<< mode-guard.sh functions <<<
+
+# Require compatible images for both Shared profiles, since a promotion can happen between backups.
+requires_shared_profile_support() {
+  local seal="${MDMESH_SERVER_DATA_DIR:-/server-data}/service-provider.seal"
+  [ -e "$seal" ] || [ -L "$seal" ] || [ "${USAGE_SCENARIO:-}" = shared ] || [ "$(_mode_env USAGE_SCENARIO)" = shared ]
+}
+
+shared_profile_image_supported() {
+  local capability
+  capability="$(docker image inspect --format '{{index .Config.Labels "net.mdmesh.shared-profile-seal"}}' "$1" 2>/dev/null)" &&
+    [ "$capability" = 1 ]
+}
+
+shared_profile_rollback_supported() {
+  local image
+  requires_shared_profile_support || return 0
+  [ -n "$1" ] || return 1
+  image="$(SERVER_VERSION="$1" dc config --images server)" || return 1
+  [ -n "$image" ] && shared_profile_image_supported "$image"
+}

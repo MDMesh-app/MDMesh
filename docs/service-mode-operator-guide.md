@@ -2,6 +2,25 @@
 
 **Status:** Draft. See [Upgrade and recovery](UPGRADING.md#recovery-and-rollback) for deployment guidance.
 
+## Install and promote
+
+Choose Private or Shared when creating the installation's database. Moving an existing Private deployment to
+Shared requires a fresh Shared installation and device re-enrollment. An in-place update keeps the existing scenario.
+
+For a fresh Shared installation from a source checkout, use the command for your installation method.
+
+```sh
+sudo env USAGE_SCENARIO=shared MDMESH_SHARED_PROFILE=trusted-family ./setup.sh --native
+MDMESH_USAGE_SCENARIO=shared MDMESH_SHARED_PROFILE=trusted-family ./setup.sh
+```
+
+Use `service-provider` instead of `trusted-family` to start directly in Service Provider. Sign in as `superadmin`
+with the temporary credentials printed during setup and choose a new password.
+
+In Trusted Family, **Settings → Operating profile** offers a one-way promotion to Service Provider. It requires
+explicit confirmation and the superadmin's current password, ends all console sessions, and keeps existing customer
+enrollments. Preserve the application data directory when restoring the database so the Service Provider seal survives.
+
 ## Who uses it
 
 A Service Mode installation has two planes:
@@ -18,11 +37,43 @@ customer export, not silently becoming a customer user.
 1. Open **Customers** as a superadmin and choose **Create customer**.
 2. Supply the customer name, initial administrator name/email, and the operator's current password.
 3. Save the one-time initial credential shown by the server. It is not retained by the console.
-4. The tenant begins with an empty device group and a named initial configuration. It has no invented device records;
-   enrolling a device is a deliberate customer-admin action.
+4. The tenant begins with an empty default enrollment group and a named initial configuration. Enrolled devices join
+   that group automatically. The Enroll page preselects the tenant's initial configuration when the signed-in user
+   can access it. The user can select another configuration before creating the code.
 
 Suspending a tenant prevents that tenant's users from signing in or continuing a console session. It does not remotely
 wipe enrolled devices and does not block device-authenticated check-ins; they retain their last applied configuration.
+
+## Device groups
+
+- Customer administrators can create, rename, or delete empty groups under **Settings → Device groups**. The default
+  enrollment group can be renamed and is protected from deletion.
+- On **Devices**, select one or more devices and choose **Change device groups**. To move a device, add it to the
+  destination group before removing it from the original group. Removing the last group automatically puts the
+  device back in the default enrollment group.
+- Grant access to groups under **Settings → Users & roles**. A device can belong to multiple groups, and a user with
+  access to any of those groups can see the device. Configuration grants are managed separately.
+
+## Trusted Family administration
+
+When signed in as superadmin, select an active customer when creating a configuration or generating an enrollment
+code. A duplicate stays with the source configuration's customer. Each enrolled device belongs to the customer
+that owns its configuration and joins that customer's default device group. Use your own family customer for personal
+devices. Built-in platform templates are separate from customer configurations.
+
+Before promoting to Service Provider, resolve any devices owned by the platform from an older installation. Remove
+those records or reset and re-enroll the devices under a customer. Promotion stops old platform enrollment codes.
+Customer-owned devices, configurations, and enrollment codes keep their existing ownership.
+
+## Service Provider administration
+
+The superadmin console contains **Overview**, **Customers**, and **Settings**. It shows platform health, update
+status, and aggregate customer usage. Platform account management is for superadmin accounts. Customers sign in
+separately to manage their devices, configurations, enrollment, and app libraries. Their older platform-owned
+configuration records can remain in the database while the platform console excludes them.
+
+Customer admins handle agent canaries and rollouts for their own fleet in **Settings → Agent rollout**.
+The platform superadmin remains responsible for server upgrades and the verified agent available from the server.
 
 ## Export and termination
 

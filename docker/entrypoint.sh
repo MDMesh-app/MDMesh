@@ -26,6 +26,13 @@ rm -f /opt/mdmesh/initialized.txt
 : "${SMTP_SSL:=false}"
 : "${SMTP_STARTTLS:=false}"
 : "${JWT_SECRET:=}"
+: "${USAGE_SCENARIO:=private}"
+case "$USAGE_SCENARIO" in private|shared) ;; *) echo "USAGE_SCENARIO must be private or shared" >&2; exit 1;; esac
+if [ "$USAGE_SCENARIO" != shared ] &&
+   { [ -e /opt/mdmesh/service-provider.seal ] || [ -L /opt/mdmesh/service-provider.seal ]; }; then
+    echo "A sealed service-provider installation must remain Shared." >&2
+    exit 1
+fi
 
 # xml_attr RAW: RAW escaped for an XML attribute value (an SMTP password with & or " must not break ROOT.xml).
 xml_attr() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e "s/'/\&apos;/g"; }
@@ -111,7 +118,7 @@ cat > "$_root_xml_tmp" <<EOF
          the client for the sign-in limit. -->
     <Parameter name="proxy.private.networks" value="1"/>
 
-    <Parameter name="usage.scenario"    value="private"/>
+    <Parameter name="usage.scenario"    value="${USAGE_SCENARIO:-private}"/>
     <Parameter name="secure.enrollment" value="${SECURE_ENROLLMENT}"/>
     <!-- Legacy launcher device routes: off unless 1. The MDMesh agent never uses them. -->
     <Parameter name="legacy.device.api" value="$(xml_attr "${LEGACY_DEVICE_API}")"/>

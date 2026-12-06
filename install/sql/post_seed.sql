@@ -7,17 +7,20 @@
 -- QR/token enrollment creates the device row on demand — that needs the settings flag ON and a
 -- default configuration (devices.configurationid is NOT NULL; the init seed sets neither, and
 -- without them every /agent/v1/enroll fails). COALESCE keeps a previously chosen default config.
-UPDATE settings SET createnewdevices=true, newdeviceconfigurationid=COALESCE(newdeviceconfigurationid, (SELECT MIN(id) FROM configurations));
+UPDATE settings SET createnewdevices=true, newdeviceconfigurationid=COALESCE(newdeviceconfigurationid,
+    (SELECT MIN(id) FROM configurations WHERE configurations.customerId = settings.customerId))
+WHERE customerId = (SELECT id FROM customers WHERE name = 'DEFAULT');
 
 -- Fresh Shared installs reach this after the seed has created the default configuration. Create the service-customer
 -- starter here rather than in Liquibase, which necessarily runs before seed. On an upgrade the earlier migration has
 -- already created it, so this is a no-op.
+SELECT set_config('mdmesh.shared_install', :'shared_install', false);
 DO $$
 DECLARE default_customer_id INTEGER; source_configuration_id INTEGER;
 BEGIN
   SELECT id INTO default_customer_id FROM customers WHERE name = 'DEFAULT' LIMIT 1;
   SELECT newDeviceConfigurationId INTO source_configuration_id FROM settings WHERE customerId = default_customer_id;
-  IF :'shared_install' = '1' AND default_customer_id IS NOT NULL AND source_configuration_id IS NOT NULL
+  IF current_setting('mdmesh.shared_install') = '1' AND default_customer_id IS NOT NULL AND source_configuration_id IS NOT NULL
      AND NOT EXISTS (SELECT 1 FROM configurations WHERE customerId = default_customer_id AND name = 'Service Customer Starter') THEN
     CREATE TEMP TABLE mdmesh_service_customer_starter AS SELECT * FROM configurations WHERE id = source_configuration_id;
     UPDATE mdmesh_service_customer_starter SET id = nextval('configurations_id_seq'), name = 'Service Customer Starter',

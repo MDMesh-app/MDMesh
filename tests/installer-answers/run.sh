@@ -256,7 +256,7 @@ show() { sed 's/^/    | /' "$WORK/out/o" "$WORK/out/e" >&2; }
 plan_field() { awk -v id="$1" '$1 == id { print $2, $NF; exit }' "$WORK/out/o"; }
 modes_of() { if options_of "$1" | grep -qx mode; then opt mode '.allowed[]'; else echo -; fi; }
 # opt_m ID MODE: y when option ID is asked in MODE ("-": an installer without modes), else n.
-opt_m() { jq -r --arg o "$1" --arg m "$2" '.options[] | select(.id == $o) | if .when == null or $m == "-" then "y" elif .when.mode == $m then "y" else "n" end' "$CONTRACT"; }
+opt_m() { jq -r --arg o "$1" --arg m "$2" '.options[] | select(.id == $o) | if .when.usageScenario != null then "n" elif .when == null or $m == "-" or .when.mode == $m then "y" else "n" end' "$CONTRACT"; }
 # answers INSTALLER MODE [required]: NAME=VALUE for each answer (the first valid example; mode = MODE), all or only the
 # required ones.
 answers() {
@@ -363,10 +363,39 @@ for inst in $(installer_ids); do
     dry "$inst"
     [ "$RC" = 0 ] || { fail "$tag: a dry run without answers failed"; show; }
     for id in $(options_of "$inst"); do
+      [ "$(opt "$id" '.when.usageScenario // ""')" = '' ] || continue
       [ "$(plan_field "$id")" = "? [ask]" ] || { fail "$tag: without answers, $id is not asked: \"$(plan_field "$id")\""; show; }
     done
     ok
   done
+done
+
+# Shared profiles are conditional on the fresh install scenario and have no default.
+for inst in setup.sh install-native.sh; do
+  if [ "$inst" = setup.sh ]; then
+    shared=MDMESH_USAGE_SCENARIO=shared
+    mapfile -t base < <(answers "$inst" proxy required)
+  else
+    shared=USAGE_SCENARIO=shared
+    mapfile -t base < <(answers "$inst" - required)
+  fi
+  dry "$inst" MDMESH_NONINTERACTIVE=1 "${base[@]}" "$shared"
+  { [ "$RC" != 0 ] && grep -qF MDMESH_SHARED_PROFILE "$WORK/out/e"; } || { fail "$inst: Shared dry run must require a profile"; show; }
+  dry "$inst" "${base[@]}" "$shared"
+  { [ "$RC" = 0 ] && [ "$(plan_field shared-profile)" = '? [ask]' ]; } || { fail "$inst: Shared interactive plan must show the profile question"; show; }
+  ok
+  while IFS= read -r profile; do
+    printf '%s\n' "${base[@]}" "$shared" "MDMESH_SHARED_PROFILE=$profile" > "$WORK/shared.env"
+    chmod 600 "$WORK/shared.env"
+    dry "$inst" MDMESH_NONINTERACTIVE=1 MDMESH_ANSWERS="$WORK/shared.env"
+    { [ "$RC" = 0 ] && [ "$(plan_field shared-profile)" = "$profile [MDMESH_SHARED_PROFILE]" ]; } || { fail "$inst: Shared profile from answers file failed"; show; }
+    ok
+  done < <(opt shared-profile '.examples.valid[]')
+  while IFS= read -r profile; do
+    dry "$inst" MDMESH_NONINTERACTIVE=1 "${base[@]}" "$shared" "MDMESH_SHARED_PROFILE=$profile"
+    { [ "$RC" != 0 ] && grep -qF MDMESH_SHARED_PROFILE "$WORK/out/e"; } || { fail "$inst: invalid Shared profile was accepted"; show; }
+    ok
+  done < <(opt shared-profile '.examples.invalid[]')
 done
 
 # Secrets in a real (not dry) run: neither the arguments nor the environment of any child process holds the token. The

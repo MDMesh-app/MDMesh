@@ -297,6 +297,11 @@ update_mode_check() {
 # with no readable release counts as newer. --allow-downgrade allows it.
 update_downgrade_check() {
   local v
+  if ENV_FILE=./.env MDMESH_SERVER_DATA_DIR=/opt/mdmesh requires_shared_profile_support; then
+    if ! git show "$2:docker/server.Dockerfile" 2>/dev/null | grep -Fx 'LABEL net.mdmesh.shared-profile-seal="1"' >/dev/null; then
+      _upd_stop "${3} does not support the Shared operating-profile seal. This installation cannot run that release."
+    fi
+  fi
   git merge-base --is-ancestor "$1" "$2" && return 0
   v=$(mdm_repo_version .)
   if [ -n "$v" ] && mdm_version_gt "${3#v}" "$v"; then return 0; fi
@@ -345,6 +350,7 @@ mdm_answer tunnel-token TUNNEL_TOKEN tunnel-token MDMESH_TUNNEL_TOKEN
 mdm_answer acme-email ACME_EMAIL email MDMESH_ACME_EMAIL
 mdm_answer bind PROXY_BIND bind MDMESH_BIND
 mdm_answer trusted-proxies PROXY_TRUSTED proxies MDMESH_TRUSTED_PROXIES
+mdm_answer shared-profile SHARED_PROFILE shared-profile MDMESH_SHARED_PROFILE
 REUSE_ENV=0
 if [ -f .env ] && [ "$RESET" != 1 ]; then REUSE_ENV=1; fi
 if [ "$REUSE_ENV" = 1 ] && mdm_any_answered; then
@@ -355,6 +361,11 @@ if [ "$REUSE_ENV" = 0 ]; then
   mdm_mode_check_answers
   mdm_need mode; mdm_need host
   if mdm_given mode && [ "$MODE" = 1 ]; then mdm_need tunnel-token; fi
+  case "${MDMESH_USAGE_SCENARIO:-private}" in
+    shared) mdm_need shared-profile ;;
+    private) ;;
+    *) err "MDMESH_USAGE_SCENARIO must be private or shared."; exit 1 ;;
+  esac
 fi
 if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   say "== MDMesh setup: dry run (MDMESH_DRY_RUN=1) =="
@@ -366,6 +377,7 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   mdm_plan_line mode ''
   mdm_plan_line host ''
   mdm_mode_plan
+  if [ "${MDMESH_USAGE_SCENARIO:-private}" = shared ]; then mdm_plan_line shared-profile ''; fi
   echo "Then: write a new .env here$(if mdm_given host; then echo " with the base URL https://${HOST}"; fi), build the images from this checkout and start them with Docker."
   exit 0
 fi
@@ -562,6 +574,16 @@ else
   if [ -f .env ]; then pg18_preflight; fi
   mdm_mode_choose "Without Docker? Run sudo ./setup.sh --update --native (DEPLOY.md, Native)."
 
+  USAGE_SCENARIO=${MDMESH_USAGE_SCENARIO:-private}
+  if [ "$USAGE_SCENARIO" = shared ]; then
+    if ! mdm_answered shared-profile; then
+      read -rp "  Shared operating profile [trusted-family/service-provider]: " SHARED_PROFILE   # answer: shared-profile
+      mdm_prompt_ok shared-profile SHARED_PROFILE || exit 1
+    fi
+  else
+    SHARED_PROFILE=''
+  fi
+
   DB_PASSWORD=$(rand)
   HASH_SECRET=$(rand)
   if [ -n "$REPO_VERSION" ]; then CURRENT_VERSION=$REPO_VERSION; fi   # else the heredoc's ${CURRENT_VERSION:-0.0.0}
@@ -581,6 +603,8 @@ DB_USER=mdmesh
 DB_PASSWORD=${DB_PASSWORD}
 BASE_URL=${BASE_URL}
 HASH_SECRET=${HASH_SECRET}
+USAGE_SCENARIO=${USAGE_SCENARIO}
+SHARED_PROFILE=${SHARED_PROFILE}
 SECURE_ENROLLMENT=0
 SITE_ADDRESS=${SITE_ADDRESS}
 ACME_EMAIL=${ACME_EMAIL}
@@ -800,14 +824,21 @@ case "$(mdm_db_state)" in
     docker compose logs --tail 20 postgres 2>&1 || true; exit 1 ;;
 esac
 
+BOOTSTRAP_LOGIN=admin
+[ "${USAGE_SCENARIO:-private}" != shared ] || BOOTSTRAP_LOGIN=superadmin
 if [ "$SEED" = yes ]; then
+  if [ "${USAGE_SCENARIO:-private}" = shared ] && [ "${SHARED_PROFILE:-}" = service-provider ]; then
+    if ! docker compose exec -T -u mdmesh server sh -c 'touch /opt/mdmesh/service-provider.seal && sync -f /opt/mdmesh'; then
+      err "Could not persist the service-provider seal."; exit 1
+    fi
+  fi
   say "Seeding settings + admin…"
   ADMIN_PASSWORD=$(rand)
   RESET_TOKEN=$(openssl rand -hex 16)   # ≤40 chars (passwordresettoken column); forces a first-login change
   # Base settings/configs/system apps, then the generated admin password with a forced change on first
   # login. mdm_seed verifies its own postcondition and fails loudly — a silent half-seed used to leave
   # an install that LOOKED successful but could not enroll devices.
-  if ! mdm_seed "admin@${HOST}" install/sql/hmdm_init.en.sql "$ADMIN_PASSWORD" "$RESET_TOKEN"; then
+  if ! mdm_seed "admin@${HOST}" install/sql/hmdm_init.en.sql "$ADMIN_PASSWORD" "$RESET_TOKEN" "$BOOTSTRAP_LOGIN"; then
     err "Seeding failed — the install is NOT usable yet. Fix the error above and re-run ./setup.sh."; exit 1
   fi
 else
@@ -818,8 +849,22 @@ fi
 # Idempotent repairs that must run on EVERY install/upgrade, fresh or not (shared with the native
 # installer): the enrollment settings fix (createnewdevices + a default configuration) and the
 # legacy seed-app scrub. See install/sql/post_seed.sql for the rationale on each statement.
+MDMESH_SHARED_INSTALL=0; [ "${USAGE_SCENARIO:-private}" = shared ] && MDMESH_SHARED_INSTALL=1; export MDMESH_SHARED_INSTALL
 if ! mdm_post_seed install/sql/post_seed.sql; then
   err "Post-seed repairs failed — device enrollment would not work. Fix the error above and re-run ./setup.sh."; exit 1
+fi
+# Fresh Shared bootstrap is the only Docker path allowed to establish the initial operating profile. Re-runs retain
+# .env and therefore leave both profile and any server seal untouched.
+if [ "$SEED" = yes ] && [ "${USAGE_SCENARIO:-private}" = shared ]; then
+  if ! mdm_psql -v ON_ERROR_STOP=1 -v profile="$SHARED_PROFILE" <<'SQL'; then
+UPDATE customers SET sharedOperatingProfile = :'profile',
+  sharedOperatingProfileSealedAt = CASE WHEN :'profile' = 'service-provider'
+    THEN (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT ELSE NULL END
+WHERE name = 'DEFAULT';
+SQL
+    err "Could not persist the Shared operating profile."; exit 1
+  fi
+  say "Shared operating profile initialized as $SHARED_PROFILE."
 fi
 
 # The edge too: MDMesh is reached only through it. Checked after the seed and the repairs, which don't need it, so the
@@ -843,7 +888,7 @@ fi
 echo "  Console:        ${BASE_URL}"
 echo "  REST API base:  ${BASE_URL}/rest"
 echo "  Recovery page:  ${BASE_URL}/recovery"
-echo "  Login:          admin"
+echo "  Login:          $BOOTSTRAP_LOGIN"
 if [ "$SEED" = yes ]; then
   echo "  Password:       ${ADMIN_PASSWORD}   (temporary)"
 else

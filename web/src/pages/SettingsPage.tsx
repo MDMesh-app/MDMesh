@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
@@ -40,6 +41,36 @@ import { RolloutSection } from './settings/RolloutSection';
 import { UpdatesSection } from './settings/UpdatesSection';
 import { useWhatsNew } from '../whatsnew/WhatsNew';
 import './SettingsPage.css';
+
+const sharedMessages = defineMessages({
+  trustedFamily: { id: "settings.shared.trustedFamily", defaultMessage: "Trusted family" },
+  serviceProvider: { id: "settings.shared.serviceProvider", defaultMessage: "Service provider" },
+  resolveTheRemainingPlatformOwned: { id: "settings.shared.resolveTheRemainingPlatformOwned", defaultMessage: "Resolve the remaining platform-owned devices before promoting." },
+  devicePlan: { id: "settings.shared.devicePlan", defaultMessage: "Device plan" },
+  userPlan: { id: "settings.shared.userPlan", defaultMessage: "User plan" },
+  personalAppPlan: { id: "settings.shared.personalAppPlan", defaultMessage: "Personal app plan" },
+  storagePlan: { id: "settings.shared.storagePlan", defaultMessage: "Storage plan" },
+  operatingProfile: { id: "settings.shared.operatingProfile", defaultMessage: "Operating profile" },
+  reviewPromotion: { id: "settings.shared.reviewPromotion", defaultMessage: "Review promotion" },
+  activeProfile: { id: "settings.shared.activeProfile", defaultMessage: "Active profile" },
+  trustedFamilyGivesTheSuperadmin: { id: "settings.shared.trustedFamilyGivesTheSuperadmin", defaultMessage: "Trusted family gives the superadmin full family-management access. Service provider isolates customer data from the platform operator. A promotion to service provider is permanent." },
+  noConfigurationsAvailable: { id: "settings.shared.noConfigurationsAvailable", defaultMessage: "No configurations available." },
+  yourCustomerSDefaultYou: { id: "settings.shared.yourCustomerSDefaultYou", defaultMessage: "Your customer’s default. You can choose another configuration on Enroll." },
+  noAccessibleDefaultConfiguration: { id: "settings.shared.noAccessibleDefaultConfiguration", defaultMessage: "No accessible default configuration" },
+  reviewServiceProviderPromotion: { id: "settings.shared.reviewServiceProviderPromotion", defaultMessage: "Review service-provider promotion" },
+  promotionPreservesCustomersDevicesConfigurations: { id: "settings.shared.promotionPreservesCustomersDevicesConfigurations", defaultMessage: "Promotion preserves customers, devices, configurations, applications, and quotas, but permanently changes who may access them. The platform superadmin can no longer use trusted-family access to customer operational data. All sessions end, and supported upgrades or database restores must preserve service-provider mode. Returning to trusted-family is unsupported; it requires a deliberate destructive rebuild and device re-enrollment." },
+  cancel: { id: "settings.shared.cancel", defaultMessage: "Cancel" },
+  continueToFinalConfirmation: { id: "settings.shared.continueToFinalConfirmation", defaultMessage: "Continue to final confirmation" },
+  iUnderstandThatThisServer: { id: "settings.shared.iUnderstandThatThisServer", defaultMessage: "I understand that this server cannot return to trusted-family mode." },
+  finalPromotionConfirmation: { id: "settings.shared.finalPromotionConfirmation", defaultMessage: "Final promotion confirmation" },
+  thisCannotBeUndoneThrough: { id: "settings.shared.thisCannotBeUndoneThrough", defaultMessage: "This cannot be undone through the console, API, supported upgrade, or supported database restore. Customer data is retained, but every console and API session ends immediately. Type PROMOTE and enter your superadmin password to seal this server as a service provider." },
+  promoting: { id: "settings.shared.promoting", defaultMessage: "Promoting…" },
+  promoteAndSignOut: { id: "settings.shared.promoteAndSignOut", defaultMessage: "Promote and sign out" },
+  typePromoteToConfirm: { id: "settings.shared.typePromoteToConfirm", defaultMessage: "Type PROMOTE to confirm" },
+  thisExactConfirmationIsRequired: { id: "settings.shared.thisExactConfirmationIsRequired", defaultMessage: "This exact confirmation is required by the server." },
+  yourCurrentPassword: { id: "settings.shared.yourCurrentPassword", defaultMessage: "Your current password" },
+  requiredToPermanentlyTightenThe: { id: "settings.shared.requiredToPermanentlyTightenThe", defaultMessage: "Required to permanently tighten the Shared-install authority boundary." },
+});
 
 /** Section ids, also the anchors other pages link to (ext/core/settings.tsx). */
 const S = CORE_SETTINGS;
@@ -121,6 +152,7 @@ function ConnectionValue({ conn, onRetry }: { conn: Connection; onRetry: () => v
 
 /** Settings. Replaces the classic pages/SettingsPage.tsx + components/RolloutPanel.tsx. */
 export function SettingsPage() {
+  const intl = useIntl();
   const { user, signOut } = useAuth();
   const platformOnly = user?.platformOnly === true;
   const { preference, setPreference } = useTheme();
@@ -246,7 +278,7 @@ export function SettingsPage() {
   // A stored default whose configuration is gone shows as "No default".
   const known = configs === null || configs.some((c) => String(c.id) === defaultConfig);
   const version = versionLine(s);
-  const profileName = operatingProfile === 'trusted-family' ? 'Trusted family' : 'Service provider';
+  const profileName = operatingProfile === 'trusted-family' ? intl.formatMessage(sharedMessages.trustedFamily) : intl.formatMessage(sharedMessages.serviceProvider);
   const submitProfile = async () => {
     if (!profileTarget || !profilePassword || profileBusy) return;
     setProfileBusy(true); setProfileError('');
@@ -254,7 +286,7 @@ export function SettingsPage() {
     catch (error) {
       const message = (error as Error).message;
       setProfileError(message === 'error.service.profile.platform.devices'
-        ? 'Resolve the remaining platform-owned devices before promoting.' : message);
+        ? intl.formatMessage(sharedMessages.resolveTheRemainingPlatformOwned) : message);
     } finally { setProfileBusy(false); }
   };
   // What's new again, beside the version, when this console has notes for it.
@@ -302,10 +334,10 @@ export function SettingsPage() {
             { key: 'email', label: 'Email', value: user?.email || '—' },
             { key: 'role', label: 'Role', value: roleLabel(user) },
             ...(servicePlan ? [
-              { key: 'plan-devices', label: 'Device plan', value: `${servicePlan.deviceCount} / ${servicePlan.deviceLimit > 0 ? servicePlan.deviceLimit : 'Unlimited'}` },
-              { key: 'plan-users', label: 'User plan', value: `${servicePlan.userCount} / ${servicePlan.userLimit > 0 ? servicePlan.userLimit : 'Unlimited'}` },
-              { key: 'plan-apps', label: 'Personal app plan', value: servicePlan.applicationLimit > 0 ? String(servicePlan.applicationLimit) : 'Unlimited' },
-              { key: 'plan-storage', label: 'Storage plan', value: servicePlan.sizeLimit > 0 ? `${servicePlan.sizeLimit} MiB` : 'Unlimited' },
+              { key: 'plan-devices', label: intl.formatMessage(sharedMessages.devicePlan), value: `${servicePlan.deviceCount} / ${servicePlan.deviceLimit > 0 ? servicePlan.deviceLimit : 'Unlimited'}` },
+              { key: 'plan-users', label: intl.formatMessage(sharedMessages.userPlan), value: `${servicePlan.userCount} / ${servicePlan.userLimit > 0 ? servicePlan.userLimit : 'Unlimited'}` },
+              { key: 'plan-apps', label: intl.formatMessage(sharedMessages.personalAppPlan), value: servicePlan.applicationLimit > 0 ? String(servicePlan.applicationLimit) : 'Unlimited' },
+              { key: 'plan-storage', label: intl.formatMessage(sharedMessages.storagePlan), value: servicePlan.sizeLimit > 0 ? `${servicePlan.sizeLimit} MiB` : 'Unlimited' },
             ] : []),
           ]}
         />
@@ -353,9 +385,9 @@ export function SettingsPage() {
     ),
     operatingProfile: showOperatingProfile ? (
       <Card id={S.operatingProfile} aria-labelledby={`${S.operatingProfile}-title`} padding="rows" className="v2-settings-card">
-        <CardHeader title="Operating profile" titleId={`${S.operatingProfile}-title`} spacing={8} actions={operatingProfile === 'trusted-family' ? <Button size="sm" onClick={() => { setProfileAcknowledged(false); setProfileReviewOpen(true); }}>Review promotion</Button> : undefined} />
-        <KeyValueList variant="rows" items={[{ key: 'profile', label: 'Active profile', value: profileName }]} />
-        <p className="v2-settings-pref__help">Trusted family gives the superadmin full family-management access. Service provider isolates customer data from the platform operator. A promotion to service provider is permanent.</p>
+        <CardHeader title={intl.formatMessage(sharedMessages.operatingProfile)} titleId={`${S.operatingProfile}-title`} spacing={8} actions={operatingProfile === 'trusted-family' ? <Button size="sm" onClick={() => { setProfileAcknowledged(false); setProfileReviewOpen(true); }}>{intl.formatMessage(sharedMessages.reviewPromotion)}</Button> : undefined} />
+        <KeyValueList variant="rows" items={[{ key: 'profile', label: intl.formatMessage(sharedMessages.activeProfile), value: profileName }]} />
+        <p className="v2-settings-pref__help">{intl.formatMessage(sharedMessages.trustedFamilyGivesTheSuperadmin)}</p>
       </Card>
     ) : null,
     updates: (
@@ -386,10 +418,10 @@ export function SettingsPage() {
                   </LinkButton>
                 </>
               ) : configs && configs.length === 0 ? (
-                customerEnrollment ? 'No configurations available.' :
+                customerEnrollment ? intl.formatMessage(sharedMessages.noConfigurationsAvailable) :
                   'No configurations yet. Once you create one, it can be the default here.'
               ) : customerEnrollment ? (
-                'Your customer’s default. You can choose another configuration on Enroll.'
+                intl.formatMessage(sharedMessages.yourCustomerSDefaultYou)
               ) : (
                 'Pre-selected when you open Enroll. Saved in this browser only.'
               )}
@@ -403,7 +435,7 @@ export function SettingsPage() {
             onChange={(e) => chooseDefault(e.target.value)}
             disabled={customerEnrollment || configs === null || configsErr}
           >
-            <option value="">{customerEnrollment ? 'No accessible default configuration' : 'No default'}</option>
+            <option value="">{customerEnrollment ? intl.formatMessage(sharedMessages.noAccessibleDefaultConfiguration) : 'No default'}</option>
             {(configs ?? []).map((c) => (
               <option key={c.id} value={String(c.id)}>
                 {c.name}
@@ -448,15 +480,15 @@ export function SettingsPage() {
       </CoreSettingsProvider>
 
       <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
-      <Modal open={profileReviewOpen} onClose={() => setProfileReviewOpen(false)} title="Review service-provider promotion" description="Promotion preserves customers, devices, configurations, applications, and quotas, but permanently changes who may access them. The platform superadmin can no longer use trusted-family access to customer operational data. All sessions end, and supported upgrades or database restores must preserve service-provider mode. Returning to trusted-family is unsupported; it requires a deliberate destructive rebuild and device re-enrollment." dismissOnBackdrop={false} footer={<><Button size="lg" onClick={() => setProfileReviewOpen(false)}>Cancel</Button><Button size="lg" variant="danger-primary" disabled={!profileAcknowledged} onClick={() => { setProfileReviewOpen(false); setProfileConfirmation(''); setProfilePassword(''); setProfileTarget('service-provider'); }}>Continue to final confirmation</Button></>}>
+      <Modal open={profileReviewOpen} onClose={() => setProfileReviewOpen(false)} title={intl.formatMessage(sharedMessages.reviewServiceProviderPromotion)} description={intl.formatMessage(sharedMessages.promotionPreservesCustomersDevicesConfigurations)} dismissOnBackdrop={false} footer={<><Button size="lg" onClick={() => setProfileReviewOpen(false)}>{intl.formatMessage(sharedMessages.cancel)}</Button><Button size="lg" variant="danger-primary" disabled={!profileAcknowledged} onClick={() => { setProfileReviewOpen(false); setProfileConfirmation(''); setProfilePassword(''); setProfileTarget('service-provider'); }}>{intl.formatMessage(sharedMessages.continueToFinalConfirmation)}</Button></>}>
         {platformDeviceCount > 0 ? <ErrorState thing="promotion"
-          detail={`Resolve ${platformDeviceCount} platform-owned device(s) before promoting. Remove them or reset and enroll them under a customer.`} /> : null}
-        <label><input type="checkbox" disabled={platformDeviceCount > 0} checked={profileAcknowledged} onChange={(event) => setProfileAcknowledged(event.target.checked)} /> I understand that this server cannot return to trusted-family mode.</label>
+          detail={intl.formatMessage({ id: "settings.shared.resolveCountPluralOnePlatform", defaultMessage: "Resolve {count, plural, one {# platform-owned device} other {# platform-owned devices}} before promoting. Remove them or reset and enroll them under a customer." }, { count: platformDeviceCount })} /> : null}
+        <label><input type="checkbox" disabled={platformDeviceCount > 0} checked={profileAcknowledged} onChange={(event) => setProfileAcknowledged(event.target.checked)} /> {intl.formatMessage(sharedMessages.iUnderstandThatThisServer)}</label>
       </Modal>
-      <Modal open={profileTarget !== null} onClose={() => !profileBusy && setProfileTarget(null)} title="Final promotion confirmation" description="This cannot be undone through the console, API, supported upgrade, or supported database restore. Customer data is retained, but every console and API session ends immediately. Type PROMOTE and enter your superadmin password to seal this server as a service provider." dismissOnBackdrop={false} footer={<><Button size="lg" disabled={profileBusy} onClick={() => setProfileTarget(null)}>Cancel</Button><Button size="lg" variant="danger-primary" disabled={profileBusy || profileConfirmation !== 'PROMOTE' || !profilePassword} onClick={() => void submitProfile()}>{profileBusy ? 'Promoting…' : 'Promote and sign out'}</Button></>}>
+      <Modal open={profileTarget !== null} onClose={() => !profileBusy && setProfileTarget(null)} title={intl.formatMessage(sharedMessages.finalPromotionConfirmation)} description={intl.formatMessage(sharedMessages.thisCannotBeUndoneThrough)} dismissOnBackdrop={false} footer={<><Button size="lg" disabled={profileBusy} onClick={() => setProfileTarget(null)}>{intl.formatMessage(sharedMessages.cancel)}</Button><Button size="lg" variant="danger-primary" disabled={profileBusy || profileConfirmation !== 'PROMOTE' || !profilePassword} onClick={() => void submitProfile()}>{profileBusy ? intl.formatMessage(sharedMessages.promoting) : intl.formatMessage(sharedMessages.promoteAndSignOut)}</Button></>}>
         {profileError ? <ErrorState thing="operating profile" detail={profileError} /> : null}
-        <Field label="Type PROMOTE to confirm" help="This exact confirmation is required by the server."><input value={profileConfirmation} autoComplete="off" onChange={(event) => setProfileConfirmation(event.target.value)} /></Field>
-        <Field label="Your current password" help="Required to permanently tighten the Shared-install authority boundary."><PasswordInput value={profilePassword} autoComplete="current-password" onChange={(event) => setProfilePassword(event.target.value)} /></Field>
+        <Field label={intl.formatMessage(sharedMessages.typePromoteToConfirm)} help={intl.formatMessage(sharedMessages.thisExactConfirmationIsRequired)}><input value={profileConfirmation} autoComplete="off" onChange={(event) => setProfileConfirmation(event.target.value)} /></Field>
+        <Field label={intl.formatMessage(sharedMessages.yourCurrentPassword)} help={intl.formatMessage(sharedMessages.requiredToPermanentlyTightenThe)}><PasswordInput value={profilePassword} autoComplete="current-password" onChange={(event) => setProfilePassword(event.target.value)} /></Field>
       </Modal>
     </>
   );

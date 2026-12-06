@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
@@ -92,6 +93,12 @@ import { AppPickerModal, CopyConfigModal, DeleteConfigModal, KioskConfirmModal }
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
+
+const sharedMessages = defineMessages({
+  customer: { id: "configurations.shared.customer", defaultMessage: "Customer" },
+  noActiveCustomersAvailable: { id: "configurations.shared.noActiveCustomersAvailable", defaultMessage: "No active customers available." },
+  chooseACustomer: { id: "configurations.shared.chooseACustomer", defaultMessage: "Choose a customer" },
+});
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -381,6 +388,7 @@ function Editor({
   syncKnown: boolean;
   crumbs: (label: string) => ReactNode;
 }) {
+  const intl = useIntl();
   const toast = useToast();
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
@@ -939,9 +947,9 @@ function Editor({
         </h2>
         <div className="v2-cfged-identity">
           {mustChooseOwner ? (
-            <Field label="Customer" help={customersError || (customers?.length === 0 ? 'No active customers available.' : undefined)}>
+            <Field label={intl.formatMessage(sharedMessages.customer)} help={customersError || (customers?.length === 0 ? intl.formatMessage(sharedMessages.noActiveCustomersAvailable) : undefined)}>
               <Select value={owner} disabled={!customers?.length} onChange={(event) => setOwner(event.target.value)}>
-                <option value="" disabled>Choose a customer</option>
+                <option value="" disabled>{intl.formatMessage(sharedMessages.chooseACustomer)}</option>
                 {customers?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
               </Select>
             </Field>

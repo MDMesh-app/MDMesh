@@ -2,6 +2,7 @@
 // so the page builds them and hands them down in a page-private context; the contributions here only pick theirs
 // out. Core and extension sections then share one host: ordering, `requires`, the boundary and the section nav.
 import { createContext, useContext, type ReactNode } from 'react';
+import { defineMessages, type IntlShape } from 'react-intl';
 import { coreComponent, type SettingsSectionContribution } from '../types';
 import { CORE_ACTION_ACCESS } from './access';
 import { ORDER } from './order';
@@ -20,6 +21,18 @@ export const CORE_SETTINGS = {
 } as const;
 
 type CoreSection = keyof typeof CORE_SETTINGS;
+
+const sharedSectionTitles = defineMessages({
+  [CORE_SETTINGS.deviceGroups]: { id: 'settings.shared.groupSection', defaultMessage: 'Device groups' },
+  [CORE_SETTINGS.operatingProfile]: { id: 'settings.shared.profileSection', defaultMessage: 'Operating profile' },
+});
+
+export function coreSettingsSectionTitle(intl: IntlShape, { id, title }: SettingsSectionContribution) {
+  if (id === CORE_SETTINGS.deviceGroups || id === CORE_SETTINGS.operatingProfile) {
+    return intl.formatMessage(sharedSectionTitles[id]);
+  }
+  return title;
+}
 
 const CoreSettingsParts = createContext<Partial<Record<CoreSection, ReactNode>> | null>(null);
 
@@ -49,9 +62,9 @@ function coreSection(key: CoreSection, title: string): SettingsSectionContributi
 export const CORE_SETTINGS_SECTIONS: readonly SettingsSectionContribution[] = [
   coreSection('account', 'Account'),
   { ...coreSection('users', 'Users & roles'), requires: CORE_ACTION_ACCESS.manageUsers },
-  { ...coreSection('deviceGroups', 'Device groups'), requires: CORE_ACTION_ACCESS.manageUsers },
+  { ...coreSection('deviceGroups', sharedSectionTitles[CORE_SETTINGS.deviceGroups].defaultMessage), requires: CORE_ACTION_ACCESS.manageUsers },
   coreSection('server', 'Server'),
-  coreSection('operatingProfile', 'Operating profile'),
+  coreSection('operatingProfile', sharedSectionTitles[CORE_SETTINGS.operatingProfile].defaultMessage),
   coreSection('updates', 'Updates'),
   coreSection('agentRollout', 'Agent rollout'),
   coreSection('enrollment', 'Enrollment'),

@@ -1,6 +1,7 @@
 // Apps page model on top of the shared library rules (web/src/data/apps.ts): file types, where a library app
 // installs from, and the library loader the three sources share. No JSX.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { defineMessages, type IntlShape } from 'react-intl';
 import { getAppConfigLinks, listApplications, type Application } from '../api/applications';
 import { getServerBaseUrl } from '../api/configurations';
 import { isDeployableLibraryApp, isHostedHere } from '../data/apps';
@@ -219,16 +220,22 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : '';
 }
 
+const quotaMessages = defineMessages({
+  applications: { id: 'apps.quota.applicationLimit', defaultMessage: 'Your personal app limit has been reached. Remove an app or ask the service administrator to raise the plan limit.' },
+  users: { id: 'apps.quota.userLimit', defaultMessage: 'Your user limit has been reached. Ask the service administrator to raise the plan limit.' },
+  storage: { id: 'apps.quota.storageLimit', defaultMessage: 'Your storage limit has been reached. Remove uploaded files or ask the service administrator to raise the plan limit.' },
+});
+
 /** Human-readable Service Mode plan refusals. The server error keys stay stable for API clients. */
-export function quotaErrorText(e: unknown): string | null {
+export function quotaErrorText(e: unknown, intl: IntlShape): string | null {
   const message = errorText(e);
   switch (message) {
     case 'error.service.quota.applications.exceeded':
-      return 'Your personal app limit has been reached. Remove an app or ask the service administrator to raise the plan limit.';
+      return intl.formatMessage(quotaMessages.applications);
     case 'error.service.quota.users.exceeded':
-      return 'Your user limit has been reached. Ask the service administrator to raise the plan limit.';
+      return intl.formatMessage(quotaMessages.users);
     case 'error.size.limit.exceeded':
-      return 'Your storage limit has been reached. Remove uploaded files or ask the service administrator to raise the plan limit.';
+      return intl.formatMessage(quotaMessages.storage);
     default:
       return null;
   }

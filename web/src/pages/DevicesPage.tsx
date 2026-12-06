@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { forceSync } from '../api/commands';
@@ -76,6 +77,11 @@ import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import { DeviceGroupMembershipModal } from './DeviceGroupMembershipModal';
 import './DevicesPage.css';
 
+const sharedMessages = defineMessages({
+  groups: { id: "devices.groups.groups", defaultMessage: "Groups" },
+  changeGroups: { id: "devices.groups.changeGroups", defaultMessage: "Change groups" },
+});
+
 type View = 'table' | 'cards';
 type StatusFilter = 'all' | Presence;
 type SortKey = 'attention' | 'lastSeen' | 'name' | 'config' | 'android';
@@ -137,6 +143,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : '');
 
 /** Devices, table and cards. Classic: pages/DevicesPage.tsx. */
 export function DevicesPage() {
+  const intl = useIntl();
   const navigate = useNavigate();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -642,7 +649,7 @@ export function DevicesPage() {
     },
     { key: 'config', order: C.configuration, header: 'Configuration', sortable: true, cell: (d) => configCell(d, 'stack') },
     ...(user?.serviceMode ? [{
-      key: 'deviceGroups', order: C.configuration + 50, header: 'Groups', cell: groupNames,
+      key: 'deviceGroups', order: C.configuration + 50, header: intl.formatMessage(sharedMessages.groups), cell: groupNames,
     }] : []),
     { key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d) => orDash(d.androidVersion) },
     {
@@ -743,7 +750,7 @@ export function DevicesPage() {
     >
       <BulkActions actions={bulkActions} rows={selectedRows} helpers={helpers} />
       {canManageGroups ? <Button size="sm" onClick={() => setDialog({ kind: 'group', ids: selectedIds })}>
-        Change groups
+        {intl.formatMessage(sharedMessages.changeGroups)}
       </Button> : null}
     </BulkSelectionBar>
   ) : null;
@@ -888,7 +895,7 @@ export function DevicesPage() {
                   </div>
                   <div className="v2-devices-card__config">{configCell(d, 'row')}</div>
                   <dl className="v2-devices-card__facts">
-                    {user?.serviceMode ? <div><dt>Groups</dt><dd>{groupNames(d)}</dd></div> : null}
+                    {user?.serviceMode ? <div><dt>{intl.formatMessage(sharedMessages.groups)}</dt><dd>{groupNames(d)}</dd></div> : null}
                     <div>
                       <dt>Android</dt>
                       <dd className="v2-num">{orDash(d.androidVersion)}</dd>

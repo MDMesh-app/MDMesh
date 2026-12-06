@@ -12,6 +12,200 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.customQuota.hostedButAppLimitReached": {
+    "defaultMessage": "Hosted, but app limit reached"
+  },
+  "apps.customQuota.hostedButNotAddedTo": {
+    "defaultMessage": "Hosted, but not added to Library"
+  },
+  "apps.customQuota.storageLimitReached": {
+    "defaultMessage": "Storage limit reached"
+  },
+  "apps.customQuota.theApkIsHostedBut": {
+    "defaultMessage": "The APK is hosted, but the server rejected its Library entry. You can retry Add to library."
+  },
+  "apps.quota.applicationLimit": {
+    "defaultMessage": "Your personal app limit has been reached. Remove an app or ask the service administrator to raise the plan limit."
+  },
+  "apps.quota.storageLimit": {
+    "defaultMessage": "Your storage limit has been reached. Remove uploaded files or ask the service administrator to raise the plan limit."
+  },
+  "apps.quota.userLimit": {
+    "defaultMessage": "Your user limit has been reached. Ask the service administrator to raise the plan limit."
+  },
+  "configurations.shared.chooseACustomer": {
+    "defaultMessage": "Choose a customer"
+  },
+  "configurations.shared.customer": {
+    "defaultMessage": "Customer"
+  },
+  "configurations.shared.noActiveCustomersAvailable": {
+    "defaultMessage": "No active customers available."
+  },
+  "customers.access.couldnTLoadCustomers": {
+    "defaultMessage": "Couldn’t load customers."
+  },
+  "customers.access.useACustomerAccountTo": {
+    "defaultMessage": "Use a customer account to manage configurations and devices in Service Provider mode."
+  },
+  "customers.management.active": {
+    "defaultMessage": "Active"
+  },
+  "customers.management.administrator": {
+    "defaultMessage": "Administrator"
+  },
+  "customers.management.administratorEmail": {
+    "defaultMessage": "Administrator email"
+  },
+  "customers.management.administratorName": {
+    "defaultMessage": "Administrator name"
+  },
+  "customers.management.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "customers.management.createAnIsolatedCustomerTenant": {
+    "defaultMessage": "Create an isolated customer tenant when they are ready to manage devices."
+  },
+  "customers.management.createCustomer": {
+    "defaultMessage": "Create customer"
+  },
+  "customers.management.createsAnIsolatedTenantAdministrator": {
+    "defaultMessage": "Creates an isolated tenant administrator, initial configuration, and empty device group."
+  },
+  "customers.management.creating": {
+    "defaultMessage": "Creating…"
+  },
+  "customers.management.customerName": {
+    "defaultMessage": "Customer name"
+  },
+  "customers.management.customers": {
+    "defaultMessage": "Customers"
+  },
+  "customers.management.description": {
+    "defaultMessage": "Description"
+  },
+  "customers.management.devices": {
+    "defaultMessage": "Devices"
+  },
+  "customers.management.export": {
+    "defaultMessage": "Export"
+  },
+  "customers.management.generatedLoginAndTemporaryPassword": {
+    "defaultMessage": "Generated login and temporary password"
+  },
+  "customers.management.giveThisCredentialToThe": {
+    "defaultMessage": "Give this credential to the customer securely. They must set a new password at their first sign-in; it will not be shown again."
+  },
+  "customers.management.iSavedIt": {
+    "defaultMessage": "I saved it"
+  },
+  "customers.management.isolatedSharedInstallTenantsCustomer": {
+    "defaultMessage": "Isolated Shared-install tenants. Customer administrators manage their own users, devices, configurations, and data."
+  },
+  "customers.management.loadingCustomers": {
+    "defaultMessage": "Loading customers…"
+  },
+  "customers.management.noCustomersYet": {
+    "defaultMessage": "No customers yet"
+  },
+  "customers.management.optionalInternalNote": {
+    "defaultMessage": "Optional internal note."
+  },
+  "customers.management.personalApps": {
+    "defaultMessage": "Personal apps"
+  },
+  "customers.management.plan": {
+    "defaultMessage": "Plan"
+  },
+  "customers.management.planLimitsName": {
+    "defaultMessage": "Plan limits: {name}"
+  },
+  "customers.management.requiredBeforeATenantCan": {
+    "defaultMessage": "Required before a tenant can be created."
+  },
+  "customers.management.requiredToConfirmThisIrreversible": {
+    "defaultMessage": "Required to confirm this irreversible lifecycle operation."
+  },
+  "customers.management.restoresTheTenantAdministratorS": {
+    "defaultMessage": "Restores the tenant administrator’s ability to sign in."
+  },
+  "customers.management.resume": {
+    "defaultMessage": "Resume"
+  },
+  "customers.management.resumeCustomer": {
+    "defaultMessage": "Resume customer"
+  },
+  "customers.management.resumeName": {
+    "defaultMessage": "Resume {name}?"
+  },
+  "customers.management.saveLimits": {
+    "defaultMessage": "Save limits"
+  },
+  "customers.management.saveTheInitialCredential": {
+    "defaultMessage": "Save the initial credential"
+  },
+  "customers.management.saving": {
+    "defaultMessage": "Saving…"
+  },
+  "customers.management.storage": {
+    "defaultMessage": "Storage"
+  },
+  "customers.management.storageMib": {
+    "defaultMessage": "Storage (MiB)"
+  },
+  "customers.management.suspend": {
+    "defaultMessage": "Suspend",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.suspendCustomer": {
+    "defaultMessage": "Suspend customer",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.suspendName": {
+    "defaultMessage": "Suspend {name}?",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.suspended": {
+    "defaultMessage": "Suspended",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.suspendedTenantAdministratorsCannotSign": {
+    "defaultMessage": "Suspended tenant administrators cannot sign in. Existing enrolled devices retain their last configuration.",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.terminate": {
+    "defaultMessage": "Terminate",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.terminateCustomer": {
+    "defaultMessage": "Terminate customer",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.terminateName": {
+    "defaultMessage": "Terminate {name}?",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "customers.management.terminating": {
+    "defaultMessage": "Terminating…"
+  },
+  "customers.management.thisPermanentlyRemovesTheTenant": {
+    "defaultMessage": "This permanently removes the tenant, its users, configurations, groups, and enrolled device records. Export first if you need a record."
+  },
+  "customers.management.unlimited": {
+    "defaultMessage": "Unlimited"
+  },
+  "customers.management.users": {
+    "defaultMessage": "Users"
+  },
+  "customers.management.yourCurrentPassword": {
+    "defaultMessage": "Your current password"
+  },
+  "customers.management.zeroMeansUnlimitedLimitsAre": {
+    "defaultMessage": "Zero means unlimited. Limits are enforced by the server; customers can see their usage but cannot change this plan."
+  },
+  "customers.nav.label": {
+    "defaultMessage": "Customers"
+  },
   "device.commands.by.person": {
     "defaultMessage": "by {login}"
   },
@@ -38,6 +232,284 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "devices.groupMembership.action": {
+    "defaultMessage": "Action"
+  },
+  "devices.groupMembership.addToGroup": {
+    "defaultMessage": "Add to group"
+  },
+  "devices.groupMembership.applyGroupChange": {
+    "defaultMessage": "Apply group change"
+  },
+  "devices.groupMembership.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "devices.groupMembership.changeDeviceGroups": {
+    "defaultMessage": "Change device groups"
+  },
+  "devices.groupMembership.chooseAGroup": {
+    "defaultMessage": "Choose a group"
+  },
+  "devices.groupMembership.countSelectedADeviceWith": {
+    "defaultMessage": "{count} selected. A device with no remaining groups returns to its enrollment group."
+  },
+  "devices.groupMembership.group": {
+    "defaultMessage": "Group"
+  },
+  "devices.groupMembership.removeFromGroup": {
+    "defaultMessage": "Remove from group"
+  },
+  "devices.groups.changeFailed": {
+    "defaultMessage": "The group change could not be saved. Try again."
+  },
+  "devices.groups.changeGroups": {
+    "defaultMessage": "Change groups"
+  },
+  "devices.groups.duplicateName": {
+    "defaultMessage": "A group with this name already exists."
+  },
+  "devices.groups.groups": {
+    "defaultMessage": "Groups"
+  },
+  "devices.groups.invalidName": {
+    "defaultMessage": "Enter a group name of up to 100 characters."
+  },
+  "devices.groups.notEmpty": {
+    "defaultMessage": "Move devices out of this group before deleting it."
+  },
+  "devices.groups.permissionDenied": {
+    "defaultMessage": "Your account cannot make this group change."
+  },
+  "devices.groups.requiredDefault": {
+    "defaultMessage": "The enrollment group is required and cannot be deleted."
+  },
+  "enroll.shared.allActiveCodesForThe": {
+    "defaultMessage": "All active codes for the selected customer stop working. Devices already enrolled stay enrolled."
+  },
+  "enroll.shared.chooseAConfiguration": {
+    "defaultMessage": "Choose a configuration"
+  },
+  "enroll.shared.chooseACustomer": {
+    "defaultMessage": "Choose a customer"
+  },
+  "enroll.shared.couldnTLoadConfigurations": {
+    "defaultMessage": "Couldn’t load configurations."
+  },
+  "enroll.shared.couldnTLoadConfigurationsSo": {
+    "defaultMessage": "Couldn’t load configurations, so the code uses the server default."
+  },
+  "enroll.shared.customer": {
+    "defaultMessage": "Customer"
+  },
+  "enroll.shared.everyCodeThatStillWorks": {
+    "defaultMessage": "Every code that still works stops now, including printed or shared codes. Devices already enrolled stay enrolled."
+  },
+  "enroll.shared.noActiveCustomersAvailable": {
+    "defaultMessage": "No active customers available."
+  },
+  "enroll.shared.noConfigurationsAvailable": {
+    "defaultMessage": "No configurations available"
+  },
+  "overview.platform.activeCustomers": {
+    "defaultMessage": "Active customers"
+  },
+  "overview.platform.checking": {
+    "defaultMessage": "Checking…"
+  },
+  "overview.platform.connected": {
+    "defaultMessage": "Connected"
+  },
+  "overview.platform.customers": {
+    "defaultMessage": "Customers"
+  },
+  "overview.platform.customersAtADeviceOr": {
+    "defaultMessage": "Customers at a device or user limit"
+  },
+  "overview.platform.enrolledDevicesAcrossCustomers": {
+    "defaultMessage": "Enrolled devices across customers"
+  },
+  "overview.platform.manageCustomers": {
+    "defaultMessage": "Manage customers"
+  },
+  "overview.platform.managementApi": {
+    "defaultMessage": "Management API"
+  },
+  "overview.platform.overview": {
+    "defaultMessage": "Overview"
+  },
+  "overview.platform.releaseStatusUnverified": {
+    "defaultMessage": "Release status unverified"
+  },
+  "overview.platform.server": {
+    "defaultMessage": "Server"
+  },
+  "overview.platform.serverUpdates": {
+    "defaultMessage": "Server updates"
+  },
+  "overview.platform.serverVersion": {
+    "defaultMessage": "Server version"
+  },
+  "overview.platform.serviceProvider": {
+    "defaultMessage": "Service Provider"
+  },
+  "overview.platform.suspendedCustomers": {
+    "defaultMessage": "Suspended customers",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "overview.platform.unavailable": {
+    "defaultMessage": "Unavailable"
+  },
+  "overview.platform.upToDate": {
+    "defaultMessage": "Up to date"
+  },
+  "overview.platform.updateAvailable": {
+    "defaultMessage": "Update available"
+  },
+  "overview.platform.updateStatus": {
+    "defaultMessage": "Update status"
+  },
+  "overview.platform.updateVersionAvailable": {
+    "defaultMessage": "Update available · {version}"
+  },
+  "settings.deviceGroups.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "settings.deviceGroups.delete": {
+    "defaultMessage": "Delete",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "settings.deviceGroups.deleteGroup": {
+    "defaultMessage": "Delete group",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "settings.deviceGroups.deleteName": {
+    "defaultMessage": "Delete {name}",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "settings.deviceGroups.deleteName2": {
+    "defaultMessage": "Delete {name}?",
+    "description": "DESTRUCTIVE: Confirms or labels a customer or group lifecycle action."
+  },
+  "settings.deviceGroups.deviceGroups": {
+    "defaultMessage": "Device groups"
+  },
+  "settings.deviceGroups.enrollmentDefault": {
+    "defaultMessage": "Enrollment default"
+  },
+  "settings.deviceGroups.groupName": {
+    "defaultMessage": "Group name"
+  },
+  "settings.deviceGroups.newGroup": {
+    "defaultMessage": "New group"
+  },
+  "settings.deviceGroups.onlyEmptyGroupsCanBe": {
+    "defaultMessage": "Only empty groups can be deleted."
+  },
+  "settings.deviceGroups.rename": {
+    "defaultMessage": "Rename"
+  },
+  "settings.deviceGroups.renameGroup": {
+    "defaultMessage": "Rename group"
+  },
+  "settings.deviceGroups.renameName": {
+    "defaultMessage": "Rename {name}"
+  },
+  "settings.deviceGroups.saveGroup": {
+    "defaultMessage": "Save group"
+  },
+  "settings.platformUsers.accountsThatAdministerThePlatform": {
+    "defaultMessage": "Accounts that administer the platform."
+  },
+  "settings.shared.activeProfile": {
+    "defaultMessage": "Active profile"
+  },
+  "settings.shared.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "settings.shared.continueToFinalConfirmation": {
+    "defaultMessage": "Continue to final confirmation"
+  },
+  "settings.shared.devicePlan": {
+    "defaultMessage": "Device plan"
+  },
+  "settings.shared.finalPromotionConfirmation": {
+    "defaultMessage": "Final promotion confirmation"
+  },
+  "settings.shared.groupSection": {
+    "defaultMessage": "Device groups"
+  },
+  "settings.shared.iUnderstandThatThisServer": {
+    "defaultMessage": "I understand that this server cannot return to trusted-family mode."
+  },
+  "settings.shared.noAccessibleDefaultConfiguration": {
+    "defaultMessage": "No accessible default configuration"
+  },
+  "settings.shared.noConfigurationsAvailable": {
+    "defaultMessage": "No configurations available."
+  },
+  "settings.shared.operatingProfile": {
+    "defaultMessage": "Operating profile"
+  },
+  "settings.shared.personalAppPlan": {
+    "defaultMessage": "Personal app plan"
+  },
+  "settings.shared.profileSection": {
+    "defaultMessage": "Operating profile"
+  },
+  "settings.shared.promoteAndSignOut": {
+    "defaultMessage": "Promote and sign out"
+  },
+  "settings.shared.promoting": {
+    "defaultMessage": "Promoting…"
+  },
+  "settings.shared.promotionPreservesCustomersDevicesConfigurations": {
+    "defaultMessage": "Promotion preserves customers, devices, configurations, applications, and quotas, but permanently changes who may access them. The platform superadmin can no longer use trusted-family access to customer operational data. All sessions end, and supported upgrades or database restores must preserve service-provider mode. Returning to trusted-family is unsupported; it requires a deliberate destructive rebuild and device re-enrollment."
+  },
+  "settings.shared.requiredToPermanentlyTightenThe": {
+    "defaultMessage": "Required to permanently tighten the Shared-install authority boundary."
+  },
+  "settings.shared.resolveCountPluralOnePlatform": {
+    "defaultMessage": "Resolve {count, plural, one {# platform-owned device} other {# platform-owned devices}} before promoting. Remove them or reset and enroll them under a customer."
+  },
+  "settings.shared.resolveTheRemainingPlatformOwned": {
+    "defaultMessage": "Resolve the remaining platform-owned devices before promoting."
+  },
+  "settings.shared.reviewPromotion": {
+    "defaultMessage": "Review promotion"
+  },
+  "settings.shared.reviewServiceProviderPromotion": {
+    "defaultMessage": "Review service-provider promotion"
+  },
+  "settings.shared.serviceProvider": {
+    "defaultMessage": "Service provider"
+  },
+  "settings.shared.storagePlan": {
+    "defaultMessage": "Storage plan"
+  },
+  "settings.shared.thisCannotBeUndoneThrough": {
+    "defaultMessage": "This cannot be undone through the console, API, supported upgrade, or supported database restore. Customer data is retained, but every console and API session ends immediately. Type PROMOTE and enter your superadmin password to seal this server as a service provider."
+  },
+  "settings.shared.thisExactConfirmationIsRequired": {
+    "defaultMessage": "This exact confirmation is required by the server."
+  },
+  "settings.shared.trustedFamily": {
+    "defaultMessage": "Trusted family"
+  },
+  "settings.shared.trustedFamilyGivesTheSuperadmin": {
+    "defaultMessage": "Trusted family gives the superadmin full family-management access. Service provider isolates customer data from the platform operator. A promotion to service provider is permanent."
+  },
+  "settings.shared.typePromoteToConfirm": {
+    "defaultMessage": "Type PROMOTE to confirm"
+  },
+  "settings.shared.userPlan": {
+    "defaultMessage": "User plan"
+  },
+  "settings.shared.yourCurrentPassword": {
+    "defaultMessage": "Your current password"
+  },
+  "settings.shared.yourCustomerSDefaultYou": {
+    "defaultMessage": "Your customer’s default. You can choose another configuration on Enroll."
+  },
   "settings.updates.failedNoRollback": {
     "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
   },
@@ -46,5 +518,8 @@
   },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
+  },
+  "users.platform.setUpAPlatformAdministrator": {
+    "defaultMessage": "Set up a platform administrator account."
   }
 }

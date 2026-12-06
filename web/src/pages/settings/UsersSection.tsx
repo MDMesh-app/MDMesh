@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import {
@@ -39,6 +40,10 @@ import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
 import { UserEditor } from '../users/UserEditor';
 import { RoleEditor } from '../users/RoleEditor';
 import './UsersSection.css';
+
+const sharedMessages = defineMessages({
+  accountsThatAdministerThePlatform: { id: "settings.platformUsers.accountsThatAdministerThePlatform", defaultMessage: "Accounts that administer the platform." },
+});
 
 type Snapshot = {
   capabilities: ManagementCapabilities;
@@ -87,6 +92,7 @@ export function UsersSection({
   anchorId: string;
   headingId: string;
 }) {
+  const intl = useIntl();
   const { user } = useAuth();
   const toast = useToast();
   const [data, setData] = useState<Snapshot | null>(null);
@@ -326,7 +332,7 @@ export function UsersSection({
         inset
         titleId={headingId}
         title="Users & roles"
-        subtitle={user?.platformOnly ? 'Accounts that administer the platform.' :
+        subtitle={user?.platformOnly ? intl.formatMessage(sharedMessages.accountsThatAdministerThePlatform) :
           'Console accounts, what they may do, and which devices they reach.'}
         actions={
           data ? (

@@ -178,6 +178,7 @@ export interface SidebarProps {
  * The nav is the registry's `nav.item` slot (core's items are ext/core/nav.ts), filtered by the user's role.
  */
 export function Sidebar({ onNavigate, id, className }: SidebarProps) {
+  const intl = useIntl();
   const navItems = useContributions('nav.item');
   const prefetch = usePrefetchRoute();
   // The shell's shared status (at the fastest cadence any mounted consumer asks for: 30 min for the sidebar alone,
@@ -194,6 +195,7 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
       <div className="v2-sidebar__nav">
         {navItems.map((entry) => {
           const { to, label, icon, badge } = entry.contribution;
+          const displayLabel = entry.key === 'core/customers' ? intl.formatMessage(customersNavLabel) : label;
           return (
             <NavLink
               key={entry.key}
@@ -209,13 +211,13 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
               </ExtensionBoundary>
               {badge ? (
                 <>
-                  <span className="v2-navitem__label">{label}</span>
+                  <span className="v2-navitem__label">{displayLabel}</span>
                   <ExtensionBoundary entry={entry} fallback="none">
                     {createElement(badge)}
                   </ExtensionBoundary>
                 </>
               ) : (
-                label
+                displayLabel
               )}
             </NavLink>
           );
@@ -228,3 +230,5 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
     </nav>
   );
 }
+import { useIntl } from 'react-intl';
+import { customersNavLabel } from '../ext/core/nav';

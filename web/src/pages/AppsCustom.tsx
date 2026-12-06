@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useId, useState, type ReactNode } from 'react';
 import {
   bundleErrorText,
@@ -34,6 +35,13 @@ import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes, quotaErrorText } from './appsModel';
 
+const sharedMessages = defineMessages({
+  hostedButAppLimitReached: { id: "apps.customQuota.hostedButAppLimitReached", defaultMessage: "Hosted, but app limit reached" },
+  hostedButNotAddedTo: { id: "apps.customQuota.hostedButNotAddedTo", defaultMessage: "Hosted, but not added to Library" },
+  theApkIsHostedBut: { id: "apps.customQuota.theApkIsHostedBut", defaultMessage: "The APK is hosted, but the server rejected its Library entry. You can retry Add to library." },
+  storageLimitReached: { id: "apps.customQuota.storageLimitReached", defaultMessage: "Storage limit reached" },
+});
+
 type Mode = 'upload' | 'link';
 
 interface FileInfo {
@@ -63,6 +71,7 @@ export function AppsCustom({
   /** A library entry was created or found (refresh the list and the tab count). */
   onLibraryChanged: () => void;
 }) {
+  const intl = useIntl();
   const toast = useToast();
   const headId = useId();
   // Uploading needs edit_files and adding to the library edit_applications (ext/core/access.ts). Without edit_files
@@ -200,9 +209,9 @@ export function AppsCustom({
                 setSavedAppId(existing.id);
                 toast.push('ok', 'APK ready', 'Already in your Library — review and deploy.');
               } else {
-                const quota = quotaErrorText(e);
-                toast.push('err', quota ? 'Hosted, but app limit reached' : 'Hosted, but not added to Library',
-                  quota ?? 'The APK is hosted, but the server rejected its Library entry. You can retry Add to library.');
+                const quota = quotaErrorText(e, intl);
+                toast.push('err', quota ? intl.formatMessage(sharedMessages.hostedButAppLimitReached) : intl.formatMessage(sharedMessages.hostedButNotAddedTo),
+                  quota ?? intl.formatMessage(sharedMessages.theApkIsHostedBut));
               }
             }
           } else {
@@ -215,7 +224,8 @@ export function AppsCustom({
         toast.push('ok', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
       }
     } catch (e) {
-      toast.push('err', quotaErrorText(e) ? 'Storage limit reached' : 'Upload failed', quotaErrorText(e) ?? errorText(e));
+      const quota = quotaErrorText(e, intl);
+      toast.push('err', quota ? intl.formatMessage(sharedMessages.storageLimitReached) : 'Upload failed', quota ?? errorText(e));
       setFile(null);
     } finally {
       setUploading(false);

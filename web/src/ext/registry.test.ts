@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { legacyRedirect } from '../routes';
 import { IconPulse } from '../ui/icons';
 import { CORE_EXTENSION } from './core';
+import { CORE_PAGE_ACCESS } from './core/access';
 import { createRegistry, sectionAnchor, sectionNamespace, type SlotEntry } from './registry';
 import { CONSOLE_SEGMENTS, EDGE_PREFIXES } from './reservedPaths';
 import { CORE_STORAGE, lazyComponent, type Contribution, type ExtensionDefinition, type Requirement } from './types';
@@ -339,7 +340,7 @@ describe('createRegistry: nav items', () => {
     // The item's own (extension-wide) requirement, then the page's two (extension-wide + its own).
     expect(item?.requires).toEqual([{ serverPlugin: 'demo' }, { serverPlugin: 'demo' }, { permission: 'settings' }]);
     const coreItem = registry.entries('nav.item').find((e) => e.key === 'core/configurations');
-    expect(coreItem?.requires).toEqual([{ permission: 'configurations' }]);
+    expect(coreItem?.requires).toEqual([CORE_PAGE_ACCESS.configurations]);
   });
 });
 
@@ -456,7 +457,7 @@ describe('createRegistry: order', () => {
   it('puts an extension nav item between core items by ORDER', () => {
     const { registry } = createRegistry(CORE_EXTENSION, [ext('demo', [page('demo', '/demo'), nav('demo', '/demo', 250)])]);
     expect(keys(registry.entries('nav.item'))).toEqual([
-      'core/overview', 'core/devices', 'demo/demo', 'core/configurations', 'core/apps', 'core/enroll', 'core/settings',
+      'core/overview', 'core/devices', 'demo/demo', 'core/configurations', 'core/apps', 'core/enroll', 'core/customers', 'core/settings',
     ]);
   });
 

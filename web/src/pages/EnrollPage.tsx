@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { getConfigurations, type Configuration } from '../api/configurations';
@@ -43,6 +44,18 @@ import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
 import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
+
+const sharedMessages = defineMessages({
+  chooseAConfiguration: { id: "enroll.shared.chooseAConfiguration", defaultMessage: "Choose a configuration" },
+  couldnTLoadConfigurations: { id: "enroll.shared.couldnTLoadConfigurations", defaultMessage: "Couldn’t load configurations." },
+  couldnTLoadConfigurationsSo: { id: "enroll.shared.couldnTLoadConfigurationsSo", defaultMessage: "Couldn’t load configurations, so the code uses the server default." },
+  customer: { id: "enroll.shared.customer", defaultMessage: "Customer" },
+  noActiveCustomersAvailable: { id: "enroll.shared.noActiveCustomersAvailable", defaultMessage: "No active customers available." },
+  chooseACustomer: { id: "enroll.shared.chooseACustomer", defaultMessage: "Choose a customer" },
+  noConfigurationsAvailable: { id: "enroll.shared.noConfigurationsAvailable", defaultMessage: "No configurations available" },
+  allActiveCodesForThe: { id: "enroll.shared.allActiveCodesForThe", defaultMessage: "All active codes for the selected customer stop working. Devices already enrolled stay enrolled." },
+  everyCodeThatStillWorks: { id: "enroll.shared.everyCodeThatStillWorks", defaultMessage: "Every code that still works stops now, including printed or shared codes. Devices already enrolled stay enrolled." },
+});
 
 /** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
 const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
@@ -225,6 +238,7 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
 
 /** Enroll. Classic: pages/EnrollPage.tsx. */
 export function EnrollPage() {
+  const intl = useIntl();
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
   const { user } = useAuth();
@@ -446,7 +460,7 @@ export function EnrollPage() {
     setStopOpen(true);
   };
 
-  const givesName = selected?.name ?? (cfgId ? `Configuration #${cfgId}` : mustBindConfiguration ? 'Choose a configuration' : 'Server default');
+  const givesName = selected?.name ?? (cfgId ? `Configuration #${cfgId}` : mustBindConfiguration ? intl.formatMessage(sharedMessages.chooseAConfiguration) : 'Server default');
   // What the code does, not what was asked: an older server ignores both choices and makes a single-use 24 h code.
   const limitsIgnored = !!token && !token.limitsApplied && (uses !== 1 || validHours !== 24);
   let devicesHelp: string;
@@ -511,7 +525,7 @@ export function EnrollPage() {
 
   const configHelp = configsFailed ? (
     <>
-      {mustBindConfiguration ? 'Couldn’t load configurations.' : 'Couldn’t load configurations, so the code uses the server default.'}{' '}
+      {mustBindConfiguration ? intl.formatMessage(sharedMessages.couldnTLoadConfigurations) : intl.formatMessage(sharedMessages.couldnTLoadConfigurationsSo)}{' '}
       <LinkButton tone="inline" onClick={loadConfigs}>
         Retry
       </LinkButton>
@@ -524,7 +538,7 @@ export function EnrollPage() {
     <Card gap={16} aria-labelledby="v2-enroll-choose" className="v2-enroll__choose">
       <CardHeader number={1} title="Choose what the device gets" titleId="v2-enroll-choose" />
       {trustedEnrollment ? (
-        <Field label="Customer" help={customersError || (customers?.length === 0 ? 'No active customers available.' : undefined)}>
+        <Field label={intl.formatMessage(sharedMessages.customer)} help={customersError || (customers?.length === 0 ? intl.formatMessage(sharedMessages.noActiveCustomersAvailable) : undefined)}>
           <Select value={owner} disabled={!customers?.length} onChange={(event) => {
             ++mintSeq.current;
             setOwner(event.target.value);
@@ -534,7 +548,7 @@ export function EnrollPage() {
             shown.current = null;
             setReplaced(null);
           }}>
-            <option value="" disabled>Choose a customer</option>
+            <option value="" disabled>{intl.formatMessage(sharedMessages.chooseACustomer)}</option>
             {customers?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
           </Select>
         </Field>
@@ -547,7 +561,7 @@ export function EnrollPage() {
           ) : (
             <>
               {mustBindConfiguration
-                ? <option value="" disabled>{choices.length ? 'Choose a configuration' : 'No configurations available'}</option>
+                ? <option value="" disabled>{choices.length ? intl.formatMessage(sharedMessages.chooseAConfiguration) : intl.formatMessage(sharedMessages.noConfigurationsAvailable)}</option>
                 : <option value="">{SERVER_SETTING}</option>}
               {configsFailed && cfgId ? <option value={cfgId}>{`Configuration #${cfgId}`}</option> : null}
               {choices.map((c) => (
@@ -908,8 +922,8 @@ export function EnrollPage() {
         role="alertdialog"
         title="Stop all enrollment codes?"
         description={trustedEnrollment
-          ? 'All active codes for the selected customer stop working. Devices already enrolled stay enrolled.'
-          : 'Every code that still works stops now, including printed or shared codes. Devices already enrolled stay enrolled.'}
+          ? intl.formatMessage(sharedMessages.allActiveCodesForThe)
+          : intl.formatMessage(sharedMessages.everyCodeThatStillWorks)}
         onClose={() => {
           if (!stopping) setStopOpen(false);
         }}

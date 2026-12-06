@@ -1,3 +1,4 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useEffect, useId, useState } from 'react';
 import { fetchCurrentUser } from '../../api/auth';
 import { useAuth } from '../../auth/AuthContext';
@@ -25,6 +26,10 @@ import {
   type Rule,
 } from '../../ui';
 import { MIN_LENGTH } from '../settings/ChangePasswordModal';
+
+const sharedMessages = defineMessages({
+  setUpAPlatformAdministrator: { id: "users.platform.setUpAPlatformAdministrator", defaultMessage: "Set up a platform administrator account." },
+});
 
 export function AccessPicker({
   label,
@@ -116,6 +121,7 @@ export function UserEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const intl = useIntl();
   const platformOnly = useAuth().user?.platformOnly === true;
   const [draft, setDraft] = useState<ManagedUser | null>(
     target === 'new'
@@ -226,7 +232,7 @@ export function UserEditor({
         if (!busy) onClose();
       }}
       dismissOnBackdrop={false}
-      description={platformOnly ? 'Set up a platform administrator account.' : 'Set the account’s role and the devices and configurations it can access.'}
+      description={platformOnly ? intl.formatMessage(sharedMessages.setUpAPlatformAdministrator) : 'Set the account’s role and the devices and configurations it can access.'}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onClose}>

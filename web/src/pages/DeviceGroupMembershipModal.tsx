@@ -1,6 +1,18 @@
+import { defineMessages, useIntl } from 'react-intl';
 import { useEffect, useState } from 'react';
 import { changeDeviceGroup, deviceGroupError, listDeviceGroups, type DeviceGroup } from '../api/deviceGroups';
 import { Button, ErrorState, Field, Modal, Select } from '../ui';
+
+const sharedMessages = defineMessages({
+  changeDeviceGroups: { id: "devices.groupMembership.changeDeviceGroups", defaultMessage: "Change device groups" },
+  cancel: { id: "devices.groupMembership.cancel", defaultMessage: "Cancel" },
+  applyGroupChange: { id: "devices.groupMembership.applyGroupChange", defaultMessage: "Apply group change" },
+  action: { id: "devices.groupMembership.action", defaultMessage: "Action" },
+  addToGroup: { id: "devices.groupMembership.addToGroup", defaultMessage: "Add to group" },
+  removeFromGroup: { id: "devices.groupMembership.removeFromGroup", defaultMessage: "Remove from group" },
+  group: { id: "devices.groupMembership.group", defaultMessage: "Group" },
+  chooseAGroup: { id: "devices.groupMembership.chooseAGroup", defaultMessage: "Choose a group" },
+});
 
 export function DeviceGroupMembershipModal({ open, ids, onClose, onDone }: {
   open: boolean;
@@ -8,6 +20,7 @@ export function DeviceGroupMembershipModal({ open, ids, onClose, onDone }: {
   onClose: () => void;
   onDone: () => Promise<void>;
 }) {
+  const intl = useIntl();
   const [groups, setGroups] = useState<DeviceGroup[]>([]);
   const [groupId, setGroupId] = useState('');
   const [action, setAction] = useState<'set' | 'clear'>('set');
@@ -37,29 +50,29 @@ export function DeviceGroupMembershipModal({ open, ids, onClose, onDone }: {
       onClose();
       await onDone();
     } catch (failure) {
-      setError(deviceGroupError(failure));
+      setError(intl.formatMessage(deviceGroupError(failure)));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Modal open={open} title="Change device groups" onClose={() => { if (!busy) onClose(); }}
-      description={`${ids.length} selected. A device with no remaining groups returns to its enrollment group.`}
+    <Modal open={open} title={intl.formatMessage(sharedMessages.changeDeviceGroups)} onClose={() => { if (!busy) onClose(); }}
+      description={intl.formatMessage({ id: "devices.groupMembership.countSelectedADeviceWith", defaultMessage: "{count} selected. A device with no remaining groups returns to its enrollment group." }, { count: ids.length })}
       footer={<>
-        <Button disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!group || busy} onClick={() => void submit()}>Apply group change</Button>
+        <Button disabled={busy} onClick={onClose}>{intl.formatMessage(sharedMessages.cancel)}</Button>
+        <Button variant="primary" disabled={!group || busy} onClick={() => void submit()}>{intl.formatMessage(sharedMessages.applyGroupChange)}</Button>
       </>}>
       {loadFailed ? <ErrorState thing="device groups" onRetry={() => setRetry((value) => value + 1)} /> : null}
-      <Field label="Action">
+      <Field label={intl.formatMessage(sharedMessages.action)}>
         <Select value={action} onChange={(event) => setAction(event.target.value === 'clear' ? 'clear' : 'set')}>
-          <option value="set">Add to group</option>
-          <option value="clear">Remove from group</option>
+          <option value="set">{intl.formatMessage(sharedMessages.addToGroup)}</option>
+          <option value="clear">{intl.formatMessage(sharedMessages.removeFromGroup)}</option>
         </Select>
       </Field>
-      <Field label="Group">
+      <Field label={intl.formatMessage(sharedMessages.group)}>
         <Select value={groupId} onChange={(event) => setGroupId(event.target.value)}>
-          <option value="">Choose a group</option>
+          <option value="">{intl.formatMessage(sharedMessages.chooseAGroup)}</option>
           {groups.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </Select>
       </Field>

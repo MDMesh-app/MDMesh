@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Configuration, ConfigApp } from '../api/configurations';
 import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, kioskTheme } from './kiosk';
 import type { CommandHistoryItem } from '../api/commands';
-import { configuredKioskState, forgetConfiguredKioskIds } from './kiosk';
+import { configuredKioskState, forgetConfiguredKioskIds, kioskWaitsForSetup } from './kiosk';
 
 const IMAGE_SHA256 = 'a'.repeat(64);
 
@@ -117,6 +117,33 @@ describe('configuredKioskState', () => {
   });
 });
 
+describe('kioskWaitsForSetup', () => {
+  const outcome = (kiosk: string) => JSON.stringify({ revision: 'r', outcomes: { kiosk } });
+  const OLD = outcome('deferred: setup wizard not finished: kiosk enters when it is');
+
+  it('reads the agent’s kioskWaitsFor while the kiosk isn’t running', () => {
+    expect(kioskWaitsForSetup({ kioskWaitsFor: 'setupWizard' }, false, outcome('applied'))).toBe(true);
+    expect(kioskWaitsForSetup({ kioskWaitsFor: 'setupWizard' }, true, undefined)).toBe(false);
+    expect(kioskWaitsForSetup({ kioskWaitsFor: 'setupWizard' }, undefined, undefined)).toBe(false);
+  });
+
+  it('reads agent 0.6.2’s deferred kiosk outcome, and no other', () => {
+    expect(kioskWaitsForSetup({}, false, OLD)).toBe(true);
+    expect(kioskWaitsForSetup({}, true, OLD)).toBe(false);
+    expect(kioskWaitsForSetup({}, false, outcome('deferred: something else'))).toBe(false);
+  });
+
+  it('leaves the deferred outcome to agents before 0.7.0, which report kioskWaitsFor themselves', () => {
+    expect(kioskWaitsForSetup({}, false, OLD, '0.6.2')).toBe(true);
+    expect(kioskWaitsForSetup({}, false, OLD, '0.7.0')).toBe(false);
+  });
+
+  it('is false with nothing to go on', () => {
+    expect(kioskWaitsForSetup({}, false, outcome('applied'))).toBe(false);
+    expect(kioskWaitsForSetup({}, false, null)).toBe(false);
+    expect(kioskWaitsForSetup({ kioskWaitsFor: 'other' }, false, 'not json')).toBe(false);
+  });
+});
 
 describe('kioskTheme fit and focal point (protocol 1.10)', () => {
   const base = {

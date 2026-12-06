@@ -45,7 +45,9 @@ configuration.
 - If that differs from the revision the device last applied, the same check-in carries one `config.apply`. No extra
   polling.
 - The agent applies each key through the existing strategies (kiosk via the same `KioskApplier` as `kiosk.enter`)
-  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`.
+  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`. `kiosk: applied`
+  means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
+  setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.

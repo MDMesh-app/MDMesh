@@ -1,6 +1,5 @@
 package com.mdmesh.core.state
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -10,6 +9,7 @@ import android.os.SystemClock
 import com.mdmesh.core.power.PowerModeStore
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.proto.AgentDeviceStateDto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -29,8 +29,7 @@ class DeviceStateCollector @Inject constructor(
         val status = batt?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val kiosk = am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        val kiosk = LockTask.on(context)
         return AgentDeviceStateDto(
             battery = batteryPercent(level, scale),
             charging = charging,

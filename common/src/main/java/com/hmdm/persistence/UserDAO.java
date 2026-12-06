@@ -71,6 +71,14 @@ public class UserDAO extends AbstractDAO<User> {
         return getSingleRecord(() -> mapper.findById( id ), SecurityException::onUserAccessViolation);
     }
 
+    /** Platform-only tenant summary count; it deliberately exposes no account records. */
+    public long countByCustomerId(int customerId) {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw SecurityException.onAdminDataAccessViolation("count users for customer " + customerId);
+        }
+        return mapper.countByCustomerId(customerId);
+    }
+
     /**
      * <p>Gets the persisted user account which the current user is allowed to administer: an account of the same
      * customer, or of any customer for a super-admin. Only a super-admin may administer a super-admin account, and

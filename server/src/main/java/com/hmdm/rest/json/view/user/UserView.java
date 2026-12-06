@@ -17,9 +17,16 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserView {
     private final User user;
+    private final boolean serviceMode;
 
     public UserView(User user) {
+        this(user, false);
+    }
+
+    /** The console uses this capability to omit Service Mode navigation on private installations. */
+    public UserView(User user, boolean serviceMode) {
         this.user = user;
+        this.serviceMode = serviceMode;
     }
 
     public Integer getId() {
@@ -45,6 +52,9 @@ public class UserView {
     }
     public boolean isSingleCustomer() {
         return user.isSingleCustomer();
+    }
+    public boolean isServiceMode() {
+        return serviceMode;
     }
     public UserRoleView getUserRole() {
         return new UserRoleView(user.getUserRole());

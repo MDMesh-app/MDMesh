@@ -1,0 +1,107 @@
+/* Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0. */
+package com.hmdm.rest.resource;
+
+import com.hmdm.persistence.CustomerDAO;
+import com.hmdm.persistence.domain.Customer;
+import com.hmdm.persistence.mapper.CustomerMapper;
+import com.hmdm.persistence.mapper.DeviceMapper;
+import com.hmdm.persistence.mapper.UserMapper;
+import com.hmdm.rest.json.Response;
+import com.hmdm.rest.json.ServiceCustomerSummary;
+import com.hmdm.security.SecurityContext;
+import com.hmdm.testsupport.Fakes;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.Collections;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+/** The new service endpoint is superadmin-only and serializes its deliberately narrow summary view. */
+public class ServiceCustomerResourceTest {
+    private Fakes.FakeMapper<CustomerMapper> customers;
+    private Fakes.FakeMapper<DeviceMapper> devices;
+    private Fakes.FakeMapper<UserMapper> users;
+    private ServiceCustomerResource resource;
+
+    @Before
+    public void setUp() {
+        customers = new Fakes.FakeMapper<>(CustomerMapper.class);
+        devices = new Fakes.FakeMapper<>(DeviceMapper.class);
+        users = new Fakes.FakeMapper<>(UserMapper.class);
+        users.answer("countByCustomerId", a -> 1L);
+        CustomerDAO dao = new CustomerDAO(customers.mapper, null, null, devices.mapper, new com.hmdm.persistence.UserDAO(users.mapper, 2), null, null,
+                "target/service-customer-resource-test", 2, null);
+        resource = new ServiceCustomerResource(dao, null, null, null, "shared");
+    }
+
+    @After
+    public void release() {
+        SecurityContext.release();
+    }
+
+    @Test
+    public void aTenantAdministratorCannotListCustomers() {
+        SecurityContext.init(Fakes.user(7, 2, "devices"));
+
+        assertEquals(Response.ResponseStatus.ERROR, resource.list().getStatus());
+        assertEquals("error.permission.denied", resource.list().getMessage());
+        assertEquals(0, customers.calls.size());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void superadminGetsSummaryNotRawCustomer() {
+        Customer customer = new Customer();
+        customer.setId(2);
+        customer.setName("Family");
+        customer.setFilesDir("never-exposed");
+        customer.setServiceStatus("active");
+        customers.answer("findAllExceptMaster", a -> Collections.singletonList(customer));
+        devices.answer("countAllDevicesForCustomer", a -> 3L);
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+
+        Response response = resource.list();
+
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        List<ServiceCustomerSummary> result = (List<ServiceCustomerSummary>) response.getData();
+        assertEquals(1, result.size());
+        assertEquals(3, result.get(0).getDeviceCount());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void platformDefaultIsNotExposedAsAServicetenant() {
+        Customer platform = new Customer();
+        platform.setId(1);
+        platform.setName("DEFAULT");
+        Customer customer = new Customer();
+        customer.setId(2);
+        customer.setName("Family");
+        customer.setServiceStatus("active");
+        customers.answer("findAllExceptMaster", a -> Arrays.asList(platform, customer));
+        devices.answer("countAllDevicesForCustomer", a -> 0L);
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+
+        Response response = resource.list();
+
+        List<ServiceCustomerSummary> result = (List<ServiceCustomerSummary>) response.getData();
+        assertEquals(1, result.size());
+        assertEquals("Family", result.get(0).getName());
+    }
+
+    @Test
+    public void privateModeDoesNotExposeTheServiceSurface() {
+        CustomerDAO dao = new CustomerDAO(customers.mapper, null, null, devices.mapper, new com.hmdm.persistence.UserDAO(users.mapper, 2), null, null,
+                "target/service-customer-resource-test", 2, null);
+        ServiceCustomerResource privateResource = new ServiceCustomerResource(dao, null, null, null, "private");
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+
+        assertEquals("error.permission.denied", privateResource.list().getMessage());
+        assertTrue(customers.calls.isEmpty());
+    }
+}

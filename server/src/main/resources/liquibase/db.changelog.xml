@@ -3371,4 +3371,73 @@
             ALTER TABLE agentCommand DROP COLUMN configured;</rollback>
     </changeSet>
 
+    <changeSet id="26.11.30-service-customer-status" author="MDMesh" context="shared">
+        <comment>Column,new: customers#serviceStatus. Shared-service lifecycle is deliberately separate from the
+            inherited CRM customerStatus vocabulary. Every existing non-master customer starts active; the master
+            customer remains NULL and can never be a tenant lifecycle target.</comment>
+        <sql>
+            ALTER TABLE customers ADD COLUMN serviceStatus VARCHAR(16);
+            UPDATE customers SET serviceStatus = 'active' WHERE master = FALSE;
+            ALTER TABLE customers ADD CONSTRAINT customers_service_status_check
+                CHECK (serviceStatus IS NULL OR serviceStatus IN ('active', 'suspended'));
+        </sql>
+        <rollback>
+            ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_service_status_check;
+            ALTER TABLE customers DROP COLUMN IF EXISTS serviceStatus;
+        </rollback>
+    </changeSet>
+
+    <changeSet id="26.11.30-service-default-platform" author="MDMesh" context="shared">
+        <comment>The seeded DEFAULT customer owns platform settings and the minimal new-device configuration template.
+            It is infrastructure, not a Service Mode tenant: never list it as a customer or give it a tenant state.</comment>
+        <sql>UPDATE customers SET serviceStatus = NULL WHERE name = 'DEFAULT';</sql>
+        <rollback>UPDATE customers SET serviceStatus = 'active' WHERE name = 'DEFAULT';</rollback>
+    </changeSet>
+
+    <changeSet id="26.11.30-service-customer-starter" author="MDMesh" context="shared" runInTransaction="true">
+        <comment>Create a platform-owned, app-free starter configuration for newly provisioned service tenants. It is
+            cloned from the configured default so every required legacy configuration column stays valid as the schema
+            evolves. The temporary copy deliberately omits configuration application links.</comment>
+        <sql splitStatements="false"><![CDATA[
+            DO $$
+            DECLARE
+                default_customer_id INTEGER;
+                source_configuration_id INTEGER;
+            BEGIN
+                SELECT id INTO default_customer_id FROM customers WHERE name = 'DEFAULT' LIMIT 1;
+                IF default_customer_id IS NULL THEN
+                    RAISE EXCEPTION 'Shared Service Mode requires the DEFAULT platform customer';
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM configurations WHERE customerId = default_customer_id
+                               AND name = 'Service Customer Starter') THEN
+                    SELECT newDeviceConfigurationId INTO source_configuration_id
+                    FROM settings WHERE customerId = default_customer_id;
+                    IF source_configuration_id IS NULL THEN
+                        RAISE EXCEPTION 'Shared Service Mode requires a default new-device configuration';
+                    END IF;
+                    CREATE TEMP TABLE mdmesh_service_customer_starter AS
+                        SELECT * FROM configurations WHERE id = source_configuration_id;
+                    UPDATE mdmesh_service_customer_starter
+                    SET id = nextval('configurations_id_seq'),
+                        name = 'Service Customer Starter',
+                        description = 'Minimal app-free starting configuration for newly provisioned Service Mode customers',
+                        qrcodekey = md5(random()::text || clock_timestamp()::text);
+                    INSERT INTO configurations SELECT * FROM mdmesh_service_customer_starter;
+                    DROP TABLE mdmesh_service_customer_starter;
+                END IF;
+                UPDATE settings SET newDeviceConfigurationId = (
+                    SELECT id FROM configurations WHERE customerId = default_customer_id
+                    AND name = 'Service Customer Starter' ORDER BY id DESC LIMIT 1)
+                WHERE customerId = default_customer_id;
+            END $$;
+        ]]></sql>
+        <rollback>
+            UPDATE settings SET newDeviceConfigurationId = (
+                SELECT MIN(id) FROM configurations WHERE customerId = (SELECT id FROM customers WHERE name = 'DEFAULT'))
+            WHERE customerId = (SELECT id FROM customers WHERE name = 'DEFAULT');
+            DELETE FROM configurations WHERE customerId = (SELECT id FROM customers WHERE name = 'DEFAULT')
+                AND name = 'Service Customer Starter';
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

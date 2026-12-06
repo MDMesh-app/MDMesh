@@ -115,6 +115,9 @@ public class Customer implements Serializable {
      */
     private String customerStatus;
 
+    /** Explicit shared-service lifecycle state. Absent on private-install schemas. */
+    private String serviceStatus;
+
     /**
      * <p>Admin's first name (for follow-ups)</p>
      */
@@ -301,6 +304,14 @@ public class Customer implements Serializable {
 
     public void setCustomerStatus(String customerStatus) {
         this.customerStatus = customerStatus;
+    }
+
+    public String getServiceStatus() {
+        return serviceStatus;
+    }
+
+    public void setServiceStatus(String serviceStatus) {
+        this.serviceStatus = serviceStatus;
     }
 
     public String getFirstName() {

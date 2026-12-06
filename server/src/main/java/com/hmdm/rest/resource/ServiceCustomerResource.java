@@ -1,0 +1,161 @@
+/*
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
+ */
+package com.hmdm.rest.resource;
+
+import com.hmdm.persistence.CustomerDAO;
+import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.UserDAO;
+import com.hmdm.persistence.domain.ServiceCustomerStatus;
+import com.hmdm.rest.json.Response;
+import com.hmdm.rest.json.CurrentPassword;
+import com.hmdm.rest.json.ServiceCustomerDeleteRequest;
+import com.hmdm.rest.json.ServiceCustomerCreateRequest;
+import com.hmdm.rest.json.ServiceCustomerSummary;
+import com.hmdm.persistence.domain.Customer;
+import com.hmdm.security.SecurityContext;
+import com.hmdm.security.LoginThrottle;
+
+import javax.inject.Inject;
+import javax.inject.Named;
+import javax.inject.Singleton;
+import javax.ws.rs.GET;
+import javax.ws.rs.POST;
+import javax.ws.rs.Consumes;
+import javax.ws.rs.DELETE;
+import javax.ws.rs.Path;
+import javax.ws.rs.PathParam;
+import javax.ws.rs.core.Context;
+import javax.servlet.http.HttpServletRequest;
+import javax.ws.rs.Produces;
+import javax.ws.rs.core.MediaType;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Supported operator surface for shared installations; deliberately separate from legacy CustomerResource. */
+@Singleton
+@Path("/private/service/customers")
+public class ServiceCustomerResource {
+    private static final Logger log = LoggerFactory.getLogger(ServiceCustomerResource.class);
+    private final CustomerDAO customers;
+    private final UnsecureDAO unsecure;
+    private final boolean shared;
+    private final CurrentPasswordCheck currentPassword;
+
+    @Inject
+    public ServiceCustomerResource(CustomerDAO customers, UserDAO users, UnsecureDAO unsecure,
+                                   LoginThrottle throttle, @Named("usage.scenario") String usageScenario) {
+        this.customers = customers;
+        this.unsecure = unsecure;
+        this.shared = "shared".equalsIgnoreCase(usageScenario);
+        this.currentPassword = new CurrentPasswordCheck(users, unsecure, throttle);
+    }
+
+    private boolean allowed() {
+        return shared && SecurityContext.get() != null && SecurityContext.get().isSuperAdmin();
+    }
+
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response list() {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        List<ServiceCustomerSummary> result = customers.getAllCustomers().stream()
+                .filter(customers::isServiceCustomer)
+                .map(customer -> new ServiceCustomerSummary(customer, customers.deviceCount(customer.getId()), customers.userCount(customer.getId())))
+                .collect(Collectors.toList());
+        return Response.OK(result);
+    }
+
+    /** Export only tenant-safe metadata. Credentials, hashes, tokens, and server file paths never leave this route. */
+    @GET
+    @Path("/{id}/export")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response export(@PathParam("id") int id) {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        Customer customer = customers.findById(id);
+        if (!customers.isServiceCustomer(customer)) return Response.OBJECT_NOT_FOUND_ERROR();
+        ServiceCustomerSummary summary = new ServiceCustomerSummary(customer, customers.deviceCount(id), customers.userCount(id));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("format", "mdmesh-service-customer-export-v1");
+        data.put("customer", summary);
+        return Response.OK(data);
+    }
+
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response create(ServiceCustomerCreateRequest body, @Context HttpServletRequest request) {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        if (body == null || blank(body.getName()) || blank(body.getEmail()) || blank(body.getAdministratorName()))
+            return Response.ERROR("error.service.customer.invalid");
+        Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null), body.getOldPassword(), request);
+        if (refused != null) return refused;
+        Customer customer = new Customer();
+        customer.setName(body.getName().trim()); customer.setDescription(body.getDescription());
+        customer.setEmail(body.getEmail().trim()); customer.setFirstName(body.getAdministratorName().trim());
+        if (customers.getCustomerByName(customer.getName()) != null)
+            return Response.DUPLICATE_ENTITY("error.duplicate.customer.name");
+        if (customers.getCustomerByEmail(customer.getEmail()) != null)
+            return Response.DUPLICATE_ENTITY("error.duplicate.customer.email");
+        if (unsecure.findByLogin(CustomerDAO.transliterate(customer.getName())) != null)
+            return Response.DUPLICATE_ENTITY("error.duplicate.customer.administrator.login");
+        try {
+            return Response.OK("credentials shown once", customers.provisionServiceCustomer(customer));
+        } catch (RuntimeException e) {
+            // The DAO transaction rolls back database writes. Do not turn an
+            // operator action into an unstructured HTTP 500.
+            log.error("Could not provision service customer {}", customer.getName(), e);
+            return Response.ERROR("error.service.customer.provisioning");
+        }
+    }
+
+    private static boolean blank(String value) { return value == null || value.trim().isEmpty(); }
+
+    @POST
+    @Path("/{id}/suspend")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response suspend(@PathParam("id") int id, CurrentPassword password, @Context HttpServletRequest request) {
+        return change(id, ServiceCustomerStatus.SUSPENDED, password, request);
+    }
+
+    @POST
+    @Path("/{id}/resume")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response resume(@PathParam("id") int id, CurrentPassword password, @Context HttpServletRequest request) {
+        return change(id, ServiceCustomerStatus.ACTIVE, password, request);
+    }
+
+    @DELETE
+    @Path("/{id}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response delete(@PathParam("id") int id, ServiceCustomerDeleteRequest body, @Context HttpServletRequest request) {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        if (body == null) return Response.ERROR("error.service.customer.invalid");
+        Customer customer = customers.findById(id);
+        if (!customers.isServiceCustomer(customer)) return Response.OBJECT_NOT_FOUND_ERROR();
+        Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
+                body.getOldPassword(), request);
+        if (refused != null) return refused;
+        if (customers.hasDevices(id) && !body.isTerminateDevices())
+            return Response.ERROR("error.service.customer.devices.enrolled");
+        customers.removeCustomerById(id);
+        return Response.OK();
+    }
+
+    private Response change(int id, ServiceCustomerStatus status, CurrentPassword password, HttpServletRequest request) {
+        if (!allowed()) return Response.PERMISSION_DENIED();
+        Customer customer = customers.findById(id);
+        if (!customers.isServiceCustomer(customer)) return Response.OBJECT_NOT_FOUND_ERROR();
+        Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
+                password == null ? null : password.getOldPassword(), request);
+        if (refused != null) return refused;
+        return customers.updateServiceCustomerStatus(id, status) ? Response.OK() : Response.OBJECT_NOT_FOUND_ERROR();
+    }
+}

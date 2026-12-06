@@ -66,6 +66,8 @@ import java.util.stream.Stream;
 @Singleton
 public class CustomerDAO {
 
+    private static final String DEFAULT_CUSTOMER_NAME = "DEFAULT";
+
     private final Logger log = LoggerFactory.getLogger(CustomerDAO.class);
 
     private final CustomerMapper mapper;
@@ -140,6 +142,16 @@ public class CustomerDAO {
         return this.mapper.findAllExceptMaster();
     }
 
+    /** The seeded DEFAULT row owns shared-install platform defaults; it is never a service tenant. */
+    public boolean isServiceCustomer(Customer customer) {
+        return customer != null && !customer.isMaster() && !DEFAULT_CUSTOMER_NAME.equalsIgnoreCase(customer.getName());
+    }
+
+    /** A tenant-level count for the Service Mode operator summary; no user rows leave the boundary. */
+    public long userCount(int customerId) {
+        return userDAO.countByCustomerId(customerId);
+    }
+
     public List<Customer> getAllCustomersByValue(String value) {
         if (!SecurityContext.get().isSuperAdmin()) {
             throw SecurityException.onAdminDataAccessViolation("get the list of customers");
@@ -176,6 +188,42 @@ public class CustomerDAO {
      * password, as creating an account does; checked here, before anything is written.
      */
     public String insertCustomer(Customer customer) {
+        return insertCustomer(customer, true, provisioningSettings(), false);
+    }
+
+    /** Service-mode bootstrap: a tenant gets management defaults, never invented device records. */
+    @Transactional
+    public String provisionServiceCustomer(Customer customer) {
+        // Legacy shared schemas require a non-null prefix even though Service Mode
+        // deliberately creates no placeholder device numbers. Keep it internal and
+        // collision-resistant rather than exposing a meaningless legacy field in
+        // the operator contract.
+        customer.setPrefix("service-" + UUID.randomUUID());
+        Settings defaults = provisioningSettings();
+        // A generated credential is only a bootstrap secret. Service tenants always replace it at first sign-in.
+        String credentials = insertCustomer(customer, false, defaults, true);
+        mapper.updateServiceStatus(customer.getId(), ServiceCustomerStatus.ACTIVE.value());
+        Integer templateId = defaults.getNewDeviceConfigurationId();
+        Configuration template = templateId == null ? null : configurationMapper.getConfigurationById(templateId);
+        if (template == null) {
+            throw new IllegalStateException("The default tenant has no new-device configuration template");
+        }
+        // A raw Configuration omits legacy non-null columns such as pushOptions.
+        Configuration configuration = template.newCopy();
+        configuration.setName(customer.getName() + " Configuration");
+        configuration.setDescription("Initial configuration for " + customer.getName());
+        configuration.setCustomerId(customer.getId());
+        configurationMapper.insertConfiguration(configuration);
+
+        Group group = new Group();
+        group.setName(customer.getName() + " Devices");
+        group.setCustomerId(customer.getId());
+        deviceMapper.insertGroup(group);
+        return credentials;
+    }
+
+    private String insertCustomer(Customer customer, boolean createDefaultDevices, Settings masterSettings,
+                                  boolean forcePasswordReset) {
         if (!SecurityContext.get().isSuperAdmin()) {
             throw SecurityException.onAdminDataAccessViolation("create new customer account");
         }
@@ -192,8 +240,6 @@ public class CustomerDAO {
             customer.setFilesDir(customerFilesDir.getName());
             this.mapper.insert(customer);
 
-            final Settings masterSettings = this.settingDAO.getSettings();
-
             // Create a customer admin record
             String password = PasswordUtil.generatePassword(masterSettings.getPasswordLength(), masterSettings.getPasswordStrength());
 
@@ -204,7 +250,7 @@ public class CustomerDAO {
             user.setCustomerId(customer.getId());
             user.setPassword(PasswordUtil.getHashFromRaw(password));
             user.setAuthToken(PasswordUtil.generateToken());
-            if (masterSettings.isPasswordReset()) {
+            if (forcePasswordReset || masterSettings.isPasswordReset()) {
                 user.setPasswordReset(true);
                 PasswordResetTokens.issue(user, System.currentTimeMillis());
             }
@@ -248,8 +294,8 @@ public class CustomerDAO {
 
             // Generate three default devices, within the customer's device limit (CustomerDeviceLimit: a limit of 1
             // or 2 gets that many, a negative one none).
-            int defaultDevices = CustomerDeviceLimit.defaultDevices(customer.getDeviceLimit(),
-                    DEFAULT_DEVICE_SUFFIXES.length);
+            int defaultDevices = createDefaultDevices ? CustomerDeviceLimit.defaultDevices(customer.getDeviceLimit(),
+                    DEFAULT_DEVICE_SUFFIXES.length) : 0;
             for (int i = 0; i < defaultDevices; i++) {
                 String deviceNumber = customer.getPrefix() + DEFAULT_DEVICE_SUFFIXES[i];
                 Device newDevice = new Device();
@@ -270,6 +316,21 @@ public class CustomerDAO {
             log.error("Could not create files directory when creating customer {}", customer);
             throw new IllegalArgumentException("Could not create directory for customer's file.");
         }
+    }
+
+    /** The platform account has no Settings row on shared installations; DEFAULT owns site defaults. */
+    private Settings provisioningSettings() {
+        Settings settings = this.settingDAO.getSettings();
+        if (settings == null) {
+            Customer defaultCustomer = this.mapper.findCustomerByName(DEFAULT_CUSTOMER_NAME);
+            if (defaultCustomer != null) {
+                settings = this.settingDAO.getSettingsForCustomer(defaultCustomer.getId());
+            }
+        }
+        if (settings == null) {
+            throw new IllegalStateException("No default settings are available for customer provisioning");
+        }
+        return settings;
     }
 
     /**
@@ -398,6 +459,35 @@ public class CustomerDAO {
      */
     public void recordLastLoginTime(int customerId, long time) {
         this.mapper.recordLastLoginTime(customerId, time);
+    }
+
+    /**
+     * Whether a shared-service tenant may use the management plane. Called from authentication after the user's
+     * identity has been established; it deliberately does not use the caller's customer as authority.
+     */
+    public boolean isServiceCustomerActive(int customerId) {
+        return ServiceCustomerStatus.ACTIVE.value().equals(mapper.findServiceStatus(customerId));
+    }
+
+    /** Changes a non-master shared-service tenant's lifecycle state. */
+    public boolean updateServiceCustomerStatus(int customerId, ServiceCustomerStatus status) {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw SecurityException.onAdminDataAccessViolation("change service status of customer " + customerId);
+        }
+        if (status == null) {
+            throw new IllegalArgumentException("A service customer status is required");
+        }
+        return mapper.updateServiceStatus(customerId, status.value()) == 1;
+    }
+
+    /** Deletion safety gate for Service Mode: no tenant with device records may be removed. */
+    public boolean hasDevices(int customerId) {
+        return deviceCount(customerId) > 0;
+    }
+
+    public long deviceCount(int customerId) {
+        Long count = deviceMapper.countAllDevicesForCustomer(customerId);
+        return count == null ? 0 : count;
     }
 
     /**

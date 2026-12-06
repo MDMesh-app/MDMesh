@@ -12,6 +12,13 @@ const GALLERY_ENABLED = import.meta.env.DEV || import.meta.env.VITE_GALLERY === 
 export const CORE_ROUTES: readonly RoutePageContribution[] = [
   {
     slot: 'route.page',
+    id: 'customers',
+    path: paths.customers,
+    requires: { when: ({ user }) => !!user.superAdmin && user.serviceMode === true },
+    component: lazyComponent(() => import('../../pages/ServiceCustomersPage'), 'ServiceCustomersPage'),
+  },
+  {
+    slot: 'route.page',
     id: 'overview',
     path: paths.overview,
     component: lazyComponent(() => import('../../pages/OverviewPage'), 'OverviewPage'),

@@ -41,6 +41,7 @@ public class PrivateRestModule extends ServletModule {
         this.bind(GroupResource.class);
         this.bind(ConfigurationResource.class);
         this.bind(CustomerResource.class);
+        this.bind(ServiceCustomerResource.class);
         this.bind(SettingsResource.class);
         this.bind(ApplicationResource.class);
         this.bind(IconResource.class);

@@ -70,6 +70,7 @@ public class AuthResource {
     private boolean transmitPassword;
     private HmdmAuthInterface authEngine;
     private LoginThrottle loginThrottle;
+    private boolean sharedMode;
 
     /** The message of a sign-in refused because of too many failed ones (LoginThrottle); the console shows it. */
     public static final String TOO_MANY_ATTEMPTS = "error.auth.too.many.attempts";
@@ -95,7 +96,8 @@ public class AuthResource {
                         RsaKeyService rsaKeyService,
                         @Named("transmit.password") boolean transmitPassword,
                         @Named("auth.class") HmdmAuthInterface authEngine,
-                        LoginThrottle loginThrottle) {
+                        LoginThrottle loginThrottle,
+                        @Named("usage.scenario") String usageScenario) {
         this.userDAO = userDAO;
         this.customerDAO = customerDAO;
         this.settingsDAO = settingsDAO;
@@ -105,6 +107,15 @@ public class AuthResource {
         this.transmitPassword = transmitPassword;
         this.authEngine = authEngine;
         this.loginThrottle = loginThrottle;
+        this.sharedMode = "shared".equalsIgnoreCase(usageScenario);
+    }
+
+    /** Compatibility constructor for focused resource tests. */
+    public AuthResource(UnsecureDAO userDAO, CustomerDAO customerDAO, UnsecureDAO settingsDAO,
+                        BackgroundTaskRunnerService taskRunner, EmailService emailService, RsaKeyService rsaKeyService,
+                        boolean transmitPassword, HmdmAuthInterface authEngine, LoginThrottle loginThrottle) {
+        this(userDAO, customerDAO, settingsDAO, taskRunner, emailService, rsaKeyService, transmitPassword, authEngine,
+                loginThrottle, "private");
     }
 
     /**
@@ -159,6 +170,9 @@ public class AuthResource {
         if (!authEngine.authenticate(user, password)) {
             return Response.ERROR();
         }
+        if (sharedMode && !user.isSuperAdmin() && !customerDAO.isServiceCustomerActive(user.getCustomerId())) {
+            return Response.ERROR("error.auth.customer.suspended");
+        }
         loginThrottle.succeeded(verdict.attempt());
 
         try {
@@ -198,7 +212,7 @@ public class AuthResource {
                 resp.addHeader("Set-Cookie", knownBrowser);
             }
 
-            return Response.OK(new UserView(user));
+            return Response.OK(new UserView(user, sharedMode));
         } catch (Exception e) {
             e.printStackTrace();
             return Response.INTERNAL_ERROR();

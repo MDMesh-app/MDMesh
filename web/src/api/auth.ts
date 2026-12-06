@@ -32,6 +32,8 @@ export interface AuthUser {
   /** May apply, roll back or schedule updates: a super-admin, or the admin of a single-customer install (0.3.8+). */
   deploymentAdmin?: boolean;
   singleCustomer?: boolean;
+  /** True only on a supported shared Service Mode installation. */
+  serviceMode?: boolean;
   userRole?: {
     /** Seeded roles: 1 super-admin, 2 admin, 3 user (UserRole.id). */
     id?: number;

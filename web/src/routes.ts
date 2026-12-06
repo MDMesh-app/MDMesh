@@ -9,6 +9,7 @@ export const paths = {
   apps: '/apps',
   enroll: '/enroll',
   settings: '/settings',
+  customers: '/customers',
   login: '/login',
   setPassword: '/set-password',
   gallery: '/_gallery',

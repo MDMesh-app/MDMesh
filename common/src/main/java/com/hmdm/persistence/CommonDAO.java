@@ -49,6 +49,18 @@ public class CommonDAO extends AbstractDAO<Settings> {
         return getSingleRecord(this.mapper::getSettings);
     }
 
+    /**
+     * Reads one tenant's settings for a platform-only bootstrap operation.
+     * Ordinary callers must remain bound to their own customer through
+     * {@link #getSettings()}.
+     */
+    public Settings getSettingsForCustomer(int customerId) {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw SecurityException.onCustomerDataAccessViolation(customerId, "settings");
+        }
+        return this.mapper.getSettings(customerId);
+    }
+
     public void loadCustomerSettings(Settings settings) {
         User currentUser = SecurityContext.get()
                 .getCurrentUser()

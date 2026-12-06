@@ -25,6 +25,7 @@ package com.hmdm.rest.filter;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.hmdm.persistence.UserDAO;
+import com.hmdm.persistence.CustomerDAO;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.security.ConsoleSession;
 import com.hmdm.security.SecurityContext;
@@ -39,6 +40,7 @@ import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
+import javax.inject.Named;
 
 @Singleton
 public class AuthFilter implements Filter {
@@ -46,13 +48,26 @@ public class AuthFilter implements Filter {
     public static final String sessionCredentials = "credentials";
 
     private UserDAO userDAO;
+    private CustomerDAO customerDAO;
+    private boolean sharedMode;
 
     public AuthFilter() {
     }
 
-    @Inject
+    /** Compatibility constructor for focused tests and legacy manual wiring; Guice uses the three-argument constructor. */
     public AuthFilter(UserDAO userDAO) {
         this.userDAO = userDAO;
+    }
+
+    @Inject
+    public AuthFilter(UserDAO userDAO, CustomerDAO customerDAO, @Named("usage.scenario") String usageScenario) {
+        this.userDAO = userDAO;
+        this.customerDAO = customerDAO;
+        this.sharedMode = "shared".equalsIgnoreCase(usageScenario);
+    }
+
+    private boolean suspended(User user) {
+        return user != null && sharedMode && !user.isSuperAdmin() && !customerDAO.isServiceCustomerActive(user.getCustomerId());
     }
 
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -65,6 +80,10 @@ public class AuthFilter implements Filter {
         // If security context is already established then let the request to continue without check
         if (SecurityContext.get() != null && SecurityContext.get().getCurrentUser().isPresent()) {
             User user = SecurityContext.get().getCurrentUser().get();
+            if (suspended(user)) {
+                ((HttpServletResponse) servletResponse).sendError(403);
+                return;
+            }
             if (user.isPasswordReset()) {
                 ((HttpServletResponse)servletResponse).sendError(403);
                 return;
@@ -106,6 +125,11 @@ public class AuthFilter implements Filter {
         try {
             SecurityContext.init(currentUser);
             User dbUser = userDAO.getUserDetails(currentUser.getId());
+            if (suspended(dbUser)) {
+                ConsoleSession.endSession(session);
+                ((HttpServletResponse) servletResponse).sendError(403);
+                return;
+            }
             if (dbUser.isPasswordReset() || dbUser.getAuthToken() == null || currentUser.getAuthToken() == null ||
                     !currentUser.getAuthToken().equals(dbUser.getAuthToken())) {
                 ((HttpServletResponse)servletResponse).sendError(403);

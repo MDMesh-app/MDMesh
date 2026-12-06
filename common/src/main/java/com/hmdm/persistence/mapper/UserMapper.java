@@ -53,6 +53,9 @@ public interface UserMapper {
 
     List<User> findAll(@Param("customerId") Integer customerId);
 
+    @Select("SELECT count(*) FROM users WHERE customerId = #{customerId}")
+    long countByCustomerId(@Param("customerId") int customerId);
+
     User findFirstByRole(@Param("customerId") Integer customerId, @Param("roleId") Integer roleId);
 
     List<User> findAllByFilter(@Param("customerId") Integer customerId, @Param("value") String value);

@@ -25,6 +25,11 @@ New
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
   only.
+- Service Mode customer provisioning now hides the internal platform tenant, creates an app-free starter configuration,
+  and requires a newly provisioned customer administrator to choose a password at first sign-in.
+- Shared Mode installations gain a superadmin-only Customers console for creating, suspending, resuming,
+  exporting, and explicitly terminating isolated customer tenants. New tenants begin with an administrator, an empty
+  device group, and an initial configuration; no placeholder devices are created. Private installations are unchanged.
 
 Fixes
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,

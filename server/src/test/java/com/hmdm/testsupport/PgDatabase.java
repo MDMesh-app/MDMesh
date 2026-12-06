@@ -23,6 +23,8 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -45,12 +47,20 @@ public class PgDatabase extends ExternalResource {
     public static final int ORG_ADMIN = 2;
 
     private final String prefix;
+    private final String liquibaseContexts;
     private String schema;
     private String url;
+    private Path filesDirectory;
     private Injector injector;
 
     public PgDatabase(String schemaPrefix) {
+        this(schemaPrefix, "common,private");
+    }
+
+    /** Use a non-default context only for tests which explicitly exercise a different install mode. */
+    public PgDatabase(String schemaPrefix, String liquibaseContexts) {
         this.prefix = schemaPrefix;
+        this.liquibaseContexts = liquibaseContexts;
     }
 
     @Override
@@ -65,6 +75,7 @@ public class PgDatabase extends ExternalResource {
             s.execute("CREATE SCHEMA " + name);
         }
         schema = name;
+        filesDirectory = Files.createTempDirectory("mdmesh-" + name + "-");
         url = URL + (URL.contains("?") ? "&" : "?") + "currentSchema=" + schema;
         // ExternalResource doesn't run after() when before() fails.
         try {
@@ -78,7 +89,7 @@ public class PgDatabase extends ExternalResource {
     private void migrate() throws Exception {
         try (Connection c = connect()) {
             Database db = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(c));
-            new Liquibase("liquibase/db.changelog.xml", new ClassLoaderResourceAccessor(), db).update("common,private");
+            new Liquibase("liquibase/db.changelog.xml", new ClassLoaderResourceAccessor(), db).update(liquibaseContexts);
         }
         Map<String, String> jdbc = new HashMap<>();
         jdbc.put("JDBC.driver", "org.postgresql.Driver");
@@ -89,7 +100,7 @@ public class PgDatabase extends ExternalResource {
             @Override
             protected void configure() {
                 Properties props = new Properties();
-                props.setProperty("files.directory", "/nonexistent-mdmesh-test-files");
+                props.setProperty("files.directory", filesDirectory.toString());
                 props.setProperty("role.orgadmin.id", String.valueOf(ORG_ADMIN));
                 props.setProperty("launcher.package", "com.hmdm.launcher");
                 props.setProperty("device.fast.search.chars", "5");
@@ -109,6 +120,9 @@ public class PgDatabase extends ExternalResource {
             s.execute("DROP SCHEMA " + schema + " CASCADE");
         } catch (SQLException e) {
             throw new IllegalStateException(e);
+        }
+        if (filesDirectory != null) {
+            try { Files.deleteIfExists(filesDirectory); } catch (java.io.IOException ignored) { }
         }
     }
 

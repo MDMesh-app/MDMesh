@@ -44,6 +44,7 @@ function toCurrentUser(user: AuthUser): CurrentUser {
     name: user.name,
     email: user.email,
     superAdmin: isSuperAdmin(user),
+    serviceMode: user.serviceMode === true,
     allDevices: isSuperAdmin(user) || user.allDevicesAvailable !== false,
     permissions: Object.freeze((user.userRole?.permissions ?? []).map((p) => p.name).filter((n) => typeof n === 'string')),
   });

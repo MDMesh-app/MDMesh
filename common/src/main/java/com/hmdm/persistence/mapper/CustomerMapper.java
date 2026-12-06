@@ -107,6 +107,13 @@ public interface CustomerMapper {
     @Update("UPDATE customers SET lastLoginTime = #{time} WHERE id = #{id}")
     int recordLastLoginTime(@Param("id") int customerId, @Param("time") long time);
 
+    /** Shared-service state only: master customer is never a tenant lifecycle target. */
+    @Update("UPDATE customers SET serviceStatus = #{status} WHERE id = #{id} AND master = FALSE AND name <> 'DEFAULT'")
+    int updateServiceStatus(@Param("id") int customerId, @Param("status") String status);
+
+    @Select("SELECT serviceStatus FROM customers WHERE id = #{id} AND master = FALSE AND name <> 'DEFAULT'")
+    String findServiceStatus(@Param("id") int customerId);
+
     List<Customer> searchCustomers(CustomerSearchRequest request);
 
     Long countAllCustomers(CustomerSearchRequest request);

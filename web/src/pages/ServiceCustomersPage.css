@@ -1,0 +1,9 @@
+.v2 .v2-service-customers__grid { margin: 0; padding: 0; list-style: none; }
+.v2 .v2-service-customer-card { gap: var(--space-3); }
+.v2 .v2-service-customer-card__top { min-width: 0; }
+.v2 .v2-service-customer-card__line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.v2 .v2-service-customer-card__line > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2 .v2-service-customer-card__desc { display: -webkit-box; margin-top: var(--space-1); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--secondary); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.v2 .v2-service-customer-card__admin { display: flex; flex-direction: column; gap: var(--space-1); color: var(--secondary); font-size: var(--text-meta); }
+.v2 .v2-service-customer-card__admin strong { overflow: hidden; color: var(--text-2); font-size: var(--text-ui); text-overflow: ellipsis; white-space: nowrap; }
+.v2 .v2-service-customer-card__foot { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; padding-top: var(--space-1); }

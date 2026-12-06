@@ -80,7 +80,7 @@ export function unsupportedOutcomeReason(key: string, context: OutcomeDeviceCont
   if (key !== 'policies.locationServices') return undefined;
   if (context.isDeviceOwner === false) return 'Requires Device Owner mode.';
   if (context.androidSdkInt != null && context.androidSdkInt < 30) {
-    return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
+    return `Requires Android 11+ (this device is API ${context.androidSdkInt}).`;
   }
   return 'Requires an agent that supports Location services.';
 }

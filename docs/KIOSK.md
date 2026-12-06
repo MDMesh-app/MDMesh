@@ -98,7 +98,7 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 
 - **App permissions:** the kiosk's apps get the permissions they ask for (camera, microphone, location and the
   rest) without Android asking the person at the device. An app permission rule set to **Deny** in the configuration
-  still wins. On Android 12 or later devices set up without letting the admin grant sensor permissions, the agent
+  still wins. On Android 12+ devices set up without letting the admin grant sensor permissions, the agent
   leaves requests for camera, microphone, location, physical activity and body sensors to Android, and denies the
   kiosk's apps the background ones (location and body sensors) they don't already have, unless an app permission rule
   covers them.
@@ -110,7 +110,7 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 - **Installs from unknown sources** are blocked on the device. Installs from the console still work.
 
 When kiosk mode ends, the device answers permission requests as it did before kiosk. A device set up with the QR code
-on Android 12 or later grants them without asking, as during kiosk. A device that asked before kiosk (set up with adb,
+on Android 12+ grants them without asking, as during kiosk. A device that asked before kiosk (set up with adb,
 or on Android 11) asks again, and the permissions granted in kiosk stay granted but can be revoked in Android settings.
 The apps can be managed again, and **Factory reset** follows the configuration again. A device already in kiosk when
 its agent updates to 0.6.0 gets all of this at once. An agent update while in kiosk briefly takes the device out of

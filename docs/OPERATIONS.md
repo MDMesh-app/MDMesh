@@ -115,9 +115,9 @@ serving it):
 
 Then they put the APK's checksum in the enrollment QR. The native installer also hosts the APK at `/files/agent.apk`.
 
-If a check fails, or `minisign` is missing, the install still completes and prints the reason. The console keeps its
-debug enrollment defaults. Either host an APK at `/files/agent.apk` yourself, or re-run once a verified release
-exists.
+If a check fails, or `minisign` is missing, the install still completes and prints the reason. On a re-run, the QR
+keeps the checksum an earlier run verified, since the supervisor keeps serving that agent. On a first run, the console
+keeps its debug enrollment defaults: re-run once the check passes.
 
 For `setup.sh`, a missing `python3` or `curl` has the same effect. When it runs as root on Debian/Ubuntu, setup.sh
 installs `minisign` itself; otherwise it uses the copy inside the supervisor image.

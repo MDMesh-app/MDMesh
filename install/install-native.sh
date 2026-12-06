@@ -887,8 +887,8 @@ step "Fetching the agent APK from GitHub Releases"
 # The agent APK is a release artifact, not a repo file. Pull the latest release's signed APK (+ manifest)
 # and host it at /files/agent.apk, and bake its signing checksum + package into the console build so the
 # provisioning QR matches the hosted APK. Anonymous once the repo is public; honours GITHUB_TOKEN if set.
-# Graceful: if there's no release yet (or it's still private/unreachable), the install continues with
-# debug defaults and you host an APK manually — enrollment just needs a matching APK at /files/agent.apk.
+# Graceful: if the check fails (no release yet, private, unreachable), the install continues with the agent an earlier
+# run verified (the supervisor keeps serving it), or on a first run with the console's debug defaults.
 # The APK is trusted only through the release's signed manifest, as the supervisor does: manifest.json must verify with
 # minisign against release/minisign.pub before its checksum and sha256 are read, and the APK must match that sha256.
 # Anything less (no signature, a bad one, no minisign, a failed download, a mismatch) is refused, with its own message.
@@ -951,7 +951,7 @@ if [ "$_sup_old_deferred" = 1 ] && { [ -z "$_repo_in_env" ] || [ -z "$_token_in_
   info "The existing $SUP_ENV_LEGACY (v0.3.1 or older) is root-owned: its GITHUB_REPO and GITHUB_TOKEN are kept, but read"
   info "  only once this run has handed the tree back, so this release fetch goes without them (pass them once more if needed)"
 fi
-AGENT_APK=""
+AGENT_APK=""; AGENT_CK=""
 # The manifest, its signature and the APK are fetched into one private directory (mktemp -d). The deploy step removes it
 # once the APK is hosted; this EXIT trap removes it on every other way the run ends (_fail, an error under set -e, a
 # signal). It adds an EXIT trap only: the ERR trap above is unchanged and still reports an abort first.
@@ -960,19 +960,27 @@ agent_fetch_cleanup() { if [ -n "$AGENT_FETCH_DIR" ]; then rm -rf -- "$AGENT_FET
 trap agent_fetch_cleanup EXIT
 if [ -n "$GITHUB_REPO" ]; then
   # fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the APK of the checkout's release (the latest's when that isn't
-  # published) verifies (install/lib/release.sh);
-  # otherwise says why in one line and leaves AGENT_APK empty. Always returns 0, so set -e still stops the run on
-  # anything else.
+  # published) verifies (install/lib/release.sh); otherwise says why in one line, leaves AGENT_APK empty, and sets
+  # AGENT_CK to the agent an earlier run installed, from the supervisor's kept signed manifest of the release this
+  # install runs (verified again), when there is one: a failed check doesn't make it wrong, and the supervisor keeps
+  # serving it at /files/agent.apk. Always returns 0, so set -e still stops the run on anything else.
   fetch_agent_apk() {
-    local soft=" — console uses debug defaults; host /files/agent.apk manually"
-    AGENT_CK=""
+    local problem=""
+    AGENT_CK=""; MDM_RELEASE_NOTE=""
     # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
     # would end without a word.
-    AGENT_FETCH_DIR=$(mktemp -d) || { AGENT_FETCH_DIR=""; info "Could not create a temporary directory for the release files${soft}"; return 0; }
-    if mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
+    if ! AGENT_FETCH_DIR=$(mktemp -d); then
+      AGENT_FETCH_DIR=""; problem="Could not create a temporary directory for the release files"
+    elif mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
       AGENT_CK=$MDM_AGENT_CK; AGENT_APK="$AGENT_FETCH_DIR/agent.apk"
     else
-      info "${MDM_RELEASE_PROBLEM}${soft}"
+      problem=$MDM_RELEASE_PROBLEM
+    fi
+    if [ -z "$problem" ]; then :
+    elif AGENT_CK=$(mdm_kept_agent_ck "$BASE_DIR/supervisor/apk" "$INSTALLED_VERSION" "$REPO/release/minisign.pub"); then
+      info "${problem} — the console keeps the agent an earlier run verified (signing checksum ${AGENT_CK})"
+    else
+      AGENT_CK=""; info "${problem} — console uses debug defaults: re-run the installer once the release check passes"
     fi
     if [ -n "$MDM_RELEASE_NOTE" ]; then
       printf '  %s!%s %s. The updater uses it too: re-run with GITHUB_TOKEN=<new token>, or GITHUB_TOKEN= to remove it\n' \
@@ -982,13 +990,18 @@ if [ -n "$GITHUB_REPO" ]; then
   }
   fetch_agent_apk
   if [ -n "$AGENT_APK" ]; then
-    export VITE_AGENT_PACKAGE="com.mdmesh.agent" VITE_AGENT_CHECKSUM="$AGENT_CK" VITE_AGENT_APK_URL="/files/agent.apk"
     ok "release agent APK fetched: manifest signature verified, sha256 matches (checksum ${AGENT_CK})"
   else
     agent_fetch_cleanup
   fi
 else
-  info "No GitHub repo detected — skipping release fetch; host /files/agent.apk manually"
+  info "No GitHub repo detected — skipping release fetch; console uses debug defaults (set GITHUB_REPO=owner/name and re-run)"
+fi
+# The QR follows this install's own records only, never VITE_AGENT_* from the caller's environment.
+if [ -n "${AGENT_CK:-}" ]; then
+  export VITE_AGENT_PACKAGE="com.mdmesh.agent" VITE_AGENT_CHECKSUM="$AGENT_CK" VITE_AGENT_APK_URL="/files/agent.apk"
+else
+  unset VITE_AGENT_PACKAGE VITE_AGENT_CHECKSUM VITE_AGENT_APK_URL
 fi
 
 step "Building the admin console"

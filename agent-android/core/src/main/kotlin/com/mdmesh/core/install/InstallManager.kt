@@ -28,6 +28,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -381,9 +382,17 @@ class InstallManager @Inject constructor(
         return dest
     }
 
+    /**
+     * The installed version of [packageName], or null when it is not installed. An app the device owner hid
+     * (`setApplicationHidden`) is still installed, but a plain lookup doesn't find it: MATCH_UNINSTALLED_PACKAGES
+     * does, and FLAG_INSTALLED then tells it from an app removed for this user with its data kept.
+     */
     private fun installedVersionCode(packageName: String): Long? = runCatching {
         @Suppress("DEPRECATION")
-        val info: PackageInfo = context.packageManager.getPackageInfo(packageName, 0)
+        val info: PackageInfo =
+            context.packageManager.getPackageInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        val flags = info.applicationInfo?.flags
+        if (flags != null && flags and ApplicationInfo.FLAG_INSTALLED == 0) return@runCatching null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.longVersionCode
         } else {

@@ -38,10 +38,13 @@ let lockWait = null;
 // What Roll back would restore ({to, from, takenAt}), from `rollback.sh --check`; null when it would be refused.
 // Asked at start-up and after each apply or Roll back, the only times it changes from here.
 let rollbackInfo = null;
-/** What Roll back would restore now, into status.rollback; then `then`. */
+/** What Roll back would restore now, into status.rollback; then `then`. The check only reads local files, so one that
+ *  takes 15 s is stuck (a hung /backups mount, say): it is killed and Roll back counts as unavailable, so a finished
+ *  run waiting on it still finishes. */
 function checkRollback(then = () => {}) {
   if (!APPLY_SUPPORTED) return then();
-  cp.execFile('bash', [ROLLBACK_SCRIPT, '--check'], { cwd: process.env.COMPOSE_PROJECT_DIR || '/project', env: process.env }, (err, out) => {
+  cp.execFile('bash', [ROLLBACK_SCRIPT, '--check'], { cwd: process.env.COMPOSE_PROJECT_DIR || '/project', env: process.env,
+    timeout: 15000, killSignal: 'SIGKILL' }, (err, out) => {
     const m = /^OK (\S+) (\S+) (\d+)$/m.exec(out || '');
     rollbackInfo = m ? { to: m[1], from: m[2], takenAt: +m[3] * 1000 } : null;
     state.rollback = rollbackInfo;

@@ -657,13 +657,14 @@ async function waitFor(fn, what, ms = 10000) {
   }
 }
 /** PATH (the deploy's own, after it) with a `bash` that answers `rollback.sh --check` a second late, as on a slow disk:
- *  a status published before the check lands still names the backup from before the run. */
-function slowRollbackCheck(dir, PATH) {
+ *  a status published before the check lands still names the backup from before the run. `hang`: it never answers. */
+function slowRollbackCheck(dir, PATH, hang = false) {
   const fs = require('fs'), path = require('path');
   const bin = path.join(dir, 'slow-check-bin');
   fs.mkdirSync(bin, { recursive: true });
   const bash = cp.execFileSync('sh', ['-c', 'command -v bash']).toString().trim();
-  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\ncase "$2" in --check) sleep 1 ;; esac\nexec ${bash} "$@"\n`, { mode: 0o755 });
+  const wait = hang ? 'exec sleep 600' : 'sleep 1';
+  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\ncase "$2" in --check) ${wait} ;; esac\nexec ${bash} "$@"\n`, { mode: 0o755 });
   return bin + path.delimiter + PATH;
 }
 
@@ -1101,26 +1102,36 @@ t.test('supervisor start: CURRENT_VERSION comes from the project .env (what appl
     a.equal((await status()).current, '0.4.0');
   });
 
-t.test('rollback resets /update/status current to the version it restored; status.rollback says what Roll back would '
-  + 'restore, then null', { timeout: 30000 }, async (tt) => {
+/** The state after a successful apply 0.0.1 → 0.0.2 (.env bumped, a backup of the old versions + dump) and a
+ *  supervisor on it whose rollback check is slow (or hangs). */
+async function afterAnUpdate(tt, hang = false) {
   const fs = require('fs'), path = require('path');
-  // State after a successful apply 0.0.1 → 0.0.2: .env bumped, backup snapshot of the old versions + dump.
   const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
   armBackup(d, V1, '0.0.2');
-  const takenAt = fs.statSync(path.join(d.backups, '20260927-120000.sql')).mtimeMs;
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
   sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
-    PATH: slowRollbackCheck(d.dir, d.env.PATH) }, /supervisor on/);
+    PATH: slowRollbackCheck(d.dir, d.env.PATH, hang) }, /supervisor on/);
   const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+  const rollback = () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+    headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+  const finished = () => waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; },
+    'rollback to finish', 25000);
+  return { d, sup, status, rollback, finished };
+}
+
+t.test('rollback resets /update/status current to the version it restored; status.rollback says what Roll back would '
+  + 'restore, then null', { timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, sup, status, rollback, finished } = await afterAnUpdate(tt);
+  const takenAt = fs.statSync(path.join(d.backups, '20260927-120000.sql')).mtimeMs;
   a.equal((await status()).current, '0.0.2');
   const before = await waitFor(async () => (await status()).rollback, 'status.rollback');
   a.deepEqual(before, { to: '0.0.1', from: '0.0.2', takenAt: Math.floor(takenAt / 1000) * 1000 });
-  const r = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
-    headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+  const r = await rollback();
   a.equal(r.status, 202);
-  const s = await waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; }, 'rollback to finish', 20000);
+  const s = await finished();
   a.equal(s.apply.phase, 'rolled_back', sup.log());
   a.equal(s.current, '0.0.1', 'current follows the rollback');
   a.equal(s.apply.toVersion, '0.0.1', 'the rollback view names the version it restored');
@@ -1129,8 +1140,7 @@ t.test('rollback resets /update/status current to the version it restored; statu
 
   // Pressed again: refused, with nothing started. That is no failed update: the record stays "rolled back" and
   // `refused` says why.
-  const again = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
-    headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+  const again = await rollback();
   a.equal(again.status, 202);
   const s2 = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the second Roll back refused', 20000);
   a.deepEqual(s2.apply, s.apply, 'the refused Roll back left the record of the one before: ' + JSON.stringify(s2.apply));
@@ -1138,6 +1148,16 @@ t.test('rollback resets /update/status current to the version it restored; statu
   a.match(s2.refused.reason, /^there is no update to roll back/);
   a.equal(s2.rollback, null);
   a.equal(s2.current, '0.0.1');
+});
+
+t.test('a rollback check that hangs is stopped: the run still finishes, and Roll back counts as unavailable',
+  { timeout: 40000 }, async (tt) => {
+  const { rollback, finished } = await afterAnUpdate(tt, true);
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.equal(s.apply.phase, 'rolled_back');
+  a.equal(s.current, '0.0.1');
+  a.equal(s.rollback, null);
 });
 
 t.test('rollback.sh restores CURRENT_VERSION from the snapshot (not SERVER_VERSION), and apply.sh snapshots it', () => {

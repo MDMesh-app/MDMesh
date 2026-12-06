@@ -41,6 +41,9 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- Agent rollout: a device's agent update no longer shows as expired after it went through. An agent that updates
+  itself loses that command's result, so the command stayed delivered for 6 hours and then expired; once the device
+  reports the rollout's version or a newer one, the command shows done, with the version it reports.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

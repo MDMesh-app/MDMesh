@@ -87,4 +87,11 @@ public class RolloutDAO {
     public List<AgentCommand> listInstallsSince(String deviceNumber, long since) {
         return mapper.listInstallsSince(deviceNumber, since);
     }
+
+    /** Ends the device's open {@code app.install} with this {@code payload} created at or after {@code since} as 'done'
+     *  with {@code detail}, and the newest one if it expired after delivery without a reason
+     *  ({@link RolloutMapper#completeOpenInstalls}). @return how many were ended. */
+    public int completeOpenInstalls(String deviceNumber, String payload, long since, long now, String detail) {
+        return mapper.completeOpenInstalls(deviceNumber, payload, since, now, detail);
+    }
 }

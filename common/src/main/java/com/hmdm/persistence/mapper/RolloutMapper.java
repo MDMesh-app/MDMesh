@@ -82,4 +82,19 @@ public interface RolloutMapper {
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' " +
             "AND createdAt >= #{since} ORDER BY id DESC"})
     List<AgentCommand> listInstallsSince(@Param("deviceNumber") String deviceNumber, @Param("since") long since);
+
+    /** Ends the device's pending or delivered app.install with exactly {@code payload}, created at or after
+     *  {@code since}, as 'done' with {@code detail}. Also the newest such command when it expired after reaching the
+     *  device without a reason (the 6 h expiry: the server's guess, as with
+     *  {@link AgentCommandMapper#markResultWithTime}). Left as they are: one with a result, one that expired undelivered
+     *  or with a reason (not received, superseded), and an expired attempt a later one replaced. @return rows ended. */
+    @Update({"UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} " +
+            "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND payload = #{payload} " +
+            "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL " +
+            "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
+            "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' " +
+            "AND n.payload = agentCommand.payload AND n.id > agentCommand.id))) " +
+            "AND createdAt >= #{since}"})
+    int completeOpenInstalls(@Param("deviceNumber") String deviceNumber, @Param("payload") String payload,
+                             @Param("since") long since, @Param("now") long now, @Param("detail") String detail);
 }

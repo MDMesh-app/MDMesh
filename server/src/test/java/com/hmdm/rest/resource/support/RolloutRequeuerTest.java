@@ -48,6 +48,29 @@ public class RolloutRequeuerTest {
         }
         boolean alreadyInFlight;
         final List<AgentCommand> inserted = new ArrayList<>();
+        /** The device's commands as completeOpenInstalls sees them; it applies the WHERE that RolloutInstallSqlTest pins. */
+        List<AgentCommand> stored = new ArrayList<>();
+
+        @Override public int completeOpenInstalls(String deviceNumber, String payload, long since, long now,
+                                                  String detail) {
+            calls.add("complete:" + deviceNumber + "@" + since);
+            int n = 0;
+            for (AgentCommand c : stored) {
+                if (deviceNumber.equals(c.getDeviceNumber()) && "app.install".equals(c.getType())
+                        && payload.equals(c.getPayload()) && c.getCreatedAt() >= since
+                        && ("pending".equals(c.getStatus()) || "delivered".equals(c.getStatus())
+                            || ("expired".equals(c.getStatus()) && c.getDeliveredAt() != null && c.getDetail() == null
+                                && stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
+                                        && "app.install".equals(o.getType()) && c.getPayload().equals(o.getPayload())
+                                        && o.getId() != null && o.getId() > c.getId())))) {
+                    c.setStatus("done");
+                    c.setCompletedAt(now);
+                    c.setDetail(detail);
+                    n++;
+                }
+            }
+            return n;
+        }
     }
 
     private FakeRolloutDAO rolloutDAO;
@@ -178,6 +201,139 @@ public class RolloutRequeuerTest {
         assertFalse(requeuer.requeue(device, CREATED + 100));
         assertFalse(rolloutDAO.calls.stream().anyMatch(c -> c.startsWith("installs:")));
         assertTrue(inserted.isEmpty());
+    }
+
+    private int nextId = 1;
+
+    /** The rollout's own app.install (the payload it queues) with this status, created at {@code createdAt}; ids rise
+     *  in the order a test makes them. */
+    private AgentCommand rolloutInstall(String status, long createdAt) {
+        requeuer.enqueue(rollout, "d1", createdAt);
+        AgentCommand c = inserted.remove(inserted.size() - 1);
+        c.setId(nextId++);
+        c.setStatus(status);
+        c.setDeliveredAt("pending".equals(status) ? null : createdAt + 1);
+        return c;
+    }
+
+    @Test
+    public void anUpdatedDeviceEndsTheRolloutsOpenInstallsAsDone() {
+        // The agent replaced itself while running the install, and the old process took the result with it.
+        AgentCommand delivered = rolloutInstall("delivered", CREATED + 10);
+        AgentCommand pending = rolloutInstall("pending", CREATED + 20);
+        AgentCommand failed = rolloutInstall("failed", CREATED + 5);
+        AgentCommand earlier = rolloutInstall("delivered", CREATED - 10);   // before this rollout
+        AgentCommand other = install("org.fdroid.fdroid", "delivered", CREATED + 10);
+        other.setPayload(delivered.getPayload().replace(PKG, "org.fdroid.fdroid"));
+        rolloutDAO.stored = Arrays.asList(delivered, pending, failed, earlier, other);
+        rolloutDAO.row = row("0.3.3", CAPS);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        for (AgentCommand c : Arrays.asList(delivered, pending)) {
+            assertEquals("done", c.getStatus());
+            assertEquals("agent reports version 0.3.3", c.getDetail());
+            assertEquals(Long.valueOf(CREATED + 100), c.getCompletedAt());
+        }
+        assertEquals("failed", failed.getStatus());
+        assertEquals("delivered", earlier.getStatus());
+        assertEquals("delivered", other.getStatus());
+        assertTrue(rolloutDAO.calls.contains("complete:d1@" + CREATED));
+        assertFalse(rolloutDAO.calls.stream().anyMatch(c -> c.startsWith("installs:")));
+        assertTrue(inserted.isEmpty());
+    }
+
+    @Test
+    public void anInstallThatExpiredAfterReachingTheDeviceEndsAsDoneOnceItReportsTheTarget() {
+        // Delivered, then expired by the 6 h leash before the updated agent first checked in.
+        AgentCommand expired = rolloutInstall("expired", CREATED + 10);
+        expired.setCompletedAt(CREATED + 50);
+        rolloutDAO.stored = Collections.singletonList(expired);
+        rolloutDAO.row = row("0.3.3", CAPS);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        assertEquals("done", expired.getStatus());
+        assertEquals("agent reports version 0.3.3", expired.getDetail());
+        assertEquals(Long.valueOf(CREATED + 100), expired.getCompletedAt());
+        assertTrue(inserted.isEmpty());
+    }
+
+    @Test
+    public void theDetailNamesTheVersionTheDeviceReports() {
+        // Updated past the target meanwhile (by a later rollout, or by hand): the detail says what it runs.
+        AgentCommand delivered = rolloutInstall("delivered", CREATED + 10);
+        rolloutDAO.stored = Collections.singletonList(delivered);
+        rolloutDAO.row = row("0.3.4", CAPS);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        assertEquals("done", delivered.getStatus());
+        assertEquals("agent reports version 0.3.4", delivered.getDetail());
+    }
+
+    @Test
+    public void anInstallThatExpiredBeforeReachingTheDeviceStaysExpired() {
+        AgentCommand neverDelivered = undelivered(rolloutInstall("expired", CREATED + 20));
+        rolloutDAO.stored = Collections.singletonList(neverDelivered);
+        rolloutDAO.row = row("0.3.3", CAPS);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        assertEquals("expired", neverDelivered.getStatus());
+        assertEquals(null, neverDelivered.getDetail());
+    }
+
+    @Test
+    public void anExpiredAttemptALaterOneReplacedStaysExpired() {
+        // The first attempt's result was lost and it expired; the rollout queued a second, which updated the agent.
+        AgentCommand first = rolloutInstall("expired", CREATED + 10);
+        AgentCommand second = rolloutInstall("delivered", CREATED + 30);
+        rolloutDAO.stored = Arrays.asList(first, second);
+        rolloutDAO.row = row("0.3.3", CAPS);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        assertEquals("expired", first.getStatus());
+        assertEquals(null, first.getDetail());
+        assertEquals("done", second.getStatus());
+        assertEquals("agent reports version 0.3.3", second.getDetail());
+    }
+
+    @Test
+    public void anInstallThatExpiredWithAReasonStaysExpired() {
+        AgentCommand exhausted = rolloutInstall("expired", CREATED + 10);
+        exhausted.setDetail("not received by the device (delivered 4 times)");
+        rolloutDAO.stored = Collections.singletonList(exhausted);
+        rolloutDAO.row = row("0.3.3", CAPS);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        assertEquals("expired", exhausted.getStatus());
+        assertEquals("not received by the device (delivered 4 times)", exhausted.getDetail());
+    }
+
+    @Test
+    public void aDeviceNotYetUpdatedKeepsItsInstallOpen() {
+        AgentCommand delivered = rolloutInstall("delivered", CREATED + 10);
+        rolloutDAO.stored = Collections.singletonList(delivered);
+        installs(delivered);
+
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+
+        assertEquals("delivered", delivered.getStatus());
+        assertFalse(rolloutDAO.calls.stream().anyMatch(c -> c.startsWith("complete:")));
+        assertTrue(inserted.isEmpty());
+    }
+
+    @Test
+    public void anIneligibleOrNonCanaryDeviceEndsNothing() {
+        rolloutDAO.row = row("0.3.1", "{}");
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+        rolloutDAO.row = row("0.3.3", CAPS);
+        rolloutDAO.canary = false;
+        assertFalse(requeuer.requeue(device, CREATED + 100));
+        assertFalse(rolloutDAO.calls.stream().anyMatch(c -> c.startsWith("complete:")));
     }
 
     @Test

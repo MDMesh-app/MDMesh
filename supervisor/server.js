@@ -35,6 +35,33 @@ const ROLLBACK_SCRIPT = path.join(__dirname, 'rollback.sh');
 // A run apply.sh or rollback.sh refused (lib.js refusal), and the pending auto-apply retry after a refused update.
 let refused = null;
 let lockWait = null;
+// What Roll back would restore ({to, from, takenAt}), from `rollback.sh --check`; null when it would be refused.
+// Asked at start-up and after each apply or Roll back, the only times it changes from here.
+let rollbackInfo = null;
+/** What Roll back would restore now, into status.rollback; then `then`. The check only reads local files, so one that
+ *  takes 15 s is stuck (a hung /backups mount, say): it is killed and Roll back counts as unavailable, so a finished
+ *  run waiting on it still finishes. */
+function checkRollback(then = () => {}) {
+  if (!APPLY_SUPPORTED) return then();
+  cp.execFile('bash', [ROLLBACK_SCRIPT, '--check'], { cwd: process.env.COMPOSE_PROJECT_DIR || '/project', env: process.env,
+    timeout: 15000, killSignal: 'SIGKILL' }, (err, out) => {
+    const m = /^OK (\S+) (\S+) (\d+)$/m.exec(out || '');
+    rollbackInfo = m ? { to: m[1], from: m[2], takenAt: +m[3] * 1000 } : null;
+    state.rollback = rollbackInfo;
+    then();
+  });
+}
+
+// finishRun(finish): a finished apply or rollback. `finish` (the new current, the auto-update skip, the finished
+// `apply`) runs once status.rollback says what Roll back can do after the run, so no status pairs the finished run with
+// the backup from before it: the console's advice reads both.
+function finishRun(finish) {
+  checkRollback(() => {
+    finish();
+    refreshStatus(); // current + updateAvailable now, then ask GitHub
+    poll();
+  });
+}
 
 // The running release. With one-click apply (Docker) the source of truth is CURRENT_VERSION in the project's .env
 // (mounted at /project): apply.sh and rollback.sh rewrite it there, and compose reads the image tags from the same
@@ -302,6 +329,7 @@ function setStatus(args) {
     auto: autoUpdate,
     autoSkipped: skipVersion,
     applySupported: APPLY_SUPPORTED,
+    rollback: rollbackInfo,
     platform: hostPlatform(),   // the platform an update's images must include (blockedCode 'platform')
     apkServed: !PUBLISH_APK_TO,  // this supervisor serves /files/agent.apk (Docker); else a published copy (native)
     // `of`: whose agent this is: 'running' (the release the server runs), or 'latest' when that is unknown (setOffer).
@@ -585,21 +613,22 @@ function startApply(trigger) {
       if (!lockWait) lockWait = setTimeout(() => { lockWait = null; maybeAutoApply(); }, RETRY_MS);
       return;
     }
-    // .env is the record of what is running now: toVersion on success, the restored version after apply.sh rolled back.
-    currentVersion = readCurrentVersion(code === 0 ? toVersion : currentVersion);
-    // apply.sh exits non-zero after any failure, ending at rolled_back or failed.
-    const phase = code === 0 ? 'done' : (final && final !== 'done' ? final : 'failed');
-    apply = { ...apply, phase, finishedAt: Date.now() };
-    if (code !== 0) blockAuto(toVersion); // never auto-retry a version that failed, however it was started
-    else if (toVersion === skipVersion) clearAutoSkip(); // it runs now (applied by hand): nothing left to skip
-    refreshStatus(); // current + updateAvailable now, then ask GitHub
-    poll();
+    const finishedAt = Date.now();
+    finishRun(() => {
+      // .env is the record of what is running now: toVersion on success, the restored version after apply.sh rolled back.
+      currentVersion = readCurrentVersion(code === 0 ? toVersion : currentVersion);
+      // apply.sh exits non-zero after any failure, ending at rolled_back or failed.
+      const phase = code === 0 ? 'done' : (final && final !== 'done' ? final : 'failed');
+      apply = { ...apply, phase, finishedAt };
+      if (code !== 0) blockAuto(toVersion); // never auto-retry a version that failed, however it was started
+      else if (toVersion === skipVersion) clearAutoSkip(); // it runs now (applied by hand): nothing left to skip
+    });
   });
   return { ok: true };
 }
 
-// Restore the most recent pre-update backup (.env versions + DB) and recreate server+caddy. This is
-// the safety net when an apply leaves the deployment broken — reachable from the recovery page.
+// Undo the last one-click update with its backup (.env versions + DB; rollback.sh refuses any other) and recreate
+// server+caddy. This is the safety net when an apply leaves the deployment broken — reachable from the recovery page.
 function startRollback() {
   if (apply && !isTerminal(apply.phase)) return { ok: false, code: 409, msg: 'an apply/rollback is already in progress' };
   const before = apply;
@@ -607,13 +636,14 @@ function startRollback() {
   state.apply = apply; state.refused = refused = null;
   spawnPhases([ROLLBACK_SCRIPT], (code) => {
     if (wasRefused(code, before)) return;
-    // After a good restore rollback.sh wrote the restored CURRENT_VERSION to .env, so `current` follows it and the
-    // version just rolled away from is offered again; after a failed one .env (and so `current`) is unchanged.
-    currentVersion = readCurrentVersion(currentVersion);
-    if (apply.fromVersion && apply.fromVersion !== currentVersion) blockAuto(apply.fromVersion);
-    apply = { ...apply, phase: code === 0 ? 'rolled_back' : 'failed', toVersion: currentVersion, finishedAt: Date.now() };
-    refreshStatus();
-    poll();
+    const finishedAt = Date.now();
+    finishRun(() => {
+      // After a good restore rollback.sh wrote the restored CURRENT_VERSION to .env, so `current` follows it and the
+      // version just rolled away from is offered again; after a failed one .env (and so `current`) is unchanged.
+      currentVersion = readCurrentVersion(currentVersion);
+      if (apply.fromVersion && apply.fromVersion !== currentVersion) blockAuto(apply.fromVersion);
+      apply = { ...apply, phase: code === 0 ? 'rolled_back' : 'failed', toVersion: currentVersion, finishedAt };
+    });
   });
   return { ok: true };
 }
@@ -774,5 +804,6 @@ loadKept();
 maybeClearSkip(); // at start-up too, even if GitHub is unreachable (the poll's error path does not rebuild the status)
 // The kept agent of the running release is offered at once, without waiting for GitHub.
 if (running.has(currentVersion)) { setOffer(running.get(currentVersion)); refreshStatus(false); void ensureApk(lastApk); }
+checkRollback();
 poll();
 setInterval(poll, POLL_MS);

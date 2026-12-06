@@ -10,13 +10,16 @@
 #           as /recovery sends it) is back on a working 0.4.0.
 #   040     v0.4.0 quick start (its published images, its supervisor) updated to this branch (0.5.1) by v0.4.0's own
 #           apply.sh. v0.4.0's rollback.sh fails over the new schema (it can't drop a constraint that newer tables
-#           depend on, such as configurations_pr_key or devices_number_unique) and must change nothing; then the supervisor is updated as UPGRADING says and the rollback
+#           depend on, such as configurations_pr_key or devices_number_unique) and must change nothing; the updated
+#           supervisor's Roll back refuses that backup (taken before 0.6.3), and UPGRADING's "Restoring by hand"
 #           finishes: the 0.4.0 console, sign-in, the devices and an enrollment code made before the update all work,
 #           what was written after the update is gone. Then the same database is updated again (no leftovers), and the
 #           docs' Docker restores (OPERATIONS "Backups and restore", UPGRADING "Restoring by hand") are run as written;
 #           UPGRADING's first with the backup cut short, which must leave the database exactly as it was.
-#   main    origin/main (0.5.0) updated to this branch (0.5.1); the new supervisor rolls back. A restore that fails at its
-#           very end, and a backup cut short, must leave the database exactly as it was; then the real rollback works.
+#   main    origin/main (0.5.0) updated to this branch (0.5.1) by main's apply.sh; the new supervisor refuses that backup
+#           if main's apply.sh predates 0.6.3, and it is restored by hand, else its Roll back uses it. Then the new
+#           supervisor updates again: a restore that fails at its very end, and a backup cut short, must leave the
+#           database exactly as it was; then the real Roll back works.
 #   native  the native restore command from docs/OPERATIONS.md, as the mdmesh role (not a superuser) on PostgreSQL 16,
 #           onto a 0.5.1 database (dumps taken by the 040 run), and with a damaged dump.
 #
@@ -83,7 +86,6 @@ fingerprint() { dc "$1" exec -T postgres pg_dump -U mdmesh mdmesh 2>>"$LOG" | gr
 server_running() { [ -n "$(dc "$1" ps --status running -q server 2>>"$LOG")" ]; }
 server_stopped() { ! server_running "$1"; }
 server_image() { in_dind docker inspect -f '{{.Config.Image}}' "$(dc "$1" ps -aq server)" 2>>"$LOG"; }
-this_supervisor() { dc "$1" exec -T supervisor grep -q update_lock /app/updater.sh; }   # the running supervisor is this branch's
 
 # HTTP from inside the supervisor container (it has curl), through caddy as a browser or an agent would come. The
 # session id is kept by hand: the curl in the current supervisor image does not send a cookie jar's session back to
@@ -215,6 +217,38 @@ EOF
 }
 
 teardown() { dc "$1" down -v --remove-orphans >>"$LOG" 2>&1; }
+# this_supervisor DIR: the running supervisor's scripts are this branch's.
+this_supervisor() {
+  dc "$1" exec -T supervisor cat /app/apply.sh /app/rollback.sh \
+    | cmp -s - <(cat "$ROOT/supervisor/apply.sh" "$ROOT/supervisor/rollback.sh")
+}
+no_latest() { ! dc "$1" exec -T supervisor test -e /backups/latest; }   # no backup armed for Roll back
+
+# by_hand DIR STAMP OUT: docs/UPGRADING.md "Restoring by hand", its restore block as written, with STAMP set.
+by_hand() {
+  awk '/^### Restoring by hand/{f=1} f && /^```bash$/{n++; b=(n==2); next} f && b && /^```$/{exit} f && b' \
+    "$ROOT/docs/UPGRADING.md" > "$WORK/by-hand.sh"
+  docker cp "$WORK/by-hand.sh" "$DIND:$1/by-hand.sh" >>"$LOG"
+  docker exec -i -w "$1" -e STAMP="$2" "$DIND" sh by-hand.sh > "$3" 2>&1
+  sed 's/^/      by hand: /' "$3" | grep -v 'drop cascades to' | head -4
+}
+# by_hand_then DIR STAMP: its "Then": the versions from the snapshot into .env, and start the old server.
+by_hand_then() {
+  local k v
+  dc "$1" exec -T supervisor cat "/backups/$2.env" | tr -d '\r' > "$WORK/snap.env"
+  for k in SERVER_VERSION WEB_VERSION CURRENT_VERSION; do
+    v="$(grep "^$k=" "$WORK/snap.env" | cut -d= -f2-)"
+    in_dind sed -i "s|^$k=.*|$k=$v|" "$1/.env"
+  done
+  dc "$1" up -d --no-deps server caddy >>"$LOG" 2>&1
+}
+# refused_legacy DIR OUT: this branch's Roll back refuses the backup an older supervisor's update to 0.5.1 took.
+refused_legacy() {
+  dc "$1" exec -T supervisor /app/rollback.sh > "$2" 2>&1
+  sed 's/^/      rollback(new): /' "$2" | cut -c1-220
+  check "the new Roll back refuses that backup (taken before 0.6.3)" grep -q '^ERR backup .* was taken before 0.6.3' "$2"
+  check "the refused Roll back left .env naming 0.5.1" in_dind grep -qx CURRENT_VERSION=0.5.1 "$1/.env"
+}
 
 # The old server's view after a rollback: console, sign-in, devices.
 assert_old_works() {  # assert_old_works DIR LABEL DEVICE_KEPT DEVICE_GONE DEVICE_COUNT
@@ -297,8 +331,9 @@ phase_first() {
     "$(ref_of 0.5.2 supervisor)" > "$WORK/first-apply-broken.out" 2>&1
   sed 's/^/      apply: /' "$WORK/first-apply-broken.out" | cut -c1-220
   check "the failed update rolled back by itself (PHASE rolled_back)" grep -qx 'PHASE rolled_back' "$WORK/first-apply-broken.out"
-  stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"
-  dc "$d" exec -T supervisor cat "/backups/$stamp.restore.log" > "$WORK/first-broken-restore.log" 2>>"$LOG"
+  check "its backup is used: /backups/latest is gone" no_latest "$d"
+  # shellcheck disable=SC2016  # expanded by the container's shell
+  dc "$d" exec -T supervisor sh -c 'cat "$(ls -t /backups/*.restore.log | head -n 1)"' > "$WORK/first-broken-restore.log" 2>>"$LOG"
   check "0.5.2 had migrated the database before the rollback (the restore dropped configurationAppPermissions)" \
     grep -qi 'drop cascades to table configurationapppermissions' "$WORK/first-broken-restore.log"
   check "after the automatic rollback: the server image is 0.4.0 ($(server_image "$d"))" \
@@ -378,20 +413,26 @@ phase_040() {
   check "/recovery is up through caddy" grep -q '^200 ' <<< "$(http "$d" GET /recovery)"
   check ".env still names 0.5.1" in_dind grep -qx CURRENT_VERSION=0.5.1 "$d/.env"
 
-  echo "-- the UPGRADING remedy: docker compose pull supervisor && docker compose up -d supervisor, then Roll back"
+  echo "-- the supervisor updated as UPGRADING says; its Roll back refuses this backup, taken before 0.6.3"
   push_latest_supervisor "$(ref_of 0.5.1 supervisor)"
   in_dir "$d" sh -c 'docker compose pull supervisor && docker compose up -d supervisor' >>"$LOG" 2>&1
   check "the running supervisor is this branch's" this_supervisor "$d"
-  dc "$d" exec -T supervisor /app/rollback.sh > "$WORK/040-rb-new.out" 2>&1
-  sed 's/^/      rollback(new): /' "$WORK/040-rb-new.out" | cut -c1-220
-  check "the new rollback.sh: OK 0.4.0" grep -qx 'OK 0.4.0' "$WORK/040-rb-new.out"
+  refused_legacy "$d" "$WORK/040-rb-new.out"
+  f2="$(fingerprint "$d")"
+  check "the refused Roll back left the database exactly as it was ($f1 = $f2)" test "$f1" = "$f2"
+
+  echo "-- docs/UPGRADING.md, Restoring by hand, as written, with that backup"
+  by_hand "$d" "$stamp" "$WORK/040-by-hand.out"
+  check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/040-by-hand.out"
+  by_hand_then "$d" "$stamp"
+  check "after Restoring by hand, v0.4.0 runs and answers" wait_healthy "$d"
   check "the server runs v0.4.0's image ($(server_image "$d"))" test "$(server_image "$d")" = "ghcr.io/$OWNER/mdmesh-server:0.4.0"
-  assert_old_works "$d" "rolled back to 0.4.0:" "$d1" "$d2" "$n0"
+  assert_old_works "$d" "restored by hand to 0.4.0:" "$d1" "$d2" "$n0"
   r="$(enroll "$d" "$t2")"
-  check "rolled back to 0.4.0: a code made before the update enrolls a device ($(device_of "$r"))" test -n "$(device_of "$r")"
-  check "rolled back to 0.4.0: no 0.5.0 tables left (configurationAppPermissions, agentEnrollmentKey)" \
+  check "restored by hand to 0.4.0: a code made before the update enrolls a device ($(device_of "$r"))" test -n "$(device_of "$r")"
+  check "restored by hand to 0.4.0: no 0.5.0 tables left (configurationAppPermissions, agentEnrollmentKey)" \
     test "$(q "$d" "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('configurationapppermissions', 'agentenrollmentkey')")" = 0
-  check "rolled back to 0.4.0: public has its owner and grants ($(q "$d" "SELECT nspowner::regrole || ' ' || nspacl::text FROM pg_namespace WHERE nspname = 'public'"))" \
+  check "restored by hand to 0.4.0: public has its owner and grants ($(q "$d" "SELECT nspowner::regrole || ' ' || nspacl::text FROM pg_namespace WHERE nspname = 'public'"))" \
     test "$(q "$d" "SELECT nspowner::regrole || ' ' || nspacl::text FROM pg_namespace WHERE nspname = 'public'")" = 'mdmesh {mdmesh=UC/mdmesh,=UC/mdmesh}'
 
   echo "-- the same database updated again (now by the new supervisor, pinned): nothing left over from the first time"
@@ -413,32 +454,20 @@ phase_040() {
   dc "$d" up -d server >>"$LOG" 2>&1
   check "the 0.5.1 server migrates that restored database up again" wait_healthy "$d"
 
-  echo "-- docs/UPGRADING.md, Restoring by hand, as written (the latest backup: 0.4.0, taken by the second update)"
-  awk '/^### Restoring by hand/{f=1} f && /^```bash$/{b=1; next} f && b && /^```$/{exit} f && b' "$ROOT/docs/UPGRADING.md" > "$WORK/by-hand.sh"
-  sed 's/^/      | /' "$WORK/by-hand.sh"
-  docker cp "$WORK/by-hand.sh" "$DIND:$d/by-hand.sh" >>"$LOG"
+  echo "-- docs/UPGRADING.md, Restoring by hand, as written (the backup the second update took: 0.4.0)"
   echo "-- first with that backup cut short: nothing may change"
   stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"
   dc "$d" stop server >>"$LOG" 2>&1; f1="$(fingerprint "$d")"
   dc "$d" exec -T supervisor sh -c "cp /backups/$stamp.sql /backups/$stamp.sql.orig && head -n 300 /backups/$stamp.sql.orig > /backups/$stamp.sql"
-  in_dir "$d" sh by-hand.sh > "$WORK/by-hand-short.out" 2>&1
-  sed 's/^/      short: /' "$WORK/by-hand-short.out" | grep -v 'drop cascades to' | head -4
+  by_hand "$d" "$stamp" "$WORK/by-hand-short.out"
   check "Restoring by hand a backup cut short: refused (the backup is incomplete)" grep -q 'the backup is incomplete' "$WORK/by-hand-short.out"
   check "Restoring by hand a backup cut short: no Restored." bash -c "! grep -qx 'Restored.' '$WORK/by-hand-short.out'"
   f2="$(fingerprint "$d")"
   check "Restoring by hand a backup cut short left the database exactly as it was ($f1 = $f2)" test "$f1" = "$f2"
   dc "$d" exec -T supervisor mv "/backups/$stamp.sql.orig" "/backups/$stamp.sql"
-  in_dir "$d" sh by-hand.sh > "$WORK/by-hand.out" 2>&1
-  sed 's/^/      out: /' "$WORK/by-hand.out" | grep -v 'drop cascades to' | head -8
+  by_hand "$d" "$stamp" "$WORK/by-hand.out"
   check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/by-hand.out"
-  # "Then": the versions from the snapshot into .env, and start the old server.
-  dc "$d" exec -T supervisor cat "/backups/$stamp.env" | tr -d '\r' > "$WORK/snap.env"
-  local k v
-  for k in SERVER_VERSION WEB_VERSION CURRENT_VERSION; do
-    v="$(grep "^$k=" "$WORK/snap.env" | cut -d= -f2-)"
-    in_dind sed -i "s|^$k=.*|$k=$v|" "$d/.env"
-  done
-  dc "$d" up -d --no-deps server caddy >>"$LOG" 2>&1
+  by_hand_then "$d" "$stamp"
   check "after Restoring by hand, v0.4.0 runs and answers" wait_healthy "$d"
   check "after Restoring by hand: the server image is 0.4.0 ($(server_image "$d"))" test "$(server_image "$d")" = "ghcr.io/$OWNER/mdmesh-server:0.4.0"
   check "after Restoring by hand: admin signs in" grep -q '^200 .*"status":"OK"' <<< "$(login "$d")"
@@ -448,7 +477,7 @@ phase_040() {
 # ---------------------------------------------------------------------------------------------------------------------
 phase_main() {
   local d=/root/rr-main r t1 t2 t3 d1 d2 n0 f1 f2 f3 stamp
-  say "main: origin/main (0.5.0) -> 0.5.1 (this branch) -> rollback by the new supervisor"
+  say "main: origin/main (0.5.0) -> 0.5.1 (this branch) by main's supervisor -> restored by hand -> updated and rolled back by the new one"
   install "$d" 0.5.0 "$ROOT" "$(pin_of 0.5.0 server)" "$(pin_of 0.5.0 web)" "$(pin_of 0.5.0 supervisor)" || { teardown "$d"; return; }
   r="$(login "$d")"; check "0.5.0: admin signs in" grep -q '^200 .*"status":"OK"' <<< "$r"
   t1="$(mint "$d")"; t2="$(mint "$d")"
@@ -464,6 +493,30 @@ phase_main() {
   check "the running supervisor is this branch's" this_supervisor "$d"
   login "$d" >>"$LOG"; t3="$(mint "$d")"; r="$(enroll "$d" "$t3")"; d2="$(device_of "$r")"
   check "0.5.1: a device enrolls after the update (${d2:-$r})" test -n "$d2"
+  stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"
+  if dc "$d" exec -T supervisor grep -q '^UPDATED_TO=' "/backups/$stamp.env"; then
+    echo "-- main's apply.sh records the update its backup undoes (0.6.3 on): the new Roll back uses it"
+    dc "$d" exec -T supervisor /app/rollback.sh > "$WORK/main-rb0.out" 2>&1
+    sed 's/^/      rollback: /' "$WORK/main-rb0.out" | cut -c1-220
+    check "rollback.sh: OK 0.5.0" grep -qx 'OK 0.5.0' "$WORK/main-rb0.out"
+    assert_old_works "$d" "rolled back to 0.5.0:" "$d1" "$d2" "$n0"
+  else
+    refused_legacy "$d" "$WORK/main-rb-legacy.out"
+    check "the refused Roll back left the server running" server_running "$d"
+    echo "-- docs/UPGRADING.md, Restoring by hand, as written, with that backup"
+    by_hand "$d" "$stamp" "$WORK/main-by-hand.out"
+    check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/main-by-hand.out"
+    by_hand_then "$d" "$stamp"
+    check "after Restoring by hand, 0.5.0 runs and answers" wait_healthy "$d"
+    assert_old_works "$d" "restored by hand to 0.5.0:" "$d1" "$d2" "$n0"
+  fi
+
+  echo "-- update again, by this branch's apply.sh: its backup is the one Roll back uses"
+  dc "$d" exec -T supervisor /app/apply.sh 0.5.1 "$(ref_of 0.5.1 server)" "$(ref_of 0.5.1 web)" "$(ref_of 0.5.1 supervisor)" \
+    > "$WORK/main-apply2.out" 2>&1
+  check "0.5.0 -> 0.5.1 again: OK" grep -qx 'OK 0.5.1' "$WORK/main-apply2.out"
+  login "$d" >>"$LOG"; t3="$(mint "$d")"; r="$(enroll "$d" "$t3")"; d2="$(device_of "$r")"
+  check "0.5.1 again: a device enrolls after the update (${d2:-$r})" test -n "$d2"
   stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"
   dc "$d" exec -T supervisor cp "/backups/$stamp.sql" "/backups/$stamp.sql.orig"
 
@@ -493,6 +546,7 @@ phase_main() {
   dc "$d" exec -T supervisor /app/rollback.sh > "$WORK/main-rb.out" 2>&1
   sed 's/^/      rollback: /' "$WORK/main-rb.out" | cut -c1-220
   check "rollback.sh: OK 0.5.0" grep -qx 'OK 0.5.0' "$WORK/main-rb.out"
+  check "after Roll back its backup is used: /backups/latest is gone" no_latest "$d"
   check "the server runs 0.5.0's pinned image" test "$(server_image "$d")" = "ghcr.io/$OWNER/mdmesh-server:$(pin_of 0.5.0 server)"
   assert_old_works "$d" "rolled back to 0.5.0:" "$d1" "$d2" "$n0"
   r="$(enroll "$d" "$t2")"

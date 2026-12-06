@@ -158,13 +158,20 @@ public class AgentAdminResource {
         // customer's settings default. Validate ownership — a token must not be able to place a
         // device into another customer's configuration.
         Integer configurationId = body == null ? null : body.getConfigurationId();
+        boolean shared = unsecureDAO.isSharedInstallation();
+        if (configurationId == null && shared) {
+            return Response.ERROR("error.configuration.not.found");
+        }
+        int owner = customerId.get();
         if (configurationId != null) {
             com.hmdm.persistence.domain.Configuration cfg = unsecureDAO.getConfigurationById(configurationId);
-            if (cfg == null || cfg.getCustomerId() != customerId.get()) {
+            if (cfg == null || (shared ? !unsecureDAO.canEnrollForCustomer(cfg.getCustomerId())
+                    : cfg.getCustomerId() != owner)) {
                 return Response.ERROR("error.configuration.not.found");
             }
+            owner = cfg.getCustomerId();
             // A user limited to some configurations may bind only one of those.
-            if (!deviceDAO.isConfigurationUsableByUser(configurationId)) {
+            if (!(shared && SecurityContext.get().isSuperAdmin()) && !deviceDAO.isConfigurationUsableByUser(configurationId)) {
                 logger.warn("Enrollment token refused: configuration {} is not usable by user {}", configurationId,
                         SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
                 return Response.ERROR("error.configuration.not.found");
@@ -182,7 +189,7 @@ public class AgentAdminResource {
         long now = System.currentTimeMillis();
         AgentEnrollmentToken token = new AgentEnrollmentToken();
         token.setToken(UUID.randomUUID().toString());
-        token.setCustomerId(customerId.get());
+        token.setCustomerId(owner);
         token.setConfigurationId(configurationId);
         token.setUsed(false);
         token.setMaxUses(EnrollmentTokenLimits.uses(maxUses));
@@ -192,7 +199,7 @@ public class AgentAdminResource {
         tokenDAO.insert(token);
 
         logger.info("Agent enrollment token {} minted for customer {} (configuration {}, {} device(s))",
-                token.getId(), customerId.get(), configurationId, token.getMaxUses());
+                token.getId(), owner, configurationId, token.getMaxUses());
         return Response.OK(token);
     }
 
@@ -203,12 +210,20 @@ public class AgentAdminResource {
     @POST
     @Path("/token/revoke-all")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response revokeAllTokens() {
+    public Response revokeAllTokens(@QueryParam("customerId") Integer requestedCustomer) {
         if (!canEditDevices("stop enrollment codes")) {
             return Response.PERMISSION_DENIED();
         }
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
         if (!customerId.isPresent()) {
+            return Response.PERMISSION_DENIED();
+        }
+        if (unsecureDAO.isSharedInstallation() && SecurityContext.get().isSuperAdmin()) {
+            if (requestedCustomer == null || !unsecureDAO.canEnrollForCustomer(requestedCustomer)) {
+                return Response.PERMISSION_DENIED();
+            }
+            customerId = Optional.of(requestedCustomer);
+        } else if (requestedCustomer != null && !requestedCustomer.equals(customerId.get())) {
             return Response.PERMISSION_DENIED();
         }
         int revoked = tokenDAO.revokeAll(customerId.get());
@@ -217,6 +232,10 @@ public class AgentAdminResource {
         Map<String, Object> result = new HashMap<>();
         result.put("revoked", revoked);
         return Response.OK(result);
+    }
+
+    public Response revokeAllTokens() {
+        return revokeAllTokens(null);
     }
 
     // =================================================================================================================
@@ -501,11 +520,17 @@ public class AgentAdminResource {
     @GET
     @Path("/devices/enrolled")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listEnrolledSince(@QueryParam("since") Long since, @QueryParam("limit") Integer limit) {
+    public Response listEnrolledSinceForCustomer(@QueryParam("since") Long since, @QueryParam("limit") Integer limit,
+                                                 @QueryParam("customerId") Integer requestedCustomer) {
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         Optional<com.hmdm.persistence.domain.User> user = SecurityContext.get().getCurrentUser();
         if (!user.isPresent()) return Response.PERMISSION_DENIED();
+        if (requestedCustomer != null && !requestedCustomer.equals(customerId.get())) {
+            if (!unsecureDAO.isSharedInstallation() || !user.get().isSuperAdmin()
+                    || !unsecureDAO.canEnrollForCustomer(requestedCustomer)) return Response.PERMISSION_DENIED();
+            customerId = Optional.of(requestedCustomer);
+        }
         long now = System.currentTimeMillis();
         long from = since == null ? now : since;
         int max = limit == null ? 25 : Math.max(1, Math.min(limit, MAX_ENROLLED_SINCE));
@@ -520,6 +545,10 @@ public class AgentAdminResource {
         body.put("serverTime", now);
         body.put("devices", out);
         return Response.OK(body);
+    }
+
+    public Response listEnrolledSince(Long since, Integer limit) {
+        return listEnrolledSinceForCustomer(since, limit, null);
     }
 
     // =================================================================================================================

@@ -77,6 +77,8 @@ public class User implements CustomerData, Serializable {
     @ApiModelProperty("May manage the deployment's updates (a transient parameter, no db entry)")
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Boolean deploymentAdmin;
+    private Boolean resourceDeletionAllowed;
+    private boolean platformOnly;
     @ApiModelProperty("Third party authentication data")
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String authData;
@@ -257,6 +259,22 @@ public class User implements CustomerData, Serializable {
 
     public void setDeploymentAdmin(Boolean deploymentAdmin) {
         this.deploymentAdmin = deploymentAdmin;
+    }
+
+    public Boolean getResourceDeletionAllowed() {
+        return resourceDeletionAllowed;
+    }
+
+    public void setResourceDeletionAllowed(Boolean resourceDeletionAllowed) {
+        this.resourceDeletionAllowed = resourceDeletionAllowed;
+    }
+
+    public boolean isPlatformOnly() {
+        return platformOnly;
+    }
+
+    public void setPlatformOnly(boolean platformOnly) {
+        this.platformOnly = platformOnly;
     }
 
     public Long getPasswordResetTokenTime() {

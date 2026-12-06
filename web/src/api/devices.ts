@@ -129,6 +129,7 @@ export async function updateDeviceDescription(
 
 export async function searchDevices(
   req: DeviceSearchRequest = {},
+  signal?: AbortSignal,
 ): Promise<DeviceListView> {
   // NOTE: do NOT default sortBy — the server's DeviceListSortBy enum only accepts values
   // like NUMBER / ANDROID_VERSION / STATUS / CUSTOM1.. (not "description"); an unknown value
@@ -140,7 +141,7 @@ export async function searchDevices(
     pageSize: 50,
     ...req,
   };
-  return apiClient.post<DeviceListView>('/private/devices/search', body);
+  return apiClient.post<DeviceListView>('/private/devices/search', body, signal);
 }
 
 /** The server's answer when no accessible device has the number (Response.DEVICE_NOT_FOUND_ERROR). */

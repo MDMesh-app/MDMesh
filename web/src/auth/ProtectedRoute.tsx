@@ -9,7 +9,7 @@ import { paths } from '../routes';
  * previous account loaded. A role refresh keeps the account, so its pages stay as they are.
  */
 export function ProtectedRoute() {
-  const { user, sessionExpired } = useAuth();
+  const { user, sessionExpired, sessionConfirmed } = useAuth();
   const location = useLocation();
 
   if (!user) {
@@ -17,5 +17,7 @@ export function ProtectedRoute() {
     const query = from === paths.overview ? '' : `?from=${encodeURIComponent(from)}`;
     return <Navigate to={`${paths.login}${query}`} replace state={{ sessionExpired }} />;
   }
+  if (user.serviceMode && (user.superAdmin || user.userRole?.superAdmin)
+      && user.platformOnly === undefined && !sessionConfirmed) return null;
   return <Outlet key={user.id} />;
 }

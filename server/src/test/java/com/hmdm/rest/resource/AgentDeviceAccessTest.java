@@ -8,6 +8,7 @@ import com.hmdm.extension.DesiredConfigContributor;
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
+import com.hmdm.persistence.CustomerDAO;
 import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.RolloutDAO;
@@ -22,6 +23,7 @@ import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.persistence.mapper.DeviceMapper;
+import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.ConfigSyncSummary;
@@ -87,6 +89,10 @@ public class AgentDeviceAccessTest {
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
     private int revisionReads;
+    private boolean shared;
+    private boolean serviceProvider;
+    private boolean customerActive = true;
+    private boolean trustedEnrollment = true;
     private final List<String> enrolledQuery = new ArrayList<>();
 
     private static Device device(int id, String number) {
@@ -111,8 +117,15 @@ public class AgentDeviceAccessTest {
                         a -> allDevices ? Fakes.list(VISIBLE, HIDDEN) : Fakes.list(VISIBLE));
         DeviceDAO deviceDAO = new DeviceDAO(deviceMapper.mapper, null, Guice.createInjector(), null, 3);
 
-        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null,
+        FakeMapper<CustomerMapper> customerMapper = new FakeMapper<>(CustomerMapper.class)
+                .answer("findSharedOperatingProfile", a -> serviceProvider ? "service-provider" : "trusted-family")
+                .answer("findSharedOperatingProfileSealedAt", a -> null)
+                .answer("findServiceStatus", a -> customerActive ? "active" : "suspended");
+        CustomerDAO customers = new CustomerDAO(customerMapper.mapper, null, null, null, null, null, null, "files", 2, null);
+        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, customers,
                 null, null, null, "files", 2, "launcher") {
+            @Override public boolean isSharedInstallation() { return shared; }
+            @Override public boolean canEnrollForCustomer(int id) { return trustedEnrollment && id == CUSTOMER; }
             @Override public Device getDeviceByNumber(String number) { return devices.get(number); }
             @Override public Device getDeviceById(Integer id) {
                 return devices.values().stream().filter(d -> d.getId().equals(id)).findFirst().orElse(null);
@@ -312,6 +325,89 @@ public class AgentDeviceAccessTest {
 
         assertEquals(Response.ResponseStatus.OK, mint(OWN_CONFIG).getStatus());
         assertEquals(Response.ResponseStatus.OK, mint(null).getStatus());
+    }
+
+    @Test
+    public void aSharedCustomerMustBindAnEnrollmentTokenToAnAccessibleConfiguration() {
+        shared = true;
+        login(true);
+
+        assertEquals("error.configuration.not.found", mint(null).getMessage());
+        assertEquals(Collections.emptyList(), sideEffects);
+        assertEquals(Response.ResponseStatus.OK, mint(OWN_CONFIG).getStatus());
+    }
+
+    @Test
+    public void aTrustedFamilyCustomerCannotReadOrChangeRolloutsEvenWithWholeFleetEditAccess() {
+        shared = true;
+        login(true);
+
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.create(null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.promote(77).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.cancel(77).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active().getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.summary("1.0").getMessage());
+        assertTrue(sideEffects.isEmpty());
+
+        login(Fakes.superAdmin(9, CUSTOMER));
+        assertEquals(Response.ResponseStatus.OK, rollouts.active().getStatus());
+    }
+
+    @Test
+    public void aServiceProviderCustomerAdminCanManageOnlyTheirOwnAgentRollouts() {
+        shared = true;
+        serviceProvider = true;
+        login(true);
+
+        RolloutResource.CreateRolloutRequest body = new RolloutResource.CreateRolloutRequest();
+        body.setTargetVersion("2");
+        body.setPackageName("com.example.agent");
+        body.setApkVersionCode(2);
+        body.setApkSha256(new String(new char[64]).replace('\0', 'a'));
+        body.setCanaryDeviceNumbers(Fakes.list(VISIBLE));
+        assertEquals(Response.ResponseStatus.OK, rollouts.create(body).getStatus());
+        assertTrue(sideEffects.contains("canary " + VISIBLE));
+        assertEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77).getStatus());
+
+        login(Fakes.user(11, CUSTOMER + 1, "edit_devices"));
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.promote(77).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.cancel(77).getMessage());
+    }
+
+    @Test
+    public void serviceProviderRejectsOrdinaryUsersSuspendedCustomersAndPlatformOperators() {
+        shared = true;
+        serviceProvider = true;
+        User ordinary = Fakes.user(7, CUSTOMER, "edit_devices");
+        ordinary.getUserRole().setId(3);
+        login(ordinary);
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active().getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.create(null).getMessage());
+
+        login(true);
+        customerActive = false;
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.summary("2").getMessage());
+
+        login(Fakes.superAdmin(9, CUSTOMER + 1));
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active().getMessage());
+        assertTrue(sideEffects.isEmpty());
+    }
+
+    @Test
+    public void aTrustedOperatorMintsForTheConfigurationOwnerAndServiceProviderCannot() {
+        shared = true;
+        login(Fakes.superAdmin(9, CUSTOMER + 1));
+
+        assertNotEquals(Response.ResponseStatus.OK, mint(null).getStatus());
+        AgentEnrollmentToken token = (AgentEnrollmentToken) mint(OWN_CONFIG).getData();
+        assertEquals(CUSTOMER, token.getCustomerId());
+        assertEquals(Integer.valueOf(OWN_CONFIG), token.getConfigurationId());
+
+        trustedEnrollment = false;
+        assertNotEquals(Response.ResponseStatus.OK, mint(OWN_CONFIG).getStatus());
+        assertEquals(1, sideEffects.size());
     }
 
     @Test

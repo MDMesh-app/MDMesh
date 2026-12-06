@@ -92,6 +92,8 @@ const roleOf = (u: AuthUser) =>
     (u.userRole?.permissions ?? []).map((p) => p.name).sort(),
     u.allDevicesAvailable !== false,
     u.deploymentAdmin === true,
+    u.platformOnly,
+    u.resourceDeletionAllowed,
   ]);
 
 /**
@@ -109,6 +111,8 @@ function withRole(current: AuthUser, fresh: AuthUser | null): AuthUser | null {
     allDevicesAvailable: fresh.allDevicesAvailable !== false,
     // Absent (a server before 0.3.8) counts as no: the console only hides what the updater would refuse.
     deploymentAdmin: fresh.deploymentAdmin === true,
+    platformOnly: fresh.platformOnly,
+    resourceDeletionAllowed: fresh.resourceDeletionAllowed,
     userRole: {
       id: role.id,
       name: role.name,

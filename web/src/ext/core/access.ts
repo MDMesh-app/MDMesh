@@ -2,6 +2,12 @@ import type { Requirement } from '../types';
 
 /** Every device write (CORE_ACTION_ACCESS below); Enroll is one, as minting the code is the page. */
 const EDIT_DEVICES = { permission: 'edit_devices' } as const satisfies Requirement;
+export const CUSTOMER_OPERATIONS_ACCESS = {
+  when: ({ user }) => !user.platformOnly,
+} as const satisfies Requirement;
+export const AGENT_ROLLOUT_ACCESS = {
+  when: ({ user }) => !user.platformOnly && (!user.serviceMode || user.superAdmin),
+} as const satisfies Requirement;
 
 /**
  * The server permission each core page needs (the console hides what the role cannot use). The
@@ -34,9 +40,10 @@ const EDIT_DEVICES = { permission: 'edit_devices' } as const satisfies Requireme
  * files only) Overview, Devices, Apps and Settings.
  */
 export const CORE_PAGE_ACCESS = {
-  configurations: { permission: 'configurations' },
-  apps: { permission: 'applications' },
-  enroll: EDIT_DEVICES,
+  devices: CUSTOMER_OPERATIONS_ACCESS,
+  configurations: { ...CUSTOMER_OPERATIONS_ACCESS, permission: 'configurations' },
+  apps: { ...CUSTOMER_OPERATIONS_ACCESS, permission: 'applications' },
+  enroll: { ...CUSTOMER_OPERATIONS_ACCESS, ...EDIT_DEVICES },
 } as const satisfies Record<string, Requirement>;
 
 /**
@@ -52,7 +59,7 @@ export const CORE_ACTION_ACCESS = {
    * quick actions, its Control tab's remote actions and "Retry apply"; the Devices list's Sync, row menu, bulk
    * actions and selection; the Overview's Sync now; pushing to devices from Deploy in Apps; and the links to Enroll.
    */
-  editDevices: EDIT_DEVICES,
+  editDevices: { ...CUSTOMER_OPERATIONS_ACCESS, ...EDIT_DEVICES },
   /**
    * Settings' Users & roles section. UserResource GET /all and GET /{id} check settings; GET /management says whether
    * the account administers users (a super-admin or an org admin) and roles. The writes check that for themselves
@@ -64,7 +71,7 @@ export const CORE_ACTION_ACCESS = {
    * an agent rollout, and then canReachWholeFleet: a user limited to some device groups may not, as the one active
    * rollout is the whole fleet's.
    */
-  rollout: { ...EDIT_DEVICES, when: ({ user }) => user.allDevices },
+  rollout: { ...EDIT_DEVICES, when: (context) => AGENT_ROLLOUT_ACCESS.when(context) && context.user.allDevices },
   /**
    * The device name's pencil: DeviceResource POST /{id}/description checks edit_device_desc (Observer lost it in
    * 26.10.13).

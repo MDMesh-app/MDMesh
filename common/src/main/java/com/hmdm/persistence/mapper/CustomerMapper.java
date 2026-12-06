@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -118,6 +119,13 @@ public interface CustomerMapper {
     @Select("SELECT serviceStatus FROM customers WHERE id = #{id} AND master = FALSE AND name <> 'DEFAULT'")
     String findServiceStatus(@Param("id") int customerId);
 
+    @Select("SELECT count(*) FROM devices d JOIN customers c ON c.id = d.customerId WHERE c.master OR c.name = 'DEFAULT'")
+    long countPlatformDevices();
+
+    @Update("UPDATE agentEnrollmentToken SET revokedAt = #{now} WHERE revokedAt IS NULL AND customerId IN "
+            + "(SELECT id FROM customers WHERE master OR name = 'DEFAULT')")
+    void revokePlatformEnrollmentTokens(@Param("now") long now);
+
     /** Shared-install policy belongs to the DEFAULT platform customer, never to a tenant. */
     @Select("SELECT sharedOperatingProfile FROM customers WHERE name = 'DEFAULT' LIMIT 1")
     String findSharedOperatingProfile();
@@ -128,7 +136,7 @@ public interface CustomerMapper {
 
     @Update("UPDATE customers SET sharedOperatingProfile = #{profile}, sharedOperatingProfileSealedAt = " +
             "COALESCE(sharedOperatingProfileSealedAt, (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT) " +
-            "WHERE name = 'DEFAULT' AND sharedOperatingProfileSealedAt IS NULL")
+            "WHERE name = 'DEFAULT' AND sharedOperatingProfile = 'trusted-family' AND sharedOperatingProfileSealedAt IS NULL")
     int updateSharedOperatingProfile(@Param("profile") String profile);
 
     /** Plan fields are intentionally separate from the legacy customer profile update path. */

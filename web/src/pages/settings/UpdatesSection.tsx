@@ -199,7 +199,7 @@ export function UpdatesSection({
   id: string;
   sup: SupervisorState;
   /** In-page link to the agent rollout section. */
-  rolloutHref: string;
+  rolloutHref?: string;
 }) {
   const { status: s, loaded, reachable } = sup;
   const [checking, setChecking] = useState(false);
@@ -517,7 +517,7 @@ export function UpdatesSection({
           )}
           {/* The new release's agent waits for its server (the rule Agent rollout follows too: agentAfterServerUpdate).
               When the updater already offers it (the running release is unknown), Agent rollout offers it now. */}
-          {nextAgent ? (
+          {nextAgent && rolloutHref ? (
             <p className="v2-settings-upd__help">
               The release carries agent <span className="v2-num">{nextAgent}</span>. Once the server runs it,{' '}
               <a href={rolloutHref}>roll it out to devices</a>.

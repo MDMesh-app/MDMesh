@@ -57,6 +57,33 @@ public class ConfigReconcilerPermissionCapabilityTest {
     private static final Set<String> NEW_AGENT = new java.util.HashSet<String>(java.util.Arrays.asList(
             DesiredConfigBuilder.CAPABILITY, DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY));
 
+    @Test
+    public void sharedProfileUsesTheSameRevisionInDeliveryAndConsoleStatus() {
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        com.hmdm.persistence.CustomerDAO customers = new com.hmdm.persistence.CustomerDAO(
+                null, null, null, null, null, null, null, "unused", 2, null) {
+            @Override public com.hmdm.persistence.domain.SharedOperatingProfile sharedOperatingProfile() {
+                return com.hmdm.persistence.domain.SharedOperatingProfile.SERVICE_PROVIDER;
+            }
+        };
+        ConfigReconciler shared = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.emptyList(), Collections.emptyList()),
+                null, Fakes.noExtensionPoints(), null, customers, "shared");
+        Set<String> capable = new java.util.HashSet<>(NEW_AGENT);
+        capable.add(DesiredConfigBuilder.OPERATING_PROFILE_CAPABILITY);
+        DesiredConfig status = shared.statusDocument(device());
+        DesiredConfig delivered = shared.currentDocument(device(), capable);
+
+        assertEquals("service-provider", delivered.getOperatingProfile());
+        assertEquals(delivered.getRevision(), ConfigReconciler.statusRevision(status, capable));
+        assertNull(shared.currentDocument(device(), NEW_AGENT).getOperatingProfile());
+        assertEquals(shared.currentDocument(device(), NEW_AGENT).getRevision(),
+                ConfigReconciler.statusRevision(status, NEW_AGENT));
+        assertEquals("service-provider", status.getOperatingProfile());
+    }
+
     /** A server update must not show every older agent out of sync: a configuration without rules asks nothing new. */
     @Test
     public void anOlderAgentIsInSyncWithAConfigurationWithoutRules() {

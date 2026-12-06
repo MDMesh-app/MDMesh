@@ -283,10 +283,12 @@ describe('Deploy offers only the modes the role may use', () => {
 // ConfigurationResource: creating (PUT with no id) needs add_config; copying (PUT /copy) and deleting (DELETE /{id})
 // need copy_config; saving an existing one needs only configurations, which the page itself needs.
 describe.each([
-  { role: 'User', user: ROLES.user, add: false, copy: true },
-  { role: 'Admin', user: ROLES.admin, add: true, copy: true },
-  { role: 'configurations alone', user: custom(['configurations', 'applications']), add: false, copy: false },
-])('Configurations as $role (add_config: $add, copy_config: $copy)', ({ user, add, copy }) => {
+  { role: 'User', user: ROLES.user, add: false, copy: true, remove: true },
+  { role: 'Admin', user: ROLES.admin, add: true, copy: true, remove: true },
+  { role: 'Shared User', user: { ...ROLES.user, serviceMode: true, resourceDeletionAllowed: false },
+    add: false, copy: true, remove: false },
+  { role: 'configurations alone', user: custom(['configurations', 'applications']), add: false, copy: false, remove: false },
+])('Configurations as $role', ({ user, add, copy, remove }) => {
   const has = (found: unknown[], expected: boolean) => expect(found.length > 0).toBe(expected);
 
   it('the list: New configuration, and each row’s Duplicate and Delete', async () => {
@@ -297,8 +299,8 @@ describe.each([
     // Edit and Duplicate are the card's buttons; its "…" holds only Delete, and is gone without copy_config.
     const card = within(main().getByRole('article', { name: 'Warehouse' }));
     has(card.queryAllByRole('button', { name: 'Duplicate' }), copy);
-    has(card.queryAllByRole('button', { name: 'More for Warehouse' }), copy);
-    if (copy) {
+    has(card.queryAllByRole('button', { name: 'More for Warehouse' }), remove);
+    if (remove) {
       fireEvent.click(card.getByRole('button', { name: 'More for Warehouse' }));
       const items = within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent);
       expect(items).toEqual(['Delete']);
@@ -311,7 +313,7 @@ describe.each([
     await main().findByRole('heading', { name: 'Warehouse' });
     await settled();
     has(main().queryAllByRole('button', { name: 'Duplicate' }), copy);
-    has(main().queryAllByRole('button', { name: 'Delete' }), copy);
+    has(main().queryAllByRole('button', { name: 'Delete' }), remove);
   });
 
   // A new configuration, blank or from a template (?from=), saves with PUT and no id, which needs add_config.

@@ -103,6 +103,11 @@ public class AuditRuleSpellingTest {
         sample(ResourceAuditInfo.START_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout");
         sample(ResourceAuditInfo.PROMOTE_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/promote");
         sample(ResourceAuditInfo.CANCEL_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/cancel");
+        sample(ResourceAuditInfo.UPDATE_SHARED_OPERATING_PROFILE, "POST", "/rest/private/service/customers/profile");
+        sample(ResourceAuditInfo.CREATE_SERVICE_CUSTOMER, "POST", "/rest/private/service/customers");
+        sample(ResourceAuditInfo.UPDATE_SERVICE_CUSTOMER, "POST", "/rest/private/service/customers/2/suspend");
+        sample(ResourceAuditInfo.UPDATE_SERVICE_CUSTOMER_LIMITS, "POST", "/rest/private/service/customers/2/limits");
+        sample(ResourceAuditInfo.TERMINATE_SERVICE_CUSTOMER, "DELETE", "/rest/private/service/customers/2");
     }
 
     private static void sample(ResourceAuditInfo rule, String method, String path) {

@@ -54,7 +54,12 @@ public class CustomerResourceTest {
         customers.answer("findCustomerByIdForUpdate", a -> stored);
         customers.answer("findCustomerById", a -> stored);
         UserDAO userDAO = new UserDAO(users.mapper, 2);
-        customerDAO = new CustomerDAO(customers.mapper, null, null, null, userDAO, null, null,
+        com.hmdm.persistence.CommonDAO settings = new com.hmdm.persistence.CommonDAO(null, null, null) {
+            @Override public com.hmdm.persistence.domain.Settings getSettings() {
+                return new com.hmdm.persistence.domain.Settings();
+            }
+        };
+        customerDAO = new CustomerDAO(customers.mapper, null, null, null, userDAO, settings, null,
                 "target/customer-resource-test", 2, null);
         UnsecureDAO unsecureDAO = new UnsecureDAO(null, users.mapper, null, null, null, null, null, null, userDAO, null,
                 customerDAO, null, customers.mapper, null, "target/customer-resource-test", 2, "com.hmdm.launcher");
@@ -243,6 +248,30 @@ public class CustomerResourceTest {
         assertThrowsSecurity(() -> customerDAO.findByIdForUpdate(2));
         assertThrowsSecurity(() -> customerDAO.isPrefixUsed("ab"));
         assertEquals(0, customers.calls.size());
+    }
+
+    @Test
+    public void sharedCustomerManagementRejectsLegacyEditAndDeleteRoutes() {
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+        resource.configureUsageScenario("shared");
+
+        assertDenied("read", resource.getCustomerForUpdate(2));
+        assertDenied("edit", resource.updateCustomer(newCustomer(), null));
+        assertDenied("delete", resource.removeCustomer(2, currentPassword(CALLER_MD5), null));
+        assertTrue(customers.calls.isEmpty());
+        assertTrue(users.calls.isEmpty());
+    }
+
+    @Test
+    public void serviceProviderCannotStartACustomerImpersonationSession() throws Exception {
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+        List<Object> sessionWrites = new ArrayList<>();
+
+        assertDenied("impersonate", resource.impersonateCustomer(2, request(sessionWrites), null));
+        assertTrue(customers.calls.isEmpty());
+        assertTrue(users.calls.isEmpty());
+        assertTrue(sessionWrites.isEmpty());
     }
 
     @Test

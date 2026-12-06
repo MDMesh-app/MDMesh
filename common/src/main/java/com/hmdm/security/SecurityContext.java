@@ -52,6 +52,19 @@ public class SecurityContext {
     private boolean currentPasswordConfirmed;
     /** Whether this request's super-admin is allowed to cross customer boundaries (trusted-family only). */
     private boolean crossCustomerSuperAdminAccess = true;
+    private Boolean resourceDeletionAllowed;
+
+    public void setResourceDeletionAllowed(boolean allowed) {
+        resourceDeletionAllowed = allowed;
+    }
+
+    public boolean isResourceDeletionAllowed() {
+        return !Boolean.FALSE.equals(resourceDeletionAllowed);
+    }
+
+    public Boolean getResourceDeletionAllowed() {
+        return resourceDeletionAllowed;
+    }
 
     /** The account that signed in as {@link #currentUser}, or null. Package-private: the row carries its secrets. */
     private User signedInBy;
@@ -162,6 +175,11 @@ public class SecurityContext {
     /** Applies the Shared operating-profile boundary after authentication has loaded the authoritative user. */
     public void setCrossCustomerSuperAdminAccess(boolean allowed) {
         this.crossCustomerSuperAdminAccess = allowed;
+    }
+
+    /** Set by the authenticated request's Shared profile boundary. */
+    public boolean isServiceProviderOperator() {
+        return isSuperAdmin() && !crossCustomerSuperAdminAccess;
     }
 
     /** Customer-data access, centrally profile-aware. Role administration remains governed by {@link #isSuperAdmin()}. */

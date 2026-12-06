@@ -11,6 +11,9 @@
 package com.hmdm.rest.filter;
 
 import com.hmdm.security.SecurityContext;
+import com.hmdm.plugin.rest.PluginResource;
+import com.hmdm.rest.resource.ServiceCustomerResource;
+import com.hmdm.rest.resource.UserResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,9 +21,14 @@ import javax.annotation.Priority;
 import javax.ws.rs.Priorities;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
+import javax.ws.rs.container.ResourceInfo;
+import javax.ws.rs.core.Context;
+import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.PathSegment;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.ext.Provider;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * <p>Refuses (403, as the auth filters do) a request to a private REST route when no signed-in user is set up for it.
@@ -39,14 +47,35 @@ import javax.ws.rs.ext.Provider;
 public class PrivateRouteGuard implements ContainerRequestFilter {
 
     private static final Logger logger = LoggerFactory.getLogger(PrivateRouteGuard.class);
+    private static final List<String> PLATFORM_USER_ACTIONS = Arrays.asList(
+            "getCurrentUserDetails", "updatePassword", "updateUserDetails", "management",
+            "getUsers", "getUserDetails", "listUserRoles", "updateUser", "deleteUser");
+    private static final List<String> PLATFORM_CUSTOMER_ACTIONS = Arrays.asList(
+            "list", "profile", "updateProfile", "create", "suspend", "resume", "updateLimits", "export", "delete");
+
+    @Context
+    private ResourceInfo resourceInfo;
 
     @Override
     public void filter(ContainerRequestContext request) {
-        if (isPrivate(request) && !signedIn()) {
+        if (!isPrivate(request)) return;
+        if (!signedIn()) {
             logger.debug("Refused {} {}: a private route with no signed-in user", request.getMethod(),
                     request.getUriInfo().getPath(false));
             request.abortWith(Response.status(Response.Status.FORBIDDEN).build());
+        } else if (SecurityContext.get().isServiceProviderOperator() && !platformResourceAllowed(resourceInfo)) {
+            // An authenticated account without permission should stay signed in, like other REST permission failures.
+            request.abortWith(Response.ok(com.hmdm.rest.json.Response.PERMISSION_DENIED(), MediaType.APPLICATION_JSON).build());
         }
+    }
+
+    private static boolean platformResourceAllowed(ResourceInfo resource) {
+        if (resource == null || resource.getResourceMethod() == null) return false;
+        Class<?> owner = resource.getResourceMethod().getDeclaringClass();
+        String action = resource.getResourceMethod().getName();
+        return (owner == ServiceCustomerResource.class && PLATFORM_CUSTOMER_ACTIONS.contains(action))
+                || (owner == UserResource.class && PLATFORM_USER_ACTIONS.contains(action))
+                || (owner == PluginResource.class && "getAvailablePlugins".equals(action));
     }
 
     /** True when any segment of the routed path (decoded, without its path parameters) is {@code private}. */

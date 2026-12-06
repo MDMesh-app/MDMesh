@@ -24,7 +24,7 @@ const ROLLOUT_POLL_MS = 10000;
  * `set` (the answer of a promote, cancel or start) counts as the newest: a poll still in flight when it lands is
  * older than that action and is dropped, so it can't put the previous stage back on screen.
  */
-export function useActiveRollout(): RolloutState {
+export function useActiveRollout(enabled = true): RolloutState {
   const [rollout, setRollout] = useState<ActiveRollout | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -42,6 +42,7 @@ export function useActiveRollout(): RolloutState {
   }, []);
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     clearTimeout(timer.current);
     const id = ++seq.current;
     try {
@@ -56,10 +57,11 @@ export function useActiveRollout(): RolloutState {
     }
     setLoaded(true);
     arm();
-  }, [arm]);
+  }, [arm, enabled]);
   refreshRef.current = refresh;
 
   useEffect(() => {
+    if (!enabled) return;
     on.current = true;
     void refresh();
     return () => {
@@ -67,7 +69,7 @@ export function useActiveRollout(): RolloutState {
       seq.current++;
       clearTimeout(timer.current);
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   const set = useCallback(
     (r: ActiveRollout | null) => {

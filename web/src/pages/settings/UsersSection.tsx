@@ -260,18 +260,18 @@ export function UsersSection({
         },
         { key: 'email', header: 'Email', className: 'v2-users-col', cell: (u) => (u.email ? <Clip text={u.email} /> : '—') },
         { key: 'role', header: 'Role', className: 'v2-users-col', cell: (u) => <Clip text={u.userRole?.name || '—'} /> },
-        {
+        ...(user?.platformOnly ? [] : [{
           key: 'access',
           header: 'Access',
           className: 'v2-users-col v2-users-col--wide',
-          cell: (u) => (
+          cell: (u: ManagedUser) => (
             <Clip
               text={`${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
                 u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
               }`}
             />
           ),
-        },
+        }]),
         {
           key: 'actions',
           header: 'Actions',
@@ -326,7 +326,8 @@ export function UsersSection({
         inset
         titleId={headingId}
         title="Users & roles"
-        subtitle="Console accounts, what they may do, and which devices they reach."
+        subtitle={user?.platformOnly ? 'Accounts that administer the platform.' :
+          'Console accounts, what they may do, and which devices they reach.'}
         actions={
           data ? (
             <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>

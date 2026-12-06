@@ -101,6 +101,8 @@ public class PgDatabase extends ExternalResource {
             protected void configure() {
                 Properties props = new Properties();
                 props.setProperty("files.directory", filesDirectory.toString());
+                props.setProperty("base.directory", filesDirectory.toString());
+                props.setProperty("usage.scenario", liquibaseContexts.contains("shared") ? "shared" : "private");
                 props.setProperty("role.orgadmin.id", String.valueOf(ORG_ADMIN));
                 props.setProperty("launcher.package", "com.hmdm.launcher");
                 props.setProperty("device.fast.search.chars", "5");

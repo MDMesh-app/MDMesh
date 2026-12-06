@@ -38,7 +38,9 @@ public class AgentEnrollTokenRevokeTest {
     }
 
     private static AgentAdminResource admin(AgentEnrollmentTokenDAO tokens) {
-        return new AgentAdminResource(tokens, null, null, null, null, null, null, null, null);
+        com.hmdm.persistence.UnsecureDAO unsecure = new com.hmdm.persistence.UnsecureDAO(
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, "files", 2, "launcher");
+        return new AgentAdminResource(tokens, null, unsecure, null, null, null, null, null, null);
     }
 
     @After

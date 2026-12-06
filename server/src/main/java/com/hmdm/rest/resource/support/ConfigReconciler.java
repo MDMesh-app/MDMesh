@@ -89,7 +89,12 @@ public class ConfigReconciler {
         // explicit app-permission override the agent applied previously.
         cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
         List<Application> apps = unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId());
-        return DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
+        DesiredConfig doc = DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
+        if (sharedInstallation && customerDAO != null) {
+            doc.setOperatingProfile(customerDAO.sharedOperatingProfile().value());
+            doc.setRevision(DesiredConfigBuilder.revision(doc));
+        }
+        return doc;
     }
 
     private Configuration configurationOf(Device device) {
@@ -130,18 +135,19 @@ public class ConfigReconciler {
      */
     DesiredConfig currentDocument(Device device, Set<String> deviceTokens) {
         DesiredConfig doc = currentDocument(device);
-        if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
-            doc.setAppPermissions(null);
-            doc.setRevision(DesiredConfigBuilder.revision(doc));
-        }
-        // An older agent must receive precisely the old document and revision. A capable agent gets the monotonic
-        // profile assertion as part of the canonical desired state, not as a side-channel command it could miss.
-        if (doc != null && sharedInstallation && customerDAO != null
-                && AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.OPERATING_PROFILE_CAPABILITY, deviceTokens)) {
-            doc.setOperatingProfile(customerDAO.sharedOperatingProfile().value());
+        if (doc != null && trimForAgent(doc, deviceTokens)) {
             doc.setRevision(DesiredConfigBuilder.revision(doc));
         }
         return doc;
+    }
+
+    private static boolean trimForAgent(DesiredConfig doc, Set<String> deviceTokens) {
+        boolean trimPermissions = doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens);
+        boolean trimProfile = doc.getOperatingProfile() != null &&
+                !AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.OPERATING_PROFILE_CAPABILITY, deviceTokens);
+        if (trimPermissions) doc.setAppPermissions(null);
+        if (trimProfile) doc.setOperatingProfile(null);
+        return trimPermissions || trimProfile;
     }
 
     private static boolean managesAppPermissions(Set<String> deviceTokens) {
@@ -159,12 +165,16 @@ public class ConfigReconciler {
     public static String statusRevision(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
         List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        doc.setAppPermissions(null);
+        String profile = doc.getOperatingProfile();
+        // Keep a required permission policy in the expected revision even if the agent cannot enforce it.
+        boolean keepRequiredRules = rules != null && !rules.isEmpty();
         try {
+            if (!trimForAgent(doc, deviceTokens)) return doc.getRevision();
+            if (keepRequiredRules) doc.setAppPermissions(rules);
             return DesiredConfigBuilder.revision(doc);
         } finally {
             doc.setAppPermissions(rules);
+            doc.setOperatingProfile(profile);
         }
     }
 

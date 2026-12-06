@@ -8,6 +8,7 @@ import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.domain.Group;
 import com.hmdm.persistence.domain.Settings;
 import com.hmdm.persistence.domain.User;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
 import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
@@ -38,9 +39,11 @@ public class ServiceCustomerProvisioningTest {
         customers.answer("insert", a -> { ((Customer) a[0]).setId(27); return null; });
         Fakes.FakeMapper<ConfigurationMapper> configurations = new Fakes.FakeMapper<>(ConfigurationMapper.class);
         configurations.answer("getConfigurationById", a -> template());
+        configurations.answer("insertConfiguration", a -> { ((Configuration) a[0]).setId(42); return null; });
         Fakes.FakeMapper<DeviceMapper> devices = new Fakes.FakeMapper<>(DeviceMapper.class);
         Fakes.FakeMapper<UserMapper> users = new Fakes.FakeMapper<>(UserMapper.class);
-        CommonDAO settings = new CommonDAO(null, null, null) {
+        Fakes.FakeMapper<CommonMapper> common = new Fakes.FakeMapper<>(CommonMapper.class);
+        CommonDAO settings = new CommonDAO(common.mapper, null, null) {
             @Override public Settings getSettings() { return settings(); }
         };
         EventService events = new EventService(null) { @Override public void fireEvent(Event ignored) { } };
@@ -64,6 +67,9 @@ public class ServiceCustomerProvisioningTest {
         assertEquals(Integer.valueOf(27), Integer.valueOf(configuration.getCustomerId()));
         assertEquals("Addison Configuration", configuration.getName());
         assertEquals("mqttAlarm", configuration.getPushOptions());
+        assertEquals(1, common.callsTo("saveEnrollmentConfiguration").size());
+        assertEquals(27, common.callsTo("saveEnrollmentConfiguration").get(0).args[0]);
+        assertEquals(42, common.callsTo("saveEnrollmentConfiguration").get(0).args[1]);
         User administrator = (User) users.callsTo("insert").get(0).args[0];
         assertTrue("Service bootstrap credentials must be replaced by the tenant administrator",
                 administrator.isPasswordReset());
@@ -83,10 +89,11 @@ public class ServiceCustomerProvisioningTest {
         customers.answer("insert", a -> { ((Customer) a[0]).setId(27); return null; });
         Fakes.FakeMapper<ConfigurationMapper> configurations = new Fakes.FakeMapper<>(ConfigurationMapper.class);
         configurations.answer("getConfigurationById", a -> template());
+        configurations.answer("insertConfiguration", a -> { ((Configuration) a[0]).setId(42); return null; });
         Fakes.FakeMapper<DeviceMapper> devices = new Fakes.FakeMapper<>(DeviceMapper.class);
         Fakes.FakeMapper<UserMapper> users = new Fakes.FakeMapper<>(UserMapper.class);
         final int[] defaultSettingsCustomer = {-1};
-        CommonDAO settings = new CommonDAO(null, null, null) {
+        CommonDAO settings = new CommonDAO(new Fakes.FakeMapper<>(CommonMapper.class).mapper, null, null) {
             @Override public Settings getSettings() { return null; }
             @Override public Settings getSettingsForCustomer(int customerId) {
                 defaultSettingsCustomer[0] = customerId;

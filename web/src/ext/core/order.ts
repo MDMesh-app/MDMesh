@@ -37,6 +37,7 @@ export const ORDER = Object.freeze({
   settingsSection: Object.freeze({
     account: 100,
     users: 150,
+    deviceGroups: 175,
     server: 200,
     operatingProfile: 250,
     updates: 300,

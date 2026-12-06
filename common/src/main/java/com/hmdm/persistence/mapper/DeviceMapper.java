@@ -206,6 +206,7 @@ public interface DeviceMapper {
             "SELECT d.id, g.id FROM unnest(" + IDS + ") AS d(id) " +
             "CROSS JOIN unnest(#{groupIds,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}) AS g(id) " +
             "WHERE g.id IN (" + USABLE_GROUPS + ") " +
+            "AND EXISTS (SELECT 1 FROM devices WHERE devices.id = d.id AND devices.customerId = #{customerId}) " +
             "AND NOT EXISTS (SELECT 1 FROM deviceGroups x WHERE x.deviceId = d.id AND x.groupId = g.id)"})
     int addDevicesToGroups(@Param("userId") int userId, @Param("customerId") int customerId,
                            @Param("ids") Integer[] ids, @Param("groupIds") Integer[] groupIds);
@@ -272,7 +273,13 @@ public interface DeviceMapper {
     @Select({"SELECT * FROM groups WHERE customerId=#{customerId} AND name = #{name}"})
     Group getGroupByName(@Param("customerId") int customerId, @Param("name") String name);
 
-    @Insert({"INSERT INTO groups (name, customerId) VALUES (#{name}, #{customerId})"})
+    @Select("SELECT id FROM groups WHERE customerId = #{customerId} AND enrollmentDefault")
+    Integer findEnrollmentDefaultGroup(@Param("customerId") int customerId);
+
+    @Select("SELECT customerId FROM configurations WHERE id = #{id}")
+    Integer findConfigurationOwner(@Param("id") int configurationId);
+
+    @Insert({"INSERT INTO groups (name, customerId, enrollmentDefault) VALUES (#{name}, #{customerId}, #{enrollmentDefault})"})
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void insertGroup(Group group);
 

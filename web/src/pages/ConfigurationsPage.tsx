@@ -4,6 +4,8 @@ import { getConfigurationApps, getConfigurations, type ConfigApp, type Configura
 import { listApplications, type Application } from '../api/applications';
 import { getSyncSummary, type ConfigSyncSummary } from '../api/configSync';
 import { searchDevices } from '../api/devices';
+import { useAuth } from '../auth/AuthContext';
+import { useTrustedCustomers } from '../data/useTrustedCustomers';
 import { appNameForVersionId, hasDefaultPin, hasLegacyPin, hasNoPin, isLocked } from '../data/configurationRules';
 import {
   Badge,
@@ -69,8 +71,12 @@ export function ConfigurationsPage() {
   // After a delete, focus goes to the next card rather than falling to the page with the deleted card's "…".
   const deleteFocus = useRefocusAfterRemove();
   // Creating needs add_config; duplicating and deleting copy_config (ext/core/access.ts). Opening one needs neither.
-  const canAdd = usePermission(CORE_ACTION_ACCESS.addConfig);
+  const { user } = useAuth();
+  const platform = user?.serviceMode === true && user.superAdmin === true;
+  const customerScope = useTrustedCustomers(platform);
+  const canAdd = usePermission(CORE_ACTION_ACCESS.addConfig) && (!platform || !!customerScope.customers?.length);
   const canCopy = usePermission(CORE_ACTION_ACCESS.copyConfig);
+  const canDelete = canCopy && user?.resourceDeletionAllowed !== false;
   // Set by the editor after a save (location state), so the list follows that configuration's devices catching up.
   const [watch, setWatch] = useState<ConfigWatch | null>(() => {
     const w = (location.state as { watch?: ConfigWatch } | null)?.watch;
@@ -200,7 +206,7 @@ export function ConfigurationsPage() {
 
   const templates = useMemo(() => (configs ?? []).filter(isLocked), [configs]);
   // With no template the chooser would offer one option (Blank): create directly instead (K7).
-  const chooses = templates.length > 0;
+  const chooses = !platform && templates.length > 0;
   const newConfig = () => (chooses ? setChooserOpen(true) : navigate(paths.configuration('new')));
   const newLabel = 'New configuration';
   // Whether there are templates (and so the chooser) is known once the list is in: until then New configuration
@@ -262,14 +268,16 @@ export function ConfigurationsPage() {
             <GridCell as="li" span={4} key={c.id ?? c.name}>
               <ConfigCard
                 c={c}
+                owner={platform ? customerScope.customers?.find((customer) => customer.id === c.customerId)?.name : undefined}
                 apps={apps}
                 assigned={c.id != null ? assigned[c.id] : undefined}
                 sync={c.id != null ? sync[c.id] : undefined}
                 syncFailed={syncFailed}
                 syncLoaded={syncLoaded}
-                onCopy={canCopy ? () => setCopyOf(c) : undefined}
+                onCopy={canCopy && (!platform || customerScope.customers?.some((customer) => customer.id === c.customerId))
+                  ? () => setCopyOf(c) : undefined}
                 onDelete={
-                  canCopy
+                  canDelete
                     ? () => {
                         deleteFocus.remember();
                         setDeleting(c);
@@ -372,7 +380,7 @@ export function ConfigurationsPage() {
 }
 
 /** Name (the row's link), its tags, and the description on one line. */
-function ConfigIdentity({ c }: { c: Configuration }) {
+function ConfigIdentity({ c, owner }: { c: Configuration; owner?: string }) {
   const locked = isLocked(c);
   const description = c.description ? String(c.description) : '';
   return (
@@ -381,6 +389,7 @@ function ConfigIdentity({ c }: { c: Configuration }) {
         <Link to={paths.configuration(c.id ?? '')} className="v2-configs-id__name">
           {c.name}
         </Link>
+        {owner ? <Badge tone="neutral">{owner}</Badge> : null}
         {locked ? (
           <Badge tone="neutral" icon={<IconLockSmall />}>
             Built-in
@@ -470,6 +479,7 @@ function RowMenu({ c, onDelete }: { c: Configuration; onDelete?: () => void }) {
  */
 function ConfigCard({
   c,
+  owner,
   apps,
   assigned,
   sync,
@@ -479,6 +489,7 @@ function ConfigCard({
   onDelete,
 }: {
   c: Configuration;
+  owner?: string;
   apps: Application[];
   /** undefined = loading, null = failed. */
   assigned: ConfigApp[] | null | undefined;
@@ -495,7 +506,7 @@ function ConfigCard({
   return (
     <Card as="article" aria-label={c.name} className="v2-configs-card">
       <div className="v2-configs-card__top">
-        <ConfigIdentity c={c} />
+        <ConfigIdentity c={c} owner={owner} />
         <RowMenu c={c} onDelete={onDelete} />
       </div>
       <MetaGrid

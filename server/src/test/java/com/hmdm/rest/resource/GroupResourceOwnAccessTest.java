@@ -59,6 +59,28 @@ public class GroupResourceOwnAccessTest {
     }
 
     @Test
+    public void aSharedUserCannotMutateGroupsAndAdministratorsCannotDeleteTheDefault() {
+        SecurityContext.init(Fakes.user(10, 1, "settings", "edit_devices"));
+        SecurityContext.get().setResourceDeletionAllowed(false);
+        GroupResource denied = new GroupResource();
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), denied.updateGroup(new Group()).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), denied.removeGroup(42).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(),
+                new DeviceResource().updateDeviceGroupBulk(null).getMessage());
+
+        SecurityContext.get().setResourceDeletionAllowed(true);
+        Group group = new Group();
+        group.setId(42);
+        group.setCustomerId(1);
+        group.setEnrollmentDefault(true);
+        Fakes.FakeMapper<DeviceMapper> mapper = new Fakes.FakeMapper<>(DeviceMapper.class)
+                .answer("getGroupById", a -> group);
+        GroupResource admin = new GroupResource(new GroupDAO(mapper.mapper), null);
+        assertEquals("error.group.enrollment.default", admin.removeGroup(42).getMessage());
+        assertTrue(mapper.callsTo("removeGroupById").isEmpty());
+    }
+
+    @Test
     public void aUserReachingAllDevicesGetsNoAccessRow() {
         SecurityContext.init(Fakes.user(10, 1, "settings"));
         Fakes.FakeMapper<DeviceMapper> devices = new Fakes.FakeMapper<>(DeviceMapper.class);

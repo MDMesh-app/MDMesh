@@ -552,7 +552,9 @@
             (CAST(#{groupId} AS INTEGER))
         </foreach>
         ) AS sent (groupId)
-        WHERE NOT EXISTS (SELECT 1 FROM deviceGroups existing
+        WHERE EXISTS (SELECT 1 FROM devices d JOIN groups g ON g.customerId = d.customerId
+                      WHERE d.id = #{id} AND g.id = sent.groupId)
+          AND NOT EXISTS (SELECT 1 FROM deviceGroups existing
                           WHERE existing.deviceId = #{id} AND existing.groupId = sent.groupId)
     </insert>
 

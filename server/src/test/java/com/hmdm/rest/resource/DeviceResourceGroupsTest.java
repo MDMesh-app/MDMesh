@@ -109,6 +109,20 @@ public class DeviceResourceGroupsTest {
     }
 
     @Test
+    public void aSharedUserWithEditDevicesCannotChangeGroupMembership() {
+        SecurityContext.get().setResourceDeletionAllowed(false);
+        DeviceGroupBulkRequest request = new DeviceGroupBulkRequest();
+        request.setIds(Collections.singletonList(1));
+        request.setAction("set");
+        request.setGroups(Collections.singletonList(new LookupItem(USABLE, null)));
+
+        Response r = resource().updateDeviceGroupBulk(request);
+
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), r.getMessage());
+        assertTrue(calls.toString(), calls.isEmpty());
+    }
+
+    @Test
     public void aBulkRegroupIntoTheUsersOwnGroupChangesEveryDevice() {
         DeviceGroupBulkRequest request = new DeviceGroupBulkRequest();
         request.setIds(Arrays.asList(1, 2));

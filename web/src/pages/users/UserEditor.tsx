@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { fetchCurrentUser } from '../../api/auth';
+import { useAuth } from '../../auth/AuthContext';
 import {
   getUser,
   listAccessConfigurations,
@@ -115,6 +116,7 @@ export function UserEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const platformOnly = useAuth().user?.platformOnly === true;
   const [draft, setDraft] = useState<ManagedUser | null>(
     target === 'new'
       ? {
@@ -148,8 +150,8 @@ export function UserEditor({
     const controller = new AbortController();
     Promise.all([
       target === 'new' ? Promise.resolve(null) : getUser(target.id!, controller.signal),
-      listGroups(controller.signal),
-      listAccessConfigurations(controller.signal),
+      platformOnly ? Promise.resolve([]) : listGroups(controller.signal),
+      platformOnly ? Promise.resolve([]) : listAccessConfigurations(controller.signal),
       // Only to grey out what the server would refuse: the editor opens without it, and the server still checks
       fetchCurrentUser(controller.signal).catch(() => null),
     ])
@@ -174,7 +176,7 @@ export function UserEditor({
         if (!controller.signal.aborted) setError(managementError(e));
       });
     return () => controller.abort();
-  }, [target]);
+  }, [target, platformOnly]);
   const update = (patch: Partial<ManagedUser>) => setDraft((d) => d && { ...d, ...patch });
   // Change password's rules; an edit with both fields blank keeps the current password.
   const typed = password.length > 0 || confirmation.length > 0;
@@ -224,7 +226,7 @@ export function UserEditor({
         if (!busy) onClose();
       }}
       dismissOnBackdrop={false}
-      description="Set the account’s role and the devices and configurations it can access."
+      description={platformOnly ? 'Set up a platform administrator account.' : 'Set the account’s role and the devices and configurations it can access.'}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onClose}>
@@ -341,26 +343,30 @@ export function UserEditor({
                 />
               </Field>
             )}
-            <AccessPicker
-              label="Device groups"
-              all={draft.allDevicesAvailable}
-              allLocked={callerLimited.devices}
-              allStored={storedAll.devices}
-              onAll={(allDevicesAvailable) => update({ allDevicesAvailable })}
-              items={groups}
-              selected={draft.groups}
-              onSelect={(groups) => update({ groups })}
-            />
-            <AccessPicker
-              label="Configurations"
-              all={draft.allConfigAvailable}
-              allLocked={callerLimited.configs}
-              allStored={storedAll.configs}
-              onAll={(allConfigAvailable) => update({ allConfigAvailable })}
-              items={configs}
-              selected={draft.configurations}
-              onSelect={(configurations) => update({ configurations })}
-            />
+            {!platformOnly ? (
+              <>
+                <AccessPicker
+                  label="Device groups"
+                  all={draft.allDevicesAvailable}
+                  allLocked={callerLimited.devices}
+                  allStored={storedAll.devices}
+                  onAll={(allDevicesAvailable) => update({ allDevicesAvailable })}
+                  items={groups}
+                  selected={draft.groups}
+                  onSelect={(groups) => update({ groups })}
+                />
+                <AccessPicker
+                  label="Configurations"
+                  all={draft.allConfigAvailable}
+                  allLocked={callerLimited.configs}
+                  allStored={storedAll.configs}
+                  onAll={(allConfigAvailable) => update({ allConfigAvailable })}
+                  items={configs}
+                  selected={draft.configurations}
+                  onSelect={(configurations) => update({ configurations })}
+                />
+              </>
+            ) : null}
           </fieldset>
         </form>
       )}

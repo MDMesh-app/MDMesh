@@ -264,8 +264,10 @@ public class ConfigurationResource {
         // The file the save chose, held from the image check until the save is written or fails.
         KioskBackgroundImageAssets.Applied imageHeld = null;
         try {
-            Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
             final Integer id = configuration.getId();
+            Configuration dbConfiguration = id == null
+                    ? this.configurationDAO.getConfigurationByNameForCreation(configuration.getName(), configuration.getCustomerId())
+                    : this.configurationDAO.getConfigurationByName(configuration.getName());
             if (dbConfiguration != null && !dbConfiguration.getId().equals(id)) {
                 return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
             } else {
@@ -286,6 +288,8 @@ public class ConfigurationResource {
                     }
                     configuration.setDisableLocation(false);        // Not used but shouldn't be NULL
                     this.configurationDAO.insertConfiguration(configuration);
+                    log.info("Configuration {} created for customer {} by user {}", configuration.getId(),
+                            configuration.getCustomerId(), SecurityContext.get().getCurrentUserName());
                     // Saved: the copy is the configuration's now, whatever fails after this.
                     imageApplied = null;
                     if (!SecurityContext.get().getCurrentUser().get().isAllConfigAvailable()) {
@@ -321,6 +325,9 @@ public class ConfigurationResource {
         } catch (BadRequestException e) {
             undo(imageApplied);
             throw e;
+        } catch (com.hmdm.security.SecurityException e) {
+            undo(imageApplied);
+            return Response.PERMISSION_DENIED();
         } catch (Exception e) {
             undo(imageApplied);
             log.error("Unexpected error when saving the configuration", e);
@@ -515,18 +522,19 @@ public class ConfigurationResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Path("/copy")
     public Response copyConfiguration(Configuration configuration) {
-        if (!SecurityContext.get().hasPermission("copy_config") ||
+        if (configuration == null || configuration.getId() == null || !SecurityContext.get().hasPermission("copy_config") ||
                 !configurationDAO.hasConfigurationAccess(configuration.getId())) {
             log.error("Unauthorized attempt to copy the configuration " + configuration.getId());
             return Response.PERMISSION_DENIED();
         }
-        Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
+        Configuration source = this.getConfiguration(configuration.getId());
+        if (source == null) return Response.OBJECT_NOT_FOUND_ERROR();
+        Configuration dbConfiguration = this.configurationDAO.getConfigurationByNameForCreation(configuration.getName(), source.getCustomerId());
         if (dbConfiguration != null) {
             return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
         } else {
-            dbConfiguration = this.getConfiguration(configuration.getId());
             List<Application> configurationApplications = this.configurationDAO.getPlainConfigurationApplications(configuration.getId());
-            Configuration copy = dbConfiguration.newCopy();
+            Configuration copy = source.newCopy();
             copy.setName(configuration.getName());
             copy.setDescription(configuration.getDescription());
             copy.setApplications(configurationApplications);
@@ -543,6 +551,10 @@ public class ConfigurationResource {
             }
             try {
                 this.configurationDAO.insertConfiguration(copy);
+                log.info("Configuration {} duplicated for customer {} by user {}", copy.getId(),
+                        copy.getCustomerId(), SecurityContext.get().getCurrentUserName());
+            } catch (com.hmdm.security.SecurityException e) {
+                return Response.PERMISSION_DENIED();
             } finally {
                 if (held != null) held.release();
             }
@@ -563,7 +575,7 @@ public class ConfigurationResource {
     @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response removeConfiguration(@PathParam("id") @ApiParam("Configuration ID") Integer id) {
-        if (!SecurityContext.get().hasPermission("copy_config") ||
+        if (!SecurityContext.get().isResourceDeletionAllowed() || !SecurityContext.get().hasPermission("copy_config") ||
                 !configurationDAO.hasConfigurationAccess(id)) {
             log.error("Unauthorized attempt to delete the configuration " + id);
             return Response.PERMISSION_DENIED();

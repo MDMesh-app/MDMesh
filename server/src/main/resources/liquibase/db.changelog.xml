@@ -3488,4 +3488,115 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.05-device-group-enrollment-default" author="MDMesh" context="common">
+        <sql>
+            ALTER TABLE groups ADD COLUMN enrollmentDefault BOOLEAN NOT NULL DEFAULT FALSE;
+            CREATE UNIQUE INDEX groups_one_enrollment_default ON groups(customerId) WHERE enrollmentDefault;
+        </sql>
+        <rollback>
+            DROP INDEX groups_one_enrollment_default;
+            ALTER TABLE groups DROP COLUMN enrollmentDefault;
+        </rollback>
+    </changeSet>
+
+    <changeSet id="26.12.05-shared-device-group-membership" author="MDMesh" context="shared">
+        <comment>Backfill one default group per tenant. Assign it when a device has no explicit group by commit.</comment>
+        <sql>
+            WITH candidates AS (
+                SELECT c.id AS customerId, COALESCE(
+                    (SELECT g.id FROM settings s JOIN groups g ON g.id = s.newDeviceGroupId
+                     WHERE s.customerId = c.id AND g.customerId = c.id),
+                    (SELECT MIN(g.id) FROM groups g WHERE g.customerId = c.id AND g.name = c.name || ' Devices'),
+                    (SELECT MIN(g.id) FROM groups g WHERE g.customerId = c.id AND g.name = 'Enrollment')
+                ) AS groupId
+                FROM customers c WHERE c.master = FALSE AND c.name &lt;&gt; 'DEFAULT'
+                  AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.customerId = c.id AND g.enrollmentDefault)
+            )
+            UPDATE groups g SET enrollmentDefault = TRUE FROM candidates WHERE g.id = candidates.groupId;
+
+            INSERT INTO groups(name, customerId, enrollmentDefault)
+            SELECT 'Enrollment', c.id, TRUE FROM customers c
+            WHERE c.master = FALSE AND c.name &lt;&gt; 'DEFAULT'
+              AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.customerId = c.id AND g.enrollmentDefault);
+
+            INSERT INTO deviceGroups(deviceId, groupId)
+            SELECT d.id, g.id FROM devices d JOIN groups g ON g.customerId = d.customerId AND g.enrollmentDefault
+            WHERE NOT EXISTS (SELECT 1 FROM deviceGroups dg JOIN groups existing ON existing.id = dg.groupId
+                              WHERE dg.deviceId = d.id AND existing.customerId = d.customerId);
+        </sql>
+        <sql splitStatements="false"><![CDATA[
+            CREATE FUNCTION mdmesh_ensure_shared_device_group() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE targetId INT; defaultGroupId INT;
+            BEGIN
+                IF TG_OP = 'INSERT' THEN targetId := NEW.id; ELSE targetId := OLD.deviceId; END IF;
+                SELECT g.id INTO defaultGroupId FROM devices d
+                JOIN customers c ON c.id = d.customerId
+                LEFT JOIN groups g ON g.customerId = d.customerId AND g.enrollmentDefault
+                WHERE d.id = targetId AND NOT c.master AND c.name <> 'DEFAULT'
+                  AND NOT EXISTS (SELECT 1 FROM deviceGroups dg JOIN groups existing ON existing.id = dg.groupId
+                                  WHERE dg.deviceId = d.id AND existing.customerId = d.customerId);
+                IF FOUND THEN
+                    IF defaultGroupId IS NULL THEN
+                        RAISE EXCEPTION 'Shared customer has no default device group' USING ERRCODE = '23514';
+                    END IF;
+                    INSERT INTO deviceGroups(deviceId, groupId) VALUES (targetId, defaultGroupId);
+                END IF;
+                RETURN NULL;
+            END $$;
+        ]]></sql>
+        <sql>
+            CREATE CONSTRAINT TRIGGER mdmesh_group_after_device_insert AFTER INSERT ON devices
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION mdmesh_ensure_shared_device_group();
+            CREATE CONSTRAINT TRIGGER mdmesh_group_after_membership_delete AFTER DELETE ON deviceGroups
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION mdmesh_ensure_shared_device_group();
+        </sql>
+        <rollback>
+            DROP TRIGGER mdmesh_group_after_membership_delete ON deviceGroups;
+            DROP TRIGGER mdmesh_group_after_device_insert ON devices;
+            DROP FUNCTION mdmesh_ensure_shared_device_group();
+        </rollback>
+    </changeSet>
+
+    <changeSet id="26.12.05-shared-enrollment-configuration-default" author="MDMesh" context="shared">
+        <sql>
+            INSERT INTO settings(customerId, newDeviceConfigurationId)
+            SELECT c.id, MIN(config.id)
+            FROM customers c JOIN configurations config ON config.customerId = c.id
+            WHERE NOT c.master AND c.name &lt;&gt; 'DEFAULT'
+              AND (config.description = 'Initial configuration for ' || c.name
+                   OR config.name = c.name || ' Configuration')
+            GROUP BY c.id
+            ON CONFLICT (customerId) DO UPDATE SET newDeviceConfigurationId = EXCLUDED.newDeviceConfigurationId
+            WHERE NOT EXISTS (SELECT 1 FROM configurations currentConfig
+                              WHERE currentConfig.id = settings.newDeviceConfigurationId
+                                AND currentConfig.customerId = settings.customerId);
+        </sql>
+        <rollback>
+            <!-- Preserve valid enrollment settings that older server versions already support. -->
+            SELECT 1;
+        </rollback>
+    </changeSet>
+    <changeSet id="26.12.05-shared-device-customer-owner" author="MDMesh" context="shared">
+        <sql splitStatements="false"><![CDATA[
+            CREATE FUNCTION mdmesh_require_shared_device_owner() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM customers tenant JOIN configurations config ON config.customerId = tenant.id
+                    WHERE tenant.id = NEW.customerId AND config.id = NEW.configurationId
+                      AND NOT tenant.master AND tenant.name <> 'DEFAULT' AND tenant.serviceStatus = 'active'
+                ) THEN
+                    RAISE EXCEPTION 'A Shared device requires a configuration of its active customer' USING ERRCODE = '23514';
+                END IF;
+                RETURN NEW;
+            END $$;
+        ]]></sql>
+        <sql>
+            CREATE TRIGGER mdmesh_shared_device_owner BEFORE INSERT ON devices
+                FOR EACH ROW EXECUTE FUNCTION mdmesh_require_shared_device_owner();
+        </sql>
+        <rollback>
+            DROP TRIGGER mdmesh_shared_device_owner ON devices;
+            DROP FUNCTION mdmesh_require_shared_device_owner();
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

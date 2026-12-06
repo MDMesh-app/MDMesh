@@ -79,6 +79,10 @@ public class UnsecureDAO {
 
     private static final int DEFAULT_CUSTOMER_ID = 1;
 
+    @Inject
+    @Named("usage.scenario")
+    private String usageScenario;
+
     /**
      * <p>Constructs new <code>UnsecureDAO</code> instance. This implementation does nothing.</p>
      */
@@ -574,6 +578,16 @@ public class UnsecureDAO {
         return !customerMapper.isMultiTenant();
     }
 
+    public boolean isSharedInstallation() {
+        return "shared".equalsIgnoreCase(usageScenario);
+    }
+
+    public boolean canEnrollForCustomer(int customerId) {
+        SecurityContext context = SecurityContext.get();
+        return context.isSuperAdmin() ? customerDAO.canManageCustomerAsTrustedOperator(customerId)
+                : context.canAccessCustomer(customerId) && customerDAO.isServiceCustomerActive(customerId);
+    }
+
     /**
      * <p>Whether the user may manage the whole deployment: apply, roll back or schedule updates (the updater asks
      * through GET /private/users/current). A super-admin may. On a single-customer install (every private-mode
@@ -588,8 +602,12 @@ public class UnsecureDAO {
         if (user.getUserRole().isSuperAdmin()) {
             return true;
         }
-        Integer roleId = user.getUserRole().getId();
-        return roleId != null && roleId == this.orgAdminRoleId && isSingleCustomer();
+        return isOrgAdmin(user) && isSingleCustomer();
+    }
+
+    public boolean isOrgAdmin(User user) {
+        return user != null && user.getUserRole() != null &&
+                java.util.Objects.equals(user.getUserRole().getId(), orgAdminRoleId);
     }
 
     // This should only be called from the tasks, not from the web resource methods
@@ -634,6 +652,10 @@ public class UnsecureDAO {
      * config is bound AND the customer's settings disallow on-demand creation / name no default.
      */
     public Device createNewDeviceForToken(String deviceId, int customerId, Integer boundConfigurationId) {
+        if (isSharedInstallation()
+                && (boundConfigurationId == null || !customerDAO.isServiceCustomerActive(customerId))) {
+            return null;
+        }
         Settings settings = getSettings(customerId);
         Integer configurationId = boundConfigurationId;
         if (configurationId == null) {
@@ -655,7 +677,8 @@ public class UnsecureDAO {
         Device newDevice = new Device();
         newDevice.setCustomerId(customerId);
         newDevice.setConfigurationId(configurationId);
-        Integer groupId = settings == null ? null : settings.getNewDeviceGroupId();
+        Integer groupId = this.deviceMapper.findEnrollmentDefaultGroup(customerId);
+        if (groupId == null && settings != null) groupId = settings.getNewDeviceGroupId();
         if (isCustomerGroup(groupId, customerId)) {
             List<LookupItem> groups = new LinkedList<>();
             groups.add(new LookupItem(groupId, ""));

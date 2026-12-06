@@ -10,6 +10,7 @@ import { ORDER } from './order';
 export const CORE_SETTINGS = {
   account: 'account',
   users: 'users',
+  deviceGroups: 'device-groups',
   server: 'server',
   operatingProfile: 'operating-profile',
   updates: 'updates',
@@ -48,6 +49,7 @@ function coreSection(key: CoreSection, title: string): SettingsSectionContributi
 export const CORE_SETTINGS_SECTIONS: readonly SettingsSectionContribution[] = [
   coreSection('account', 'Account'),
   { ...coreSection('users', 'Users & roles'), requires: CORE_ACTION_ACCESS.manageUsers },
+  { ...coreSection('deviceGroups', 'Device groups'), requires: CORE_ACTION_ACCESS.manageUsers },
   coreSection('server', 'Server'),
   coreSection('operatingProfile', 'Operating profile'),
   coreSection('updates', 'Updates'),

@@ -47,6 +47,7 @@ import com.hmdm.persistence.domain.SharedOperatingProfile;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
+import com.hmdm.security.SecurityContext;
 import com.hmdm.security.SecurityException;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -150,7 +151,29 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         return getSingleRecord(customerId -> this.mapper.getConfigurationByName(customerId, name));
     }
 
+    public Configuration getConfigurationByNameForCreation(String name, int owner) {
+        return sharedOperator() ? this.mapper.getConfigurationByName(resolveNewConfigurationOwner(owner), name)
+                : getConfigurationByName(name);
+    }
+
+    private boolean sharedOperator() {
+        return sharedInstallation && SecurityContext.get().isSuperAdmin();
+    }
+
+    public int resolveNewConfigurationOwner(int requestedOwner) {
+        if (!sharedOperator()) return SecurityContext.get().getCurrentCustomerId().orElse(0);
+        if (!customerDAO.canManageCustomerAsTrustedOperator(requestedOwner)) {
+            throw SecurityException.onCustomerDataAccessViolation(requestedOwner, "configuration creation");
+        }
+        return requestedOwner;
+    }
+
     public boolean hasConfigurationAccess(int configurationId) {
+        if (sharedOperator()) {
+            Configuration configuration = this.mapper.getConfigurationById(configurationId);
+            return configuration != null && !this.mapper.isPlatformCustomerStarterConfiguration(configurationId)
+                    && customerDAO.canManageCustomerAsTrustedOperator(configuration.getCustomerId());
+        }
         Configuration c = getSingleRecordWithCurrentUser(currentUser ->
                 this.mapper.checkConfigurationAccess(currentUser.getCustomerId(), currentUser.getId(), configurationId));
         return c != null;
@@ -172,23 +195,34 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         return this.mapper.countBackgroundImageFileReferences(fileId) > 0;
     }
 
+    @Transactional
     public void insertConfiguration(Configuration config) {
-        insertRecord(config, configuration -> {
-            this.mapper.insertConfiguration(configuration);
-            insertApplications(configuration);
-            if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
-                this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
+        if (sharedOperator()) {
+            config.setCustomerId(resolveNewConfigurationOwner(config.getCustomerId()));
+            writeNewConfiguration(config);
+            if (this.mapper.hasOutsideCustomerReferences(config.getId())) {
+                throw SecurityException.onConfigurationAccessViolation(config.getId());
             }
-            insertManagedAppPermissions(configuration);
-            if (configuration.getApplicationUsageParameters() != null && !configuration.getApplicationUsageParameters().isEmpty()) {
-                this.mapper.saveConfigurationApplicationUsageParameters(configuration.getId(), configuration.getApplicationUsageParameters());
-            }
+        } else {
+            insertRecord(config, this::writeNewConfiguration);
+        }
+    }
 
-            final List<ConfigurationFile> files = configuration.getFiles();
-            if (files != null && !files.isEmpty()) {
-                this.mapper.insertConfigurationFiles(configuration.getId(), files);
-            }
-        });
+    private void writeNewConfiguration(Configuration configuration) {
+        this.mapper.insertConfiguration(configuration);
+        insertApplications(configuration);
+        if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
+            this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
+        }
+        insertManagedAppPermissions(configuration);
+        if (configuration.getApplicationUsageParameters() != null && !configuration.getApplicationUsageParameters().isEmpty()) {
+            this.mapper.saveConfigurationApplicationUsageParameters(configuration.getId(), configuration.getApplicationUsageParameters());
+        }
+
+        final List<ConfigurationFile> files = configuration.getFiles();
+        if (files != null && !files.isEmpty()) {
+            this.mapper.insertConfigurationFiles(configuration.getId(), files);
+        }
     }
 
     private void insertApplications(Configuration configuration) {
@@ -288,6 +322,9 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                         });
                     } */
 
+                    if (sharedOperator() && this.mapper.hasOutsideCustomerReferences(configuration.getId())) {
+                        throw SecurityException.onConfigurationAccessViolation(configuration.getId());
+                    }
                     this.eventService.fireEvent(new ConfigurationUpdatedEvent(configuration.getId()));
                 },
                 SecurityException::onConfigurationAccessViolation

@@ -90,11 +90,17 @@ public class CommonDAO extends AbstractDAO<Settings> {
         insertRecord(settings, this.mapper::saveLanguageSettings);
     }
 
+    void saveEnrollmentConfigurationForCustomer(int customerId, int configurationId) {
+        if (!SecurityContext.get().isSuperAdmin()) {
+            throw SecurityException.onAdminDataAccessViolation("set customer enrollment configuration");
+        }
+        this.mapper.saveEnrollmentConfiguration(customerId, configurationId);
+    }
+
     public void saveMiscSettings(Settings settings) {
         insertRecord(settings, s -> {
             // New devices may only be placed into a configuration of this customer
-            if (s.getNewDeviceConfigurationId() != null
-                    && !this.deviceMapper.isCustomerConfiguration(s.getNewDeviceConfigurationId(), s.getCustomerId())) {
+            if (s.getNewDeviceConfigurationId() != null && !isOwnEnrollmentConfiguration(s)) {
                 throw SecurityException.onConfigurationAccessViolation(s.getNewDeviceConfigurationId());
             }
             // ... and into a group of this customer
@@ -104,6 +110,10 @@ public class CommonDAO extends AbstractDAO<Settings> {
             }
             this.mapper.saveMiscSettings(s);
         });
+    }
+
+    public boolean isOwnEnrollmentConfiguration(Settings settings) {
+        return this.deviceMapper.isCustomerConfiguration(settings.getNewDeviceConfigurationId(), settings.getCustomerId());
     }
 
     /**

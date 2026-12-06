@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
 import { API_BASE } from '../api/client';
+import { getCustomerEnrollmentConfiguration } from '../api/enroll';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
@@ -27,9 +28,10 @@ import {
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { UsersSection } from './settings/UsersSection';
+import { DeviceGroupsSection } from './settings/DeviceGroupsSection';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
-import { CORE_ACTION_ACCESS } from '../ext/core/access';
+import { AGENT_ROLLOUT_ACCESS, CORE_ACTION_ACCESS } from '../ext/core/access';
 import { CORE_SETTINGS, CoreSettingsProvider } from '../ext/core/settings';
 import { useSettingsSections, type SectionMeta } from '../ext/hosts/SettingsSections';
 import { usePermission } from '../ext/permissions';
@@ -120,9 +122,11 @@ function ConnectionValue({ conn, onRetry }: { conn: Connection; onRetry: () => v
 /** Settings. Replaces the classic pages/SettingsPage.tsx + components/RolloutPanel.tsx. */
 export function SettingsPage() {
   const { user, signOut } = useAuth();
+  const platformOnly = user?.platformOnly === true;
   const { preference, setPreference } = useTheme();
   const sup = useSupervisor(5 * 60 * 1000);
-  const ro = useActiveRollout();
+  const showRollout = usePermission(AGENT_ROLLOUT_ACCESS);
+  const ro = useActiveRollout(showRollout);
   const { conn, recheck } = useConnection();
   const [pwOpen, setPwOpen] = useState(false);
   const [pwSession, setPwSession] = useState(0);
@@ -142,6 +146,7 @@ export function SettingsPage() {
   const [managementRetry, setManagementRetry] = useState(0);
   const [servicePlan, setServicePlan] = useState<ServiceCustomer | null>(null);
   const [operatingProfile, setOperatingProfile] = useState<SharedOperatingProfile | null>(null);
+  const [platformDeviceCount, setPlatformDeviceCount] = useState(0);
   const [profileReviewOpen, setProfileReviewOpen] = useState(false);
   const [profileAcknowledged, setProfileAcknowledged] = useState(false);
   const [profileTarget, setProfileTarget] = useState<SharedOperatingProfile | null>(null);
@@ -171,17 +176,28 @@ export function SettingsPage() {
   useEffect(() => {
     if (!user?.serviceMode || !user.superAdmin) { setOperatingProfile(null); return; }
     let live = true;
-    getSharedOperatingProfile().then((value) => { if (live) setOperatingProfile(value.profile); }, () => { if (live) setOperatingProfile(null); });
+    getSharedOperatingProfile().then((value) => {
+      if (live) {
+        setOperatingProfile(value.profile);
+        setPlatformDeviceCount(value.platformDeviceCount ?? 0);
+      }
+    }, () => { if (live) setOperatingProfile(null); });
     return () => { live = false; };
   }, [user?.serviceMode, user?.superAdmin]);
   const administration = management?.user === user && mayAdminister ? management : null;
   const showUsers = administration?.capabilities?.users === true || !!administration?.error;
+  const showDeviceGroups = user?.serviceMode === true && !user.superAdmin && administration?.capabilities?.users === true;
+  const customerEnrollment = user?.serviceMode === true && !user.superAdmin;
+  const showOperatingProfile = user?.serviceMode === true && user.superAdmin && operatingProfile !== null;
 
   useEffect(() => {
+    if (platformOnly) return;
     let on = true;
-    listConfigurations()
-      .then((list) => {
-        if (on) setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name)));
+    Promise.all([listConfigurations(), customerEnrollment ? getCustomerEnrollmentConfiguration() : null])
+      .then(([list, enrollmentId]) => {
+        if (!on) return;
+        setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name)));
+        setDefaultConfig(customerEnrollment ? String(enrollmentId ?? '') : readDefaultConfig());
       })
       .catch(() => {
         if (!on) return;
@@ -191,7 +207,7 @@ export function SettingsPage() {
     return () => {
       on = false;
     };
-  }, [configsRetry]);
+  }, [configsRetry, customerEnrollment, platformOnly]);
 
   const retryConfigs = () => {
     setConfigs(null);
@@ -217,7 +233,13 @@ export function SettingsPage() {
       [S.updates]: updMeta,
       [S.agentRollout]: rolloutActive(ro.rollout) ? { meta: 'Running', metaTone: 'warn' } : {},
     },
-    showUsers ? [] : [S.users],
+    [
+      ...(showUsers ? [] : [S.users]),
+      ...(showDeviceGroups ? [] : [S.deviceGroups]),
+      ...(showOperatingProfile ? [] : [S.operatingProfile]),
+      ...(showRollout ? [] : [S.agentRollout]),
+      ...(user?.serviceMode && user.superAdmin ? [S.enrollment] : []),
+    ],
   );
   const sideNav = <SectionNav items={nav} aria-label="Settings sections" />;
 
@@ -229,7 +251,11 @@ export function SettingsPage() {
     if (!profileTarget || !profilePassword || profileBusy) return;
     setProfileBusy(true); setProfileError('');
     try { await updateSharedOperatingProfile(profileTarget, profilePassword, profileConfirmation); window.location.assign(paths.login); }
-    catch (error) { setProfileError((error as Error).message); } finally { setProfileBusy(false); }
+    catch (error) {
+      const message = (error as Error).message;
+      setProfileError(message === 'error.service.profile.platform.devices'
+        ? 'Resolve the remaining platform-owned devices before promoting.' : message);
+    } finally { setProfileBusy(false); }
   };
   // What's new again, beside the version, when this console has notes for it.
   const whatsNew = useWhatsNew();
@@ -297,6 +323,7 @@ export function SettingsPage() {
         />
       </Card>
     ) : null,
+    deviceGroups: showDeviceGroups ? <DeviceGroupsSection id={S.deviceGroups} /> : null,
     server: (
       <Card id={S.server} aria-labelledby={`${S.server}-title`} padding="rows" className="v2-settings-card">
         <CardHeader title="Server" titleId={`${S.server}-title`} spacing={8} />
@@ -324,7 +351,7 @@ export function SettingsPage() {
         />
       </Card>
     ),
-    operatingProfile: operatingProfile ? (
+    operatingProfile: showOperatingProfile ? (
       <Card id={S.operatingProfile} aria-labelledby={`${S.operatingProfile}-title`} padding="rows" className="v2-settings-card">
         <CardHeader title="Operating profile" titleId={`${S.operatingProfile}-title`} spacing={8} actions={operatingProfile === 'trusted-family' ? <Button size="sm" onClick={() => { setProfileAcknowledged(false); setProfileReviewOpen(true); }}>Review promotion</Button> : undefined} />
         <KeyValueList variant="rows" items={[{ key: 'profile', label: 'Active profile', value: profileName }]} />
@@ -332,12 +359,12 @@ export function SettingsPage() {
       </Card>
     ) : null,
     updates: (
-      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} />
+      <UpdatesSection id={S.updates} sup={sup} rolloutHref={showRollout ? `#${S.agentRollout}` : undefined} />
     ),
-    agentRollout: (
+    agentRollout: showRollout ? (
       <RolloutSection id={S.agentRollout} ro={ro} status={s} statusLoaded={sup.loaded} />
-    ),
-    enrollment: (
+    ) : null,
+    enrollment: user?.serviceMode && user.superAdmin ? null : (
       <Card id={S.enrollment} aria-labelledby={`${S.enrollment}-title`} padding="rows" className="v2-settings-card">
         <CardHeader
           title="Enrollment"
@@ -359,7 +386,10 @@ export function SettingsPage() {
                   </LinkButton>
                 </>
               ) : configs && configs.length === 0 ? (
-                'No configurations yet. Once you create one, it can be the default here.'
+                customerEnrollment ? 'No configurations available.' :
+                  'No configurations yet. Once you create one, it can be the default here.'
+              ) : customerEnrollment ? (
+                'Your customer’s default. You can choose another configuration on Enroll.'
               ) : (
                 'Pre-selected when you open Enroll. Saved in this browser only.'
               )}
@@ -371,9 +401,9 @@ export function SettingsPage() {
             aria-describedby="v2-settings-default-config-help"
             value={known ? defaultConfig : ''}
             onChange={(e) => chooseDefault(e.target.value)}
-            disabled={configs === null || configsErr}
+            disabled={customerEnrollment || configs === null || configsErr}
           >
-            <option value="">No default</option>
+            <option value="">{customerEnrollment ? 'No accessible default configuration' : 'No default'}</option>
             {(configs ?? []).map((c) => (
               <option key={c.id} value={String(c.id)}>
                 {c.name}
@@ -419,7 +449,9 @@ export function SettingsPage() {
 
       <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
       <Modal open={profileReviewOpen} onClose={() => setProfileReviewOpen(false)} title="Review service-provider promotion" description="Promotion preserves customers, devices, configurations, applications, and quotas, but permanently changes who may access them. The platform superadmin can no longer use trusted-family access to customer operational data. All sessions end, and supported upgrades or database restores must preserve service-provider mode. Returning to trusted-family is unsupported; it requires a deliberate destructive rebuild and device re-enrollment." dismissOnBackdrop={false} footer={<><Button size="lg" onClick={() => setProfileReviewOpen(false)}>Cancel</Button><Button size="lg" variant="danger-primary" disabled={!profileAcknowledged} onClick={() => { setProfileReviewOpen(false); setProfileConfirmation(''); setProfilePassword(''); setProfileTarget('service-provider'); }}>Continue to final confirmation</Button></>}>
-        <label><input type="checkbox" checked={profileAcknowledged} onChange={(event) => setProfileAcknowledged(event.target.checked)} /> I understand that this server cannot return to trusted-family mode.</label>
+        {platformDeviceCount > 0 ? <ErrorState thing="promotion"
+          detail={`Resolve ${platformDeviceCount} platform-owned device(s) before promoting. Remove them or reset and enroll them under a customer.`} /> : null}
+        <label><input type="checkbox" disabled={platformDeviceCount > 0} checked={profileAcknowledged} onChange={(event) => setProfileAcknowledged(event.target.checked)} /> I understand that this server cannot return to trusted-family mode.</label>
       </Modal>
       <Modal open={profileTarget !== null} onClose={() => !profileBusy && setProfileTarget(null)} title="Final promotion confirmation" description="This cannot be undone through the console, API, supported upgrade, or supported database restore. Customer data is retained, but every console and API session ends immediately. Type PROMOTE and enter your superadmin password to seal this server as a service provider." dismissOnBackdrop={false} footer={<><Button size="lg" disabled={profileBusy} onClick={() => setProfileTarget(null)}>Cancel</Button><Button size="lg" variant="danger-primary" disabled={profileBusy || profileConfirmation !== 'PROMOTE' || !profilePassword} onClick={() => void submitProfile()}>{profileBusy ? 'Promoting…' : 'Promote and sign out'}</Button></>}>
         {profileError ? <ErrorState thing="operating profile" detail={profileError} /> : null}

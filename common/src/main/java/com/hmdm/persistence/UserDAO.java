@@ -143,7 +143,8 @@ public class UserDAO extends AbstractDAO<User> {
      *
      * @return the account that signed in, when the session may go on; null when it may not.
      */
-    public User impersonatorIfStillAllowed(Integer impersonatorId, String token, User target) {
+    public User impersonatorIfStillAllowed(Integer impersonatorId, String token, User target,
+                                           boolean crossCustomerSuperAdminAccess) {
         if (impersonatorId == null || token == null || token.isEmpty() || target == null) {
             return null;
         }
@@ -153,7 +154,7 @@ public class UserDAO extends AbstractDAO<User> {
             return null;
         }
         if (by.getUserRole() != null && by.getUserRole().isSuperAdmin()
-                && SecurityContext.get().canAccessCustomer(target.getCustomerId())) {
+                && (by.getCustomerId() == target.getCustomerId() || crossCustomerSuperAdminAccess)) {
             return by;
         }
         return by.getUserRole() != null && isOrgAdmin(by) && administers(by, target) ? by : null;
@@ -511,6 +512,8 @@ public class UserDAO extends AbstractDAO<User> {
     public List<UserRole> findAllUserRoles() {
         return SecurityContext.get().getCurrentUser()
                 .map(u -> mapper.findAllUserRoles(u.getUserRole().isSuperAdmin()))
+                .map(roles -> SecurityContext.get().isServiceProviderOperator()
+                        ? roles.stream().filter(UserRole::isSuperAdmin).collect(Collectors.toList()) : roles)
                 .orElse(new ArrayList<>());
     }
 

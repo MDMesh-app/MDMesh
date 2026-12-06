@@ -130,11 +130,15 @@ public class GroupResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response updateGroup(Group group) {
-        if (!SecurityContext.get().hasPermission("settings")) {
+        if (!SecurityContext.get().isResourceDeletionAllowed() || !SecurityContext.get().hasPermission("settings")) {
             log.error("Unauthorized attempt to update groups by user " +
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
+        if (group == null || group.getName() == null || group.getName().trim().isEmpty()
+                || group.getName().trim().length() > 100) return Response.ERROR("error.group.name.invalid");
+        group.setName(group.getName().trim());
+        group.setEnrollmentDefault(false);
         Group dbGroup = this.groupDAO.getGroupByName(group.getName());
         if (dbGroup != null && !dbGroup.getId().equals(group.getId())) {
             return Response.DUPLICATE_ENTITY("error.duplicate.group");
@@ -162,11 +166,14 @@ public class GroupResource {
     @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response removeGroup(@PathParam("id") @ApiParam("Device group ID") Integer id) {
-        if (!SecurityContext.get().hasPermission("settings")) {
+        if (!SecurityContext.get().isResourceDeletionAllowed() || !SecurityContext.get().hasPermission("settings")) {
             log.error("Unauthorized attempt to update groups by user " +
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
+        Group group = this.groupDAO.getGroupById(id);
+        if (group == null) return Response.OBJECT_NOT_FOUND_ERROR();
+        if (group.isEnrollmentDefault()) return Response.ERROR("error.group.enrollment.default");
         Long count = this.groupDAO.countDevicesByGroupId(id);
         if (count > 0) {
             return Response.ERROR("error.notempty.group");

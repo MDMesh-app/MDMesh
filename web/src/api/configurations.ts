@@ -10,6 +10,7 @@ import { ApiError, apiClient } from './client';
 export interface ConfigurationSummary {
   id: number;
   name: string;
+  customerId?: number;
   /** Opaque key used to reference this configuration from the public QR routes. */
   qrCodeKey?: string;
   description?: string;
@@ -60,6 +61,7 @@ export interface ConfigApp {
 export interface Configuration {
   id?: number;
   name: string;
+  customerId?: number;
   description?: string;
   qrCodeKey?: string;
   /** The server answers null (getConfigurationApps reads them); a save with null keeps the stored ones, [] removes them. */

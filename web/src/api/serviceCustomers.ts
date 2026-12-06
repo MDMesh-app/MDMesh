@@ -1,5 +1,5 @@
 import { hashPassword } from './auth';
-import { apiClient } from './client';
+import { apiClient, deleteWithBody } from './client';
 
 export interface ServiceCustomer {
   id: number;
@@ -33,9 +33,9 @@ export interface ServiceCustomerLimits {
   oldPassword: string;
 }
 export type SharedOperatingProfile = 'trusted-family' | 'service-provider';
-export interface SharedOperatingProfileView { profile: SharedOperatingProfile; }
+export interface SharedOperatingProfileView { profile: SharedOperatingProfile; platformDeviceCount?: number; }
 
-export const listServiceCustomers = () => apiClient.get<ServiceCustomer[]>('/private/service/customers');
+export const listServiceCustomers = (signal?: AbortSignal) => apiClient.get<ServiceCustomer[]>('/private/service/customers', signal);
 /** Read-only plan/usage view for the signed-in service customer. */
 export const getServiceCustomerPlan = () => apiClient.get<ServiceCustomer>('/private/service/customers/plan');
 export const getSharedOperatingProfile = () => apiClient.get<SharedOperatingProfileView>('/private/service/customers/profile');
@@ -51,4 +51,4 @@ export const updateServiceCustomerLimits = (id: number, body: ServiceCustomerLim
   apiClient.post<void>(`/private/service/customers/${id}/limits`, { ...body, oldPassword: hashPassword(body.oldPassword) });
 export const exportServiceCustomer = (id: number) => apiClient.get<Record<string, unknown>>(`/private/service/customers/${id}/export`);
 export const deleteServiceCustomer = (id: number, oldPassword: string, terminateDevices = false) =>
-  apiClient.del<void>(`/private/service/customers/${id}`, { oldPassword: hashPassword(oldPassword), terminateDevices });
+  deleteWithBody<void>(`/private/service/customers/${id}`, { oldPassword: hashPassword(oldPassword), terminateDevices });

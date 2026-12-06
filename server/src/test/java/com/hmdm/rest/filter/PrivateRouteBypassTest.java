@@ -5,6 +5,16 @@ import com.hmdm.persistence.domain.User;
 import com.hmdm.plugin.PluginList;
 import com.hmdm.persistence.domain.UserRole;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.persistence.CustomerDAO;
+import com.hmdm.persistence.mapper.CustomerMapper;
+import com.hmdm.rest.json.Response;
+import com.hmdm.rest.resource.AgentAdminResource;
+import com.hmdm.rest.resource.ApplicationResource;
+import com.hmdm.rest.resource.ConfigurationResource;
+import com.hmdm.rest.resource.DeviceResource;
+import com.hmdm.rest.resource.ServiceCustomerResource;
+import com.hmdm.rest.resource.UserResource;
+import com.hmdm.testsupport.Fakes;
 import com.mdmesh.fixture.FixturePrivateResource;
 import com.mdmesh.fixture.FixturePublicResource;
 import org.glassfish.jersey.internal.MapPropertiesDelegate;
@@ -12,6 +22,7 @@ import org.glassfish.jersey.server.ApplicationHandler;
 import org.glassfish.jersey.server.ContainerRequest;
 import org.glassfish.jersey.server.ContainerResponse;
 import org.glassfish.jersey.server.ResourceConfig;
+import org.glassfish.jersey.jackson.JacksonFeature;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -203,6 +214,38 @@ public class PrivateRouteBypassTest {
         try {
             assertEquals(200, get(app, "private/users/current").getStatus());
             assertEquals(200, get(app, "plugins/push/private/search").getStatus());
+        } finally {
+            SecurityContext.release();
+        }
+    }
+
+    @Test
+    public void serviceProviderOperatorsCanReadTheProfileButCannotReachPrivateDeviceOrPluginResources() throws Exception {
+        Fakes.FakeMapper<CustomerMapper> mapper = new Fakes.FakeMapper<>(CustomerMapper.class)
+                .answer("findSharedOperatingProfile", args -> "service-provider");
+        CustomerDAO customers = new CustomerDAO(mapper.mapper, null, null, null, null, null, null, "target", 2, null);
+        ServiceCustomerResource service = new ServiceCustomerResource(customers, null, null, null, "shared");
+        ApplicationHandler app = new ApplicationHandler(new ResourceConfig(
+                PushPlugin.class, Agent.class, PrivateRouteGuard.class, JacksonFeature.class)
+                .registerInstances(service, new UserResource(), new DeviceResource(), new ApplicationResource(),
+                        new ConfigurationResource(), new AgentAdminResource()));
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+        try {
+            SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
+            for (String path : new String[]{"private/devices/number/old", "private/configurations/1",
+                    "private/applications/search", "private/agent/v1/devices/enrolled", "plugins/push/private/search"}) {
+                ContainerResponse denied = get(app, path);
+                assertEquals(path, 200, denied.getStatus());
+                assertEquals(path, "error.permission.denied", ((Response) denied.getEntity()).getMessage());
+            }
+            assertEquals(Response.ResponseStatus.OK,
+                    ((Response) get(app, "private/service/customers/profile").getEntity()).getStatus());
+            assertEquals(Response.ResponseStatus.OK,
+                    ((Response) get(app, "private/users/management").getEntity()).getStatus());
+            assertEquals("checked in", get(app, "public/agent/v1/checkin").getEntity());
+
+            SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
+            assertEquals("messages", get(app, "plugins/push/private/search").getEntity());
         } finally {
             SecurityContext.release();
         }

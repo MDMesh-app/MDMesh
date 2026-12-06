@@ -125,7 +125,8 @@ export function AppsLibrary({
   const maySetChecksum = usePermission(CORE_ACTION_ACCESS.setAppChecksum);
   const mayUpload = usePermission(CORE_ACTION_ACCESS.uploadFile);
   const canEditSha = (a: Application) => maySetChecksum && !!a.url && !sourceOf(a, baseUrl).hosted && !a.commonApplication;
-  const canRemove = (a: Application) => !a.commonApplication || !!user?.superAdmin;
+  const canRemove = (a: Application) =>
+    user?.resourceDeletionAllowed !== false && (!a.commonApplication || !!user?.superAdmin);
 
   // An APK MDMesh doesn't host installs only with a known SHA-256: set it on the version the app installs.
   async function editSha256(app: Application) {

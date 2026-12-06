@@ -82,6 +82,23 @@ public interface ConfigurationMapper {
             "AND settings.newDeviceConfigurationId = #{configurationId})"})
     boolean isPlatformCustomerStarterConfiguration(@Param("configurationId") Integer configurationId);
 
+    @Select("SELECT EXISTS (SELECT 1 FROM configurations c WHERE c.id = #{id} AND ("
+            + "EXISTS (SELECT 1 FROM ("
+            + "SELECT applicationId AS appId, id AS versionId FROM applicationVersions "
+            + "WHERE id IN (c.mainAppId, c.contentAppId) "
+            + "UNION ALL SELECT applicationId, applicationVersionId FROM configurationApplications WHERE configurationId = c.id "
+            + "UNION ALL SELECT applicationId, NULL FROM configurationApplicationSettings WHERE extRefId = c.id "
+            + "UNION ALL SELECT applicationId, NULL FROM configurationApplicationParameters WHERE configurationId = c.id"
+            + ") refs LEFT JOIN applications a ON a.id = refs.appId LEFT JOIN customers owner ON owner.id = a.customerId "
+            + "WHERE refs.appId IS NOT NULL AND (a.id IS NULL OR (a.customerId <> c.customerId AND NOT owner.master) "
+            + "OR (refs.versionId IS NOT NULL AND NOT EXISTS "
+            + "(SELECT 1 FROM applicationVersions v WHERE v.id = refs.versionId AND v.applicationId = a.id)))) "
+            + "OR EXISTS (SELECT 1 FROM (SELECT c.backgroundImageFileId AS fileId "
+            + "UNION ALL SELECT fileId FROM configurationFiles WHERE configurationId = c.id) refs "
+            + "LEFT JOIN uploadedFiles f ON f.id = refs.fileId "
+            + "WHERE refs.fileId IS NOT NULL AND (f.id IS NULL OR f.customerId <> c.customerId))))")
+    boolean hasOutsideCustomerReferences(@Param("id") int configurationId);
+
     @Select({"SELECT configurations.* " +
             "FROM configurations " +
             "INNER JOIN users ON users.id = #{userId} " +

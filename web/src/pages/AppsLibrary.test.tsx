@@ -20,7 +20,7 @@ const REMOVER: AuthUser = {
 
 afterEach(() => vi.restoreAllMocks());
 
-function open() {
+function open(user = REMOVER) {
   let library = [SCANNER, LEGACY];
   stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
@@ -29,7 +29,7 @@ function open() {
     if (p === '/applications/1' && init?.method === 'DELETE') library = library.filter((a) => a.id !== 1);
     return null;
   });
-  renderInConsole(<AppRoutes />, { path: '/apps', user: REMOVER });
+  renderInConsole(<AppRoutes />, { path: '/apps', user });
 }
 
 const main = () => within(screen.getByRole('main'));
@@ -41,6 +41,12 @@ async function loaded() {
 }
 
 describe('Library row actions', () => {
+  it('keeps the library visible but hides removal when Shared Mode denies deletion', async () => {
+    open({ ...REMOVER, serviceMode: true, resourceDeletionAllowed: false });
+    await loaded();
+    expect(main().queryByRole('button', { name: 'More for Scanner' })).toBeNull();
+  });
+
   it('keeps a lone Remove from library in the row’s “…”, not as a button', async () => {
     open();
     await loaded();

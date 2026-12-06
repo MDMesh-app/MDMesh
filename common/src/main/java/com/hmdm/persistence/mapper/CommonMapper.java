@@ -89,6 +89,10 @@ public interface CommonMapper {
     })
     void saveLanguageSettings(Settings settings);
 
+    @Insert("INSERT INTO settings(customerId, newDeviceConfigurationId) VALUES (#{customerId}, #{configurationId}) "
+            + "ON CONFLICT (customerId) DO UPDATE SET newDeviceConfigurationId = EXCLUDED.newDeviceConfigurationId")
+    void saveEnrollmentConfiguration(@Param("customerId") int customerId, @Param("configurationId") int configurationId);
+
     @Insert({
             "INSERT INTO settings (" +
                     "createNewDevices, " +

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { getConfigurations, type Configuration } from '../api/configurations';
-import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
+import { getCustomerEnrollmentConfiguration, mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
+import { useAuth } from '../auth/AuthContext';
+import { useTrustedCustomers } from '../data/useTrustedCustomers';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
@@ -225,9 +227,15 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
 export function EnrollPage() {
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
+  const { user } = useAuth();
+  const customerEnrollment = user?.serviceMode === true && !user.superAdmin;
+  const trustedEnrollment = user?.serviceMode === true && user.superAdmin === true;
+  const mustBindConfiguration = customerEnrollment || trustedEnrollment;
+  const { customers, error: customersError } = useTrustedCustomers(trustedEnrollment);
+  const [owner, setOwner] = useState('');
 
   const [method, setMethod] = useState<Method>('qr');
-  const [defaultId] = useState(readDefault);
+  const [defaultId, setDefaultId] = useState(() => mustBindConfiguration ? '' : readDefault());
   const [cfgId, setCfgId] = useState(defaultId);
   const [uses, setUses] = useState(1);
   const [validHours, setValidHours] = useState(24);
@@ -259,7 +267,7 @@ export function EnrollPage() {
   const now = useNowUntil(30_000, token?.expiresAt);
   /** Server time of the first code made on this visit: devices enrolled since then show up on the page. */
   const [since, setSince] = useState<number | undefined>(undefined);
-  const { arrivals, watching, unsupported: arrivalsUnsupported, watchAgain } = useArrivals(since);
+  const { arrivals, watching, unsupported: arrivalsUnsupported, watchAgain } = useArrivals(since, Number(owner) || undefined);
   const { news: arrivalSaid, clear: clearArrivalNews } = useArrivalNews(arrivals, since != null && !arrivalsUnsupported, watching);
   const arrivalsHead = useRef<HTMLHeadingElement>(null);
   const lookAgain = () => {
@@ -272,15 +280,23 @@ export function EnrollPage() {
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
 
   const loadConfigs = useCallback(() => {
+    setMintReady(false);
     setConfigsFailed(false);
     setConfigs(null);
-    getConfigurations()
-      .then((list) => setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name))))
+    Promise.all([getConfigurations(), customerEnrollment ? getCustomerEnrollmentConfiguration() : null])
+      .then(([list, enrollmentId]) => {
+        if (customerEnrollment) {
+          const id = list.some((config) => config.id === enrollmentId) ? String(enrollmentId) : '';
+          setDefaultId(id);
+          setCfgId(id);
+        }
+        setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name)));
+      })
       .catch(() => {
         setConfigs([]);
         setConfigsFailed(true);
       });
-  }, []);
+  }, [customerEnrollment]);
 
   useEffect(() => {
     loadConfigs();
@@ -298,7 +314,9 @@ export function EnrollPage() {
     };
   }, []);
 
-  const selected = useMemo(() => configs?.find((c) => String(c.id) === cfgId) ?? null, [configs, cfgId]);
+  const choices = useMemo(() => trustedEnrollment && configs
+    ? configs.filter((config) => String(config.customerId) === owner) : configs, [configs, owner, trustedEnrollment]);
+  const selected = useMemo(() => choices?.find((c) => String(c.id) === cfgId) ?? null, [choices, cfgId]);
 
   // A stored default that is no longer in the list (deleted, or not usable by this account) falls back to the
   // server setting instead of minting against a dead id, and is forgotten so the next visit doesn't fall back again.
@@ -384,6 +402,10 @@ export function EnrollPage() {
       setTokError(null);
       setBusy(true);
     }
+    if (mustBindConfiguration && !selected) {
+      setBusy(false);
+      return;
+    }
     const t = setTimeout(
       () => {
         minted.current = true;
@@ -392,16 +414,17 @@ export function EnrollPage() {
       minted.current ? MINT_SETTLE_MS : 0,
     );
     return () => clearTimeout(t);
-  }, [cfgId, uses, validHours, generate, mintReady]);
+  }, [cfgId, uses, validHours, generate, mintReady, mustBindConfiguration, selected]);
 
-  const newCode = () => void generate(cfgId, true, uses, validHours);
+  const canMint = !mustBindConfiguration || (selected !== null && !configsFailed);
+  const newCode = () => { if (canMint) void generate(cfgId, true, uses, validHours); };
 
   /** Stop every code that still works, then make a new one for the current choices (the shown one stopped too). */
   const stopAll = async () => {
     setStopping(true);
     setStopError(null);
     try {
-      const res = await revokeAllEnrollTokens();
+      const res = await revokeAllEnrollTokens(Number(owner) || undefined);
       shown.current = null;
       setReplaced(null);
       setStopOpen(false);
@@ -411,7 +434,7 @@ export function EnrollPage() {
         'Codes stopped',
         n === null ? 'Every enrollment code stopped working. A new code is ready.' : `${n} code${n === 1 ? '' : 's'} stopped working. A new code is ready.`,
       );
-      void generate(cfgId, false, uses, validHours);
+      if (canMint) void generate(cfgId, false, uses, validHours);
     } catch (err) {
       setStopError(revokeError(err));
     } finally {
@@ -423,7 +446,7 @@ export function EnrollPage() {
     setStopOpen(true);
   };
 
-  const givesName = selected?.name ?? (cfgId ? `Configuration #${cfgId}` : 'Server default');
+  const givesName = selected?.name ?? (cfgId ? `Configuration #${cfgId}` : mustBindConfiguration ? 'Choose a configuration' : 'Server default');
   // What the code does, not what was asked: an older server ignores both choices and makes a single-use 24 h code.
   const limitsIgnored = !!token && !token.limitsApplied && (uses !== 1 || validHours !== 24);
   let devicesHelp: string;
@@ -488,7 +511,7 @@ export function EnrollPage() {
 
   const configHelp = configsFailed ? (
     <>
-      Couldn&rsquo;t load configurations, so the code uses the server default.{' '}
+      {mustBindConfiguration ? 'Couldn’t load configurations.' : 'Couldn’t load configurations, so the code uses the server default.'}{' '}
       <LinkButton tone="inline" onClick={loadConfigs}>
         Retry
       </LinkButton>
@@ -500,15 +523,34 @@ export function EnrollPage() {
   const chooseCard = (
     <Card gap={16} aria-labelledby="v2-enroll-choose" className="v2-enroll__choose">
       <CardHeader number={1} title="Choose what the device gets" titleId="v2-enroll-choose" />
+      {trustedEnrollment ? (
+        <Field label="Customer" help={customersError || (customers?.length === 0 ? 'No active customers available.' : undefined)}>
+          <Select value={owner} disabled={!customers?.length} onChange={(event) => {
+            ++mintSeq.current;
+            setOwner(event.target.value);
+            setCfgId('');
+            setSince(undefined);
+            setToken(null);
+            shown.current = null;
+            setReplaced(null);
+          }}>
+            <option value="" disabled>Choose a customer</option>
+            {customers?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+          </Select>
+        </Field>
+      ) : null}
       <Field label="Configuration" help={configHelp}>
-        <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)} disabled={configs === null}>
-          {configs === null ? (
+        <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)}
+          disabled={choices === null || (mustBindConfiguration && choices.length === 0)}>
+          {choices === null ? (
             <option value={cfgId}>Loading configurations…</option>
           ) : (
             <>
-              <option value="">{SERVER_SETTING}</option>
+              {mustBindConfiguration
+                ? <option value="" disabled>{choices.length ? 'Choose a configuration' : 'No configurations available'}</option>
+                : <option value="">{SERVER_SETTING}</option>}
               {configsFailed && cfgId ? <option value={cfgId}>{`Configuration #${cfgId}`}</option> : null}
-              {configs.map((c) => (
+              {choices.map((c) => (
                 <option key={String(c.id)} value={String(c.id)}>
                   {c.name}
                   {String(c.id) === defaultId ? ' (default)' : ''}
@@ -648,7 +690,7 @@ export function EnrollPage() {
           )}
         </div>
         <div className="v2-qr__actions">
-          <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy}>
+          <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy || !canMint}>
             {busy ? 'Making a code…' : 'New code'}
           </Button>
         </div>
@@ -693,7 +735,7 @@ export function EnrollPage() {
       {tokError ? (
         <Callout tone="alert" role="alert" icon={<IconAlert />} className="v2-errorstate">
           <span className="v2-errorstate__text">{tokError}</span>
-          <Button size="sm" onClick={newCode} disabled={busy}>
+          <Button size="sm" onClick={newCode} disabled={busy || !canMint}>
             Retry
           </Button>
         </Callout>
@@ -743,7 +785,7 @@ export function EnrollPage() {
               </span>
             )}
             <div>
-              <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy}>
+              <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy || !canMint}>
                 {busy && token ? 'Making a token…' : 'New token'}
               </Button>
             </div>
@@ -806,7 +848,7 @@ export function EnrollPage() {
         title="Enrollment codes"
         titleId="v2-enroll-codes"
         actions={
-          <Button size="sm" variant="danger" onClick={openStop}>
+          <Button size="sm" variant="danger" onClick={openStop} disabled={trustedEnrollment && !owner}>
             Stop all codes
           </Button>
         }
@@ -865,7 +907,9 @@ export function EnrollPage() {
         size="sm"
         role="alertdialog"
         title="Stop all enrollment codes?"
-        description="Every code that still works stops now: this one, codes you replaced, and codes other admins made, printed or shared ones too. Devices already enrolled stay enrolled. A new code is made for your choices."
+        description={trustedEnrollment
+          ? 'All active codes for the selected customer stop working. Devices already enrolled stay enrolled.'
+          : 'Every code that still works stops now, including printed or shared codes. Devices already enrolled stay enrolled.'}
         onClose={() => {
           if (!stopping) setStopOpen(false);
         }}

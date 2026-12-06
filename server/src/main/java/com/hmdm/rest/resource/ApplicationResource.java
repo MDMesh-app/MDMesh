@@ -391,7 +391,7 @@ public class ApplicationResource {
     @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response removeApplication(@PathParam("id") @ApiParam("Application ID") Integer id) {
-        if (!SecurityContext.get().hasPermission("edit_applications")) {
+        if (!SecurityContext.get().isResourceDeletionAllowed() || !SecurityContext.get().hasPermission("edit_applications")) {
             logger.error("Unauthorized attempt to remove application by user " +
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
@@ -463,7 +463,7 @@ public class ApplicationResource {
     @Path("/versions/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response removeApplicationVersion(@PathParam("id") @ApiParam("Application Version ID") Integer id) {
-        if (!SecurityContext.get().hasPermission("edit_application_versions")) {
+        if (!SecurityContext.get().isResourceDeletionAllowed() || !SecurityContext.get().hasPermission("edit_application_versions")) {
             logger.error("Unauthorized attempt to delete application version by user " +
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();

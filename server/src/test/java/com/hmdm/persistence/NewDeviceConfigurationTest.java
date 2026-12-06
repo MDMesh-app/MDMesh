@@ -12,6 +12,7 @@ import com.hmdm.testsupport.Fakes.FakeMapper;
 import org.junit.After;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -100,6 +101,13 @@ public class NewDeviceConfigurationTest {
         FakeMapper<DeviceMapper> devices = devicesWithGroups();
         unsecureDAO(devices, OWN_CONFIG, OWN_GROUP).createNewDeviceForToken("new-device", CUSTOMER, null);
         assertTrue(devices.calls.toString(), devices.callsTo("insertDeviceGroups").size() == 1);
+    }
+
+    @Test
+    public void tokenEnrollmentPrefersTheSharedEnrollmentGroupToLegacySettings() {
+        FakeMapper<DeviceMapper> devices = devicesWithGroups().answer("findEnrollmentDefaultGroup", a -> OWN_GROUP);
+        unsecureDAO(devices, OWN_CONFIG, OTHER_GROUP).createNewDeviceForToken("new-device", CUSTOMER, OWN_CONFIG);
+        assertEquals(java.util.Collections.singletonList(OWN_GROUP), devices.callsTo("insertDeviceGroups").get(0).args[1]);
     }
 
     @Test

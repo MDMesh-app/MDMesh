@@ -80,7 +80,7 @@ public class ServiceCustomerResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response profile() {
         if (!allowed()) return Response.PERMISSION_DENIED();
-        return Response.OK(new SharedOperatingProfileView(customers.sharedOperatingProfile()));
+        return Response.OK(new SharedOperatingProfileView(customers.sharedOperatingProfile(), customers.platformDeviceCount()));
     }
 
     /**
@@ -100,8 +100,9 @@ public class ServiceCustomerResource {
         Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
                 body.getOldPassword(), request);
         if (refused != null) return refused;
+        if (customers.platformDeviceCount() > 0) return Response.ERROR("error.service.profile.platform.devices");
         if (!customers.updateSharedOperatingProfile(profile)) return Response.ERROR("error.service.profile.update");
-        return Response.OK(new SharedOperatingProfileView(profile));
+        return Response.OK(new SharedOperatingProfileView(profile, 0));
     }
 
     /** A tenant can inspect its own plan and usage, but never change it. */

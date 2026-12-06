@@ -252,15 +252,16 @@ public class DeviceGroupAccessTest {
     }
 
     @Test
-    public void trustedFamilySuperAdminCanBulkChangeAnotherCustomersDevice() {
+    public void trustedFamilySuperAdminCanPassBulkDeviceAccessCheckAcrossCustomers() {
         com.hmdm.persistence.domain.User admin = Fakes.superAdmin(1, 1);
         SecurityContext.release();
         SecurityContext.init(admin);
         SecurityContext.get().setCrossCustomerSuperAdminAccess(true);
 
-        assertEquals(1, dao.updateDevicesConfiguration(Fakes.list(OTHER_CUSTOMER_DEVICE), OWN_CONFIG).size());
+        dao.requireAllAccessibleForUpdate(new Integer[]{OTHER_CUSTOMER_DEVICE});
         assertTrue("trusted-family mode must request the explicit cross-customer bulk query",
                 (Boolean) fake.callsTo("inaccessibleDevices").get(0).args[4]);
+        assertTrue(noDeviceWrites());
     }
 
     @Test

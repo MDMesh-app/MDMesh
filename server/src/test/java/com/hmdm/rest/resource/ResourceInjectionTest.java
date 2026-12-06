@@ -64,6 +64,8 @@ public class ResourceInjectionTest {
             protected void configure() {
                 bindConstant().annotatedWith(Names.named("base.url")).to("https://mdm.example");
                 bindConstant().annotatedWith(Names.named("files.directory")).to("/tmp");
+                bindConstant().annotatedWith(Names.named("base.directory")).to("/tmp");
+                bindConstant().annotatedWith(Names.named("usage.scenario")).to("private");
                 bind(ConfigurationDAO.class).toInstance(new ConfigurationDAO(null, null, null, null, "https://mdm.example", "/tmp", null));
                 bind(ApplicationDAO.class).toInstance(new ApplicationDAO(null, null, "files", "https://mdm.example", "", null));
                 bind(PushService.class).toInstance(new PushService(null, null, null, null, false));

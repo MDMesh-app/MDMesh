@@ -8,6 +8,10 @@
   "properties": {
     "revision": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 hex of the canonical JSON of this object without `revision`" },
     "configurationId": { "type": "integer" },
+    "operatingProfile": {
+      "enum": ["trusted-family", "service-provider"],
+      "description": "Shared install assertion for agents advertising device.configProfileSeal. Once an agent receives service-provider, it rejects later documents with a missing or weaker assertion."
+    },
     "policies": {
       "type": "object", "additionalProperties": { "type": "boolean" },
       "properties": { "wifi": {"type":"boolean", "description":"false = lock Wi-Fi settings (not the radio)"}, "wifiRadio": {"type":"boolean", "description":"1.4: false = radio off, true = radio on"}, "locationServices": {"type":"boolean", "description":"1.6: Android 11+ Device Owner, false = Location services off, true = on; locked while managed"}, "bluetooth": {"type":"boolean"}, "camera": {"type":"boolean", "description":"false = disable all camera access"}, "usbStorage": {"type":"boolean"}, "screenshots": {"type":"boolean"}, "factoryReset": {"type":"boolean"}, "safeBoot": {"type":"boolean"} },

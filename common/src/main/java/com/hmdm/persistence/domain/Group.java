@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -41,6 +42,16 @@ public class Group implements CustomerData, Serializable {
 
     @ApiModelProperty(hidden = true)
     private int customerId;
+    private boolean enrollmentDefault;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public boolean isEnrollmentDefault() {
+        return enrollmentDefault;
+    }
+
+    public void setEnrollmentDefault(boolean enrollmentDefault) {
+        this.enrollmentDefault = enrollmentDefault;
+    }
 
     public Group() {
     }

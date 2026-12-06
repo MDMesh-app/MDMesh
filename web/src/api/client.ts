@@ -153,8 +153,8 @@ export const apiClient = {
     request<T>(path, { method: 'POST', body, text: true, signal }),
   put: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
     request<T>(path, { method: 'PUT', body, signal }),
-  del: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>(path, { method: 'DELETE', body, signal }),
+  del: <T>(path: string, signal?: AbortSignal) =>
+    request<T>(path, { method: 'DELETE', signal }),
   postForm: <T>(path: string, form: FormData, signal?: AbortSignal) =>
     request<T>(path, { method: 'POST', body: form, signal }),
 };

@@ -74,6 +74,11 @@ public class CustomerResource {
     private UserDAO userDAO;
     private MailchimpService mailchimpService;
     private CurrentPasswordCheck currentPassword;
+    private boolean sharedInstallation;
+
+    void configureUsageScenario(@javax.inject.Named("usage.scenario") String scenario) {
+        sharedInstallation = "shared".equalsIgnoreCase(scenario);
+    }
 
     public CustomerResource() {
     }
@@ -88,19 +93,21 @@ public class CustomerResource {
     @Inject
     public CustomerResource(CustomerDAO customerDAO, UnsecureDAO unsecureDAO, UserDAO userDAO, MailchimpService mailchimpService,
                             LoginThrottle loginThrottle,
-                            com.hmdm.rest.resource.support.KioskBackgroundImageAssets kioskImages) {
+                            com.hmdm.rest.resource.support.KioskBackgroundImageAssets kioskImages,
+                            @javax.inject.Named("usage.scenario") String scenario) {
         this.customerDAO = customerDAO;
         this.unsecureDAO = unsecureDAO;
         this.userDAO = userDAO;
         this.mailchimpService = mailchimpService;
         this.currentPassword = new CurrentPasswordCheck(userDAO, unsecureDAO, loginThrottle);
         this.kioskImages = kioskImages;
+        configureUsageScenario(scenario);
     }
 
     /** Tests that don't involve kiosk background images. */
     public CustomerResource(CustomerDAO customerDAO, UnsecureDAO unsecureDAO, UserDAO userDAO, MailchimpService mailchimpService,
                             LoginThrottle loginThrottle) {
-        this(customerDAO, unsecureDAO, userDAO, mailchimpService, loginThrottle, null);
+        this(customerDAO, unsecureDAO, userDAO, mailchimpService, loginThrottle, null, "private");
     }
 
     private com.hmdm.rest.resource.support.KioskBackgroundImageAssets kioskImages;
@@ -172,7 +179,7 @@ public class CustomerResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response updateCustomer(Customer customer, @Context HttpServletRequest req) {
-        if (notSuperAdmin("save a customer")) {
+        if (sharedInstallation || notSuperAdmin("save a customer")) {
             return Response.PERMISSION_DENIED();
         }
         try {
@@ -274,7 +281,7 @@ public class CustomerResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response removeCustomer(@PathParam("id") Integer id, CurrentPassword body,
                                    @Context HttpServletRequest req) {
-        if (notSuperAdmin("delete a customer")) {
+        if (sharedInstallation || notSuperAdmin("delete a customer")) {
             return Response.PERMISSION_DENIED();
         }
         try {
@@ -298,7 +305,7 @@ public class CustomerResource {
     @Path("/{id}/edit")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getCustomerForUpdate(@PathParam("id") Integer id) {
-        if (notSuperAdmin("read a customer")) {
+        if (sharedInstallation || notSuperAdmin("read a customer")) {
             return Response.PERMISSION_DENIED();
         }
         try {
@@ -333,7 +340,7 @@ public class CustomerResource {
     public Response impersonateCustomer(@PathParam("id") Integer id,
                                         @Context HttpServletRequest req,
                                         @Context HttpServletResponse res) throws IOException {
-        if (notSuperAdmin("impersonate a customer")) {
+        if (notSuperAdmin("impersonate a customer") || id == null || !SecurityContext.get().canAccessCustomer(id)) {
             return Response.PERMISSION_DENIED();
         }
         if (ConsoleSession.isImpersonated(req)) {

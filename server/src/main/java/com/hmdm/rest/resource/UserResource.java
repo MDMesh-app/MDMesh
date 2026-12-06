@@ -106,7 +106,8 @@ public class UserResource {
             boolean admin = u.isSuperAdmin() || userDAO.isOrgAdmin(u);
             java.util.Map<String, Boolean> capabilities = new java.util.LinkedHashMap<>();
             capabilities.put("users", admin);
-            capabilities.put("roles", u.isSuperAdmin() || (admin && unsecureDAO.isSingleCustomer()));
+            capabilities.put("roles", !SecurityContext.get().isServiceProviderOperator()
+                    && (u.isSuperAdmin() || (admin && unsecureDAO.isSingleCustomer())));
             return Response.OK(capabilities);
         }).orElse(Response.PERMISSION_DENIED());
     }
@@ -163,6 +164,8 @@ public class UserResource {
             User userDetails = userDAO.getUserDetails(u.getId());
             userDetails.setPassword(null);
             userDetails.setDeploymentAdmin(unsecureDAO.mayManageDeployment(userDetails));
+            userDetails.setResourceDeletionAllowed(SecurityContext.get().getResourceDeletionAllowed());
+            userDetails.setPlatformOnly(SecurityContext.get().isServiceProviderOperator());
 
             return Response.OK(userDetails);
         }).orElse(Response.OK(null));

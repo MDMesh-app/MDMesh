@@ -384,11 +384,11 @@ public class DeviceResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response updateDeviceGroupBulk(DeviceGroupBulkRequest request) {
-        final boolean canEditDevices = SecurityContext.get().hasPermission("edit_devices");
+        final boolean canEditDevices = SecurityContext.get().isResourceDeletionAllowed()
+                && SecurityContext.get().hasPermission("edit_devices");
 
-        if (!(canEditDevices)) {
-            log.error("Unauthorized attempt to delete devices",
-                    SecurityException.onCustomerDataAccessViolation(0, "device"));
+        if (!canEditDevices) {
+            log.warn("Bulk regroup refused for user {}", SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
 

@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /** The new service endpoint is superadmin-only and serializes its deliberately narrow summary view. */
@@ -123,12 +124,27 @@ public class ServiceCustomerResourceTest {
 
     @Test
     public void profileChangeRevokesEveryExistingSessionToken() {
-        customers.answer("updateSharedOperatingProfile", a -> 1);
+        customers.answer("findSharedOperatingProfile", a -> "trusted-family")
+                .answer("findSharedOperatingProfileSealedAt", a -> null)
+                .answer("updateSharedOperatingProfile", a -> 1);
         SecurityContext.init(Fakes.superAdmin(1, 1));
 
-        assertTrue(dao.updateSharedOperatingProfile(com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY));
+        assertTrue(dao.updateSharedOperatingProfile(com.hmdm.persistence.domain.SharedOperatingProfile.SERVICE_PROVIDER));
         assertEquals(1, customers.callsTo("updateSharedOperatingProfile").size());
+        assertEquals(1, customers.callsTo("revokePlatformEnrollmentTokens").size());
         assertEquals(1, users.callsTo("clearAllAuthTokens").size());
+    }
+
+    @Test
+    public void platformDevicesPreventPromotionBeforeAnySessionsOrCodesAreRevoked() {
+        customers.answer("findSharedOperatingProfile", a -> "trusted-family")
+                .answer("findSharedOperatingProfileSealedAt", a -> null)
+                .answer("countPlatformDevices", a -> 1L);
+        SecurityContext.init(Fakes.superAdmin(1, 1));
+
+        assertFalse(dao.updateSharedOperatingProfile(com.hmdm.persistence.domain.SharedOperatingProfile.SERVICE_PROVIDER));
+        assertTrue(customers.callsTo("updateSharedOperatingProfile").isEmpty());
+        assertTrue(customers.callsTo("revokePlatformEnrollmentTokens").isEmpty());
     }
 
     @Test

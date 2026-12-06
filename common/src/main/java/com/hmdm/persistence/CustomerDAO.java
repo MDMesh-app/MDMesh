@@ -80,6 +80,7 @@ public class CustomerDAO {
     private final ApplicationSettingDAO applicationSettingDAO;
     private final int orgAdminRoleId;
     private final EventService eventService;
+    private Path serviceProviderSeal;
 
     @Inject
     public CustomerDAO(CustomerMapper mapper,
@@ -102,6 +103,11 @@ public class CustomerDAO {
         this.applicationSettingDAO = applicationSettingDAO;
         this.orgAdminRoleId = orgAdminRoleId;
         this.eventService = eventService;
+    }
+
+    @Inject
+    void configureServiceProviderSeal(@Named("base.directory") String baseDirectory) {
+        serviceProviderSeal = Paths.get(baseDirectory, "service-provider.seal");
     }
 
     /** Deletes the customer and its accounts. It takes the current user's password, as deleting an account does. */
@@ -197,12 +203,14 @@ public class CustomerDAO {
      * password, as creating an account does; checked here, before anything is written.
      */
     public String insertCustomer(Customer customer) {
+        requireCustomerCreationApproval(customer);
         return insertCustomer(customer, true, provisioningSettings(), false);
     }
 
     /** Service-mode bootstrap: a tenant gets management defaults, never invented device records. */
     @Transactional
     public String provisionServiceCustomer(Customer customer) {
+        requireCustomerCreationApproval(customer);
         // Legacy shared schemas require a non-null prefix even though Service Mode
         // deliberately creates no placeholder device numbers. Keep it internal and
         // collision-resistant rather than exposing a meaningless legacy field in
@@ -223,21 +231,25 @@ public class CustomerDAO {
         configuration.setDescription("Initial configuration for " + customer.getName());
         configuration.setCustomerId(customer.getId());
         configurationMapper.insertConfiguration(configuration);
+        settingDAO.saveEnrollmentConfigurationForCustomer(customer.getId(), configuration.getId());
 
         Group group = new Group();
         group.setName(customer.getName() + " Devices");
         group.setCustomerId(customer.getId());
+        group.setEnrollmentDefault(true);
         deviceMapper.insertGroup(group);
         return credentials;
     }
 
-    private String insertCustomer(Customer customer, boolean createDefaultDevices, Settings masterSettings,
-                                  boolean forcePasswordReset) {
+    private void requireCustomerCreationApproval(Customer customer) {
         if (!SecurityContext.get().isSuperAdmin()) {
             throw SecurityException.onAdminDataAccessViolation("create new customer account");
         }
         userDAO.requireConfirmedPassword("create customer " + customer.getName());
-        
+    }
+
+    private String insertCustomer(Customer customer, boolean createDefaultDevices, Settings masterSettings,
+                                  boolean forcePasswordReset) {
         log.debug("Creating customer account: {}", customer);
 
         File customerFilesDir;
@@ -478,6 +490,17 @@ public class CustomerDAO {
         return ServiceCustomerStatus.ACTIVE.value().equals(mapper.findServiceStatus(customerId));
     }
 
+    public boolean canManageCustomerAsTrustedOperator(int customerId) {
+        SecurityContext context = SecurityContext.get();
+        return context.isSuperAdmin() && context.canAccessCustomer(customerId)
+                && sharedOperatingProfile() == SharedOperatingProfile.TRUSTED_FAMILY
+                && isServiceCustomerActive(customerId);
+    }
+
+    public long platformDeviceCount() {
+        return mapper.countPlatformDevices();
+    }
+
     /** Changes a non-master shared-service tenant's lifecycle state. */
     public boolean updateServiceCustomerStatus(int customerId, ServiceCustomerStatus status) {
         if (!SecurityContext.get().isSuperAdmin()) {
@@ -491,9 +514,35 @@ public class CustomerDAO {
 
     /** Shared installations fail closed to service-provider when upgrading an older schema or reading a bad value. */
     public SharedOperatingProfile sharedOperatingProfile() {
-        // The durable promotion marker wins even if a manual SQL edit changes the descriptive column back.
-        if (mapper.findSharedOperatingProfileSealedAt() != null) return SharedOperatingProfile.SERVICE_PROVIDER;
-        return SharedOperatingProfile.from(mapper.findSharedOperatingProfile());
+        // Only a confirmed absence permits trusted-family access. An unreadable marker fails closed.
+        if (serviceProviderSeal != null && !Files.notExists(serviceProviderSeal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return SharedOperatingProfile.SERVICE_PROVIDER;
+        }
+        boolean sealed = mapper.findSharedOperatingProfileSealedAt() != null;
+        String stored = sealed ? SharedOperatingProfile.SERVICE_PROVIDER.value() : mapper.findSharedOperatingProfile();
+        if (SharedOperatingProfile.SERVICE_PROVIDER.value().equals(stored)) {
+            try {
+                persistServiceProviderSeal();
+            } catch (IOException e) {
+                log.error("Could not persist the service-provider seal", e);
+            }
+        }
+        return SharedOperatingProfile.from(stored);
+    }
+
+    private void persistServiceProviderSeal() throws IOException {
+        if (serviceProviderSeal == null) return;
+        try (java.nio.channels.FileChannel marker = java.nio.channels.FileChannel.open(serviceProviderSeal,
+                java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)) {
+            marker.force(true);
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            if (!Files.isRegularFile(serviceProviderSeal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw e;
+        }
+        // Persist the directory entry as well as the file on the supported Linux deployments.
+        try (java.nio.channels.FileChannel directory = java.nio.channels.FileChannel.open(serviceProviderSeal.getParent(),
+                java.nio.file.StandardOpenOption.READ)) {
+            directory.force(true);
+        }
     }
 
     /**
@@ -505,9 +554,19 @@ public class CustomerDAO {
         if (!SecurityContext.get().isSuperAdmin()) {
             throw SecurityException.onAdminDataAccessViolation("change shared operating profile");
         }
-        if (profile == null) throw new IllegalArgumentException("A shared operating profile is required");
+        if (profile != SharedOperatingProfile.SERVICE_PROVIDER ||
+                !sharedOperatingProfile().canPromoteTo(profile)) return false;
+        if (platformDeviceCount() > 0) return false;
         boolean changed = mapper.updateSharedOperatingProfile(profile.value()) > 0;
-        if (changed) userDAO.revokeAllSessions();
+        if (changed) {
+            mapper.revokePlatformEnrollmentTokens(System.currentTimeMillis());
+            userDAO.revokeAllSessions();
+            try {
+                persistServiceProviderSeal();
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not persist the service-provider seal", e);
+            }
+        }
         return changed;
     }
 

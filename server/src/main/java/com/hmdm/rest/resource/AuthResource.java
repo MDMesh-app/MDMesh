@@ -212,6 +212,9 @@ public class AuthResource {
                 resp.addHeader("Set-Cookie", knownBrowser);
             }
 
+            user.setResourceDeletionAllowed(sharedMode ? user.isSuperAdmin() || userDAO.isOrgAdmin(user) : null);
+            user.setPlatformOnly(sharedMode && user.isSuperAdmin()
+                    && customerDAO.sharedOperatingProfile() != com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY);
             return Response.OK(new UserView(user, sharedMode));
         } catch (Exception e) {
             e.printStackTrace();

@@ -1,5 +1,10 @@
 import { apiClient } from './client';
 
+export async function getCustomerEnrollmentConfiguration(): Promise<number | null> {
+  const settings = await apiClient.get<{ newDeviceConfigurationId?: number }>('/private/settings');
+  return settings?.newDeviceConfigurationId ?? null;
+}
+
 // Mint an enrollment token (see server agent v1 contract):
 //   POST /rest/private/agent/v1/token  ->  { token, ... }
 // The token is embedded into the device's QR provisioning bundle. The exact
@@ -39,8 +44,9 @@ export async function mintEnrollToken(
  * included: POST /rest/private/agent/v1/token/revoke-all -> { revoked }. Devices already enrolled are not affected.
  * A server that predates it answers 404.
  */
-export async function revokeAllEnrollTokens(): Promise<{ revoked?: number }> {
-  return (await apiClient.post<{ revoked?: number } | undefined>('/private/agent/v1/token/revoke-all', {})) ?? {};
+export async function revokeAllEnrollTokens(customerId?: number): Promise<{ revoked?: number }> {
+  const query = customerId == null ? '' : `?customerId=${customerId}`;
+  return (await apiClient.post<{ revoked?: number } | undefined>(`/private/agent/v1/token/revoke-all${query}`, {})) ?? {};
 }
 
 /** A device that enrolled since a code was made: GET /rest/private/agent/v1/devices/enrolled (server 0.5+). */
@@ -64,9 +70,10 @@ export interface EnrolledSince {
  * The devices (this user may see) enrolled at or after `since` (server time), newest first, at most `limit`. A server
  * that predates it answers 404.
  */
-export async function listEnrolledSince(since: number, limit = 25, signal?: AbortSignal): Promise<EnrolledSince> {
+export async function listEnrolledSince(since: number, limit = 25, signal?: AbortSignal, customerId?: number): Promise<EnrolledSince> {
+  const customer = customerId == null ? '' : `&customerId=${customerId}`;
   const res = await apiClient.get<Partial<EnrolledSince> | null>(
-    `/private/agent/v1/devices/enrolled?since=${encodeURIComponent(String(since))}&limit=${limit}`,
+    `/private/agent/v1/devices/enrolled?since=${encodeURIComponent(String(since))}&limit=${limit}${customer}`,
     signal,
   );
   return {

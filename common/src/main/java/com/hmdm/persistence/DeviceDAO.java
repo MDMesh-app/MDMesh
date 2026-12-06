@@ -367,8 +367,9 @@ public class DeviceDAO extends AbstractDAO<Device> {
      */
     @Transactional
     public boolean insertDeviceWithinLimit(Device device, int deviceLimit) {
-        int customerId = SecurityContext.get().getCurrentCustomerId().orElse(device.getCustomerId());
-        if (!CustomerDeviceLimit.roomForOne(deviceLimit, () -> this.mapper.lockCustomerDevices(customerId), () -> {
+        int customerId = ownerOfNewDevice(device);
+        int limit = sharedInstallation ? customerDAO.findById(customerId).getDeviceLimit() : deviceLimit;
+        if (!CustomerDeviceLimit.roomForOne(limit, () -> this.mapper.lockCustomerDevices(customerId), () -> {
             Long n = this.mapper.countAllDevicesForCustomer(customerId);
             return n == null ? 0L : n;
         })) {
@@ -380,18 +381,47 @@ public class DeviceDAO extends AbstractDAO<Device> {
 
     @Transactional
     public void insertDevice(Device device) {
-        insertRecord(device, d -> {
-            requireUsableConfiguration(d.getConfigurationId(), null);
-            requireUsableGroups(d.getGroups(), null);
-            d.updateFastSearch(fastSearchChars);
-            this.mapper.insertDevice(d);
-            if (d.getGroups() != null && !d.getGroups().isEmpty()) {
-                this.mapper.insertDeviceGroups(
-                        d.getId(), d.getGroups().stream().map(LookupItem::getId).collect(Collectors.toList())
-                );
+        if (sharedInstallation && SecurityContext.get().isSuperAdmin()) {
+            device.setCustomerId(ownerOfNewDevice(device));
+            if (device.getGroups() != null && !device.getGroups().isEmpty()) {
+                throw SecurityException.onDeviceAccessViolation(device);
             }
-            this.eventService.fireEvent(new DeviceInfoUpdatedEvent(d.getId()));
-        });
+            writeNewDevice(device);
+        } else {
+            if (sharedInstallation) ownerOfNewDevice(device);
+            insertRecord(device, d -> {
+                requireUsableConfiguration(d.getConfigurationId(), null);
+                if (!SecurityContext.get().isResourceDeletionAllowed() && d.getGroups() != null && !d.getGroups().isEmpty()) {
+                    throw SecurityException.onDeviceAccessViolation(d);
+                }
+                requireUsableGroups(d.getGroups(), null);
+                writeNewDevice(d);
+            });
+        }
+    }
+
+    private int ownerOfNewDevice(Device device) {
+        SecurityContext context = SecurityContext.get();
+        int owner = context.getCurrentCustomerId().orElse(device.getCustomerId());
+        if (!sharedInstallation) return owner;
+        Integer configurationOwner = device.getConfigurationId() == null ? null
+                : mapper.findConfigurationOwner(device.getConfigurationId());
+        if (configurationOwner == null || (context.isSuperAdmin()
+                ? !customerDAO.canManageCustomerAsTrustedOperator(configurationOwner)
+                : configurationOwner != owner || !customerDAO.isServiceCustomerActive(owner))) {
+            throw SecurityException.onDeviceAccessViolation(device);
+        }
+        return configurationOwner;
+    }
+
+    private void writeNewDevice(Device device) {
+        device.updateFastSearch(fastSearchChars);
+        this.mapper.insertDevice(device);
+        if (device.getGroups() != null && !device.getGroups().isEmpty()) {
+            this.mapper.insertDeviceGroups(
+                    device.getId(), device.getGroups().stream().map(LookupItem::getId).collect(Collectors.toList()));
+        }
+        this.eventService.fireEvent(new DeviceInfoUpdatedEvent(device.getId()));
     }
 
     /**
@@ -429,17 +459,20 @@ public class DeviceDAO extends AbstractDAO<Device> {
                 throw new AgentDeviceRenameException(agentNumber);
             }
             requireUsableConfiguration(device.getConfigurationId(), dbDevice.getConfigurationId());
-            requireUsableGroups(device.getGroups(), dbDevice.getGroups());
+            boolean mayManageGroups = SecurityContext.get().isResourceDeletionAllowed();
+            if (mayManageGroups) requireUsableGroups(device.getGroups(), dbDevice.getGroups());
             device.setCustomerId(dbDevice.getCustomerId());
             device.updateFastSearch(fastSearchChars);
 
             final Integer currentUserId = SecurityContext.get().getCurrentUser().get().getId();
             this.mapper.updateDevice(device);
-            this.mapper.removeDeviceGroupsByDeviceId(currentUserId, device.getCustomerId(), device.getId());
-            if (device.getGroups() != null && !device.getGroups().isEmpty()) {
-                this.mapper.insertDeviceGroups(
-                        device.getId(), device.getGroups().stream().map(LookupItem::getId).collect(Collectors.toList())
-                );
+            if (mayManageGroups) {
+                this.mapper.removeDeviceGroupsByDeviceId(currentUserId, device.getCustomerId(), device.getId());
+                if (device.getGroups() != null && !device.getGroups().isEmpty()) {
+                    this.mapper.insertDeviceGroups(
+                            device.getId(), device.getGroups().stream().map(LookupItem::getId).collect(Collectors.toList())
+                    );
+                }
             }
             updated[0] = true;
         }, SecurityException::onDeviceAccessViolation);

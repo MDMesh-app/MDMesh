@@ -3,9 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { forceSync } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
+import { useAuth } from '../auth/AuthContext';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
 import { useNow } from '../data/useNow';
-import { CORE_ACTION_ACCESS } from '../ext/core/access';
+import { AGENT_ROLLOUT_ACCESS, CORE_ACTION_ACCESS } from '../ext/core/access';
 import { withCoreDevicesParts } from '../ext/core/lists';
 import { ORDER } from '../ext/core/order';
 import {
@@ -72,6 +73,7 @@ import { ISSUE_ORDER, ISSUE_REASON, issueKind, type IssueKind, type Presence } f
 import { notConnected } from '../data/presence';
 import { useFleetSync } from '../data/useFleetSync';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
+import { DeviceGroupMembershipModal } from './DeviceGroupMembershipModal';
 import './DevicesPage.css';
 
 type View = 'table' | 'cards';
@@ -142,6 +144,9 @@ export function DevicesPage() {
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
   // (ext/core/lists.tsx). A role without edit_devices gets the list to read.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
+  const showRollout = usePermission(AGENT_ROLLOUT_ACCESS);
+  const { user } = useAuth();
+  const canManageGroups = canEdit && user?.serviceMode === true && user.resourceDeletionAllowed === true && !user.superAdmin;
   const extensionColumns = useListColumns('devices');
   const bulkActions = useBulkActions();
 
@@ -218,6 +223,7 @@ export function DevicesPage() {
   const [dialog, setDialog] = useState<
     | { kind: 'run'; ids: number[]; devices: DeviceView[] }
     | { kind: 'move' | 'delete'; ids: number[]; label?: string; fromSelection: boolean }
+    | { kind: 'group'; ids: number[] }
     | null
   >(null);
   const [allConfigs, setAllConfigs] = useState<ConfigurationSummary[] | null>(null);
@@ -616,6 +622,7 @@ export function DevicesPage() {
       dupCount={dupOf(d)}
     />
   );
+  const groupNames = (d: DeviceView) => (d.groups ?? []).map(({ name }) => name).join(', ') || '—';
 
   // Core's columns stay the page's own: their cells and sorting read the page's sync and presence state, and the
   // cards view and its sort menu share them. Extension columns take their places among them (ORDER.devicesColumn).
@@ -634,6 +641,9 @@ export function DevicesPage() {
       },
     },
     { key: 'config', order: C.configuration, header: 'Configuration', sortable: true, cell: (d) => configCell(d, 'stack') },
+    ...(user?.serviceMode ? [{
+      key: 'deviceGroups', order: C.configuration + 50, header: 'Groups', cell: groupNames,
+    }] : []),
     { key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d) => orDash(d.androidVersion) },
     {
       key: 'lastSeen',
@@ -732,6 +742,9 @@ export function DevicesPage() {
       hint="Shift-click for a range"
     >
       <BulkActions actions={bulkActions} rows={selectedRows} helpers={helpers} />
+      {canManageGroups ? <Button size="sm" onClick={() => setDialog({ kind: 'group', ids: selectedIds })}>
+        Change groups
+      </Button> : null}
     </BulkSelectionBar>
   ) : null;
 
@@ -875,6 +888,7 @@ export function DevicesPage() {
                   </div>
                   <div className="v2-devices-card__config">{configCell(d, 'row')}</div>
                   <dl className="v2-devices-card__facts">
+                    {user?.serviceMode ? <div><dt>Groups</dt><dd>{groupNames(d)}</dd></div> : null}
                     <div>
                       <dt>Android</dt>
                       <dd className="v2-num">{orDash(d.androidVersion)}</dd>
@@ -934,7 +948,7 @@ export function DevicesPage() {
           aria-label="Needs attention"
           icon={<IconWarning />}
           action={
-            (issues.agentTooOld ?? 0) > 0 ? (
+            showRollout && (issues.agentTooOld ?? 0) > 0 ? (
               <ButtonLink to={`${paths.settings}#agent-rollout`} size="sm">
                 Roll out an agent update
               </ButtonLink>
@@ -1089,6 +1103,10 @@ export function DevicesPage() {
           onClose={() => setDialog(null)}
           onDone={clearSel}
         />
+      ) : null}
+      {shown?.kind === 'group' ? (
+        <DeviceGroupMembershipModal key={opening} open={dialog?.kind === 'group'} ids={shown.ids}
+          onClose={() => setDialog(null)} onDone={async () => { clearSel(); await refreshList(); }} />
       ) : null}
       {shown?.kind === 'move' ? (
         <ChangeConfigurationModal

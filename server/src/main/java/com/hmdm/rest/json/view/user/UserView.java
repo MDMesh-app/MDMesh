@@ -56,6 +56,12 @@ public class UserView {
     public boolean isServiceMode() {
         return serviceMode;
     }
+    public boolean isPlatformOnly() {
+        return user.isPlatformOnly();
+    }
+    public Boolean getResourceDeletionAllowed() {
+        return user.getResourceDeletionAllowed();
+    }
     public UserRoleView getUserRole() {
         return new UserRoleView(user.getUserRole());
     }

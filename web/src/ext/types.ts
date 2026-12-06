@@ -53,6 +53,8 @@ export interface CurrentUser {
   superAdmin: boolean;
   /** True only when the server runs the supported shared Service Mode. */
   serviceMode: boolean;
+  /** The server restricts this superadmin to Service Provider platform operations. */
+  platformOnly?: boolean;
   /**
    * Whether the user reaches every device of the customer: false for one an admin limited to some device groups
    * (the server's SecurityContext.canReachAllDevices). Super-admins always do.

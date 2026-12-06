@@ -27,12 +27,14 @@ export const CORE_ROUTES: readonly RoutePageContribution[] = [
     slot: 'route.page',
     id: 'devices',
     path: paths.devices,
+    requires: CORE_PAGE_ACCESS.devices,
     component: lazyComponent(() => import('../../pages/DevicesPage'), 'DevicesPage'),
   },
   {
     slot: 'route.page',
     id: 'device',
     path: `${paths.devices}/:id`,
+    requires: CORE_PAGE_ACCESS.devices,
     component: lazyComponent(() => import('../../pages/DeviceDetailPage'), 'DeviceDetailPage'),
   },
   {
@@ -75,6 +77,7 @@ export const CORE_ROUTES: readonly RoutePageContribution[] = [
           slot: 'route.page',
           id: 'gallery',
           path: paths.gallery,
+          requires: CORE_PAGE_ACCESS.devices,
           component: lazyComponent(() => import('../../pages/GalleryPage'), 'default'),
         } as const,
       ]

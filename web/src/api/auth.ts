@@ -34,6 +34,9 @@ export interface AuthUser {
   singleCustomer?: boolean;
   /** True only on a supported shared Service Mode installation. */
   serviceMode?: boolean;
+  /** Service Provider superadmin. Operational data routes are unavailable to this session. */
+  platformOnly?: boolean;
+  resourceDeletionAllowed?: boolean;
   userRole?: {
     /** Seeded roles: 1 super-admin, 2 admin, 3 user (UserRole.id). */
     id?: number;

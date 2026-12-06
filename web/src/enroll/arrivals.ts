@@ -60,7 +60,7 @@ export interface ArrivalsWatch {
  * Looks for devices enrolled since `since` every few seconds while the page is visible: none while hidden (at once
  * when shown again), nothing after unmount, and not after {@link ARRIVALS_WATCH_MS}. `since` undefined: not looking.
  */
-export function useArrivals(since: number | undefined): ArrivalsWatch {
+export function useArrivals(since: number | undefined, customerId?: number): ArrivalsWatch {
   const [devices, setDevices] = useState<EnrolledDevice[]>([]);
   const [watching, setWatching] = useState(true);
   const [unsupported, setUnsupported] = useState(false);
@@ -83,7 +83,7 @@ export function useArrivals(since: number | undefined): ArrivalsWatch {
       }
       running = true;
       try {
-        const res = await listEnrolledSince(since, PAGE, ctrl.signal);
+        const res = await listEnrolledSince(since, PAGE, ctrl.signal, customerId);
         if (on) {
           setDevices(res.devices);
           // The server's clock, so the SETTING_UP_MS "hasn't checked in" rule holds whatever the browser's clock says.
@@ -119,7 +119,7 @@ export function useArrivals(since: number | undefined): ArrivalsWatch {
       clearTimeout(t);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [since, round, unsupported]);
+  }, [since, customerId, round, unsupported]);
 
   const watchAgain = useCallback(() => setRound((r) => r + 1), []);
   return {

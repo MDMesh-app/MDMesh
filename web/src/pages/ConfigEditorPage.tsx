@@ -78,6 +78,8 @@ import { CoreConfigProvider, type CoreConfigSection } from '../ext/core/config';
 import { useConfigSections, type ConfigSectionMeta } from '../ext/hosts/ConfigSections';
 import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
+import { useAuth } from '../auth/AuthContext';
+import { useTrustedCustomers } from '../data/useTrustedCustomers';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
 import { KioskBackgroundField, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
@@ -395,6 +397,12 @@ function Editor({
   const [copying, setCopying] = useState(false);
   // Duplicate (PUT /configurations/copy) and Delete both need copy_config (ext/core/access.ts).
   const canCopy = usePermission(CORE_ACTION_ACCESS.copyConfig);
+  const { user } = useAuth();
+  const mustChooseOwner = isNew && user?.serviceMode === true && user.superAdmin === true;
+  const { customers, error: customersError } = useTrustedCustomers(mustChooseOwner);
+  const [owner, setOwner] = useState('');
+  const ownerReady = !mustChooseOwner || customers?.some((customer) => String(customer.id) === owner);
+  const canDelete = canCopy && user?.resourceDeletionAllowed !== false;
   // What the server checks for a save (ConfigurationResource PUT): configurations, and add_config for a new one.
   const mayEdit = usePermission(CORE_PAGE_ACCESS.configurations);
   const mayAdd = usePermission(CORE_ACTION_ACCESS.addConfig);
@@ -586,13 +594,16 @@ function Editor({
   }
 
   async function doSave() {
-    if (backgroundUploading) return;
+    if (backgroundUploading || !ownerReady) return;
     setBusy(true);
     try {
       // The whole configuration goes back (the server replaces every column and list), with the name as validated.
       // Its `extensions` are the loaded ones, with the namespaces the sections changed on top (saveConfiguration).
       const name = String(draft.name ?? '').trim();
-      await saveConfiguration({ ...draft, name, extensions: baseline.extensions }, host.changed);
+      await saveConfiguration({
+        ...draft, name, extensions: baseline.extensions,
+        ...(mustChooseOwner ? { customerId: Number(owner) } : {}),
+      }, host.changed);
       toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
       const watch: ConfigWatch | undefined =
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
@@ -885,7 +896,7 @@ function Editor({
   // Duplicate = the server copy (PUT /configurations/copy), the same path as the list's Duplicate: it copies every
   // setting, the apps, configuration files and app settings of the saved configuration.
   const actions = isNew ? (
-    <Button size="lg" variant="primary" onClick={requestSave} disabled={busy || !appsReady || backgroundUploading}>
+    <Button size="lg" variant="primary" onClick={requestSave} disabled={busy || !appsReady || backgroundUploading || !ownerReady}>
       {busy ? 'Creating…' : 'Create configuration'}
     </Button>
   ) : !canCopy ? null : readOnly ? (
@@ -897,9 +908,11 @@ function Editor({
       <Button icon={<IconCopy />} onClick={() => setCopying(true)}>
         Duplicate
       </Button>
-      <Button variant="danger" icon={<IconTrash />} onClick={() => setDeleting(true)}>
-        Delete
-      </Button>
+      {canDelete ? (
+        <Button variant="danger" icon={<IconTrash />} onClick={() => setDeleting(true)}>
+          Delete
+        </Button>
+      ) : null}
     </>
   );
 
@@ -925,6 +938,14 @@ function Editor({
           Identity
         </h2>
         <div className="v2-cfged-identity">
+          {mustChooseOwner ? (
+            <Field label="Customer" help={customersError || (customers?.length === 0 ? 'No active customers available.' : undefined)}>
+              <Select value={owner} disabled={!customers?.length} onChange={(event) => setOwner(event.target.value)}>
+                <option value="" disabled>Choose a customer</option>
+                {customers?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+              </Select>
+            </Field>
+          ) : null}
           <Field
             label={
               <span className="v2-cfged-labelline">

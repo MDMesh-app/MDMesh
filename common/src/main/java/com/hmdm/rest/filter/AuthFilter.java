@@ -139,7 +139,8 @@ public class AuthFilter implements Filter {
             // A session opened by signing in as another account goes on only while that admin still may, and only while
             // it lasts: another request may have ended it (failing this check) since its user was read above
             User impersonator = markers.impersonated
-                    ? userDAO.impersonatorIfStillAllowed(markers.impersonatedBy, markers.impersonatorToken, dbUser)
+                    ? userDAO.impersonatorIfStillAllowed(markers.impersonatedBy, markers.impersonatorToken, dbUser,
+                            allowsCrossCustomerSuperAdminAccess())
                     : null;
             if (markers.impersonated && (impersonator == null || !ConsoleSession.isLive(session))) {
                 ConsoleSession.endSession(session);
@@ -162,9 +163,16 @@ public class AuthFilter implements Filter {
     }
 
     private void applyOperatingProfileBoundary(User user) {
-        if (sharedMode && user != null && user.isSuperAdmin() && customerDAO != null) {
-            SecurityContext.get().setCrossCustomerSuperAdminAccess(
-                    customerDAO.sharedOperatingProfile() == com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY);
+        if (sharedMode && user != null) {
+            SecurityContext.get().setResourceDeletionAllowed(user.isSuperAdmin() || userDAO.isOrgAdmin(user));
+            if (user.isSuperAdmin()) {
+                SecurityContext.get().setCrossCustomerSuperAdminAccess(allowsCrossCustomerSuperAdminAccess());
+            }
         }
+    }
+
+    private boolean allowsCrossCustomerSuperAdminAccess() {
+        return !sharedMode || (customerDAO != null &&
+                customerDAO.sharedOperatingProfile() == com.hmdm.persistence.domain.SharedOperatingProfile.TRUSTED_FAMILY);
     }
 }

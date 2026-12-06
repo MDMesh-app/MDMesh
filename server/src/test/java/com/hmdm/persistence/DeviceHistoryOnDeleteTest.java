@@ -91,6 +91,8 @@ public class DeviceHistoryOnDeleteTest {
             protected void configure() {
                 Properties props = new Properties();
                 props.setProperty("files.directory", "/nonexistent-mdmesh-test-files");
+                props.setProperty("base.directory", "/nonexistent-mdmesh-test-files");
+                props.setProperty("usage.scenario", "private");
                 props.setProperty("role.orgadmin.id", "2");
                 props.setProperty("launcher.package", "com.hmdm.launcher");
                 props.setProperty("device.fast.search.chars", "5");

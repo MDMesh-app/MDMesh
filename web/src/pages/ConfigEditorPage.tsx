@@ -87,6 +87,7 @@ import { KioskBackgroundPreview } from './configurations/KioskPreview';
 import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
+import { ExistingKioskApps } from './configurations/ExistingKioskApps';
 import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
 import {
   extrasUnchecked,
@@ -404,6 +405,8 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     || norm(before.backgroundImageFocalX) !== norm(after.backgroundImageFocalX)
     || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
+  if (JSON.stringify(Object.entries(before.existingKioskApps ?? {}).sort())
+    !== JSON.stringify(Object.entries(after.existingKioskApps ?? {}).sort())) out.add('existingKioskApps');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
   return out;
 }
@@ -1164,6 +1167,13 @@ function Editor({
               </details>
             );
           }}
+        />
+        <ExistingKioskApps
+          configurationId={initial.id}
+          selected={draft.existingKioskApps ?? {}}
+          managedPackages={new Set(allowed.flatMap(({ pkg }) => pkg ? [pkg] : []))}
+          readOnly={readOnly || !canSave}
+          onChange={(next) => set('existingKioskApps', next)}
         />
         <details className="v2-cfged-apps__note">
           <summary>What On devices does</summary>

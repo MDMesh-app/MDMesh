@@ -2,6 +2,16 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
+## Kiosk access to installed apps
+
+Open a saved configuration and choose **Apps → Add from device scan**. Select a device assigned to the configuration,
+choose a launchable app from its saved scan, and use **Scan now** if the inventory needs refreshing. The picker shows
+the Android package name so you can distinguish apps with the same label. Choose **Save and apply** to update the
+kiosk on devices using that configuration.
+
+The entry grants kiosk access on devices where the package is installed and launchable. Apps managed through the
+Library keep their own install and visibility settings. Removing a scanned entry clears its kiosk access.
+
 ## Configuration reference
 
 **Docker:** settings live in `.env`, in the install directory (template: [`.env.example`](../.env.example)). After

@@ -1,0 +1,83 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { Route, Routes } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { renderInConsole, settled, stubApi } from '../../test/console';
+import { ConfigEditorPage } from '../ConfigEditorPage';
+import { ExistingKioskApps } from './ExistingKioskApps';
+
+describe('existing kiosk apps', () => {
+  it('adds the exact package from a device scan and removes only the configuration entry', async () => {
+    const meet = 'com.google.android.apps.tachyon';
+    const fetch = stubApi((url) => {
+      if (url.endsWith('/devices/search')) {
+        return { devices: { items: [{ id: 9, number: 'nord', configurationId: 2, description: 'Nord' }], totalItemsCount: 1 } };
+      }
+      if (url.includes('/devices/nord/commands?')) {
+        return [{ type: 'apps.scan', status: 'done', completedAt: 1, detail: JSON.stringify({ apps: [
+          { pkg: meet, label: 'Meet', launchable: true },
+          { pkg: 'com.example.background', label: 'Background only', launchable: false },
+        ] }) }];
+      }
+      return null;
+    });
+    function Editor() {
+      const [selected, setSelected] = useState<Record<string, string>>({});
+      return <ExistingKioskApps configurationId={2} selected={selected}
+        managedPackages={new Set(['com.google.android.apps.meetings'])} readOnly={false} onChange={setSelected} />;
+    }
+    renderInConsole(<Editor />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add from device scan' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(meet)).toBeTruthy();
+    expect(within(dialog).queryByText('Background only')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Meet to kiosk' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    expect(await screen.findByText(meet)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Meet from kiosk' }));
+    expect(screen.queryByText(meet)).toBeNull();
+    const deviceSearch = fetch.mock.calls.find(([url]) => String(url).endsWith('/devices/search'));
+    expect(JSON.parse(String(deviceSearch?.[1]?.body))).toMatchObject({ configurationId: 2 });
+    expect(fetch.mock.calls.some(([url, request]) => String(url).includes('/commands') && request?.method === 'POST')).toBe(false);
+    await settled();
+  });
+
+  it('saves the scanned package through the configuration editor', async () => {
+    const meet = 'com.google.android.apps.tachyon';
+    const fetch = stubApi((url, request) => {
+      if (url.endsWith('/private/configurations/2')) return { id: 2, name: 'Addison', kioskMode: true };
+      if (url.endsWith('/private/configurations/applications/2')) return [];
+      if (url.endsWith('/devices/search')) {
+        return { devices: { items: [{ id: 9, number: 'nord', configurationId: 2 }], totalItemsCount: 1 } };
+      }
+      if (url.includes('/devices/nord/commands?')) {
+        return [{ type: 'apps.scan', status: 'done', completedAt: 1,
+          detail: JSON.stringify({ apps: [{ pkg: meet, label: 'Meet', launchable: true }] }) }];
+      }
+      if (request?.method === 'PUT') return JSON.parse(String(request.body));
+      return [];
+    });
+    renderInConsole(
+      <Routes>
+        <Route path="/configurations/:id" element={<ConfigEditorPage />} />
+        <Route path="/configurations" element={<p>Configuration list</p>} />
+      </Routes>,
+      { path: '/configurations/2' },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from device scan' }));
+    const picker = await screen.findByRole('dialog');
+    fireEvent.click(await within(picker).findByRole('button', { name: 'Add Meet to kiosk' }));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save and apply' }));
+    const confirm = screen.queryByRole('dialog');
+    if (confirm) fireEvent.click(within(confirm).getByRole('button', { name: 'Save and apply' }));
+    await waitFor(() => {
+      const save = fetch.mock.calls.find(([url, request]) =>
+        String(url).endsWith('/private/configurations') && request?.method === 'PUT');
+      expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ existingKioskApps: { [meet]: 'Meet' } });
+    });
+    await settled();
+  });
+});

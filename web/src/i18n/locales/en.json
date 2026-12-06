@@ -123,6 +123,87 @@
   "configurations.delete.refused.newDevices": {
     "defaultMessage": "It is the configuration for new devices. Choose another one first."
   },
+  "configurations.existingApps.add": {
+    "defaultMessage": "Add"
+  },
+  "configurations.existingApps.addNamed": {
+    "defaultMessage": "Add {app} to kiosk"
+  },
+  "configurations.existingApps.added": {
+    "defaultMessage": "Added"
+  },
+  "configurations.existingApps.confirmLabel": {
+    "defaultMessage": "Already-installed apps"
+  },
+  "configurations.existingApps.device": {
+    "defaultMessage": "Scan source"
+  },
+  "configurations.existingApps.deviceError": {
+    "defaultMessage": "Could not load devices for this configuration."
+  },
+  "configurations.existingApps.done": {
+    "defaultMessage": "Done"
+  },
+  "configurations.existingApps.help": {
+    "defaultMessage": "The kiosk shows these apps on devices where they are installed and launchable. MDMesh will not install them."
+  },
+  "configurations.existingApps.loadingDevices": {
+    "defaultMessage": "Loading devices…"
+  },
+  "configurations.existingApps.loadingScan": {
+    "defaultMessage": "Loading saved scan…"
+  },
+  "configurations.existingApps.managed": {
+    "defaultMessage": "Visibility comes from the managed app settings."
+  },
+  "configurations.existingApps.managedApp": {
+    "defaultMessage": "Managed app"
+  },
+  "configurations.existingApps.nextDevices": {
+    "defaultMessage": "Next devices"
+  },
+  "configurations.existingApps.noApps": {
+    "defaultMessage": "No launchable apps match."
+  },
+  "configurations.existingApps.noDevices": {
+    "defaultMessage": "This page has no available devices assigned to the configuration."
+  },
+  "configurations.existingApps.noScan": {
+    "defaultMessage": "No saved app scan for this device."
+  },
+  "configurations.existingApps.open": {
+    "defaultMessage": "Add from device scan"
+  },
+  "configurations.existingApps.pickerTitle": {
+    "defaultMessage": "Add installed apps to kiosk"
+  },
+  "configurations.existingApps.previousDevices": {
+    "defaultMessage": "Previous devices"
+  },
+  "configurations.existingApps.remove": {
+    "defaultMessage": "Remove"
+  },
+  "configurations.existingApps.removeNamed": {
+    "defaultMessage": "Remove {app} from kiosk"
+  },
+  "configurations.existingApps.scan": {
+    "defaultMessage": "Scan now"
+  },
+  "configurations.existingApps.scanDate": {
+    "defaultMessage": "Saved scan from {date}"
+  },
+  "configurations.existingApps.scanError": {
+    "defaultMessage": "The device did not return a scan. Check that it is connected and try again."
+  },
+  "configurations.existingApps.scanning": {
+    "defaultMessage": "Scanning…"
+  },
+  "configurations.existingApps.search": {
+    "defaultMessage": "Search scanned apps"
+  },
+  "configurations.existingApps.title": {
+    "defaultMessage": "Already installed on devices"
+  },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },

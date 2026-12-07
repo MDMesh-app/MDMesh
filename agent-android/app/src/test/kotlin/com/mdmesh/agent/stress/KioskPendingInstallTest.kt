@@ -56,6 +56,16 @@ class KioskPendingInstallTest : KioskHarness() {
         assertFalse(splashShowing())
     }
 
+    /** Behind a system dialog (started, not resumed): an app it can't open is said so at once, not on HOME's return. */
+    @Test fun anAppInstalledWithoutALauncherEntryWhileHomeIsCoveredGetsTheNotice() {
+        enterWhileInstalling()
+        ctl!!.pause()
+        install(pinned, launchable = false)
+        installEnded()
+        assertNotNull(missingNotice())
+        assertEquals(0, pinnedStarts())
+    }
+
     @Test fun aMissingAppWhoseInstallStartsWaitsOnTheSplash() {
         launch(null)
         uninstall(pinned)

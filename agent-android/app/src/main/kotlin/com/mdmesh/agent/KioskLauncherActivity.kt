@@ -424,16 +424,16 @@ class KioskLauncherActivity : ComponentActivity() {
     }
 
     /**
-     * The pinned app's install started or ended while it isn't installed: the splash waits for it, the grid says it's
-     * missing ([launchPinned]).
+     * The pinned app's install started or ended: the splash waits for it, the grid says it's missing or can't be
+     * opened ([launchPinned]). Installed and launchable, packageChanges or [onReturnedToFront] opens it.
      */
     private fun onPendingInstallsChanged() {
         val p = active ?: return
-        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" && !isInstalled(it) } ?: return
+        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" } ?: return
         val pending = pkg in pendingInstalls
-        val waitingInVain = (screen as? KioskScreen.Splash)?.installing == true && !pending
-        val missingButComing = pending && (screen as? KioskScreen.Grid)?.missingApp == pkg
-        if (waitingInVain || missingButComing) launchPinned(p)
+        val ended = (screen as? KioskScreen.Splash)?.installing == true && !pending && launchIntentFor(pkg) == null
+        val missingButComing = pending && !isInstalled(pkg) && (screen as? KioskScreen.Grid)?.missingApp == pkg
+        if (ended || missingButComing) launchPinned(p)
     }
 
     /** The splash, while the pinned app [pkg] is not installed yet ([launchPinned]). */

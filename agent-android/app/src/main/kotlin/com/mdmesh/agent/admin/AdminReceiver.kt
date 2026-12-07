@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
  * injected graph. The signing certificate of the app that owns this receiver is what
  * the DO binding is tied to — see the release signing note in `app/build.gradle.kts`.
  */
+@Suppress("TooManyFunctions")
 class AdminReceiver : DeviceAdminReceiver() {
 
     override fun onEnabled(context: Context, intent: Intent) {
@@ -38,12 +39,14 @@ class AdminReceiver : DeviceAdminReceiver() {
         grantLocationAccess(context)
         protectAgentProcess(context)
         val hasQrBundle = intent.hasExtra(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
+        if (hasQrBundle) markQrProvisioned(context)
         applyNonQrProvisioning(context, allowBuildDefaults = !hasQrBundle)
         CheckInWorker.schedule(context)
     }
 
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
         super.onProfileProvisioningComplete(context, intent)
+        markQrProvisioned(context)
         // Fully-managed provisioning finished. Set the org id FIRST so getEnrollmentSpecificId()
         // is populated before the first check-in reports the hardware id (see HardwareIdCollector).
         setStableOrganizationId(context)
@@ -193,15 +196,20 @@ class AdminReceiver : DeviceAdminReceiver() {
          * reads parameters from Managed Configurations (`getApplicationRestrictions`) first, falling
          * back to optional build-time defaults (`BuildConfig`) when baked into a custom build.
          */
-        fun applyNonQrProvisioning(context: Context, allowBuildDefaults: Boolean = true) {
+        private fun markQrProvisioned(context: Context) {
+            context.applicationContext.getSharedPreferences("non_qr_provisioning", Context.MODE_PRIVATE)
+                .edit().putBoolean("qr_provisioned", true).apply()
+        }
+
+        fun applyNonQrProvisioning(context: Context, allowBuildDefaults: Boolean = true): kotlinx.coroutines.Job? {
             val appCtx = context.applicationContext
-            val dpm = appCtx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
+            val dpm = appCtx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             val pkg = appCtx.packageName
-            if (!dpm.isDeviceOwnerApp(pkg)) return
+            if (dpm == null || !dpm.isDeviceOwnerApp(pkg)) return null
             setStableOrganizationId(appCtx)
             val admin = componentName(appCtx)
 
-            CoroutineScope(Dispatchers.IO).launch {
+            return CoroutineScope(Dispatchers.IO).launch {
                 runCatching {
                     val shouldSchedule = com.mdmesh.core.sync.EnrollmentManager.mutex.withLock {
                         applyNonQrLocked(appCtx, dpm, admin, pkg, allowBuildDefaults)
@@ -228,6 +236,7 @@ class AdminReceiver : DeviceAdminReceiver() {
                 ?.forEach { target -> runCatching { dpm.setApplicationHidden(admin, target, true) } }
         }
 
+        @Suppress("CyclomaticComplexMethod")
         private suspend fun applyNonQrLocked(
             appCtx: Context,
             dpm: DevicePolicyManager,
@@ -235,10 +244,12 @@ class AdminReceiver : DeviceAdminReceiver() {
             pkg: String,
             allowBuildDefaults: Boolean,
         ): Boolean {
+            val prefs = appCtx.getSharedPreferences("non_qr_provisioning", Context.MODE_PRIVATE)
+            val useBuildDefaults = allowBuildDefaults && !prefs.getBoolean("qr_provisioned", false)
             val restrictions = runCatching { dpm.getApplicationRestrictions(admin, pkg) }.getOrNull()
             fun resolve(key: String, fallback: String): String? =
                 restrictions?.getString(key)?.takeIf { it.isNotBlank() }
-                    ?: fallback.takeIf { allowBuildDefaults && it.isNotBlank() }
+                    ?: fallback.takeIf { useBuildDefaults && it.isNotBlank() }
 
             val managedUrl = restrictions?.getString(EXTRA_SERVER_URL)?.takeIf { it.isNotBlank() }
             val enrollToken = resolve(EXTRA_ENROLL_TOKEN, com.mdmesh.agent.BuildConfig.MDM_ENROLL_TOKEN)
@@ -255,7 +266,6 @@ class AdminReceiver : DeviceAdminReceiver() {
             } else {
                 val urlChanged = managedUrl != null && serverStore.baseUrl() != prevUrl
                 val tokenStore = stores.enrollTokenStore()
-                val prefs = appCtx.getSharedPreferences("non_qr_provisioning", Context.MODE_PRIVATE)
                 val lastApplied = prefs.getString("last_applied_token", null)
                 val canApplyToken = tokenStore.token().isNullOrBlank() ||
                     (lastApplied != null && lastApplied != enrollToken)

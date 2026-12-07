@@ -81,6 +81,12 @@ describe('the Apps tab', () => {
     await within(await screen.findByRole('tabpanel')).findByRole('table');
     const cell = within(panel()).getByText('com.acme.scanner');
     expect(cell.innerHTML).toBe('com.<wbr>acme.<wbr>scanner');
+    // An app without a name is listed by its package, which wraps the same way; a name is left as it is.
+    const nameless = within(panel()).getAllByText('com.acme.nolabel');
+    expect(nameless.map((c) => c.innerHTML)).toEqual(['com.<wbr>acme.<wbr>nolabel', 'com.<wbr>acme.<wbr>nolabel']);
+    expect(within(panel()).getByText('Scanner').innerHTML).toBe('Scanner');
+    // Both columns may also break inside a part too long for its line (overflow-wrap: anywhere, DeviceDetailPage.css).
+    for (const c of [...nameless, cell]) expect(c.classList.contains('v2-device-apps__name')).toBe(true);
   });
 
   it('says there is no recent scan rather than never scanned, offers Scan now to a role with edit_devices, and hides Export CSV', async () => {

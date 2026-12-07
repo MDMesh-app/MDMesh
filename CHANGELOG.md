@@ -24,8 +24,9 @@ New
   only.
 
 Fixes
-- Console: on a device's **Apps** tab a long package name wraps after its dots instead of widening the table, so
-  Version and Type stay in view.
+- Console: on a device's **Apps** tab a long package name, or an app listed by its package because it has no name,
+  wraps after its dots (and inside a part too long for a line) instead of widening the table, so Version and Type
+  stay in view.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
   instead of running out of the card.

@@ -98,8 +98,9 @@ function wrapAtDots(name: string): ReactNode {
 }
 
 const COLUMNS: ReadonlyArray<Column<AppInfo>> = [
-  { key: 'app', header: 'App', cell: (a) => a.label },
-  { key: 'pkg', header: 'Package', cell: (a) => wrapAtDots(a.pkg), mono: true },
+  // An app without a name is listed by its package: that one wraps after its dots too.
+  { key: 'app', header: 'App', cell: (a) => (a.label === a.pkg ? wrapAtDots(a.pkg) : a.label), className: 'v2-device-apps__name' },
+  { key: 'pkg', header: 'Package', cell: (a) => wrapAtDots(a.pkg), mono: true, className: 'v2-device-apps__name' },
   {
     key: 'version',
     header: 'Version',

@@ -375,7 +375,8 @@ public class UnsecureDAO {
     /**
      * Runs {@code reads} in one read-only REPEATABLE READ transaction, so a save that commits meanwhile is seen by all
      * of them or by none. SET TRANSACTION rather than {@code @Transactional(isolation)}: that one changes the pooled
-     * connection's default, which outlives this transaction.
+     * connection's default, which outlives this transaction. Not for a caller already in a transaction that has run a
+     * query: PostgreSQL refuses SET TRANSACTION there.
      */
     @Transactional
     public <T> T inOneSnapshot(Supplier<T> reads) {

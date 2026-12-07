@@ -60,7 +60,10 @@ class EnrollmentHideOrderTest {
         override fun isHidden(pkg: String) = pkg in hidden
         override fun setupComplete() = complete
         override fun restartWizard() { restarts++ }
-        override fun holdDialogs() { if (dialogs == "shown") calls += "hold"; dialogs = "held" }
+        override fun holdDialogs() {
+            if (dialogs == "shown") calls += "hold"
+            dialogs = "held"
+        }
         override fun liftDialogs() { dialogs = "shown" }
         override fun resumeDialogs() { if (complete) dialogs = "shown" }
         override fun log(message: String) = Unit

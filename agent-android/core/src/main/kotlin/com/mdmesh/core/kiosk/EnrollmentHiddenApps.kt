@@ -88,8 +88,9 @@ object EnrollmentHiddenApps {
         }
         for (wait in RESTART_DELAYS_MS) {
             delay(wait)
-            if (device.setupComplete()) break
-            if (targets.any(device::isHidden)) device.restartWizard() else if (!retries.isActive) break
+            val hidden = targets.any(device::isHidden)
+            if (device.setupComplete() || !hidden && !retries.isActive) break
+            if (hidden) device.restartWizard()
         }
         retries.join()
         if (targets.none(device::isHidden)) device.liftDialogs() else device.resumeDialogs()
@@ -102,5 +103,7 @@ object EnrollmentHiddenApps {
      * The first restart after the wizard's post-enrollment Google check-in (about 3.5 s after `ADMIN_POLICY_COMPLIANCE`
      * on the Lenovo), then twice more should setup still not be complete.
      */
-    private val RESTART_DELAYS_MS = listOf(5_000L, 15_000L, 15_000L)
+    private const val FIRST_RESTART_MS = 5_000L
+    private const val NEXT_RESTART_MS = 15_000L
+    private val RESTART_DELAYS_MS = listOf(FIRST_RESTART_MS, NEXT_RESTART_MS, NEXT_RESTART_MS)
 }

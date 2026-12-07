@@ -14,6 +14,7 @@ import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import com.hmdm.persistence.domain.UploadedFile;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
@@ -25,6 +26,7 @@ import com.hmdm.rest.resource.support.KioskBackgroundImageUrls;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.Fakes.FakeMapper;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -94,8 +96,8 @@ public class AgentKioskEnterImageUrlTest {
         file.setFilePath("kiosk-0123456789ab-beach.jpg");
         file.setExternal(false);
 
-        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, "files", 2, "launcher") {
+        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null,
+                null, null, null, null, null, null, null, null, null, "files", 2, "launcher") {
             @Override public Device getDeviceByNumber(String number) { return devices.get(number); }
             @Override public Device getDeviceById(Integer id) {
                 return devices.values().stream().filter(d -> d.getId().equals(id)).findFirst().orElse(null);

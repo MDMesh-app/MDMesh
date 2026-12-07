@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   getDeviceByNumber,
@@ -229,6 +229,15 @@ function DeviceName({
 /* ===============================================================================================================
    Page
    =============================================================================================================== */
+
+const retryMessages = defineMessages({
+  notSent: { id: 'device.retryApply.notSent', defaultMessage: 'Not sent' },
+  buildFailed: {
+    id: 'device.retryApply.buildFailed',
+    defaultMessage: 'The configuration can’t be built. See the server log.',
+    description: 'Retry apply: the server could not build the configuration, a server plugin failing on it for example',
+  },
+});
 
 /**
  * Device detail, left-rail layout with a tabbed panel. Classic: pages/DeviceDetailPage.tsx. The
@@ -639,7 +648,8 @@ export function DeviceDetailPage() {
 
   /**
    * Retry apply: the server queues the configuration now (an automatic retry after a failure waits an hour) and wakes
-   * the device. Says what happened when nothing was sent: already on its way, already applied, or no live connection.
+   * the device. Says what happened when nothing was sent: already on its way, already applied, no live connection, or
+   * a configuration the server can't build.
    */
   async function retryApply() {
     if (!number) return;
@@ -650,6 +660,8 @@ export function DeviceDetailPage() {
       if (result === 'inSync') toast.push('ok', 'Already applied', 'The device has the current configuration.');
       else if (result === 'unsupported' || result === 'noConfiguration')
         toast.push('warn', 'Not sent', result === 'unsupported' ? 'The device’s agent is too old for configurations.' : 'The device has no configuration.');
+      else if (result === 'buildFailed')
+        toast.push('err', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.buildFailed));
       else if (connected === false) toast.push('warn', ...notConnected(number, 'command'));
       else toast.push('ok', 'Configuration sent again', result === 'alreadyQueued' ? 'It was already on its way; the device was woken.' : '');
     } catch (e) {

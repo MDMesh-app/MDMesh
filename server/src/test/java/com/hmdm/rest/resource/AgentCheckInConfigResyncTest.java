@@ -37,6 +37,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * The real check-in path ({@link AgentResource#checkin} -> {@link ConfigReconciler}) over fake DAOs that keep the
@@ -69,7 +70,29 @@ public class AgentCheckInConfigResyncTest {
             if (configurationReadFails) throw new org.apache.ibatis.exceptions.PersistenceException("connection lost");
             return configuration;
         }
+        /** Runs once before the next app read: a save committing between the reads of one document. */
+        Runnable beforeAppsRead;
+        /** A save that commits during {@link #inOneSnapshot}: its reads don't see it, later ones do. */
+        private Runnable committedDuringSnapshot;
+        private boolean inSnapshot;
+
+        @Override public <T> T inOneSnapshot(java.util.function.Supplier<T> reads) {
+            inSnapshot = true;
+            try {
+                return reads.get();
+            } finally {
+                inSnapshot = false;
+                Runnable r = committedDuringSnapshot;
+                committedDuringSnapshot = null;
+                if (r != null) r.run();
+            }
+        }
+
         @Override public List<Application> getPlainConfigurationAppsOptimized(Integer configurationId) {
+            Runnable r = beforeAppsRead;
+            beforeAppsRead = null;
+            if (r != null && inSnapshot) committedDuringSnapshot = r;
+            else if (r != null) r.run();
             return apps;
         }
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer configurationId) {
@@ -256,6 +279,16 @@ public class AgentCheckInConfigResyncTest {
                 if (type.equals(commands.get(i).getType())) out.add(commands.get(i));
             }
             return out;
+        }
+        @Override public boolean refreshPending(String n, String type, String payload) {
+            boolean changed = false;
+            for (AgentCommand c : commands) {
+                if (type.equals(c.getType()) && "pending".equals(c.getStatus()) && !payload.equals(c.getPayload())) {
+                    c.setPayload(payload);
+                    changed = true;
+                }
+            }
+            return changed;
         }
         @Override public boolean hasOpenOfType(String n, String type) {
             for (AgentCommand c : commands) {
@@ -1039,5 +1072,101 @@ public class AgentCheckInConfigResyncTest {
         assertEquals(1, checkIn("0.5.0", x).size());
         checkIn("0.5.0", x);
         assertEquals("a custom kiosk is not the configured one", false, returnIsCurrent());
+    }
+
+    @Test
+    public void a_configuration_saved_during_a_check_in_never_sends_a_mixed_document() throws Exception {
+        // A kiosk on app A (version 10), applied.
+        Configuration before = unsecureDAO.configuration;
+        before.setKioskMode(true);
+        before.setMainAppId(10);
+        Application a = installed("com.example.a");
+        a.setUsedVersionId(10);
+        unsecureDAO.apps.add(a);
+        String oldRevision = DesiredConfigBuilder.build(before, unsecureDAO.apps, NO_CONTRIBUTORS).getRevision();
+        checkIn("0.5.0", null);
+        assertEquals(0, checkIn("0.5.0", oldRevision).size());
+
+        // The admin switches the kiosk to app B in one save (one transaction: ConfigurationDAO.updateConfiguration).
+        // The device checks in (the periodic check-in, or another device of the fleet) while that save commits:
+        // the commit lands between the reconciler's configuration read and its app read.
+        Configuration after = new Configuration();
+        after.setId(3);
+        after.setDisableSafeBoot(true);
+        after.setManagedAppPermissions(Collections.<ManagedAppPermission>emptyList());
+        after.setKioskMode(true);
+        after.setMainAppId(20);
+        Application b = installed("com.example.b");
+        b.setUsedVersionId(20);
+        List<Application> appsAfter = new ArrayList<>(Collections.singletonList(b));
+        String newRevision = DesiredConfigBuilder.build(after, appsAfter, NO_CONTRIBUTORS).getRevision();
+        unsecureDAO.beforeAppsRead = () -> {
+            unsecureDAO.configuration = after;
+            unsecureDAO.apps = appsAfter;
+        };
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", oldRevision);
+        assertEquals(1, got.size());
+        String sent = revisionOf(got.get(0));
+        assertTrue("the device is sent the configuration before or after the save, never a mix of both: kiosk "
+                        + got.get(0).getPayload().path("kiosk"),
+                oldRevision.equals(sent) || newRevision.equals(sent));
+    }
+
+    @Test
+    public void a_queued_config_apply_carries_the_configuration_as_it_is_when_delivered() throws Exception {
+        checkIn("0.5.0", null);
+        assertEquals(0, checkIn("0.5.0", revision).size()); // applied, in sync
+
+        // The device is offline. The admin changes the configuration, sees the device out of sync and presses Retry
+        // apply: a config.apply is queued, pending until the device checks in.
+        changeConfiguration();
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry());
+
+        // Still offline, the admin changes the configuration again (or moves the device to another configuration).
+        unsecureDAO.configuration.setCamera(false);
+        String latest = DesiredConfigBuilder.build(unsecureDAO.configuration, Collections.<Application>emptyList(),
+                NO_CONTRIBUTORS).getRevision();
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", revision);
+        assertEquals(1, got.size());
+        assertEquals("the device is sent the configuration it has now, not the one from when Retry was pressed",
+                latest, revisionOf(got.get(0)));
+    }
+
+    @Test
+    public void a_delivered_config_apply_is_left_as_the_device_got_it() throws Exception {
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", revision);
+        String sent = changeConfiguration();
+        assertEquals(1, checkIn("0.5.0", revision).size()); // delivered: the device may be applying it now
+
+        unsecureDAO.configuration.setCamera(false);
+        assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
+        assertEquals(sent, ConfigReconcileDecision.revisionOf(commandDAO.commands.get(1)));
+    }
+
+    @Test
+    public void retry_apply_on_a_configuration_a_plugin_breaks_says_it_cannot_be_built() throws Exception {
+        // A server plugin's contributor fails on this configuration (a plugin bug, or bad data it reads).
+        DesiredConfigContributor broken = new DesiredConfigContributor() {
+            @Override public String pluginId() { return "fixture-broken"; }
+            @Override public java.util.Map<String, Boolean> policies(Configuration c, List<Application> apps) {
+                throw new IllegalArgumentException("plugin bug");
+            }
+        };
+        reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.extensionPoints(
+                Collections.<com.hmdm.extension.ConfigurationExtensionValidator>emptySet(),
+                Collections.singleton(broken)));
+        resource = checkInResource(new AppReconciler(null, null, null, null), new InstallHashes(null, unsecureDAO));
+
+        // Every check-in of every device on it: nothing queued, nothing in the answer, one WARN a minute in the log.
+        assertEquals(0, checkIn("0.5.0", null).size());
+        assertEquals(0, configApplies());
+
+        // The admin sees "Out of sync" and presses Retry apply: told why nothing was sent, not an HTTP 500.
+        assertEquals(ConfigReconciler.Retry.BUILD_FAILED, retry());
+        assertEquals("buildFailed", AgentAdminResource.retryResultName(ConfigReconciler.Retry.BUILD_FAILED));
+        assertEquals(0, configApplies());
     }
 }

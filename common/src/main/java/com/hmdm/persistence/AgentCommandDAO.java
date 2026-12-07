@@ -270,6 +270,14 @@ public class AgentCommandDAO {
         return mapper.countOpenOfType(deviceNumber, type) > 0;
     }
 
+    /**
+     * Give the device's command of {@code type} that is still pending (not yet delivered) this {@code payload}. True
+     * when one had another payload and now has this one.
+     */
+    public boolean refreshPending(String deviceNumber, String type, String payload) {
+        return mapper.refreshPending(deviceNumber, type, payload) > 0;
+    }
+
     /** The most recently created command of {@code type} for the device, or null if none exists. */
     public AgentCommand findLatestOfType(String deviceNumber, String type) {
         return mapper.findLatestOfType(deviceNumber, type);

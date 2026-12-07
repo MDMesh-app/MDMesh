@@ -19,6 +19,7 @@ import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.ManagedAppPermission;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.plugin.persistence.domain.DisabledPlugin;
 import com.hmdm.plugin.persistence.domain.Plugin;
 import com.hmdm.plugin.persistence.mapper.PluginMapper;
@@ -93,7 +94,8 @@ public class ForkPluginExtensionPointsTest {
         final Configuration configuration;
 
         OneConfiguration(Configuration configuration) {
-            super(null, null, null, null, null, null, null, null, null, null, null, null, null, null, "/tmp", 0, "x");
+            super(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null, null, null, null, null, null,
+                    null, null, null, null, "/tmp", 0, "x");
             this.configuration = configuration;
         }
 

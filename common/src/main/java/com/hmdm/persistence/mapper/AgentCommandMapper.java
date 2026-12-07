@@ -92,6 +92,12 @@ public interface AgentCommandMapper {
     @Select({"SELECT COUNT(*) FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} AND status IN ('pending','delivered')"})
     int countOpenOfType(@Param("deviceNumber") String deviceNumber, @Param("type") String type);
 
+    /** Only a pending row: one already delivered ({@link #claimForDelivery}) is never changed under the device. */
+    @Update({"UPDATE agentCommand SET payload = #{payload} WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
+            "AND status = 'pending' AND payload IS DISTINCT FROM #{payload}"})
+    int refreshPending(@Param("deviceNumber") String deviceNumber, @Param("type") String type,
+                       @Param("payload") String payload);
+
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} ORDER BY id DESC LIMIT 1"})
     AgentCommand findLatestOfType(@Param("deviceNumber") String deviceNumber, @Param("type") String type);
 

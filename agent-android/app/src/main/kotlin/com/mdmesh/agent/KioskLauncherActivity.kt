@@ -291,8 +291,8 @@ class KioskLauncherActivity : ComponentActivity() {
             // Not launchable: nothing was opened, so nothing closed or crashed. Not installed yet, it waits on the
             // splash; disabled or without a launcher entry, the grid says why (launchPinned).
             !pinnedLaunchable(p) -> launchPinned(p)
-            // The app wasn't open (it was missing, and is back): open it, without counting a return.
-            screen !is KioskScreen.Splash -> launchPinned(p)
+            // The app wasn't open (it was missing or on its way, and is here now): open it, without counting a return.
+            (screen as? KioskScreen.Splash)?.installing != false -> launchPinned(p)
             else -> when (returns.onReturned()) {
                 KioskReturnPolicy.Action.HOLD -> hold(p)
                 KioskReturnPolicy.Action.REOPEN -> launchPinned(p)
@@ -408,9 +408,9 @@ class KioskLauncherActivity : ComponentActivity() {
         // Resolved here, not in the background: the app opens in the same step that decided to open it.
         val intent = pkg?.let(::launchIntentFor)
         if (pkg == null || intent == null) {
-            // On its way: enrollment installs the kiosk's app after the kiosk starts (CheckInCoordinator's
-            // runOrder), so it waits on the splash while its install is pending, and packageChanges opens it when
-            // it lands. Missing, or installed but not launchable: the grid says so.
+            // On its way: at enrollment the server sends the configuration before its apps, so the kiosk starts
+            // first and waits on the splash while its app's install is pending; packageChanges opens it when it
+            // lands. Missing, or installed but not launchable: the grid says so.
             val onItsWay = pkg != null && pkg in pendingInstalls && !isInstalled(pkg)
             return if (onItsWay) awaitPinned(p, checkNotNull(pkg)) else showGrid(p)
         }
@@ -429,16 +429,16 @@ class KioskLauncherActivity : ComponentActivity() {
      */
     private fun onPendingInstallsChanged() {
         val p = active ?: return
-        val pkg = p.pinPackage?.takeIf { p.mode == "single" && !isInstalled(it) } ?: return
+        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" && !isInstalled(it) } ?: return
         val pending = pkg in pendingInstalls
-        val waitingInVain = screen is KioskScreen.Splash && !pending
+        val waitingInVain = (screen as? KioskScreen.Splash)?.installing == true && !pending
         val missingButComing = pending && (screen as? KioskScreen.Grid)?.missingApp == pkg
         if (waitingInVain || missingButComing) launchPinned(p)
     }
 
     /** The splash, while the pinned app [pkg] is not installed yet ([launchPinned]). */
     private fun awaitPinned(p: KioskApplyPayload, pkg: String): LauncherScreen {
-        render(KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg)))
+        render(KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg), installing = true))
         return LauncherScreen.PINNED_APP
     }
 

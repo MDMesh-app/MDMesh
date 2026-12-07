@@ -54,7 +54,9 @@ You don't choose the kind of kiosk directly. It follows from the apps:
 - **Launcher grid.** Otherwise the device shows the **MDMesh Kiosk** launcher: a grid of the apps shown in kiosk,
   with the main app first.
 
-If the pinned app isn't installed yet, the device shows the grid with a notice and opens the app as soon as it is
+If the pinned app is still downloading (a new device installs it right after the kiosk starts), the device shows the
+kiosk's loading screen and opens the app once it is installed (agent 0.7.0 or later). If the app isn't installed and
+isn't on its way, or its install fails, the device shows the grid with a notice and opens the app as soon as it is
 installed. Apps in the grid that aren't installed are left out.
 
 ## Kiosk settings

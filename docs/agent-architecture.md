@@ -124,8 +124,9 @@ agents use both colours as sent.
   `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default, the
   device-wide auto-grant set at enrollment. An empty list releases every override the agent set; an absent section
   (an older server) leaves them. The agent applies a rule only to an installed app that requests the permission
-  (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, and the
-  agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
+  (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, unless the
+  same check-in batch installs it (`deferred: install pending`, `PendingInstalls`), and the agent applies its rules
+  as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
 

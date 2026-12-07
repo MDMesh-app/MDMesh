@@ -1,5 +1,6 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.testing.fixedToggles
@@ -92,7 +93,7 @@ class ConfigSectionContractTest {
     }
 
     @Test fun `the sections run as location, connectivity, then app permissions`() {
-        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock())
+        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
         assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
     }
 
@@ -182,7 +183,7 @@ class ConfigSectionContractTest {
     @Test fun `a rule that throws is that key's failure and the next sections still run`() = runTest {
         permissions.throwsFor += "org.example/$camera"
         val sections = listOf(
-            AppPermissionsSection(store, permissions, PermissionGrantLock()),
+            AppPermissionsSection(store, permissions, PermissionGrantLock(), PendingInstalls()),
             LocationSection { locations += it },
         )
         val r = ConfigApplier(fixedToggles(), noKiosk(), store, sections).apply(
@@ -201,7 +202,7 @@ class ConfigSectionContractTest {
                 set(_) = error("record unreadable")
         }
         val sections = listOf(
-            AppPermissionsSection(broken, permissions, PermissionGrantLock()),
+            AppPermissionsSection(broken, permissions, PermissionGrantLock(), PendingInstalls()),
             LocationSection { locations += it },
         )
         val r = ConfigApplier(fixedToggles(), noKiosk(), store, sections).apply(
@@ -222,7 +223,7 @@ class ConfigSectionContractTest {
                 set(v) { writes += v to lock.isHeldByCurrentThread(); store.activeAppPermissions = v }
         }
         val applier = ConfigApplier(fixedToggles(), noKiosk(), store,
-            listOf(AppPermissionsSection(recording, permissions, lock)))
+            listOf(AppPermissionsSection(recording, permissions, lock, PendingInstalls())))
         applier.apply(ConfigApplyPayload(revision = "p1", appPermissions = rules(camera, mic)))
         writes.clear()
 

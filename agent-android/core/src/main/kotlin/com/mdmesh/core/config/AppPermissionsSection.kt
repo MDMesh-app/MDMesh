@@ -1,5 +1,6 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
@@ -14,11 +15,14 @@ import com.mdmesh.proto.ConfigOutcome
  * [ConfigStateStore.activeAppPermissions], which the kiosk guard also reads.
  *
  * @param grantLock shared with the kiosk guard, the other writer of grant states ([PermissionGrantLock]).
+ * @param installs the apps this check-in installs: a rule for one not installed yet is deferred, not failed (its
+ *   install applies it, ConfigApplier.applyAfterInstall).
  */
 class AppPermissionsSection(
     private val store: ConfigStateStore,
     private val appPermissions: AppRuntimePermissions,
     private val grantLock: PermissionGrantLock,
+    private val installs: PendingInstalls,
 ) : KeyedSection<AppPermissionsSection.Rule>("appPermissions") {
     data class Rule(val packageName: String, val permission: String, val state: String)
 
@@ -29,7 +33,12 @@ class AppPermissionsSection(
         if (entry.state != AppRuntimePermissions.GRANT && entry.state != AppRuntimePermissions.DENY) {
             ConfigOutcome.UNSUPPORTED
         } else {
-            outcomeOf(grantLock.withLock { appPermissions.set(entry.packageName, entry.permission, entry.state) })
+            val outcome = grantLock.withLock { appPermissions.set(entry.packageName, entry.permission, entry.state) }
+            if (outcome == AppPermissionOutcome.NotInstalled && entry.packageName in installs) {
+                ConfigOutcome.deferred("install pending")
+            } else {
+                outcomeOf(outcome)
+            }
         }
 
     /** A rule's release to default, under the same lock as its write ([releasing]). */

@@ -1,6 +1,7 @@
 package com.mdmesh.core.config
 
 import android.content.ComponentName
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.ConfiguredSafeModeSetting
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskHomeSwitch
@@ -184,6 +185,27 @@ class ConfigApplierTest {
         assertEquals("p1", store.revision())
         assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
     }
+
+    /** Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. */
+    @Test fun `a rule for an app this check-in installs is deferred, the document saved, and its install applies it`() =
+        runTest {
+            val permissions = FakeAppPermissions()
+            val store = InMemoryConfigStateStore()
+            val installs = PendingInstalls().apply { add(listOf("org.example")) }
+            val a = ConfigApplier(
+                fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+            )
+            val key = "appPermissions.org.example.android.permission.CAMERA"
+
+            val first = a.apply(denyCamera)
+            assertEquals(ConfigOutcome.deferred("install pending"), first.outcomes[key])
+            assertEquals("p1", store.revision())
+
+            permissions.installed += "org.example"
+            installs.remove(listOf("org.example"))
+            assertEquals(ConfigOutcome.APPLIED, a.applyAfterInstall("org.example")!!.outcomes[key])
+            assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
+        }
 
     /**
      * A wipe, storage recovery or the Wi-Fi self-heal marks the revision stale while a newer document waits unsaved:

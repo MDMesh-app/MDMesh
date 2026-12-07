@@ -1,5 +1,6 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
@@ -101,16 +102,18 @@ abstract class ValueSection<T : Any>(name: String) : KeyedSection<T>(name) {
 }
 
 /** The one list and order: the app and the tests both build it here. */
+@Suppress("LongParameterList")
 fun standardSections(
     setLocationMode: (String) -> Unit,
     setPowerMode: (String) -> Unit,
     store: ConfigStateStore,
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
+    installs: PendingInstalls,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
-    AppPermissionsSection(store, appPermissions, grantLock),
+    AppPermissionsSection(store, appPermissions, grantLock, installs),
 )
 
 /**

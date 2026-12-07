@@ -9,6 +9,14 @@ Unreleased.
 
 ## Unreleased
 
+## v0.6.3 — 2026-12-07
+
+Upgrading
+- This release fixes a Roll back that could lose data, so it doesn't wait for 0.7.0. Roll back's fix comes with the
+  0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run it. Until
+  then, Roll back undoes the update as in 0.6.2
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
 Fixes
 - Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
   Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh

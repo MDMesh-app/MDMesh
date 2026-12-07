@@ -309,7 +309,7 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
-### Unreleased
+### v0.6.3
 
 - **Roll back undoes only the last one-click update** ([What a rollback does](#what-a-rollback-does)). The fix comes
   with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run

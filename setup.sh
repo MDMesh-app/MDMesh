@@ -71,10 +71,10 @@ rand() { mdm_rand; }
 # psql in the stack's postgres container, as the mdmesh role (install/lib/db.sh mdm_psql runs it).
 # shellcheck disable=SC2034  # PSQL is consumed by install/lib/db.sh
 PSQL=(docker compose exec -T postgres psql -U mdmesh -d mdmesh)
-# Update KEY in .env in place (or append it) — persists values discovered after .env was written
-# (GITHUB_REPO autodetection, the release QR build args) so compose substitution + the supervisor
-# container keep seeing them on later runs. The updaters' own writer (supervisor/updater.sh).
-setenv() { ENV_FILE=.env set_env "$1" "$2"; }
+# setenv KEY VALUE [KEY VALUE...]: update each KEY in .env in place (or append it), all in one write — persists values
+# discovered after .env was written (GITHUB_REPO autodetection, the release QR build args) so compose substitution + the
+# supervisor container keep seeing them on later runs. The updaters' own writer (supervisor/updater.sh).
+setenv() { ENV_FILE=.env set_env "$@"; }
 
 RESET=0; ALLOW_DOWNGRADE=0; UPDATE=0
 NATIVE=0; NATIVE_ARGS=(); PASS_ARGS=(); MODE_FLAG=''
@@ -458,6 +458,9 @@ backup_before_update() {  # backup_before_update <running version>
   say "Backed up to $file. To go back to ${1:-the version it ran} with it: docs/OPERATIONS.md, Backups and restore."
 }
 
+# The agent signing checksum an earlier run verified and baked into the console (.env's, on a re-run only): a release
+# check that fails this time keeps it (below).
+PREV_AGENT_CK=""
 if [ "$REUSE_ENV" = 1 ]; then
   # RE-RUN: reuse the existing .env verbatim — never regenerate secrets over a live deployment.
   # The pgdata volume keeps the ORIGINAL DB password (Postgres only reads POSTGRES_PASSWORD on
@@ -480,7 +483,7 @@ if [ "$REUSE_ENV" = 1 ]; then
     fi
     exit 1
   fi
-  mdm_load_env .env
+  unset VITE_AGENT_CHECKSUM; mdm_load_env .env; PREV_AGENT_CK=${VITE_AGENT_CHECKSUM:-}
   PSQL=(docker compose exec -T postgres psql -U "${DB_USER:-mdmesh}" -d "${DB_NAME:-mdmesh}")  # .env may name its own
   # This directory's own stack is expected; another directory's is never touched.
   mdm_stack_guard "${COMPOSE_PROJECT_NAME:-mdmesh}" 0
@@ -639,14 +642,10 @@ say "Checking GitHub Releases for the signed agent APK…"
 # enrollment QR matches a real, verified APK. The fetched file itself is NOT hosted here — in Docker, Caddy serves
 # /files/agent.apk straight from the supervisor's verified release mirror, so the download below is verification only.
 # Anonymous once the repo is public; honours GITHUB_TOKEN if set. Graceful, like native: no release, unreachable, no
-# signature or minisign, or no python3/curl on the host → warn and keep the SPA's debug defaults.
-VITE_AGENT_PACKAGE=""; VITE_AGENT_CHECKSUM=""; VITE_AGENT_APK_URL=""
+# signature or minisign, or no python3/curl on the host → warn and keep the agent an earlier run verified
+# (PREV_AGENT_CK: a failed check doesn't make it wrong, and the supervisor keeps serving it), else the SPA's debug defaults.
+VITE_AGENT_PACKAGE=""; VITE_AGENT_CHECKSUM=""; VITE_AGENT_APK_URL=""; QR_PROBLEM=""
 if [ -n "${GITHUB_REPO:-}" ] && command -v python3 >/dev/null && command -v curl >/dev/null; then
-  # agent_ck_ok CK: CK looks like an APK signing-certificate checksum (unpadded base64url of a SHA-256: 43 characters of
-  # A-Z a-z 0-9 _ -). It is written to .env, which this script reads as root on every re-run, so nothing else from a
-  # download may go there.
-  # (The letters are spelled out: a range like A-Z follows the locale and matches non-ASCII letters under en_US.UTF-8.)
-  agent_ck_ok() { case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;; esac; [ "${#1}" -eq 43 ]; }
   # minisign does the verifying. As root on a Debian/Ubuntu host, install it quietly like the native installer does;
   # otherwise the warning below says how.
   if ! command -v minisign >/dev/null 2>&1 && [ "$(id -u)" = 0 ] && command -v apt-get >/dev/null 2>&1; then
@@ -688,31 +687,34 @@ if [ -n "${GITHUB_REPO:-}" ] && command -v python3 >/dev/null && command -v curl
   fi
   REL_DIR=$(mktemp -d 2>/dev/null || true)
   if [ -z "$REL_DIR" ]; then
-    warn "Could not create a temporary directory for the release files — the console keeps its debug enrollment defaults."
+    QR_PROBLEM="Could not create a temporary directory for the release files"
   elif mdm_fetch_release_apk "$GITHUB_REPO" ./release/minisign.pub "$REL_DIR" /dev/null; then
-    if agent_ck_ok "$MDM_AGENT_CK"; then
+    if mdm_agent_ck_ok "$MDM_AGENT_CK"; then
       VITE_AGENT_PACKAGE="com.mdmesh.agent"; VITE_AGENT_CHECKSUM="$MDM_AGENT_CK"; VITE_AGENT_APK_URL="/files/agent.apk"
       say "Release APK verified (manifest signature + sha256; signing checksum ${MDM_AGENT_CK}) — the QR will point at /files/agent.apk."
     else
-      warn "The release manifest's APK signing checksum is malformed (not 43 base64url characters) — the console keeps its debug enrollment defaults."
+      QR_PROBLEM="The release manifest's APK signing checksum is malformed (not 43 base64url characters)"
     fi
+  elif command -v "${MDM_MINISIGN:-minisign}" >/dev/null 2>&1; then
+    QR_PROBLEM=$MDM_RELEASE_PROBLEM
   else
-    if command -v "${MDM_MINISIGN:-minisign}" >/dev/null 2>&1; then
-      warn "${MDM_RELEASE_PROBLEM} — the console keeps its debug enrollment defaults."
-    else
-      warn "minisign is unavailable (not on this host, and the supervisor image's could not be used), so the release manifest cannot be verified — install it (e.g. apt-get install minisign) and re-run ./setup.sh; until then the console keeps its debug enrollment defaults."
-    fi
+    QR_PROBLEM="minisign is unavailable (not on this host, and the supervisor image's could not be used), so the release manifest cannot be verified: install it (e.g. apt-get install minisign) and re-run ./setup.sh"
   fi
   [ -z "${MDM_RELEASE_NOTE:-}" ] || warn "${MDM_RELEASE_NOTE}. Set a new GITHUB_TOKEN in .env, or remove it."
   [ -z "$REL_DIR" ] || rm -rf -- "$REL_DIR"
 else
-  warn "No GitHub repo detected (or python3/curl missing) — skipping the release check; the console keeps its debug enrollment defaults."
+  QR_PROBLEM="No GitHub repo detected (or python3/curl missing), so the release check was skipped"
+fi
+if [ -z "$QR_PROBLEM" ]; then :
+elif mdm_agent_ck_ok "${PREV_AGENT_CK:-}"; then
+  VITE_AGENT_PACKAGE="com.mdmesh.agent"; VITE_AGENT_CHECKSUM="$PREV_AGENT_CK"; VITE_AGENT_APK_URL="/files/agent.apk"
+  warn "${QR_PROBLEM} — the console keeps the agent an earlier run verified (signing checksum ${PREV_AGENT_CK}); the next run checks again."
+else
+  warn "${QR_PROBLEM} — the console keeps its debug enrollment defaults."
 fi
 # Persist for the web image build: docker-compose.yml wires these as build args (compose reads .env
-# for substitution), so both this run and any later rebuild bake the same QR parameters.
-setenv VITE_AGENT_PACKAGE "$VITE_AGENT_PACKAGE"
-setenv VITE_AGENT_CHECKSUM "$VITE_AGENT_CHECKSUM"
-setenv VITE_AGENT_APK_URL "$VITE_AGENT_APK_URL"
+# for substitution), so both this run and any later rebuild bake the same QR parameters. One write: all three or none.
+setenv VITE_AGENT_PACKAGE "$VITE_AGENT_PACKAGE" VITE_AGENT_CHECKSUM "$VITE_AGENT_CHECKSUM" VITE_AGENT_APK_URL "$VITE_AGENT_APK_URL"
 export VITE_AGENT_PACKAGE VITE_AGENT_CHECKSUM VITE_AGENT_APK_URL
 
 say "Building + starting the stack…"
@@ -819,10 +821,12 @@ echo "Next: $EXTRA_NOTE"
 if [ "$MODE" = 3 ] && [ "$ORIGIN_TLS" = 1 ]; then
   echo "      Your proxy trusts MDMesh's CA: docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./mdmesh-origin-ca.crt"
 fi
-if [ -n "${VITE_AGENT_CHECKSUM:-}" ]; then
+if [ -n "${VITE_AGENT_CHECKSUM:-}" ] && [ -z "$QR_PROBLEM" ]; then
   echo "Agent APK: ${BASE_URL}/files/agent.apk (served from the supervisor's verified release mirror; the enrollment QR is baked to match)."
+elif [ -n "${VITE_AGENT_CHECKSUM:-}" ]; then
+  echo "Agent APK: ${BASE_URL}/files/agent.apk (served from the supervisor's verified release mirror; the release check failed, so the enrollment QR keeps the agent an earlier run verified)."
 else
-  echo "Host the agent APK and enroll devices from the console's Enroll page (it builds the QR with ${BASE_URL})."
+  echo "No release agent verified yet, so the console's enrollment QR expects a debug agent: re-run ./setup.sh once the release check passes."
 fi
 # Not reachable without its edge: the run fails, after the details above.
 [ "$EDGE_UP" = 1 ] || exit 1

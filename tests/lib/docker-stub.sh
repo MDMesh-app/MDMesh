@@ -14,11 +14,15 @@
 #   PG_STOPPED    1: postgres is not running
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
+# `run … --entrypoint minisign IMAGE ARGS` (setup.sh's supervisor-image minisign) fails: the image has none.
 : "${STUB_LOG:?docker-stub.sh needs STUB_LOG}"
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
   "info --format {{.Architecture}}") exit 1 ;;
   "volume ls"*com.docker.compose.volume=pgdata) [ -z "${PGDATA_VOL:-}" ] || echo "$PGDATA_VOL" ;;
+  run*" --entrypoint minisign "*)
+    # shellcheck disable=SC2016  # docker's own message, $PATH as written
+    echo 'docker: exec: "minisign": executable file not found in $PATH' >&2; exit 127 ;;
   compose*" ps -q --status running postgres") [ "${PG_STOPPED:-}" = 1 ] || echo pg ;;
   *"exec -T -u mdmesh server cat"*) echo OK ;;
   *psql*"pg_database_size"*) echo "${DB_SIZE:-1024}" ;;

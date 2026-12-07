@@ -1,11 +1,8 @@
 package com.mdmesh.core.kiosk
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.database.ContentObserver
 import android.os.SystemClock
-import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import com.mdmesh.core.sync.ConfigReapplyWorker
@@ -89,7 +86,7 @@ class AndroidUserSetup(
      * `user_setup_complete`; where that can't be read, `device_provisioned`. Neither readable reads as complete: the
      * kiosk then enters as it always has, never not at all.
      */
-    fun isComplete(): Boolean {
+    private fun isComplete(): Boolean {
         val resolver = context.contentResolver
         val done = runCatching { Settings.Secure.getInt(resolver, USER_SETUP_COMPLETE) }.getOrNull()
             ?: runCatching { Settings.Global.getInt(resolver, Settings.Global.DEVICE_PROVISIONED) }.getOrNull()
@@ -114,10 +111,8 @@ class AndroidUserSetup(
     /** Also forgets the time waited, unless the wait reached its cap: the kiosk then keeps entering over the wizard. */
     @Synchronized
     override fun endWait() {
-        if (!prefs.contains(KEY_QUIET_ADMIN)) { // crash dialogs held back still wait for setup
-            observer?.let { context.contentResolver.unregisterContentObserver(it) }
-            observer = null
-        }
+        observer?.let { context.contentResolver.unregisterContentObserver(it) }
+        observer = null
         if (prefs.contains(KEY_WAITING)) prefs.edit().remove(KEY_WAITING).commit()
         wait.end(overToo = false)
     }
@@ -144,28 +139,6 @@ class AndroidUserSetup(
     override fun enteredThisRun(): Boolean =
         inMemory || thisRun?.let { prefs.getString(KEY_ENTERED, null) == it } == true
 
-    /**
-     * No crash dialogs until setup completes: `DISALLOW_SYSTEM_ERROR_DIALOGS`, set as [admin], closes a crashed app as
-     * if "Close app" were tapped. Hiding an OEM's setup app ([EnrollmentHiddenApps]) makes the setup wizard crash when
-     * it next loads that app's part of its script (seen on a Lenovo TB311XU). Closed, the wizard restarts on its short
-     * provisioned path and finishes, skipping the hidden app's pages, but its "has stopped" dialog would wait for the
-     * person enrolling. Lifted as soon as setup completes, so crashes are reported as usual afterwards.
-     */
-    fun quietUntilComplete(admin: ComponentName) {
-        val quiet = runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS) }.isSuccess
-        if (!quiet) return
-        prefs.edit().putString(KEY_QUIET_ADMIN, admin.flattenToString()).commit()
-        resume()
-    }
-
-    private fun liftQuiet() {
-        val admin = prefs.getString(KEY_QUIET_ADMIN, null)?.let(ComponentName::unflattenFromString) ?: return
-        runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS) }
-        prefs.edit().remove(KEY_QUIET_ADMIN).commit()
-    }
-
-    private val dpm get() = context.getSystemService(DevicePolicyManager::class.java)
-
     /** Whether a configuration's kiosk waits for the setup wizard now, for telemetry: a read, which writes nothing. */
     fun waitsNow(): Boolean = prefs.getBoolean(KEY_WAITING, false) && !isComplete()
 
@@ -179,10 +152,6 @@ class AndroidUserSetup(
      * released if setup finished while nothing watched or the cap has passed. Nothing at all when no kiosk waits.
      */
     fun resume() {
-        if (prefs.contains(KEY_QUIET_ADMIN)) {
-            watch()
-            if (isComplete()) liftQuiet()
-        }
         if (!prefs.getBoolean(KEY_WAITING, false)) return
         watch()
         if (isComplete() || capped()) release()
@@ -195,10 +164,7 @@ class AndroidUserSetup(
         // No handler: called on a binder thread, never the main one.
         observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) {
-                if (isComplete()) {
-                    liftQuiet()
-                    release()
-                }
+                if (isComplete()) release()
             }
         }.also {
             val resolver = context.contentResolver
@@ -225,6 +191,5 @@ class AndroidUserSetup(
         const val PREFS = "user_setup"
         const val KEY_WAITING = "kiosk_waiting"
         const val KEY_ENTERED = "kiosk_entered"
-        const val KEY_QUIET_ADMIN = "quiet_admin"
     }
 }

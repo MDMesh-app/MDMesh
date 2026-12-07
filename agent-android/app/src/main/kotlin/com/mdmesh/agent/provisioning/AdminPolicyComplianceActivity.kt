@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.os.PersistableBundle
@@ -11,8 +12,11 @@ import com.mdmesh.agent.MdmApplication
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.core.action.ResetPasswordTokenStore
+import com.mdmesh.core.apps.EssentialPackages
 import com.mdmesh.core.config.ServerConfigStore
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.EnrollmentHiddenApps
+import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.kiosk.SetupWizardRestart
 import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
@@ -21,7 +25,6 @@ import com.mdmesh.policy.PolicyManager
 import com.mdmesh.policy.wifi.DpmHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -79,41 +82,48 @@ class AdminPolicyComplianceActivity : Activity() {
     /**
      * Before RESULT_OK, so the setup wizard has not yet reached the pages these apps add ([EnrollmentHiddenApps]).
      * Device-Owner status can lag this activity (see [applyBaselinePolicy]), so what could not be hidden is retried
-     * for a few seconds in the background: the wizard still has Google's own pages to show first.
+     * for a few seconds in the background: the wizard still has Google's own pages to show first. Android 12 and later
+     * only, the versions it was designed for: Android 10 and 11 log the key as ignored, and before 10 enrollment never
+     * reaches this activity.
      */
     private fun hideEnrollmentApps(ctx: Context) {
         val packages = EnrollmentHiddenApps.parse(extrasString(EnrollmentHiddenApps.EXTRA), ctx.packageName)
         if (packages.isEmpty()) return
-        val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        val admin = AdminReceiver.componentName(ctx)
-        val hide = { p: String -> dpm.setApplicationHidden(admin, p, true); dpm.isApplicationHidden(admin, p) }
-        val userSetup = (application as MdmApplication).userSetup
-        // Before anything is hidden: the setup wizard may crash over a hidden app's pages, and must not leave a dialog.
-        val quiet = { userSetup.quietUntilComplete(admin) }
-        quiet()
-        // Then started fresh, it ends on its short path, without the hidden app's pages or a tap (SetupWizardRestart).
-        val restart = SetupWizardRestart(ctx, userSetup)
-        restart.wizard()?.let { wizard ->
-            CoroutineScope(Dispatchers.IO).launch { restart.untilComplete(wizard) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            Log.w(TAG, "${EnrollmentHiddenApps.EXTRA} ignored: below Android 12")
+            return
         }
-        // One QR serves several brands, so some of its apps are not on this device: they are left out, and logged as
-        // such. Hidden ones still count as installed (MATCH_UNINSTALLED_PACKAGES).
-        val (here, absent) = packages.partition {
-            runCatching { packageManager.getPackageInfo(it, PackageManager.MATCH_UNINSTALLED_PACKAGES) }.isSuccess
+        val app = application as MdmApplication
+        // Never in enrollment's way: whatever goes wrong here hides nothing, and setup goes on.
+        runCatching { EnrollmentHiddenApps.start(packages, HideDevice(ctx, app.userSetup, app.setupQuiet), app.scope) }
+            .onFailure { Log.w(TAG, "apps not hidden at enrollment", it) }
+    }
+
+    /** [EnrollmentHiddenApps.Device] as Device Owner. A hidden app still counts as installed (MATCH_UNINSTALLED). */
+    private class HideDevice(
+        private val ctx: Context,
+        private val userSetup: AndroidUserSetup,
+        private val quiet: SetupQuiet,
+    ) : EnrollmentHiddenApps.Device {
+        private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+        private val admin = AdminReceiver.componentName(ctx)
+        private val wizard = SetupWizardRestart(ctx)
+
+        override fun installed(pkg: String) = runCatching {
+            ctx.packageManager.getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        }.isSuccess
+        override fun essential() = EssentialPackages(ctx).reasons()
+        override fun hide(pkg: String): Boolean {
+            dpm.setApplicationHidden(admin, pkg, true)
+            return isHidden(pkg)
         }
-        val missed = EnrollmentHiddenApps.hideAll(here, hide)
-        Log.i(TAG, "hid ${here.size - missed.size} of ${here.size} apps at enrollment; not on this device: $absent")
-        if (missed.isEmpty()) return
-        CoroutineScope(Dispatchers.IO).launch {
-            var left = missed
-            repeat(HIDE_RETRIES) {
-                delay(HIDE_RETRY_MS)
-                quiet()
-                left = EnrollmentHiddenApps.hideAll(left, hide)
-                if (left.isEmpty()) return@launch
-            }
-            Log.w(TAG, "not hidden at enrollment (refused): $left")
-        }
+        override fun isHidden(pkg: String) = runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
+        override fun setupComplete() = userSetup.isComplete()
+        override fun restartWizard() = wizard.restart()
+        override fun holdDialogs() = quiet.hold()
+        override fun liftDialogs() = quiet.lift()
+        override fun resumeDialogs() = quiet.resume()
+        override fun log(message: String) { Log.i(TAG, message) }
     }
 
     /** Benign Device-Owner baseline: auto-grant runtime permissions to managed apps so they
@@ -163,7 +173,5 @@ class AdminPolicyComplianceActivity : Activity() {
 
     private companion object {
         const val TAG = "AdminPolicyCompliance"
-        const val HIDE_RETRIES = 10
-        const val HIDE_RETRY_MS = 1_000L
     }
 }

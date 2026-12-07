@@ -1,5 +1,9 @@
 package com.mdmesh.core.kiosk
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,5 +33,86 @@ class EnrollmentHiddenAppsTest {
         }
         assertEquals(listOf("com.a.hidden", "com.b.missing", "com.c.throws"), tried)
         assertEquals(listOf("com.b.missing", "com.c.throws"), missed)
+    }
+}
+
+/** The order of the hide at enrollment: [EnrollmentHiddenApps.start] on a fake device, in virtual time. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class EnrollmentHideOrderTest {
+    private class FakeDevice(
+        val installed: Set<String>,
+        val essential: Map<String, String> = emptyMap(),
+        var hideable: Set<String> = installed,
+    ) : EnrollmentHiddenApps.Device {
+        val hidden = mutableSetOf<String>()
+        val calls = mutableListOf<String>()
+        var restarts = 0
+        var complete = false
+        var dialogs = "shown"
+
+        override fun installed(pkg: String) = pkg in installed
+        override fun essential() = essential
+        override fun hide(pkg: String): Boolean {
+            calls += "hide $pkg"
+            if (pkg in hideable) hidden += pkg
+            return pkg in hidden
+        }
+        override fun isHidden(pkg: String) = pkg in hidden
+        override fun setupComplete() = complete
+        override fun restartWizard() { restarts++ }
+        override fun holdDialogs() { if (dialogs == "shown") calls += "hold"; dialogs = "held" }
+        override fun liftDialogs() { dialogs = "shown" }
+        override fun resumeDialogs() { if (complete) dialogs = "shown" }
+        override fun log(message: String) = Unit
+    }
+
+    private val lenovo = listOf("com.tblenovo.setup", "com.aura.oobe.lenovo")
+
+    @Test fun `apps this device doesn't have, so no crash dialogs held back, no restart`() = runTest {
+        val samsung = FakeDevice(installed = setOf("com.sec.android.app.SecSetupWizard"))
+        EnrollmentHiddenApps.start(lenovo, samsung, this)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), samsung.calls)
+        assertEquals(0, samsung.restarts)
+    }
+
+    @Test fun `apps setup needs are never hidden`() = runTest {
+        val device = FakeDevice(setOf("com.android.settings"), essential = mapOf("com.android.settings" to "Settings"))
+        EnrollmentHiddenApps.start(listOf("com.android.settings"), device, this)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), device.calls)
+        assertEquals(0, device.restarts)
+    }
+
+    @Test fun `crash dialogs held back, then the hide, the wizard restarted until setup completes`() = runTest {
+        val device = FakeDevice(installed = setOf("com.tblenovo.setup"))
+        EnrollmentHiddenApps.start(lenovo, device, this)
+        assertEquals("hidden before it returns", listOf("hold", "hide com.tblenovo.setup"), device.calls)
+        advanceTimeBy(5_001)
+        assertEquals(1, device.restarts)
+        device.complete = true
+        advanceUntilIdle()
+        assertEquals(1, device.restarts)
+        assertEquals("shown", device.dialogs)
+    }
+
+    @Test fun `nothing hidden after the retries, so no restart, and crash dialogs shown again`() = runTest {
+        val device = FakeDevice(installed = setOf("com.tblenovo.setup"), hideable = emptySet())
+        EnrollmentHiddenApps.start(lenovo, device, this)
+        advanceUntilIdle()
+        assertEquals(0, device.restarts)
+        assertEquals(11, device.calls.count { it == "hide com.tblenovo.setup" })
+        assertEquals("shown", device.dialogs)
+    }
+
+    @Test fun `hidden on a retry once Device Owner, and the wizard is restarted then`() = runTest {
+        val device = FakeDevice(installed = setOf("com.tblenovo.setup"), hideable = emptySet())
+        EnrollmentHiddenApps.start(lenovo, device, this)
+        advanceTimeBy(6_500)
+        assertEquals("nothing hidden yet at 5 s", 0, device.restarts)
+        device.hideable = setOf("com.tblenovo.setup")
+        advanceUntilIdle()
+        assertEquals(2, device.restarts)
+        assertEquals("held", device.dialogs)
     }
 }

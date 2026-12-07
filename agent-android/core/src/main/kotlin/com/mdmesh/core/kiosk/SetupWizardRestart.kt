@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import kotlinx.coroutines.delay
 
 /**
  * Restarts the setup wizard from scratch once enrollment is done, so it takes its short "already provisioned" path:
@@ -19,13 +18,9 @@ import kotlinx.coroutines.delay
  * A restart opens the wizard's entry activity in a new task that replaces its own, which closes that history. Never by
  * hiding its package: Android then treats the wizard as uninstalled, and the Wi-Fi service deletes every network it
  * saved (WifiServiceImpl's package-removed receiver, `WifiConfigManager.removeNetworksForApp`), the Wi-Fi joined during
- * setup included, so the device is offline the moment setup ends. It is repeated a few times while setup has still
- * not completed.
+ * setup included, so the device is offline the moment setup ends. [EnrollmentHiddenApps] decides when to restart.
  */
-class SetupWizardRestart(
-    context: Context,
-    private val userSetup: AndroidUserSetup,
-) {
+class SetupWizardRestart(context: Context) {
     private val context = context.applicationContext
 
     /** The setup wizard's entry: the HOME activity that also declares [CATEGORY_SETUP_WIZARD], or null without one. */
@@ -34,17 +29,14 @@ class SetupWizardRestart(
             .firstOrNull()?.activityInfo?.let { ComponentName(it.packageName, it.name) }
     }.getOrNull()
 
-    /** Restarts [wizard] after each of [DELAYS_MS] while setup has not completed. Suspends for up to a minute. */
-    suspend fun untilComplete(wizard: ComponentName) {
-        for (wait in DELAYS_MS) {
-            delay(wait)
-            if (userSetup.isComplete()) return
-            val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            runCatching { context.startActivity(home().setComponent(wizard).addFlags(flags)) }
-                .recoverCatching { context.startActivity(home().addFlags(flags)) } // its entry is not exported
-                .onSuccess { Log.i(TAG, "restarted the setup wizard") }
-                .onFailure { Log.w(TAG, "could not restart the setup wizard", it) }
-        }
+    /** Starts [wizard] afresh in its own task; nothing without one. */
+    fun restart() {
+        val wizard = wizard() ?: return
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        runCatching { context.startActivity(home().setComponent(wizard).addFlags(flags)) }
+            .recoverCatching { context.startActivity(home().addFlags(flags)) } // its entry is not exported
+            .onSuccess { Log.i(TAG, "restarted the setup wizard") }
+            .onFailure { Log.w(TAG, "could not restart the setup wizard", it) }
     }
 
     private fun home() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -54,11 +46,5 @@ class SetupWizardRestart(
 
         /** `Intent.CATEGORY_SETUP_WIZARD`, which is a system API. */
         const val CATEGORY_SETUP_WIZARD = "android.intent.category.SETUP_WIZARD"
-
-        /**
-         * The first after its post-enrollment Google check-in (about 3.5 s after `ADMIN_POLICY_COMPLIANCE` on the
-         * Lenovo), then twice more should setup still not be complete.
-         */
-        val DELAYS_MS = listOf(5_000L, 15_000L, 15_000L)
     }
 }

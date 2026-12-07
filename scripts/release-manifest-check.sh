@@ -383,7 +383,8 @@ grep -q '^      MDM_MINISIGN=mdm_container_minisign$' "$S/co/qr.sh" && grep -q '
   || fail "setup.sh's release check (from 'Checking GitHub Releases' to 'export VITE_AGENT_PACKAGE') was not found"
 cp -- "$T/k.pub" "$S/co/release/minisign.pub"
 CK=$(printf 'A%.0s' $(seq 43))
-ck_manifest() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["components"]["apk"]["signatureChecksum"]=sys.argv[2]; print(json.dumps(m, indent=2))' "$T/manifest.json" "$1"; }
+ck_manifest() {  # ck_manifest CK [VERSION]: the release's manifest with that APK signing checksum (and version, else 9.8.7)
+  python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["components"]["apk"]["signatureChecksum"]=sys.argv[2]; m["version"]=sys.argv[3]; print(json.dumps(m, indent=2))' "$T/manifest.json" "$1" "${2:-9.8.7}"; }
 ck_manifest "$CK" > "$S/m.json"; ck_manifest "$(printf 'B%.0s' $(seq 43))" > "$S/changed.json"
 minisign -S -s "$T/k.key" -m "$S/m.json" -x "$S/k.sig" >/dev/null
 minisign -S -s "$T/x.key" -m "$S/m.json" -x "$S/x.sig" >/dev/null
@@ -484,12 +485,13 @@ native otherkey "$S/curl:$PATH"; native_refused "another key's signature" "signa
 native good "$S/curl:$S/nominisign"
 native_refused "OpenSSL 3 without minisign" "minisign is unavailable, so the release manifest cannot be verified and its APK is not trusted"
 # A re-run whose check fails keeps the agent of the release the install runs (INSTALLED_VERSION), from the supervisor's
-# kept manifest of it, verified again: here 9.8.7's. Another key's kept signature, or a kept manifest of another
-# version than its name says (9.8.6), is not used; neither is the kept one without minisign to check it.
+# kept manifest of it, verified again: here 9.8.7's. Not used: 9.8.5's, signed by another key; a kept manifest of another
+# version than its name says (9.8.6); 9.8.4's, signed but with a malformed checksum; any kept one without minisign.
 K=$S/base/supervisor/apk; mkdir -p "$K"
 cp -- "$S/m.json" "$K/v9.8.7.manifest.json"; cp -- "$S/k.sig" "$K/v9.8.7.manifest.json.minisig"
-cp -- "$S/m.json" "$K/v9.8.5.manifest.json"; cp -- "$S/x.sig" "$K/v9.8.5.manifest.json.minisig"
+ck_manifest "$CK" 9.8.5 > "$K/v9.8.5.manifest.json"; minisign -S -s "$T/x.key" -m "$K/v9.8.5.manifest.json" >/dev/null
 cp -- "$S/m.json" "$K/v9.8.6.manifest.json"; cp -- "$S/k.sig" "$K/v9.8.6.manifest.json.minisig"
+ck_manifest "${CK%A}\"" 9.8.4 > "$K/v9.8.4.manifest.json"; minisign -S -s "$T/k.key" -m "$K/v9.8.4.manifest.json" >/dev/null
 kept_native() {  # kept_native WHY TEXT: the last native kept the supervisor's kept agent, saying TEXT
   { grep -qx "AGENT_CK=$CK AGENT_APK=" "$S/out" && grep -qF -- "$2" "$S/out" \
     && grep -qF "the console keeps the agent an earlier run verified (signing checksum $CK)" "$S/out" \
@@ -502,6 +504,7 @@ native good "$S/curl:$PATH" INSTALLED_VERSION=9.8.7 FAKE_5XX=99 FAKE_5XX_ON=http
 kept_native "a failed APK download" "Could not download the release APK"
 native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.5; native_refused "a kept manifest by another key" "signature is invalid"
 native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.6; native_refused "a kept manifest of another version" "signature is invalid"
+native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.4; native_refused "a kept manifest with a malformed checksum" "signature is invalid"
 native otherkey "$S/curl:$S/nominisign" INSTALLED_VERSION=9.8.7
 native_refused "a kept manifest without minisign" "minisign is unavailable"
 # The checkout's release (CLONE_VERSION) is looked for too, and the installed one when that has none that passes. With

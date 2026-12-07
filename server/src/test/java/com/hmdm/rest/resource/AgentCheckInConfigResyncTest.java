@@ -37,7 +37,6 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * The real check-in path ({@link AgentResource#checkin} -> {@link ConfigReconciler}) over fake DAOs that keep the
@@ -1106,11 +1105,11 @@ public class AgentCheckInConfigResyncTest {
         };
 
         List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", oldRevision);
+        assertEquals("read as it was before the save, which the device has: nothing to send, never a mix of both"
+                + (got.isEmpty() ? "" : ": kiosk " + got.get(0).getPayload().path("kiosk")), 0, got.size());
+        got = checkIn("0.5.0", oldRevision);
         assertEquals(1, got.size());
-        String sent = revisionOf(got.get(0));
-        assertTrue("the device is sent the configuration before or after the save, never a mix of both: kiosk "
-                        + got.get(0).getPayload().path("kiosk"),
-                oldRevision.equals(sent) || newRevision.equals(sent));
+        assertEquals("the next check-in sends the saved configuration whole", newRevision, revisionOf(got.get(0)));
     }
 
     @Test

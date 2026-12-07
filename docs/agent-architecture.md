@@ -45,7 +45,14 @@ configuration.
 - If that differs from the revision the device last applied, the same check-in carries one `config.apply`. No extra
   polling.
 - The agent applies each key through the existing strategies (kiosk via the same `KioskApplier` as `kiosk.enter`)
-  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`.
+  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`. `kiosk: applied`
+  means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
+  setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
+- After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
+  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
+  the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
+  document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
+  A document without `appPermissions` leaves the app permission rules alone.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.
@@ -57,7 +64,8 @@ configuration.
 **Kiosk.** Kiosk on in the configuration enters kiosk. Kiosk off exits it only on devices that entered via a
 configuration; an ad-hoc "Custom kiosk" from the console is left alone. After someone leaves the kiosk, the console's
 "Return to configured kiosk" sends `kiosk.enter` with the configuration's own kiosk block (the same payload
-`config.apply` carries), so the device is back in exactly that kiosk without waiting for a configuration change.
+`config.apply` carries), which the server builds when the device picks it up, so the device is back in exactly that
+kiosk without waiting for a configuration change.
 After a PIN exit, staff can tap **Return to kiosk** in the agent to restore the latest locally stored configured
 kiosk, even offline; the button is available only outside kiosk on Device Owner devices whose configuration enables
 it. It asks first, says so when that kiosk has no exit on the device, enters only the kiosk that was confirmed, and

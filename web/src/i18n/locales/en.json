@@ -11,5 +11,40 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "device.commands.by.person": {
+    "defaultMessage": "by {login}"
+  },
+  "device.commands.by.personAs": {
+    "defaultMessage": "by {login} (as {as})"
+  },
+  "device.commands.by.server": {
+    "defaultMessage": "automatic",
+    "description": "Sent by the server itself"
+  },
+  "device.commands.by.support": {
+    "defaultMessage": "by Support (as {as})",
+    "description": "Support: the service provider, signed in as this account"
+  },
+  "device.commands.by.unrecorded": {
+    "defaultMessage": "sender not recorded"
+  },
+  "device.commands.by.user": {
+    "defaultMessage": "by a user"
+  },
+  "device.kiosk.setupWait.enterCovers": {
+    "defaultMessage": "Setup isn’t finished; entering now covers it."
+  },
+  "device.kiosk.setupWait.waiting": {
+    "defaultMessage": "Waiting for setup to finish"
+  },
+  "settings.updates.failedNoRollback": {
+    "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
+  },
+  "settings.updates.failedNothingChanged": {
+    "defaultMessage": "It stopped before it changed anything, so there is nothing to roll back: the detail below says why."
+  },
+  "settings.updates.refused": {
+    "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   }
 }

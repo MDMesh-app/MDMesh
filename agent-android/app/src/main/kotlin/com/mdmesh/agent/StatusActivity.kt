@@ -16,6 +16,7 @@ import com.mdmesh.agent.ui.DialogSlot
 import com.mdmesh.agent.ui.MdmDialog
 import com.mdmesh.agent.ui.StatusScreen
 import com.mdmesh.core.action.NotificationPermissionAccess
+import com.mdmesh.kiosk.LockTask
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -145,9 +146,7 @@ class StatusActivity : ComponentActivity() {
         }
 
         /** A kiosk is active: lock task LOCKED. Screen pinning (PINNED) is not a kiosk. */
-        fun inKiosk(context: Context): Boolean =
-            context.getSystemService(ActivityManager::class.java)?.lockTaskModeState ==
-                ActivityManager.LOCK_TASK_MODE_LOCKED
+        fun inKiosk(context: Context): Boolean = LockTask.locked(context)
 
         /** The activities a status-screen task can have at its root: this screen and the launcher entry's alias. */
         private val ROOTS = setOf(StatusActivity::class.java.name, "com.mdmesh.agent.MainActivity")

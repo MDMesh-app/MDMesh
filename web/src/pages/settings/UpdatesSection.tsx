@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { applyUpdate, checkForUpdates, setAutoUpdate, type UpdateStatus } from '../../api/updates';
 import { useMayManageDeployment } from '../../auth/useMayManageDeployment';
 import {
@@ -365,6 +366,18 @@ export function UpdatesSection({
                 It didn&rsquo;t pass its checks, so the server went back to{' '}
                 <span className="v2-num">{apply.fromVersion}</span> and its database backup.
               </>
+            ) : s.rollback === null ? (
+              // Its own rollback used the backup (supervisor 0.6.3+): Roll back would be refused.
+              <FormattedMessage
+                id="settings.updates.failedNoRollback"
+                defaultMessage="It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
+              />
+            ) : s.rollback && s.rollback.from !== apply.toVersion ? (
+              // It stopped before it armed its own backup: Roll back would undo the update before this one.
+              <FormattedMessage
+                id="settings.updates.failedNothingChanged"
+                defaultMessage="It stopped before it changed anything, so there is nothing to roll back: the detail below says why."
+              />
             ) : (
               <>It stopped and could not roll back on its own. Recovery can roll back to the backup or retry.</>
             )}
@@ -377,6 +390,17 @@ export function UpdatesSection({
             </ButtonAnchor>
           </div>
         </div>
+      ) : null}
+
+      {/* A refused Update or Roll back: nothing ran, so no failure and nothing to recover. */}
+      {s && s.refused && !running ? (
+        <Callout tone="info" role="status" icon={<IconInfo />}>
+          <FormattedMessage
+            id="settings.updates.refused"
+            defaultMessage="{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
+            values={{ trigger: s.refused.trigger, ago: ago(s.refused.at), reason: s.refused.reason }}
+          />
+        </Callout>
       ) : null}
 
       {s && justDone && apply && !running ? (

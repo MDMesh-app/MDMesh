@@ -51,6 +51,9 @@ public class SecurityContext {
     /** Whether this request gave the current user's password; a context lasts for one request. */
     private boolean currentPasswordConfirmed;
 
+    /** The account that signed in as {@link #currentUser}, or null. Package-private: the row carries its secrets. */
+    private User signedInBy;
+
     /**
      * <p>Constructs new <code>SecurityContext</code> instance.</p>
      */
@@ -85,6 +88,13 @@ public class SecurityContext {
         ctx.set(new SecurityContext(customerId));
     }
 
+    /** As {@link #init(User)}, in a session where {@code signedInBy} signed in as {@code currentUser} (or null). */
+    public static void init(User currentUser, User signedInBy) {
+        SecurityContext c = new SecurityContext(currentUser);
+        c.signedInBy = signedInBy;
+        ctx.set(c);
+    }
+
     public static SecurityContext get() {
         return ctx.get();
     }
@@ -113,6 +123,11 @@ public class SecurityContext {
     /** True when this request gave the current user's password ({@link #confirmCurrentPassword}). */
     public boolean isCurrentPasswordConfirmed() {
         return this.currentPasswordConfirmed;
+    }
+
+    /** The account that signed in as the current user, or null ({@link Actor} reads it). */
+    User getSignedInBy() {
+        return this.signedInBy;
     }
 
     /**

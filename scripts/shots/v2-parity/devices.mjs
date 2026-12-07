@@ -242,14 +242,8 @@ async function filterBy(page, label, value) {
   await page.waitForTimeout(500);
   const ret = calls.slice(before).filter((c) => /\/bulk\/commands$/.test(c.p));
   ok('return: one kiosk.enter, for the kiosk configuration’s devices only', ret.length === 1 && JSON.parse(ret[0].body).deviceIds.slice().sort().join() === '102,104,107', ret.map((c) => c.body).join(' | '));
-  const rp = ret[0] && JSON.parse(JSON.parse(ret[0].body).command.payload);
-  const want = {
-    mode: 'single', allowedPackages: ['com.acme.signage'], pinPackage: 'com.acme.signage',
-    features: { recents: false, systemInfo: true, lockButtons: true }, exitMode: 'gesture', password: '12345678',
-    theme: { backgroundColor: '#15181D', textColor: '#FFFFFF', iconSize: 'LARGE' },
-  };
-  const canon = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
-  ok('return: payload is the configuration’s kiosk', rp && canon(rp) === canon(want), rp && canon(rp));
+  const rp = ret[0] && JSON.parse(ret[0].body).command.payload;
+  ok('return: the server builds each device’s kiosk', rp === '{"configured":true}', rp);
   ok('return: toast', (await page.getByText('Return to configured kiosk queued').count()) > 0);
   ok('return: selection cleared', (await page.locator(BAR).count()) === 0);
 

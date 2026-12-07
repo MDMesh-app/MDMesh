@@ -69,6 +69,25 @@ public class AgentCommandKioskGenerationTest {
                 "command.insert:kiosk.enter", "event.insert:kioskReturn", "state.return:d", "state.advance:d"), calls);
     }
 
+    @Test
+    public void theClaimStampsTheGenerationOnTheCommandThatAdvancedIt() {
+        List<Object> advancedFor = new ArrayList<>();
+        AgentCommandDAO dao = dao(new ArrayList<>(), advancedFor, 1);
+        String[] types = {"kiosk.enter", "kiosk.exit", "config.apply", "ring", "app.install"};
+        for (int i = 0; i < types.length; i++) {
+            AgentCommand c = command(types[i]);
+            c.setId(10 + i);
+            dao.claimForDelivery(c, 1L);
+        }
+        assertEquals(java.util.Arrays.<Object>asList(10, 11, 12), advancedFor);
+
+        List<Object> lost = new ArrayList<>();
+        AgentCommand enter = command("kiosk.enter");
+        enter.setId(20);
+        dao(new ArrayList<>(), lost, 0).claimForDelivery(enter, 1L);
+        assertEquals(java.util.Collections.emptyList(), lost);
+    }
+
     private static AgentCommand command(String type) {
         AgentCommand c = new AgentCommand();
         c.setDeviceNumber("d");
@@ -76,17 +95,25 @@ public class AgentCommandKioskGenerationTest {
         return c;
     }
 
-    @SuppressWarnings("unchecked")
     private static AgentCommandDAO dao(final List<String> calls) {
+        return dao(calls, new ArrayList<>(), 1);
+    }
+
+    /** @param advancedFor the command id each generation advance stamps; {@code claimed} what the claim UPDATE returns */
+    @SuppressWarnings("unchecked")
+    private static AgentCommandDAO dao(final List<String> calls, final List<Object> advancedFor, final int claimed) {
         AgentCommandMapper commands = (AgentCommandMapper) Proxy.newProxyInstance(
                 AgentCommandMapper.class.getClassLoader(), new Class[]{AgentCommandMapper.class}, (p, m, a) -> {
                     if ("insert".equals(m.getName())) calls.add("command.insert:" + ((AgentCommand) a[0]).getType());
-                    if ("claimForDelivery".equals(m.getName())) return 1;
+                    if ("claimForDelivery".equals(m.getName())) return claimed;
                     return defaultValue(m.getReturnType());
                 });
         DeviceStateMapper states = (DeviceStateMapper) Proxy.newProxyInstance(
                 DeviceStateMapper.class.getClassLoader(), new Class[]{DeviceStateMapper.class}, (p, m, a) -> {
-                    if ("advanceKioskGeneration".equals(m.getName())) calls.add("state.advance:" + a[0]);
+                    if ("advanceKioskGeneration".equals(m.getName())) {
+                        calls.add("state.advance:" + a[0]);
+                        advancedFor.add(a[2]);
+                    }
                     if ("recordKioskReturn".equals(m.getName())) calls.add("state.return:" + a[0]);
                     return defaultValue(m.getReturnType());
                 });

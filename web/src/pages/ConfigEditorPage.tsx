@@ -739,7 +739,7 @@ function Editor({
   // main app first, then by package, each package once, all of them; a single-app kiosk pins its app instead of a grid.
   const draftKiosk = useMemo(() => (kioskOn ? configuredKiosk(draft as Configuration, allowed) : null), [kioskOn, draft, allowed]);
   const kioskAppNames = useMemo(() => draftKiosk?.apps.map((a) => a.name) ?? [], [draftKiosk]);
-  const pinnedApp = draftKiosk?.payload.mode === 'single' ? (draftKiosk.apps[0]?.name ?? draftKiosk.payload.pinPackage) : undefined;
+  const pinnedApp = draftKiosk?.mode === 'single' ? (draftKiosk.apps[0]?.name ?? draftKiosk.pinPackage) : undefined;
 
   const imageFitMode: FitMode = draft.backgroundImageFit === 'fit' ? 'fit' : 'fill';
   const focalX = typeof draft.backgroundImageFocalX === 'number' ? draft.backgroundImageFocalX : 0.5;

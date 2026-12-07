@@ -95,7 +95,7 @@ public class AgentCheckInLimitsTest {
                 throw new PersistenceException(new SQLException("failed", "08006"));
             }
         }
-        @Override public void recordConfigApplyDone(String n, Integer id) { }
+        @Override public void recordDone(String n, Integer id) { }
         @Override public void updateDeviceCapabilities(String n, String json) { storedCaps.add(json); }
         @Override public String getDeviceCapabilities(String n) {
             capabilityReads++;

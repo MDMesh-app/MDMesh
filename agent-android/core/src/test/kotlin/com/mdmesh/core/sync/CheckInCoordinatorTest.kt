@@ -3,6 +3,8 @@ package com.mdmesh.core.sync
 import com.mdmesh.core.command.CommandDispatcher
 import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
+import com.mdmesh.core.command.DeviceReboot
+import com.mdmesh.core.command.handlers.DeviceRebootHandler
 import com.mdmesh.core.install.InstallIntegrityPolicy
 import com.mdmesh.proto.AgentCheckInResponse
 import com.mdmesh.proto.CommandEnvelope
@@ -30,7 +32,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
+@Suppress("LargeClass") // Existing coordinator lifecycle cases share one realistic test fixture.
 class CheckInCoordinatorTest {
 
     private class TestHandler : CommandHandler {
@@ -87,6 +92,7 @@ class CheckInCoordinatorTest {
         tokens: FakeTokenProvider = FakeTokenProvider("t"),
         identity: FakeIdentity = FakeIdentity(initialId = identityId, initialSecret = "sek-1"),
         wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
+        extraHandlers: List<CommandHandler> = emptyList(),
     ): CheckInCoordinator {
         val eventSink = events ?: object : com.mdmesh.core.telemetry.EventSink {
             override fun record(type: String, detail: String?) {}
@@ -103,7 +109,7 @@ class CheckInCoordinatorTest {
             enrollment = enrollment,
             identity = identity,
             capabilitySource = FakeCapabilitySource(),
-            dispatcher = CommandDispatcher(listOf(TestHandler(), HangingHandler(), probe, gate)),
+            dispatcher = CommandDispatcher(listOf(TestHandler(), HangingHandler(), probe, gate) + extraHandlers),
             pending = pending,
             stateSource = { null },
             telemetrySource = { null },
@@ -788,5 +794,58 @@ class CheckInCoordinatorTest {
         assertEquals(listOf("Bearer sek-dead", "Bearer sek-live"), api.checkInAuth)
         // What the wake channel reads when that success arrives (Credentials.changes): the recovered secret.
         assertEquals("sek-live", identity.secret())
+    }
+
+    private fun rebootCommand(api: FakeMdmApi) {
+        api.checkInResponse = ResponseEnvelope(
+            status = "OK",
+            data = AgentCheckInResponse(commands = listOf(command("c1").copy(type = "device.reboot"))),
+        )
+    }
+
+    @Test
+    fun `a reboot's done result is on disk while the reboot call blocks`() = runTest {
+        // On a device the call never returns: the result a new process reads is the one the console gets.
+        val api = FakeMdmApi().apply(::rebootCommand)
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+        val calling = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val reboot = DeviceReboot(isDeviceOwner = { true }, call = {
+            calling.countDown()
+            release.await()
+        })
+        val handler = DeviceRebootHandler(reboot, pending::addNow)
+        val coordinator = coordinator(api, pending, ioDispatcher = Dispatchers.IO, extraHandlers = listOf(handler))
+
+        val run = launch(Dispatchers.IO) { coordinator.runOnce() }
+        try {
+            assertTrue("the reboot was called", calling.await(10, TimeUnit.SECONDS))
+            val onDisk = PendingResults(backup).drain().single()
+            assertEquals("c1", onDisk.commandId)
+            assertEquals(CommandStatus.DONE, onDisk.status)
+            assertEquals("rebooting", onDisk.detail)
+        } finally {
+            release.countDown()
+        }
+        run.join()
+    }
+
+    @Test
+    fun `a refused reboot sends one failed result`() = runTest {
+        val api = FakeMdmApi().apply(::rebootCommand)
+        val pending = PendingResults(FakeBackup())
+        val reboot = DeviceReboot(isDeviceOwner = { true }, call = { throw IllegalStateException("ongoing call") })
+        val handler = DeviceRebootHandler(reboot, pending::addNow)
+        val coordinator = coordinator(api, pending, extraHandlers = listOf(handler))
+
+        coordinator.runOnce()
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+        coordinator.runOnce()
+
+        assertEquals(
+            listOf("c1" to CommandStatus.FAILED),
+            api.checkInRequests.flatMap { it.results }.map { it.commandId to it.status },
+        )
     }
 }

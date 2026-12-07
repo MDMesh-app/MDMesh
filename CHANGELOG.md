@@ -20,9 +20,55 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+New
+- Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
+  choose Allow to lift it. Allow now reports deferred when something other than MDMesh still blocks Bluetooth or USB
+  storage, and Block when Android didn't record the block (thanks @steveclarke for the design).
+- A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
+  settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
+  recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
+  only.
+
+Fixes
+- Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
+  and the device page says **Waiting for setup to finish**.
+- Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
+- Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
+  configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has
+  kiosk off.
+- A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
+  the answer counts both. It used to stop with an error partway through.
+- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
+  one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
+  instead of running out of the card.
+- Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
+  of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
+  shows that tab instead of hiding it past the edge.
+- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
+  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
+  status and is shown in full, on cards too.
+- Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
+  refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
+- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
+  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
+  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
+  backup was taken. A Roll back it refuses shows as not started, with the reason, not as a failed update. When a
+  rollback restored the database but the old server did not start or stayed unhealthy, the message says to start it,
+  not to restore a backup. A failed update that changed nothing says so, instead of offering Roll back.
+- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
+  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
+  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
+  the last one, as Docker Compose does.
+
 Under the hood
+- A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to
+  reach this server. Unset, it is `BASE_URL`. It prepares moving devices to a new address without a factory reset;
+  devices don't change yet.
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.
+- Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
+  An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
+  when another rule in the same configuration failed.
 
 ## v0.6.2 — 2026-12-01
 

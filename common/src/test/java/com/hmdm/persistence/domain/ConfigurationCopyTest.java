@@ -17,8 +17,7 @@ public class ConfigurationCopyTest {
 
     /** The source's identity, and what a request or an answer carries without storing it. */
     private static final List<String> NOT_COPIED = Arrays.asList("id", "qrCodeKey", "selected", "baseUrl",
-            "filesToRemove", "backgroundImageAction", "locationServicesAction");
-
+            "filesToRemove", "backgroundImageAction", "locationServicesAction", "appUninstallAction");
     @Test
     public void aCopyCarriesEveryField() throws Exception {
         for (Field f : Configuration.class.getDeclaredFields()) {

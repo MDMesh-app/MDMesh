@@ -21,6 +21,8 @@ import com.mdmesh.policy.wifi.WifiRadio
 import com.mdmesh.policy.wifi.WifiRadioOffState
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.policy.wifi.WifiRadioPolicyFactory
+import com.mdmesh.policy.appuninstall.AppUninstallPolicy
+import com.mdmesh.policy.appuninstall.AppUninstallPolicyFactory
 
 /**
  * Reports which policy capability keys (from `proto/registry.md`) *this* device
@@ -73,6 +75,7 @@ class CapabilityRegistry(
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
+            AppUninstallPolicy.CAPABILITY_KEY to { AppUninstallPolicyFactory.create(handle) },
         ),
         onProbeError = probeLog::failed,
         onProbeOk = probeLog::recovered,

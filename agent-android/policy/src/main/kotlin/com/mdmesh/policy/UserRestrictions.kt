@@ -50,6 +50,8 @@ object UserRestrictions {
 
     /** API 33. Used by the `wifiRadio` policy (not by [forKey]: it is added only on "off"). */
     const val DISALLOW_CHANGE_WIFI_STATE = "no_change_wifi_state"
+    
+    const val DISALLOW_UNINSTALL_APPS = "no_uninstall_apps"
 
     /**
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
@@ -66,6 +68,7 @@ object UserRestrictions {
         "usbStorage" -> setOf(DISALLOW_USB_FILE_TRANSFER, DISALLOW_MOUNT_PHYSICAL_MEDIA)
         "factoryReset" -> setOf(DISALLOW_FACTORY_RESET)
         "safeBoot" -> setOf(DISALLOW_SAFE_BOOT)
+        "appUninstall" -> setOf(DISALLOW_UNINSTALL_APPS)
         else -> null
     }
 
@@ -90,6 +93,7 @@ object UserRestrictions {
         "usbStorage" -> 21
         "factoryReset" -> 21
         "safeBoot" -> 23
+        "appUninstall" -> 21
         else -> null
     }
 }

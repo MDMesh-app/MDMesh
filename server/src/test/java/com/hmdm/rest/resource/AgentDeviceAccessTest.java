@@ -233,6 +233,9 @@ public class AgentDeviceAccessTest {
         };
         RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO) {
             @Override public boolean enqueue(AgentRollout r, String n, long now) { sideEffects.add("rollout " + n); return true; }
+            @Override public void completeInstalls(AgentRollout r, String n, String reported, long now) {
+                sideEffects.add("installs done " + n + " " + reported);
+            }
         };
 
         deps = new HashMap<>();
@@ -826,6 +829,21 @@ public class AgentDeviceAccessTest {
     }
 
     @Test
+    public void aCanaryThatCompletesEndsItsDevicesInstalls() {
+        // The last device's check-in saved its version, and this refresh moved the rollout to done before that
+        // check-in looked for the active rollout: its install is ended here, with the version each device reports.
+        login(true);
+        active = true;
+        activeCanary = true;
+        rolloutDeviceVersion = "2.1";
+
+        rollouts.active();
+
+        assertEquals(Arrays.asList("stage done", "installs done " + VISIBLE + " 2.1", "installs done " + HIDDEN + " 2.1"),
+                sideEffects);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void aWholeFleetCanaryOfDevicesThatCannotUpdateThemselvesStaysBlocked() {
         login(true);
@@ -851,6 +869,7 @@ public class AgentDeviceAccessTest {
 
         assertNull(rollouts.active().getData());
         assertFalse(sideEffects.toString(), sideEffects.contains("stage done"));
+        assertFalse(sideEffects.toString(), sideEffects.stream().anyMatch(e -> e.startsWith("installs done")));
     }
 
     @Test

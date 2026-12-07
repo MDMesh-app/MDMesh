@@ -91,8 +91,9 @@ public class RolloutRequeuer {
     /** The device runs the target version or a newer one ({@code reported}): this rollout's app.install still open
      *  there, or expired after reaching it, did its job. The agent replaces itself while running it, so its result can
      *  be lost with the old process; without this the command stays delivered until the 6 h expiry and then reads as
-     *  expired. One UPDATE that usually matches nothing. */
-    private void completeInstalls(AgentRollout r, String number, String reported, long now) {
+     *  expired. One UPDATE that usually matches nothing. Also called when a whole-fleet canary moves to done, since
+     *  a check-in after that finds no active rollout. */
+    public void completeInstalls(AgentRollout r, String number, String reported, long now) {
         int ended = rolloutDAO.completeOpenInstalls(number, installPayload(r),
                 r.getCreatedAt() == null ? 0L : r.getCreatedAt(), now, "agent reports version " + reported);
         if (ended > 0) {

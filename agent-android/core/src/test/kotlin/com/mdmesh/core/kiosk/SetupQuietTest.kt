@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.testing.FakeRestrictionAccess
+import com.mdmesh.policy.RestrictionAccess
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +84,30 @@ class SetupQuietTest {
     @Test fun `nothing is held back once setup is complete`() {
         complete = true
         quiet().hold()
+        assertFalse(held())
+    }
+
+    @Test fun `a process death right after the restriction is set still leaves its record and deadline`() {
+        var onDisk: Map<String, *> = emptyMap<String, Any>()
+        val dying = object : RestrictionAccess by restrictions {
+            override fun addRestriction(key: String) {
+                restrictions.addRestriction(key)
+                onDisk = prefs.all.toMap() // what a death now would leave
+            }
+        }
+        SetupQuiet(prefs, dying, { complete }, { boot }, { now }).hold()
+        prefs.edit().clear().apply {
+            onDisk.forEach { (k, v) ->
+                when (v) {
+                    is Boolean -> putBoolean(k, v)
+                    is Long -> putLong(k, v)
+                    is Int -> putInt(k, v)
+                    else -> error("unexpected $k")
+                }
+            }
+        }.commit()
+        now = SetupWait.CAP_MS
+        quiet().resume()
         assertFalse(held())
     }
 }

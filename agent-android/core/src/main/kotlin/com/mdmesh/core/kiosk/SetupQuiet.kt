@@ -12,8 +12,9 @@ import com.mdmesh.policy.RestrictionAccess
  * crashed app as if "Close app" were tapped.
  *
  * Lifted once setup completes, or at the [SetupWait] cap if it never does (with or without a kiosk), so crashes are
- * reported as usual afterwards. Kept in [prefs]: [resume], at every process start and heartbeat, lifts it when due,
- * and a lift that fails is tried again there. Only a hold set here is lifted: one already in force stays.
+ * reported as usual afterwards. Kept in [prefs], the record and the clock before the restriction itself, so a process
+ * death between the two never leaves it set with no deadline: [resume], at every process start and heartbeat, lifts
+ * it when due, and a lift that fails is tried again there. Only a hold set here is lifted: one already in force stays.
  */
 class SetupQuiet(
     private val prefs: SharedPreferences,
@@ -22,33 +23,45 @@ class SetupQuiet(
     bootCount: () -> Long,
     elapsed: () -> Long,
 ) {
-    private val wait = SetupWait(SharedPrefsSetupWaitStore(prefs), bootCount, elapsed)
+    private val clock = SharedPrefsSetupWaitStore(prefs)
+    private val wait = SetupWait(clock, bootCount, elapsed)
 
-    /** Holds crash dialogs back until setup completes; again on a retry, while Device-Owner status may lag. */
+    /**
+     * Holds crash dialogs back until setup completes, and starts the clock that bounds it (also when the restriction
+     * was already in force). Again on a retry, while Device-Owner status may lag.
+     */
     @Synchronized
     fun hold() {
-        if (!held()) {
-            if (setupComplete() || runCatching { restrictions.holdsRestriction(KEY) }.getOrDefault(true)) return
-            runCatching { restrictions.addRestriction(KEY) }.onFailure { return }
+        if (setupComplete()) return
+        wait.check()
+        val fresh = !held()
+        if (fresh) {
+            if (runCatching { restrictions.holdsRestriction(KEY) }.getOrDefault(true)) return
             prefs.edit().putBoolean(KEY_HELD, true).commit()
         }
-        wait.check()
+        runCatching { restrictions.addRestriction(KEY) }
+            .onFailure { if (fresh) prefs.edit().remove(KEY_HELD).commit() }
     }
 
-    /** Lifts the hold once setup completed or the cap passed. */
+    /** Whether the hold has had its time: setup completed, the cap passed, or it never started. */
+    @Synchronized
+    fun due(): Boolean = setupComplete() || clock.load() == null || wait.check() == 0L
+
+    /** Lifts the hold once [due]. */
     @Synchronized
     fun resume() {
-        if (held() && (setupComplete() || wait.check() == 0L)) lift()
+        if ((held() || clock.load() != null) && due()) lift()
     }
 
     /** Lifts the hold now: nothing was hidden, or it is due. */
     @Synchronized
     fun lift() {
-        if (!held()) return
-        runCatching { restrictions.clearRestriction(KEY) }
-            .onFailure { Log.w(TAG, "crash dialogs still held back: $it"); return }
+        if (held()) {
+            runCatching { restrictions.clearRestriction(KEY) }
+                .onFailure { Log.w(TAG, "crash dialogs still held back: $it"); return }
+            prefs.edit().remove(KEY_HELD).commit()
+        }
         wait.end()
-        prefs.edit().remove(KEY_HELD).commit()
     }
 
     private fun held() = prefs.getBoolean(KEY_HELD, false)

@@ -52,7 +52,8 @@ jobs:
             # shots fixtures; CHANGELOG.md is built into the console.
             a11y: web/**, scripts/shots/**, CHANGELOG.md
             agent: agent-android/**, proto/**, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
-            supervisor: supervisor/**, docker/supervisor.Dockerfile, release/minisign.pub, scripts/supervisor-smoke.sh, .dockerignore
+            # docs/UPGRADING.md: two supervisor tests read its Restoring by hand and rollback messages.
+            supervisor: supervisor/**, docker/supervisor.Dockerfile, release/minisign.pub, scripts/supervisor-smoke.sh, .dockerignore, docs/UPGRADING.md
             # Listed explicitly: the kit's fail-closed **/Dockerfile* does not match docker/web.Dockerfile. web/**,
             # web-entrypoint.sh, edge-peers.sh, CHANGELOG.md and .dockerignore are the web image build's inputs.
             # DEPLOY.md: edge-check runs its site.d example; docs/proxies/**: it parses the ready proxy configurations;
@@ -64,8 +65,9 @@ jobs:
             images: docker/**, .dockerignore, install/tomcat-setenv.sh, scripts/server-jvm-check.sh
             # The installer scripts, and the signed manifest they and the supervisor read. Only the edge entry's cheap
             # quickstart.sh checks run on these, not its image work. README.md and DEPLOY.md carry the install commands
-            # release-manifest-check.sh checks. setup.sh sources supervisor/mode-guard.sh (--update's version rule).
-            installers: README.md, DEPLOY.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, scripts/release-manifest-check.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
+            # release-manifest-check.sh checks. setup.sh sources supervisor/mode-guard.sh (--update's version rule) and
+            # updater.sh (its lock).
+            installers: README.md, DEPLOY.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, supervisor/updater.sh, scripts/release-manifest-check.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
             # The T2 native rig's own helpers (the rig itself runs in t2-native.yml).
             native: tests/native/**
 
@@ -214,7 +216,7 @@ jobs:
         name: Build image + unit tests + compose-shaped smoke
         run: |
           docker build -f docker/supervisor.Dockerfile -t "$SUP_IMG" .
-          docker run --rm -w /app "$SUP_IMG" node --test test.js
+          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$SUP_IMG" node --test test.js   # tests read ../docs/UPGRADING.md
           scripts/supervisor-smoke.sh "$SUP_IMG"
       - if: always() && matrix.name == 'supervisor'
         name: Remove the per-run supervisor image
@@ -378,7 +380,7 @@ jobs:
       - if: matrix.image == 'supervisor'
         name: Supervisor unit tests + compose-shaped smoke on arm64
         run: |
-          docker run --rm -w /app "$IMG" node --test test.js
+          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$IMG" node --test test.js   # tests read ../docs/UPGRADING.md
           scripts/supervisor-smoke.sh "$IMG"
 
   # The console's accessibility sweep in a real browser: axe (WCAG 2.0-2.2 A/AA) on every page and its key states

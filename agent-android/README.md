@@ -141,13 +141,15 @@ left out, and so are those setup needs (`EssentialPackages`: the setup wizard, l
 provisioning, the package installer, permission controller and verifier, core system apps, device admins and the
 agent); logcat says which and why. When nothing is left to hide, the agent does nothing else.
 
-Hiding an OEM's setup app can make the setup wizard crash when it next loads that app's part of its script. Closed,
-the wizard restarts on its short provisioned path and finishes, skipping the remaining pages, Google's included. So
-that no "has stopped" dialog waits for the person enrolling, the agent sets `DISALLOW_SYSTEM_ERROR_DIALOGS` before
-it hides anything. It lifts it after setup completes (seen after the last restart, or at the next 10-minute heartbeat),
-after 30 minutes or the third reboot if setup never does, or at once if nothing could be hidden (`SetupQuiet`). Each crash only closes the wizard's top page, though, and it
-reopens its history back to the QR scanner. So the agent then restarts the wizard from scratch, opening its entry in a
-new task that replaces its own, which sends it down its short path to its exit, repeated a few times while an app is
-hidden and setup is not complete (`SetupWizardRestart`). Never by hiding the wizard's package: Android then treats it
-as uninstalled and deletes the Wi-Fi networks it saved, the setup Wi-Fi included. The restart has been seen working
-on a Lenovo TB311XU (Android 16) only.
+Hiding an OEM's setup app can make the setup wizard crash when it next loads that app's part of its script. Closed, the
+wizard restarts on its short provisioned path and finishes, skipping the remaining pages, Google's included. So that no
+"has stopped" dialog waits for the person enrolling, the agent sets `DISALLOW_SYSTEM_ERROR_DIALOGS` before it hides
+anything. It lifts it after setup completes (seen after the last restart, or at the next 10-minute heartbeat), after 30
+minutes or the third reboot if setup never does, or at once if nothing could be hidden (`SetupQuiet`). Each crash only
+closes the wizard's top page, though, and it reopens its history back to the QR scanner. So the agent then restarts the
+wizard from scratch, opening its entry in a new task that replaces its own, which sends it down its short path to its
+exit, repeated a few times while an app is hidden and setup is not complete (`SetupWizardRestart`). The agent keeps
+where it is in that sequence, so after a process death it goes on at the next process start, with the restarts left and
+within the same 30-minute cap. Never by hiding the wizard's package: Android then treats it as uninstalled and deletes
+the Wi-Fi networks it saved, the setup Wi-Fi included. The restart has been seen working on a Lenovo TB311XU (Android
+16) only.

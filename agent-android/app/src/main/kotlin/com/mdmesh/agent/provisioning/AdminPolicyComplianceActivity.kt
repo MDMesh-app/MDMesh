@@ -3,7 +3,6 @@ package com.mdmesh.agent.provisioning
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -12,12 +11,8 @@ import com.mdmesh.agent.MdmApplication
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.core.action.ResetPasswordTokenStore
-import com.mdmesh.core.apps.EssentialPackages
 import com.mdmesh.core.config.ServerConfigStore
-import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.EnrollmentHiddenApps
-import com.mdmesh.core.kiosk.SetupQuiet
-import com.mdmesh.core.kiosk.SetupWizardRestart
 import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.sync.CheckInWorker
@@ -95,35 +90,11 @@ class AdminPolicyComplianceActivity : Activity() {
         }
         val app = application as MdmApplication
         // Never in enrollment's way: whatever goes wrong here hides nothing, and setup goes on.
-        runCatching { EnrollmentHiddenApps.start(packages, HideDevice(ctx, app.userSetup, app.setupQuiet), app.scope) }
-            .onFailure { Log.w(TAG, "apps not hidden at enrollment", it) }
-    }
-
-    /** [EnrollmentHiddenApps.Device] as Device Owner. A hidden app still counts as installed (MATCH_UNINSTALLED). */
-    private class HideDevice(
-        private val ctx: Context,
-        private val userSetup: AndroidUserSetup,
-        private val quiet: SetupQuiet,
-    ) : EnrollmentHiddenApps.Device {
-        private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
-        private val admin = AdminReceiver.componentName(ctx)
-        private val wizard = SetupWizardRestart(ctx)
-
-        override fun installed(pkg: String) = runCatching {
-            ctx.packageManager.getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
-        }.isSuccess
-        override fun essential() = EssentialPackages(ctx).reasons()
-        override fun hide(pkg: String): Boolean {
-            dpm.setApplicationHidden(admin, pkg, true)
-            return isHidden(pkg)
+        runCatching {
+            val device = EnrollmentHideDevice(ctx, app.setupQuiet)
+            EnrollmentHiddenApps.start(packages, device, EnrollmentHideDevice.progress(ctx), app.scope)
         }
-        override fun isHidden(pkg: String) = runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
-        override fun setupComplete() = userSetup.isComplete()
-        override fun restartWizard() = wizard.restart()
-        override fun holdDialogs() = quiet.hold()
-        override fun liftDialogs() = quiet.lift()
-        override fun resumeDialogs() = quiet.resume()
-        override fun log(message: String) { Log.i(TAG, message) }
+            .onFailure { Log.w(TAG, "apps not hidden at enrollment", it) }
     }
 
     /** Benign Device-Owner baseline: auto-grant runtime permissions to managed apps so they

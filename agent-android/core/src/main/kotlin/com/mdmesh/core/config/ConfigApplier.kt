@@ -189,7 +189,11 @@ class ConfigApplier(
         // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
         sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
         val result = ConfigApplyResult(doc.revision, outcomes)
-        if (persist && succeeded(result)) store.save(doc)
+        if (persist && succeeded(result)) {
+            store.save(doc)
+            // The re-send, once the app is in, reports the rules' real outcome (AppPermissionsSection.INSTALL_PENDING).
+            if (outcomes.containsValue(AppPermissionsSection.INSTALL_PENDING)) store.markStale()
+        }
         return result
     }
 

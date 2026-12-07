@@ -186,8 +186,11 @@ class ConfigApplierTest {
         assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
     }
 
-    /** Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. */
-    @Test fun `a rule for an app this check-in installs is deferred, the document saved, and its install applies it`() =
+    /**
+     * Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. The server
+     * re-sends the document after the install, so the console shows the rule applied, not deferred.
+     */
+    @Test fun `a rule for an app this check-in installs is deferred, the document saved, then applied and re-sent`() =
         runTest {
             val permissions = FakeAppPermissions()
             val store = InMemoryConfigStateStore()
@@ -199,12 +202,18 @@ class ConfigApplierTest {
 
             val first = a.apply(denyCamera)
             assertEquals(ConfigOutcome.deferred("install pending"), first.outcomes[key])
-            assertEquals("p1", store.revision())
+            assertTrue(ConfigApplier.succeeded(first))
+            assertEquals("p1", store.load()?.revision)
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
 
             permissions.installed += "org.example"
             installs.remove(listOf("org.example"))
             assertEquals(ConfigOutcome.APPLIED, a.applyAfterInstall("org.example")!!.outcomes[key])
             assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+
+            assertEquals(ConfigOutcome.APPLIED, a.apply(denyCamera).outcomes[key]) // the server's re-send
+            assertEquals("p1", store.reportedRevision())
         }
 
     /**

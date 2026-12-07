@@ -15,8 +15,7 @@ import com.mdmesh.proto.ConfigOutcome
  * [ConfigStateStore.activeAppPermissions], which the kiosk guard also reads.
  *
  * @param grantLock shared with the kiosk guard, the other writer of grant states ([PermissionGrantLock]).
- * @param installs the apps this check-in installs: a rule for one not installed yet is deferred, not failed (its
- *   install applies it, ConfigApplier.applyAfterInstall).
+ * @param installs the apps this check-in installs: a rule for one not installed yet is [INSTALL_PENDING], not failed.
  */
 class AppPermissionsSection(
     private val store: ConfigStateStore,
@@ -34,11 +33,8 @@ class AppPermissionsSection(
             ConfigOutcome.UNSUPPORTED
         } else {
             val outcome = grantLock.withLock { appPermissions.set(entry.packageName, entry.permission, entry.state) }
-            if (outcome == AppPermissionOutcome.NotInstalled && entry.packageName in installs) {
-                ConfigOutcome.deferred("install pending")
-            } else {
-                outcomeOf(outcome)
-            }
+            val onItsWay = outcome == AppPermissionOutcome.NotInstalled && entry.packageName in installs
+            if (onItsWay) INSTALL_PENDING else outcomeOf(outcome)
         }
 
     /** A rule's release to default, under the same lock as its write ([releasing]). */
@@ -77,5 +73,10 @@ class AppPermissionsSection(
         AppPermissionOutcome.NotRequested -> "not-requested"
         AppPermissionOutcome.NotInstalled -> ConfigOutcome.failed("app not installed")
         is AppPermissionOutcome.Failed -> ConfigOutcome.failed(outcome.reason)
+    }
+
+    companion object {
+        /** Its install applies the rule; the document is saved but reported stale, so the server re-sends it. */
+        val INSTALL_PENDING = ConfigOutcome.deferred("install pending")
     }
 }

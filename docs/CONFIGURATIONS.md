@@ -38,7 +38,8 @@ Under an app set to Install, **Permissions** lets you **Grant** or **Deny** each
 or leave it at **Default** (agent 0.5.0 or later, Device Owner). Each device applies what its Android version and the
 installed app support. While an app with permission rules isn't installed yet, the device reports the
 configuration as **Apply failed**, unless the device is installing that app at the time (agent 0.7.0 or later): its
-rules then show as deferred until the install applies them.
+rules then show as deferred, and the device stays out of sync until the server sends the configuration again after
+the install (within the hour), which shows the rules applied.
 
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).

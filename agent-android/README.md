@@ -135,4 +135,5 @@ A configuration's kiosk waits for the setup wizard's remaining pages, capped (`U
 The kiosk launcher waits on its splash for a pinned app that a running check-in batch is installing
 (`PendingInstalls`, from the batch's start until that install ends) and opens it when it lands. A pinned app that
 isn't installed and isn't on its way gets the grid's "not installed" notice. Permission rules for an app on its way
-report `deferred: install pending`; its install applies them.
+report `deferred: install pending`; its install applies them, and the revision is reported stale so the server's
+re-send reports them applied.

@@ -36,8 +36,8 @@ WORK=$(mktemp -d)
 cleanup() { rm -r -- "$WORK" 2>/dev/null || true; }
 trap cleanup EXIT
 mkdir -p "$WORK/src/install" "$WORK/qs" "$WORK/out"
-# cp_setup DIR: setup.sh and what it sources from outside install/ (supervisor/mode-guard.sh, the updater's version rule)
-cp_setup() { cp -- "$REPO/setup.sh" "$1/"; mkdir -p "$1/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$1/supervisor/"; }
+# cp_setup DIR: setup.sh and what it sources from outside install/ (supervisor/mode-guard.sh and updater.sh)
+cp_setup() { cp -- "$REPO/setup.sh" "$1/"; mkdir -p "$1/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$REPO/supervisor/updater.sh" "$1/supervisor/"; }
 cp_setup "$WORK/src"
 cp -R -- "$REPO/install/lib" "$WORK/src/install/"
 cp -- "$REPO/install/install-native.sh" "$WORK/src/install/"
@@ -495,6 +495,38 @@ RC=0; env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" MDMESH_DRY_RUN=1 bash "$WORK/
   < /dev/null > "$WORK/out/o" 2> "$WORK/out/e" || RC=$?
 { [ "$RC" = 2 ] && grep -q 'Unknown option: --update' "$WORK/out/e"; } || { fail "install-native.sh accepts an unknown option"; show; }
 ok
+# The native installer's AGENT_ADDRESSES check (it runs before the server stops; a dry run ends before it): entries are
+# checked like BASE_URL, and BASE_URL counts as one of the 3 unless it is listed; repeats count once, compared as the
+# server compares them (host case, default port, path). LIST#BASE_URL#expected stderr ("" = ok).
+for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#https://mdm.example.com#' \
+  'HTTPS://mdm.example.com/,a.example,b.example#https://mdm.example.com#' \
+  'a.example,b.example,c.example#https://mdm.example.com#lists 3 addresses besides BASE_URL' \
+  'a.example,b.example,c.example##lists 3 addresses' 'https://a b#https://mdm.example.com#Fix that entry' \
+  'ftp://x#https://mdm.example.com#Fix that entry' 'host:99999#https://mdm.example.com#Fix that entry' \
+  'https://MDM.example.com:443,a.example,b.example#https://mdm.example.com/mdm#' \
+  'http://mdm.example.com:80,a.example,b.example#http://mdm.example.com#' \
+  'a.example,A.example:443/x,a.example,b.example#https://mdm.example.com#' \
+  'a.example:8443,a.example,b.example#https://mdm.example.com#lists 3 addresses' \
+  $'a.example,\nb.example,c.example#https://mdm.example.com#line break' \
+  '[2001:DB8::1]:8443,https://[::ffff:1.2.3.4]#https://mdm.example.com#' \
+  'https://[1:2:3:4:5:6:7:8],[1:2:3:4:5:6:1.2.3.4]#https://mdm.example.com#' \
+  'https://[1:2:3:4:5::1.2.3.4]#https://mdm.example.com#' \
+  'https://1mdm,1b.example#https://mdm.example.com#' \
+  'https://[1:2]#https://mdm.example.com#"[1:2]" is not a host name' \
+  'https://[::1.2.3]#https://mdm.example.com#is not a host name' 'a.1b#https://mdm.example.com#is not a host name'; do
+  list=${c%%#*}; base=${c#*#}; want=${base#*#}; base=${base%%#*}
+  RC=0; out=$(env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" "$3"' _ "$REPO/install/lib/url.sh" "$list" "$base" 2>&1) || RC=$?
+  if [ -z "$want" ]; then [ "$RC" = 0 ] || fail "AGENT_ADDRESSES '$list' is refused: $out"
+  else { [ "$RC" != 0 ] && grep -qF -- "$want" <<< "$out"; } || fail "AGENT_ADDRESSES '$list' (BASE_URL '$base') is not refused with '$want': $out"; fi
+  ok
+done
+# Every address the server refuses (proto/vectors/server-addresses.json) is refused before the server stops.
+while IFS= read -r a; do
+  env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" https://mdm.example.com' _ "$REPO/install/lib/url.sh" "$a" \
+    > /dev/null 2>&1 && fail "AGENT_ADDRESSES '$a' passes the installer's check, but the server refuses it"
+  ok
+done < <(jq -r '.serverRefuses[], (.origins[] | select(.out == null and .in != "") | .in)' \
+  "$REPO/proto/vectors/server-addresses.json")
 # A custom release key shows in the plan.
 dry quickstart.sh MDMESH_RELEASE_PUBKEY=RWQexample
 [ "$(plan_field release-pubkey)" = "(custom) [MDMESH_RELEASE_PUBKEY]" ] || { fail "the plan does not show MDMESH_RELEASE_PUBKEY"; show; }

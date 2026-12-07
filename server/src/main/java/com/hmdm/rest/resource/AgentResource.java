@@ -498,7 +498,7 @@ public class AgentResource {
                         detail, System.currentTimeMillis());
                 if ("done".equals(status)) {
                     // A completed config.apply records which agent version applied it (config resync baseline).
-                    commandDAO.recordConfigApplyDone(deviceNumber, commandId);
+                    commandDAO.recordDone(deviceNumber, commandId);
                 } else if (device.getWipedAt() != null && ("failed".equals(status) || "unsupported".equals(status))
                         && commandDAO.clearWipedForCommand(deviceNumber, commandId)) {
                     logger.info("Device {} reported its wipe (command {}) {}: no longer marked wiped",
@@ -554,6 +554,19 @@ public class AgentResource {
         commandDAO.touchLastUpdate(deviceNumber);
 
         List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
+        // Return to configured kiosk: the kiosk the configuration defines now, built once before any claim. A refusal
+        // fails those rows with the reason; any other error (the database) holds them.
+        String configuredKiosk = null;
+        String configuredRefusal = null;
+        if (pending.stream().anyMatch(AgentCommand::isConfigured)) {
+            try {
+                configuredKiosk = configReconciler.configuredKiosk(device);
+            } catch (com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailable e) {
+                configuredRefusal = e.getMessage();
+            } catch (RuntimeException e) {
+                logger.warn("Configured kiosk for device {} held back: {}", deviceNumber, e.toString());
+            }
+        }
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
@@ -570,6 +583,14 @@ public class AgentResource {
             } catch (IllegalArgumentException e) {
                 commandDAO.markResultWithTime(deviceNumber, stored.getId(), "failed", e.getMessage(), now);
                 continue;
+            }
+            if (stored.isConfigured()) {
+                if (configuredRefusal != null) {
+                    commandDAO.markResultWithTime(deviceNumber, stored.getId(), "failed", configuredRefusal, now);
+                    continue;
+                }
+                if (configuredKiosk == null) continue;
+                stored.setPayload(configuredKiosk);
             }
             // Atomically claim it so a concurrent check-in can't deliver the same command twice.
             if (commandDAO.claimForDelivery(stored, now)) {

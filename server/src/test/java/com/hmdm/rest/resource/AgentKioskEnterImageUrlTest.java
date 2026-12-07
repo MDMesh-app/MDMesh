@@ -18,6 +18,7 @@ import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.DesiredConfig;
+import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskBackgroundImageUrls;
@@ -216,6 +217,16 @@ public class AgentKioskEnterImageUrlTest {
         resource.queueCommand("A", enter(consolePayload(STORED)));
         assertEquals(CURRENT, configApplyUrl());
         assertEquals(configApplyUrl(), image(queued.get(0)).path("url").asText());
+    }
+
+    /** Return to configured kiosk: the kiosk config.apply sends, the current image address included, byte for byte. */
+    @Test
+    public void returnToConfiguredKioskQueuesTheKioskConfigApplySends() throws Exception {
+        resource.queueCommand("A", enter("{\"configured\":true}"));
+        DesiredConfig doc = reconciler.currentDocument(devices.get("A"));
+        assertEquals(JSON.readTree(DesiredConfigBuilder.toPayloadJson(doc)).get("kiosk").toString(),
+                queued.get(0).getPayload());
+        assertEquals(CURRENT, image(queued.get(0)).path("url").asText());
     }
 
     /** Already the current address (an API client that read it from configStatus): queued exactly as sent. */

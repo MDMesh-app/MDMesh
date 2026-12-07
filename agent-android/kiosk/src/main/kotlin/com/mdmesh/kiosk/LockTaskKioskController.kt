@@ -1,6 +1,5 @@
 package com.mdmesh.kiosk
 
-import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -90,11 +89,7 @@ class LockTaskKioskController(
         }
     }
 
-    override fun isLocked(context: Context): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return false
-        return am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
-    }
+    override fun isLocked(context: Context): Boolean = LockTask.locked(context)
 
     // Any failure, the Device Owner check's included, is unknown (null), never "nothing allowed".
     override fun allowedPackages(): List<String>? = runCatching {

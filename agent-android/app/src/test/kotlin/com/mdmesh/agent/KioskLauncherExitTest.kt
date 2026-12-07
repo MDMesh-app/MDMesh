@@ -116,8 +116,8 @@ class KioskLauncherExitTest {
             .filter { at -> allowed.none { at in it } }.map { lineOf(src, it) }.toList()
         val callers = Regex("\\bstopLockTaskSafely\\s*\\(\\s*\\)").findAll(src).count()
         assertEquals("stopLockTask outside doExit/stopLockTaskSafely", emptyList<Int>(), stops)
-        // One definition + the no-kiosk branch of applyState.
-        assertEquals("stopLockTaskSafely callers changed; check none is a crash path", 2, callers)
+        // One definition + the no-kiosk branch of applyState + leftForSetup (a kiosk held for the setup wizard).
+        assertEquals("stopLockTaskSafely callers changed; check none is a crash path", 3, callers)
     }
 
     @Test

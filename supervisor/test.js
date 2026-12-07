@@ -1,7 +1,7 @@
 const t = require('node:test');
 const a = require('node:assert');
 const { semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, missedSecurity, imageTags, nextPhase, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp,
-  assetRequest, fetchAsset, envValue, applyLine, applyRefusal, imagePins, deploymentAdminVerdict,
+  assetRequest, fetchAsset, envValue, applyLine, applyRefusal, refusal, imagePins, deploymentAdminVerdict,
   legacyDeploymentAdmin } = require('./lib');
 
 // The digest-pinned refs server.js passes apply.sh after the signed manifest verified (components.images).
@@ -296,9 +296,9 @@ t.test('fetchAsset — a 618 (the CDN refused its signed URL) is tried once more
   a.equal(twice.urls.length, 4);
 });
 
-t.test('envValue — reads KEY=value from .env text the way apply.sh get_env does (first match), tolerating quotes/CRLF', () => {
+t.test('envValue — reads KEY=value from .env text as compose does (the last match), tolerating quotes/CRLF', () => {
   const env = 'A=1\nCURRENT_VERSION=0.0.2\nCURRENT_VERSION=9.9.9\n# CURRENT_VERSION=bad\n';
-  a.equal(envValue(env, 'CURRENT_VERSION'), '0.0.2');
+  a.equal(envValue(env, 'CURRENT_VERSION'), '9.9.9');
   a.equal(envValue('CURRENT_VERSION="0.3.1"\r\n', 'CURRENT_VERSION'), '0.3.1');
   a.equal(envValue("CURRENT_VERSION='0.3.1'  \n", 'CURRENT_VERSION'), '0.3.1');
   a.equal(envValue('XCURRENT_VERSION=1\n', 'CURRENT_VERSION'), null);
@@ -656,6 +656,17 @@ async function waitFor(fn, what, ms = 10000) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+/** PATH (the deploy's own, after it) with a `bash` that answers `rollback.sh --check` a second late, as on a slow disk:
+ *  a status published before the check lands still names the backup from before the run. `hang`: it never answers. */
+function slowRollbackCheck(dir, PATH, hang = false) {
+  const fs = require('fs'), path = require('path');
+  const bin = path.join(dir, 'slow-check-bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const bash = cp.execFileSync('sh', ['-c', 'command -v bash']).toString().trim();
+  const wait = hang ? 'exec sleep 600' : 'sleep 1';
+  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\ncase "$2" in --check) ${wait} ;; esac\nexec ${bash} "$@"\n`, { mode: 0o755 });
+  return bin + path.delimiter + PATH;
+}
 
 /** A --require preload that maps logical https origins (FAKE_ORIGINS: {"https://api.github.com": "http://127.0.0.1:N/api",
  *  ...}) onto local http servers. server.js keeps seeing the real https URLs (so its https-only and api.github.com
@@ -977,13 +988,19 @@ function makeStubs(dir) {
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
+# Failure knobs: STUB_RO_RE (the disk fills at this call: the project dir turns read-only, so sed -i can no longer
+# write .env), STUB_KILL_RE (the supervisor dies here: apply.sh/rollback.sh is SIGKILLed), STUB_FAIL_ONCE_RE (the first
+# matching call fails, later ones succeed).
+if [ -n "\${STUB_RO_RE:-}" ] && echo "$*" | grep -Eq "$STUB_RO_RE"; then chmod a-w .; fi
+if [ -n "\${STUB_KILL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_KILL_RE"; then kill -9 "$PPID"; exit 1; fi
+if [ -n "\${STUB_FAIL_ONCE_RE:-}" ] && [ ! -e "$STUB_LOG.once" ] && echo "$*" | grep -Eq "$STUB_FAIL_ONCE_RE"; then : > "$STUB_LOG.once"; echo "stub: forced failure (once): $*" >&2; exit 1; fi
 if [ -n "\${STUB_FAIL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_FAIL_RE"; then echo "stub: forced failure: $*" >&2; exit 1; fi
 case "$*" in
   "compose config --images "*)
     # What compose resolves the image lines of docker-compose.release.yml to, from the .env in the project (cwd).
     if [ -n "\${STUB_CONFIG_IMAGES:-}" ]; then printf '%s\n' "$STUB_CONFIG_IMAGES"; exit 0; fi
     # Like compose: the environment wins over .env.
-    v() { if [ -n "\${!1:-}" ]; then printf '%s' "\${!1}"; else grep -E "^$1=" .env | head -1 | cut -d= -f2-; fi; }
+    v() { if [ -n "\${!1:-}" ]; then printf '%s' "\${!1}"; else grep -E "^$1=" .env | tail -1 | cut -d= -f2-; fi; }
     o=$(v IMAGE_OWNER); o=\${o:-mdmesh-app}
     echo "ghcr.io/$o/mdmesh-server:$(v SERVER_VERSION)"; echo "ghcr.io/$o/mdmesh-web:$(v WEB_VERSION)";;
   "image inspect "*)
@@ -1034,9 +1051,29 @@ function makeDeploy(envText) {
     envFile: () => fs.readFileSync(path.join(project, '.env'), 'utf8'),
     calls: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
 }
-function runScript(name, args, env) {
-  const r = cp.spawnSync('bash', [require('path').join(__dirname, name), ...args], { env, encoding: 'utf8', timeout: 30000 });
+function runScript(name, args, env, as = {}) {
+  const r = cp.spawnSync('bash', [require('path').join(__dirname, name), ...args], { env, encoding: 'utf8', timeout: 30000, ...as });
   return { code: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
+}
+const V1 = 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n';
+/** /backups as apply.sh leaves it once it switched .env to an update to `to`: `latest` names the snapshot of the
+ *  versions it replaced (`snap`, plus UPDATED_TO=`to` unless null) and a complete dump. */
+function armBackup(d, snap, to, sql = 'SELECT 1;\n-- PostgreSQL database dump complete\n', stamp = '20260927-120000') {
+  const fs = require('fs'), path = require('path');
+  fs.writeFileSync(path.join(d.backups, 'latest'), stamp + '\n');
+  fs.writeFileSync(path.join(d.backups, stamp + '.env'), snap + (to ? `UPDATED_TO=${to}\n` : ''));
+  fs.writeFileSync(path.join(d.backups, stamp + '.sql'), sql);
+}
+
+/**
+ * runScript for a test that makes a write or the lock fail with file modes (a full disk, a lock that can't be opened).
+ * File modes don't bind root, and CI runs these tests as root in the supervisor image, so there the script runs as
+ * nobody, owning the deploy, or the test would pass without the failure ever happening.
+ */
+function runScriptUnprivileged(d, name, args, env) {
+  if (process.getuid() !== 0) return runScript(name, args, env);
+  cp.execFileSync('chown', ['-R', '65534:65534', d.dir]);
+  return runScript(name, args, env, { uid: 65534, gid: 65534 });
 }
 
 t.test('supervisor start: CURRENT_VERSION comes from the project .env (what apply/rollback write), not the stale container env',
@@ -1065,28 +1102,62 @@ t.test('supervisor start: CURRENT_VERSION comes from the project .env (what appl
     a.equal((await status()).current, '0.4.0');
   });
 
-t.test('rollback resets /update/status current to the version it restored', { timeout: 30000 }, async (tt) => {
+/** The state after a successful apply 0.0.1 → 0.0.2 (.env bumped, a backup of the old versions + dump) and a
+ *  supervisor on it whose rollback check is slow (or hangs). */
+async function afterAnUpdate(tt, hang = false) {
   const fs = require('fs'), path = require('path');
-  // State after a successful apply 0.0.1 → 0.0.2: .env bumped, backup snapshot of the old versions + dump.
   const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
-  fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
-  fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-  fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+  armBackup(d, V1, '0.0.2');
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
-  sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9' },
-    /supervisor on/);
+  sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
+    PATH: slowRollbackCheck(d.dir, d.env.PATH, hang) }, /supervisor on/);
   const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
-  a.equal((await status()).current, '0.0.2');
-  const r = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+  const rollback = () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
     headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
+  const finished = () => waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; },
+    'rollback to finish', 25000);
+  return { d, sup, status, rollback, finished };
+}
+
+t.test('rollback resets /update/status current to the version it restored; status.rollback says what Roll back would '
+  + 'restore, then null', { timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, sup, status, rollback, finished } = await afterAnUpdate(tt);
+  const takenAt = fs.statSync(path.join(d.backups, '20260927-120000.sql')).mtimeMs;
+  a.equal((await status()).current, '0.0.2');
+  const before = await waitFor(async () => (await status()).rollback, 'status.rollback');
+  a.deepEqual(before, { to: '0.0.1', from: '0.0.2', takenAt: Math.floor(takenAt / 1000) * 1000 });
+  const r = await rollback();
   a.equal(r.status, 202);
-  const s = await waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; }, 'rollback to finish', 20000);
+  const s = await finished();
   a.equal(s.apply.phase, 'rolled_back', sup.log());
   a.equal(s.current, '0.0.1', 'current follows the rollback');
   a.equal(s.apply.toVersion, '0.0.1', 'the rollback view names the version it restored');
   a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
+  a.equal(s.rollback, null, 'the backup is used, in the very status that says the rollback finished');
+
+  // Pressed again: refused, with nothing started. That is no failed update: the record stays "rolled back" and
+  // `refused` says why.
+  const again = await rollback();
+  a.equal(again.status, 202);
+  const s2 = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the second Roll back refused', 20000);
+  a.deepEqual(s2.apply, s.apply, 'the refused Roll back left the record of the one before: ' + JSON.stringify(s2.apply));
+  a.equal(s2.refused.trigger, 'rollback');
+  a.match(s2.refused.reason, /^there is no update to roll back/);
+  a.equal(s2.rollback, null);
+  a.equal(s2.current, '0.0.1');
+});
+
+t.test('a rollback check that hangs is stopped: the run still finishes, and Roll back counts as unavailable',
+  { timeout: 40000 }, async (tt) => {
+  const { rollback, finished } = await afterAnUpdate(tt, true);
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.equal(s.apply.phase, 'rolled_back');
+  a.equal(s.current, '0.0.1');
+  a.equal(s.rollback, null);
 });
 
 t.test('rollback.sh restores CURRENT_VERSION from the snapshot (not SERVER_VERSION), and apply.sh snapshots it', () => {
@@ -1104,11 +1175,6 @@ t.test('rollback.sh restores CURRENT_VERSION from the snapshot (not SERVER_VERSI
     a.equal(r.code, 0, r.all);
     a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.0$/m);
     a.match(d.envFile(), /^SERVER_VERSION=latest$/m);
-    // An older snapshot without CURRENT_VERSION still falls back to its SERVER_VERSION.
-    fs.writeFileSync(path.join(d.backups, stamp + '.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\n');
-    r = runScript('rollback.sh', [], d.env);
-    a.equal(r.code, 0, r.all);
-    a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
 });
 
@@ -1116,6 +1182,7 @@ t.test('behind your own proxy, apply.sh and rollback.sh refuse a release before 
   const fs = require('fs'), path = require('path');
   const proxyEnv = 'SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\n'
     + 'COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml\n';
+  const OLD051 = 'SERVER_VERSION=0.5.1@sha256:aa\nWEB_VERSION=0.5.1@sha256:bb\nCURRENT_VERSION=0.5.1\n';   // a 0.5.1 snapshot
   // apply.sh to 0.5.9: refused before the backup, .env untouched.
   let d = makeDeploy(proxyEnv);
   try {
@@ -1165,9 +1232,7 @@ t.test('behind your own proxy, apply.sh and rollback.sh refuse a release before 
   }
   d = makeDeploy('SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\nTRUSTED_PROXIES="host"\n');
   try {
-    fs.writeFileSync(path.join(d.backups, 'latest'), '20261101-120000\n');
-    fs.writeFileSync(path.join(d.backups, '20261101-120000.env'), 'SERVER_VERSION=0.5.1@sha256:aa\nWEB_VERSION=0.5.1@sha256:bb\nCURRENT_VERSION=0.5.1\n');
-    fs.writeFileSync(path.join(d.backups, '20261101-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+    armBackup(d, OLD051, '0.6.0');
     const r = runScript('rollback.sh', [], d.env);
     a.notEqual(r.code, 0, r.all);
     a.match(r.all, /^ERR TRUSTED_PROXIES in \.env still says host/m);
@@ -1183,11 +1248,10 @@ t.test('behind your own proxy, apply.sh and rollback.sh refuse a release before 
     ['SERVER_VERSION=0.6.0\nWEB_VERSION=0.6.0\nCURRENT_VERSION=0.6.0\n', { COMPOSE_FILE: 'docker-compose.yml:docker-compose.proxy.yml' }]]) {
     d = makeDeploy(envText);
     try {
-      fs.writeFileSync(path.join(d.backups, 'latest'), '20261101-120000\n');
-      fs.writeFileSync(path.join(d.backups, '20261101-120000.env'), 'SERVER_VERSION=0.5.1@sha256:aa\nWEB_VERSION=0.5.1@sha256:bb\nCURRENT_VERSION=0.5.1\n');
-      fs.writeFileSync(path.join(d.backups, '20261101-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+      armBackup(d, OLD051, '0.6.0');
       const r = runScript('rollback.sh', [], { ...d.env, ...extra });
-      a.notEqual(r.code, 0, r.all);
+      a.equal(r.code, 75, 'refused, so no failed run:\n' + r.all);
+      a.doesNotMatch(r.out, /PHASE/);
       a.match(r.all, /^ERR this install runs behind your own proxy .*can't go to 0\.5\.1/m);
       a.ok(!d.calls().some((c) => c.includes('psql') || c.includes('stop server') || c.includes(' up ')), 'nothing was restored');
       a.equal(d.envFile(), envText);
@@ -1199,9 +1263,7 @@ t.test('with AUTO_UPDATE on, a rollback is not undone by auto-applying the relea
   { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 30000 }, async (tt) => {
     const fs = require('fs'), path = require('path');
     const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
-    fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
-    fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-    fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+    armBackup(d, V1, '0.0.2');
     fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
     let gh = null, sup = null;
     tt.after(async () => { await stopChild(sup && sup.child); if (gh) await gh.close(); fs.rmSync(d.dir, { recursive: true, force: true }); });
@@ -1237,12 +1299,9 @@ const idx = (calls, re) => calls.findIndex((c) => re.test(c));
 const PSQL_RE = /compose exec -T postgres psql .*-c BEGIN /; // the restore itself
 
 function rollbackDeploy() {
-  const fs = require('fs'), path = require('path');
   const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
-  fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
-  fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   // Like a real pg_dump: its preamble resets lock_timeout to 0 (which would undo a bound set before it).
-  fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), '-- dump\nSET lock_timeout = 0;\nSELECT 1;\n-- PostgreSQL database dump complete\n');
+  armBackup(d, V1, '0.0.2', '-- dump\nSET lock_timeout = 0;\nSELECT 1;\n-- PostgreSQL database dump complete\n');
   return d;
 }
 
@@ -1358,7 +1417,7 @@ t.test('HEALTH_TIMEOUT: .env wins over the supervisor environment, and an unusab
       const env = { ...d.env, STUB_CURL_FAIL: '1' };
       if (envVar === null) delete env.HEALTH_TIMEOUT; else env.HEALTH_TIMEOUT = envVar;
       const r = runScript('rollback.sh', [], env);
-      const m = /still unhealthy after rollback \((\d+)s\)/.exec(r.err);
+      const m = /still unhealthy after the rollback \((\d+)s\)/.exec(r.err);
       a.ok(m, r.all);
       return { seconds: Number(m[1]), err: r.err };
     } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
@@ -1391,7 +1450,7 @@ function resolveHealthTimeout(script, envText, extraEnv) {
 }
 
 t.test('HEALTH_TIMEOUT: 180 by default; below 30 (0 included, not "no limit") is refused like any bad value', () => {
-  for (const script of ['apply.sh', 'rollback.sh']) {
+  for (const script of ['updater.sh']) {
     a.equal(resolveHealthTimeout(script, '', {}).value, '180', script);
     a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=900\n', { HEALTH_TIMEOUT: '180' }).value, '900', script);
     a.equal(resolveHealthTimeout(script, 'HEALTH_TIMEOUT=30\n', {}).value, '30', script);
@@ -1416,9 +1475,6 @@ t.test('HEALTH_TIMEOUT: 180 by default; below 30 (0 included, not "no limit") is
       a.equal(resolveHealthTimeout(script, `HEALTH_TIMEOUT=${low}\n`, {}).value, '180', `${script}: then the default`);
     }
   }
-  const fs = require('fs'), path = require('path');
-  const fn = (f) => /health_timeout\(\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(__dirname, f), 'utf8'))[0];
-  a.equal(fn('apply.sh'), fn('rollback.sh'), 'apply.sh and rollback.sh agree');
 });
 
 t.test('apply.sh: a failed health check rolls back with the same safe restore; a failed restore fails the apply loudly', () => {
@@ -1477,9 +1533,7 @@ t.test('apply.sh and rollback.sh: healthy means the edge stays up too; an edge t
   // rollback.sh: an edge that doesn't stay up after the rollback fails it, saying so.
   d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
   try {
-    fs.writeFileSync(require('path').join(d.backups, 'latest'), '20261101-120000\n');
-    fs.writeFileSync(require('path').join(d.backups, '20261101-120000.env'), base);
-    fs.writeFileSync(require('path').join(d.backups, '20261101-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+    armBackup(d, base, '0.0.2');
     const r = runScript('rollback.sh', [], { ...d.env, STUB_EDGE: 'restarting' });
     a.notEqual(r.code, 0, r.all);
     a.match(r.err, /^ERR the edge \(caddy\) did not stay up/m);
@@ -1513,7 +1567,7 @@ t.test('apply.sh: healthy means the server still answers after the edge settles'
   } finally { fs.rmSync(d2.dir, { recursive: true, force: true }); }
 });
 
-t.test('apply.sh: a failed pull changed no container, so it resets .env only: no stop, no restore, no downtime', () => {
+t.test('apply.sh: a failed pull changes nothing: no .env write, no stop, no restore, no downtime', () => {
   const fs = require('fs');
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   try {
@@ -1527,8 +1581,7 @@ t.test('apply.sh: a failed pull changed no container, so it resets .env only: no
     const calls = d.calls();
     a.equal(idx(calls, /^compose stop /), -1, calls.join('\n'));
     a.equal(idx(calls, PSQL_RE), -1, calls.join('\n'));
-    a.match(d.envFile(), /^SERVER_VERSION=0\.0\.1$/m);
-    a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
+    a.equal(d.envFile(), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n', '.env was never written');
   } finally { fs.rmSync(d.dir, { recursive: true, force: true }); }
 });
 
@@ -1829,7 +1882,7 @@ t.test('apply.sh refuses refs that are missing, malformed or under another owner
 });
 
 t.test('apply.sh: a compose file that does not resolve to the pinned refs is refused before the backup; a pulled image '
-  + 'without the signed digest resets .env only (no container changed)', () => {
+  + 'without the signed digest changes nothing (no container, no .env)', () => {
   const fs = require('fs');
   // The compose check runs before the backup: a mismatch changes nothing at all.
   for (const [knob, want] of [
@@ -2102,7 +2155,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
     // failAfter: polls after the first one fail, so only the offer on a version change can switch the agent.
     await withDeploy(envOf('mdmesh-app'), { ...GH(), failAfter: 1 }, async (d, gh, authz) => {
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
-      const sup = await supervisorOn(d, gh, authz);
+      const sup = await supervisorOn(d, gh, authz, { PATH: slowRollbackCheck(d.dir, d.env.PATH) });
       const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
       const get = (q) => fetch(`http://127.0.0.1:${sup.port}/update/agent.apk${q}`);
       try {
@@ -2116,6 +2169,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
         a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
         const applied = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'done' && x; }, 'the apply', 20000);
         a.equal(applied.current, '0.0.2');
+        a.deepEqual(applied.rollback && [applied.rollback.to, applied.rollback.from], ['0.0.1', '0.0.2'], 'its backup, at once');
         a.deepEqual(applied.apk && [applied.apk.version, applied.apk.of], ['0.0.2', 'running'], 'at once, with GitHub down');
         gh.control.down = false;
         a.deepEqual(await agentOf(sup), NEW_AGENT);
@@ -2127,6 +2181,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
         a.equal(rb.status, 202, await rb.text());
         const back = await waitFor(async () => { const x = await status(); return x.apply && x.apply.phase === 'rolled_back' && x; }, 'the rollback', 20000);
         a.equal(back.current, '0.0.1');
+        a.equal(back.rollback, null, 'the backup is used, at once');
         a.deepEqual(back.apk && [back.apk.version, back.apk.of], ['0.0.1', 'running'], 'at once');
         a.deepEqual(await agentOf(sup), RUNNING_AGENT);
         const newer = await get('?v=999');
@@ -2250,9 +2305,7 @@ t.test('after a rollback to a version not yet known, the old (newer) agent is dr
   + 'is looked up once though two lookups start', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
     const fs = require('fs'), path = require('path');
     await withDeploy(envOf('mdmesh-app', '0.0.2'), GH({ unlisted: true }), async (d, gh, authz) => {
-      fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
-      fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-      fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+      armBackup(d, V1, '0.0.2');
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
       const sup = await supervisorOn(d, gh, authz);
       const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
@@ -2457,9 +2510,7 @@ t.test('an agent whose download outlasts a rollback that makes it newer than the
   { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async () => {
     const fs = require('fs'), path = require('path');
     await withDeploy(envOf('mdmesh-app', '0.0.2'), GH(), async (d, gh, authz) => {
-      fs.writeFileSync(path.join(d.backups, 'latest'), '20260927-120000\n');
-      fs.writeFileSync(path.join(d.backups, '20260927-120000.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-      fs.writeFileSync(path.join(d.backups, '20260927-120000.sql'), 'SELECT 1;\n-- PostgreSQL database dump complete\n');
+      armBackup(d, V1, '0.0.2');
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
       gh.control.apkDelayMs = 4000;   // 0.0.2's agent takes a while to mirror
       const sup = await supervisorOn(d, gh, authz);
@@ -2531,8 +2582,9 @@ t.test('backups are private (umask 077): the dump (password hashes), the .env sn
     fs.chmodSync(path.join(d.project, '.env'), 0o644);
     // umask 022 in the caller (like the supervisor process): the scripts must tighten it themselves.
     const r = cp.spawnSync('bash', ['-c', 'umask 022; exec bash "$0" "$@"', path.join(__dirname, 'apply.sh'), ...applyArgs('0.0.2')],
-      { env: { ...d.env, STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0' }, encoding: 'utf8' });
-    a.equal(r.status, 1, r.stdout + r.stderr); // health fails → rollback with a restore → restore.log written too
+      { env: { ...d.env, STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0', STUB_PSQL_FAIL: '1' }, encoding: 'utf8' });
+    // health fails → rollback with a restore, which fails → restore.log written too, and the pointer kept for Roll back
+    a.equal(r.status, 1, r.stdout + r.stderr);
     const stamp = fs.readFileSync(path.join(d.backups, 'latest'), 'utf8').trim();
     for (const f of [stamp + '.sql', stamp + '.env', 'latest', stamp + '.restore.log']) {
       a.equal(fs.statSync(path.join(d.backups, f)).mode & 0o777, 0o600, f);
@@ -2612,3 +2664,529 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
   a.equal(s2.autoSkipped, null, 'after a restart with 0.0.2 running and no live failure, the skip is cleared');
 });
+
+// --- The updaters at a full disk, with duplicate .env keys and with a killed supervisor (each failed before 0.6.3),
+// driven with the stub docker above (makeDeploy/runScript). ---
+const restoresOf = (d) => d.calls().filter((c) => / psql .*-c BEGIN /.test(c)).length;
+/** KEY in .env as compose reads it: the last KEY= line wins (checked against docker compose 5.8.1). */
+const composeEnv = (text, key) => { const m = [...text.matchAll(new RegExp('^' + key + '=(.*)$', 'gm'))]; return m.length ? m[m.length - 1][1] : null; };
+const cleanDeploy = (d) => { const fs = require('fs'); try { fs.chmodSync(d.project, 0o755); } catch { /* gone */ } fs.rmSync(d.dir, { recursive: true, force: true }); };
+
+t.test('a second Roll back does not restore the same pre-update dump again', () => {
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);
+    r = runScript('rollback.sh', [], d.env); a.equal(r.code, 0, r.all);
+    a.equal(restoresOf(d), 1);
+    // Days later: another admin's /recovery tab, or "undo the last update" pressed again. 0.0.1 runs, the version the
+    // backup was taken from: there is nothing to undo, and the dump predates everything written since the first rollback.
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(restoresOf(d), 1, 'rollback.sh restored the same pre-0.0.2 dump a second time (exit ' + r.code + '):\n' + r.all);
+    a.match(r.err, /^ERR there is no update to roll back/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('an apply that failed at the pull leaves no backup armed for Roll back', () => {
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_RE: 'compose pull' });
+    a.match(r.out, /PHASE rolled_back/); a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
+    // The dump is of the 0.0.1 database the install still runs; Roll back weeks later must not restore it.
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(restoresOf(d), 0, 'Roll back after a failed pull restored a dump of the running database (every write since is lost):\n' + r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('Roll back after ./setup.sh --update does not go back two releases to an older supervisor dump', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy('IMAGE_OWNER=mdmesh-app\nSERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nSUPERVISOR_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);   // supervisor apply 0.0.1 → 0.0.2
+    // ./setup.sh --update to 0.0.3 on this registry-owner clone (setup.sh's setenv; its dump goes to the host's
+    // ./backups/pre-update-*.dump; /backups/latest is not touched).
+    fs.writeFileSync(path.join(d.project, '.env'), d.envFile().replace(/^(SERVER|WEB|SUPERVISOR|CURRENT)_VERSION=.*$/gm, '$1_VERSION=0.0.3'));
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(composeEnv(d.envFile(), 'CURRENT_VERSION'), '0.0.3',
+      'Roll back from 0.0.3 went to ' + composeEnv(d.envFile(), 'CURRENT_VERSION') + ' with the dump taken before 0.0.2 (restores: '
+      + restoresOf(d) + '):\n' + r.all);
+    a.equal(restoresOf(d), 0);
+    a.match(r.err, /^ERR backup \S+ undoes the update to 0\.0\.2, but \.env now names 0\.0\.3 \(\.\/setup\.sh changed the version since\)/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('apply.sh: the disk fills during the pull: "rolled_back" means .env names what runs', () => {
+  const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScriptUnprivileged(d, 'apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'compose pull', STUB_FAIL_RE: 'compose pull' });
+    require('fs').chmodSync(d.project, 0o755);
+    a.match(r.out, /PHASE rolled_back/);
+    a.equal(composeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
+      'apply.sh said rolled_back, but .env pins 0.0.2 images that never ran (the next `docker compose up -d` '
+      + 'starts them, with no health check or rollback around it):\n' + d.envFile() + r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('apply.sh: the disk fills during a full rollback: the new images do not start on the restored old database', () => {
+  const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  try {
+    const r = runScriptUnprivileged(d, 'apply.sh', applyArgs('0.0.2'),
+      { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy', STUB_RO_RE: 'psql .*-c BEGIN' });
+    require('fs').chmodSync(d.project, 0o755);
+    // The database is restored and .env can't be written: no `up` after the restore (it would start the 0.0.2 pins on the
+    // 0.0.1 data), failed, and the ERR says what to do. .env and latest still name this update, so Roll back retries it.
+    const calls = d.calls();
+    a.equal(restoresOf(d), 1, r.all);
+    a.equal(calls.slice(idx(calls, PSQL_RE) + 1).filter((c) => /^compose up /.test(c)).length, 0, calls.join('\n'));
+    a.match(r.out, /PHASE failed/); a.doesNotMatch(r.out, /PHASE rolled_back/);
+    a.match(r.err, /^ERR .*If the disk is full: free space outside \/backups.*then Roll back from \/recovery/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
+// A by-hand restore (docs/UPGRADING.md "Restoring by hand": copy the snapshot's versions into .env) pasted at the end:
+// compose runs the last lines (0.0.1); the first ones still name the failed 0.0.2.
+const dupEnv = () => { const pin = (v) => v + '@sha256:' + 'a'.repeat(64);
+  return `SERVER_VERSION=${pin('0.0.2')}\nWEB_VERSION=${pin('0.0.2')}\nCURRENT_VERSION=0.0.2\n`
+    + 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n'; };
+t.test('lib.js envValue: duplicate keys: the supervisor reports the version compose runs', () => {
+  a.equal(envValue(dupEnv(), 'CURRENT_VERSION'), composeEnv(dupEnv(), 'CURRENT_VERSION'),
+    'lib.js envValue reads the first CURRENT_VERSION (0.0.2), compose the last (0.0.1): the console says the failed 0.0.2 '
+    + 'runs and refuses to apply it again ("already running")');
+});
+t.test('rollback.sh: duplicate keys: restores the version compose ran, not the first line', () => {
+  const d = makeDeploy(dupEnv());
+  try {
+    // A fix release 0.0.3 is applied; its recreate fails, so apply.sh rolls back.
+    const r = runScript('apply.sh', applyArgs('0.0.3'), { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy' });
+    a.match(r.out, /PHASE rolled_back/, r.all);
+    a.equal(composeEnv(d.envFile(), 'SERVER_VERSION'), '0.0.1',
+      'the rollback put back the first-line 0.0.2 (the failed release) over the dump of 0.0.1\'s database:\n' + d.envFile());
+  } finally { cleanDeploy(d); }
+});
+
+t.test('server.js: a supervisor killed mid-pull leaves a record; the restarted one does not report the new version as running',
+  { timeout: 20000 }, async (tt) => {
+    const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+    let sup = null;
+    tt.after(async () => { await stopChild(sup && sup.child); cleanDeploy(d); });
+    // docker restart supervisor / setup.sh's `up -d --build` recreating it / pg-upgrade-18.sh's `compose stop`, mid-pull.
+    const r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_KILL_RE: 'compose pull' });
+    a.equal(r.code, null, 'apply.sh was killed: ' + r.all);
+    a.equal(d.envFile(), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n', '.env is written only just before `up`');
+    a.ok(!require('fs').existsSync(require('path').join(d.backups, 'latest')), 'latest is armed only just before `up`');
+    sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1' }, /supervisor on/);
+    const s = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    a.ok(s.current !== '0.0.2' || (s.apply && s.apply.phase !== 'done' && s.apply.phase !== null),
+      'the restarted supervisor reports current 0.0.2 with no apply on record (apply: ' + JSON.stringify(s.apply) + ')');
+  });
+
+// --- Roll back restores only the backup of the last one-click update, once, and only while .env still names the
+// update it undoes (the snapshot's UPDATED_TO). apply.sh arms /backups/latest just before `up`. ---
+const V0 = 'SERVER_VERSION=0.0.0\nWEB_VERSION=0.0.0\nCURRENT_VERSION=0.0.0\n';
+// The backup of the update to 0.0.1 (one-click too), still armed when the update to 0.0.2 starts.
+const armOlder = (d) => armBackup(d, V0, '0.0.1', '-- the older dump\nSELECT 1;\n-- PostgreSQL database dump complete\n', '20200101-000000');
+
+t.test('after an update whose restore failed, or that was killed after `up`, Roll back restores that update\'s dump', () => {
+  const fs = require('fs'), path = require('path');
+  for (const knob of [{ STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0', STUB_PSQL_FAIL: '1' }, { STUB_KILL_RE: 'compose up -d --no-deps' }]) {
+    const d = makeDeploy(V1);
+    try {
+      armOlder(d);
+      let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, ...knob });
+      a.doesNotMatch(r.out, /PHASE (rolled_back|done)/, r.all);
+      r = runScript('rollback.sh', [], d.env);
+      a.equal(r.code, 0, JSON.stringify(knob) + '\n' + r.all);
+      a.match(fs.readFileSync(d.log + '.stdin', 'utf8'), /^-- stub dump$/m, 'the dump the update to 0.0.2 took');
+      a.equal(d.envFile(), V1);
+      a.ok(!fs.existsSync(path.join(d.backups, 'latest')), 'a used backup is not armed again');
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('once an update rolled back by itself, its dump is used: Roll back is refused, the update before is not undone', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy(V1);
+  try {
+    armOlder(d);
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_ONCE_RE: 'up -d --no-deps server caddy' });
+    a.match(r.out, /PHASE rolled_back/, r.all);
+    a.ok(!fs.existsSync(path.join(d.backups, 'latest')), 'latest is removed once its dump is restored');
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(restoresOf(d), 1, r.all);
+    a.match(r.err, /^ERR there is no update to roll back/m, r.all);
+    a.equal(d.envFile(), V1);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('once an update rolled back by itself but could not start the old server, Roll back is refused, not failed: its dump is used', () => {
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_RE: 'up -d --no-deps server caddy' });
+    a.match(r.out, /PHASE failed/, r.all);
+    a.match(r.err, /^ERR could not start the old server/m, r.all);
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(r.code, 75, r.all);
+    a.doesNotMatch(r.out, /PHASE/, r.all);
+    a.match(r.err, /^ERR there is no update to roll back/m, r.all);
+    // The next step is to start the old server. Restoring by hand would pick the update before's backup (its
+    // UPDATED_TO is the version .env names now) and lose what was written since.
+    a.match(r.err, /restore no backup.*'docker compose up -d server caddy'/, r.all);
+    a.doesNotMatch(r.err, /Restoring by hand/, r.all);
+    a.equal(restoresOf(d), 1, 'only apply.sh\'s own restore');
+    a.match(runScript('rollback.sh', ['--check'], d.env).out, /^NO there is no update to roll back/m);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('once a rollback restored the database but the old server stays unhealthy, the message and the docs say to start it, not restore a backup', () => {
+  const fs = require('fs'), path = require('path');
+  for (const script of ['apply.sh', 'rollback.sh']) {
+    const d = makeDeploy(V1);
+    try {
+      if (script === 'rollback.sh') { const r0 = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r0.code, 0, r0.all); }
+      let r = runScript(script, script === 'apply.sh' ? applyArgs('0.0.2') : [], { ...d.env, STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0' });
+      a.match(r.out, /PHASE failed/, r.all);
+      a.equal(restoresOf(d), 1, r.all);
+      a.match(r.err, /^ERR still unhealthy after the rollback \(0s\); \.env names the old versions and the database is restored, so restore no backup: .*'docker compose logs server'/m, r.all);
+      r = runScript('rollback.sh', [], d.env);
+      a.equal(r.code, 75, r.all);
+      a.doesNotMatch(r.err, /Restoring by hand/, r.all);
+    } finally { cleanDeploy(d); }
+  }
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'UPGRADING.md'), 'utf8').split('### Restoring by hand')[1]
+    .split(/\n#{2,3} /)[0];
+  a.match(doc, /could not start the old server/);
+  a.match(doc, /still unhealthy after the rollback/);
+});
+
+t.test('a failed .env write at the recreate does not say nothing was changed: Roll back may no longer undo the update before', () => {
+  const d = makeDeploy(V1);
+  try {
+    armOlder(d);
+    const r = runScriptUnprivileged(d, 'apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_RO_RE: 'image inspect' });   // the disk fills at the digest check
+    require('fs').chmodSync(d.project, 0o755);
+    a.match(r.out, /PHASE failed/, r.all);
+    a.equal(d.envFile(), V1);
+    // `latest` already names this update, so the button no longer undoes the one to 0.0.1 (refused: safe).
+    a.match(runScript('rollback.sh', ['--check'], d.env).out, /^NO backup \S+ undoes the update to 0\.0\.2/m);
+    a.match(r.err, /^ERR could not write \.env or \/backups\/latest, so the update did not start, and Roll back may no longer undo the update before: see Restoring by hand/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('"Restoring by hand" picks the newest backup whose UPDATED_TO is the running version (an update tried twice)', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, STUB_FAIL_RE: 'compose pull' });   // the download fails
+    a.match(r.out, /PHASE rolled_back/);
+    for (const f of fs.readdirSync(d.backups)) {   // that attempt, an hour earlier
+      const to = path.join(d.backups, f.replace(/^\d{8}-\d{6}/, '20200101-000000'));
+      fs.renameSync(path.join(d.backups, f), to); fs.utimesSync(to, new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3));
+    }
+    r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);   // Update again: done
+    // The doc's listing (newest first) on these backups, and its rule for picking one.
+    const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'UPGRADING.md'), 'utf8').split('### Restoring by hand')[1];
+    const list = cp.spawnSync('sh', ['-c', doc.match(/sh -c '(cd \/backups && [^']*)'/)[1].replace('/backups', d.backups)],
+      { encoding: 'utf8' }).stdout.split('\n');
+    const now = composeEnv(d.envFile(), 'SERVER_VERSION');
+    a.equal(list.filter((l) => l.includes(' UPDATED_TO=' + now + ' ')).length, 2, list.join('\n'));
+    a.match(doc, /Pick the newest one whose\s+`UPDATED_TO` equals the `SERVER_VERSION` that runs now/);
+    a.equal(list.find((l) => l.includes(' UPDATED_TO=' + now + ' ')).split(':')[0],
+      fs.readFileSync(path.join(d.backups, 'latest'), 'utf8').trim(), 'the newest one is the update in place');
+  } finally { cleanDeploy(d); }
+});
+
+t.test('rollback.sh refuses before anything stops (exit 75, no phase, like the lock): nothing to roll back, an incomplete backup, one from before 0.6.3, another version in .env; --check says why', () => {
+  const fs = require('fs'), path = require('path');
+  const file = (d, ext) => path.join(d.backups, '20260927-120000' + ext);
+  for (const [spoil, re] of [[(d) => fs.rmSync(path.join(d.backups, 'latest')), /there is no update to roll back/],
+    [(d) => fs.rmSync(file(d, '.env')), /backup 20260927-120000 is incomplete/],
+    [(d) => fs.rmSync(file(d, '.sql')), /backup 20260927-120000 is incomplete/],
+    [(d) => fs.writeFileSync(file(d, '.sql'), ''), /backup 20260927-120000 is incomplete/],
+    [(d) => armBackup(d, V1, null), /backup 20260927-120000 was taken before 0\.6\.3 .*Restoring by hand/],
+    [(d) => armBackup(d, V1, '0.0.3'), /backup 20260927-120000 undoes the update to 0\.0\.3, but \.env now names 0\.0\.2/]]) {
+    const d = rollbackDeploy();
+    try {
+      spoil(d);
+      const before = d.envFile();
+      let r = runScript('rollback.sh', [], d.env);
+      a.equal(r.code, 75, r.all);
+      a.match(r.err, new RegExp('^ERR ' + re.source, 'm'), r.all);
+      a.doesNotMatch(r.out, /PHASE/, 'a refusal is no phase of a Roll back: ' + r.out);
+      a.deepEqual(d.calls(), [], 'nothing was stopped or restored');
+      a.equal(d.envFile(), before);
+      r = runScript('rollback.sh', ['--check'], d.env);
+      a.equal(r.code, 1, r.all);
+      a.match(r.out, new RegExp('^NO ' + re.source, 'm'), r.all);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('rollback.sh --check: the version Roll back goes to, from which, and when the backup was taken; no lock, no change', () => {
+  const fs = require('fs'), path = require('path');
+  const d = rollbackDeploy();
+  try {
+    const files = fs.readdirSync(d.backups).sort();
+    const r = runLocked(d, 'rollback.sh', ['--check']);   // answers while ./setup.sh runs, say
+    const takenAt = Math.floor(fs.statSync(path.join(d.backups, '20260927-120000.sql')).mtimeMs / 1000);
+    a.equal(r.status, 0, r.stdout + r.stderr);
+    a.equal(r.stdout, `OK 0.0.1 0.0.2 ${takenAt}\n`);
+    a.deepEqual(d.calls(), []);
+    a.deepEqual(fs.readdirSync(d.backups).sort(), files);
+  } finally { cleanDeploy(d); }
+});
+
+// --- One updater at a time (updater.sh update_lock): another holder of the install's .update.lock (a ./setup.sh, a
+// Roll back) makes apply.sh and rollback.sh stop at once with exit 75, before they touch anything. ---
+// runLocked: runs the script while the holder has the lock on its own open of the lock file (fd 8), as setup.sh does,
+// and keeps it while the script runs.
+const runLocked = (d, script, args) => cp.spawnSync('bash', ['-c', 'exec 8<>"$1/.update.lock" && flock -n 8 && shift && exec bash "$@"', '_',
+  d.project, require('path').join(__dirname, script), ...args], { env: d.env, encoding: 'utf8', timeout: 30000 });
+t.test('apply.sh and rollback.sh: another updater holds the install: exit 75, nothing changed', () => {
+  for (const [script, args] of [['apply.sh', applyArgs('0.0.3')], ['rollback.sh', []]]) {
+    const d = rollbackDeploy();
+    try {
+      const before = d.envFile(), files = require('fs').readdirSync(d.backups).sort();
+      const r = runLocked(d, script, args);
+      a.equal(r.status, 75, `${script}: ${r.stdout}${r.stderr}`);
+      a.doesNotMatch(r.stdout, /PHASE/, 'a refusal is no phase of an update: ' + r.stdout);
+      a.match(r.stderr, /^ERR Another update, Roll back or \.\/setup\.sh is running in this install; nothing was changed\./m);
+      a.deepEqual(d.calls(), [], `${script} ran docker`);
+      a.equal(d.envFile(), before);
+      a.deepEqual(require('fs').readdirSync(d.backups).sort(), files, `${script} wrote a backup`);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('apply.sh and rollback.sh: a lock that cannot be taken at all is a failure with its reason, not "another updater"', () => {
+  for (const [script, args] of [['apply.sh', applyArgs('0.0.3')], ['rollback.sh', []]]) {
+    const d = rollbackDeploy();
+    try {
+      const before = d.envFile();
+      require('fs').writeFileSync(require('path').join(d.project, '.update.lock'), '', { mode: 0 });   // can't be opened
+      const r = runScriptUnprivileged(d, script, args, d.env);
+      a.equal(r.code, 1, `${script}: ${r.all}`);
+      a.match(r.out, /PHASE failed/);
+      a.doesNotMatch(r.err, /Another update/, r.all);
+      a.match(r.err, /^ERR could not open .*\/\.update\.lock \(see the line above\): nothing was changed\./m, r.all);
+      a.deepEqual(d.calls(), [], `${script} ran docker`);
+      a.equal(d.envFile(), before);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('update_lock: fd 9 is the install\'s .update.lock, a regular file opened read-write (an exclusive flock on NFS needs it)', () => {
+  const d = makeDeploy('');
+  try {
+    const r = cp.spawnSync('bash', ['-c', 'source "$1" && update_lock "$2" && readlink /proc/self/fd/9 && grep ^flags: /proc/self/fdinfo/9', '_',
+      require('path').join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8' });
+    const [file, flags] = r.stdout.trim().split('\n');
+    a.equal(file, require('path').join(d.project, '.update.lock'), r.stdout + r.stderr);
+    a.ok(require('fs').statSync(file).isFile());
+    a.equal(parseInt(flags.split(/\s+/)[1], 8) & 3, 2, 'O_RDWR: ' + flags);
+  } finally { cleanDeploy(d); }
+});
+
+// Runs update_lock on the deploy as the given user (spawnSync options), then prints fd 9's open flags and whether a
+// second open of the file (fd 8, in a subshell) can take the lock while fd 9 holds it.
+const lockAs = (d, as = {}) => cp.spawnSync('bash', ['-c',
+  'umask 077 && source "$1" && update_lock "$2" && grep ^flags: /proc/self/fdinfo/9 && (exec 8<"$2/.update.lock"; flock -n 8; echo "second=$?")',
+  '_', require('path').join(__dirname, 'updater.sh'), d.project], { encoding: 'utf8', ...as });
+
+t.test('update_lock run as root gives the lock file to the install\'s owner, who then opens it read-write and locks it',
+  { skip: process.getuid() !== 0 && 'needs root, as the supervisor and CI run it' }, () => {
+  const fs = require('fs'), path = require('path');
+  const nobody = { uid: 65534, gid: 65534 };
+  for (const before of ['none', 'root 600']) {   // made now, or left by root before this
+    const d = makeDeploy('');
+    try {
+      const f = path.join(d.project, '.update.lock');
+      cp.execFileSync('chown', ['-R', '65534:65534', d.dir]);
+      if (before !== 'none') { fs.writeFileSync(f, ''); fs.chownSync(f, 0, 0); fs.chmodSync(f, 0o600); }
+      const root = lockAs(d);
+      a.equal(root.status, 0, before + ': ' + root.stdout + root.stderr);
+      const st = fs.statSync(f);
+      a.deepEqual([st.uid, st.gid], [65534, 65534], before);
+      const own = lockAs(d, nobody);
+      a.equal(own.status, 0, before + ': ' + own.stdout + own.stderr);
+      a.equal(parseInt(own.stdout.split('\n')[0].split(/\s+/)[1], 8) & 3, 2, 'O_RDWR: ' + own.stdout);
+      a.match(own.stdout, /^second=1$/m, own.stdout + own.stderr);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('update_lock: a lock file this user can\'t write stops with what to do, and nothing was changed', () => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy('');
+  try {
+    const f = path.join(d.project, '.update.lock'), as = {};
+    fs.writeFileSync(f, '');
+    if (process.getuid() === 0) {   // as in CI: root's lock, and the script runs as nobody
+      cp.execFileSync('chown', ['-R', '65534:65534', d.dir]); fs.chownSync(f, 0, 0); fs.chmodSync(f, 0o644);
+      Object.assign(as, { uid: 65534, gid: 65534 });
+    } else fs.chmodSync(f, 0o444);
+    const r = lockAs(d, as);
+    a.equal(r.status, 1, r.stdout + r.stderr);
+    const fix = as.uid ? / Give it to this user \(sudo chown 65534 \S+\)/ : / Make it writable \(chmod 600 \S+\)/;
+    a.match(r.stderr, new RegExp(String.raw`^ERR could not open \S+/\.update\.lock \(see the line above\): nothing was changed\.` +
+      fix.source + String.raw`, then try again\.$`, 'm'), r.stderr);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('update_lock refuses a lock file that is a link, and as root gives nothing away through one', () => {
+  const fs = require('fs'), path = require('path');
+  const root = process.getuid() === 0;
+  for (const kind of root ? ['symlink', 'hard link'] : ['symlink']) {
+    const d = makeDeploy('');
+    try {
+      const f = path.join(d.project, '.update.lock'), other = path.join(d.dir, 'someone-elses');
+      fs.writeFileSync(other, 'x', { mode: 0o600 });
+      if (root) cp.execFileSync('chown', ['-R', '65534:65534', d.project]);   // as in CI: root's file, nobody's install
+      if (kind === 'symlink') fs.symlinkSync(other, f); else fs.linkSync(other, f);
+      const before = fs.statSync(other);
+      const r = lockAs(d);
+      a.equal(r.status, 1, kind + ': ' + r.stdout + r.stderr);
+      a.match(r.stderr, /^ERR \S+\/\.update\.lock is a (symbolic )?link, not a file: nothing was changed\. Remove it, then try again\.$/m, r.stderr);
+      const after = fs.statSync(other);
+      a.deepEqual([after.uid, after.gid, after.mode], [before.uid, before.gid, before.mode], kind);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a warning, as before the lock; another flock error still fails', () => {
+  // What busybox and util-linux flock print and return for ENOLCK and EBADF (seen with a seccomp filter on flock(2)),
+  // translated unless LC_ALL=C.
+  const flock = (who, rc, msg) => `#!/bin/sh\n[ "$LC_ALL" = C ] || exit 3\necho "flock: ${who}: ${msg}" >&2\nexit ${rc}\n`;
+  for (const [stub, ok] of [[flock('', 1, 'No locks available'), true], [flock('9', 71, 'No locks available'), true],
+    [flock('9', 65, 'Bad file descriptor'), false]]) {
+    const d = rollbackDeploy();
+    try {
+      require('fs').writeFileSync(require('path').join(d.env.PATH.split(':')[0], 'flock'), stub, { mode: 0o755 });
+      const r = runScript('rollback.sh', [], d.env);
+      if (ok) {
+        a.equal(r.code, 0, r.all);
+        a.match(r.err, /^WARNING: this file system doesn't support locks \(.*\); running without the update lock\.$/m, r.all);
+        a.match(d.envFile(), /^SERVER_VERSION=0\.0\.1$/m, 'it rolled back');
+      } else {
+        a.equal(r.code, 1, r.all);
+        a.match(r.out, /PHASE failed/);
+        a.match(r.err, /^ERR could not lock the install directory .*\(flock: 9: Bad file descriptor\): nothing was changed/m, r.all);
+        a.deepEqual(d.calls(), [], r.all);
+      }
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('recovery.html: a refused Roll back leaves the button usable and gives the reason', async () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, 'recovery.html'), 'utf8');
+  const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+  const els = {};
+  const el = (id) => (els[id] ||= { id, value: '', disabled: false, textContent: '', innerHTML: '', className: '', style: {} });
+  let status = { current: '0.0.2', apply: null, refused: null };
+  const fetch = async (url, opt) => {
+    if (url === '/update/rollback' && opt && opt.method === 'POST') {
+      // The supervisor answers 202, and rollback.sh then refuses: no record, only `refused`.
+      status = { ...status, refused: { reason: 'The backup is from 0.6.2.', trigger: 'rollback', at: Date.now() } };
+      return { status: 202, json: async () => ({}) };
+    }
+    return { status: 200, json: async () => status };
+  };
+  const document = { getElementById: el, body: { setAttribute() {} } };
+  require('vm').runInNewContext(script, { document, fetch, confirm: () => true, setInterval: () => 0 });
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  await settle();
+  el('rb').onclick.call(el('rb'));
+  await settle();
+  a.equal(el('rb').disabled, false, 'the Roll back button stays disabled after a refused Roll back');
+  a.equal(el('rbmsg').textContent, 'The Roll back didn’t start: The backup is from 0.6.2.');
+  a.match(el('status').innerHTML, /Not started.*The Roll back didn’t start: The backup is from 0\.6\.2\./);
+});
+
+t.test('refusal: an exit 75 is never a failed run, whatever the reason or trigger; any other exit is no refusal', () => {
+  const before = { phase: 'done', toVersion: '0.0.2' };
+  for (const prev of [before, null]) {
+    for (const trigger of ['manual', 'auto', 'rollback']) {
+      for (const error of ['Another update is running.', 'The backup is from 0.6.2.', 'There is no backup to roll back to.', null]) {
+        const r = refusal(75, { phase: trigger === 'rollback' ? 'rollback' : 'authorizing', trigger, error }, prev, 7);
+        a.equal(r.apply, prev);
+        a.deepEqual(r.refused, { reason: error || 'Nothing was started.', trigger, at: 7 });
+      }
+    }
+  }
+  for (const code of [0, 1, 2, 74, 76, null]) a.equal(refusal(code, { phase: 'pull', trigger: 'auto', error: 'x' }, before), null);
+});
+
+t.test('rollback.sh: no dump and a .env it cannot write: says nothing was changed, not that the database was restored', () => {
+  const fs = require('fs'), path = require('path');
+  const d = rollbackDeploy();
+  try {
+    fs.rmSync(path.join(d.backups, '20260927-120000.sql'));
+    fs.writeFileSync(path.join(d.project, '.update.lock'), '');   // made by an earlier updater, before the disk filled
+    fs.chmodSync(d.project, 0o555);   // a full disk: sed -i can't write its temp file
+    const r = runScriptUnprivileged(d, 'rollback.sh', [], d.env);
+    fs.chmodSync(d.project, 0o755);
+    a.equal(r.code, 75, r.all);   // refused: nothing was started
+    a.doesNotMatch(r.out, /PHASE/);
+    a.deepEqual(d.calls(), [], 'no stop, no restore, no up:\n' + r.all);
+    a.doesNotMatch(r.err, /database is restored|server stays stopped/, r.all);
+    // Refused as an incomplete backup, before it stops anything or writes .env.
+    a.match(r.err, /^ERR backup \S+ is incomplete .*so nothing was changed/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the version is not skipped, and GitHub is not polled again; a manual Update in the wait adds no second retry',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 60000 }, async (tt) => {
+    const fs = require('fs'), path = require('path');
+    const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+    let gh = null, sup = null, authz = null, holder = null;
+    tt.after(async () => {
+      await stopChild(sup && sup.child); await stopChild(holder); if (gh) await gh.close(); if (authz) await authz.close();
+      fs.rmSync(d.dir, { recursive: true, force: true });
+    });
+    // Another updater (a ./setup.sh still running, say) holds the install all through.
+    holder = cp.spawn('bash', ['-c', 'exec 8<>"$1/.update.lock" && flock -n 8 && echo held && exec cat', '_', d.project], { stdio: ['pipe', 'pipe', 'ignore'] });
+    await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
+    gh = await fakeGitHub(d.dir, { version: '0.0.2' });
+    authz = await fakeAuthz();
+    fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
+    const RETRY = 7200; // RETRY_MS at a 0.02 h poll interval (72 s, past the end of this test)
+    sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
+      SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
+    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const autos = () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // A refusal changed nothing: it is no failed update (the console would send the operator to Roll back). The record
+    // stays the one before it (none here), and `refused` says why nothing started.
+    const s1 = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the first auto-apply');
+    const polls = gh.hits.releases;
+    a.equal(autos(), 1, sup.log());
+    a.notEqual(s1.apply && s1.apply.phase, 'failed', 'a held lock is shown as a failed update: ' + JSON.stringify(s1.apply));
+    a.equal(s1.apply, null);
+    a.equal(s1.refused.trigger, 'auto');
+    a.match(s1.refused.reason, /^Another update, Roll back or \.\/setup\.sh is running in this install/);
+    a.equal(s1.autoSkipped, null, 'a held lock is not a failed version');
+    a.deepEqual(d.calls(), [], 'nothing changed');
+    await pause(1000);
+    a.equal(autos(), 1, 'apply.sh is not spawned again before RETRY_MS:\n' + sup.log());
+
+    // A manual Update in the wait: also 75, and no second retry chain.
+    a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
+    const s2 = await waitFor(async () => { const x = await status(); return x.refused && x.refused.trigger === 'manual' && x; }, 'the manual apply');
+    const manualEnd = Date.now();
+    a.equal(s2.apply, null, 'the refused manual Update leaves no record: ' + JSON.stringify(s2.apply));
+    await waitFor(async () => autos() === 2, 'the retry after RETRY_MS', RETRY + 5000);
+    // A second timer from the manual Update would self-apply again RETRY after it ended; the one wait does so only
+    // RETRY after the retry above.
+    await pause(Math.max(0, manualEnd + RETRY + 2000 - Date.now()));
+    a.equal(autos(), 2, 'one wait at a time:\n' + sup.log());
+    a.equal(gh.hits.releases, polls, 'GitHub is not polled again after a 75');
+    a.equal((await status()).autoSkipped, null);
+    const auto = path.join(d.dir, 'auto.json');
+    a.equal(fs.existsSync(auto) ? JSON.parse(fs.readFileSync(auto, 'utf8')).skipVersion ?? null : null, null);
+
+    // Roll back from /recovery, refused the same way: no failed record either.
+    a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+      headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } })).status, 202);
+    const s3 = await waitFor(async () => { const x = await status(); return x.refused && x.refused.trigger === 'rollback' && x; }, 'the refused Roll back');
+    a.equal(s3.apply, null, JSON.stringify(s3.apply));
+    a.deepEqual(d.calls(), [], 'nothing changed');
+  });

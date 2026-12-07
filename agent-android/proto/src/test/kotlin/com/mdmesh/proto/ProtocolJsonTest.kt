@@ -64,6 +64,19 @@ class ProtocolJsonTest {
     }
 
     @Test
+    fun `kioskWaitsFor is sent only when set (protocol 1_13)`() {
+        val state = DynamicState(
+            batteryPct = 80, batteryHealth = "good", batteryTempC = 30.0, batteryVoltageMv = 4000,
+            chargingSource = "none", freeStorageBytes = 1, freeRamBytes = 1, networkType = "none", screenOn = true,
+            locked = false, kioskActive = false, uptimeMs = 1, lastBootAt = 0,
+        )
+
+        assertTrue("kioskWaitsFor" !in json.encodeToString(DynamicState.serializer(), state))
+        val waiting = json.encodeToString(DynamicState.serializer(), state.copy(kioskWaitsFor = "setupWizard"))
+        assertTrue("\"kioskWaitsFor\":\"setupWizard\"" in waiting)
+    }
+
+    @Test
     fun `command status serializes with registry names`() {
         val result = CommandResult(
             commandId = "id-1",

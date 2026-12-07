@@ -12,10 +12,21 @@ Unreleased.
 ## v0.6.3 — 2026-12-07
 
 Upgrading
-- This release fixes a Roll back that could lose data, so it doesn't wait for 0.7.0. Roll back's fix comes with the
-  0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run it. Until
-  then, Roll back undoes the update as in 0.6.2
+- Update the server, then roll out its agent from **Settings → Agent rollout**. The Security fix below needs it, and
+  older agents keep working. This is a security release, so it doesn't wait for 0.7.0.
+- Agent: apps that need background location or background body sensors need a Grant rule for it in their
+  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+- Roll back's fix comes with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3
+  works before you run it. Until then, Roll back undoes the update as in 0.6.2
   ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
+Security
+- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
+  default ([GHSA-8gh6-78f3-xjg9](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-8gh6-78f3-xjg9)). Apps
+  MDMesh installs are still granted what they declare, except background location and background body sensors (add
+  a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already have stay
+  granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments need the
+  updated server, so they get the new agent.
 
 Fixes
 - Roll back now restores only the backup of the last one-click update, and only while that update is still in place.

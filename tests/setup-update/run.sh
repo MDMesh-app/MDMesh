@@ -255,16 +255,8 @@ ok
 # The tools --update needs are checked before it does anything: without curl, or without openssl 3.0+ and minisign, it
 # stops at once, naming them and how to install them, and never as "could not reach GitHub". (A PATH of every command
 # on this host except those; the stubs without curl.) A curl that can't run (exit 127) isn't a network failure either.
-nopath() {  # nopath DIR CMD...: DIR holds a link to every command on PATH except CMD...
-  local d=$1 f n skip; shift; skip=" $* "; mkdir -p "$d"
-  local IFS=:; for f in $PATH; do
-    for n in "$f"/*; do
-      { [ -f "$n" ] && [ -x "$n" ]; } || continue
-      case "$skip" in *" ${n##*/} "*) continue ;; esac
-      [ -e "$d/${n##*/}" ] || ln -s "$n" "$d/${n##*/}"
-    done
-  done
-}
+# shellcheck source=../lib/nopath.sh
+. "$REPO/tests/lib/nopath.sh"
 mkdir -p "$WORK/stubs-nocurl"; for c in "$WORK"/stubs/*; do [ "${c##*/}" = curl ] || cp -- "$c" "$WORK/stubs-nocurl/"; done
 nopath "$WORK/bin-nocurl" curl
 nopath "$WORK/bin-noverify" openssl minisign

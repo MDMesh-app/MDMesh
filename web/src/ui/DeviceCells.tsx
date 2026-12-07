@@ -133,7 +133,7 @@ export function ConfigSync({ name, to, sync, syncLabel, layout = 'stack', classN
   const quiet = STATUS_META[sync].tone === 'ok' || sync === 'notReported';
   const words = syncLabel ?? STATUS_META[sync].label;
   return (
-    <span className={cx('v2-cfgsync', 'v2-cfgsync--line', className)}>
+    <span className={cx('v2-cfgsync', 'v2-cfgsync--line', !quiet && 'v2-cfgsync--words', className)}>
       <span className="v2-cfgsync__name">{label}</span>
       {quiet ? (
         <Tooltip content={words}>

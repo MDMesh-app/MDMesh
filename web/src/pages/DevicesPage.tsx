@@ -627,6 +627,7 @@ export function DevicesPage() {
       order: C.status,
       header: 'Status',
       sortable: true,
+      className: 'v2-devices-status',
       cell: (d) => {
         const s = statusOf(d);
         return <PresenceStatus status={s.p} reason={s.reason} />;

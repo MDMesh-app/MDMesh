@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { defineMessages, useIntl, type IntlShape, type NoMessageValues } from 'react-intl';
 import {
   ACTION_TEMPLATES,
   CLEAR_PIN_LOCKOUT_AGENT,
@@ -49,7 +50,7 @@ import {
 import { capitalise, commandStatus, configNeedsPanel, fmtWhen, isoTime, shortRevision } from './deviceDetailFormat';
 import type { DeviceView } from '../api/devices';
 import { classifyOutcome, outcomeSummary, unsupportedOutcomeReason, type Outcome } from '../data/configOutcomes';
-import { commandDetail, commandName, commandTime } from '../data/deviceActivity';
+import { commandBy, commandDetail, commandName, commandTime, type CommandBy } from '../data/deviceActivity';
 import { parseOutcomes } from '../api/configSync';
 import { fmtDateTime } from '../ui/format';
 import { versionAtLeast } from '../data/kiosk';
@@ -754,6 +755,36 @@ export function ActionDialog({
 
 const DETAIL_LIMIT = 160;
 
+// Who sent a command, after its name in the history (commandBy). The server decides what this viewer may see.
+const byMessages = defineMessages<{
+  person: { login: string }; personAs: { login: string; as: string }; support: { as: string };
+  user: NoMessageValues; server: NoMessageValues; unrecorded: NoMessageValues;
+}>({
+  person: { id: 'device.commands.by.person', defaultMessage: 'by {login}' },
+  personAs: { id: 'device.commands.by.personAs', defaultMessage: 'by {login} (as {as})' },
+  support: {
+    id: 'device.commands.by.support',
+    defaultMessage: 'by Support (as {as})',
+    description: 'Support: the service provider, signed in as this account',
+  },
+  user: { id: 'device.commands.by.user', defaultMessage: 'by a user' },
+  server: { id: 'device.commands.by.server', defaultMessage: 'automatic', description: 'Sent by the server itself' },
+  unrecorded: { id: 'device.commands.by.unrecorded', defaultMessage: 'sender not recorded' },
+});
+
+function commandByLabel(intl: IntlShape, by: CommandBy): string {
+  switch (by.kind) {
+    case 'person':
+      return by.as
+        ? intl.formatMessage(byMessages.personAs, { login: by.login, as: by.as })
+        : intl.formatMessage(byMessages.person, { login: by.login });
+    case 'support':
+      return intl.formatMessage(byMessages.support, { as: by.as });
+    default:
+      return intl.formatMessage(byMessages[by.kind]);
+  }
+}
+
 /** Long details clamped at 160 characters with show more / show less (classic CommandDetail). */
 function CommandDetail({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -780,6 +811,7 @@ export function CommandsCard({
   loaded: boolean;
 }) {
   const titleId = useId();
+  const intl = useIntl();
     const columns: Column<CommandHistoryItem>[] = [
     {
       key: 'command',
@@ -791,12 +823,13 @@ export function CommandsCard({
           <>
             <span className="v2-device-cmds__name" title={c.type}>
               {commandName(c.type)}
-            </span>
+            </span>{' '}
+            <span className="v2-device-cmds__by">· {commandByLabel(intl, commandBy(c))}</span>
             {detail ? (
               <>
                 {' '}
                 <span className="v2-device-cmds__detail">
-                  <CommandDetail text={detail} />
+                  · <CommandDetail text={detail} />
                 </span>
               </>
             ) : null}

@@ -10,6 +10,7 @@ import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.persistence.mapper.RolloutMapper;
+import com.hmdm.security.Actor;
 import com.hmdm.util.RolloutProgress;
 
 import java.util.List;
@@ -74,9 +75,11 @@ public class RolloutDAO {
         return mapper.isCanary(rolloutId, deviceNumber);
     }
 
-    /** Queues {@code cmd} unless the same command is already in flight for the device. @return true when queued.
+    /** Queues {@code cmd} unless the same command is already in flight for the device, recording who is acting
+     *  ({@link Actor#current}). @return true when queued.
      *  @throws DeviceGoneException the device was deleted meanwhile */
     public boolean insertIfNotInFlight(AgentCommand cmd) {
+        cmd.recordActor(Actor.current());
         return DeviceGoneException.guard(cmd.getDeviceNumber(), () -> mapper.insertIfNotInFlight(cmd)) > 0;
     }
 

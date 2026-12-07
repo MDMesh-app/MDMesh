@@ -60,7 +60,7 @@ class ConfigApplierKioskGuardTest {
         val a = ConfigApplier(fixedToggles(), kiosk, {}, store, setPowerMode = {}, userSetup = waiting)
         val doc = ConfigApplyPayload(revision = "r1", kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.a"))
         val r = a.apply(doc)
-        assertEquals(ConfigOutcome.deferred(UserSetup.INCOMPLETE), r.outcomes["kiosk"])
+        assertEquals("held: applied, not entered", ConfigOutcome.APPLIED, r.outcomes["kiosk"])
         assertFalse("the guard from before is settled, not left on an old result", guard.held())
     }
 

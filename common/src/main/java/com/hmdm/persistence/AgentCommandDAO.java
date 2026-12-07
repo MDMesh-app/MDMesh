@@ -14,6 +14,7 @@ import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
+import com.hmdm.security.Actor;
 
 import java.util.List;
 import org.mybatis.guice.transactional.Transactional;
@@ -42,9 +43,11 @@ public class AgentCommandDAO {
         this.eventMapper = eventMapper;
     }
 
-    /** @throws DeviceGoneException the device was deleted meanwhile (as for every history write here) */
+    /** Records who is acting ({@link Actor#current}) on {@code command}.
+     *  @throws DeviceGoneException the device was deleted meanwhile (as for every history write here) */
     @Transactional
     public void insert(AgentCommand command) {
+        command.recordActor(Actor.current());
         DeviceGoneException.guard(command.getDeviceNumber(), () -> mapper.insert(command));
     }
 
@@ -91,7 +94,7 @@ public class AgentCommandDAO {
         boolean claimed = claimForDelivery(command.getId(), deliveredAt);
         if (claimed && changesKiosk(command.getType())) {
             DeviceGoneException.guard(command.getDeviceNumber(),
-                    () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt));
+                    () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt, command.getId()));
         }
         return claimed;
     }
@@ -139,9 +142,10 @@ public class AgentCommandDAO {
         stateMapper.updateAppsRevision(deviceNumber, revision);
     }
 
-    /** A command was acked done: if it was a config.apply, the reporting agent version completed it. */
-    public void recordConfigApplyDone(String deviceNumber, Integer commandId) {
+    /** A command was acked done: a config.apply records the agent version; a configured kiosk.enter, the return. */
+    public void recordDone(String deviceNumber, Integer commandId) {
         stateMapper.recordConfigApplyDone(deviceNumber, commandId);
+        stateMapper.recordConfiguredKioskDone(deviceNumber, commandId);
     }
 
     /** Insert one agent lifecycle event. */

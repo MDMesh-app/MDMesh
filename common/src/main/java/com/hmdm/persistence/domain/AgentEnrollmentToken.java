@@ -15,7 +15,7 @@ import java.io.Serializable;
  * the last of them has enrolled, and it stops early when an admin stops all codes ({@link #getRevokedAt()}).</p>
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class AgentEnrollmentToken implements Serializable {
+public class AgentEnrollmentToken extends CreatedByRow implements Serializable {
 
     private static final long serialVersionUID = 1L;
 

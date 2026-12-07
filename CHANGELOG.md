@@ -12,6 +12,12 @@ Unreleased.
 Upgrading
 - Agent: apps that need background location or background body sensors need a Grant rule for it in their
   configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+- Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
+  install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
+  offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
+  and checks that before it changes anything. A quick start downloads the script with a
+  block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
+  `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
 Security
 - Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
@@ -20,43 +26,99 @@ Security
   have stay granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments
   need the updated server, so they get the new agent.
 
+New
+- Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
+  choose Allow to lift it. Allow now reports deferred when something other than MDMesh still blocks Bluetooth or USB
+  storage, and Block when Android didn't record the block (thanks @steveclarke for the design).
+- A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
+  settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
+  recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
+  only.
+
 Fixes
-- A device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0 covered a
-  failure while storing its state only). A failure while sending the commands can still show it Online.
+- Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
+  and the device page says **Waiting for setup to finish**.
+- Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
+- Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
+  configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has
+  kiosk off.
+- A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
+  the answer counts both. It used to stop with an error partway through.
+- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
+  one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
+  instead of running out of the card.
+- Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
+  of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
+  shows that tab instead of hiding it past the edge.
+- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
+  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
+  status and is shown in full, on cards too.
+- Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
+  refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
+- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
+  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
+  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
+  backup was taken. A Roll back it refuses shows as not started, with the reason, not as a failed update. When a
+  rollback restored the database but the old server did not start or stayed unhealthy, the message says to start it,
+  not to restore a backup. A failed update that changed nothing says so, instead of offering Roll back.
+- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
+  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
+  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
+  the last one, as Docker Compose does.
+
+Under the hood
+- A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to
+  reach this server. Unset, it is `BASE_URL`. It prepares moving devices to a new address without a factory reset;
+  devices don't change yet.
+- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
+  used shows up in the server's or the database's logs.
+- Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
+  An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
+  when another rule in the same configuration failed.
+
+## v0.6.2 — 2026-12-01
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**: the kiosk fixes and the Agent lines
+  below need it, and older agents keep working. This is a security release for kiosk devices, so it doesn't wait for
+  0.7.0.
+- A device whose kiosk covers a setup wizard that never finished shows the wizard again once its agent is updated:
+  finish setup on it and the kiosk enters by itself
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v062)).
+
+Security
+- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front. A kiosk configuration that lists the
+  MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs this release's agent (thanks
+  @alessfi for the report).
+- Agent: a failed app download names only its server, so a signed download link's token no longer shows in the
+  console. Needs this release's agent.
+
+Fixes
+- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which brought the wizard back
+  at every boot. The kiosk waits for setup to finish, then starts by itself; if setup never reports finished, after
+  30 to about 45 minutes or at the third restart. **Enter kiosk** and **Return to kiosk** still enter at once. The
+  configuration panel keeps showing the kiosk as deferred, also once it runs, until the next configuration change or
+  agent update; the device's **Kiosk** row shows whether it runs. Needs this release's agent (#295, thanks @alessfi).
+- Enrollment: a new device applies its configuration before it downloads the configuration's apps, so its kiosk no
+  longer waits for the downloads: it shows an app marked not installed until it arrives. A configuration with app
+  permission rules shows that first apply as failed (app not installed), and the device under Needs attention, until
+  the app installs, as it already does when an app is added to a configuration. No new agent needed.
 - Agent: a configuration stopped midway (Android ending the check-in while it applied) is now applied to the end and
   saved, instead of being left half applied until the server sent it again (up to an hour later).
-- Native installs, `./setup.sh` (with curl 7.71 or newer) and the update service try again a release download that
-  GitHub's file servers refuse (HTTP 618), instead of leaving the install without the agent APK until later. The
-  installers now retry any failed release download for up to a minute.
-- Agent: an app install logs its progress in logcat (how much it downloaded and how long that took, and whether it
-  installed, was skipped, failed, was stopped or hit an error), so a slow install can be told from a stuck one on the
-  device. Needs this release's agent (thanks @alessfi).
-- Kiosk: the MDMesh app no longer opens inside a kiosk; the kiosk stays in front, with no flash of the app. A kiosk
-  configuration that lists the MDMesh app leaves it out, and a single-app kiosk set to it says so on the screen. Needs
-  this release's agent (thanks @alessfi for the report).
-- A newly enrolled device applies its configuration before it downloads the configuration's apps, so a kiosk starts
-  at once instead of after the downloads. Enrollment itself no longer queues the apps: the first check-in does, right
-  after the configuration. Until the download finishes, the kiosk shows the app marked not installed, then opens it.
-  A configuration with app permission rules shows its first apply as failed (app not installed), and the device under
-  Needs attention, until the app finishes installing, then in sync, as it already does when an app is added to a
-  configuration.
-- Agent: an app install that an HTTPS server redirects to plain HTTP now fails with "refused redirect from HTTPS to
-  <server>" instead of "HTTP 302".
-- Agent: a failed app download names only the server, not the full address, so a signed download link's token no
-  longer shows in the console.
-- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
-  keys (`policies.screenshots` …).
 - Agent: a device whose stored configuration no longer reads reports it out of date, so the server sends it again,
   instead of reporting it applied.
-- Kiosk: a configuration's kiosk no longer covers a setup wizard that hasn't finished, which left setup unrecorded
-  and brought the wizard back at every boot. The kiosk waits and starts by itself when the wizard finishes. A device
-  whose setup never reports finished still starts its kiosk, after 30 to about 45 minutes of waiting or at its third
-  restart. The configuration panel shows the kiosk as deferred, and that stays after the kiosk starts until the next
-  configuration change or agent update; the device's **Kiosk** row shows whether the kiosk is running. **Enter
-  kiosk** from the console and **Return to kiosk** on the device enter at once. A device already in its kiosk over
-  the wizard shows the wizard again once its agent is updated: finish setup and the kiosk enters by itself
-  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)). Needs this
-  release's agent (#295, thanks @alessfi).
+- Agent: an app download that an HTTPS server redirects to plain HTTP fails with "refused redirect from HTTPS to
+  <server>" instead of "HTTP 302".
+- Agent: an app install logs its progress in logcat (how much it downloaded, how long that took, and how it ended),
+  so a slow install can be told from a stuck one. Needs this release's agent (thanks @alessfi).
+- Devices: a device whose check-in fails before the server picks its commands is no longer shown as Online (0.6.0
+  covered a failure while storing its state only). A failure while sending the commands can still show it Online.
+- Console: a device's configuration results name Screenshots, Factory reset and Safe Mode instead of showing their raw
+  keys (`policies.screenshots` …).
+- Native installs, `./setup.sh` and the update service try again a release download that GitHub's file servers refuse
+  (HTTP 618), instead of leaving the install without the agent APK until later. The installers need curl 7.71 or newer
+  for this, and with it retry any failed release download for up to a minute. Quick-start installs get the update
+  service's retry after `docker compose pull && docker compose up -d`, since updates never replace it.
 
 Under the hood
 - Agent: the kiosk's background image decode no longer holds up the next one after it is replaced.

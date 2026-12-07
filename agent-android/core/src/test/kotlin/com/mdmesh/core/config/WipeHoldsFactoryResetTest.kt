@@ -399,7 +399,7 @@ class WipeHoldsFactoryResetTest {
         val hold = FactoryResetWipeHold()
         wipeHandler(device, hold, applier(device, hold)).handle(wipeCommand)
 
-        val result = PolicyApplyHandler(toggles(device, hold)::current).handle(
+        val result = PolicyApplyHandler(toggles(device, hold)::current) { it() }.handle(
             CommandEnvelope(
                 commandId = "p1",
                 issuedAt = "2026-01-01T00:00:00Z",

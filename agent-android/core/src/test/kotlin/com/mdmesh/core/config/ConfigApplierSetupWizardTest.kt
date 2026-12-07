@@ -2,6 +2,8 @@ package com.mdmesh.core.config
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -21,14 +23,20 @@ import com.mdmesh.core.kiosk.SetupWait
 import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
+import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.TogglePolicy
 import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.ConfigApplyResult
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,10 +60,10 @@ class ConfigApplierSetupWizardTest {
     private val controller = FakeController(KioskResult.Ok)
     private val home = FakeHome()
     private var boot = 1L
+    private var kernel: String? = null // the kernel's boot id; none reads as on Android 8.x: BOOT_COUNT then
+    private var updated = 1L
     private var now = 0L
     private var locked = false
-
-    private val waits = ConfigOutcome.deferred(UserSetup.INCOMPLETE)
 
     private val kioskDoc = ConfigApplyPayload(
         revision = "k1",
@@ -64,17 +72,21 @@ class ConfigApplierSetupWizardTest {
     )
 
     /** One process of the agent: a new one after a reboot or a kill, sharing the device's storage. */
-    private fun setup() = AndroidUserSetup(context, bootCount = { boot }, elapsed = { now })
+    private fun setup(ctx: Context = context) =
+        AndroidUserSetup(ctx, bootCount = { boot }, elapsed = { now }, bootId = { kernel }, updatedAt = { updated })
 
     /** The applier and its kiosk, wired as in AgentModule: an entry ends the wait, an exit forgets it. */
-    private fun appliers(userSetup: AndroidUserSetup = setup()): Pair<ConfigApplier, KioskApplier> {
+    private fun appliers(
+        userSetup: AndroidUserSetup = setup(),
+        desiredKioskOn: () -> Boolean = { true },
+    ): Pair<ConfigApplier, KioskApplier> {
         val wifi = object : TogglePolicy {
             override val capabilityKey = "wifi"
             override fun isSupported() = true
             override fun setEnabled(enabled: Boolean) = PolicyOutcome.Applied
         }
         val kiosk = KioskApplier(controller, saved, home, ComponentName("a", "b"), onEntered = { userSetup.endWait() },
-            onExited = { userSetup.kioskExited() }, userSetup = userSetup) { locked }
+            onExited = { userSetup.kioskExited() }, desiredKioskOn = desiredKioskOn, userSetup = userSetup) { locked }
         val toggles = fixedToggles("wifi" to wifi)
         return ConfigApplier(toggles, kiosk, {}, config, setPowerMode = {}, userSetup = userSetup) to kiosk
     }
@@ -99,30 +111,39 @@ class ConfigApplierSetupWizardTest {
         setupComplete(false)
     }
 
-    @Test fun `a kiosk waits for the wizard, and the rest of the configuration applies and is saved`() = runTest {
+    @Test fun `a kiosk waits for the wizard, reported applied, and the rest applies and is saved`() = runTest {
         val result = applier().apply(kioskDoc)
 
-        assertEquals(waits, result.outcomes["kiosk"])
+        assertHeld(result)
         assertEquals(ConfigOutcome.APPLIED, result.outcomes["policies.wifi"])
-        assertNull("not entered", controller.entered)
         assertEquals("saved, for the re-apply when setup finishes", "k1", config.load()?.revision)
-        assertTrue(waiting())
     }
 
-    @Test fun `with lock task on, the configuration's kiosk applies at once, and a wait left behind ends`() = runTest {
-        applier().apply(kioskDoc)
+    @Test fun `a kiosk entered this run applies at once, and a wait left behind ends`() = runTest {
+        val (a, kiosk) = appliers()
+        a.apply(kioskDoc)
+        kiosk.enter(KioskApplyPayload(mode = "single", pinPackage = "com.b"))
         locked = true
 
-        assertEquals(ConfigOutcome.APPLIED, applier().apply(kioskDoc).outcomes["kiosk"])
-        assertTrue(controller.enters.isNotEmpty())
+        assertEquals(ConfigOutcome.APPLIED, a.apply(kioskDoc).outcomes["kiosk"])
+        assertEquals(listOf(listOf("com.b"), listOf("com.a")), controller.enters)
         assertFalse(waiting())
+    }
+
+    @Test fun `under the system's boot lock a kiosk not entered this run still waits, untouched`() = runTest {
+        applier().apply(kioskDoc)
+        val clock = clockKeys()
+        locked = true // the kiosk HOME the system starts locked at boot, while the re-apply runs
+
+        assertHeld(applier().apply(kioskDoc))
+        assertTrue(home.log.isEmpty())
+        assertEquals("the wait's clock isn't reset", clock, clockKeys())
     }
 
     @Test fun `with lock task off, a saved kiosk still waits, whatever the kiosk store says`() = runTest {
         saved.save(KioskApplyPayload(mode = "single", pinPackage = "com.b"))
 
-        assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
-        assertNull(controller.entered)
+        assertHeld(applier().apply(kioskDoc))
         assertEquals("HOME released: the kiosk HOME can't lock over the wizard", listOf("claim:false"), home.log)
     }
 
@@ -203,8 +224,9 @@ class ConfigApplierSetupWizardTest {
         assertTrue("after a reboot too", kiosk.returnToKiosk())
 
         kiosk.exit()
+        val enters = controller.enters.size
 
-        assertEquals(waits, a.apply(kioskDoc).outcomes["kiosk"])
+        assertHeld(a.apply(kioskDoc), enters)
         setupComplete(true)
         assertEquals(1, followUps().size)
     }
@@ -249,11 +271,12 @@ class ConfigApplierSetupWizardTest {
         applier().apply(kioskDoc)
         repeat(2) {
             boot++; now = 0
-            assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
+            assertHeld(applier().apply(kioskDoc))
         }
         boot++; now = 0
 
         assertEquals(ConfigOutcome.APPLIED, applier().apply(kioskDoc).outcomes["kiosk"])
+        assertEquals(listOf(listOf("com.a")), controller.enters)
     }
 
     @Test fun `neither setup signal readable reads as complete, and the kiosk enters`() = runTest {
@@ -267,8 +290,190 @@ class ConfigApplierSetupWizardTest {
         Settings.Secure.putString(context.contentResolver, USER_SETUP_COMPLETE, null)
         Settings.Global.putInt(context.contentResolver, Settings.Global.DEVICE_PROVISIONED, 0)
 
-        assertEquals(waits, applier().apply(kioskDoc).outcomes["kiosk"])
+        assertHeld(applier().apply(kioskDoc))
     }
+
+    @Test fun `waitsNow reads the wait and writes nothing`() = runTest {
+        assertFalse("no wait", setup().waitsNow())
+        assertTrue("no clock either", clockKeys().isEmpty())
+
+        applier().apply(kioskDoc)
+        assertTrue(setup().waitsNow())
+        Settings.Secure.putInt(context.contentResolver, USER_SETUP_COMPLETE, 1)
+        assertFalse(setup().waitsNow())
+    }
+
+    @Test fun `the launcher's check arms the wait for an upgraded kiosk, even under the boot lock`() = runTest {
+        saved.save(kioskDoc.kiosk!!) // entered over the wizard by an older agent: no wait, no mark
+        config.save(kioskDoc)
+        val kiosk = appliers().second
+        locked = true
+
+        assertTrue(kiosk.armSetupWait())
+        assertTrue(waiting())
+        assertEquals(listOf("claim:false"), home.log)
+    }
+
+    @Test fun `a kiosk entered during the wait passes the launcher's check, and the hold leaves its HOME`() = runTest {
+        val (a, kiosk) = appliers()
+        a.apply(kioskDoc)
+        kiosk.enter(kioskDoc.kiosk!!)
+
+        assertFalse(kiosk.armSetupWait())
+        kiosk.holdForSetup()
+        assertFalse(home.log.contains("claim:false"))
+    }
+
+    @Test fun `an entry of the kiosk the system locked at boot is one on purpose`() = runTest {
+        saved.save(kioskDoc.kiosk!!)
+        val kiosk = appliers().second
+        locked = true
+
+        assertEquals(KioskResult.Ok, kiosk.enter(kioskDoc.kiosk!!))
+
+        assertTrue("stayed in: nothing entered again", controller.enters.isEmpty())
+        assertFalse("the launcher keeps it", kiosk.armSetupWait())
+    }
+
+    @Test fun `at the cap the launcher's check passes, and marks the kiosk entered`() = runTest {
+        saved.save(kioskDoc.kiosk!!)
+        val kiosk = appliers().second
+        assertTrue(kiosk.armSetupWait())
+        now = SetupWait.CAP_MS
+
+        assertFalse(kiosk.armSetupWait())
+        assertTrue(setup().enteredThisRun())
+    }
+
+    @Test fun `the launcher's check waits again after an exit, a restart or an agent update`() = runTest {
+        val (_, kiosk) = appliers()
+        kiosk.enter(kioskDoc.kiosk!!)
+        assertFalse(kiosk.armSetupWait())
+        kiosk.exit()
+        assertTrue("exit", kiosk.armSetupWait())
+
+        kiosk.enter(kioskDoc.kiosk!!)
+        boot++
+        assertTrue("restart", appliers().second.armSetupWait())
+        appliers().second.enter(kioskDoc.kiosk!!)
+        updated++
+        assertTrue("update", appliers().second.armSetupWait())
+    }
+
+    @Test fun `a kiosk entered before a reboot waits, though the system hasn't counted the boot yet`() = runTest {
+        kernel = "boot-a"
+        val (_, kiosk) = appliers()
+        kiosk.enter(kioskDoc.kiosk!!)
+        assertFalse(kiosk.armSetupWait())
+
+        kernel = "boot-b" // HOME starts at boot before BOOT_COUNT may be bumped: the same count, a new boot
+        assertTrue(appliers().second.armSetupWait())
+    }
+
+    @Test fun `a kiosk entered this run waits for nothing and writes nothing`() {
+        val first = setup()
+        first.entered()
+
+        assertTrue("another process, same boot and install", setup().enteredThisRun())
+        assertFalse(setup().kioskWaits())
+        assertFalse(waiting())
+        assertTrue(clockKeys().isEmpty())
+        boot++
+        assertFalse(setup().enteredThisRun())
+        boot--; updated++
+        assertFalse(setup().enteredThisRun())
+    }
+
+    @Test fun `without a boot count the mark is the process's only`() {
+        boot = 0
+        val first = setup()
+        first.entered()
+
+        assertTrue(first.enteredThisRun())
+        assertFalse(setup().enteredThisRun())
+        assertFalse(context.getSharedPreferences("user_setup", 0).contains("kiosk_entered"))
+        first.kioskExited()
+        assertFalse(first.enteredThisRun())
+    }
+
+    @Test fun `the launcher's hold releases HOME though the lock it stopped still reads on`() = runTest {
+        saved.save(kioskDoc.kiosk!!)
+        val kiosk = appliers().second
+        locked = true
+
+        kiosk.holdForSetup()
+        assertTrue(home.log.isEmpty())
+        assertTrue(kiosk.armSetupWait()) // its unlock, which doesn't read as off yet
+        assertEquals(listOf("claim:false"), home.log)
+    }
+
+    @Test fun `a kiosk the launcher locks with none configured is entered, so the configuration's replaces it`() =
+        runTest {
+            saved.save(KioskApplyPayload(mode = "single", pinPackage = "com.b")) // a kiosk.enter before this boot
+            val (a, kiosk) = appliers(desiredKioskOn = { config.configuredKiosk() != null })
+            assertFalse("the launcher locks it", kiosk.armSetupWait())
+            locked = true
+
+            assertEquals(ConfigOutcome.APPLIED, a.apply(kioskDoc).outcomes["kiosk"])
+            assertEquals("the configuration's kiosk replaces it", listOf(listOf("com.a")), controller.enters)
+        }
+
+    @Test fun `under the boot lock of another kiosk, the configuration's still waits for the launcher's check`() =
+        runTest {
+            saved.save(KioskApplyPayload(mode = "single", pinPackage = "com.b"))
+            config.save(kioskDoc)
+            locked = true // the system's boot lock, before the launcher's check: it unlocks for setup
+
+            assertHeld(applier().apply(kioskDoc))
+        }
+
+    @Test fun `an entry while the launcher leaves for setup comes after it, and locks again`() = runTest {
+        saved.save(kioskDoc.kiosk!!)
+        val kiosk = appliers().second
+        locked = true // the system's boot lock
+        lateinit var entry: Deferred<KioskResult>
+
+        assertTrue(kiosk.armSetupWait(unlock = {
+            // Enter kiosk, run inline until it blocks: on the test dispatcher it would yield before its lock check.
+            entry = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { kiosk.enter(kioskDoc.kiosk!!) }
+            locked = false
+        }))
+        assertEquals(KioskResult.Ok, entry.await())
+        assertEquals("locked again", listOf(listOf("com.a")), controller.enters)
+        assertTrue(setup().enteredThisRun())
+    }
+
+    @Test fun `a mark that can't be written holds for the process`() {
+        val s = setup(NoCommit(context))
+        s.entered()
+
+        assertTrue(s.enteredThisRun())
+        assertFalse("not written", setup().enteredThisRun())
+    }
+
+    /** `user_setup` prefs that never commit, as on a full disk. */
+    private class NoCommit(base: Context) : ContextWrapper(base) {
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor by real.edit() {
+                    override fun putString(key: String?, value: String?) = this
+                    override fun commit() = false
+                }
+            }
+        }
+    }
+
+    /** Held for the wizard: reported applied, nothing entered (beyond [enters] before), and the wait armed. */
+    private fun assertHeld(r: ConfigApplyResult, enters: Int = 0) {
+        assertEquals(ConfigOutcome.APPLIED, r.outcomes["kiosk"])
+        assertEquals("not entered", enters, controller.enters.size)
+        assertTrue(waiting())
+    }
+
+    private fun clockKeys() =
+        context.getSharedPreferences("user_setup", 0).all.filterKeys { it.startsWith("wait_") }
 
     private fun setupComplete(done: Boolean) {
         Settings.Secure.putInt(context.contentResolver, USER_SETUP_COMPLETE, if (done) 1 else 0)

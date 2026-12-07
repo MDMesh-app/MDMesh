@@ -11,15 +11,43 @@
 #   STUB_BIND     the edge's port bindings once the stack's `up` ran (none before it); "fail" makes inspect fail
 #   STUB_UP_FAIL  1: the stack's `up` fails (exit 99), which ends the run
 #   PGDATA_VOL    the project's pgdata volume (default none)
-#   PG_STOPPED    1: postgres is not running
+#   PG_STOPPED    1: postgres is not running (its stopped container mounts PG_MOUNTS, default /var/lib/postgresql)
+#   PG18_IMAGE    the image `compose config --images postgres` names
+#   `compose config --format json` is an install on 18 (project mdmesh, its pgdata and pgdata18 volumes), read by this
+#                 machine's perl as the image's would (`run … --entrypoint perl IMAGE ARGS`)
+#   PG18_BIND     1: its postgres service mounts a directory, not pgdata18, at /var/lib/postgresql
+#   PG14          1: the pgdata volume holds a PostgreSQL 14 database, and there is no pgdata18; fail: Docker can't read it
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
+#   STUB_MINISIGN a real minisign: `run … --entrypoint minisign IMAGE ARGS` (setup.sh's supervisor-image minisign) runs
+#                 it, with the -v mounts' container paths in ARGS turned back into this host's; unset, the image has none
 : "${STUB_LOG:?docker-stub.sh needs STUB_LOG}"
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
   "info --format {{.Architecture}}") exit 1 ;;
   "volume ls"*com.docker.compose.volume=pgdata) [ -z "${PGDATA_VOL:-}" ] || echo "$PGDATA_VOL" ;;
+  compose*" config --images postgres") echo "${PG18_IMAGE:-}" ;;
+  "compose config --format json")
+    m='{"type":"volume","source":"pgdata18","target":"/var/lib/postgresql"}'
+    [ "${PG18_BIND:-}" != 1 ] || m='{"type":"bind","source":"/srv/pg18","target":"/var/lib/postgresql"}'
+    echo '{"name":"mdmesh","services":{"postgres":{"image":"postgres:18","environment":{"POSTGRES_USER":"mdmesh","POSTGRES_DB":"mdmesh","POSTGRES_PASSWORD":"x"},"volumes":['"$m"']}},"volumes":{"pgdata":{"name":"mdmesh_pgdata"},"pgdata18":{"name":"mdmesh_pgdata18"}}}' ;;
+  run*" --entrypoint minisign "*)
+    # shellcheck disable=SC2016  # docker's own message, $PATH as written
+    [ -n "${STUB_MINISIGN:-}" ] || { echo 'docker: exec: "minisign": executable file not found in $PATH' >&2; exit 127; }
+    # setup.sh's form: … --entrypoint minisign [-v SRC:DST[:ro]]... IMAGE ARGS. m: a sed s command per mount, DST to SRC.
+    while [ "$1" != --entrypoint ]; do shift; done; shift 2; m=''
+    while [ "$1" = -v ]; do d=${2#*:}; m="$m;s#^${d%%:*}#${2%%:*}#"; shift 2; done
+    shift; n=$#
+    while [ "$n" -gt 0 ]; do a=$(printf '%s' "$1" | sed "${m#;}"); shift; set -- "$@" "$a"; n=$((n - 1)); done
+    exec "$STUB_MINISIGN" "$@" ;;
+  run*" --entrypoint perl "*) while [ "$1" != perl ]; do shift; done; shift 2; exec perl "$@" ;;
+  "volume ls -q --filter name=mdmesh_pgdata") [ -z "${PG14:-}" ] || echo mdmesh_pgdata ;;
+  run*PG_VERSION*)
+    [ "${PG14:-}" != fail ] || { echo 'docker: Error response from daemon: no' >&2; exit 125; }
+    [ -z "${PG14:-}" ] || echo 14 ;;
   compose*" ps -q --status running postgres") [ "${PG_STOPPED:-}" = 1 ] || echo pg ;;
+  compose*" ps -aq postgres") [ "${PG_STOPPED:-}" != 1 ] || echo pg ;;
+  "inspect -f {{range .Mounts}}{{println .Destination}}{{end}} pg") echo "${PG_MOUNTS:-/var/lib/postgresql}" ;;
   *"exec -T -u mdmesh server cat"*) echo OK ;;
   *psql*"pg_database_size"*) echo "${DB_SIZE:-1024}" ;;
   *psql*"FROM settings)||"*) echo "${STUB_STATE:-1/0}" ;;
@@ -29,7 +57,7 @@ case "$*" in
   *" pg_dump "*)
     printf PGDMP
     [ "${DUMP_FAIL:-}" != 1 ] || { echo 'pg_dump: error: connection to server failed' >&2; exit 1; } ;;
-  compose*" up -d --no-recreate --wait postgres") ;;
+  compose*" up -d --no-recreate --wait postgres"|compose*" up -d --wait postgres") ;;
   compose*" up "*)
     echo "up env MDMESH_BIND=${MDMESH_BIND-unset} COMPOSE_ENV_FILES=${COMPOSE_ENV_FILES-unset}" >> "$STUB_LOG"
     [ "${STUB_UP_FAIL:-}" != 1 ] || exit 99 ;;

@@ -44,7 +44,10 @@ interface ConfigStateStore {
 
     /** Result keys (`policies.<key>`, `kiosk`) whose release or kiosk exit failed: the next document retries them. */
     var unreleased: Set<String>
-    /** Active app-permission rules survive documents from an older server that omit the optional section. */
+    /**
+     * The app-permission rules the last document with the section set, plus those whose release failed. They survive
+     * documents from an older server that omit the optional section.
+     */
     var activeAppPermissions: List<ConfigAppPermissions>
 
     /**

@@ -66,9 +66,12 @@ minisign -G -W -p "$WORK/k.pub" -s "$WORK/k.key" >/dev/null
 minisign -G -W -p "$WORK/x.pub" -s "$WORK/x.key" >/dev/null
 O="$WORK/origin"
 mkdir -p "$O/release"
-mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$O/supervisor/"
+mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$REPO/supervisor/updater.sh" "$O/supervisor/"
 cp -R -- "$REPO/setup.sh" "$REPO/quickstart.sh" "$REPO/install" "$REPO/docker-compose.release.yml" \
   "$REPO/docker-compose.domain.yml" "$O/"
+# setup.sh asks it, over an install, whether the database still has to move to PostgreSQL 18 (it wants the clone's
+# docker-compose.yml there).
+mkdir -p "$O/scripts"; cp -- "$REPO/scripts/pg-upgrade-18.sh" "$O/scripts/"; cp -- "$REPO/docker-compose.yml" "$O/"
 cp -- "$WORK/k.pub" "$O/release/minisign.pub"
 # The fixture's setup.sh looks for a native install in $WORK/native-tc instead of /opt/mdmesh-tc (the native tests
 # below create it). The shipped one must keep the real path: a typo there would hide every native install.
@@ -154,6 +157,30 @@ ok
 upd dry ok MDMESH_DRY_RUN=yes --
 { [ "$RC" != 0 ] && head_is dry "$cmain" && grep -q 'MDMESH_DRY_RUN must be 1 or 0' "$WORK/out"; } || { fail "an invalid MDMESH_DRY_RUN does not stop --update before it changes anything"; show; }
 ok
+# Another updater (a one-click update, Roll back, another setup.sh) holds the install: refused before anything moves,
+# exit 75. A dry run takes no lock and still says what it would do.
+clone locked
+exec 8<>"$WORK/locked/.update.lock"; flock -n 8
+upd locked ok MDMESH_DRY_RUN=1 --
+{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "a dry run is stopped by the lock"; show; }
+ok
+upd locked ok
+{ [ "$RC" = 75 ] && head_is locked "$cmain" && grep -qF 'Another update, Roll back or ./setup.sh is running in this install' "$WORK/out"; } \
+  || { fail "--update runs while another updater holds the install"; show; }
+ok
+exec 8<&-
+# The native install runs under the lock too: a second ./setup.sh can't take it while the installer runs.
+clone natfd
+printf '#!/usr/bin/env bash\nexec 7<>.update.lock; if flock -n 7; then echo "lock free"; else echo "lock held"; fi\n' > "$WORK/natfd/install/install-native.sh"
+RC=0; (cd "$WORK/natfd" && env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" bash ./setup.sh --native < /dev/null > "$WORK/out" 2>&1) || RC=$?
+{ [ "$RC" = 0 ] && grep -qx 'lock held' "$WORK/out"; } || { fail "the native installer runs without the install lock"; show; }
+ok
+# But the Tomcat it starts without systemd (catalina.sh start, a daemon) gets no lock: it would hold it for as long as
+# it runs, refusing every later ./setup.sh.
+# shellcheck disable=SC2016  # the installer's own text, $CATALINA included
+grep -qE '^ *as_svc_user "\$CATALINA/bin/catalina\.sh" start 9<&- ' "$REPO/install/install-native.sh" \
+  || fail "install-native.sh starts Tomcat with the install lock (fd 9) open"
+ok
 # The tunnel token: no program --update runs (curl, and the docker the next setup.sh runs) has it in its environment.
 clone tok
 upd tok ok MDMESH_TUNNEL_TOKEN=c0ffee0token0c0ffee MDMESH_MODE=tunnel MDMESH_HOST=mdm.example.com --
@@ -231,16 +258,8 @@ ok
 # The tools --update needs are checked before it does anything: without curl, or without openssl 3.0+ and minisign, it
 # stops at once, naming them and how to install them, and never as "could not reach GitHub". (A PATH of every command
 # on this host except those; the stubs without curl.) A curl that can't run (exit 127) isn't a network failure either.
-nopath() {  # nopath DIR CMD...: DIR holds a link to every command on PATH except CMD...
-  local d=$1 f n skip; shift; skip=" $* "; mkdir -p "$d"
-  local IFS=:; for f in $PATH; do
-    for n in "$f"/*; do
-      { [ -f "$n" ] && [ -x "$n" ]; } || continue
-      case "$skip" in *" ${n##*/} "*) continue ;; esac
-      [ -e "$d/${n##*/}" ] || ln -s "$n" "$d/${n##*/}"
-    done
-  done
-}
+# shellcheck source=../lib/nopath.sh
+. "$REPO/tests/lib/nopath.sh"
 mkdir -p "$WORK/stubs-nocurl"; for c in "$WORK"/stubs/*; do [ "${c##*/}" = curl ] || cp -- "$c" "$WORK/stubs-nocurl/"; done
 nopath "$WORK/bin-nocurl" curl
 nopath "$WORK/bin-noverify" openssl minisign
@@ -406,6 +425,25 @@ for c in nosig:"has a published, signed manifest" otherkey:"is not signed by the
   clone "bad-${c%%:*}"
   expect_refused "bad-${c%%:*}" "${c%%:*}" "a release with ${c%%:*}" "${c#*:}"
 done
+# The same on an OpenSSL 1.1.1 host (tests/lib/openssl-111-stub.sh), where minisign checks the signature: a good one
+# verifies, another key's or a changed manifest is refused. Without minisign as well, it stops at once, naming minisign.
+mkdir -p "$WORK/stubs-111"; cp -- "$REPO/tests/lib/openssl-111-stub.sh" "$WORK/stubs-111/openssl"; chmod +x "$WORK/stubs-111/openssl"
+nopath "$WORK/bin-nominisign" minisign
+O111=(PATH="$WORK/stubs:$WORK/stubs-111:$PATH" STUB_OPENSSL="$(command -v openssl)")
+clone o111
+upd o111 ok "${O111[@]}" MDMESH_DRY_RUN=1 --
+{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "--update on OpenSSL 1.1.1 does not verify a good release with minisign"; show; }
+ok
+for c in otherkey tampered; do
+  clone "o111-$c"
+  expect_refused_env "o111-$c" "$c" "on OpenSSL 1.1.1, a release with $c" "is not signed by the release key" "${O111[@]}"
+done
+clone o111-none
+upd o111-none ok PATH="$WORK/stubs:$WORK/stubs-111:$WORK/bin-nominisign" STUB_OPENSSL="$(command -v openssl)" --
+{ [ "$RC" != 0 ] && head_is o111-none "$cmain" && grep -qF 'openssl 3.0+ or minisign' "$WORK/out" \
+  && grep -qF 'apt-get install minisign' "$WORK/out" && ! grep -q 'Looking up' "$WORK/out"; } \
+  || { fail "--update on OpenSSL 1.1.1 without minisign does not stop at once naming minisign"; show; }
+ok
 
 # Behind your own proxy (0.6.0 on), never to a release before 0.6.0, --allow-downgrade or not, dry run or not: that
 # release's setup.sh and edge don't know the mode. An origin whose only release is v0.5.9; the same move without the
@@ -471,7 +509,10 @@ ok
 # The database backup before an update: --update from v9.0.0 over an install that runs 9.0.0. docker: the running-stack
 # stub (tests/lib/docker-stub.sh) with the project's pgdata volume when PGDATA_VOL names it, postgres running (stopped
 # with PG_STOPPED=1, then started by `up --wait`), a database of DB_SIZE bytes, a pg_dump that writes a few bytes (then
-# fails, with DUMP_FAIL=1), and an `up` that stops the run.
+# fails, with DUMP_FAIL=1), and an `up` that stops the run. With PG14=1 the pgdata volume holds a PostgreSQL 14
+# database and there is no pgdata18 (scripts/pg-upgrade-18.sh --check: the move is due); with PG14=fail Docker can't
+# read the volume. The script's PostgreSQL 18 image is the release compose file's (PG18_IMAGE).
+PG18_IMAGE=$(sed -n '/^  # >>> postgres service >>>/,/^  # <<< postgres service <<<$/s/^    image: //p' "$REPO/docker-compose.release.yml")
 mkdir -p "$WORK/stubs-stack"; cp -- "$REPO/tests/lib/docker-stub.sh" "$WORK/stubs-stack/docker"; chmod +x "$WORK/stubs-stack/docker"
 # bk_clone NAME CURRENT: a new clone NAME on v9.0.0 over an install whose .env says CURRENT_VERSION=CURRENT.
 bk_clone() {
@@ -481,11 +522,11 @@ bk_clone() {
 # bk_upd NAME [NAME=VALUE...]: --update in clone NAME, with the running-stack stub as docker, its calls in docker.log.
 bk_upd() {
   local n=$1; shift; : > "$WORK/docker.log"
-  upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 "$@" --
+  upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 PG18_IMAGE="$PG18_IMAGE" "$@" --
 }
 # bk_steps: what the last bk_upd did to the stack, in order: start (postgres, for the dump), dump, up (the stack).
 bk_steps() {
-  sed -nE -e 's/^docker compose .*up -d --no-recreate --wait postgres$/start/p' -e 's/^docker compose exec -T postgres pg_dump .*/dump/p' \
+  sed -nE -e 's/^docker compose .*up -d (--no-recreate )?--wait postgres$/start/p' -e 's/^docker compose exec -T postgres pg_dump .*/dump/p' \
     -e 's/^docker compose .*up -d --build$/up/p' "$WORK/docker.log" | tr '\n' ' '
 }
 # dumps NAME: the backups NAME's setup.sh left, one per line (none without backups/).
@@ -537,6 +578,47 @@ bk_clone bk-start 9.0.0; bk_upd bk-start PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1
 [ "$(bk_steps)" = "start dump up " ] \
   || { fail "--update with postgres stopped does not start it, then dump, then go on"; show; }
 ok
+# A stopped postgres container from before the move to 18 (its data on /var/lib/postgresql/data) is made anew, not
+# started as it was.
+bk_clone bk-recreate 9.0.0; bk_upd bk-recreate PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data
+{ [ "$(bk_steps)" = "start dump up " ] && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log"; } \
+  || { fail "--update with a stopped pre-18 postgres container does not make it anew for the dump"; show; }
+ok
+# A PostgreSQL 14 database still to move to 18 (scripts/pg-upgrade-18.sh --check): the run stops before it starts
+# postgres, takes a dump or writes to .env, naming the script.
+bk_clone bk-pg14 9.0.0; before=$(cat "$WORK/bk-pg14/.env")
+bk_upd bk-pg14 PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG14=1
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-pg14/.env")" = "$before" ] && [ ! -e "$WORK/bk-pg14/backups" ]; } \
+  || { fail "--update over a PostgreSQL 14 database does not stop before the start, the dump and .env"; show; }
+ok
+# A check that can't tell (Docker can't read the volume) stops the run before it starts postgres, takes a dump or
+# writes to .env, saying why; with no pgdata volume at all (nothing to move), it says so and goes on.
+bk_clone bk-pgfail 9.0.0; before=$(cat "$WORK/bk-pgfail/.env")
+bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
+  && grep -qF "Could not check whether this install's database still has to move from PostgreSQL 14 to 18" "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-pgfail/.env")" = "$before" ] && [ ! -e "$WORK/bk-pgfail/backups" ]; } \
+  || { fail "--update with a PostgreSQL 18 check that can't tell does not stop before the start, the dump and .env"; show; }
+ok
+bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
+{ [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
+  || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
+ok
+# PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
+# check has nothing for the script, and the run goes on.
+bk_clone bk-pg18bind 9.0.0; bk_upd bk-pg18bind PGDATA_VOL=mdmesh_pgdata PG18_BIND=1
+{ [ "$(bk_steps)" = "dump up " ] && ! grep -qF 'Could not check' "$WORK/out"; } \
+  || { fail "--update over an install with PostgreSQL 18 on a directory does not go on"; show; }
+ok
+# No working python3 on the host: the check still tells (here: the move is due), as compose's JSON is read in the image.
+mkdir -p "$WORK/stubs-nopy"; printf '#!/bin/sh\nexit 127\n' > "$WORK/stubs-nopy/python3"; chmod +x "$WORK/stubs-nopy/python3"
+bk_clone bk-nopy 9.0.0; bk_upd bk-nopy PGDATA_VOL=mdmesh_pgdata PG14=1 PATH="$WORK/stubs-nopy:$WORK/stubs-stack:$WORK/stubs:$PATH"
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out"; } \
+  || { fail "--update with no python3 does not tell that the move is due"; show; }
+ok
 # An older .env with no CURRENT_VERSION: the version is SERVER_VERSION's, without the digest a one-click update pinned.
 bk_clone bk-old 9.0.0; sed -i 's/^CURRENT_VERSION=.*/SERVER_VERSION=9.0.0@sha256:0123/' "$WORK/bk-old/.env"
 bk_upd bk-old PGDATA_VOL=mdmesh_pgdata
@@ -562,5 +644,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 80 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 80 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 86 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 86 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

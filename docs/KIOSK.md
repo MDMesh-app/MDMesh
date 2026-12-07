@@ -37,11 +37,14 @@ kiosk waits for the wizard to finish, then starts by itself (agent 0.6.2 or late
 would never record setup as finished and would come back at every restart. If setup never reports finished, the kiosk
 starts anyway after 30 to about 45 minutes of waiting (later on some phones that hold back background work) or at the
 device's third restart. **Enter kiosk** from the console enters at once, but if the device restarts or its agent is
-updated while setup is still unfinished, the wait applies again.
+updated while setup is still unfinished, the wait applies again. On an Android 8 phone that doesn't report how many
+times it has started, a kiosk entered this way over an unfinished setup also leaves if Android stops the agent's
+process.
 
-While it waits, the configuration panel shows the kiosk as **deferred: setup wizard not finished**. That stays after
-the kiosk starts, until the next configuration change or agent update. The device's **Kiosk** row shows whether the
-kiosk is running, from the device's next check-in.
+While it waits, the configuration panel shows the kiosk as **Applied**, and the device's **Kiosk** row says **Waiting
+for setup to finish** (agent 0.7.0 or later; an agent 0.6.2 reports the kiosk as **deferred: setup wizard not
+finished**, which the console shows the same way). **Return to configured kiosk** and **Custom kiosk** stay on offer,
+with a note that entering now covers the setup wizard.
 
 ### One app or a grid of apps
 
@@ -186,13 +189,16 @@ On a device page, open **Control → Remote actions → Kiosk & apps**:
 - **Exit kiosk** ends kiosk on the device and restores its normal home screen. The device must be online to receive
   it. Staff can still go back in with **Return to kiosk** on the device (agent 0.5.0 or later); to prevent that,
   turn kiosk off in the configuration.
-- **Return to configured kiosk** puts the device back into the kiosk its configuration defines.
+- **Return to configured kiosk** puts the device back into the kiosk its configuration defines. The server builds
+  that kiosk when the device picks the command up, so a configuration saved in the meantime counts. Every browser
+  shows when the device is already in it.
 - **Custom kiosk** locks the device to apps you pick now, as a one-time kiosk the configuration doesn't define. Its
   **Exit mode** can also be **Remote only**: no exit on the device. A custom kiosk always allows the home button and
   notifications.
 
 To act on many devices, select them on **Devices** and choose **Run action**: the **Kiosk** group has Return to
-configured kiosk and Custom kiosk, and **Exit kiosk** is under **Disruptive**.
+configured kiosk and Custom kiosk, and **Exit kiosk** is under **Disruptive**. Return to configured kiosk skips devices
+whose configuration has kiosk off.
 
 To take devices out of kiosk for good, turn **Kiosk mode** off in their configuration and save. Turning it off ends
 whatever kiosk is running on devices whose configuration had kiosk on, a custom kiosk included. On devices whose
@@ -215,8 +221,8 @@ admin ends it from the console.
 | What you see | What to check |
 |---|---|
 | Kiosk doesn't start | The device page's configuration panel: the device must be in sync and Device Owner. The device's agent must support configuration sync (**Agent too old** means it doesn't). |
-| Kiosk **deferred: setup wizard not finished** | Check the device's **Kiosk** row: if the kiosk is running, the message stays until the next configuration change. Otherwise finish setup on the device; the kiosk starts by itself, or after the wait. |
-| The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk**, finish setup on the device, then select **Return to configured kiosk** or restart the device. |
+| Kiosk **Waiting for setup to finish** (agent 0.6.2: **deferred: setup wizard not finished**) | Finish setup on the device; the kiosk starts by itself, or after the wait. With an agent 0.6.2 the message stays after the kiosk starts, until the next configuration change: check whether the **Kiosk** row says **Running**. |
+| The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk**, finish setup on the device, then select **Return to configured kiosk** or restart the device. After an exit, each restart while setup reads unfinished runs the wait again. |
 | **Return to configured kiosk** is missing or unavailable | The hint under the **Kiosk & apps** buttons says why: for example no configuration, kiosk off in the configuration, no app set to Install and shown in kiosk, or the device is already in that kiosk. |
 | Grid instead of the main app | The main app isn't installed yet, or more than one app is shown in kiosk. Use **Install configuration apps** on the device page. |
 | Home or notifications still available | Check **Home button** and **Notifications**. A custom kiosk always allows them. |

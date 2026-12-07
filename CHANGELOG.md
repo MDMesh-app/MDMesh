@@ -60,7 +60,7 @@ Fixes
   download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
-  manifest.
+  manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

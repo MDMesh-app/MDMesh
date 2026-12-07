@@ -56,6 +56,9 @@ Fixes
   of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
   to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
   the last one, as Docker Compose does.
+- A Roll back that is refused because its backup no longer applies is no longer offered again: the updater checks the
+  backup again at once. An unattended update that waits for another updater to finish now tries again on time even
+  when a Roll back ran and was refused in the meantime, instead of at the next check for updates (up to 6 hours).
 - A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
   download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick

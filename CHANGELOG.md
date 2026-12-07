@@ -10,21 +10,12 @@ Unreleased.
 ## Unreleased
 
 Upgrading
-- Agent: apps that need background location or background body sensors need a Grant rule for it in their
-  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
 - Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
   install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
   offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
-
-Security
-- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
-  default. Apps MDMesh installs are still granted what they declare, except background location and background body
-  sensors (add a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already
-  have stay granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments
-  need the updated server, so they get the new agent.
 
 New
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,

@@ -50,7 +50,16 @@ class CommandDispatcher(
         if (!executed.add(command.commandId)) {
             return CommandResults.done(command, "duplicate ignored")
         }
+        return run(command)
+    }
 
+    /**
+     * Runs [command] again, past the once-per-process guard: a `config.apply` whose rules waited for the installs after
+     * it in its batch (CheckInCoordinator). The TTL and wipe checks passed when it first ran.
+     */
+    suspend fun rerun(command: CommandEnvelope): CommandResult = run(command)
+
+    private suspend fun run(command: CommandEnvelope): CommandResult {
         val handler = handlersByType[command.type]
             ?: return CommandResults.unsupported(command, "unknown command type: ${command.type}")
 

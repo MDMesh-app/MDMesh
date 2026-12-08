@@ -125,9 +125,9 @@ agents use both colours as sent.
   device-wide auto-grant set at enrollment. An empty list releases every override the agent set; an absent section
   (an older server) leaves them. The agent applies a rule only to an installed app that requests the permission
   (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, unless the
-  same check-in batch installs it (`deferred: install pending`, `PendingInstalls`: the document is saved but its
-  revision reported stale, so the server re-sends it after the install), and the agent applies its rules as soon as
-  its `app.install` succeeds, also after an update. Only agents that advertise
+  same check-in batch installs it (`deferred: install pending`, `PendingInstalls`: its revision is reported stale,
+  and the agent runs that `config.apply` again once the batch's installs end and reports that result instead), and
+  the agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
 

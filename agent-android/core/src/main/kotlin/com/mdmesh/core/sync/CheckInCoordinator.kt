@@ -2,6 +2,7 @@ package com.mdmesh.core.sync
 
 import com.mdmesh.core.capability.CapabilitySource
 import com.mdmesh.core.command.CommandDispatcher
+import com.mdmesh.core.config.AppPermissionsSection
 import com.mdmesh.core.di.IoDispatcher
 import com.mdmesh.core.install.InstallIntegrityPolicy
 import com.mdmesh.core.install.PendingInstalls
@@ -13,6 +14,7 @@ import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.core.telemetry.TelemetrySource
 import com.mdmesh.proto.AgentCheckInRequest
 import com.mdmesh.proto.CommandEnvelope
+import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.EventType
 import androidx.annotation.VisibleForTesting
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
@@ -269,6 +271,7 @@ class CheckInCoordinator @Inject constructor(
 
         // Every app the batch installs is on its way until its own install ends; the kiosk waits on its splash for one.
         pendingInstalls.add(installPackages(data.commands))
+        var waiting: CommandEnvelope? = null
         try {
             data.commands.forEachIndexed { i, command ->
                 val result = dispatcher.dispatch(command)
@@ -281,7 +284,13 @@ class CheckInCoordinator @Inject constructor(
                 // rest of the batch. Unless a later install in the batch names it too.
                 val later = installPackages(data.commands.subList(i + 1, data.commands.size)).toSet()
                 pendingInstalls.remove(installPackages(listOf(command)) - later)
+                if (command.type == DeviceAction.CONFIG_APPLY) {
+                    waiting = command.takeIf { result.detail.orEmpty().contains(AppPermissionsSection.INSTALL_PENDING) }
+                }
             }
+            // Rules that waited for this batch's installs: applied now, and their result goes out in place of the
+            // first, so the next check-in reports the configuration applied rather than out of sync for the hour.
+            waiting?.let { pending.addNow(dispatcher.rerun(it)) }
         } finally {
             pendingInstalls.remove(installPackages(data.commands))
         }

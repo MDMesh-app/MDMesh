@@ -76,7 +76,10 @@ class AppPermissionsSection(
     }
 
     companion object {
-        /** Its install applies the rule; the document is saved but reported stale, so the server re-sends it. */
+        /**
+         * The document is reported stale until applied again: at the end of the batch (CheckInCoordinator), or else by
+         * the server's re-send.
+         */
         val INSTALL_PENDING = ConfigOutcome.deferred("install pending")
     }
 }

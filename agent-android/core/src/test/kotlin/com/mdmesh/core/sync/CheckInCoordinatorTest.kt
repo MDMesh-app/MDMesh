@@ -5,6 +5,7 @@ import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
 import com.mdmesh.core.command.DeviceReboot
 import com.mdmesh.core.command.handlers.DeviceRebootHandler
+import com.mdmesh.core.config.AppPermissionsSection
 import com.mdmesh.core.install.InstallIntegrityPolicy
 import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.proto.AgentCheckInResponse
@@ -954,5 +955,49 @@ class CheckInCoordinatorTest {
         run.join()
 
         assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    /**
+     * A batch of a config.apply, whose runs answer [details] in turn, then an install; and the next check-in. Returns
+     * the commands run and the results that check-in reported.
+     */
+    private suspend fun TestScope.applyThenInstall(
+        vararg details: String,
+    ): Pair<List<String>, List<Pair<String, String?>>> {
+        val ran = mutableListOf<String>()
+        val answers = ArrayDeque(details.toList())
+        val apply = object : CommandHandler {
+            override val type = "config.apply"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                ran += command.commandId
+                return CommandResults.done(command, answers.removeFirst())
+            }
+        }
+        val installs = PendingInstalls()
+        val batch = listOf(cmd("1", "config.apply"), cmd("2", "app.install", "com.a"))
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = batch))
+        }
+        val coordinator = coordinator(
+            api, PendingResults(), extraHandlers = listOf(apply, Recorder("app.install", installs, ran)),
+            pendingInstalls = installs,
+        )
+        coordinator.runOnce()
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+        coordinator.runOnce()
+        return ran to api.checkInRequests.flatMap { it.results }.map { it.commandId to it.detail }
+    }
+
+    @Test fun `a configuration whose rules waited for the batch's installs runs again and reports that result`() =
+        runTest {
+            val (ran, reported) = applyThenInstall("{\"r\":\"${AppPermissionsSection.INSTALL_PENDING}\"}", "applied")
+            assertEquals(listOf("1", "2 [com.a]", "1"), ran)
+            assertEquals(listOf("1" to "applied", "2" to null), reported)
+        }
+
+    @Test fun `a configuration that waited for no install runs once`() = runTest {
+        val (ran, reported) = applyThenInstall("applied")
+        assertEquals(listOf("1", "2 [com.a]"), ran)
+        assertEquals(listOf("1" to "applied", "2" to null), reported)
     }
 }

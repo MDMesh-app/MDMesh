@@ -63,8 +63,9 @@ Fixes
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
 - Kiosk: while a new device still downloads its kiosk app, the kiosk shows its loading screen and opens the app once
   it is installed, instead of saying the app isn't installed. It says so only if the install fails. Permission rules
-  for an app still installing report deferred (install pending), not failed, so a new device's first configuration
-  no longer shows as failed. Needs this release's agent (carried over from #296, thanks @alessfi).
+  for an app still installing wait for the install, so a new device's first configuration no longer shows as failed:
+  the device applies them once its installs end and shows in sync at its next check-in. Needs this release's agent
+  (carried over from #296, thanks @alessfi).
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

@@ -95,7 +95,7 @@ class PendingResults(private val backup: Backup = Backup.None) {
     }
 
     /** Saves [result] to disk before returning, in place of one buffered for its command, for a handler about to end
-     *  the process. Outside a check-in, a result already drained for that command stays. */
+     *  the process or a command run again. Outside a check-in, a result already drained for that command stays. */
     fun addNow(result: CommandResult) {
         synchronized(this) {
             load()

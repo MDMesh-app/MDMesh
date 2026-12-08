@@ -140,9 +140,13 @@ jobs:
         name: Build WAR
         run: mvn -B -DskipTests package
       # .mvn/maven.config against a stub repository on 127.0.0.1 that answers 429 more often than Maven's defaults retry.
+      # It runs in the server image's build-stage Maven, pinned, so the runner's own Maven doesn't matter.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Maven retries a 429
-        run: tests/maven-retry/run.sh
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584
+          tests/maven-retry/run.sh
       # The WAR's LICENSE, NOTICE and third-party list: every jar listed, each under an allowed licence (or a recorded
       # choice), compared with docs/licenses/inventory/ (docs/licenses/policy.md). Differences there only warn.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)

@@ -36,6 +36,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 
 /**
@@ -237,17 +238,39 @@ public class AgentCheckInConfigResyncTest {
             commands.add(c);
             super.insert(c);
         }
+        /** Rows as a SELECT reads them: copies, so a later change to the stored row doesn't show in them. */
         @Override public List<AgentCommand> listPending(String n) {
             List<AgentCommand> out = new ArrayList<>();
-            for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(c);
+            for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(copy(c));
             return out;
         }
-        @Override public boolean claimForDelivery(Integer id, Long at) {
+        private static AgentCommand copy(AgentCommand c) {
+            AgentCommand k = new AgentCommand();
+            k.setId(c.getId());
+            k.setDeviceNumber(c.getDeviceNumber());
+            k.setType(c.getType());
+            k.setPayload(c.getPayload());
+            k.setRequiresCapability(c.getRequiresCapability());
+            k.setStatus(c.getStatus());
+            k.setCreatedAt(c.getCreatedAt());
+            k.setDeliveredAt(c.getDeliveredAt());
+            k.setCompletedAt(c.getCompletedAt());
+            k.setDetail(c.getDetail());
+            k.setAgentVersion(c.getAgentVersion());
+            k.setConfigured(c.isConfigured());
+            return k;
+        }
+        /** Runs once, just before the next claim: what another request does between a check-in's read and claim. */
+        Runnable beforeClaim;
+        @Override public AgentCommand claimForDelivery(Integer id, Long at) {
+            Runnable hook = beforeClaim;
+            beforeClaim = null;
+            if (hook != null) hook.run();
             AgentCommand c = commands.get(id - 1);
-            if (!"pending".equals(c.getStatus())) return false;
+            if (!"pending".equals(c.getStatus())) return null;
             c.setStatus("delivered");
             c.setDeliveredAt(at);
-            return true;
+            return copy(c);
         }
         @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
             AgentCommand c = commands.get(id - 1);
@@ -1143,6 +1166,31 @@ public class AgentCheckInConfigResyncTest {
         unsecureDAO.configuration.setCamera(false);
         assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
         assertEquals(sent, ConfigReconcileDecision.revisionOf(commandDAO.commands.get(1)));
+    }
+
+    @Test
+    public void a_config_apply_brought_up_to_date_between_the_read_and_the_claim_is_sent_as_claimed() throws Exception {
+        checkIn("0.5.0", null);
+        assertEquals(0, checkIn("0.5.0", revision).size()); // applied, in sync
+        String queued = changeConfiguration();
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry()); // offline: a config.apply is pending
+
+        // The admin changes the configuration again and presses Retry apply while the device's check-in is between
+        // reading its pending commands and claiming them.
+        commandDAO.beforeClaim = () -> {
+            unsecureDAO.configuration.setCamera(false);
+            assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
+        };
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", revision);
+        String latest = DesiredConfigBuilder.build(unsecureDAO.configuration, Collections.<Application>emptyList(),
+                NO_CONTRIBUTORS).getRevision();
+        assertNotEquals(queued, latest);
+        assertEquals(1, got.size());
+        assertEquals("the device gets the payload the claim took, the one the command history shows",
+                latest, revisionOf(got.get(0)));
+        AgentCommand row = commandDAO.commands.get(commandDAO.commands.size() - 1);
+        assertEquals(latest, ConfigReconcileDecision.revisionOf(row));
+        assertEquals("applied, the device is in sync", 0, checkIn("0.5.0", latest).size());
     }
 
     @Test

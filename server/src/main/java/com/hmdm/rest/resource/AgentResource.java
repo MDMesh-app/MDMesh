@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -572,6 +573,7 @@ public class AgentResource {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
                 continue;
             }
+            String read = stored.getPayload();
             // An app.install queued before hashes were required has none: give it one now (this response tells the
             // agent to refuse an install without), or end it with the reason when there is definitely none. A lookup
             // that failed (the database, say) leaves it pending for the next check-in.
@@ -592,8 +594,14 @@ public class AgentResource {
                 if (configuredKiosk == null) continue;
                 stored.setPayload(configuredKiosk);
             }
-            // Atomically claim it so a concurrent check-in can't deliver the same command twice.
-            if (commandDAO.claimForDelivery(stored, now)) {
+            // Atomically claim it so a concurrent check-in can't deliver the same command twice. A payload sent as
+            // stored is sent as claimed: a queued config.apply brought up to date since the read above
+            // (ConfigReconciler.refreshQueued) goes out as the row now holds it.
+            AgentCommand claimed = commandDAO.claimForDelivery(stored, now);
+            if (claimed != null) {
+                if (Objects.equals(stored.getPayload(), read)) {
+                    stored.setPayload(claimed.getPayload());
+                }
                 commands.add(toWire(stored));
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);

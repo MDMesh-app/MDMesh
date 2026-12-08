@@ -67,6 +67,7 @@ import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -563,7 +564,7 @@ public class AgentEventIngestPgTest {
         cmd.setCreatedAt(System.currentTimeMillis());
         cmd.setConfigured(configured);
         dao.insert(cmd);
-        assertTrue(dao.claimForDelivery(cmd, System.currentTimeMillis()));
+        assertNotNull(dao.claimForDelivery(cmd, System.currentTimeMillis()));
         return cmd;
     }
 
@@ -606,6 +607,27 @@ public class AgentEventIngestPgTest {
         assertEquals("4", value("kioskReturnGeneration", "device_state"));
         done(current);
         assertEquals("a done sent again marks it again", "4", value("kioskReturnGeneration", "device_state"));
+    }
+
+    @Test
+    public void theClaimHandsOutThePayloadTheRowHoldsAndClaimsItOnce() throws Exception {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType("config.apply");
+        cmd.setPayload("{\"revision\":\"r1\"}");
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        dao.insert(cmd);
+        // Brought up to date after a check-in read the row: the claim takes what the row holds now.
+        assertTrue(dao.refreshPending(AgentCheckInLimitsTest.DEVICE, "config.apply", "{\"revision\":\"r2\"}"));
+
+        AgentCommand claimed = dao.claimForDelivery(cmd, 5L);
+        assertEquals("{\"revision\":\"r2\"}", claimed.getPayload());
+        assertEquals("delivered", commandValue("status", cmd));
+        assertEquals("5", commandValue("deliveredAt", cmd));
+        assertNull("a command is claimed once", dao.claimForDelivery(cmd, 6L));
+        assertEquals("5", commandValue("deliveredAt", cmd));
     }
 
     @Test

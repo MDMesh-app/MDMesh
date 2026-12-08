@@ -21,6 +21,7 @@ import com.hmdm.persistence.domain.DeviceSyncRow;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.persistence.domain.User;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
@@ -111,8 +112,8 @@ public class AgentDeviceAccessTest {
                         a -> allDevices ? Fakes.list(VISIBLE, HIDDEN) : Fakes.list(VISIBLE));
         DeviceDAO deviceDAO = new DeviceDAO(deviceMapper.mapper, null, Guice.createInjector(), null, 3);
 
-        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, "files", 2, "launcher") {
+        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null,
+                null, null, null, null, null, null, null, null, null, "files", 2, "launcher") {
             @Override public Device getDeviceByNumber(String number) { return devices.get(number); }
             @Override public Device getDeviceById(Integer id) {
                 return devices.values().stream().filter(d -> d.getId().equals(id)).findFirst().orElse(null);

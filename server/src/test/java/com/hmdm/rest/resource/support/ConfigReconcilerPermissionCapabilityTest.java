@@ -5,8 +5,10 @@ import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.ManagedAppPermission;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.Fakes.FakeMapper;
 import com.hmdm.util.DesiredConfigBuilder;
 import org.junit.Test;
 
@@ -26,8 +28,8 @@ public class ConfigReconcilerPermissionCapabilityTest {
         final List<ManagedAppPermission> permissions;
 
         FakeUnsecureDAO(Configuration configuration, List<Application> apps, List<ManagedAppPermission> permissions) {
-            super(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    "/tmp", 0, "com.mdmesh.agent");
+            super(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null, null, null, null, null, null,
+                    null, null, null, null, "/tmp", 0, "com.mdmesh.agent");
             this.configuration = configuration;
             this.apps = apps;
             this.permissions = permissions;

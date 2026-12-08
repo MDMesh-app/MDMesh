@@ -84,6 +84,14 @@ describe('Retry apply', () => {
     await settled();
   });
 
+  it('says when the server can’t build the configuration', async () => {
+    openControl({ failed: true, retry: { result: 'buildFailed', connected: true } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));
+    await waitFor(() => expect(toastText()).toContain('The configuration can’t be built. See the server log.'));
+    expect(toastText()).not.toContain('Configuration sent again');
+    await settled();
+  });
+
   it('says when there was nothing to send', async () => {
     openControl({ failed: true, retry: { result: 'inSync', connected: true } });
     fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));

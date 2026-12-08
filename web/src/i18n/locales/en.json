@@ -38,6 +38,13 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.retryApply.buildFailed": {
+    "defaultMessage": "The configuration can’t be built. See the server log.",
+    "description": "Retry apply: the server could not build the configuration, a server plugin failing on it for example"
+  },
+  "device.retryApply.notSent": {
+    "defaultMessage": "Not sent"
+  },
   "settings.updates.failedNoRollback": {
     "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
   },

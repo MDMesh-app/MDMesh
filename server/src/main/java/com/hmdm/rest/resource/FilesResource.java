@@ -931,15 +931,15 @@ public class FilesResource {
         boolean extracted = false;
         try (java.util.zip.ZipFile zipFile = opened) {
             List<? extends java.util.zip.ZipEntry> all = java.util.Collections.list(zipFile.entries());
-            checkUnpackedSize(all, maxTotal);
-            // bundletool puts the device-targeted splits in splits/ and the pre-Lollipop fallbacks in standalones/;
-            // a device installs one set or the other, so with splits present the standalones are left out.
+            // A bundletool .apks keeps the split APKs in splits/ and, for an app that also runs before Android 5.0,
+            // whole-app standalone APKs in standalones/. A device installs one set or the other, never both, so with
+            // splits present the standalones are neither extracted nor counted.
             boolean hasSplits = all.stream().anyMatch(e -> e.getName().startsWith("splits/"));
-            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                java.util.zip.ZipEntry entry = entries.nextElement();
-                if (!isApkEntry(entry)) continue;
-                if (hasSplits && entry.getName().startsWith("standalones/")) continue;
+            List<java.util.zip.ZipEntry> apks = all.stream()
+                    .filter(e -> isApkEntry(e) && !(hasSplits && e.getName().startsWith("standalones/")))
+                    .collect(Collectors.toList());
+            checkUnpackedSize(apks, maxTotal);
+            for (java.util.zip.ZipEntry entry : apks) {
                 String base = new File(entry.getName()).getName().toLowerCase();
                 // Output name is generated (not the entry name), so a malicious entry path can't escape.
                 File out = FileUtil.createUploadFile(customer, "bundlepart");

@@ -239,7 +239,9 @@ public class FilesResourceTest {
 
         Customer customer = customer(920003);
         int before = bundlePartCount(customer);
-        List<File> parts = new FilesResource().extractApkParts(zipFile, customer);
+        // The limit fits the split alone, so a counted standalone would refuse the bundle.
+        long splitSize = "splits/base-master.apk".getBytes("UTF-8").length;
+        List<File> parts = new FilesResource().extractApkParts(zipFile, customer, splitSize);
         try {
             Assert.assertEquals(1, parts.size());
             Assert.assertEquals("splits/base-master.apk", new String(readBytes(parts.get(0)), "UTF-8"));

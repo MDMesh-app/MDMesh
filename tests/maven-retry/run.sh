@@ -7,7 +7,8 @@
 # Usage: tests/maven-retry/run.sh
 #   MAVEN_RETRY_TEST_MVN_DIR=<dir>  test another .mvn directory (to check that the test catches a broken one)
 #
-# Needs bash, python3 and Apache's Maven 3.9, whose native HTTP transport reads these settings. The Wagon transport
+# Needs bash, python3 and Apache's Maven 3.9 or later, whose native HTTP transport reads these settings (Maven 3.9's
+# Resolver 1 under aether.connector.http.*, Maven 3.10's Resolver 2 under aether.transport.http.*). The Wagon transport
 # (Maven 3.8, and Debian's packaged Maven 3.9) ignores them, and the test fails there. No network beyond 127.0.0.1,
 # no root. Everything happens in a temporary directory. Maven's retry interval (5 s, then 10 s, ...) is cut to 50 ms on
 # the command line so the test is quick; the retry count comes from .mvn alone.
@@ -116,7 +117,7 @@ EOF
 EOF
   RC=0
   (cd "$dir/project" && mvn -B -s "$dir/settings.xml" -Dmaven.repo.local="$dir/repository" \
-      -Daether.connector.http.retryHandler.interval=50 validate) > "$dir/log" 2>&1 || RC=$?
+      -Daether.connector.http.retryHandler.interval=50 -Daether.transport.http.retryHandler.interval=50 validate) > "$dir/log" 2>&1 || RC=$?
   kill "$STUB_PID"; wait "$STUB_PID" 2>/dev/null || true; STUB_PID=
   REQS=$(grep -c ' /org/mdmesh/test/probe/1.0/probe-1.0.pom$' "$dir/requests" || true)
 }

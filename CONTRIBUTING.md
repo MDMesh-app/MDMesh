@@ -47,8 +47,8 @@ stack.
 
 - **Console:** run `npm install` first.
 - **Server:** run `cp -n server/build.properties.example server/build.properties` once. A full server run needs
-  PostgreSQL: use the dev stack. `.mvn/maven.config` makes Maven 3.9 retry longer when Maven Central answers 429
-  (`tests/maven-retry/run.sh` checks it).
+  PostgreSQL: use the dev stack. `.mvn/maven.config` makes Apache Maven 3.9 and later retry longer when Maven Central
+  answers 429 (`tests/maven-retry/run.sh` checks it). Debian's packaged Maven uses the Wagon transport and ignores it.
 - **Supervisor image**, from the repo root:
 
   ```bash

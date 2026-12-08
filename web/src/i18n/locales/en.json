@@ -53,5 +53,23 @@
   },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
+  },
+  "settings.updates.rollbackFailed": {
+    "defaultMessage": "The Roll back from MDMesh {version} failed"
+  },
+  "settings.updates.rollbackFailedHelp": {
+    "defaultMessage": "It didn’t finish: the detail below says where it stopped and what to do."
+  },
+  "settings.updates.rolledBack": {
+    "defaultMessage": "Rolled back from {from} to MDMesh {to} {ago}. Reload to use its console."
+  },
+  "settings.updates.rollingBack": {
+    "defaultMessage": "Rolling back from MDMesh {version}"
+  },
+  "updates.card.rollbackFailed": {
+    "defaultMessage": "Roll back failed"
+  },
+  "updates.card.rollingBack": {
+    "defaultMessage": "Rolling back from {version}"
   }
 }

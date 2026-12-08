@@ -135,8 +135,8 @@ A configuration's kiosk waits for the setup wizard's remaining pages, capped (`U
 Pages an OEM adds can be skipped instead, on Android 12 and later. The QR's admin extras bundle may name system apps
 to hide, comma-separated, under `com.mdmesh.HIDE_PACKAGES`; the agent hides them in `ADMIN_POLICY_COMPLIANCE`, before
 the wizard reaches their pages. On a Lenovo tablet, `com.tblenovo.setup,com.aura.oobe.lenovo` removes the
-navigation-mode and "setup complete" pages and the app promoter shown after setup. Hidden apps are not uninstalled, and
-`setApplicationHidden(admin, pkg, false)` brings one back. See `EnrollmentHiddenApps`. Apps the device doesn't have are
+navigation-mode and "setup complete" pages and the app promoter shown after setup. Hidden apps are not uninstalled, but
+they stay hidden: only a factory reset brings them back. See `EnrollmentHiddenApps`. Apps the device doesn't have are
 left out, and so are those setup needs (`EssentialPackages`: the setup wizard, launchers, keyboards, Settings,
 provisioning, the package installer, permission controller and verifier, core system apps, device admins and the
 agent); logcat says which and why. When nothing is left to hide, the agent does nothing else.

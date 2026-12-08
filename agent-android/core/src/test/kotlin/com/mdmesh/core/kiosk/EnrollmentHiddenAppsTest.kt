@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -144,6 +145,7 @@ class EnrollmentHideOrderTest {
         val process = CoroutineScope(coroutineContext + Job())
         EnrollmentHiddenApps.start(lenovo, device, progress, process)
         process.cancel()
+        runCurrent() // the dead process's coroutines are gone
         EnrollmentHiddenApps.resume(device, progress, this)
         advanceUntilIdle()
         assertEquals(3, device.restarts)
@@ -175,11 +177,20 @@ class EnrollmentHideOrderTest {
         val process = CoroutineScope(coroutineContext + Job())
         EnrollmentHiddenApps.start(lenovo, device, progress, process)
         process.cancel()
+        runCurrent() // the dead process's coroutines are gone
         device.due = true
         EnrollmentHiddenApps.resume(device, progress, this)
         advanceUntilIdle()
         assertEquals(0, device.restarts)
         assertEquals("shown", device.dialogs)
         assertNull(progress.state)
+    }
+
+    @Test fun `a resume at process start while enrollment's own sequence runs adds no second one`() = runTest {
+        val device = FakeDevice(installed = setOf("com.tblenovo.setup"))
+        EnrollmentHiddenApps.start(lenovo, device, progress, this)
+        EnrollmentHiddenApps.resume(device, progress, this)
+        advanceUntilIdle()
+        assertEquals(3, device.restarts)
     }
 }

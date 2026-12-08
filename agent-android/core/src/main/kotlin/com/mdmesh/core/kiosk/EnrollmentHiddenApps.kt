@@ -1,6 +1,7 @@
 package com.mdmesh.core.kiosk
 
 import android.content.SharedPreferences
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -14,7 +15,7 @@ import kotlinx.coroutines.launch
  * app promoter then never shows, on a device nobody should have to tap through. The wizard finishes on its own and
  * records setup as complete, so nothing comes back after a reboot ([UserSetup]).
  *
- * Hidden, not uninstalled: `DevicePolicyManager.setApplicationHidden(admin, pkg, false)` brings one back. Apps setup
+ * Hidden, not uninstalled; nothing in the agent unhides them, so only a factory reset brings them back. Apps setup
  * can't do without are never hidden ([Device.essential]), nor the agent itself.
  */
 object EnrollmentHiddenApps {
@@ -96,14 +97,28 @@ object EnrollmentHiddenApps {
         val missed = hideAll(targets, device::hide)
         device.log("hid ${targets.size - missed.size} of ${targets.size} apps at enrollment")
         progress.save(targets, 0)
-        scope.launch { settle(targets, 0, device, progress) }
+        launchSettle(targets, 0, device, progress, scope)
     }
 
     /** At process start: goes on with a sequence a process death cut short, from the restart it had reached. */
     fun resume(device: Device, progress: Progress, scope: CoroutineScope) {
         val (targets, restarts) = progress.load() ?: return
         device.log("resuming the enrollment hide after restart $restarts")
-        scope.launch { settle(targets, restarts, device, progress) }
+        launchSettle(targets, restarts, device, progress, scope)
+    }
+
+    /** One sequence at a time in this process: [resume] at process start may find the state [start] just saved. */
+    private val settling = AtomicBoolean(false)
+
+    private fun launchSettle(
+        targets: List<String>,
+        done: Int,
+        device: Device,
+        progress: Progress,
+        scope: CoroutineScope,
+    ) {
+        if (!settling.compareAndSet(false, true)) return
+        scope.launch { settle(targets, done, device, progress) }.invokeOnCompletion { settling.set(false) }
     }
 
     /**

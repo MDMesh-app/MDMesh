@@ -1,6 +1,7 @@
 package com.mdmesh.core.kiosk
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.testing.FakeRestrictionAccess
@@ -108,6 +109,17 @@ class SetupQuietTest {
         }.commit()
         now = SetupWait.CAP_MS
         quiet().resume()
+        assertFalse(held())
+    }
+
+    @Test fun `nothing is held back when the hold can't be saved`() {
+        val full = object : SharedPreferences by prefs {
+            override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor by prefs.edit() {
+                override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = this
+                override fun commit() = false
+            }
+        }
+        SetupQuiet(full, restrictions, { complete }, { boot }, { now }).hold()
         assertFalse(held())
     }
 }

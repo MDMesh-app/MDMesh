@@ -35,12 +35,16 @@ class SetupQuiet(
         if (setupComplete()) return
         wait.check()
         val fresh = !held()
-        if (fresh) {
-            if (runCatching { restrictions.holdsRestriction(KEY) }.getOrDefault(true)) return
-            prefs.edit().putBoolean(KEY_HELD, true).commit()
-        }
+        if (fresh && !claim()) return
         runCatching { restrictions.addRestriction(KEY) }
             .onFailure { if (fresh) prefs.edit().remove(KEY_HELD).commit() }
+    }
+
+    /** Saves the hold before it is set; false when the restriction was already in force or the save failed. */
+    private fun claim(): Boolean = when {
+        runCatching { restrictions.holdsRestriction(KEY) }.getOrDefault(true) -> false
+        prefs.edit().putBoolean(KEY_HELD, true).commit() -> true
+        else -> false.also { Log.w(TAG, "crash dialogs not held back: could not save the hold") }
     }
 
     /** Whether the hold has had its time: setup completed, the cap passed, or it never started. */

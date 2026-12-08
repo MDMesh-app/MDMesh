@@ -218,3 +218,42 @@ describe('Settings → Updates: a refused update', () => {
     expect(screen.getByRole('button', { name: 'Update server and console' })).toBeTruthy();
   });
 });
+
+describe('Settings → Updates: a Roll back (from here or /recovery)', () => {
+  // As the supervisor records it: trigger 'rollback', from the version it undoes, toVersion null until it ends.
+  const rb = { fromVersion: '0.3.8', trigger: 'rollback', startedAt: Date.now() - 120_000, error: null } as const;
+
+  it('that worked says so, with the version it went back to: no failed update and no recovery', async () => {
+    await render({ apply: { ...rb, phase: 'rolled_back', toVersion: '0.3.7', finishedAt: Date.now() - 60_000 } });
+    const note = await screen.findByText(/^Rolled back from/);
+    expect(note.textContent).toMatch(/^Rolled back from 0\.3\.8 to MDMesh 0\.3\.7 .+\. Reload to use its console\.$/);
+    expect(note.closest('.v2-callout')?.classList.contains('v2-callout--ok')).toBe(true);
+    expect(screen.queryByText(/The update to|was rolled back|went back to/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open recovery' })).toBeNull();
+  });
+
+  it('that failed says the Roll back failed, not an update', async () => {
+    const error = 'could not start the old server (see the log above)';
+    await render({ apply: { ...rb, phase: 'failed', toVersion: '0.3.8', finishedAt: Date.now() - 60_000, error } });
+    const title = await screen.findByText(/^The Roll back from/);
+    expect(title.textContent).toBe('The Roll back from MDMesh 0.3.8 failed');
+    expect(screen.getByText(/^It didn’t finish: the detail below says where it stopped and what to do\./)).toBeTruthy();
+    expect(screen.getByText(error)).toBeTruthy();
+    expect(screen.queryByText(/The update to|could not roll back on its own|stopped before it changed anything/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open recovery' })).toBeTruthy();
+  });
+
+  it('while it runs names the version it rolls back from, not an update to no version', async () => {
+    await render({ apply: { ...rb, phase: 'rollback', toVersion: null, finishedAt: null } });
+    expect((await screen.findByText(/^Rolling back from/)).textContent).toBe('Rolling back from MDMesh 0.3.8');
+    expect(screen.queryByText(/Updating to/)).toBeNull();
+  });
+
+  it('an update that failed and rolled back on its own still says so', async () => {
+    const apply = { phase: 'rolled_back', fromVersion: '0.3.7', toVersion: '0.3.8', trigger: 'auto', startedAt: 1, finishedAt: 2, error: 'x' } as const;
+    await render({ apply });
+    expect((await screen.findByText(/^The update to/)).textContent).toBe('The update to 0.3.8 was rolled back');
+    expect(screen.getByText(/so the server went back to/).textContent).toMatch(/went back to 0\.3\.7 and its database backup/);
+    expect(screen.queryByText(/^Rolled back from/)).toBeNull();
+  });
+});

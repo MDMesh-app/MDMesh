@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { UpdateStatus } from '../api/updates';
 import {
   agentAfterServerUpdate,
+  applyOutcome,
   rolloutAheadOfServer,
   agentUnavailable,
   blockedShort,
@@ -223,5 +224,34 @@ describe('rolloutAheadOfServer', () => {
     expect(rolloutAheadOfServer('0.1.15', status({ current: '0.6.0-dev' }))).toBeNull();
     expect(rolloutAheadOfServer(null, status())).toBeNull();
     expect(rolloutAheadOfServer('0.1.15', null)).toBeNull();
+  });
+});
+
+describe('applyOutcome: an Update or a Roll back, and how it ended (every reader uses it)', () => {
+  // As the supervisor records them: an update keeps its trigger through its own rollback; a Roll back (Settings or
+  // /recovery) has trigger 'rollback', toVersion null while it runs, then the version it restored or the unchanged one.
+  const update = (phase: string, trigger: 'manual' | 'auto' = 'manual') =>
+    ({ phase, fromVersion: '0.1.12', toVersion: '0.1.15', trigger, startedAt: 0, finishedAt: 1, error: null });
+  const rollback = (phase: string, toVersion: string | null) =>
+    ({ phase, fromVersion: '0.1.15', toVersion, trigger: 'rollback' as const, startedAt: 0, finishedAt: 1, error: null });
+
+  it('tells each state apart', () => {
+    expect(applyOutcome(null)).toBeNull();
+    expect(applyOutcome(update('pull'))).toBe('updating');
+    expect(applyOutcome(update('rollback', 'auto'))).toBe('updating');
+    expect(applyOutcome(update('done'))).toBe('updated');
+    expect(applyOutcome(update('rolled_back', 'auto'))).toBe('updateRolledBack');
+    expect(applyOutcome(update('failed'))).toBe('updateFailed');
+    expect(applyOutcome(rollback('rollback', null))).toBe('rollingBack');
+    expect(applyOutcome(rollback('rolled_back', '0.1.12'))).toBe('rolledBack');
+    expect(applyOutcome(rollback('failed', '0.1.15'))).toBe('rollbackFailed');
+  });
+
+  it('the section list: a Roll back that worked is no failure; one that failed is', () => {
+    expect(updatesNavMeta(status({ current: '0.1.12', apply: rollback('rolled_back', '0.1.12') }))).toEqual({
+      meta: 'Security fixes',
+      metaTone: 'warn',
+    });
+    expect(updatesNavMeta(status({ apply: rollback('failed', '0.1.15') }))).toEqual({ meta: 'Failed', metaTone: 'alert' });
   });
 });

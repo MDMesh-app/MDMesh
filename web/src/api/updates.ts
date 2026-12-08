@@ -2,12 +2,14 @@
 // (handle /update/* → supervisor), independent of the Java server.
 
 /** Live state of an in-progress (or last) apply. Phases: authorizing→backup→pull→recreate→
- *  healthcheck→done; failures end at rollback→rolled_back or failed. */
+ *  healthcheck→done; failures end at rollback→rolled_back or failed. A Roll back (trigger 'rollback', from Settings or
+ *  /recovery) runs rollback→rolled_back when it worked, or failed; its toVersion is null until it ends, then the
+ *  version the server runs. Read it through applyOutcome (data/updateStatus). */
 export interface ApplyState {
   phase: string;
   fromVersion: string;
-  toVersion: string;
-  trigger: 'manual' | 'auto';
+  toVersion: string | null;
+  trigger: 'manual' | 'auto' | 'rollback';
   startedAt: number;
   finishedAt: number | null;
   error: string | null;

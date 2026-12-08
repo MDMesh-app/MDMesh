@@ -1,6 +1,7 @@
 // Wording and rules for the supervisor's update status, shared by the Overview server card, the sidebar's update
 // card and Settings → Updates.
-import { isApplyTerminal, type UpdateStatus } from '../api/updates';
+import { defineMessages, type NoMessageValues } from 'react-intl';
+import { isApplyTerminal, type ApplyState, type UpdateStatus } from '../api/updates';
 import { compareVersions } from './releaseNotes';
 
 /** The live line for each apply phase (the v0.3 console's UpdateBanner wording). */
@@ -14,6 +15,39 @@ export const APPLY_PHASE_LABEL: Readonly<Record<string, string>> = {
 };
 
 export const applyPhaseLabel = (phase: string): string => APPLY_PHASE_LABEL[phase] ?? phase;
+
+/**
+ * What the updater's last run is, for every reader: an update (manual or automatic, which rolls itself back when it
+ * fails) or a Roll back someone asked for (trigger 'rollback'). Both end at rolled_back, so the phase alone can't
+ * tell a Roll back that worked from an update that failed. Null when no run is recorded.
+ */
+export type ApplyOutcome =
+  | 'updating'
+  | 'updated'
+  | 'updateRolledBack'
+  | 'updateFailed'
+  | 'rollingBack'
+  | 'rolledBack'
+  | 'rollbackFailed';
+
+export function applyOutcome(apply: ApplyState | null | undefined): ApplyOutcome | null {
+  if (!apply) return null;
+  const rollback = apply.trigger === 'rollback';
+  if (!isApplyTerminal(apply.phase)) return rollback ? 'rollingBack' : 'updating';
+  if (apply.phase === 'done') return 'updated';
+  if (apply.phase === 'rolled_back') return rollback ? 'rolledBack' : 'updateRolledBack';
+  return rollback ? 'rollbackFailed' : 'updateFailed';
+}
+
+/** The outcomes that leave something to recover: shown in red, with the way to /recovery. */
+export const outcomeFailed = (o: ApplyOutcome | null): boolean =>
+  o === 'updateRolledBack' || o === 'updateFailed' || o === 'rollbackFailed';
+
+/** The sidebar's update card and the Overview's Server card, for a Roll back. */
+export const rollbackCardMessages = defineMessages<{ running: { version: string }; failed: NoMessageValues }>({
+  running: { id: 'updates.card.rollingBack', defaultMessage: 'Rolling back from {version}' },
+  failed: { id: 'updates.card.rollbackFailed', defaultMessage: 'Roll back failed' },
+});
 
 /** The supervisor's placeholder error until its first GitHub poll after a (re)start: not a failed check. */
 const NOT_POLLED_YET = 'not polled yet';
@@ -191,7 +225,7 @@ export function missedSecurityLink(
 export function updatesNavMeta(s: UpdateStatus | null | undefined): { meta?: string; metaTone?: 'ok' | 'warn' | 'alert' } {
   const apply = s?.apply;
   if (apply && !isApplyTerminal(apply.phase)) return { meta: 'Updating', metaTone: 'warn' };
-  if (apply && (apply.phase === 'failed' || apply.phase === 'rolled_back')) return { meta: 'Failed', metaTone: 'alert' };
+  if (outcomeFailed(applyOutcome(apply))) return { meta: 'Failed', metaTone: 'alert' };
   const offer = updateOffer(s);
   if (offer && offer.missed.length > 0) return { meta: 'Security fixes', metaTone: 'warn' };
   if (offer?.kind === 'blocked') return { meta: 'Can’t install' };

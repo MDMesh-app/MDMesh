@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { OUT, PARTS, SHOTS, THEMES, T, closeBrowser, fontCSS, openPage, readJSON, shot } from './common.mjs';
-import { NEWEST, NEWEST_AGENT } from './versions.mjs';
+import { AGENT as AGENT_VERSION, NEWEST } from './versions.mjs';
 
 const CARDS = readJSON(path.join(SHOTS, 'cards.json'));
 
@@ -147,8 +147,7 @@ function featuresHTML(theme) {
 // ---------- 3. "How it works" parts ----------
 // The agent's status screen (agent-android/app/.../StatusActivity.kt buildUi): INK background, 28/40dp padding,
 // "MDMesh" 30sp bold SIGNAL, "Device agent" 14sp MUTED, then label (11sp FAINT, 0.10em) + value pairs with a 16dp
-// spacer, and "Managed by MDMesh" 12sp centred. 1 CSS px = 1 dp here. Values are the sample device WH-SCAN-07, on the
-// newest agent.
+// spacer, and "Managed by MDMesh" 12sp centred. 1 CSS px = 1 dp here. Values are the sample device WH-SCAN-07.
 const AGENT = { INK: '#0E1117', TEXT: '#E8EEF4', MUTED: '#8693A4', FAINT: '#5C6675', SIGNAL: '#F4B942', OK: '#3FD08A' };
 function agentScreen() {
   const row = (label, value, style) => `<div class="lbl">${label}</div><div style="${style}">${value}</div><div class="sp"></div>`;
@@ -162,7 +161,7 @@ function agentScreen() {
       ${row('MANAGEMENT', 'Device Owner — active', `font:400 16px/1.17 Roboto;color:${AGENT.OK}`)}
       ${row('DEVICE ID', '7c1e4b2a-93f0-4d6e-8a51-2f0b9c3d6e14', `font:400 14px/1.17 'Noto Sans Mono';color:${AGENT.TEXT}`)}
       ${row('KIOSK', 'Not locked', `font:400 16px/1.17 Roboto;color:${AGENT.TEXT}`)}
-      ${row('AGENT VERSION', `${NEWEST_AGENT.version} (build ${NEWEST_AGENT.build})`, `font:400 15px/1.17 'Noto Sans Mono';color:${AGENT.TEXT}`)}
+      ${row('AGENT VERSION', `${AGENT_VERSION.version} (build ${AGENT_VERSION.build})`, `font:400 15px/1.17 'Noto Sans Mono';color:${AGENT.TEXT}`)}
       ${row('SERVER', 'https://mdm.acme.example/', `font:400 13px/1.17 'Noto Sans Mono';color:${AGENT.MUTED}`)}
       <div style="font:400 12px/1.17 Roboto;color:${AGENT.MUTED};text-align:center;padding-top:24px">Managed by MDMesh</div>
     </div><div class="gesture"></div></div>`;

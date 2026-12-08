@@ -17,7 +17,7 @@ PY=${PYTHON:-python3}
 # The console's clock starts at the commit's time, so the same commit gives the same bytes.
 SHOTS_EPOCH=${SHOTS_EPOCH:-$(git log -1 --format=%ct)}
 export SHOTS_EPOCH
-# The newest release, for the banner (versions.mjs says which images show which version).
+# README images show the newest release everywhere (versions.mjs); the banner gets it from here.
 README_NEWEST=$(node -e "import('./versions.mjs').then((m) => console.log(m.NEWEST))")
 export README_NEWEST
 # docs/readme holds only this script's output: start empty, so an image it no longer makes doesn't stay behind.

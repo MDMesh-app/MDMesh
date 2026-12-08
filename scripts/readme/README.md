@@ -47,10 +47,9 @@ The steps, in `generate.sh`:
 
 1. **`capture.mjs`** shoots the console at 2x: the Overview screen and seven cards, each clipped to its DOM box
    (`.cache/shots/`). The configuration-editor crops come from real clicks on Default's Security settings.
-   The sample versions are README-only (`versions.mjs`), from the git tags. The banner, the hero's "Signature
-   verified" card and the phone in "How it works" show the newest release. In the console shots, the server and
-   agents run the release before it, and the newest is the signed update on offer. The shared fixtures keep their
-   own versions for the parity tests, and a shot page that still shows one of them fails the capture.
+   README images show the newest release everywhere (`versions.mjs`, from the git tags): the console runs it and is
+   up to date. The shared fixtures keep their own versions for the parity tests, and a shot page that still shows
+   one of them fails the capture.
 2. **`compose.mjs`** lays out the hero and the bento in HTML and encodes them as WebP. It also renders the two "How it
    works" parts, the console panel and the phone, tilted toward each other with CSS 3D, and measures where the line
    attaches (`.cache/parts/`).

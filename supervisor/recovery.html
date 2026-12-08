@@ -38,7 +38,7 @@ body[data-apply="0"] #rbcard{display:none}body:not([data-apply="0"]) #manual{dis
   Native: <span class="mono">journalctl -u mdmesh-server</span> · <span class="mono">journalctl -u mdmesh-supervisor</span>.</p>
 </div><script>
 var PH={authorizing:'Authorizing…',backup:'Backing up database…',pull:'Downloading new images…',recreate:'Restarting services…',healthcheck:'Verifying health…',done:'Update complete',rollback:'Rolling back…',rolled_back:'Rolled back — update failed',failed:'Update failed'};
-// A Roll back (trigger 'rollback', pressed here or in the console) ends rolled_back when it worked: no update failed.
+// A Roll back (trigger 'rollback', pressed here) ends rolled_back when it worked: no update failed.
 var RB={rolled_back:'Rolled back',failed:'Roll back failed'};
 var TERMINAL=['done','rolled_back','failed'];
 function esc(x){return x==null?'':String(x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}

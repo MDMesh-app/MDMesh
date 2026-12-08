@@ -583,12 +583,12 @@ public class AgentResource {
                 logger.warn("Command {} for device {} held back: {}", stored.getId(), deviceNumber, e.toString());
                 continue;
             } catch (IllegalArgumentException e) {
-                commandDAO.markResultWithTime(deviceNumber, stored.getId(), "failed", e.getMessage(), now);
+                refuse(deviceNumber, stored, e.getMessage(), now);
                 continue;
             }
             if (stored.isConfigured()) {
                 if (configuredRefusal != null) {
-                    commandDAO.markResultWithTime(deviceNumber, stored.getId(), "failed", configuredRefusal, now);
+                    refuse(deviceNumber, stored, configuredRefusal, now);
                     continue;
                 }
                 if (configuredKiosk == null) continue;
@@ -614,6 +614,17 @@ public class AgentResource {
         response.setResultsAccepted(resultsAccepted);
         response.setEventsAccepted(eventsAccepted);
         return Response.OK(response);
+    }
+
+    /**
+     * Ends a pending command this check-in won't send, with the reason. Only a pending one: another check-in may have
+     * delivered it since this one read it, and then the device's result is what counts.
+     */
+    private void refuse(String deviceNumber, AgentCommand stored, String reason, long now) {
+        if (!commandDAO.failPending(deviceNumber, stored.getId(), reason, now)) {
+            logger.info("Command {} for device {} not refused ({}): another check-in delivered or ended it first",
+                    stored.getId(), deviceNumber, reason);
+        }
     }
 
     /**

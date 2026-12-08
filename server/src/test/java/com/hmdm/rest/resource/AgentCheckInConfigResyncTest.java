@@ -282,6 +282,14 @@ public class AgentCheckInConfigResyncTest {
             c.setDetail(detail);
             c.setCompletedAt(at);
         }
+        @Override public boolean failPending(String n, Integer id, String reason, Long at) {
+            AgentCommand c = commands.get(id - 1);
+            if (!"pending".equals(c.getStatus())) return false;
+            c.setStatus("failed");
+            c.setDetail(reason);
+            c.setCompletedAt(at);
+            return true;
+        }
         @Override public int abandonDelivered(String n, String type, long deliveredBefore, long now, String detail) {
             int ended = 0;
             for (AgentCommand c : commands) {

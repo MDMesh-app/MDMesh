@@ -73,6 +73,9 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- Commands: when a device checks in twice at once, a command one check-in delivers is no longer marked failed by the
+  other (an app install with no checksum, or a Return to configured kiosk whose configuration has kiosk off). It
+  stays delivered, and the device's result shows when it reports one. Before, the device's real result was ignored.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

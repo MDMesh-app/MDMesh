@@ -68,8 +68,9 @@ public class AgentDeliveryHashTest {
             @Override public void expireStale(String n, long a, long b) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
             @Override public String getDeviceCapabilities(String n) { return null; }
-            @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
-                marked.add(id + ":" + status);
+            @Override public boolean failPending(String n, Integer id, String reason, Long at) {
+                marked.add(id + ":failed");
+                return true;
             }
             @Override public List<AgentCommand> listPending(String n) {
                 return Collections.singletonList(stored());

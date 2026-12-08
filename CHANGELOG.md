@@ -73,6 +73,10 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- A device whose agent can't apply app permission rules (agents before 0.5.0, or not the device owner) no longer says its
+  configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
+  says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
+  `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

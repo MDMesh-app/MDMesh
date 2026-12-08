@@ -32,11 +32,20 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.config.appPermissionsUnsupported.text": {
+    "defaultMessage": "The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then."
+  },
+  "device.config.appPermissionsUnsupported.title": {
+    "defaultMessage": "App permission rules not applied"
+  },
   "device.kiosk.setupWait.enterCovers": {
     "defaultMessage": "Setup isn’t finished; entering now covers it."
   },
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
+  },
+  "device.retryApply.appPermissionsUnsupported": {
+    "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
   },
   "device.retryApply.buildFailed": {
     "defaultMessage": "The configuration can’t be built. See the server log.",

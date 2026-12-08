@@ -61,6 +61,12 @@ Fixes
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+- Configurations: a device that checks in while a configuration is being saved gets the configuration from before the
+  save or after it. It could get a mix of both, for one check-in: a kiosk switched to another app could come out with
+  no app pinned. A configuration queued for a device that is offline (by Retry apply, say) is sent as it is when the
+  device comes back, not as it was when it was queued.
+- Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
+  to the server log, instead of failing with a server error. The API answers `buildFailed`.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

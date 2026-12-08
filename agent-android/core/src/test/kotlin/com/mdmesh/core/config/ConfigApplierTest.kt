@@ -187,8 +187,9 @@ class ConfigApplierTest {
     }
 
     /**
-     * Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. The server
-     * re-sends the document after the install, so the console shows the rule applied, not deferred.
+     * Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. The document is
+     * applied again after the install (CheckInCoordinator, or the server's re-send), so the console shows the rule
+     * applied, not deferred.
      */
     @Test fun `a rule for an app this check-in installs is deferred, the document saved, then applied and re-sent`() =
         runTest {
@@ -212,9 +213,29 @@ class ConfigApplierTest {
             assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
             assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
 
-            assertEquals(ConfigOutcome.APPLIED, a.apply(denyCamera).outcomes[key]) // the server's re-send
+            assertEquals(ConfigOutcome.APPLIED, a.apply(denyCamera).outcomes[key]) // applied again
             assertEquals("p1", store.reportedRevision())
         }
+
+    /** The boot re-apply while the server re-installs a removed app: stale too, or the device would show in sync. */
+    @Test fun `a rule deferred on the boot re-apply reports the saved document stale`() = runTest {
+        val permissions = FakeAppPermissions().apply { installed += "org.example" }
+        val store = InMemoryConfigStateStore()
+        val installs = PendingInstalls()
+        val a = ConfigApplier(
+            fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+        )
+        a.apply(denyCamera)
+        assertEquals("p1", store.reportedRevision())
+
+        permissions.installed -= "org.example"
+        installs.add(listOf("org.example"))
+        val boot = a.reapplyPersisted()!!
+
+        val key = "appPermissions.org.example.android.permission.CAMERA"
+        assertEquals(ConfigOutcome.deferred("install pending"), boot.outcomes[key])
+        assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+    }
 
     /**
      * A wipe, storage recovery or the Wi-Fi self-heal marks the revision stale while a newer document waits unsaved:

@@ -189,11 +189,9 @@ class ConfigApplier(
         // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
         sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
         val result = ConfigApplyResult(doc.revision, outcomes)
-        if (persist && succeeded(result)) {
-            store.save(doc)
-            // The re-send, once the app is in, reports the rules' real outcome (AppPermissionsSection.INSTALL_PENDING).
-            if (outcomes.containsValue(AppPermissionsSection.INSTALL_PENDING)) store.markStale()
-        }
+        if (persist && succeeded(result)) store.save(doc)
+        // Rules waiting for their app, at boot too: stale until applied again (AppPermissionsSection.INSTALL_PENDING).
+        if (outcomes.containsValue(AppPermissionsSection.INSTALL_PENDING)) store.markStale()
         return result
     }
 
@@ -310,10 +308,10 @@ class ConfigApplier(
      * device, e.g. set Factory reset: Block over a saved Allow (PR #227). Replaying the saved one would put the older
      * setting back. Not saved here, so a failed section is never reported applied.
      *
-     * A saved document whose re-apply fails in part is marked stale, as [applyAfterInstall] does: the device no
-     * longer matches its revision, so the server sees the drift and re-sends it rather than taking the device as
-     * converged. An unsaved delivered one needs no mark: its revision differs from the saved one, so the check-in
-     * reports it stale anyway (`reportedRevision`).
+     * A saved document whose re-apply fails in part (or waits for an app, [applyLocked]) is marked stale, as
+     * [applyAfterInstall] does: the device no longer matches its revision, so the server sees the drift and re-sends
+     * it rather than taking the device as converged. An unsaved delivered one needs no mark: its revision differs
+     * from the saved one, so the check-in reports it stale anyway (`reportedRevision`).
      */
     suspend fun reapplyPersisted(): ConfigApplyResult? = locked {
         val saved = store.load()

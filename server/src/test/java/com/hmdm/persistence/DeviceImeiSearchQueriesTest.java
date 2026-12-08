@@ -10,7 +10,9 @@ import com.google.inject.name.Names;
 import com.hmdm.guice.module.PersistenceModule;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.DeviceSearchRequest;
+import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.mapper.DeviceMapper;
+import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.rest.json.DeviceLookupItem;
 import liquibase.Liquibase;
 import liquibase.database.Database;
@@ -264,6 +266,36 @@ public class DeviceImeiSearchQueriesTest {
         matches(request(c,u,"35988"), d);
         matches(request(c,u,"765432"), d);
         matches(request(c,u,"000000000000000"));
+    }
+
+    /** A check-in's state, as the check-in stores it: {@code telemetry} null when it sent none or too much. */
+    private static void checkIn(String number, long at, String telemetry, String... imeis) {
+        DeviceState row = new DeviceState();
+        row.setDeviceNumber(number);
+        row.setUpdatedAt(at);
+        row.setTelemetry(telemetry);
+        row.setReportedImeis(imeis.length == 0 ? null : imeis);
+        injector.getInstance(DeviceStateMapper.class).upsert(row);
+    }
+
+    @Test
+    public void aCheckInWithoutTelemetryKeepsTheLastReportedTelemetryAndImeis() throws Exception {
+        int c = customer(), u = user(c, true);
+        String number = "no-telemetry-" + c;
+        int d = device(c, number, null, null);
+        String telemetry = "{\"identity\":{\"imei\":[\"359881234567890\"]}}";
+        checkIn(number, 1000L, telemetry, "359881234567890");
+        // The agent's snapshot failed, or the server dropped an oversized one: nothing new is known.
+        checkIn(number, 2000L, null);
+        DeviceState state = injector.getInstance(DeviceStateMapper.class).findByDeviceNumber(number);
+        assertEquals(telemetry, state.getTelemetry().replace(" ", ""));
+        assertEquals(Long.valueOf(2000L), state.getUpdatedAt());
+        assertEquals(Collections.singletonList("359881234567890"), storedImeis(d));
+        matches(request(c, u, "359881234567890"), d);
+        // Telemetry that names no IMEI is a report: the device has none now.
+        checkIn(number, 3000L, "{\"identity\":{}}");
+        assertNull(storedImeis(d));
+        matches(request(c, u, "359881234567890"));
     }
 
     @Test

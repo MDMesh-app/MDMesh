@@ -73,6 +73,9 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- A check-in without telemetry (the agent couldn't read it, or it was too large to store) keeps the device's last
+  reported telemetry and IMEIs. It used to blank the device page's details and stop IMEI search from finding the
+  device until the next full check-in.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

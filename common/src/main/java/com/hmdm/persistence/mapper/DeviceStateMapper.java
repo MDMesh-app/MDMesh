@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Update;
 
 /**
  * MyBatis mapper for the latest agent-reported device snapshot ({@link DeviceState}).
- * One row per device number; {@link #upsert} replaces the prior snapshot.
+ * One row per device number; {@link #upsert} replaces the prior snapshot, keeping the parts a check-in didn't report.
  */
 public interface DeviceStateMapper {
 
@@ -21,8 +21,12 @@ public interface DeviceStateMapper {
             "battery = EXCLUDED.battery, charging = EXCLUDED.charging, locked = EXCLUDED.locked, " +
             "kioskActive = EXCLUDED.kioskActive, androidRelease = EXCLUDED.androidRelease, " +
             "lastBootAt = EXCLUDED.lastBootAt, updatedAt = EXCLUDED.updatedAt, " +
-            "agentVersion = EXCLUDED.agentVersion, powerMode = EXCLUDED.powerMode, telemetry = EXCLUDED.telemetry, " +
-            "reportedImeis = EXCLUDED.reportedImeis, " +
+            "agentVersion = EXCLUDED.agentVersion, powerMode = EXCLUDED.powerMode, " +
+            // No telemetry (the agent's snapshot failed, or it was too big to store) says nothing new: keep the last,
+            // and the IMEIs read from it. Telemetry without IMEIs does replace them.
+            "telemetry = COALESCE(EXCLUDED.telemetry, device_state.telemetry), " +
+            "reportedImeis = CASE WHEN EXCLUDED.telemetry IS NULL THEN device_state.reportedImeis " +
+            "                     ELSE EXCLUDED.reportedImeis END, " +
             // Keep the last known applied revision when a check-in omits it (state without config info).
             "appliedConfigRevision = COALESCE(EXCLUDED.appliedConfigRevision, device_state.appliedConfigRevision), " +
             "appliedConfigAt = CASE WHEN EXCLUDED.appliedConfigRevision IS NULL THEN device_state.appliedConfigAt " +

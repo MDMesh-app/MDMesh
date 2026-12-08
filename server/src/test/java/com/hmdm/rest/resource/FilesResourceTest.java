@@ -227,6 +227,29 @@ public class FilesResourceTest {
     }
 
     @Test
+    public void testStandalonesAreSkippedWhenTheBundleHasSplits() throws IOException {
+        File zipFile = temporaryFolder.newFile("splits_and_standalones.apks");
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipFile))) {
+            for (String name : new String[] {"toc.pb", "splits/base-master.apk", "standalones/standalone-x.apk"}) {
+                zos.putNextEntry(new ZipEntry(name));
+                zos.write(name.getBytes("UTF-8"));
+                zos.closeEntry();
+            }
+        }
+
+        Customer customer = customer(920003);
+        int before = bundlePartCount(customer);
+        List<File> parts = new FilesResource().extractApkParts(zipFile, customer);
+        try {
+            Assert.assertEquals(1, parts.size());
+            Assert.assertEquals("splits/base-master.apk", new String(readBytes(parts.get(0)), "UTF-8"));
+            Assert.assertEquals(before + 1, bundlePartCount(customer));
+        } finally {
+            for (File part : parts) part.delete();
+        }
+    }
+
+    @Test
     public void testLaterUniversalApkReplacesEarlierOneWithoutLeaking() throws IOException {
         File zipFile = temporaryFolder.newFile("two_universal.apks");
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipFile))) {

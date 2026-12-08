@@ -930,11 +930,16 @@ public class FilesResource {
         File universal = null;
         boolean extracted = false;
         try (java.util.zip.ZipFile zipFile = opened) {
-            checkUnpackedSize(java.util.Collections.list(zipFile.entries()), maxTotal);
+            List<? extends java.util.zip.ZipEntry> all = java.util.Collections.list(zipFile.entries());
+            checkUnpackedSize(all, maxTotal);
+            // bundletool puts the device-targeted splits in splits/ and the pre-Lollipop fallbacks in standalones/;
+            // a device installs one set or the other, so with splits present the standalones are left out.
+            boolean hasSplits = all.stream().anyMatch(e -> e.getName().startsWith("splits/"));
             java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zipFile.entries();
             while (entries.hasMoreElements()) {
                 java.util.zip.ZipEntry entry = entries.nextElement();
                 if (!isApkEntry(entry)) continue;
+                if (hasSplits && entry.getName().startsWith("standalones/")) continue;
                 String base = new File(entry.getName()).getName().toLowerCase();
                 // Output name is generated (not the entry name), so a malicious entry path can't escape.
                 File out = FileUtil.createUploadFile(customer, "bundlepart");

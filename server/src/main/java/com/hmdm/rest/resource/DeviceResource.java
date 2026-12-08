@@ -503,6 +503,11 @@ public class DeviceResource {
 
             this.deviceDAO.updateDeviceDescription(deviceId, newDeviceDescription);
             return Response.OK();
+        } catch (SecurityException e) {
+            // Gone, or moved out of this user's reach since the page loaded.
+            log.error("Prohibited to save the description for device #{} by user {}", deviceId,
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
         } catch (Exception e) {
             log.error("Failed to save the description for device #{}", deviceId, e);
             return Response.INTERNAL_ERROR();

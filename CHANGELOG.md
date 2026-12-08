@@ -73,6 +73,10 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
+  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
+  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
+  no longer reach says permission denied, not a server error.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

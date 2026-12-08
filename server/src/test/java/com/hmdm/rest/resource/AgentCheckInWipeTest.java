@@ -70,14 +70,17 @@ public class AgentCheckInWipeTest {
             @Override public void recordDone(String n, Integer id) { }
             @Override public List<AgentCommand> listPending(String n) {
                 if (pendingType == null) return Collections.emptyList();
+                return Collections.singletonList(stored());
+            }
+            @Override public AgentCommand claimForDelivery(Integer id, Long at) { return stored(); }
+            private AgentCommand stored() {
                 AgentCommand c = new AgentCommand();
                 c.setId(9);
                 c.setDeviceNumber(DEVICE);
                 c.setType(pendingType);
                 c.setStatus("pending");
-                return Collections.singletonList(c);
+                return c;
             }
-            @Override public boolean claimForDelivery(Integer id, Long at) { return true; }
             @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
                 calls.add("clearWipedForCommand:" + id);

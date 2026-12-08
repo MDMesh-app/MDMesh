@@ -58,11 +58,23 @@ Fixes
   of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
   to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
   the last one, as Docker Compose does.
+- The console no longer offers a Roll back that was refused because its backup no longer applies: the updater checks
+  the backup again at once. The /recovery page still offers it, and it is refused again there. An unattended update
+  that waits for another updater to finish now tries again on time even when a Roll back ran and was refused in the
+  meantime, instead of at the next check for updates (every 6 hours by default, `POLL_INTERVAL_HOURS`). While that
+  retry is waiting, the next unattended update waits for it: up to one retry interval (a tenth of the check interval,
+  at most 5 minutes).
 - A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
   download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+- Configurations: a device that checks in while a configuration is being saved gets the configuration from before the
+  save or after it. It could get a mix of both, for one check-in: a kiosk switched to another app could come out with
+  no app pinned. A configuration queued for a device that is offline (by Retry apply, say) is sent as it is when the
+  device comes back, not as it was when it was queued.
+- Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
+  to the server log, instead of failing with a server error. The API answers `buildFailed`.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

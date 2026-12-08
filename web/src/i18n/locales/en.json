@@ -12,6 +12,9 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "device.command.unsupported": {
+    "defaultMessage": "The device’s agent reports it can’t do this, so it wasn’t queued."
+  },
   "device.commands.by.person": {
     "defaultMessage": "by {login}"
   },

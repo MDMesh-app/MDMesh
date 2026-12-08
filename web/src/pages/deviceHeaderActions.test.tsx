@@ -81,4 +81,23 @@ describe('device header actions', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false), LOAD);
     await settled();
   });
+
+  it('says so when the device’s agent can’t run the command, instead of a key', async () => {
+    const fetch = stubApi(api);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/commands') && init?.method === 'POST') {
+        const refused = { status: 'ERROR', message: 'error.agent.command.unsupported', data: null };
+        return new Response(JSON.stringify(refused), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return base(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    await waitFor(() => expect(bar.getByRole('button', { name: 'Lock' }).hasAttribute('disabled')).toBe(false), LOAD);
+    fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
+    const toast = (await screen.findByText('Lock failed', undefined, LOAD)).closest('.toast');
+    expect(toast?.textContent).toContain('The device’s agent reports it can’t do this, so it wasn’t queued.');
+    await settled();
+  });
 });

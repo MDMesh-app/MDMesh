@@ -89,6 +89,8 @@ public class AgentDeviceAccessTest {
     private String appliedRevision = "rev";
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
+    /** What each device reported it can do at its last check-in; absent: nothing reported yet. */
+    private final Map<String, String> capabilities = new HashMap<>();
 
     private static Device device(int id, String number) {
         Device d = new Device();
@@ -145,7 +147,7 @@ public class AgentDeviceAccessTest {
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
-            @Override public String getDeviceCapabilities(String n) { return null; }
+            @Override public String getDeviceCapabilities(String n) { return capabilities.get(n); }
             @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
                                                             int limit) {
@@ -431,6 +433,31 @@ public class AgentDeviceAccessTest {
             AgentCommand cmd = kioskEnter("{\"mode\":\"launcher\",\"password\":" + pin + "}");
             assertEquals(pin, Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
         }
+    }
+
+    private static AgentCommand gated(String type) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType(type);
+        cmd.setRequiresCapability(type);
+        return cmd;
+    }
+
+    @Test
+    public void aCommandTheDevicesAgentCannotRunIsRefusedInsteadOfQueued() {
+        capabilities.put(VISIBLE, "{\"device\":[\"lock\"]}");
+
+        Response one = resource.queueCommand(VISIBLE, gated("device.ring"));
+        assertEquals(Response.ResponseStatus.ERROR, one.getStatus());
+        assertEquals("error.agent.command.unsupported", one.getMessage());
+        login(true);
+        assertEquals("only the device that reported its capabilities", Collections.singletonList(VISIBLE_ID),
+                skipped(bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID)));
+        assertEquals("one that has reported none yet still gets it", Collections.singletonList(HIDDEN),
+                inserted.stream().map(AgentCommand::getDeviceNumber).collect(java.util.stream.Collectors.toList()));
+
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, gated("device.lock")).getStatus());
+        assertEquals(Collections.emptyList(), skipped(bulk(gated("device.lock"), VISIBLE_ID)));
+        assertEquals(3, inserted.size());
     }
 
     @Test

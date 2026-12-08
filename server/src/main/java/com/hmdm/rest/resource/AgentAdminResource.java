@@ -255,7 +255,8 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device. A device marked wiped is "
-            + "refused (error.agent.command.wiped).")
+            + "refused (error.agent.command.wiped), and so is a command whose requiresCapability the device's agent "
+            + "reports it lacks (error.agent.command.unsupported).")
     @POST
     @Path("/devices/{deviceId}/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -285,6 +286,9 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
+        if (lacksCapability(device, body.getRequiresCapability())) {
+            return Response.ERROR(AdminCommandPolicy.UNSUPPORTED);
+        }
 
         final String payload;
         try {
@@ -310,6 +314,13 @@ public class AgentAdminResource {
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
         return Response.OK(CommandHistoryView.from(command, Actor.loginsVisible()));
+    }
+
+    /** The device's agent reports it can't run a command that requires {@code requiresCapability}. */
+    private boolean lacksCapability(Device device, String requiresCapability) {
+        return requiresCapability != null && !requiresCapability.isEmpty()
+                && AdminCommandPolicy.lacksCapability(requiresCapability,
+                        commandDAO.getDeviceCapabilities(device.getNumber()));
     }
 
     /** A command that cannot be queued, with the response that says why. */
@@ -400,7 +411,8 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command for many devices",
             notes = "Fans one opaque command out to a list of device ids. Destructive types are rejected; "
-                    + "devices the user can't reach, or marked wiped, are skipped.")
+                    + "devices the user can't reach, marked wiped, or whose agent reports it lacks the command's "
+                    + "requiresCapability are skipped.")
     @POST
     @Path("/bulk/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -446,7 +458,8 @@ public class AgentAdminResource {
             if (id == null) { continue; }
             try {
                 Device device = unsecureDAO.getDeviceById(id);
-                if (device == null || queueRefusal(device) != null) {
+                if (device == null || queueRefusal(device) != null
+                        || lacksCapability(device, req.getCommand().getRequiresCapability())) {
                     skipped.add(id);
                     continue;
                 }

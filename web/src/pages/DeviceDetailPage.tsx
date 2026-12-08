@@ -12,6 +12,7 @@ import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { getConfigStatus, summarizeStatus, type ConfigStatus } from '../api/configSync';
 import {
   commandErrorText,
+  queueErrorText,
   forceSync,
   retryConfigApply,
   getDeviceState,
@@ -706,11 +707,11 @@ export function DeviceDetailPage() {
         refresh();
         return true;
       } catch (e) {
-        toast.push('err', `${label} failed`, commandErrorText(e));
+        toast.push('err', `${label} failed`, queueErrorText(e, intl));
         return false;
       }
     },
-    [number, toast, refresh],
+    [number, toast, refresh, intl],
   );
 
   /**

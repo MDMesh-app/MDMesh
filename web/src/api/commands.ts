@@ -1,3 +1,4 @@
+import { defineMessages, type IntlShape } from 'react-intl';
 import { apiClient } from './client';
 
 // Queue a command for a device (agent v1 contract):
@@ -43,6 +44,20 @@ const commandMessages: Record<string, string> = {
 export function commandErrorText(e: unknown): string {
   const message = e instanceof Error ? e.message : '';
   return commandMessages[message] ?? message;
+}
+
+const queueMessages = defineMessages({
+  unsupported: {
+    id: 'device.command.unsupported',
+    defaultMessage: 'The device’s agent reports it can’t do this, so it wasn’t queued.',
+  },
+});
+/** What a refused command for one device says: as {@link commandErrorText}, and when its agent can't run it. */
+export function queueErrorText(e: unknown, intl: IntlShape): string {
+  if (e instanceof Error && e.message === 'error.agent.command.unsupported') {
+    return intl.formatMessage(queueMessages.unsupported);
+  }
+  return commandErrorText(e);
 }
 
 export async function queueCommand(

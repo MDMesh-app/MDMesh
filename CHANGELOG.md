@@ -73,6 +73,9 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- A command the device's agent reports it can't run (Clear PIN lockout on an agent before 0.5.0, say) is refused with
+  that reason, instead of showing queued and then expiring an hour later with no reason. Sent to several devices, those
+  devices are skipped. A device that hasn't reported what it can do yet still gets the command.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

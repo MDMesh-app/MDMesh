@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
@@ -115,6 +116,7 @@ function ConnectionValue({ conn, onRetry }: { conn: Connection; onRetry: () => v
 
 /** Settings. Replaces the classic pages/SettingsPage.tsx + components/RolloutPanel.tsx. */
 export function SettingsPage() {
+  const intl = useIntl();
   const { user, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
   const sup = useSupervisor(5 * 60 * 1000);
@@ -185,7 +187,7 @@ export function SettingsPage() {
   };
 
   const s = sup.status;
-  const updMeta: SectionMeta = updatesNavMeta(s);
+  const updMeta: SectionMeta = updatesNavMeta(s, intl);
   // Core's sections and extensions' come from the registry (ext/core/settings.tsx); the page builds core's bodies.
   const { nav, sections } = useSettingsSections(
     {

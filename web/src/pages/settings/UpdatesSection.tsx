@@ -338,8 +338,8 @@ export function UpdatesSection({
             <span className="v2-settings-upd__title">
               {outcome === 'rollingBack' ? (
                 <FormattedMessage
-                  id="settings.updates.rollingBack"
-                  defaultMessage="Rolling back from MDMesh {version}"
+                  id="settings.updates.rollbackRunning"
+                  defaultMessage="Roll back from MDMesh {version}"
                   values={{ version: <span className="v2-num">{apply.fromVersion}</span> }}
                 />
               ) : (
@@ -357,7 +357,12 @@ export function UpdatesSection({
               current={Math.max(0, PHASES.indexOf(apply.phase as (typeof PHASES)[number]))}
             />
           )}
-          <p className={cx('v2-settings-upd__line', apply.phase === 'rollback' && 'is-warn')} role="status" aria-live="polite">
+          {/* Amber when an update is undoing itself; a Roll back the admin chose is no warning. */}
+          <p
+            className={cx('v2-settings-upd__line', apply.phase === 'rollback' && outcome !== 'rollingBack' && 'is-warn')}
+            role="status"
+            aria-live="polite"
+          >
             {applyPhaseLabel(apply.phase)}
             {apply.startedAt ? ` Started ${ago(apply.startedAt)}.` : null}
           </p>
@@ -441,7 +446,7 @@ export function UpdatesSection({
               {outcome === 'rolledBack' ? (
                 <FormattedMessage
                   id="settings.updates.rolledBack"
-                  defaultMessage="Rolled back from {from} to MDMesh {to} {ago}. Reload to use its console."
+                  defaultMessage="Rolled back from {from} to MDMesh {to} {ago}. Reload to use the {to} console."
                   values={{
                     from: <span className="v2-num">{apply.fromVersion}</span>,
                     to: <span className="v2-num">{apply.toVersion}</span>,

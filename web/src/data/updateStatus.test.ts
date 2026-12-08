@@ -1,3 +1,4 @@
+import { createIntl } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import type { UpdateStatus } from '../api/updates';
 import {
@@ -17,6 +18,11 @@ import {
   updateOffer,
   upToDate,
 } from './updateStatus';
+import { rollbackStatus } from '../test/rollbackStatus';
+
+/** The section list's meta, in the source language. */
+const intl = createIntl({ locale: 'en' });
+const navMeta = (st: Parameters<typeof updatesNavMeta>[0]) => updatesNavMeta(st, intl);
 
 const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   current: '0.1.12',
@@ -111,17 +117,17 @@ describe('missedSecurityLink', () => {
 describe('updatesNavMeta (Settings section list)', () => {
   const apply = (phase: string) => ({ phase, fromVersion: '0.1.12', toVersion: '0.1.15', trigger: 'manual' as const, startedAt: 0, finishedAt: null, error: null });
   it('says "Security fixes" in amber when the update skips security releases', () => {
-    expect(updatesNavMeta(status())).toEqual({ meta: 'Security fixes', metaTone: 'warn' });
+    expect(navMeta(status())).toEqual({ meta: 'Security fixes', metaTone: 'warn' });
   });
   it('says "1 ready" otherwise, and nothing with nothing on offer', () => {
-    expect(updatesNavMeta(status({ missedSecurity: [] }))).toEqual({ meta: '1 ready', metaTone: 'ok' });
-    expect(updatesNavMeta(status({ updateAvailable: false }))).toEqual({});
-    expect(updatesNavMeta(null)).toEqual({});
+    expect(navMeta(status({ missedSecurity: [] }))).toEqual({ meta: '1 ready', metaTone: 'ok' });
+    expect(navMeta(status({ updateAvailable: false }))).toEqual({});
+    expect(navMeta(null)).toEqual({});
   });
   it('puts a running or failed update first', () => {
-    expect(updatesNavMeta(status({ apply: apply('pull') }))).toEqual({ meta: 'Updating', metaTone: 'warn' });
-    expect(updatesNavMeta(status({ apply: apply('rolled_back') }))).toEqual({ meta: 'Failed', metaTone: 'alert' });
-    expect(updatesNavMeta(status({ apply: apply('done') }))).toEqual({ meta: 'Security fixes', metaTone: 'warn' });
+    expect(navMeta(status({ apply: apply('pull') }))).toEqual({ meta: 'Updating', metaTone: 'warn' });
+    expect(navMeta(status({ apply: apply('rolled_back') }))).toEqual({ meta: 'Failed', metaTone: 'alert' });
+    expect(navMeta(status({ apply: apply('done') }))).toEqual({ meta: 'Security fixes', metaTone: 'warn' });
   });
 });
 
@@ -156,8 +162,8 @@ describe('a release this server can’t install (blocked)', () => {
     expect(blockedText(blocked({ blockedCode: null }))).toBe('The updater says: the signed release 0.1.15 has no images ….');
   });
   it('nav meta: amber with security fixes missing, quiet otherwise', () => {
-    expect(updatesNavMeta(blocked())).toEqual({ meta: 'Security fixes', metaTone: 'warn' });
-    expect(updatesNavMeta(blocked({ missedSecurity: [] }))).toEqual({ meta: 'Can’t install' });
+    expect(navMeta(blocked())).toEqual({ meta: 'Security fixes', metaTone: 'warn' });
+    expect(navMeta(blocked({ missedSecurity: [] }))).toEqual({ meta: 'Can’t install' });
   });
 });
 
@@ -228,12 +234,10 @@ describe('rolloutAheadOfServer', () => {
 });
 
 describe('applyOutcome: an Update or a Roll back, and how it ended (every reader uses it)', () => {
-  // As the supervisor records them: an update keeps its trigger through its own rollback; a Roll back (Settings or
-  // /recovery) has trigger 'rollback', toVersion null while it runs, then the version it restored or the unchanged one.
+  // An update keeps its trigger through its own rollback. A Roll back (from /recovery) is as the supervisor records it.
   const update = (phase: string, trigger: 'manual' | 'auto' = 'manual') =>
     ({ phase, fromVersion: '0.1.12', toVersion: '0.1.15', trigger, startedAt: 0, finishedAt: 1, error: null });
-  const rollback = (phase: string, toVersion: string | null) =>
-    ({ phase, fromVersion: '0.1.15', toVersion, trigger: 'rollback' as const, startedAt: 0, finishedAt: 1, error: null });
+  const rollback = (state: 'running' | 'worked' | 'failed') => rollbackStatus(state).apply;
 
   it('tells each state apart', () => {
     expect(applyOutcome(null)).toBeNull();
@@ -242,16 +246,16 @@ describe('applyOutcome: an Update or a Roll back, and how it ended (every reader
     expect(applyOutcome(update('done'))).toBe('updated');
     expect(applyOutcome(update('rolled_back', 'auto'))).toBe('updateRolledBack');
     expect(applyOutcome(update('failed'))).toBe('updateFailed');
-    expect(applyOutcome(rollback('rollback', null))).toBe('rollingBack');
-    expect(applyOutcome(rollback('rolled_back', '0.1.12'))).toBe('rolledBack');
-    expect(applyOutcome(rollback('failed', '0.1.15'))).toBe('rollbackFailed');
+    expect(applyOutcome(rollback('running'))).toBe('rollingBack');
+    expect(applyOutcome(rollback('worked'))).toBe('rolledBack');
+    expect(applyOutcome(rollback('failed'))).toBe('rollbackFailed');
   });
 
-  it('the section list: a Roll back that worked is no failure; one that failed is', () => {
-    expect(updatesNavMeta(status({ current: '0.1.12', apply: rollback('rolled_back', '0.1.12') }))).toEqual({
-      meta: 'Security fixes',
-      metaTone: 'warn',
-    });
-    expect(updatesNavMeta(status({ apply: rollback('failed', '0.1.15') }))).toEqual({ meta: 'Failed', metaTone: 'alert' });
+  it('the section list: a Roll back running says so; one that worked is no failure; one that failed is', () => {
+    // Back on 0.6.0, with 0.6.1 on offer again.
+    const offer = { latest: '0.6.1', missedSecurity: [] };
+    expect(navMeta(status({ ...offer, ...rollbackStatus('worked') }))).toEqual({ meta: '1 ready', metaTone: 'ok' });
+    expect(navMeta(status({ ...offer, ...rollbackStatus('failed') }))).toEqual({ meta: 'Failed', metaTone: 'alert' });
+    expect(navMeta(status({ ...offer, ...rollbackStatus('running') }))).toEqual({ meta: 'Rolling back', metaTone: 'warn' });
   });
 });

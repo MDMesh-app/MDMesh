@@ -1,0 +1,15 @@
+{
+  "about": "A Roll back from /recovery (POST /update/rollback) after an update 0.6.0 -> 0.6.1, as the supervisor's /update/status records it: running, worked, failed. supervisor/test.js checks its real records against these; the console's tests and the recovery.html test render them.",
+  "running": {
+    "current": "0.6.1",
+    "apply": { "phase": "rollback", "fromVersion": "0.6.1", "toVersion": null, "trigger": "rollback", "startedAt": 1765000000000, "finishedAt": null, "error": null }
+  },
+  "worked": {
+    "current": "0.6.0",
+    "apply": { "phase": "rolled_back", "fromVersion": "0.6.1", "toVersion": "0.6.0", "trigger": "rollback", "startedAt": 1765000000000, "finishedAt": 1765000060000, "error": null }
+  },
+  "failed": {
+    "current": "0.6.1",
+    "apply": { "phase": "failed", "fromVersion": "0.6.1", "toVersion": "0.6.1", "trigger": "rollback", "startedAt": 1765000000000, "finishedAt": 1765000060000, "error": "could not start the old server" }
+  }
+}

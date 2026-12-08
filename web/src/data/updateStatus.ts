@@ -1,6 +1,6 @@
 // Wording and rules for the supervisor's update status, shared by the Overview server card, the sidebar's update
 // card and Settings → Updates.
-import { defineMessages, type NoMessageValues } from 'react-intl';
+import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { isApplyTerminal, type ApplyState, type UpdateStatus } from '../api/updates';
 import { compareVersions } from './releaseNotes';
 
@@ -45,8 +45,12 @@ export const outcomeFailed = (o: ApplyOutcome | null): boolean =>
 
 /** The sidebar's update card and the Overview's Server card, for a Roll back. */
 export const rollbackCardMessages = defineMessages<{ running: { version: string }; failed: NoMessageValues }>({
-  running: { id: 'updates.card.rollingBack', defaultMessage: 'Rolling back from {version}' },
+  running: { id: 'updates.card.rollbackRunning', defaultMessage: 'Roll back from {version}' },
   failed: { id: 'updates.card.rollbackFailed', defaultMessage: 'Roll back failed' },
+});
+
+const navMessages = defineMessages<{ rollingBack: NoMessageValues }>({
+  rollingBack: { id: 'settings.nav.updates.rollingBack', defaultMessage: 'Rolling back' },
 });
 
 /** The supervisor's placeholder error until its first GitHub poll after a (re)start: not a failed check. */
@@ -222,10 +226,14 @@ export function missedSecurityLink(
 
 /** Settings' section list: the Updates entry's meta. An apply running or failed comes first; then missing security
  *  fixes in amber ("Security fixes"), then a release this server can't install (quiet), then a plain ready update. */
-export function updatesNavMeta(s: UpdateStatus | null | undefined): { meta?: string; metaTone?: 'ok' | 'warn' | 'alert' } {
-  const apply = s?.apply;
-  if (apply && !isApplyTerminal(apply.phase)) return { meta: 'Updating', metaTone: 'warn' };
-  if (outcomeFailed(applyOutcome(apply))) return { meta: 'Failed', metaTone: 'alert' };
+export function updatesNavMeta(
+  s: UpdateStatus | null | undefined,
+  intl: IntlShape,
+): { meta?: string; metaTone?: 'ok' | 'warn' | 'alert' } {
+  const outcome = applyOutcome(s?.apply);
+  if (outcome === 'rollingBack') return { meta: intl.formatMessage(navMessages.rollingBack), metaTone: 'warn' };
+  if (outcome === 'updating') return { meta: 'Updating', metaTone: 'warn' };
+  if (outcomeFailed(outcome)) return { meta: 'Failed', metaTone: 'alert' };
   const offer = updateOffer(s);
   if (offer && offer.missed.length > 0) return { meta: 'Security fixes', metaTone: 'warn' };
   if (offer?.kind === 'blocked') return { meta: 'Can’t install' };

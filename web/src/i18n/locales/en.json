@@ -12,6 +12,9 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "settings.nav.updates.rollingBack": {
+    "defaultMessage": "Rolling back"
+  },
   "settings.updates.failedNoRollback": {
     "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
   },
@@ -27,16 +30,16 @@
   "settings.updates.rollbackFailedHelp": {
     "defaultMessage": "It didn’t finish: the detail below says where it stopped and what to do."
   },
-  "settings.updates.rolledBack": {
-    "defaultMessage": "Rolled back from {from} to MDMesh {to} {ago}. Reload to use its console."
+  "settings.updates.rollbackRunning": {
+    "defaultMessage": "Roll back from MDMesh {version}"
   },
-  "settings.updates.rollingBack": {
-    "defaultMessage": "Rolling back from MDMesh {version}"
+  "settings.updates.rolledBack": {
+    "defaultMessage": "Rolled back from {from} to MDMesh {to} {ago}. Reload to use the {to} console."
   },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"
   },
-  "updates.card.rollingBack": {
-    "defaultMessage": "Rolling back from {version}"
+  "updates.card.rollbackRunning": {
+    "defaultMessage": "Roll back from {version}"
   }
 }

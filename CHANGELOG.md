@@ -27,8 +27,8 @@ New
   only.
 
 Fixes
-- Uploading a bundletool `.apks` that has both `splits/` and `standalones/` no longer installs the standalone APKs as
-  splits, which made the install fail. With splits present, the standalones are left out.
+- Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
+  as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.

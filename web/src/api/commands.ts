@@ -1,3 +1,4 @@
+import { defineMessages, type IntlShape } from 'react-intl';
 import { apiClient } from './client';
 
 // Queue a command for a device (agent v1 contract):
@@ -60,6 +61,25 @@ export async function queueCommand(
 export interface BulkCommandResult {
   queued: number;
   skipped: number[];
+}
+
+const bulkMessages = defineMessages<{ nothingQueued: { action: string } }>({
+  nothingQueued: { id: 'devices.bulk.nothingQueued', defaultMessage: '{action}: nothing queued' },
+});
+
+/**
+ * A send to several devices as its toast shows it: green when every device got it, amber when some didn't (skipped or
+ * failed), red when none did, titled so. `text` is the toast's line.
+ */
+export function bulkToast(
+  intl: IntlShape,
+  action: string,
+  queued: number,
+  notQueued: number,
+  text: string,
+): ['ok' | 'warn' | 'err', string, string] {
+  if (queued === 0 && notQueued > 0) return ['err', intl.formatMessage(bulkMessages.nothingQueued, { action }), text];
+  return [notQueued > 0 ? 'warn' : 'ok', `${action} queued`, text];
 }
 
 /**

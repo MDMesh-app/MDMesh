@@ -4,11 +4,13 @@
 // from useStickyValue, a fresh `key` per opening) so it animates out. Not in the barrel (API code): import from
 // '../ui/BulkModals'.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { defineMessages, useIntl } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
   buildInstallCommand,
   bulkQueueCommand,
+  bulkToast,
   commandErrorText,
   isBulkForbidden,
   type AppInstallSpec,
@@ -156,6 +158,15 @@ function useLibrary(enabled: boolean) {
   return { apps, err };
 }
 
+const bulkModalMessages = defineMessages<{ partlySent: { queued: number; rest: number; reason: string } }>({
+  partlySent: {
+    id: 'devices.bulk.partlySent',
+    defaultMessage:
+      'Queued for {queued, plural, one {# device} other {# devices}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}',
+    description: 'A send to several devices that stopped part-way; reason is why the rest were not sent',
+  },
+});
+
 export function RunActionModal({
   open = true,
   deviceIds,
@@ -171,6 +182,7 @@ export function RunActionModal({
   onDone: () => void;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const n = deviceIds.length;
   const [step, setStep] = useState<Step>({ kind: 'catalog' });
   const [values, setValues] = useState<Record<string, string>>({});
@@ -220,9 +232,7 @@ export function RunActionModal({
       const res = await bulkQueueCommand(deviceIds, req);
       const skipped = res.skipped?.length ?? 0;
       toast.push(
-        'ok',
-        `${t.label} queued`,
-        `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.',
+        ...bulkToast(intl, t.label, res.queued, skipped, `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'),
       );
       finish();
     } catch (e) {
@@ -242,7 +252,7 @@ export function RunActionModal({
     try {
       const res = await bulkQueueCommand(deviceIds, buildInstallCommand(spec));
       const skipped = res.skipped?.length ?? 0;
-      toast.push('ok', 'Install queued', `${app.name} → ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.');
+      toast.push(...bulkToast(intl, 'Install', res.queued, skipped, `${app.name} → ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'));
       finish();
     } catch (e) {
       toast.push('err', 'Install failed', commandErrorText(e));
@@ -264,13 +274,25 @@ export function RunActionModal({
       const configs: Configuration[] = await getConfigurations().catch(() => []);
       let queued = 0;
       let skipped = 0;
-      for (const [cid, ids] of groups) {
-        const payload = buildKioskPayload(choice, kioskTheme(configs.find((c) => c.id === cid)));
-        const res = await bulkQueueCommand(ids, { type: 'kiosk.enter', payload: JSON.stringify(payload) });
-        queued += res.queued ?? 0;
-        skipped += res.skipped?.length ?? 0;
+      let sent = 0;
+      try {
+        for (const [cid, ids] of groups) {
+          const payload = buildKioskPayload(choice, kioskTheme(configs.find((c) => c.id === cid)));
+          const res = await bulkQueueCommand(ids, { type: 'kiosk.enter', payload: JSON.stringify(payload) });
+          queued += res.queued ?? 0;
+          skipped += res.skipped?.length ?? 0;
+          sent += ids.length;
+        }
+      } catch (e) {
+        if (sent === 0) throw e;
+        // Some configurations' devices already have it: say so, and why the rest don't.
+        const rest = deviceIds.length - sent;
+        const text = intl.formatMessage(bulkModalMessages.partlySent, { queued, rest, reason: commandErrorText(e) });
+        toast.push(...bulkToast(intl, 'Custom kiosk', queued, skipped + rest, text));
+        finish();
+        return;
       }
-      toast.push('ok', 'Custom kiosk queued', `Queued for ${plural(queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.');
+      toast.push(...bulkToast(intl, 'Custom kiosk', queued, skipped, `Queued for ${plural(queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'));
       finish();
     } catch (e) {
       toast.push('err', 'Custom kiosk failed', commandErrorText(e));
@@ -289,9 +311,13 @@ export function RunActionModal({
       const res = await bulkQueueCommand(ready, { type: 'kiosk.enter', payload: CONFIGURED_KIOSK_COMMAND });
       const skipped = groups.filter((g) => !g.kiosk).reduce((n, g) => n + g.ids.length, 0) + (res.skipped?.length ?? 0);
       toast.push(
-        'ok',
-        'Return to configured kiosk queued',
-        `Queued for ${plural(res.queued ?? 0)}` + (skipped ? ` (${skipped} skipped)` : '') + '.',
+        ...bulkToast(
+          intl,
+          'Return to configured kiosk',
+          res.queued ?? 0,
+          skipped,
+          `Queued for ${plural(res.queued ?? 0)}` + (skipped ? ` (${skipped} skipped)` : '') + '.',
+        ),
       );
       finish();
     } catch (e) {

@@ -45,6 +45,13 @@
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
   },
+  "devices.bulk.nothingQueued": {
+    "defaultMessage": "{action}: nothing queued"
+  },
+  "devices.bulk.partlySent": {
+    "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}",
+    "description": "A send to several devices that stopped part-way; reason is why the rest were not sent"
+  },
   "settings.updates.failedNoRollback": {
     "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
   },

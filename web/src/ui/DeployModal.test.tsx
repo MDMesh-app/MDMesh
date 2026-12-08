@@ -1,7 +1,7 @@
 // The Deploy dialog's device list shows each device's presence as the Devices page does: a recent check-in is
 // Online, a stale one Offline, a wiped device Wiped, each as a shape-coded dot and a word for screen readers. A wiped
 // device can't be picked.
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ONLINE_WINDOW_MS } from '../data/presence';
 import { settled, stubApi } from '../test/console';
@@ -59,5 +59,45 @@ describe('DeployModal device presence', () => {
     expect(box('WH-3').disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 2 shown' }));
     expect([box('WH-1').checked, box('WH-2').checked, box('WH-3').checked]).toEqual([true, true, false]);
+  });
+});
+
+describe('DeployModal results', () => {
+  it('says why devices failed, and is amber when some were queued', async () => {
+    const fetch = stubApi((path) =>
+      new URL(path, 'http://console').pathname.endsWith('/devices/search') ? { devices: { items: DEVICES } } : null,
+    );
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).includes('/devices/WH-2/commands')
+        ? new Response(
+            JSON.stringify({ status: 'ERROR', message: 'Cannot install: the APK’s SHA-256 could not be looked up', data: null }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        : base(input, init),
+    );
+    render(
+      <ToastProvider>
+        <DeployModal
+          subject={{ label: 'Scanner', packageName: 'com.acme.scanner', url: 'https://cdn.example.com/scanner.apk' }}
+          modes={{ devices: true, configuration: false }}
+          onClose={() => undefined}
+        />
+      </ToastProvider>,
+    );
+    await screen.findByText('WH-1');
+    await settled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 2 shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy to 2 devices' }));
+
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    const t = await waitFor(() => {
+      const el = region.querySelector('.toast');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(t.className).toContain('warn');
+    expect(t.textContent).toContain('1 device queued, 1 failed. Cannot install: the APK’s SHA-256 could not be looked up');
+    await settled();
   });
 });

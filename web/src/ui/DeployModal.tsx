@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { listConfigurationNames, type ConfigurationSummary } from '../api/configurations';
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
-import { installApp } from '../api/commands';
+import { commandErrorText, installApp } from '../api/commands';
 import type { DeployModes, DeploySubject } from '../data/apps';
 import { presenceOf } from '../data/fleetHealth';
 import { useNow } from '../data/useNow';
@@ -109,6 +109,7 @@ export function DeployModal({
     setBusy(true);
     let ok = 0;
     let fail = 0;
+    const reasons = new Set<string>();
     for (const num of picked) {
       try {
         await installApp(num, {
@@ -120,15 +121,18 @@ export function DeployModal({
           parts: subject.parts,
         });
         ok++;
-      } catch {
+      } catch (e) {
         fail++;
+        const reason = commandErrorText(e);
+        if (reason) reasons.add(reason);
       }
     }
     setBusy(false);
+    // Each different reason once: the same refusal for every device reads as one.
     toast.push(
-      fail ? 'err' : 'ok',
+      fail === 0 ? 'ok' : ok === 0 ? 'err' : 'warn',
       `Deploy ${subject.label}`,
-      `${ok} device${ok === 1 ? '' : 's'} queued${fail ? `, ${fail} failed` : ''}.`,
+      `${ok} device${ok === 1 ? '' : 's'} queued${fail ? `, ${fail} failed` : ''}.` + [...reasons].map((r) => ` ${r}`).join(''),
     );
     onClose();
   }

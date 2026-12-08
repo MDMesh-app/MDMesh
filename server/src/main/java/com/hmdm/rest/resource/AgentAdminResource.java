@@ -244,7 +244,7 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
-        ConfigAppInstaller.Queued result;
+        com.hmdm.rest.resource.support.ConfigAppInstaller.Queued result;
         try {
             result = configAppInstaller.enqueueConfigApps(device);
         } catch (DeviceGoneException e) {

@@ -180,7 +180,7 @@ public class AgentDeviceAccessTest {
             @Override public boolean isOnline(String n) { return socketOpen; }
         };
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, null) {
-            @Override public int enqueueConfigApps(Device d) { sideEffects.add("syncApps " + d.getNumber()); return 1; }
+            @Override public Queued enqueueConfigApps(Device d) { sideEffects.add("syncApps " + d.getNumber()); return new Queued(1, 0); }
         };
         DesiredConfigContributor plugin = new DesiredConfigContributor() {
             @Override public String pluginId() { return "fixture-broken"; }

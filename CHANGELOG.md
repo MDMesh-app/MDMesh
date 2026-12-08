@@ -73,6 +73,9 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- A Roll back that worked, from Settings or /recovery, now says so: "Rolled back from 0.6.1 to MDMesh 0.6.0". It used
+  to show as a failed update, with the two versions swapped, and point to recovery. A Roll back that fails says the
+  Roll back failed, not an update, and one in progress names the version it rolls back from.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

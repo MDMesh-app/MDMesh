@@ -444,6 +444,24 @@ exited or credentials cleared while the older agent ran.
   waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
   configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
   even once setup is done.
+- **Configuration names must be unique within a customer before you update.** The rule ignores upper and lower case
+  and spaces at either end. On a quick start, run this check before you select **Update**:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT customerId, string_agg(id || ': ' || name, ', ') FROM configurations WHERE customerId IS NOT NULL GROUP BY customerId, lower(btrim(name)) HAVING count(*) > 1"
+  ```
+
+  Rename one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update` runs the
+  same check and stops until you have renamed them. So does the native installer, which leaves the server running
+  when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
+  it again:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE configurations SET name = 'Kiosk 2' WHERE id = 31"
+  ```
+
+  On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
+  configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.

@@ -530,6 +530,11 @@ if [ "$REUSE_ENV" = 1 ]; then
   _running=${CURRENT_VERSION:-${SERVER_VERSION:-}}; _running=${_running%%@*}
   version_preflight "$_running"
   pg18_preflight
+  # Configuration names must keep the rule this release's migration enforces: checked while the old stack still runs.
+  _names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
+    1) _bk_stop "$_names" ;;
+    *) warn "Couldn't check configuration names before the update (${_names:-no answer}). The server checks them when it starts: see docs/UPGRADING.md if it doesn't." ;;
+  esac
   _env_base_url=${BASE_URL:-}
   mdm_check_base_url BASE_URL || { err "Fix BASE_URL in .env, then re-run."; exit 1; }
   [ "$BASE_URL" = "$_env_base_url" ] || setenv BASE_URL "$BASE_URL"   # the scheme was lower-cased: keep .env canonical

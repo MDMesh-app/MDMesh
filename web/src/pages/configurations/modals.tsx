@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { defineMessages, useIntl, type IntlShape } from 'react-intl';
 import {
   copyConfiguration,
   deleteConfiguration,
@@ -25,6 +26,18 @@ import { plural } from './sync';
 import './modals.css';
 
 const errMessage = (e: unknown) => (e instanceof Error ? e.message : '');
+
+const messages = defineMessages({
+  duplicate: {
+    id: 'configurations.name.duplicate',
+    defaultMessage:
+      'Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end.',
+  },
+});
+
+/** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
+export const duplicateName = (intl: IntlShape, e: unknown) =>
+  errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
 /**
  * Copy a configuration on the server under a new name (classic CopyModal: "Copy" / "Use as template"). The server
@@ -76,6 +89,7 @@ function CopyForm({
   onDone: (name: string, id: number | null) => void;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const [name, setName] = useState(`${source.name} copy`);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,10 +102,9 @@ function CopyForm({
     try {
       await copyConfiguration(source.id, n, source.description as string | undefined);
     } catch (err) {
-      const msg = errMessage(err);
-      const dup = /duplicate/i.test(msg);
-      if (dup) setError('A configuration with that name exists.');
-      toast.push('err', 'Duplicate failed', dup ? 'A configuration with that name exists.' : msg);
+      const dup = duplicateName(intl, err);
+      if (dup) setError(dup);
+      toast.push('err', 'Duplicate failed', dup ?? errMessage(err));
       setBusy(false);
       return;
     }

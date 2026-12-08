@@ -68,6 +68,9 @@ import java.util.stream.Collectors;
 public class ConfigurationResource {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigurationResource.class);
+    /** Names are unique within a customer, ignoring upper and lower case and spaces at either end. */
+    private static final Set<String> NAME_KEY = java.util.Collections.singleton("configurations_customer_name_key");
+    private static final String DUPLICATE_NAME = "error.duplicate.configuration";
 
     private ConfigurationDAO configurationDAO;
     private ApplicationDAO applicationDAO;
@@ -237,7 +240,9 @@ public class ConfigurationResource {
                     "ordinary saves preserve the stored Location-services policy. " +
                     "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
                     "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
-                    "is refused with HTTP 400."
+                    "is refused with HTTP 400. The name is trimmed; a blank one or one over 100 characters is " +
+                    "refused with HTTP 400, and one the customer's other configurations use, ignoring case and " +
+                    "spaces at either end, with error.duplicate.configuration (as on copy)."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -252,6 +257,7 @@ public class ConfigurationResource {
         if (configuration == null) {
             throw new BadRequestException("a configuration is required");
         }
+        trimName(configuration);
         if (configuration.getConnectivityMode() != null
                 && DesiredConfigBuilder.connectivityMode(configuration.getConnectivityMode()) == null) {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
@@ -267,7 +273,7 @@ public class ConfigurationResource {
             Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
             final Integer id = configuration.getId();
             if (dbConfiguration != null && !dbConfiguration.getId().equals(id)) {
-                return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
+                return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
             } else {
                 if (id == null) {
                     if (!SecurityContext.get().hasPermission("add_config")) {
@@ -323,6 +329,7 @@ public class ConfigurationResource {
             throw e;
         } catch (Exception e) {
             undo(imageApplied);
+            if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
             log.error("Unexpected error when saving the configuration", e);
             e.printStackTrace();
             return Response.INTERNAL_ERROR();
@@ -330,6 +337,13 @@ public class ConfigurationResource {
             // Written (the configuration references the file) or failed: the save no longer holds it.
             if (imageHeld != null) imageHeld.release();
         }
+    }
+
+    /** Trims the name, refusing one that is then empty or longer than the column. */
+    private static void trimName(Configuration configuration) {
+        String name = configuration.getName() == null ? "" : configuration.getName().trim();
+        if (name.isEmpty() || name.length() > 100) throw new BadRequestException("name must be 1 to 100 characters");
+        configuration.setName(name);
     }
 
     /** The longest permission name a rule may carry (Android's are under 60 characters). */
@@ -520,9 +534,10 @@ public class ConfigurationResource {
             log.error("Unauthorized attempt to copy the configuration " + configuration.getId());
             return Response.PERMISSION_DENIED();
         }
+        trimName(configuration);
         Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
         if (dbConfiguration != null) {
-            return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
+            return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
         } else {
             dbConfiguration = this.getConfiguration(configuration.getId());
             List<Application> configurationApplications = this.configurationDAO.getPlainConfigurationApplications(configuration.getId());
@@ -543,6 +558,9 @@ public class ConfigurationResource {
             }
             try {
                 this.configurationDAO.insertConfiguration(copy);
+            } catch (RuntimeException e) {
+                if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
+                throw e;
             } finally {
                 if (held != null) held.release();
             }

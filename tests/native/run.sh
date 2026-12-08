@@ -213,6 +213,14 @@ case "$SCENARIO" in
         "$rc $(grep -c '▸ Database' "$OUT/offline.out") $(grep -c '✗ Downloading apache-tomcat-' "$OUT/offline.out")" "1 0 1"
       check "offline, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
     fi
+    # Two configurations whose names differ only in case and a space: the upgrade stops before it builds or stops
+    # anything, listing them, and the old release still answers; with one deleted, it goes on.
+    dup=$(guest dup-config)
+    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install names || rc=$?
+    check "duplicate configuration names stop the upgrade before the build, listing them" \
+      "$rc $(grep -c '▸ Building the server' "$OUT/names.out") $(grep -c "#$dup \"" "$OUT/names.out")" "1 0 1"
+    check "with duplicate names, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+    guest dup-config "$dup"
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
     rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?

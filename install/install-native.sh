@@ -875,6 +875,13 @@ if [ "$DB_STATE" = seeded ]; then
   else
     SEED=no
     ok "Keeping existing data — $dc device(s), $uc user(s) preserved (code + migrations only)"
+    # Configuration names must keep the rule this release's migration enforces: checked before the server stops.
+    names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
+      1) printf '  %s✗ %s%s\n  %sThe server was not stopped or changed: rename them on Configurations, then re-run.%s\n' \
+           "$c_red" "$names" "$c_reset" "$c_yel" "$c_reset"; exit 1 ;;
+      *) printf '  %s⚠ Couldn'\''t check configuration names (%s). The server checks them when it starts.%s\n' \
+           "$c_yel" "${names:-no answer}" "$c_reset" ;;
+    esac
   fi
 fi
 

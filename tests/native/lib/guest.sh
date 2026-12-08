@@ -31,6 +31,8 @@
 #   set-token <token>              GITHUB_TOKEN=<token> in the current supervisor.env, as an admin would edit it
 #   set-proxy <addresses>          proxy.addresses=<addresses> added to ROOT.xml, as an admin would edit it (docs/OPERATIONS.md)
 #   counts                         configurations / devices / users counts (psql as postgres)
+#   dup-config [<id>]              add a configuration named as the first one, in upper case with a space after, and
+#                                  print its id; with an id, delete that configuration
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
@@ -347,6 +349,12 @@ cmd_settings() {
 
 psql_pg() { (cd / && runuser -u postgres -- psql -X -d mdmesh -tAc "$1"); }
 
+cmd_dup_config() {
+  if [ "$#" = 1 ]; then psql_pg "DELETE FROM configurations WHERE id = $1" > /dev/null; return; fi
+  psql_pg "WITH n AS (INSERT INTO configurations (name, customerId) SELECT upper(name) || ' ', customerId
+    FROM configurations ORDER BY id LIMIT 1 RETURNING id) SELECT id FROM n"
+}
+
 cmd_counts() {
   psql_pg "SELECT 'configurations='||(SELECT count(*) FROM configurations)||' devices='||(SELECT count(*) FROM devices)||' users='||(SELECT count(*) FROM users)"
 }
@@ -465,7 +473,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|dup-config|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

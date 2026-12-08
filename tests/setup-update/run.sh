@@ -72,6 +72,8 @@ cp -R -- "$REPO/setup.sh" "$REPO/quickstart.sh" "$REPO/install" "$REPO/docker-co
 # setup.sh asks it, over an install, whether the database still has to move to PostgreSQL 18 (it wants the clone's
 # docker-compose.yml there).
 mkdir -p "$O/scripts"; cp -- "$REPO/scripts/pg-upgrade-18.sh" "$O/scripts/"; cp -- "$REPO/docker-compose.yml" "$O/"
+# And whether its configuration names keep the rule this release's migration enforces.
+L=server/src/main/resources/liquibase; mkdir -p "$O/$L"; cp -- "$REPO/$L/configuration-names-check.sql" "$O/$L/"
 cp -- "$WORK/k.pub" "$O/release/minisign.pub"
 # The fixture's setup.sh looks for a native install in $WORK/native-tc instead of /opt/mdmesh-tc (the native tests
 # below create it). The shipped one must keep the real path: a typo there would hide every native install.
@@ -606,6 +608,22 @@ ok
 bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
 { [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
   || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
+ok
+# Configuration names that break the rule (configuration-names-check.sql, psql exit 3): the run stops before the dump,
+# up or .env, showing psql's message without its prefixes, its CONTEXT line or control bytes. A check that can't run
+# (postgres doesn't answer) says so and goes on: the server's migration checks again.
+bk_clone bk-cfgnames 9.0.0; before=$(cat "$WORK/bk-cfgnames/.env")
+bk_upd bk-cfgnames PGDATA_VOL=mdmesh_pgdata STUB_NAMES=dup
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
+  && grep -qF 'Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "[2Jkiosk ".' "$WORK/out" \
+  && ! grep -qE 'CONTEXT|psql:' "$WORK/out" && ! grep -qF $'\033[2J' "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-cfgnames/.env")" = "$before" ] && [ ! -e "$WORK/bk-cfgnames/backups" ]; } \
+  || { fail "--update over duplicate configuration names does not stop before the dump, up and .env, listing them"; show; }
+ok
+bk_clone bk-cfgnames-down 9.0.0; bk_upd bk-cfgnames-down PGDATA_VOL=mdmesh_pgdata STUB_NAMES=down
+{ [ "$(bk_steps)" = "dump up " ] && grep -qF "Couldn't check configuration names before the update" "$WORK/out"; } \
+  || { fail "--update with a names check that can't run does not say so and go on"; show; }
 ok
 # PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
 # check has nothing for the script, and the run goes on.

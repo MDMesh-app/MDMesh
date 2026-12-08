@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   extensionErrorsOf,
@@ -86,7 +87,7 @@ import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
 import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
-import { AppPickerModal, CopyConfigModal, DeleteConfigModal, KioskConfirmModal } from './configurations/modals';
+import { AppPickerModal, CopyConfigModal, DeleteConfigModal, duplicateName, KioskConfirmModal } from './configurations/modals';
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
@@ -380,6 +381,7 @@ function Editor({
   crumbs: (label: string) => ReactNode;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
   const isNew = initial.id == null;
@@ -606,10 +608,9 @@ function Editor({
         setBusy(false);
         return;
       }
-      const msg = e instanceof Error ? e.message : '';
-      const dup = /duplicate/i.test(msg);
-      if (dup) setNameError('A configuration with that name exists.');
-      toast.push('err', 'Save failed', dup ? 'A configuration with that name exists.' : msg);
+      const dup = duplicateName(intl, e);
+      if (dup) setNameError(dup);
+      toast.push('err', 'Save failed', dup ?? (e instanceof Error ? e.message : ''));
       setBusy(false);
     }
   }

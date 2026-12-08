@@ -12,6 +12,9 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "configurations.name.duplicate": {
+    "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
+  },
   "device.commands.by.person": {
     "defaultMessage": "by {login}"
   },

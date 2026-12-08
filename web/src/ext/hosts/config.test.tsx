@@ -287,6 +287,15 @@ describe('configuration sections: problems', () => {
     expect(puts[0].extensions).toEqual({ demo: { label: 'Front', on: true } });
   });
 
+  it('says what the rule is when another configuration has the name', async () => {
+    open({ onPut: () => new Refusal('error.duplicate.configuration') });
+    await typeDescription('Scanners');
+    await save();
+    const rule = 'Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end.';
+    await waitFor(() => expect(toastText()).toContain(rule));
+    expect(screen.getAllByText(rule)).toHaveLength(2); // the toast, and under the name
+  });
+
   it('shows a server validator’s refusal as sentences in the toast, and in the section it names', async () => {
     const refusal = new Refusal('error.extension.demo.taken', [
       { namespace: 'demo', key: 'error.extension.demo.taken', message: 'The label Back is taken.' },

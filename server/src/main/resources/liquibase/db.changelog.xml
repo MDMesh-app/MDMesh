@@ -3340,6 +3340,15 @@
         <rollback>ALTER TABLE device_state DROP COLUMN reportedImeis;</rollback>
     </changeSet>
 
+    <!-- First of this release's changesets: a stop here leaves none of them applied. -->
+    <changeSet id="26.12.08-configuration-name-unique" author="lunacy" context="common">
+        <comment>Index,new: configuration names are unique within a customer, ignoring case and spaces at either end.
+            Stops, listing them, while some are not.</comment>
+        <sqlFile path="configuration-names-check.sql" relativeToChangelogFile="true" splitStatements="false"/>
+        <sql>CREATE UNIQUE INDEX configurations_customer_name_key ON configurations (customerId, lower(btrim(name)));</sql>
+        <rollback>DROP INDEX configurations_customer_name_key;</rollback>
+    </changeSet>
+
     <changeSet id="26.12.03-agentCommand-agentEnrollmentToken-actor" author="lunacy" context="common">
         <comment>Column,new: agentCommand and agentEnrollmentToken#origin, #createdBy, #createdByLogin, #createdAs: who
             created the row (user, support or server), the person who signed in (id, and the login as it was), and the

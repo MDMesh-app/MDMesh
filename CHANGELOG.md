@@ -61,6 +61,9 @@ Fixes
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+- Building the server image from source (`./setup.sh` from a checkout, the dev stack) keeps retrying a file for up to
+  3 minutes when Maven Central answers "429 Too Many Requests", instead of failing after 30 seconds. Native installs
+  build with the distribution's Maven, which doesn't use these settings, so they behave as before.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

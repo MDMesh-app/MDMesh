@@ -591,6 +591,16 @@ function wasRefused(code, before) {
   return !!r;
 }
 
+// Auto-apply tries a refused update again after RETRY_MS. A wait that ends while another run is in progress (a Roll
+// back) waits again: maybeAutoApply would skip it, and if that run is refused too, nothing else tries again before the
+// next poll.
+function retryAutoApply() {
+  lockWait = setTimeout(() => {
+    lockWait = null;
+    if (apply && !isTerminal(apply.phase)) retryAutoApply(); else maybeAutoApply();
+  }, RETRY_MS);
+}
+
 // Apply the verified update. `trigger` is 'manual' or 'auto'. Only called when an update is available.
 function startApply(trigger) {
   if (apply && !isTerminal(apply.phase)) return { ok: false, code: 409, msg: 'apply already in progress' };
@@ -610,7 +620,7 @@ function startApply(trigger) {
     if (wasRefused(code, before)) {
       // Not a failed version. Auto-apply waits RETRY_MS, one wait at a time: a refresh now would start it again at
       // once, and there is nothing new to ask GitHub.
-      if (!lockWait) lockWait = setTimeout(() => { lockWait = null; maybeAutoApply(); }, RETRY_MS);
+      if (!lockWait) retryAutoApply();
       return;
     }
     const finishedAt = Date.now();
@@ -635,7 +645,9 @@ function startRollback() {
   apply = { phase: 'rollback', fromVersion: currentVersion, toVersion: null, trigger: 'rollback', startedAt: Date.now(), finishedAt: null, error: null };
   state.apply = apply; state.refused = refused = null;
   spawnPhases([ROLLBACK_SCRIPT], (code) => {
-    if (wasRefused(code, before)) return;
+    // Refused: the backup status.rollback offered may no longer apply (./setup.sh changed the version since, say), so
+    // it is checked again, and the refusal is published with the answer, or Roll back stays offered and is refused again.
+    if (refusal(code)) { checkRollback(() => wasRefused(code, before)); return; }
     const finishedAt = Date.now();
     finishRun(() => {
       // After a good restore rollback.sh wrote the restored CURRENT_VERSION to .env, so `current` follows it and the

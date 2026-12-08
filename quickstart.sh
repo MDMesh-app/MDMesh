@@ -1339,7 +1339,7 @@ finish_install() {
   mdm_edge_up || { err "$RESUME_HINT"; exit 1; }
 
   # Same rules as setup.sh (shared install/lib/db.sh): seed only a fresh database, verify the seed, then
-  # the always-run repairs that switch on QR/token enrollment (this step used to be missing here).
+  # the always-run repairs (this step used to be missing here).
   # shellcheck disable=SC2034  # PSQL is consumed by install/lib/db.sh
   PSQL=(docker compose exec -T postgres psql -U mdmesh -d mdmesh)
   STATE=$(mdm_db_state)
@@ -1360,7 +1360,7 @@ finish_install() {
     *)      err "Could not confirm a fresh database (state: ${STATE}). Aborting before touching data."; exit 1 ;;
   esac
   if ! mdm_post_seed install/sql/post_seed.sql; then
-    err "Post-seed repairs failed — device enrollment would not work. Fix the error above."; err "$RESUME_HINT"; exit 1
+    err "Post-seed repairs failed. Fix the error above."; err "$RESUME_HINT"; exit 1
   fi
 
   echo

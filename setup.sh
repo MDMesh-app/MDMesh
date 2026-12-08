@@ -817,11 +817,10 @@ else
   say "  (To start from scratch instead: 'docker compose down -v' — destroys ALL data — then './setup.sh --reset'.)"
 fi
 
-# Idempotent repairs that must run on EVERY install/upgrade, fresh or not (shared with the native
-# installer): the enrollment settings fix (createnewdevices + a default configuration) and the
-# legacy seed-app scrub. See install/sql/post_seed.sql for the rationale on each statement.
+# Idempotent repairs that must run on EVERY install/upgrade, fresh or not (shared with the native installer): QR key
+# rotation and the legacy seed-app scrub. See install/sql/post_seed.sql for the rationale on each statement.
 if ! mdm_post_seed install/sql/post_seed.sql; then
-  err "Post-seed repairs failed — device enrollment would not work. Fix the error above and re-run ./setup.sh."; exit 1
+  err "Post-seed repairs failed. Fix the error above and re-run ./setup.sh."; exit 1
 fi
 
 # The edge too: MDMesh is reached only through it. Checked after the seed and the repairs, which don't need it, so the

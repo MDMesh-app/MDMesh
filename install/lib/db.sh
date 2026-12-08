@@ -63,8 +63,8 @@ mdm_db_state() {
 
 # Seed a FRESH database: base settings/configurations/apps, then set the admin password and force
 # a change on first login. Args: admin-email seed-sql-file admin-password reset-token.
-# Postcondition: exactly one settings row, at least one configuration, and the admin row carries
-# the password hash we just wrote. Returns 1 (with psql output on stderr) otherwise.
+# Postcondition: exactly one settings row, which creates new devices in a configuration, at least one configuration,
+# and the admin row carries the password hash we just wrote. Returns 1 (with psql output on stderr) otherwise.
 mdm_seed() {
   local email=$1 seed_file=$2 admin_pw=$3 reset_token=$4 out hash st vars
   hash=$(mdm_pwhash "$admin_pw")
@@ -79,23 +79,20 @@ mdm_seed() {
              | mdm_psql 2>&1); then
     printf 'setting the admin password failed:\n%s\n' "$out" >&2; return 1
   fi
-  st=$(printf '%s\n' "$vars" "SELECT (SELECT count(*) FROM settings)||'/'||(SELECT count(*) FROM configurations)||'/'||(SELECT count(*) FROM users WHERE login='admin' AND password=:'h');" \
+  st=$(printf '%s\n' "$vars" "SELECT (SELECT count(*) FROM settings)||'/'||(SELECT count(*) FROM configurations)||'/'||(SELECT count(*) FROM users WHERE login='admin' AND password=:'h')||'/'||(SELECT count(*) FROM settings WHERE createnewdevices AND newdeviceconfigurationid IS NOT NULL);" \
        | mdm_psql 2>/dev/null | tr -d '[:space:]')
   case "$st" in
-    1/0/*|1/*/0|0/*) printf 'seed postcondition failed (settings/configurations/admin-with-new-password = %s)\n' "$st" >&2; return 1 ;;
-    1/*/1) return 0 ;;
+    1/0/*|1/*/0/*|1/*/*/0|0/*) printf 'seed postcondition failed (settings/configurations/admin-with-new-password/new-devices = %s)\n' "$st" >&2; return 1 ;;
+    1/*/1/1) return 0 ;;
     *)     printf 'seed postcondition unreadable (%s)\n' "$st" >&2; return 1 ;;
   esac
 }
 
-# Idempotent repairs that must run on EVERY install and upgrade (enrollment flags, aux-app scrub).
-# Arg: post-seed SQL file. Postcondition: on-demand device creation is on and a default
-# configuration is set — without both, every /agent/v1/enroll fails.
+# Idempotent repairs that must run on EVERY install and upgrade (QR keys, aux-app scrub). Arg: post-seed SQL file.
+# They leave the settings for new devices alone: only the seed chooses them, and an update keeps the operator's.
 mdm_post_seed() {
-  local file=$1 out st
+  local file=$1 out
   if ! out=$(mdm_psql < "$file" 2>&1); then
     printf 'post-seed repairs failed:\n%s\n' "$out" >&2; return 1
   fi
-  st=$(mdm_psql -c "SELECT count(*) FROM settings WHERE createnewdevices AND newdeviceconfigurationid IS NOT NULL" 2>/dev/null | tr -d '[:space:]')
-  [ "$st" = "1" ] || { printf 'post-seed postcondition failed: enrollment defaults not set (%s)\n' "${st:-?}" >&2; return 1; }
 }

@@ -47,6 +47,11 @@ object UserRestrictions {
     const val DISALLOW_SAFE_BOOT = "no_safe_boot"
     const val DISALLOW_CONFIG_LOCATION = "no_config_location"
     const val DISALLOW_CONFIG_WIFI = "no_config_wifi"
+
+    /**
+     * Blocks adding and removing accounts; accounts already on the device stay. As Android documents, an installed
+     * authenticator can still add accounts itself (`AccountManager.addAccountExplicitly`).
+     */
     const val DISALLOW_MODIFY_ACCOUNTS = "no_modify_accounts"
 
     /** `DISALLOW_MODIFY_ACCOUNTS` was added in API 18 (below the module floor). */
@@ -59,7 +64,7 @@ object UserRestrictions {
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
      * restrictions have no other writer: never one that another policy, the kiosk or the wipe also sets.
      */
-    val TOGGLE_KEYS = mapOf("bluetooth" to "Bluetooth", "usbStorage" to "USB storage")
+    val TOGGLE_KEYS = mapOf("bluetooth" to "Bluetooth", "usbStorage" to "USB storage", "modifyAccounts" to "Accounts")
 
     /**
      * The set of `DISALLOW_*` restriction keys backing a capability, or `null` if

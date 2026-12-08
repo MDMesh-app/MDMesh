@@ -119,7 +119,7 @@ Under the hood
 - Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
   An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
   when another rule in the same configuration failed.
-- Agent protocol 1.14: the `modifyAccounts` policy key (additive).
+- Agent protocol 1.13: the `modifyAccounts` policy key (additive).
 
 ## v0.6.3 — 2026-12-07
 

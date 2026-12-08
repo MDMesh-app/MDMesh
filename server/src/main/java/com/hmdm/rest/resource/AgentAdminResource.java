@@ -697,8 +697,9 @@ public class AgentAdminResource {
     @ApiOperation(value = "Retry configuration apply", notes = "Queues the device's configuration (config.apply) now, "
             + "without the hour the server otherwise waits after a failed attempt, and wakes the device. Answers "
             + "{result, connected}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
-            + "inSync, unsupported (the agent can't apply configurations) or noConfiguration; connected is false when "
-            + "the device has no live connection, so it gets the configuration at its next check-in.")
+            + "inSync, unsupported (the agent can't apply configurations), noConfiguration or buildFailed (the "
+            + "configuration can't be built: see the server log); connected is false when the device has no live "
+            + "connection, so it gets the configuration at its next check-in.")
     @POST
     @Path("/devices/{deviceId}/retryConfig")
     @Produces(MediaType.APPLICATION_JSON)
@@ -736,13 +737,14 @@ public class AgentAdminResource {
         return Response.OK(body);
     }
 
-    /** The API's name for a retry result: queued, alreadyQueued, inSync, unsupported, noConfiguration. */
+    /** The API's name for a retry result: queued, alreadyQueued, inSync, unsupported, noConfiguration, buildFailed. */
     static String retryResultName(ConfigReconciler.Retry result) {
         switch (result) {
             case QUEUED: return "queued";
             case ALREADY_QUEUED: return "alreadyQueued";
             case IN_SYNC: return "inSync";
             case UNSUPPORTED: return "unsupported";
+            case BUILD_FAILED: return "buildFailed";
             default: return "noConfiguration";
         }
     }

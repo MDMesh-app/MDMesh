@@ -6,6 +6,7 @@ package com.hmdm.persistence.mapper;
 
 import com.hmdm.persistence.domain.AgentCommand;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.SelectKey;
@@ -39,12 +40,14 @@ public interface AgentCommandMapper {
     AgentCommand findByDeviceAndId(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id);
 
     /**
-     * Atomically claim a pending command for delivery. Returns 1 if THIS caller claimed it, 0 if a
-     * concurrent check-in already did — so a command is delivered to exactly one check-in.
+     * Atomically claim a pending command for delivery. Returns the row as THIS caller claimed it, or null if a
+     * concurrent check-in already did — so a command is delivered to exactly one check-in, with the payload it held when
+     * claimed. A select that writes: affectData marks the session dirty, so the transaction commits it.
      */
-    @Update({"UPDATE agentCommand SET status = 'delivered', deliveredAt = #{deliveredAt} " +
-            "WHERE id = #{id} AND status = 'pending'"})
-    int claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
+    @Select(affectData = true, value = {"UPDATE agentCommand SET status = 'delivered', deliveredAt = #{deliveredAt} " +
+            "WHERE id = #{id} AND status = 'pending' RETURNING *"})
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    AgentCommand claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
 
     /**
      * Record a terminal result, but only if the command isn't already GENUINELY terminal — first
@@ -91,6 +94,12 @@ public interface AgentCommandMapper {
 
     @Select({"SELECT COUNT(*) FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} AND status IN ('pending','delivered')"})
     int countOpenOfType(@Param("deviceNumber") String deviceNumber, @Param("type") String type);
+
+    /** Only a pending row: one already delivered ({@link #claimForDelivery}) is never changed under the device. */
+    @Update({"UPDATE agentCommand SET payload = #{payload} WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
+            "AND status = 'pending' AND payload IS DISTINCT FROM #{payload}"})
+    int refreshPending(@Param("deviceNumber") String deviceNumber, @Param("type") String type,
+                       @Param("payload") String payload);
 
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} ORDER BY id DESC LIMIT 1"})
     AgentCommand findLatestOfType(@Param("deviceNumber") String deviceNumber, @Param("type") String type);

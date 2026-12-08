@@ -70,9 +70,12 @@ public class AgentCommandDAO {
         mapper.markResultWithTime(deviceNumber, commandId, status, detail, completedAt);
     }
 
-    /** Atomically claim a pending command for delivery. Returns true iff this caller claimed it. */
-    public boolean claimForDelivery(Integer commandId, Long deliveredAt) {
-        return mapper.claimForDelivery(commandId, deliveredAt) == 1;
+    /**
+     * Atomically claim a pending command for delivery. Returns the row as this caller claimed it (its payload as stored
+     * at the claim), or null when another caller claimed it first.
+     */
+    public AgentCommand claimForDelivery(Integer commandId, Long deliveredAt) {
+        return mapper.claimForDelivery(commandId, deliveredAt);
     }
 
     /**
@@ -84,15 +87,16 @@ public class AgentCommandDAO {
      * foreign key check would), then the command's row: a device delete takes them in the same order (the device, then
      * its commands by cascade), so the two can't deadlock. A delete in progress is waited for.</p>
      *
+     * @return the row as claimed (see {@link #claimForDelivery(Integer, Long)}), or null when another caller claimed it
      * @throws DeviceGoneException the device was deleted meanwhile
      */
     @Transactional
-    public boolean claimForDelivery(AgentCommand command, Long deliveredAt) {
+    public AgentCommand claimForDelivery(AgentCommand command, Long deliveredAt) {
         if (changesKiosk(command.getType()) && deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }
-        boolean claimed = claimForDelivery(command.getId(), deliveredAt);
-        if (claimed && changesKiosk(command.getType())) {
+        AgentCommand claimed = claimForDelivery(command.getId(), deliveredAt);
+        if (claimed != null && changesKiosk(command.getType())) {
             DeviceGoneException.guard(command.getDeviceNumber(),
                     () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt, command.getId()));
         }
@@ -268,6 +272,14 @@ public class AgentCommandDAO {
     /** True if a pending or delivered command of {@code type} is already queued for the device. */
     public boolean hasOpenOfType(String deviceNumber, String type) {
         return mapper.countOpenOfType(deviceNumber, type) > 0;
+    }
+
+    /**
+     * Give the device's command of {@code type} that is still pending (not yet delivered) this {@code payload}. True
+     * when one had another payload and now has this one.
+     */
+    public boolean refreshPending(String deviceNumber, String type, String payload) {
+        return mapper.refreshPending(deviceNumber, type, payload) > 0;
     }
 
     /** The most recently created command of {@code type} for the device, or null if none exists. */

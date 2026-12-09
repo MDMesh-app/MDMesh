@@ -122,6 +122,7 @@ export interface DeviceState {
     androidRelease: string;
     lastBootAt: number;
     updatedAt: number;
+    telemetryAt?: number | null;
     agentVersion?: string | null;
     powerMode?: string | null;
     appliedConfigRevision?: string | null;

@@ -56,6 +56,7 @@ public class DeviceImeiSearchQueriesTest {
     private static final String PASSWORD = System.getenv("MDMESH_TEST_PG_PASSWORD");
 
     private static final String CHANGESET = "26.11.23-deviceState-reportedImeis";
+    private static final String TELEMETRY_AT_CHANGESET = "26.12.08-deviceState-telemetryAt";
 
     private static String schema;
     private static Injector injector;
@@ -105,13 +106,14 @@ public class DeviceImeiSearchQueriesTest {
     }
 
     /**
-     * Devices whose agents reported before the update that added device_state.reportedImeis, and have not checked
-     * in since: the schema goes back to before that changeset (its rollback), they are stored as such a server
-     * stored them (telemetry only), and the changeset runs again.
+     * Devices whose agents reported before the update that added device_state.reportedImeis (and telemetryAt), and
+     * have not checked in since: the schema goes back to before those changesets (their rollbacks), they are stored
+     * as such a server stored them (telemetry only), and the changesets run again.
      */
     private static void reportedBeforeTheUpgrade(String url) throws Exception {
-        sql("ALTER TABLE " + schema + ".device_state DROP COLUMN reportedImeis",
-                "DELETE FROM " + schema + ".databasechangelog WHERE id = '" + CHANGESET + "'");
+        sql("ALTER TABLE " + schema + ".device_state DROP COLUMN reportedImeis, DROP COLUMN telemetryAt",
+                "DELETE FROM " + schema + ".databasechangelog WHERE id IN ('" + CHANGESET + "', '"
+                        + TELEMETRY_AT_CHANGESET + "')");
         upgradeCustomer = customer();
         offline = device(upgradeCustomer, "offline-" + upgradeCustomer, null, null);
         stateBeforeUpgrade(offline, "{\"identity\":{\"imei\":[\"868681234567890\",\"868689876543210\"]},"
@@ -285,17 +287,32 @@ public class DeviceImeiSearchQueriesTest {
         int d = device(c, number, null, null);
         String telemetry = "{\"identity\":{\"imei\":[\"359881234567890\"]}}";
         checkIn(number, 1000L, telemetry, "359881234567890");
-        // The agent's snapshot failed, or the server dropped an oversized one: nothing new is known.
+        DeviceStateMapper states = injector.getInstance(DeviceStateMapper.class);
+        assertEquals(Long.valueOf(1000L), states.findByDeviceNumber(number).getTelemetryAt());
+        // The agent's snapshot failed: nothing new is known.
         checkIn(number, 2000L, null);
-        DeviceState state = injector.getInstance(DeviceStateMapper.class).findByDeviceNumber(number);
+        DeviceState state = states.findByDeviceNumber(number);
         assertEquals(telemetry, state.getTelemetry().replace(" ", ""));
         assertEquals(Long.valueOf(2000L), state.getUpdatedAt());
+        assertEquals("the kept telemetry is as old as it is", Long.valueOf(1000L), state.getTelemetryAt());
         assertEquals(Collections.singletonList("359881234567890"), storedImeis(d));
         matches(request(c, u, "359881234567890"), d);
+        // The server dropped an oversized snapshot, but read its IMEIs first: those are the device's now.
+        checkIn(number, 2500L, null, "359889876543210");
+        assertEquals(Collections.singletonList("359889876543210"), storedImeis(d));
+        assertEquals(Long.valueOf(1000L), states.findByDeviceNumber(number).getTelemetryAt());
+        matches(request(c, u, "359889876543210"), d);
         // Telemetry that names no IMEI is a report: the device has none now.
         checkIn(number, 3000L, "{\"identity\":{}}");
         assertNull(storedImeis(d));
-        matches(request(c, u, "359881234567890"));
+        assertEquals(Long.valueOf(3000L), states.findByDeviceNumber(number).getTelemetryAt());
+        matches(request(c, u, "359889876543210"));
+    }
+
+    @Test
+    public void telemetryStoredBeforeTheUpgradeWasReportedAtTheLastCheckIn() {
+        DeviceStateMapper states = injector.getInstance(DeviceStateMapper.class);
+        assertEquals(Long.valueOf(0L), states.findByDeviceNumber("offline-" + upgradeCustomer).getTelemetryAt());
     }
 
     @Test

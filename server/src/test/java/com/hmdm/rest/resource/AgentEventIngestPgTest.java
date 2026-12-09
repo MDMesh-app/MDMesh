@@ -351,6 +351,18 @@ public class AgentEventIngestPgTest {
         assertNull(storedImeis());
     }
 
+    /** The server stores no snapshot over its limit, but the IMEIs it names still reach the device search. */
+    @Test
+    public void anOversizedSnapshotStillStoresItsImeis() throws Exception {
+        String before = storedTelemetry(JsonNodeFactory.instance.objectNode());
+        assertNull(storedImeis());
+        ObjectNode big = JsonNodeFactory.instance.objectNode();
+        big.putObject("identity").putArray("imei").add("359881234567890");
+        big.put("pad", new String(new char[300_000]).replace('\0', 'x'));
+        assertEquals("the oversized snapshot isn't stored", before, storedTelemetry(big));
+        assertEquals(Collections.singletonList("359881234567890"), storedImeis());
+    }
+
     /** device_state.reportedImeis of the test device. */
     private static List<String> storedImeis() throws Exception {
         try (Connection c = connect(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(

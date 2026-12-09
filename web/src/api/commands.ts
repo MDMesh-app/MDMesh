@@ -297,9 +297,12 @@ export async function retryConfigApply(
   };
 }
 
-/** Queue app.install for the device's configuration apps marked action=install. */
-export async function syncConfigApps(deviceId: number | string): Promise<{ queued: number }> {
-  return apiClient.post<{ queued: number }>(`/private/agent/v1/devices/${deviceId}/syncApps`, {});
+/**
+ * Queue app.install for the device's configuration apps marked action=install. `failed`: apps that got no install
+ * command (recorded as failed with the reason, or logged on the server); older servers don't send it.
+ */
+export async function syncConfigApps(deviceId: number | string): Promise<{ queued: number; failed?: number }> {
+  return apiClient.post<{ queued: number; failed?: number }>(`/private/agent/v1/devices/${deviceId}/syncApps`, {});
 }
 
 // --- App deploy (app store) -------------------------------------------------

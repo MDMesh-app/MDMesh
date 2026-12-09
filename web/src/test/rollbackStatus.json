@@ -1,5 +1,5 @@
 {
-  "about": "A Roll back from /recovery (POST /update/rollback) after an update 0.6.0 -> 0.6.1, as the supervisor's /update/status records it: running, worked, failed. supervisor/test.js checks its real records against these; the console's tests and the recovery.html test render them.",
+  "about": "A Roll back from /recovery (POST /update/rollback) after an update 0.6.0 -> 0.6.1, as the supervisor's /update/status records it: running, worked, failed (the database restore failed, so nothing changed). supervisor/test.js checks its real records against these, the error text included; the console's tests and the recovery.html test render them.",
   "running": {
     "current": "0.6.1",
     "apply": { "phase": "rollback", "fromVersion": "0.6.1", "toVersion": null, "trigger": "rollback", "startedAt": 1765000000000, "finishedAt": null, "error": null }
@@ -10,6 +10,6 @@
   },
   "failed": {
     "current": "0.6.1",
-    "apply": { "phase": "failed", "fromVersion": "0.6.1", "toVersion": "0.6.1", "trigger": "rollback", "startedAt": 1765000000000, "finishedAt": 1765000060000, "error": "could not start the old server" }
+    "apply": { "phase": "failed", "fromVersion": "0.6.1", "toVersion": "0.6.1", "trigger": "rollback", "startedAt": 1765000000000, "finishedAt": 1765000060000, "error": "database restore failed: see /backups/20260927-120000.restore.log | the server is stopped (on purpose: the old version must not run on a database it was not restored for); the database is unchanged (the restore runs in one transaction); .env still names 0.6.1, the version this database belongs to; caddy and /recovery are up. Fix the cause (full psql output: docker compose exec supervisor cat /backups/20260927-120000.restore.log), then Roll back again from /recovery; to restore by hand see docs/UPGRADING.md (Restoring by hand)." }
   }
 }

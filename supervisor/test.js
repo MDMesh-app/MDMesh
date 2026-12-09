@@ -1805,7 +1805,8 @@ t.test('a failed restore reaches /update/status as a pointer to restore.log; the
     a.equal(s.apply.phase, 'failed');
     a.equal(s.apply.trigger, 'rollback', 'a failed Roll back, not a failed update');
     a.deepEqual(rollbackShape(s, '0.0.2'), rollbackShape(ROLLBACK.failed, '0.6.1'), 'web/src/test/rollbackStatus.json "failed"');
-    a.match(s.apply.error, /database restore failed: see \/.*\/20260927-120000\.restore\.log/);
+    a.equal(s.apply.error.replaceAll(d.backups, '/backups').replaceAll('0.0.2', '0.6.1'), ROLLBACK.failed.apply.error,
+      'web/src/test/rollbackStatus.json "failed", the error text included');
     a.doesNotMatch(s.apply.error, /relation/, 'no psql output in the public status');
     a.match(sup.log(), /relation "x" does not exist/, 'the psql error is in the supervisor log');
     a.equal(s.current, '0.0.2', '.env (and current) still name the version the database belongs to');
@@ -3143,7 +3144,7 @@ t.test('recovery.html: a Roll back reads as a Roll back, running, worked or fail
     [ROLLBACK.running.apply, 'Roll back in progress', /^<div class="row"><span class=""><span class="spin"><\/span> Rolling back…<\/span>.*0\.6\.1</],
     [ROLLBACK.worked.apply, 'Last Roll back', /^<div class="row"><span class="ok">Rolled back<\/span>.*0\.6\.1 → 0\.6\.0/],
     [ROLLBACK.failed.apply, 'Last Roll back',
-      /^<div class="row"><span class="err">Roll back failed<\/span><span class="mono">0\.6\.1<\/span>.*could not start the old server/],
+      /^<div class="row"><span class="err">Roll back failed<\/span><span class="mono">0\.6\.1<\/span>.*database restore failed: see \/backups\//],
     [{ ...up, phase: 'pull', finishedAt: null }, 'Update in progress', /Downloading new images….*0\.6\.0 → 0\.6\.1/],
     [{ ...up, phase: 'done', finishedAt: 2 }, 'Last update', /^<div class="row"><span class="ok">Update complete<\/span>/],
     [{ ...up, trigger: 'auto', phase: 'rolled_back', finishedAt: 2 }, 'Last update', /^<div class="row"><span class="err">Rolled back — update failed<\/span>.*0\.6\.0 → 0\.6\.1/],

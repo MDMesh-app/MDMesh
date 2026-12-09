@@ -1,6 +1,6 @@
 // The device page's Control tab: Clear PIN lockout (queued as kiosk.clearPinLockout, gated on the agent's version and
-// capability), and Retry apply, which asks the server to send the configuration now instead of after the hour it
-// waits after a failure. Rendered through the real routes against a stubbed API.
+// capability), Retry apply, which asks the server to send the configuration now instead of after the hour it
+// waits after a failure, and Install configuration apps. Rendered through the real routes against a stubbed API.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
@@ -12,6 +12,7 @@ function openControl({
   agentVersion = '0.5.0' as string | null,
   failed = false,
   retry = { result: 'queued', connected: true } as Record<string, unknown>,
+  syncApps = { queued: 1, failed: 0 } as Record<string, unknown>,
   user = ROLES.superAdmin,
 } = {}) {
   const fetch = stubApi((path, init) => {
@@ -30,6 +31,7 @@ function openControl({
     }
     if (p === `/agent/v1/devices/${DEVICE.number}/commands`) return post ? { id: 42, status: 'pending' } : [];
     if (p === `/agent/v1/devices/${DEVICE.number}/retryConfig` && post) return retry;
+    if (p === `/agent/v1/devices/${DEVICE.number}/syncApps` && post) return syncApps;
     if (p === `/agent/v1/devices/${DEVICE.number}/sync` && post) return { connected: true };
     return null;
   });
@@ -40,8 +42,9 @@ function openControl({
 const posts = (fetch: ReturnType<typeof stubApi>, suffix: string) =>
   fetch.mock.calls.filter(([input, init]) => String(input).endsWith(suffix) && init?.method === 'POST');
 
+const toasts = () => Array.from(screen.getByRole('region', { name: 'Notifications' }).querySelectorAll('.toast'));
 const toastText = () =>
-  Array.from(screen.getByRole('region', { name: 'Notifications' }).querySelectorAll('.toast'))
+  toasts()
     .map((t) => t.textContent)
     .join(' | ');
 
@@ -126,6 +129,25 @@ describe('Retry apply', () => {
     openControl({ failed: true, retry: { result: 'inSync', connected: true } });
     fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));
     await waitFor(() => expect(toastText()).toContain('Already applied'));
+    await settled();
+  });
+});
+
+describe('Install configuration apps', () => {
+  it('says the apps were queued when all were', async () => {
+    openControl({ syncApps: { queued: 3, failed: 0 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Install configuration apps' }));
+    await waitFor(() => expect(toastText()).toContain('3 install commands queued.'));
+    expect(toasts()[0].classList.contains('ok')).toBe(true);
+    await settled();
+  });
+
+  it('says how many apps weren’t queued, as a warning', async () => {
+    openControl({ syncApps: { queued: 2, failed: 1 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Install configuration apps' }));
+    await waitFor(() => expect(toastText()).toContain('1 app wasn’t queued'));
+    expect(toastText()).toContain('2 install commands queued');
+    expect(toasts()[0].classList.contains('warn')).toBe(true);
     await settled();
   });
 });

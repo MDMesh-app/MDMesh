@@ -73,6 +73,7 @@ import { notConnected } from '../data/presence';
 import { useFleetSync } from '../data/useFleetSync';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import './DevicesPage.css';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type View = 'table' | 'cards';
 type StatusFilter = 'all' | Presence;
@@ -129,7 +130,7 @@ function writeStorage(key: string, value: string) {
 
 const deviceName = (d: DeviceView) => d.description?.trim() || d.number;
 const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-const errText = (e: unknown) => (e instanceof Error ? e.message : '');
+const errText = apiErrorText;
 
 /** Interactive descendants handle their own clicks; a click elsewhere on a row or card opens (or selects) it. */
 
@@ -229,7 +230,7 @@ export function DevicesPage() {
       .then((l) => setAllConfigs([...l].sort((a, b) => compareText(a.name, b.name))))
       .catch((e) => {
         const detail = errText(e);
-        setAllConfigsError(`Could not load the configurations${detail ? ` (${detail})` : ''}. Reload the page to try again.`);
+        setAllConfigsError(`Could not load the configurations${detail ? `: ${asSentence(detail)}` : '.'} Reload the page to try again.`);
       });
   }, []);
 

@@ -52,6 +52,7 @@ import { wipedOnlyLine } from './configurations/sync';
 import { bucketOf, reasonFor, topReason, type ConfigIssue } from './overview/attention';
 import { useOverviewData, type ActivityItem, type OverviewData } from './overview/useOverviewData';
 import './OverviewPage.css';
+import { apiErrorText } from '../api/errorText';
 
 /** Rows in "Needs attention" and "Recent activity". */
 const ATTENTION_ROWS = 6;
@@ -396,7 +397,7 @@ function NeedsAttention({
       if (connected === false) toast.push('warn', ...notConnected(d.number, 'sync'));
       else toast.push('ok', 'Sync requested', `${d.number} checks in now and picks up its configuration.`);
     } catch (e) {
-      toast.push('err', 'Sync failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Sync failed', apiErrorText(e));
     } finally {
       setBusy((b) => ({ ...b, [d.number]: false }));
     }

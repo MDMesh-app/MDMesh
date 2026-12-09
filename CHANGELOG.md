@@ -81,6 +81,10 @@ Fixes
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
 - Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
   kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
+  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
+  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
+  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
 - Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
   network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
   old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).

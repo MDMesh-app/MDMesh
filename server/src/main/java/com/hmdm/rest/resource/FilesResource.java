@@ -930,11 +930,17 @@ public class FilesResource {
         File universal = null;
         boolean extracted = false;
         try (java.util.zip.ZipFile zipFile = opened) {
-            checkUnpackedSize(java.util.Collections.list(zipFile.entries()), maxTotal);
-            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                java.util.zip.ZipEntry entry = entries.nextElement();
-                if (!isApkEntry(entry)) continue;
+            List<? extends java.util.zip.ZipEntry> all = java.util.Collections.list(zipFile.entries());
+            // A bundletool .apks keeps the split APKs in splits/, whole-app standalone APKs in standalones/ (for an
+            // app that also runs before Android 5.0) and Play Instant APKs in instant/. A device installs only one of
+            // these sets, so with split APKs present the other two are neither extracted nor counted.
+            boolean hasSplits = all.stream().anyMatch(e -> isApkEntry(e) && e.getName().startsWith("splits/"));
+            List<java.util.zip.ZipEntry> apks = all.stream()
+                    .filter(e -> isApkEntry(e) && !(hasSplits
+                            && (e.getName().startsWith("standalones/") || e.getName().startsWith("instant/"))))
+                    .collect(Collectors.toList());
+            checkUnpackedSize(apks, maxTotal);
+            for (java.util.zip.ZipEntry entry : apks) {
                 String base = new File(entry.getName()).getName().toLowerCase();
                 // Output name is generated (not the entry name), so a malicious entry path can't escape.
                 File out = FileUtil.createUploadFile(customer, "bundlepart");

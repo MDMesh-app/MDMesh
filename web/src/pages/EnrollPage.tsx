@@ -41,6 +41,7 @@ import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
 import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
+import { apiErrorText } from '../api/errorText';
 
 /** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
 const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
@@ -104,7 +105,7 @@ function revokeError(err: unknown): string {
       return "This server can't stop codes. Update it, or wait for the codes to expire.";
     if (err.message === 'error.permission.denied')
       return "Your account can't stop codes: it needs permission to edit devices.";
-    return err.message || "Couldn't stop the codes.";
+    return apiErrorText(err) || "Couldn't stop the codes.";
   }
   return "Couldn't stop the codes.";
 }
@@ -127,7 +128,7 @@ function tokenError(err: unknown): string {
       return "Your account can't enroll devices: it needs permission to edit devices.";
     if (err.message === 'error.agent.token.maxUses') return 'A code can enroll 1 to 1000 devices.';
     if (err.message === 'error.agent.token.validHours') return 'A code can be valid for 1 hour to 30 days.';
-    return err.message || 'Couldn’t make a code.';
+    return apiErrorText(err) || 'Couldn’t make a code.';
   }
   return 'Couldn’t make a code.';
 }

@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from './client';
+import { apiErrorText } from './errorText';
 
 // Endpoint (see server: com.hmdm.rest.resource.DeviceResource#getAllDevices):
 //   POST /rest/private/devices/search   body: DeviceSearchRequest
@@ -116,7 +117,7 @@ export function bulkErrorText(e: unknown, change: 'devices' | 'configuration' = 
   if (change === 'configuration' && message === 'error.permission.denied') {
     return 'You can’t change one or more of these devices, or use this configuration, so nothing was changed.';
   }
-  return bulkMessages[message] ?? message;
+  return bulkMessages[message] ?? apiErrorText(e);
 }
 
 /** Rename a device's friendly description — POST /private/devices/{id}/description

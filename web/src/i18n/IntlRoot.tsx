@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { IntlProvider } from 'react-intl';
+import { setErrorTextLocale } from '../api/errorText';
 import { CATALOGS, resolveLocale, SOURCE_LOCALE, storedLocale, type Catalog } from './locales';
 
 interface Active {
@@ -31,7 +32,9 @@ export function IntlRoot({ children }: { children: ReactNode }) {
 
   // Before paint, so the first frame in a locale already carries its lang (for screen readers).
   useLayoutEffect(() => {
-    if (active) document.documentElement.lang = active.locale;
+    if (!active) return;
+    document.documentElement.lang = active.locale;
+    setErrorTextLocale(active.locale, active.messages);
   }, [active]);
 
   if (!active) return null;

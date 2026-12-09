@@ -215,7 +215,8 @@ device shows isn't reported yet.
   the fleet, and an app added after it installs at the next check-in, even on a device that was offline during the
   update. Apps a configuration already had are left as they are.
 - **Install configuration apps** on the device page sends every app again (`POST .../syncApps`), e.g. after one was removed on
-  the device. Removing an app from a configuration doesn't uninstall it.
+  the device. An app that can't be queued is skipped and the rest still are; the answer is `{queued, failed}`. Removing
+  an app from a configuration doesn't uninstall it.
 - A hosted APK is hashed once per file (kept until its size or modification time changes), not once per device.
 
 ## Status UI — BUILD-NEW (Views, minSdk 24 friendly)

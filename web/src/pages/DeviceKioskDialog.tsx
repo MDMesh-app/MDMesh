@@ -42,6 +42,7 @@ import {
   useToast,
 } from '../ui';
 import { DialogTarget } from './DeviceDetailControl';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type Mode = 'launcher' | 'single';
 type Source = 'library' | 'device';
@@ -140,7 +141,7 @@ export function DeviceKioskDialog({
   useEffect(() => {
     listApplications()
       .then(setLib)
-      .catch((e) => setLibErr(e instanceof Error ? e.message : 'Failed to load library'));
+      .catch((e) => setLibErr(apiErrorText(e) || 'Failed to load library'));
   }, []);
 
   function primeFrom(list: AppInfo[]) {
@@ -178,7 +179,7 @@ export function DeviceKioskDialog({
       if (!list.length) setScanErr('The device reported no apps. Give it a moment after an update, then retry.');
     } catch (e) {
       if (abortRef.current?.signal.aborted) return;
-      setScanErr(e instanceof Error ? e.message : 'Scan failed');
+      setScanErr(apiErrorText(e) || 'Scan failed');
     } finally {
       setScanning(false);
     }
@@ -233,7 +234,7 @@ export function DeviceKioskDialog({
       );
     } catch (e) {
       if (abortRef.current?.signal.aborted) return;
-      toast.push('err', 'Icon fetch failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Icon fetch failed', apiErrorText(e));
     } finally {
       setLoadingIcons(false);
     }
@@ -269,7 +270,7 @@ export function DeviceKioskDialog({
       onQueued();
       onClose();
     } catch (e) {
-      toast.push('err', 'Custom kiosk failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Custom kiosk failed', apiErrorText(e));
     } finally {
       setBusy(false);
     }
@@ -555,7 +556,7 @@ export function ConfiguredKioskDialog({
       onQueued();
       onClose();
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'The server didn’t accept the command.');
+      setError(apiErrorText(e) || 'The server didn’t accept the command.');
     } finally {
       setBusy(false);
     }
@@ -623,7 +624,7 @@ export function ConfiguredKioskDialog({
       {waitsForSetup ? <SetupWaitHint /> : null}
       {error ? (
         <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
-          Couldn’t queue the command: {error}
+          Couldn’t queue the command: {asSentence(error)}
         </Callout>
       ) : null}
     </Modal>

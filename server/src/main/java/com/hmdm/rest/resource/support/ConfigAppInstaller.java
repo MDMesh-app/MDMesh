@@ -55,36 +55,59 @@ public class ConfigAppInstaller {
         this.hashResolver = hashResolver;
     }
 
+    /** What {@link #enqueueConfigApps} did: how many apps were queued, and how many weren't. */
+    public static final class Queued {
+        private final int queued;
+        private final int failed;
+
+        public Queued(int queued, int failed) {
+            this.queued = queued;
+            this.failed = failed;
+        }
+
+        public int getQueued() { return queued; }
+
+        /** Apps recorded as a failed command (the device's history says why) or that failed to queue (logged). */
+        public int getFailed() { return failed; }
+    }
+
     /**
      * Queue an {@code app.install} for every action=install app of the device's configuration
      * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored) is recorded as
-     * a failed command saying so instead of being sent. Returns the number queued. Throws nothing but
-     * {@link com.hmdm.persistence.DeviceGoneException} (the device was deleted meanwhile). Only the admin "sync apps"
-     * action calls this.
+     * a failed command saying so instead of being sent. An app that fails to queue (a lookup or the database) is logged
+     * and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
+     *
+     * @throws com.hmdm.persistence.DeviceGoneException the device was deleted meanwhile
+     * @throws RuntimeException the configuration's apps could not be read: nothing was queued
      */
-    public int enqueueConfigApps(Device device) {
+    public Queued enqueueConfigApps(Device device) {
         if (device == null || device.getConfigurationId() == null) {
-            return 0;
+            return new Queued(0, 0);
         }
+        List<Application> apps = installableApps(device);
         int queued = 0;
-        try {
-            long now = System.currentTimeMillis();
-            for (Application app : installableApps(device)) {
+        int failed = 0;
+        long now = System.currentTimeMillis();
+        for (Application app : apps) {
+            try {
                 AgentCommand cmd = installCommand(device, app, now);
                 commandDAO.insert(cmd);
                 if ("pending".equals(cmd.getStatus())) {
                     queued++;
+                } else {
+                    failed++;
                 }
+            } catch (DeviceGoneException e) {
+                throw e; // the device was deleted meanwhile: its caller answers as for an unknown device
+            } catch (Exception e) {
+                failed++;
+                logger.warn("Failed to queue {} for device {}", app.getPkg(), device.getNumber(), e);
             }
-            if (queued > 0) {
-                wakeHub.wake(device.getNumber(), "commands");
-            }
-        } catch (DeviceGoneException e) {
-            throw e; // the device was deleted meanwhile: its caller answers as for an unknown device
-        } catch (Exception e) {
-            logger.warn("Failed to queue configuration apps for device {}", device.getNumber(), e);
         }
-        return queued;
+        if (queued > 0) {
+            wakeHub.wake(device.getNumber(), "commands");
+        }
+        return new Queued(queued, failed);
     }
 
     /**

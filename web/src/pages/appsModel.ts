@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAppConfigLinks, listApplications, type Application } from '../api/applications';
 import { getServerBaseUrl } from '../api/configurations';
 import { isDeployableLibraryApp, isHostedHere } from '../data/apps';
+import { apiErrorText } from '../api/errorText';
 
 /** Order of the Custom APK source choices. */
 export const FILE_EXTS = ['.apk', '.apks', '.xapk', '.apkm', '.zip'] as const;
@@ -216,5 +217,5 @@ export function formatBytes(n: number): string {
 }
 
 export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : '';
+  return apiErrorText(e);
 }

@@ -160,4 +160,28 @@ describe('configurations list', () => {
     expect(await screen.findByText('Configuration deleted')).toBeTruthy();
     await loaded();
   });
+  it('says in words why a Duplicate failed when the server answers with a key', async () => {
+    const fetch = stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/configurations/search') return [WAREHOUSE];
+      if (p === '/private/agent/v1/configurations/syncSummary') return [];
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).includes('/configurations/copy')
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.internal.server', data: null }))
+        : base(input, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/configurations' });
+    const card = within(await screen.findByRole('article', { name: 'Warehouse' }));
+    fireEvent.click(card.getByRole('button', { name: /Duplicate/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Duplicate configuration' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Duplicate' }));
+    expect(
+      await screen.findByText('The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('error.internal.server')).toBeNull();
+    await settled();
+  });
 });

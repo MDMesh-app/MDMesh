@@ -73,6 +73,9 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- Console: an error the server answers with a common key (a server error, permission denied, not found, an
+  incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
+  `error.internal.server`.
 - Users: a save that fails for any reason but a taken login no longer says **That login is already in use**. It reports
   a server error, and the server log has the cause.
 

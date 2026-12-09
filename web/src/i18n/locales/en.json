@@ -1,4 +1,19 @@
 {
+  "api.error.commandInvalid": {
+    "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
+  },
+  "api.error.deviceNotFound": {
+    "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
+  },
+  "api.error.internalServer": {
+    "defaultMessage": "The server couldn’t do this. Try again. If it keeps failing, the server log has the cause."
+  },
+  "api.error.notFound": {
+    "defaultMessage": "The server no longer has this. It may have been deleted. Reload the page."
+  },
+  "api.error.permissionDenied": {
+    "defaultMessage": "You don’t have permission to do this."
+  },
   "app.notFound.empty": {
     "defaultMessage": "No page here"
   },

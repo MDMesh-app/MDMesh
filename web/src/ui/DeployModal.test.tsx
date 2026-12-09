@@ -69,10 +69,10 @@ describe('DeployModal results', () => {
       new URL(path, 'http://console').pathname.endsWith('/devices/search') ? { devices: { items } } : null,
     );
     const base = fetch.getMockImplementation()!;
-    // Two different refusals; the server's own text has no full stop.
+    // Two different refusals, one a server key the console says in words; the server's own text has no full stop.
     const refusals: Record<string, string> = {
       'WH-2': "Cannot install: the APK's SHA-256 could not be looked up; try again",
-      'WH-4': 'error.agent.command.wiped',
+      'WH-4': 'error.permission.denied',
     };
     fetch.mockImplementation(async (input, init) => {
       const refusal = Object.entries(refusals).find(([n]) => String(input).includes(`/devices/${n}/commands`));
@@ -106,7 +106,7 @@ describe('DeployModal results', () => {
     expect(t.className).toContain('warn');
     expect(t.textContent).toContain(
       "1 device queued, 2 failed. Cannot install: the APK's SHA-256 could not be looked up; try again. "
-        + 'The device was wiped, so it takes no more commands.',
+        + 'You don’t have permission to do this.',
     );
     await settled();
   });

@@ -16,6 +16,7 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
 
 New
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
@@ -78,6 +79,8 @@ Fixes
   fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
   reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
+- Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
+  kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
 - Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can

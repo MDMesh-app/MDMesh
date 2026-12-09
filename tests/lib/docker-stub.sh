@@ -6,7 +6,8 @@
 # listed succeeds and prints nothing. Knobs, from the environment of the run:
 #   STUB_STATE    the database's settings/devices count (default 1/0)
 #   STUB_ADMIN    the admin account's passwordreset (t or f)
-#   STUB_REPAIRS  the database repairs' postcondition (default 1)
+#   STUB_REPAIRS  0: the database repairs (install/sql/post_seed.sql) fail. A run of them adds "psql: post-seed repairs"
+#                 to $STUB_LOG
 #   STUB_EDGE     what inspect says of the edge container (default running)
 #   STUB_BIND     the edge's port bindings once the stack's `up` ran (none before it); "fail" makes inspect fail
 #   STUB_UP_FAIL  1: the stack's `up` fails (exit 99), which ends the run
@@ -52,8 +53,9 @@ case "$*" in
   *psql*"pg_database_size"*) echo "${DB_SIZE:-1024}" ;;
   *psql*"FROM settings)||"*) echo "${STUB_STATE:-1/0}" ;;
   *psql*"SELECT passwordreset FROM users"*) echo "${STUB_ADMIN:-}" ;;
-  *psql*"createnewdevices AND"*) echo "${STUB_REPAIRS:-1}" ;;
-  *psql*) cat >> "$STUB_LOG.stdin" ;;
+  *psql*)
+    in=$(cat); printf '%s\n' "$in" >> "$STUB_LOG.stdin"
+    case "$in" in "-- Post-seed repairs"*) echo "psql: post-seed repairs" >> "$STUB_LOG"; [ "${STUB_REPAIRS:-1}" = 1 ] || exit 3 ;; esac ;;
   *" pg_dump "*)
     printf PGDMP
     [ "${DUMP_FAIL:-}" != 1 ] || { echo 'pg_dump: error: connection to server failed' >&2; exit 1; } ;;

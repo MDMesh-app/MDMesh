@@ -46,9 +46,10 @@ import { Segmented } from './Segmented';
 import { SkeletonRows } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import './BulkModals.css';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 const plural = (n: number, word = 'device') => `${n} ${word}${n === 1 ? '' : 's'}`;
-const errText = (e: unknown) => (e instanceof Error ? e.message : '');
+const errText = apiErrorText;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Run action
@@ -295,7 +296,7 @@ export function RunActionModal({
       );
       finish();
     } catch (e) {
-      setSendErr(`Couldn’t queue the command: ${errText(e) || 'the server didn’t accept it'}.`);
+      setSendErr(`Couldn’t queue the command: ${asSentence(errText(e) || 'the server didn’t accept it')}`);
     } finally {
       setBusy(false);
     }

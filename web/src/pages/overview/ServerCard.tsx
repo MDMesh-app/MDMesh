@@ -1,11 +1,15 @@
 // The Overview's Server card: the running version, and an update on offer, running or failed.
 import type { ReactNode } from 'react';
-import { isApplyTerminal, type UpdateStatus } from '../../api/updates';
+import { useIntl } from 'react-intl';
+import type { UpdateStatus } from '../../api/updates';
 import {
+  applyOutcome,
   applyPhaseLabel,
   blockedShort,
   lastCheckError,
   missedSecurityShort,
+  outcomeFailed,
+  rollbackCardMessages,
   unverifiedRelease,
   upToDate,
   updateOffer,
@@ -19,9 +23,12 @@ import { ButtonAnchor, ButtonLink, Card, CardHeader, cx, IconCheck, IconShield, 
  * update shows its progress or the way to recovery instead.
  */
 export function ServerCard({ status }: { status: UpdateStatus }) {
+  const intl = useIntl();
   const apply = status.apply;
-  const active = !!apply && !isApplyTerminal(apply.phase);
-  const failed = !!apply && (apply.phase === 'failed' || apply.phase === 'rolled_back');
+  // A Roll back that worked is no failure: the card goes on to what is on offer.
+  const outcome = applyOutcome(apply);
+  const active = outcome === 'updating' || outcome === 'rollingBack';
+  const failed = outcomeFailed(outcome);
   const channel = status.channel ? ` · ${status.channel} channel` : '';
 
   const offer = updateOffer(status);
@@ -29,7 +36,13 @@ export function ServerCard({ status }: { status: UpdateStatus }) {
   if (active && apply) {
     panel = (
       <div className="v2-ov-srv__panel">
-        <span className="v2-ov-srv__title">Updating to {apply.toVersion}</span>
+        <span className="v2-ov-srv__title">
+          {outcome === 'rollingBack' ? (
+            intl.formatMessage(rollbackCardMessages.running, { version: apply.fromVersion })
+          ) : (
+            <>Updating to {apply.toVersion}</>
+          )}
+        </span>
         <span className="v2-ov-srv__line is-warn">
           <StatusDot tone="warn" />
           {applyPhaseLabel(apply.phase)}
@@ -42,7 +55,13 @@ export function ServerCard({ status }: { status: UpdateStatus }) {
   } else if (failed && apply) {
     panel = (
       <div className="v2-ov-srv__panel">
-        <span className="v2-ov-srv__title">{apply.phase === 'rolled_back' ? 'Update rolled back' : 'Update failed'}</span>
+        <span className="v2-ov-srv__title">
+          {outcome === 'rollbackFailed'
+            ? intl.formatMessage(rollbackCardMessages.failed)
+            : outcome === 'updateRolledBack'
+              ? 'Update rolled back'
+              : 'Update failed'}
+        </span>
         {apply.error ? <span className="v2-ov-srv__line is-alert">{apply.error}</span> : null}
         {/* /recovery is served outside the SPA. */}
         <ButtonAnchor size="sm" href="/recovery">

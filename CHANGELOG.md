@@ -28,10 +28,6 @@ New
   only.
 
 Fixes
-- New agents can download the next verified APK while the current app installs, when the server accepts a
-  two-app window. Android still installs the apps one at a time.
-- App installs are delivered one at a time. The agent reports command results immediately and picks up the next
-  pending install without waiting for its next scheduled check-in.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
@@ -49,6 +45,8 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- App installs are delivered one at a time. The agent reports command results immediately and picks up the next
+  pending install without waiting for its next scheduled check-in.
 - Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
   refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
 - Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
@@ -72,6 +70,8 @@ Fixes
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+- New agents can download the next verified APK while the current app installs, when the server accepts a
+  two-app window. Android still installs the apps one at a time.
 - Configurations: a device that checks in while a configuration is being saved gets the configuration from before the
   save or after it. It could get a mix of both, for one check-in: a kiosk switched to another app could come out with
   no app pinned. A configuration queued for a device that is offline (by Retry apply, say) is sent as it is when the

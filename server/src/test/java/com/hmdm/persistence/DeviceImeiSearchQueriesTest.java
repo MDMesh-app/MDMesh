@@ -9,6 +9,7 @@ import com.google.inject.Injector;
 import com.google.inject.name.Names;
 import com.hmdm.guice.module.PersistenceModule;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceListSortBy;
 import com.hmdm.persistence.domain.DeviceSearchRequest;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.DeviceLookupItem;
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -389,5 +391,25 @@ public class DeviceImeiSearchQueriesTest {
         DeviceSearchRequest notKiosk = request(c, u, null);
         notKiosk.setKioskMode(false);
         matches(notKiosk, agentOff, moved);
+    }
+
+    @Test
+    public void sortingByKioskModeReadsWhatTheDeviceReportsWhicheverAgentItRuns() throws Exception {
+        int c = customer(), u = user(c, true);
+        int agentKiosk = kioskDevice(c, "agent-kiosk-" + c, true, null);
+        int agentOff = kioskDevice(c, "agent-off-" + c, false, null);
+        int legacyKiosk = kioskDevice(c, "legacy-kiosk-" + c, null, true);
+        int moved = kioskDevice(c, "moved-" + c, false, true);
+        int unreported = kioskDevice(c, "unreported-" + c, null, null);
+        DeviceSearchRequest r = request(c, u, null);
+        r.setSortBy(DeviceListSortBy.KIOSK_MODE);
+        r.setSortDir("ASC");
+        List<Integer> order = new ArrayList<>();
+        for (Device d : injector.getInstance(DeviceMapper.class).getAllDevices(r)) order.add(d.getId());
+        // Not reported first, then not in kiosk mode, then in kiosk mode; within each, any order.
+        assertEquals(5, order.size());
+        assertEquals(Collections.singletonList(unreported), order.subList(0, 1));
+        assertEquals(new HashSet<>(Arrays.asList(agentOff, moved)), new HashSet<>(order.subList(1, 3)));
+        assertEquals(new HashSet<>(Arrays.asList(agentKiosk, legacyKiosk)), new HashSet<>(order.subList(3, 5)));
     }
 }

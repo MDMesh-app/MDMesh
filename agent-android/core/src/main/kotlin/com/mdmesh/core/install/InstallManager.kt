@@ -45,9 +45,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -434,23 +436,33 @@ class InstallManager @Inject constructor(
     }
 
     /** Protected from the sweep before its first byte; [install] releases it (also when this fails). */
-    private fun download(url: String, downloaded: MutableList<File>): File {
+    private suspend fun download(url: String, downloaded: MutableList<File>): File {
         val dest = downloads.newFile()
         downloaded += dest
         val request = Request.Builder().url(url).build()
         val client = if (request.isHttps) httpsClient else httpClient
-        client.newCall(request).execute().use { response ->
-            val refused = response.header("Location")?.takeIf { request.isHttps && response.isRedirect }
-            if (refused != null) {
-                val target = response.request.url.resolve(refused)
-                if (target?.scheme == "http") error("refused redirect from HTTPS to ${target.redact()}")
-                error("unfollowable redirect (HTTP ${response.code})")
-            }
-            if (!response.isSuccessful) error("HTTP ${response.code} for ${request.url.redact()}")
-            val body = response.body ?: error("empty response body for ${request.url.redact()}")
-            body.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
+        val call = client.newCall(request)
+        return suspendCancellableCoroutine { continuation ->
+            // This body runs on the IO dispatcher. Keep ownership of dest until the socket read has stopped.
+            continuation.invokeOnCancellation { call.cancel() }
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            continuation.resumeWith(runCatching {
+                call.execute().use { writeDownload(it, request, dest) }
+                dest
+            })
         }
-        return dest
+    }
+
+    private fun writeDownload(response: Response, request: Request, dest: File) {
+        val refused = response.header("Location")?.takeIf { request.isHttps && response.isRedirect }
+        if (refused != null) {
+            val target = response.request.url.resolve(refused)
+            if (target?.scheme == "http") error("refused redirect from HTTPS to ${target.redact()}")
+            error("unfollowable redirect (HTTP ${response.code})")
+        }
+        if (!response.isSuccessful) error("HTTP ${response.code} for ${request.url.redact()}")
+        val body = response.body ?: error("empty response body for ${request.url.redact()}")
+        body.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
     }
 
     // Download/verification failures are intentionally non-fatal to this install.

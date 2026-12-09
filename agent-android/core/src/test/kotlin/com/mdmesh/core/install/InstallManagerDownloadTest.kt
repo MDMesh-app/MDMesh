@@ -9,6 +9,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -282,6 +284,39 @@ class InstallManagerDownloadTest {
             proceed.countDown()
         }
         withTimeout(5_000) { while (leftovers().isNotEmpty()) delay(10) }
+    }
+
+    @Test
+    fun `discarding a streaming prefetch cancels the HTTP read and removes its cache file`() = runBlocking {
+        MockWebServer().use { server ->
+            val reading = CountDownLatch(1)
+            val failed = CountDownLatch(1)
+            val client = OkHttpClient.Builder().eventListener(object : EventListener() {
+                override fun responseBodyStart(call: Call) {
+                    if (call.request().url.encodedPath == "/next.apk") reading.countDown()
+                }
+
+                override fun callFailed(call: Call, ioe: IOException) {
+                    if (call.request().url.encodedPath == "/next.apk" && call.isCanceled()) failed.countDown()
+                }
+            }).build()
+            val manager = InstallManager(
+                context, InstallResultBus(), client, InstallIntegrityPolicy(), succeedsImmediately,
+            )
+            server.enqueue(MockResponse().setBody(Buffer().write(apk)))
+            server.enqueue(MockResponse().setBody("a".repeat(8192)).throttleBody(1, 1, TimeUnit.SECONDS))
+            val first = request(server.url("/first.apk").toString(), "com.example.first")
+            val next = request(server.url("/next.apk").toString(), "com.example.next")
+
+            assertEquals(InstallOutcome.Success, manager.install(first, next))
+            try {
+                assertTrue("the speculative body is streaming", reading.await(5, TimeUnit.SECONDS))
+            } finally {
+                manager.discardPrefetch()
+            }
+            assertTrue("the read exited because the call was cancelled", failed.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000) { while (leftovers().isNotEmpty()) delay(10) }
+        }
     }
 
     @Test

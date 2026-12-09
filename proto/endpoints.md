@@ -125,6 +125,9 @@ two adjacent installs. Servers that honor it return `appInstallWindow: 2`. Only 
 following APK while Android installs the first. Installation sessions are serial. Old servers can continue to serve
 new agents without enabling prefetch.
 
+Pending APK installs have six hours from queuing to reach their delivery window. Other pending commands expire
+after one hour. The delivered-command deadline is six hours from delivery.
+
 `events` are the agent's buffered lifecycle events, oldest first. `eventsAccepted` (protocol 1.12) is how many of
 them, counted from the first, the server consumed; the agent drops those and sends the rest on its next check-in. The
 server stores at most 500 per check-in, in one transaction. It skips an event whose `type` isn't 1 to 64 of

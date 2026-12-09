@@ -508,11 +508,9 @@ public class AgentResource {
             }
         }
 
-        // Lazily expire commands nobody acted on before delivering more. Undelivered (pending)
-        // commands age out by creation (60 min — the doze-proof heartbeat ~10 min reaches a parked
-        // device well before that). DELIVERED commands age by delivery time with a much longer
-        // leash (6 h): the device HAS them — a slow install on metered network must not be
-        // expired out from under its own genuine result.
+        // Pending commands age from creation. APK installs have six hours to wait for their delivery window
+        // because an earlier download can occupy it for over an hour. Other pending commands expire after an
+        // hour. Delivered commands still have six hours from delivery for the device to report a result.
         commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L);
 
         // Gate pending commands by capability-token set membership, reusing the matrix this very

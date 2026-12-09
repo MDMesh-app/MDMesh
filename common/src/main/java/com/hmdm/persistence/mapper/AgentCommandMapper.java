@@ -64,13 +64,14 @@ public interface AgentCommandMapper {
                             @Param("completedAt") Long completedAt);
 
     /**
-     * Two-tier lazy expiry: PENDING ages by creation time, but DELIVERED ages by delivery time
-     * with its own (longer) leash — the device already holds a delivered command, and expiring it
-     * by createdAt was killing slow in-flight installs at the 60-minute mark.
+     * Pending commands age by creation time. APK installs waiting for their delivery window get the longer
+     * APK transfer allowance, so a slow install ahead of them cannot leave them with the short command deadline.
+     * Delivered commands take the longer allowance from their own delivery time.
      */
     @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now} " +
             "WHERE deviceNumber = #{deviceNumber} AND (" +
-            "(status = 'pending' AND createdAt < #{pendingCutoff}) OR " +
+            "(status = 'pending' AND createdAt < CASE WHEN type = 'app.install' " +
+            "THEN #{deliveredCutoff} ELSE #{pendingCutoff} END) OR " +
             "(status = 'delivered' AND deliveredAt IS NOT NULL AND deliveredAt < #{deliveredCutoff}))"})
     void expireStale(@Param("deviceNumber") String deviceNumber, @Param("pendingCutoff") long pendingCutoff,
                      @Param("deliveredCutoff") long deliveredCutoff, @Param("now") long now);

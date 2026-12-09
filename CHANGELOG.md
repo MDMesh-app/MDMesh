@@ -81,6 +81,10 @@ Fixes
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
 - Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
   kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
+  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
+  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
+  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
 - A device whose agent can't apply app permission rules (agents before 0.5.0, or not the device owner) no longer says its
   configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
   says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers

@@ -47,6 +47,13 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.configApps.notQueued": {
+    "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
+    "description": "Install configuration apps: apps that got no install command (no SHA-256, or a server error)"
+  },
+  "device.configApps.someNotQueued": {
+    "defaultMessage": "Some configuration apps weren’t queued"
+  },
   "device.kiosk.setupWait.enterCovers": {
     "defaultMessage": "Setup isn’t finished; entering now covers it."
   },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   getDeviceByNumber,
@@ -237,6 +237,16 @@ const retryMessages = defineMessages({
     id: 'device.retryApply.buildFailed',
     defaultMessage: 'The configuration can’t be built. See the server log.',
     description: 'Retry apply: the server could not build the configuration, a server plugin failing on it for example',
+  },
+});
+
+const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQueued: { failed: number } }>({
+  someNotQueued: { id: 'device.configApps.someNotQueued', defaultMessage: 'Some configuration apps weren’t queued' },
+  notQueued: {
+    id: 'device.configApps.notQueued',
+    defaultMessage:
+      '{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.',
+    description: 'Install configuration apps: apps that got no install command (no SHA-256, or a server error)',
   },
 });
 
@@ -677,7 +687,14 @@ export function DeviceDetailPage() {
     setBusy(true);
     try {
       const res = await syncConfigApps(number);
-      toast.push('ok', 'Install configuration apps queued', `${res.queued} install command${res.queued === 1 ? '' : 's'} queued.`);
+      const queued = `${res.queued} install command${res.queued === 1 ? '' : 's'} queued.`;
+      if (res.failed) {
+        toast.push(
+          'warn',
+          intl.formatMessage(configAppsMessages.someNotQueued),
+          `${queued} ${intl.formatMessage(configAppsMessages.notQueued, { failed: res.failed })}`,
+        );
+      } else toast.push('ok', 'Install configuration apps queued', queued);
       refresh();
     } catch (e) {
       toast.push('err', 'Install configuration apps failed', commandErrorText(e));

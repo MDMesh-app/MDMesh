@@ -49,6 +49,7 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -554,7 +555,9 @@ public class AgentResource {
         // retry window (markCheckedIn), so that now closes only after a check-in gets this far.
         commandDAO.touchLastUpdate(deviceNumber);
 
-        List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
+        List<AgentCommand> pending = new ArrayList<>(commandDAO.listPending(deviceNumber));
+        // An eligible wipe must not wait behind an enrollment's install windows. Other commands keep FIFO order.
+        pending.sort(Comparator.comparing(command -> !WIPE_COMMAND.equals(command.getType())));
         // Return to configured kiosk: the kiosk the configuration defines now, built once before any claim. A refusal
         // fails those rows with the reason; any other error (the database) holds them.
         String configuredKiosk = null;

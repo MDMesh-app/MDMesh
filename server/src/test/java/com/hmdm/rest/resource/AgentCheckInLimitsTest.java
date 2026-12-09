@@ -107,6 +107,7 @@ public class AgentCheckInLimitsTest {
         @Override public AgentCommand claimForDelivery(AgentCommand command, Long now) {
             return pending.remove(command) ? command : null;
         }
+        @Override public void markWiped(String n, long now) { }
         DeviceState state;
         final List<String> androidVersions = new ArrayList<>();
         /** Set: the database fails the state's write with this SQL state. */
@@ -657,6 +658,18 @@ public class AgentCheckInLimitsTest {
                     + "\",\"sha256\":\"" + String.join("", Collections.nCopies(64, "a")) + "\"}"
                 : "{}");
         return command;
+    }
+
+    @Test
+    public void aWipeIsNotHeldBehindAnInstallWindow() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "app.install"));
+        commands.pending.add(queuedCommand(3, "device.wipe"));
+
+        AgentCheckInResponse response = (AgentCheckInResponse) checkin(new AgentCheckInRequest()).getData();
+        assertEquals(1, response.getCommands().size());
+        assertEquals("device.wipe", response.getCommands().get(0).getType());
+        assertEquals(Arrays.asList(1, 2), Arrays.asList(commands.pending.get(0).getId(), commands.pending.get(1).getId()));
     }
 
     @Test

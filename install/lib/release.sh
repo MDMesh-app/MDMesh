@@ -31,6 +31,29 @@ print({"apk":asset("mdmesh-agent.apk"),"manifest":asset("manifest.json"),
 _mdm_manifest_apk() { python3 -c 'import sys,json;print(json.load(open(sys.argv[2]))["components"]["apk"][sys.argv[1]])' "$1" "$2" 2>/dev/null || true; }
 # _mdm_manifest_version FILE: the manifest's top-level "version" (release/build-manifest.sh: the tag without its "v").
 _mdm_manifest_version() { python3 -c 'import sys,json;v=json.load(open(sys.argv[1])).get("version");print(v if isinstance(v,str) else "")' "$1" 2>/dev/null || true; }
+# mdm_agent_ck_ok CK: CK looks like an APK signing-certificate checksum (unpadded base64url of a SHA-256: 43 characters
+# of A-Z a-z 0-9 _ -). The installers bake it into the console, and setup.sh writes it to .env, which it reads as root
+# on every re-run, so nothing else may go there.
+# (The letters are spelled out: a range like A-Z follows the locale and matches non-ASCII letters under en_US.UTF-8.)
+mdm_agent_ck_ok() { case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;; esac; [ "${#1}" -eq 43 ]; }
+
+# mdm_kept_agent_ck APK_DIR VERSION PUBKEY READER: prints the agent's signing checksum from the manifest the supervisor
+# kept for release VERSION (APK_DIR/vVERSION.manifest.json and its .minisig, supervisor/server.js keep()), after checking
+# it again as mdm_fetch_release_apk would: it verifies with minisign against PUBKEY, it is VERSION's, and the checksum is
+# well formed. Fails, printing nothing, when there is no such manifest or it doesn't pass. READER FILE prints a file
+# that may be missing (failing then): APK_DIR is the supervisor's, so the native installer reads it as that account
+# (svc_cat). The files are copied into a private directory first, so what is checked is what is read.
+mdm_kept_agent_ck() {
+  local m="$1/v$2.manifest.json" d ck="" ms=${MDM_MINISIGN:-minisign}
+  [[ "$2" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || return 1
+  d=$(mktemp -d) || return 1
+  if "$4" "$m" > "$d/manifest.json" && "$4" "$m.minisig" > "$d/manifest.json.minisig" \
+     && "$ms" -V -p "$3" -m "$d/manifest.json" >/dev/null 2>&1 && [ "$(_mdm_manifest_version "$d/manifest.json")" = "$2" ]; then
+    ck=$(_mdm_manifest_apk signatureChecksum "$d/manifest.json")
+  fi
+  rm -rf -- "$d"
+  mdm_agent_ck_ok "$ck" && printf '%s\n' "$ck"
+}
 
 # mdm_fetch_release_apk GITHUB_REPO PUBKEY DIR LOG [VERSION]: fetch a release of GITHUB_REPO (owner/name) into DIR (an
 # existing private directory the caller owns and removes) and verify it as described above, sending tool output to LOG.

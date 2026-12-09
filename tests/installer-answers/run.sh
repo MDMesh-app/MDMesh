@@ -940,6 +940,31 @@ for e in restarting running; do
   ok
 done
 
+# The same run to the end when GitHub can't be reached (curl answers 000): the console keeps the agent an earlier run
+# verified (.env's three VITE_AGENT_* lines stay), says so, and builds the stack with it. One the caller exports is
+# never kept: with none in .env, the debug defaults.
+CK_PREV=$(printf 'P%.0s' $(seq 43))
+mkdir -p "$WORK/stubs-down"; printf '#!/bin/sh\nprintf 000; exit 7\n' > "$WORK/stubs-down/curl"; chmod +x "$WORK/stubs-down/curl"
+for c in env caller; do
+  rm -rf -- "$WORK/src10"; mkdir -p "$WORK/src10/install"; cp_setup "$WORK/src10"; cp -R -- "$REPO/install/lib" "$REPO/install/sql" "$WORK/src10/install/"
+  printf '%s\n' DB_PASSWORD=x HASH_SECRET=y BASE_URL=https://mdm.example.com SITE_ADDRESS=mdm.example.com \
+    COMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml COMPOSE_PROFILES= IMAGE_OWNER=local GITHUB_REPO=o/r > "$WORK/src10/.env"
+  [ "$c" = caller ] || printf '%s\n' VITE_AGENT_PACKAGE=com.mdmesh.agent "VITE_AGENT_CHECKSUM=$CK_PREV" VITE_AGENT_APK_URL=/files/agent.apk >> "$WORK/src10/.env"
+  : > "$WORK/full.log"; RC=0
+  (cd "$WORK/src10" && env -i PATH="$WORK/stubs-down:$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/full.log" STUB_EDGE=running \
+    STUB_BIND="$EDGE_BOTH" MDM_EDGE_SETTLE=0 VITE_AGENT_CHECKSUM="$CK_PREV" bash ./setup.sh < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
+  if [ "$c" = env ]; then
+    want="VITE_AGENT_PACKAGE=com.mdmesh.agent VITE_AGENT_CHECKSUM=$CK_PREV VITE_AGENT_APK_URL=/files/agent.apk "
+    say="the console keeps the agent an earlier run verified (signing checksum $CK_PREV)"
+  else
+    want="VITE_AGENT_PACKAGE= VITE_AGENT_CHECKSUM= VITE_AGENT_APK_URL= "; say="the console keeps its debug enrollment defaults"
+  fi
+  { [ "$RC" = 0 ] && grep -qE ' up -d --build$' "$WORK/full.log" && [ "$(grep '^VITE_AGENT_' "$WORK/src10/.env" | tr '\n' ' ')" = "$want" ] \
+    && grep -qF "$say" "$WORK/out/o" "$WORK/out/e"; } \
+    || { fail "a setup.sh re-run with GitHub unreachable, the checksum from $c: .env not \"$want\", or no \"$say\" (rc $RC)"; show; }
+  ok
+done
+
 # The same run to the end in domain mode, with a list that leaves the domain file out: when neither port is found
 # published (or Docker can't say), it says so, with the .env line, and claims no open port. Other summaries are as always.
 for c in "docker-compose.yml:$D||fail|claim" "docker-compose.yml:mine.yml||$EDGE_443|claim" 'docker-compose.yml:mine.yml||{}|line' \

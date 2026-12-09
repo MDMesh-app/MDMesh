@@ -7,9 +7,11 @@ import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import com.hmdm.persistence.domain.UploadedFile;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.json.agent.DesiredKioskBackgroundImage;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.Fakes.FakeMapper;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -35,8 +37,8 @@ public class ConfigReconcilerBackgroundUrlTest {
         int fileReads;
 
         Dao() {
-            super(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    "/tmp", 0, "com.mdmesh.agent");
+            super(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null, null, null, null, null, null,
+                    null, null, null, null, "/tmp", 0, "com.mdmesh.agent");
         }
 
         @Override public Configuration getConfigurationById(Integer id) { return configuration; }

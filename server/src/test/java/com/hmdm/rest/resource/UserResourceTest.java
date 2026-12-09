@@ -1903,7 +1903,7 @@ public class UserResourceTest {
         }
     }
 
-    /** UserMapper backed by {@link #users}; the find* methods return copies, like a fresh query would. */
+    /** Throws the write failure the test set up, once, after running what happens meanwhile. */
     private void throwIfFailing() {
         RuntimeException e = failNextWrite;
         failNextWrite = null;
@@ -1914,6 +1914,7 @@ public class UserResourceTest {
         throw e;
     }
 
+    /** UserMapper backed by {@link #users}; the find* methods return copies, like a fresh query would. */
     private UserMapper fakeMapper() {
         return (UserMapper) Proxy.newProxyInstance(UserMapper.class.getClassLoader(), new Class<?>[]{UserMapper.class},
                 (proxy, method, args) -> {

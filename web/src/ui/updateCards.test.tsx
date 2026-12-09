@@ -6,6 +6,7 @@ import type { UpdateStatus } from '../api/updates';
 import { SupervisorProvider } from '../data/useSupervisor';
 import { ServerCard } from '../pages/overview/ServerCard';
 import { ROLES, renderInConsole } from '../test/console';
+import { rollbackStatus } from '../test/rollbackStatus';
 import { Sidebar } from './Sidebar';
 
 const STATUS: UpdateStatus = {
@@ -117,5 +118,52 @@ describe('Overview Server card: no "Up to date" while a newer release can’t be
     stub(st);
     renderInConsole(<ServerCard status={st} />);
     expect(screen.getByText('The last update check failed.')).toBeTruthy();
+  });
+});
+
+describe('a Roll back (from /recovery) on the sidebar card and the Overview Server card', () => {
+  // Back on 0.6.0 after a Roll back from 0.6.1; 0.6.2 is on offer and has 0.6.1's security fixes.
+  const at = (state: 'running' | 'worked' | 'failed'): UpdateStatus => ({
+    ...STATUS,
+    latest: '0.6.2',
+    missedSecurity: ['0.6.1'],
+    ...rollbackStatus(state),
+  });
+  const OFFER = 'Includes security fixes from 0.6.1 that this server is missing.';
+
+  it('that worked is no failed update: the cards show the update on offer, not "rolled back" or recovery', async () => {
+    const st = at('worked');
+    sidebar(st);
+    await screen.findByText(OFFER);
+    expect(screen.queryByText(/Update rolled back|Update failed|Open recovery/)).toBeNull();
+    vi.unstubAllGlobals();
+    stub(st);
+    renderInConsole(<ServerCard status={st} />);
+    expect(screen.getAllByText(OFFER)).toHaveLength(2);
+    expect(screen.queryByText(/Update rolled back|Update failed|Open recovery/)).toBeNull();
+  });
+
+  it('that failed says the Roll back failed, with the way to recovery', async () => {
+    const st = at('failed');
+    sidebar(st);
+    const card = (await screen.findByText('Roll back failed')).closest('.v2-updcard') as HTMLElement;
+    expect(card.getAttribute('href')).toBe('/recovery');
+    vi.unstubAllGlobals();
+    stub(st);
+    renderInConsole(<ServerCard status={st} />);
+    expect(screen.getAllByText('Roll back failed')).toHaveLength(2);
+    expect(screen.queryByText(/Update rolled back|Update failed/)).toBeNull();
+  });
+
+  it('while it runs names the version it rolls back from, not an update to no version', async () => {
+    const st = at('running');
+    sidebar(st);
+    await screen.findByText('Roll back from 0.6.1');
+    vi.unstubAllGlobals();
+    stub(st);
+    renderInConsole(<ServerCard status={st} />);
+    expect(screen.getAllByText('Roll back from 0.6.1')).toHaveLength(2);
+    expect(screen.getAllByText('Rolling back…')).toHaveLength(2);
+    expect(screen.queryByText(/Updating to/)).toBeNull();
   });
 });

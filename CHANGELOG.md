@@ -79,6 +79,8 @@ Fixes
   fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
   reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
+- Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
+  kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

@@ -159,12 +159,13 @@ function useLibrary(enabled: boolean) {
   return { apps, err };
 }
 
-const bulkModalMessages = defineMessages<{ partlySent: { queued: number; rest: number; reason: string } }>({
+const bulkModalMessages = defineMessages<{ partlySent: { queued: number; skipped: number; rest: number; reason: string } }>({
   partlySent: {
     id: 'devices.bulk.partlySent',
     defaultMessage:
-      'Queued for {queued, plural, one {# device} other {# devices}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}',
-    description: 'A send to several devices that stopped part-way; reason is why the rest were not sent',
+      'Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}',
+    description:
+      'A send to several devices that stopped part-way: queued, skipped by the server, and not sent; reason is why the rest were not sent',
   },
 });
 
@@ -286,9 +287,9 @@ export function RunActionModal({
         }
       } catch (e) {
         if (sent === 0) throw e;
-        // Some configurations' devices already have it: say so, and why the rest don't.
+        // Some configurations' devices already have it: say so, and why the rest don't. Every device is counted once.
         const rest = deviceIds.length - sent;
-        const text = intl.formatMessage(bulkModalMessages.partlySent, { queued, rest, reason: commandErrorText(e) });
+        const text = intl.formatMessage(bulkModalMessages.partlySent, { queued, skipped, rest, reason: commandErrorText(e) });
         toast.push(...bulkToast(intl, 'Custom kiosk', queued, skipped + rest, text));
         finish();
         return;

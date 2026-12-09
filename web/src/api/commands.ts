@@ -64,7 +64,7 @@ export interface BulkCommandResult {
   skipped: number[];
 }
 
-const bulkMessages = defineMessages<{ nothingQueued: { action: string } }>({
+const bulkToastMessages = defineMessages<{ nothingQueued: { action: string } }>({
   nothingQueued: { id: 'devices.bulk.nothingQueued', defaultMessage: '{action}: nothing queued' },
 });
 
@@ -79,7 +79,7 @@ export function bulkToast(
   notQueued: number,
   text: string,
 ): ['ok' | 'warn' | 'err', string, string] {
-  if (queued === 0 && notQueued > 0) return ['err', intl.formatMessage(bulkMessages.nothingQueued, { action }), text];
+  if (queued === 0 && notQueued > 0) return ['err', intl.formatMessage(bulkToastMessages.nothingQueued, { action }), text];
   return [notQueued > 0 ? 'warn' : 'ok', `${action} queued`, text];
 }
 

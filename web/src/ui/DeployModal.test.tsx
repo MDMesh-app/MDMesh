@@ -63,19 +63,26 @@ describe('DeployModal device presence', () => {
 });
 
 describe('DeployModal results', () => {
-  it('says why devices failed, and is amber when some were queued', async () => {
+  it('says why devices failed, each reason its own sentence, and is amber when some were queued', async () => {
+    const items = [...DEVICES, { id: 4, number: 'WH-4', description: 'Dock', lastUpdate: NOW - 60_000 }];
     const fetch = stubApi((path) =>
-      new URL(path, 'http://console').pathname.endsWith('/devices/search') ? { devices: { items: DEVICES } } : null,
+      new URL(path, 'http://console').pathname.endsWith('/devices/search') ? { devices: { items } } : null,
     );
     const base = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) =>
-      String(input).includes('/devices/WH-2/commands')
-        ? new Response(
-            JSON.stringify({ status: 'ERROR', message: 'Cannot install: the APK’s SHA-256 could not be looked up', data: null }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          )
-        : base(input, init),
-    );
+    // Two different refusals; the server's own text has no full stop.
+    const refusals: Record<string, string> = {
+      'WH-2': "Cannot install: the APK's SHA-256 could not be looked up; try again",
+      'WH-4': 'error.agent.command.wiped',
+    };
+    fetch.mockImplementation(async (input, init) => {
+      const refusal = Object.entries(refusals).find(([n]) => String(input).includes(`/devices/${n}/commands`));
+      return refusal
+        ? new Response(JSON.stringify({ status: 'ERROR', message: refusal[1], data: null }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : base(input, init);
+    });
     render(
       <ToastProvider>
         <DeployModal
@@ -87,8 +94,8 @@ describe('DeployModal results', () => {
     );
     await screen.findByText('WH-1');
     await settled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 2 shown' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Deploy to 2 devices' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 3 shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy to 3 devices' }));
 
     const region = await screen.findByRole('region', { name: 'Notifications' });
     const t = await waitFor(() => {
@@ -97,7 +104,10 @@ describe('DeployModal results', () => {
       return el!;
     });
     expect(t.className).toContain('warn');
-    expect(t.textContent).toContain('1 device queued, 1 failed. Cannot install: the APK’s SHA-256 could not be looked up');
+    expect(t.textContent).toContain(
+      "1 device queued, 2 failed. Cannot install: the APK's SHA-256 could not be looked up; try again. "
+        + 'The device was wiped, so it takes no more commands.',
+    );
     await settled();
   });
 });

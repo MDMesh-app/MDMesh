@@ -124,8 +124,9 @@ export function DeployModal({
         ok++;
       } catch (e) {
         fail++;
-        const reason = commandErrorText(e);
-        if (reason) reasons.add(reason);
+        const reason = commandErrorText(e).trim();
+        // Each its own sentence: not every server text ends with a full stop.
+        if (reason) reasons.add(/[.!?]$/.test(reason) ? reason : `${reason}.`);
       }
     }
     setBusy(false);

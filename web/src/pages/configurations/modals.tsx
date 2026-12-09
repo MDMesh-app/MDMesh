@@ -23,8 +23,9 @@ import {
 } from '../../ui';
 import { plural } from './sync';
 import './modals.css';
+import { apiErrorText } from '../../api/errorText';
 
-const errMessage = (e: unknown) => (e instanceof Error ? e.message : '');
+const errMessage = apiErrorText;
 
 /**
  * Copy a configuration on the server under a new name (classic CopyModal: "Copy" / "Use as template"). The server

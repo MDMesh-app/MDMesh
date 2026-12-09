@@ -1,0 +1,44 @@
+// What the console shows for a failed request. The server answers an error with a key (`error.permission.denied`);
+// a caller that knows better words for its own keys looks those up first, and every caller falls back to
+// apiErrorText, so a common key never reaches the screen as it is.
+import { createIntl, createIntlCache, defineMessages, type IntlShape } from 'react-intl';
+import { SOURCE_LOCALE, type Catalog } from '../i18n/locales';
+
+const common = defineMessages({
+  'error.internal.server': {
+    id: 'api.error.internalServer',
+    defaultMessage: 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',
+  },
+  'error.permission.denied': {
+    id: 'api.error.permissionDenied',
+    defaultMessage: 'You don’t have permission to do this.',
+  },
+  'error.notfound.object': {
+    id: 'api.error.notFound',
+    defaultMessage: 'The server no longer has this. It may have been deleted. Reload the page.',
+  },
+  'error.notfound.device': {
+    id: 'api.error.deviceNotFound',
+    defaultMessage: 'The server has no such device. It may have been deleted. Reload the page.',
+  },
+  'error.agent.command.invalid': {
+    id: 'api.error.commandInvalid',
+    defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
+  },
+});
+
+const cache = createIntlCache();
+let intl: IntlShape = createIntl({ locale: SOURCE_LOCALE, defaultLocale: SOURCE_LOCALE }, cache);
+
+/** Called by IntlRoot when the console's locale is set, so this text is in the console's language. */
+export function setErrorTextLocale(locale: string, messages?: Catalog): void {
+  intl = createIntl({ locale, defaultLocale: SOURCE_LOCALE, messages }, cache);
+}
+
+/** A failed request's message, in words when the server answered with a common key; '' for anything not an Error. */
+export function apiErrorText(e: unknown): string {
+  const message = e instanceof Error ? e.message : '';
+  return Object.prototype.hasOwnProperty.call(common, message)
+    ? intl.formatMessage(common[message as keyof typeof common])
+    : message;
+}

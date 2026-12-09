@@ -85,6 +85,8 @@ Fixes
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
   no longer reach, or reading or saving its application settings, says permission denied, not a server error.
+- **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
+  skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

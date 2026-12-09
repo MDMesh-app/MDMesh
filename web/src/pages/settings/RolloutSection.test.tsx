@@ -21,12 +21,17 @@ const STATUS = {
   apk: { version: '0.5.0', versionCode: 50, sha256: 'a'.repeat(64), available: true },
 };
 
-function open(routes: (path: string, init?: RequestInit) => unknown, status: object = STATUS) {
+/** `refusal`: an error key the server answers the active rollout with. */
+function open(routes: (path: string, init?: RequestInit) => unknown, status: object = STATUS, refusal?: string) {
   const fetch = stubApi((path, init) => routes(new URL(path, 'http://console').pathname.replace('/rest/private', ''), init));
   const rest = fetch.getMockImplementation();
-  fetch.mockImplementation(async (input, init) =>
-    String(input).startsWith('/update/status') ? new Response(JSON.stringify(status)) : rest!(input, init),
-  );
+  fetch.mockImplementation(async (input, init) => {
+    if (String(input).startsWith('/update/status')) return new Response(JSON.stringify(status));
+    if (refusal && String(input).includes('/agent/v1/rollout/active')) {
+      return new Response(JSON.stringify({ status: 'ERROR', message: refusal, data: null }));
+    }
+    return rest!(input, init);
+  });
   renderInConsole(<AppRoutes />, { path: '/settings', user: ROLES.admin });
   return fetch;
 }
@@ -79,6 +84,17 @@ describe('Agent rollout', () => {
     });
     await main().findByText(/is ready to roll out/);
     expect(main().getByRole('button', { name: 'Roll out agent' })).toBeTruthy();
+  });
+});
+
+describe('Agent rollout: a refresh the server refuses', () => {
+  it.each([
+    ['error.permission.denied', 'Managing rollouts needs permission to edit devices and access to every device.'],
+    ['error.internal.server', 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'],
+  ])('says %s in words, the rollout’s own words first', async (key, text) => {
+    open(() => null, STATUS, key);
+    expect(await main().findByText(`Couldn’t refresh the rollout: ${text}`)).toBeTruthy();
+    await settled();
   });
 });
 

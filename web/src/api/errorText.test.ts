@@ -3,10 +3,18 @@ import { bundleErrorText } from './applications';
 import { ApiError } from './client';
 import { commandErrorText } from './commands';
 import { bulkErrorText } from './devices';
-import { apiErrorText, setErrorTextLocale } from './errorText';
+import { apiErrorText, asSentence, setErrorTextLocale } from './errorText';
 import { managementError } from './users';
 
 const refused = (key: string) => new ApiError(key, 'ERROR', 200);
+
+describe('asSentence', () => {
+  it('adds a full stop only where one is missing', () => {
+    expect(asSentence('Session expired')).toBe('Session expired.');
+    expect(asSentence('You don’t have permission to do this. ')).toBe('You don’t have permission to do this.');
+    expect(asSentence('Try again?')).toBe('Try again?');
+  });
+});
 
 describe('apiErrorText', () => {
   afterEach(() => setErrorTextLocale('en'));

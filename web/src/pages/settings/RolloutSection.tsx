@@ -40,7 +40,7 @@ const PICKER_PAGE = 200;
 /** How often "current on every device" is checked again, so a device enrolled meanwhile brings the offer back. */
 export const SUMMARY_POLL_MS = 30000;
 
-/** Server error keys (RolloutResource) in words. Anything else is shown as the server sent it. */
+/** Server error keys (RolloutResource) in words. Anything else goes to apiErrorText, as every error does. */
 const ROLLOUT_ERRORS: Record<string, string> = {
   'error.rollout.active': 'Another rollout is already running. Refresh to see it.',
   'error.rollout.canary.empty': 'None of the chosen devices can take part. Pick devices you manage.',
@@ -50,8 +50,8 @@ const ROLLOUT_ERRORS: Record<string, string> = {
   'error.permission.denied': 'Managing rollouts needs permission to edit devices and access to every device.',
 };
 const rolloutError = (e: unknown) => {
-  const m = (e as Error)?.message || 'Something went wrong.';
-  return ROLLOUT_ERRORS[m] ?? m;
+  const m = e instanceof Error ? e.message : '';
+  return ROLLOUT_ERRORS[m] ?? (apiErrorText(e) || 'Something went wrong.');
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -457,7 +457,7 @@ export function RolloutSection({
       ) : null}
       {loadError ? (
         <Callout tone="warn" icon={<IconAlert />}>
-          Couldn’t refresh the rollout: {rolloutError({ message: loadError })}
+          Couldn’t refresh the rollout: {rolloutError(new Error(loadError))}
         </Callout>
       ) : null}
       {err ? (

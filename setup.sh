@@ -817,8 +817,8 @@ else
   say "  (To start from scratch instead: 'docker compose down -v' — destroys ALL data — then './setup.sh --reset'.)"
 fi
 
-# Idempotent repairs that must run on EVERY install/upgrade, fresh or not (shared with the native installer): QR key
-# rotation and the legacy seed-app scrub. See install/sql/post_seed.sql for the rationale on each statement.
+# Idempotent repairs that must run on EVERY install/upgrade, fresh or not (shared with the native installer). See
+# install/sql/post_seed.sql for each repair and its rationale.
 if ! mdm_post_seed install/sql/post_seed.sql; then
   err "Post-seed repairs failed. Fix the error above and re-run ./setup.sh."; exit 1
 fi

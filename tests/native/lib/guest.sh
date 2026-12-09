@@ -32,7 +32,7 @@
 #   set-proxy <addresses>          proxy.addresses=<addresses> added to ROOT.xml, as an admin would edit it (docs/OPERATIONS.md)
 #   counts                         configurations / devices / users counts (psql as postgres)
 #   new-devices [<create> <id>]    the settings for new devices: createnewdevices and newdeviceconfigurationid ("true 1",
-#                                  "false none"); with arguments, set to them first (true|false, a configuration id or NULL)
+#                                  "false none"); with arguments, set to them first (true|false, a configuration id, or NULL or none)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
@@ -354,7 +354,7 @@ cmd_counts() {
 }
 
 cmd_new_devices() {
-  [ "$#" = 0 ] || psql_pg "UPDATE settings SET createnewdevices=$1, newdeviceconfigurationid=$2" > /dev/null
+  [ "$#" = 0 ] || psql_pg "UPDATE settings SET createnewdevices=$1, newdeviceconfigurationid=${2/#none/NULL}" > /dev/null
   psql_pg "SELECT createnewdevices||' '||coalesce(newdeviceconfigurationid::text, 'none') FROM settings"
 }
 

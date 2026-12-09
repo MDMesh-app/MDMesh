@@ -1439,9 +1439,9 @@ fi
 
 # Shared post-seed repairs (install/sql/post_seed.sql, same file setup.sh pipes in Docker) — run on
 # EVERY install/upgrade, deliberately OUTSIDE the seed gate so upgrades of older installs get them
-# too: QR key rotation and the legacy seed-app scrub. Idempotent; no-op on an empty database.
+# too (each repair is in that file). Idempotent; no-op on an empty database.
 if mdm_post_seed install/sql/post_seed.sql 2>>"$LOGFILE"; then
-  ok "post-seed repairs applied (QR keys + aux-app scrub)"
+  ok "post-seed repairs applied"
 else
   printf '  %s✗ post-seed repairs failed. Details: %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
   tail -n 15 "$LOGFILE" | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; exit 1

@@ -5,7 +5,7 @@
 # The caller defines PSQL as an ARRAY that runs psql against the MDMesh database, e.g.
 #   PSQL=(docker compose exec -T postgres psql -U mdmesh -d mdmesh)
 #   PSQL=(mdmesh_psql)   # a function that passes the password off the command line (install-native.sh)
-# Every function here is strict (ON_ERROR_STOP) and verifies its own postcondition, so a
+# Every function here is strict (ON_ERROR_STOP), and the seed also verifies its postcondition, so a
 # failure is a non-zero return with the psql output on stderr — never a warning.
 #
 # History: each installer used to carry its own copy of this logic and they drifted. setup.sh
@@ -88,7 +88,7 @@ mdm_seed() {
   esac
 }
 
-# Idempotent repairs that must run on EVERY install and upgrade (QR keys, aux-app scrub). Arg: post-seed SQL file.
+# Idempotent repairs that must run on EVERY install and upgrade (each one is in the file). Arg: post-seed SQL file.
 # They leave the settings for new devices alone: only the seed chooses them, and an update keeps the operator's.
 mdm_post_seed() {
   local file=$1 out

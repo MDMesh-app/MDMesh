@@ -43,6 +43,7 @@ export interface DeviceView {
   androidVersion?: string;
   enrollTime?: number;
   mdmMode?: boolean;
+  /** In kiosk mode, as the device last reported it: the MDMesh agent's state, else the legacy launcher's. */
   kioskMode?: boolean;
   launcherVersion?: string;
   /** The legacy API's check-in colour (green | yellow | red). The console doesn't read it: presence is

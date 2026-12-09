@@ -220,6 +220,7 @@ case "$SCENARIO" in
     check "duplicate configuration names stop the upgrade before the build, listing them" \
       "$rc $(grep -c '▸ Building the server' "$OUT/names.out") $(grep -c "#$dup \"" "$OUT/names.out")" "1 0 1"
     check "with duplicate names, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+    check "with duplicate names, the old server's database password still works" "$(guest db-login)" "ok"
     guest dup-config "$dup"
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).

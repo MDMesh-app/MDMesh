@@ -30,6 +30,9 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.notfound.device'))).toBe(
       'The server has no such device. It may have been deleted. Reload the page.',
     );
+    expect(apiErrorText(refused('error.agent.device.unknown'))).toBe(
+      'The server has no such device. It may have been deleted. Reload the page.',
+    );
     expect(apiErrorText(refused('error.agent.command.invalid'))).toBe(
       'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
     );

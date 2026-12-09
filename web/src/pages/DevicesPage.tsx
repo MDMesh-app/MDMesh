@@ -73,7 +73,7 @@ import { notConnected } from '../data/presence';
 import { useFleetSync } from '../data/useFleetSync';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import './DevicesPage.css';
-import { apiErrorText } from '../api/errorText';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type View = 'table' | 'cards';
 type StatusFilter = 'all' | Presence;
@@ -230,7 +230,7 @@ export function DevicesPage() {
       .then((l) => setAllConfigs([...l].sort((a, b) => compareText(a.name, b.name))))
       .catch((e) => {
         const detail = errText(e);
-        setAllConfigsError(`Could not load the configurations${detail ? ` (${detail})` : ''}. Reload the page to try again.`);
+        setAllConfigsError(`Could not load the configurations${detail ? `: ${asSentence(detail)}` : '.'} Reload the page to try again.`);
       });
   }, []);
 

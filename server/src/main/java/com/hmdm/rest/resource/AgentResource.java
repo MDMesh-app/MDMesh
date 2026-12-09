@@ -49,7 +49,6 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -556,8 +555,7 @@ public class AgentResource {
         commandDAO.touchLastUpdate(deviceNumber);
 
         List<AgentCommand> pending = new ArrayList<>(commandDAO.listPending(deviceNumber));
-        // An eligible wipe must not wait behind an enrollment's install windows. Other commands keep FIFO order.
-        pending.sort(Comparator.comparing(command -> !WIPE_COMMAND.equals(command.getType())));
+        prioritizeBlockedWipe(pending, deviceTokens);
         // Return to configured kiosk: the kiosk the configuration defines now, built once before any claim. A refusal
         // fails those rows with the reason; any other error (the database) holds them.
         String configuredKiosk = null;
@@ -625,6 +623,23 @@ public class AgentResource {
         response.setResultsAccepted(resultsAccepted);
         response.setEventsAccepted(eventsAccepted);
         return Response.OK(response);
+    }
+
+    /** Move a wipe ahead only when the install window or a reboot could prevent delivery on this check-in. */
+    private static void prioritizeBlockedWipe(List<AgentCommand> pending, Set<String> deviceTokens) {
+        int installs = 0;
+        boolean reboot = false;
+        for (int index = 0; index < pending.size(); index++) {
+            AgentCommand candidate = pending.get(index);
+            if (!AgentCapabilityTokens.isAllowed(candidate.getRequiresCapability(), deviceTokens)) continue;
+            String type = candidate.getType();
+            if (WIPE_COMMAND.equals(type)) {
+                if (installs > 1 || reboot) pending.add(0, pending.remove(index));
+                return;
+            }
+            if (InstallIntegrity.INSTALL_TYPE.equals(type)) installs++;
+            if ("device.reboot".equals(type)) reboot = true;
+        }
     }
 
     /**

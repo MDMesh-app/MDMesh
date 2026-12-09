@@ -73,6 +73,9 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- Console: an error the server answers with a common key (a server error, permission denied, not found, an
+  incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
+  `error.internal.server`.
 - Console: a command sent to several devices shows red when no device got it, and amber when some were skipped,
   instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it. Deploy
   to devices says why the devices that failed weren't sent the app.

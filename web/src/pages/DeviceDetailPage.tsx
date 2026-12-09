@@ -106,6 +106,7 @@ import {
   validTime,
 } from './deviceDetailFormat';
 import './DeviceDetailPage.css';
+import { apiErrorText } from '../api/errorText';
 
 const POLL_MS = 5000;
 const DAY = 24 * 3600 * 1000;
@@ -160,7 +161,7 @@ function DeviceName({
       setEditing(false);
       toast.push('ok', 'Name saved', next || 'Name cleared.');
     } catch (e) {
-      toast.push('err', 'Rename failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Rename failed', apiErrorText(e));
     } finally {
       setSaving(false);
     }
@@ -526,7 +527,7 @@ export function DeviceDetailPage() {
       // A range runs up to now, so a non-empty answer starts with the device's newest fix.
       if (list[0]) setLatestFix(list[0]);
     } catch (e) {
-      if (current()) setFixesError(e instanceof Error ? e.message : 'Failed to load locations');
+      if (current()) setFixesError(apiErrorText(e) || 'Failed to load locations');
     } finally {
       if (current()) setFixesLoading(false);
     }
@@ -561,7 +562,7 @@ export function DeviceDetailPage() {
         })
         .catch((e: unknown) => {
           if (!active) return;
-          setConfigurationError(e instanceof Error && e.message ? e.message : 'request failed');
+          setConfigurationError(apiErrorText(e) || 'request failed');
           t = setTimeout(fetchConfiguration, 15_000);
         });
     void fetchConfiguration();
@@ -582,7 +583,7 @@ export function DeviceDetailPage() {
         if (active) setCfgApps(Array.isArray(apps) ? apps : []);
       })
       .catch((e: unknown) => {
-        if (active) setCfgAppsError(e instanceof Error && e.message ? e.message : 'request failed');
+        if (active) setCfgAppsError(apiErrorText(e) || 'request failed');
       });
     return () => {
       active = false;
@@ -640,7 +641,7 @@ export function DeviceDetailPage() {
       if (connected === false) toast.push('warn', ...notConnected(number, 'sync'));
       else toast.push('ok', 'Sync requested', '');
     } catch (e) {
-      toast.push('err', 'Sync failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Sync failed', apiErrorText(e));
     } finally {
       setBusy(false);
     }

@@ -32,6 +32,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../../ext/core/access';
 import { usePermission } from '../../ext/permissions';
 import { rolloutActive, type RolloutState } from './hooks';
+import { apiErrorText } from '../../api/errorText';
 
 const AGENT_PACKAGE = (import.meta.env.VITE_AGENT_PACKAGE as string) || 'com.mdmesh.agent';
 /** Devices fetched per search in the canary picker (classic: one page of 200). */
@@ -179,7 +180,7 @@ function CanaryPicker({
             setTotal(r.devices?.totalItemsCount ?? 0);
           })
           .catch((e) => {
-            if (id === seq.current) setLoadErr((e as Error).message || '');
+            if (id === seq.current) setLoadErr(apiErrorText(e));
           })
           .finally(() => {
             if (id === seq.current) setLoading(false);

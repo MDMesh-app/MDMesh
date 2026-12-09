@@ -1,5 +1,6 @@
 import { defineMessages, type IntlShape } from 'react-intl';
 import { apiClient } from './client';
+import { apiErrorText } from './errorText';
 
 // Queue a command for a device (agent v1 contract):
 //   POST /rest/private/agent/v1/devices/{deviceId}/commands
@@ -43,7 +44,7 @@ const commandMessages: Record<string, string> = {
 /** What a refused command (or Install configuration apps, or Retry apply) says, by the server's error key. */
 export function commandErrorText(e: unknown): string {
   const message = e instanceof Error ? e.message : '';
-  return commandMessages[message] ?? message;
+  return commandMessages[message] ?? apiErrorText(e);
 }
 
 export async function queueCommand(

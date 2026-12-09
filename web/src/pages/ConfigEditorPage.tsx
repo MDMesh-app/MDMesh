@@ -90,6 +90,7 @@ import { AppPickerModal, CopyConfigModal, DeleteConfigModal, KioskConfirmModal }
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
+import { apiErrorText } from '../api/errorText';
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -609,7 +610,7 @@ function Editor({
       const msg = e instanceof Error ? e.message : '';
       const dup = /duplicate/i.test(msg);
       if (dup) setNameError('A configuration with that name exists.');
-      toast.push('err', 'Save failed', dup ? 'A configuration with that name exists.' : msg);
+      toast.push('err', 'Save failed', dup ? 'A configuration with that name exists.' : apiErrorText(e));
       setBusy(false);
     }
   }
@@ -701,7 +702,7 @@ function Editor({
       try {
         file = (await normalizeKioskImage(picked)).file;
       } catch (e) {
-        toast.push('err', 'Image not used', e instanceof Error ? e.message : 'The image could not be read.');
+        toast.push('err', 'Image not used', apiErrorText(e) || 'The image could not be read.');
         return;
       }
       const problem = kioskImageProblem(file);

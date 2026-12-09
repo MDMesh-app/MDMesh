@@ -13,6 +13,7 @@ import {
   bulkToast,
   commandErrorText,
   isBulkForbidden,
+  mayHaveBeenQueued,
   type AppInstallSpec,
   type CommandTemplateExt,
 } from '../api/commands';
@@ -159,13 +160,23 @@ function useLibrary(enabled: boolean) {
   return { apps, err };
 }
 
-const bulkModalMessages = defineMessages<{ partlySent: { queued: number; skipped: number; rest: number; reason: string } }>({
+const bulkModalMessages = defineMessages<{
+  partlySent: { queued: number; skipped: number; rest: number; reason: string };
+  partlyUnconfirmed: { queued: number; skipped: number; unconfirmed: number; rest: number; reason: string };
+}>({
   partlySent: {
     id: 'devices.bulk.partlySent',
     defaultMessage:
       'Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}',
     description:
       'A send to several devices that stopped part-way: queued, skipped by the server, and not sent; reason is why the rest were not sent',
+  },
+  partlyUnconfirmed: {
+    id: 'devices.bulk.partlyUnconfirmed',
+    defaultMessage:
+      'Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}',
+    description:
+      'A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer',
   },
 });
 
@@ -277,9 +288,11 @@ export function RunActionModal({
       let queued = 0;
       let skipped = 0;
       let sent = 0;
+      let sending = 0;
       try {
         for (const [cid, ids] of groups) {
           const payload = buildKioskPayload(choice, kioskTheme(configs.find((c) => c.id === cid)));
+          sending = ids.length;
           const res = await bulkQueueCommand(ids, { type: 'kiosk.enter', payload: JSON.stringify(payload) });
           queued += res.queued ?? 0;
           skipped += res.skipped?.length ?? 0;
@@ -288,9 +301,15 @@ export function RunActionModal({
       } catch (e) {
         if (sent === 0) throw e;
         // Some configurations' devices already have it: say so, and why the rest don't. Every device is counted once.
-        const rest = deviceIds.length - sent;
-        const text = intl.formatMessage(bulkModalMessages.partlySent, { queued, skipped, rest, reason: asSentence(commandErrorText(e)) });
-        toast.push(...bulkToast(intl, 'Custom kiosk', queued, skipped + rest, text));
+        // When the answer was lost, the devices of that request may have it: they are unconfirmed, not "not sent", and
+        // count as possibly queued for the toast's tone (red only when no device can have it).
+        const reason = asSentence(commandErrorText(e));
+        const unconfirmed = mayHaveBeenQueued(e) ? sending : 0;
+        const rest = deviceIds.length - sent - unconfirmed;
+        const text = unconfirmed
+          ? intl.formatMessage(bulkModalMessages.partlyUnconfirmed, { queued, skipped, unconfirmed, rest, reason })
+          : intl.formatMessage(bulkModalMessages.partlySent, { queued, skipped, rest, reason });
+        toast.push(...bulkToast(intl, 'Custom kiosk', queued + unconfirmed, skipped + unconfirmed + rest, text));
         finish();
         return;
       }

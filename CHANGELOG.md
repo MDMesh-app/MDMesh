@@ -85,8 +85,9 @@ Fixes
   incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
   `error.internal.server`.
 - Console: a command sent to several devices shows red when no device got it, and amber when some were skipped,
-  instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it. Deploy
-  to devices says why the devices that failed weren't sent the app.
+  instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it, and
+  when the server's answer was lost, which devices may have it. Deploy to devices says why the devices that failed
+  weren't sent the app.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

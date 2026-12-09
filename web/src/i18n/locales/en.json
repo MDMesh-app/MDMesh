@@ -67,6 +67,10 @@
     "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}",
     "description": "A send to several devices that stopped part-way: queued, skipped by the server, and not sent; reason is why the rest were not sent"
   },
+  "devices.bulk.partlyUnconfirmed": {
+    "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}",
+    "description": "A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer"
+  },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
   },

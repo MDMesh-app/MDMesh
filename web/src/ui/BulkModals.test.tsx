@@ -163,6 +163,37 @@ describe('bulk results say what happened', () => {
     await settled();
   });
 
+  it('a Custom kiosk whose answer is lost counts that request’s devices as unconfirmed, not as not sent', async () => {
+    let calls = 0;
+    const fetch = openBulk((p) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }, { id: 4, name: 'Office' }];
+      if (p === '/private/agent/v1/bulk/commands') return { queued: 1, skipped: [2] }; // the first configuration's
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      // The second request may have reached the server, but no answer came back.
+      if (String(input).endsWith('/bulk/commands') && ++calls === 2) throw new TypeError('Failed to fetch');
+      return base(input, init);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
+
+    const t = await waitFor(async () => {
+      const el = await toast();
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(t.className).toContain('warn');
+    // Device 3's request may have queued; device 4's (the third request) was never made.
+    expect(t.textContent).toContain(
+      'Queued for 1 device (1 skipped); unconfirmed for 1 device, which may have it already; not sent to 1 device: Network error contacting the server: Failed to fetch.',
+    );
+    await settled();
+  });
+
   it('a Custom kiosk sent to every configuration is amber when the server skipped a device', async () => {
     openBulk((p, init) => {
       if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];

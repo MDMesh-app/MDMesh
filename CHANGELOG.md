@@ -16,6 +16,7 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
 
 New
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
@@ -78,6 +79,8 @@ Fixes
   fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
   reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
+- Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
+  kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
 - Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
   network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
   old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).

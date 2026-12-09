@@ -4,14 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAuthOptions } from '../../api/auth';
 import { getActiveRollout, type ActiveRollout } from '../../api/rollout';
 import { rolloutActive } from '../../data/rollout';
-import { apiErrorText } from '../../api/errorText';
 
 export { rolloutActive };
 
 export interface RolloutState {
   rollout: ActiveRollout | null;
   loaded: boolean;
-  /** Why the last refresh failed (the previous rollout stays on screen). */
+  /** Why the last refresh failed, as the server said it; RolloutSection puts it in words (the previous rollout stays on screen). */
   loadError: string | null;
   refresh: () => Promise<void>;
   set: (r: ActiveRollout | null) => void;
@@ -53,7 +52,7 @@ export function useActiveRollout(): RolloutState {
       setLoadError(null);
     } catch (e) {
       if (!on.current || id !== seq.current) return;
-      setLoadError(apiErrorText(e) || 'Could not load the rollout.');
+      setLoadError((e as Error).message || 'Could not load the rollout.');
     }
     setLoaded(true);
     arm();

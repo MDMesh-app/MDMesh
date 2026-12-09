@@ -35,6 +35,15 @@ export function setErrorTextLocale(locale: string, messages?: Catalog): void {
   intl = createIntl({ locale, defaultLocale: SOURCE_LOCALE, messages }, cache);
 }
 
+/**
+ * `text` as a sentence: trimmed, with a full stop added when it doesn't already end in one (or ! or ?). For splicing
+ * an error, which may or may not be a sentence, into longer text.
+ */
+export function asSentence(text: string): string {
+  const t = text.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
 /** A failed request's message, in words when the server answered with a common key; '' for anything not an Error. */
 export function apiErrorText(e: unknown): string {
   const message = e instanceof Error ? e.message : '';

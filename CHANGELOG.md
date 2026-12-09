@@ -28,6 +28,8 @@ New
   only.
 
 Fixes
+- App installs are delivered one at a time. The agent reports command results immediately and picks up the next
+  pending install without waiting for its next scheduled check-in.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.

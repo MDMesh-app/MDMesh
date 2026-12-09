@@ -569,10 +569,14 @@ public class AgentResource {
             }
         }
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
+        int appInstalls = 0;
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
                 continue;
             }
+            boolean appInstall = InstallIntegrity.INSTALL_TYPE.equals(stored.getType());
+            // Stop at the next install instead of pulling later commands (including reboot) ahead of it.
+            if (appInstall && appInstalls == 1) break;
             String read = stored.getPayload();
             // An app.install queued before hashes were required has none: give it one now (this response tells the
             // agent to refuse an install without), or end it with the reason when there is definitely none. A lookup
@@ -603,10 +607,14 @@ public class AgentResource {
                     stored.setPayload(claimed.getPayload());
                 }
                 commands.add(toWire(stored));
+                if (appInstall) appInstalls++;
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);
                     logger.info("Device {} received its wipe (command {}): marked wiped", deviceNumber, stored.getId());
+                    break;
                 }
+                // A reboot may stop the process before it can run the rest of this response.
+                if ("device.reboot".equals(stored.getType())) break;
             }
         }
 

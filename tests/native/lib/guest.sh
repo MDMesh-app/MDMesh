@@ -36,6 +36,8 @@
 #                                  an id, delete that configuration
 #   db-login                       "ok" when ROOT.xml's JDBC.password opens a new connection as the mdmesh role, as the
 #                                  server's next connection would; "refused" otherwise
+#   new-devices [<create> <id>]    the settings for new devices: createnewdevices and newdeviceconfigurationid ("true 1",
+#                                  "false none"); with arguments, set to them first (true|false, a configuration id, or NULL or none)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
@@ -368,6 +370,11 @@ cmd_counts() {
   psql_pg "SELECT 'configurations='||(SELECT count(*) FROM configurations)||' devices='||(SELECT count(*) FROM devices)||' users='||(SELECT count(*) FROM users)"
 }
 
+cmd_new_devices() {
+  [ "$#" = 0 ] || psql_pg "UPDATE settings SET createnewdevices=$1, newdeviceconfigurationid=${2/#none/NULL}" > /dev/null
+  psql_pg "SELECT createnewdevices||' '||coalesce(newdeviceconfigurationid::text, 'none') FROM settings"
+}
+
 # What Tomcat serves is this checkout's build: the exploded webapp holds the checkout's server/target/launcher.war (files
 # the console build overlays excepted) and the checkout's console (web/dist). Prints "match" or the differences.
 unit_java_home() { systemctl show -p Environment --value mdmesh-server 2>/dev/null | tr ' ' '\n' | sed -n 's/^JAVA_HOME=//p'; }
@@ -482,7 +489,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|dup-config|db-login|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

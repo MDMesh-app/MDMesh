@@ -221,18 +221,19 @@ public class ConfigurationNamesPgTest {
     @Test
     public void blankAndOverlongNamesAreRefused() throws Exception {
         String x99 = new String(new char[99]).replace('\0', 'x');
-        for (String name : new String[] {"   ", x99 + "xx"}) {
+        for (String[] name : new String[][] {{"   ", "name must not be blank"},
+                {x99 + "xx", "name must be at most 100 characters"}}) {
             try {
-                save(create(name));
-                fail("save '" + name + "'");
+                save(create(name[0]));
+                fail("save '" + name[0] + "'");
             } catch (BadRequestException expected) {
-                assertRefusal(expected);
+                assertRefusal(expected, name[1]);
             }
             try {
-                resource.copyConfiguration(copy(kiosk, name));
-                fail("copy '" + name + "'");
+                resource.copyConfiguration(copy(kiosk, name[0]));
+                fail("copy '" + name[0] + "'");
             } catch (BadRequestException expected) {
-                assertRefusal(expected);
+                assertRefusal(expected, name[1]);
             }
         }
         assertEquals(0, DB.scalar("SELECT count(*) FROM configurations WHERE customerId = " + customer
@@ -242,9 +243,9 @@ public class ConfigurationNamesPgTest {
     }
 
     /** The console shows a 400's message from the usual ERROR envelope. */
-    private static void assertRefusal(BadRequestException e) {
+    private static void assertRefusal(BadRequestException e, String why) {
         Response body = (Response) e.getResponse().getEntity();
-        assertEquals("ERROR name must be 1 to 100 characters", body.getStatus() + " " + body.getMessage());
+        assertEquals("ERROR " + why, body.getStatus() + " " + body.getMessage());
     }
 
     private int named(String name) throws Exception {

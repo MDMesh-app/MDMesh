@@ -6,7 +6,8 @@
 # listed succeeds and prints nothing. Knobs, from the environment of the run:
 #   STUB_STATE    the database's settings/devices count (default 1/0)
 #   STUB_ADMIN    the admin account's passwordreset (t or f)
-#   STUB_REPAIRS  the database repairs' postcondition (default 1)
+#   STUB_REPAIRS  0: the database repairs (install/sql/post_seed.sql) fail. A run of them adds "psql: post-seed repairs"
+#                 to $STUB_LOG
 #   STUB_NAMES    the configuration names check (configuration-names-check.sql): dup, psql stops on duplicates (exit
 #                 3); many, on 23 groups of 100-character names, listing 20; down, postgres doesn't answer (exit 1);
 #                 unset, it passes
@@ -55,10 +56,10 @@ case "$*" in
   *psql*"pg_database_size"*) echo "${DB_SIZE:-1024}" ;;
   *psql*"FROM settings)||"*) echo "${STUB_STATE:-1/0}" ;;
   *psql*"SELECT passwordreset FROM users"*) echo "${STUB_ADMIN:-}" ;;
-  *psql*"createnewdevices AND"*) echo "${STUB_REPAIRS:-1}" ;;
   *psql*)
     in=$(cat); printf '%s\n' "$in" >> "$STUB_LOG.stdin"
     case "$(printf '%s\n' "$in" | head -n 1)${STUB_NAMES:-}" in
+      "-- Post-seed repairs"*) echo "psql: post-seed repairs" >> "$STUB_LOG"; [ "${STUB_REPAIRS:-1}" = 1 ] || exit 3 ;;
       "-- Configuration names are unique"*dup)
         printf 'psql:<stdin>:24: ERROR:  Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "\033[2Jkiosk ".\nCONTEXT:  PL/pgSQL function inline_code_block line 18 at RAISE\n' >&2
         exit 3 ;;

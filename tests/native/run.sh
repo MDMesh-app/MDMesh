@@ -15,8 +15,9 @@
 #                      BASE_URL out)
 #             update   the code under test installed, then `sudo ./setup.sh --update --native` over it as a user runs
 #                      it, without -y (stdin closed: a question stops it): it must ask nothing, say it is an update and
-#                      keep the port, the base URL, the data and the updater settings. The release it finds is the code
-#                      under test as v99.0.0, from a local origin, signed with a throwaway key (guest.sh update-release)
+#                      keep the port, the base URL, the data, the settings for new devices and the updater settings.
+#                      The release it finds is the code under test as v99.0.0, from a local origin, signed with a
+#                      throwaway key (guest.sh update-release)
 #                      Before it, the same update while another updater holds the install's update lock must stop and
 #                      change nothing
 #             update-resumed  the same update after one that stopped halfway: the clone already on v99.0.0 (as an older
@@ -175,6 +176,7 @@ case "$SCENARIO" in
     start_container "$NAME" "$IMAGE"
     prepare_checkout "$TO_SHA"
     install_and_sign_in fresh "$TO_SHA"
+    check "a fresh install creates new devices, in its first configuration" "$(guest new-devices)" "true 1"
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;
@@ -284,8 +286,13 @@ case "$SCENARIO" in
     check "an update while another updater holds the lock stops (75) and says so" \
       "$rc $(grep -cF 'Another update, Roll back or ./setup.sh is running in this install; nothing was changed.' "$OUT/update-locked.out" || true)" "75 1"
     check "an update while another updater holds the lock changes nothing (record, server, clone)" "$(install_state)" "$was"
+    # The update keeps the settings for new devices as the operator left them: only a fresh install chooses them.
+    new_devices=$(guest new-devices)
+    guest new-devices false NULL > /dev/null
     rc=0; run_update update || rc=$?
     check "the update exits 0" "$rc" 0
+    check "the update keeps new devices off, with no configuration for them" "$(guest new-devices)" "false none"
+    guest new-devices "${new_devices% *}" "${new_devices#* }" > /dev/null   # back, for the e2e suite's codes
     check "the update asks nothing" \
       "$(grep -cE 'Type "yes"|Public base URL|HTTP port \[|Choice \[|Type ERASE' "$OUT/update.out" || true)" 0
     check "the update says it is one, from ${from:-?} to 99.0.0" \

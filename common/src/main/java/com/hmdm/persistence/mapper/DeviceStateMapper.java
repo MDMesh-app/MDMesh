@@ -24,8 +24,9 @@ public interface DeviceStateMapper {
             "lastBootAt = EXCLUDED.lastBootAt, updatedAt = EXCLUDED.updatedAt, " +
             "agentVersion = EXCLUDED.agentVersion, powerMode = EXCLUDED.powerMode, " +
             // No telemetry (the agent's snapshot failed, or it was too big to store) says nothing new: keep the last
-            // one and when it was reported. IMEIs are kept only when the check-in brought none: an oversized snapshot
-            // still names its IMEIs (AgentResource reads them before dropping it). Telemetry without IMEIs replaces them.
+            // one and when it was reported. IMEIs are kept only when the check-in brought neither telemetry nor IMEIs.
+            // An oversized snapshot's IMEIs (AgentResource reads them before dropping it) replace them; one that names
+            // none keeps them, as nothing can be read from it. Stored telemetry without IMEIs clears them.
             "telemetry = COALESCE(EXCLUDED.telemetry, device_state.telemetry), " +
             "telemetryAt = CASE WHEN EXCLUDED.telemetry IS NULL THEN device_state.telemetryAt " +
             "                   ELSE EXCLUDED.updatedAt END, " +

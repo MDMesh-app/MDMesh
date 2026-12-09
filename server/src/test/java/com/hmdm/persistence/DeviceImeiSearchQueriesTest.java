@@ -61,7 +61,7 @@ public class DeviceImeiSearchQueriesTest {
     private static String schema;
     private static Injector injector;
     /** Set up by {@link #reportedBeforeTheUpgrade}. */
-    private static int upgradeCustomer, offline, messy;
+    private static int upgradeCustomer, offline, messy, silent;
     private static int[] unreadableIds;
 
     @BeforeClass
@@ -121,6 +121,8 @@ public class DeviceImeiSearchQueriesTest {
         messy = device(upgradeCustomer, "messy-" + upgradeCustomer, null, null);
         stateBeforeUpgrade(messy, "{\"identity\":{\"imei\":[\"868680000000001\",42,null,\"\",\"with space\","
                 + "\"123456789012345678901234567890123\",\"2\",\"3\",\"4\",\"5\"]}}");
+        silent = device(upgradeCustomer, "silent-" + upgradeCustomer, null, null);
+        stateBeforeUpgrade(silent, null); // checked in, but never reported telemetry
         String[] unreadable = {
                 "{\"identity\":{\"imei\":[\"868681234567890\"]},\"model\":\"\\u0000\"}",
                 "{\"identity\":{\"imei\":[\"86868\\u0000\"]}}",
@@ -143,12 +145,18 @@ public class DeviceImeiSearchQueriesTest {
         return new String(new char[n]).replace("\0", s);
     }
 
+    /** The device's last check-in before the upgrade: a different, non-zero time per device. */
+    private static long checkedInBeforeTheUpgrade(int deviceId) {
+        return 5_000L + deviceId;
+    }
+
     private static void stateBeforeUpgrade(int deviceId, String telemetry) throws Exception {
         try (Connection c = DriverManager.getConnection(URL, user(), password()); PreparedStatement s = c.prepareStatement(
                 "INSERT INTO " + schema + ".device_state (deviceNumber, updatedAt, telemetry) "
-                        + "SELECT number, 0, ? FROM " + schema + ".devices WHERE id = ?")) {
-            s.setString(1, telemetry);
-            s.setInt(2, deviceId);
+                        + "SELECT number, ?, ? FROM " + schema + ".devices WHERE id = ?")) {
+            s.setLong(1, checkedInBeforeTheUpgrade(deviceId));
+            s.setString(2, telemetry);
+            s.setInt(3, deviceId);
             assertEquals(1, s.executeUpdate());
         }
     }
@@ -312,7 +320,12 @@ public class DeviceImeiSearchQueriesTest {
     @Test
     public void telemetryStoredBeforeTheUpgradeWasReportedAtTheLastCheckIn() {
         DeviceStateMapper states = injector.getInstance(DeviceStateMapper.class);
-        assertEquals(Long.valueOf(0L), states.findByDeviceNumber("offline-" + upgradeCustomer).getTelemetryAt());
+        assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(offline)),
+                states.findByDeviceNumber("offline-" + upgradeCustomer).getTelemetryAt());
+        assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(messy)),
+                states.findByDeviceNumber("messy-" + upgradeCustomer).getTelemetryAt());
+        assertNull("no telemetry, so no time it was reported",
+                states.findByDeviceNumber("silent-" + upgradeCustomer).getTelemetryAt());
     }
 
     @Test

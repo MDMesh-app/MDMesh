@@ -75,7 +75,8 @@ Fixes
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
 - A check-in without telemetry (the agent couldn't read it, or it was too large to store) keeps the device's last
   reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
-  details. A check-in that brings no IMEIs keeps the last reported ones too, so IMEI search still finds the device.
+  details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
+  device.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

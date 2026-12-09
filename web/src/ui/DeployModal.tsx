@@ -16,7 +16,7 @@ import { SkeletonRows } from './Skeleton';
 import { STATUS_META, StatusDot } from './Status';
 import { TabPanel, Tabs } from './Tabs';
 import './DeployModal.css';
-import { apiErrorText } from '../api/errorText';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type Mode = 'device' | 'config';
 
@@ -126,7 +126,7 @@ export function DeployModal({
         fail++;
         const reason = commandErrorText(e).trim();
         // Each its own sentence: not every server text ends with a full stop.
-        if (reason) reasons.add(/[.!?]$/.test(reason) ? reason : `${reason}.`);
+        if (reason) reasons.add(asSentence(reason));
       }
     }
     setBusy(false);

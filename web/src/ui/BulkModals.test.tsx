@@ -159,7 +159,26 @@ describe('bulk results say what happened', () => {
     });
     expect(t.className).toContain('warn');
     expect(t.textContent).toContain('Custom kiosk queued');
-    expect(t.textContent).toContain('Queued for 1 device (1 skipped); not sent to 2 devices: Session expired');
+    expect(t.textContent).toContain('Queued for 1 device (1 skipped); not sent to 2 devices: Session expired.');
+    await settled();
+  });
+
+  it('a Custom kiosk sent to every configuration is amber when the server skipped a device', async () => {
+    openBulk((p, init) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }, { id: 4, name: 'Office' }];
+      if (p === '/private/agent/v1/bulk/commands') {
+        const ids: number[] = JSON.parse(String(init?.body)).deviceIds;
+        return { queued: ids.filter((id) => id !== 2).length, skipped: ids.filter((id) => id === 2) };
+      }
+      return null;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
+
+    expect(await screen.findByText('Queued for 3 devices (1 skipped).')).toBeTruthy();
+    expect((await toast())?.className).toContain('warn');
     await settled();
   });
 });

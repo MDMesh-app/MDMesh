@@ -289,7 +289,7 @@ export function RunActionModal({
         if (sent === 0) throw e;
         // Some configurations' devices already have it: say so, and why the rest don't. Every device is counted once.
         const rest = deviceIds.length - sent;
-        const text = intl.formatMessage(bulkModalMessages.partlySent, { queued, skipped, rest, reason: commandErrorText(e) });
+        const text = intl.formatMessage(bulkModalMessages.partlySent, { queued, skipped, rest, reason: asSentence(commandErrorText(e)) });
         toast.push(...bulkToast(intl, 'Custom kiosk', queued, skipped + rest, text));
         finish();
         return;

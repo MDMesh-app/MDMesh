@@ -6,7 +6,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import javax.ws.rs.BadRequestException;
+import static org.junit.Assert.assertEquals;
 
 /** PUT /configurations without a body is a 400, not a null-pointer 500. */
 public class ConfigurationResourceMissingBodyTest {
@@ -21,8 +21,9 @@ public class ConfigurationResourceMissingBodyTest {
         SecurityContext.release();
     }
 
-    @Test(expected = BadRequestException.class)
-    public void aMissingBodyIsABadRequest() {
-        new ConfigurationResource().updateConfiguration(null);
+    @Test
+    public void aMissingBodyIsABadRequestThatSaysSo() {
+        assertEquals("a configuration is required",
+                Fakes.badRequestMessage(() -> new ConfigurationResource().updateConfiguration(null)));
     }
 }

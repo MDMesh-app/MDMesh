@@ -928,7 +928,7 @@ for e in restarting running; do
   : > "$WORK/full.log"; RC=0
   (cd "$WORK/src10" && env -i PATH="$WORK/stubs-stack:$PATH" HOME="$WORK" STUB_LOG="$WORK/full.log" STUB_EDGE=$e STUB_BIND="$EDGE_BOTH" MDM_EDGE_SETTLE=0 \
     bash ./setup.sh < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
-  repairs=$(grep -n 'createnewdevices AND' "$WORK/full.log" | head -1 | cut -d: -f1 || true)
+  repairs=$(grep -n '^psql: post-seed repairs' "$WORK/full.log" | head -1 | cut -d: -f1 || true)
   edge=$(grep -n '^docker inspect ' "$WORK/full.log" | head -1 | cut -d: -f1 || true)
   if [ "$e" = running ]; then
     { [ "$RC" = 0 ] && grep -qF '== MDMesh is up ==' "$WORK/out/o"; } || { fail "setup.sh to the end with its edge up does not succeed"; show; }
@@ -1202,7 +1202,7 @@ ok
 # Resumed after its earlier run had seeded the database (it stopped between the seed and the report): the seed doesn't
 # run again, the repairs do, and the admin gets a new temporary password unless they had set their own. A docker stub
 # that answers like a running stack, the database seeded (stubs-stack, above); STUB_ADMIN is what the admin-account
-# query says (other knobs: STUB_STATE the database's settings/devices count, STUB_REPAIRS the repairs' postcondition,
+# query says (other knobs: STUB_STATE the database's settings/devices count, STUB_REPAIRS=0 failing repairs,
 # STUB_EDGE the edge).
 for a in t f; do
   qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"; : > "$WORK/docker.log.stdin"
@@ -1211,7 +1211,7 @@ for a in t f; do
     STUB_ADMIN=$a MDM_EDGE_SETTLE=0 MDMESH_RELEASE_PUBKEY="$(sed -n 2p "$FIX/k.pub")" bash "$REPO/quickstart.sh" \
     < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
   seed_ran=0; grep -q '_ADMIN_EMAIL_\|INSERT INTO settings' "$WORK/docker.log.stdin" && seed_ran=1
-  { [ "$RC" = 0 ] && grep -qF '== MDMesh is up ==' "$WORK/out/o" && [ "$seed_ran" = 0 ] && grep -q 'createnewdevices AND' "$WORK/docker.log" \
+  { [ "$RC" = 0 ] && grep -qF '== MDMesh is up ==' "$WORK/out/o" && [ "$seed_ran" = 0 ] && grep -q '^psql: post-seed repairs' "$WORK/docker.log" \
     && [ ! -e "$WORK/qs7/mdmesh/.quickstart-unfinished" ]; } || { fail "a resume after a committed seed (admin $a) does not finish"; show; }
   if [ "$a" = t ]; then
     { grep -q "UPDATE users SET password=:'h', passwordreset=true" "$WORK/docker.log.stdin" && grep -qE 'Password: +[0-9a-f]{48} ' "$WORK/out/o"; } \

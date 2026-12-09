@@ -15,7 +15,7 @@ body[data-apply="0"] #rbcard{display:none}body:not([data-apply="0"]) #manual{dis
 <body><div class="wrap">
 <h1>MDMesh — Recovery</h1><p class="sub">Served by the updater supervisor — stays up even if the main server is down.</p>
 <div class="card" id="status"><div class="row"><span class="k">Loading status…</span></div></div>
-<div class="card" id="applycard" style="display:none"><div class="k" style="margin-bottom:6px">Update in progress</div><div id="apply"></div></div>
+<div class="card" id="applycard" style="display:none"><div class="k" id="applytitle" style="margin-bottom:6px">Update in progress</div><div id="apply"></div></div>
 <div class="card" id="rbcard">
   <div class="k">Roll back</div>
   <p class="note">Undo the last one-click update: restore the backup taken before it (previous images + database) and restart the server. Use this if an update left the console unreachable.</p>
@@ -38,6 +38,8 @@ body[data-apply="0"] #rbcard{display:none}body:not([data-apply="0"]) #manual{dis
   Native: <span class="mono">journalctl -u mdmesh-server</span> · <span class="mono">journalctl -u mdmesh-supervisor</span>.</p>
 </div><script>
 var PH={authorizing:'Authorizing…',backup:'Backing up database…',pull:'Downloading new images…',recreate:'Restarting services…',healthcheck:'Verifying health…',done:'Update complete',rollback:'Rolling back…',rolled_back:'Rolled back — update failed',failed:'Update failed'};
+// A Roll back (trigger 'rollback', pressed here) ends rolled_back when it worked: no update failed.
+var RB={rolled_back:'Rolled back',failed:'Roll back failed'};
 var TERMINAL=['done','rolled_back','failed'];
 function esc(x){return x==null?'':String(x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function v(x){return x==null?'—':esc(x)}
@@ -58,10 +60,11 @@ function render(s){
   var a=s.apply, card=document.getElementById('applycard');
   if(a){
     card.style.display='';
-    var done=TERMINAL.indexOf(a.phase)>=0, fail=a.phase==='failed'||a.phase==='rolled_back';
+    var done=TERMINAL.indexOf(a.phase)>=0, rb=a.trigger==='rollback', fail=a.phase==='failed'||(a.phase==='rolled_back'&&!rb);
+    document.getElementById('applytitle').textContent=rb?(done?'Last Roll back':'Roll back in progress'):(done?'Last update':'Update in progress');
     document.getElementById('apply').innerHTML=
-     '<div class="row"><span class="'+(fail?'err':(done?'ok':''))+'">'+(done?'':'<span class="spin"></span> ')+(PH[a.phase]||esc(a.phase))+'</span>'+
-       '<span class="mono">'+(esc(a.fromVersion)||'?')+(a.toVersion?(' → '+esc(a.toVersion)):'')+'</span></div>'+
+     '<div class="row"><span class="'+(fail?'err':(done?'ok':''))+'">'+(done?'':'<span class="spin"></span> ')+((rb&&RB[a.phase])||PH[a.phase]||esc(a.phase))+'</span>'+
+       '<span class="mono">'+(esc(a.fromVersion)||'?')+(a.toVersion&&a.toVersion!==a.fromVersion?(' → '+esc(a.toVersion)):'')+'</span></div>'+
      (a.error?'<div class="row"><span class="k">Detail</span><span class="warn">'+esc(a.error)+'</span></div>':'');
   } else { card.style.display='none'; }
   // A Roll back started here (rbSent) that has ended or was refused: the button works again, and the note says why

@@ -41,12 +41,14 @@ export function setErrorTextLocale(locale: string, messages?: Catalog): void {
 }
 
 /**
- * `text` as a sentence: trimmed, with a full stop added when it doesn't already end in one (or ! or ?). For splicing
- * an error, which may or may not be a sentence, into longer text.
+ * `text` as a sentence, for splicing an error, which may or may not be a sentence, into longer text. Text that ends in
+ * . ! ? or …, also inside a closing quote or bracket, is left as it is. A trailing ; : or , becomes a full stop, any
+ * other end gets one, and no text stays no text.
  */
 export function asSentence(text: string): string {
-  const t = text.trim();
-  return /[.!?]$/.test(t) ? t : `${t}.`;
+  const t = text.trim().replace(/\s*[;:,]+$/, '');
+  if (!t) return '';
+  return /[.!?…]["'”’»)\]]*$/.test(t) ? t : `${t}.`;
 }
 
 /** A failed request's message, in words when the server answered with a common key; '' for anything not an Error. */

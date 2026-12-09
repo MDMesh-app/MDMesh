@@ -9,6 +9,21 @@ Unreleased.
 
 ## Unreleased
 
+## v0.6.4 — 2026-12-09
+
+Upgrading
+- A Roll back that worked showed as a failed update, with the two versions swapped. This patch fixes that, so it
+  doesn't wait for 0.7.0.
+- /recovery's fix comes with the 0.6.4 supervisor, which starts at your next `docker compose up -d` or
+  `./setup.sh --update`. A one-click update doesn't restart the supervisor
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v064)).
+
+Fixes
+- A Roll back on /recovery that worked now says so, on /recovery and in Settings → Updates. It used to show as a
+  failed update, with the two versions swapped, and point to recovery. A Roll back that fails says the Roll back
+  failed, not an update. After a Roll back to 0.6.3 or earlier, Settings → Updates still shows it as a failed update,
+  because the console comes back as that release's.
+
 ## v0.6.3 — 2026-12-07
 
 Upgrading

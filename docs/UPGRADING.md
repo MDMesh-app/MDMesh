@@ -309,6 +309,16 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
+### v0.6.4
+
+- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). On /recovery, the fix comes
+  with the 0.6.4 supervisor. A one-click update to 0.6.4 doesn't restart the supervisor. The 0.6.4 supervisor starts
+  at your next `docker compose up -d` or `./setup.sh --update`. Until then, /recovery shows a Roll back that worked
+  as a failed update.
+- **After a Roll back to 0.6.3 or earlier**, Settings → Updates still shows it as a failed update. The console comes
+  back as that release's, which reads a Roll back the old way. /recovery shows it right once the 0.6.4 supervisor
+  runs.
+
 ### v0.6.3
 
 - **App permissions outside kiosk.** Outside kiosk, apps MDMesh didn't install now show Android's permission question

@@ -14,6 +14,31 @@ describe('asSentence', () => {
     expect(asSentence('You don’t have permission to do this. ')).toBe('You don’t have permission to do this.');
     expect(asSentence('Try again?')).toBe('Try again?');
   });
+
+  it('counts any closing punctuation as the end, even inside a quote or bracket', () => {
+    expect(asSentence('Wait!')).toBe('Wait!');
+    expect(asSentence('Still working…')).toBe('Still working…');
+    expect(asSentence('Still working...')).toBe('Still working...');
+    expect(asSentence('The server said “No.”')).toBe('The server said “No.”');
+    expect(asSentence('The server said "No."')).toBe('The server said "No."');
+    expect(asSentence("It said 'done!'")).toBe("It said 'done!'");
+    expect(asSentence('Try again (it may work.)')).toBe('Try again (it may work.)');
+    expect(asSentence('Wrong value [42?]')).toBe('Wrong value [42?]');
+    expect(asSentence('The server said “No”')).toBe('The server said “No”.');
+    expect(asSentence('Request failed (HTTP 502)')).toBe('Request failed (HTTP 502).');
+  });
+
+  it('ends a sentence that trails off in ; : or , with a full stop instead', () => {
+    expect(asSentence('Bad request;')).toBe('Bad request.');
+    expect(asSentence('Bad request: ')).toBe('Bad request.');
+    expect(asSentence('Bad request,')).toBe('Bad request.');
+  });
+
+  it('leaves no text as no text', () => {
+    expect(asSentence('')).toBe('');
+    expect(asSentence('   ')).toBe('');
+    expect(asSentence(':')).toBe('');
+  });
 });
 
 describe('apiErrorText', () => {

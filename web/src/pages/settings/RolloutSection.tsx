@@ -32,7 +32,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../../ext/core/access';
 import { usePermission } from '../../ext/permissions';
 import { rolloutActive, type RolloutState } from './hooks';
-import { apiErrorText } from '../../api/errorText';
+import { apiErrorText, asSentence } from '../../api/errorText';
 
 const AGENT_PACKAGE = (import.meta.env.VITE_AGENT_PACKAGE as string) || 'com.mdmesh.agent';
 /** Devices fetched per search in the canary picker (classic: one page of 200). */
@@ -457,7 +457,7 @@ export function RolloutSection({
       ) : null}
       {loadError ? (
         <Callout tone="warn" icon={<IconAlert />}>
-          Couldn’t refresh the rollout: {rolloutError(new Error(loadError))}
+          Couldn’t refresh the rollout: {asSentence(rolloutError(new Error(loadError)))}
         </Callout>
       ) : null}
       {err ? (

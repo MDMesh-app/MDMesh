@@ -237,7 +237,8 @@ public class ConfigurationResource {
                     "ordinary saves preserve the stored Location-services policy. " +
                     "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
                     "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
-                    "is refused with HTTP 400."
+                    "is refused with HTTP 400. A name over 100 characters is refused with HTTP 400. Every 400 " +
+                    "carries an ERROR whose message says why."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -250,13 +251,14 @@ public class ConfigurationResource {
             return Response.PERMISSION_DENIED();
         }
         if (configuration == null) {
-            throw new BadRequestException("a configuration is required");
+            throw badRequest("a configuration is required");
         }
         if (configuration.getConnectivityMode() != null
                 && DesiredConfigBuilder.connectivityMode(configuration.getConnectivityMode()) == null) {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
-            throw new BadRequestException("connectivityMode must be adaptive, alwaysOn or null");
+            throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
+        validateName(configuration);
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
@@ -359,7 +361,7 @@ public class ConfigurationResource {
                     || !("grant".equals(rule.getState()) || "deny".equals(rule.getState()))
                     || !seen.add(rule.getApplicationId() + " " + rule.getPermission())
                     || perApp.merge(rule.getApplicationId(), 1, Integer::sum) > MAX_RULES_PER_APP) {
-                throw new BadRequestException("managedAppPermissions must be unique android.permission.* names set to "
+                throw badRequest("managedAppPermissions must be unique android.permission.* names set to "
                         + "grant or deny, at most " + MAX_RULES_PER_APP + " per app");
             }
         }
@@ -379,11 +381,7 @@ public class ConfigurationResource {
         try {
             return backgroundImages.apply(configuration, stored);
         } catch (IllegalArgumentException e) {
-            // The usual ERROR envelope, so the console can show the message.
-            throw new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
-                    .type(MediaType.APPLICATION_JSON)
-                    .entity(Response.ERROR(e.getMessage()))
-                    .build());
+            throw badRequest(e.getMessage());
         }
     }
 
@@ -422,6 +420,21 @@ public class ConfigurationResource {
         if (c.getBackgroundImageFocalY() == null) c.setBackgroundImageFocalY(stored.getBackgroundImageFocalY());
     }
 
+    /** The longest name the configurations table stores (configurations.name), in characters. */
+    static final int MAX_NAME_LENGTH = 100;
+
+    /**
+     * A longer name would fail in the database, as a server error that doesn't say why. PostgreSQL counts characters
+     * (code points): an emoji is one, where {@link String#length()} counts two.
+     */
+    private static void validateName(Configuration c) {
+        String name = c.getName();
+        if (name != null && name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
+            throw badRequest("name must be at most " + MAX_NAME_LENGTH + " characters");
+        }
+    }
+
+    /** A 400 with the usual ERROR envelope, so the console shows {@code message}. */
     private static BadRequestException badRequest(String message) {
         return new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
                 .type(MediaType.APPLICATION_JSON)
@@ -449,7 +462,7 @@ public class ConfigurationResource {
             configuration.setLocationServices(null);
             return;
         }
-        throw new BadRequestException("locationServicesAction must be keep, on, off, or notManaged");
+        throw badRequest("locationServicesAction must be keep, on, off, or notManaged");
     }
 
     /**
@@ -508,7 +521,8 @@ public class ConfigurationResource {
     // =================================================================================================================
     @ApiOperation(
             value = "Copy configuration",
-            notes = "Creates a new copy of configuration referenced by the id and names it with provided name."
+            notes = "Creates a new copy of configuration referenced by the id and names it with provided name. " +
+                    "A name over 100 characters is refused with HTTP 400 and an ERROR that says why."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -520,6 +534,7 @@ public class ConfigurationResource {
             log.error("Unauthorized attempt to copy the configuration " + configuration.getId());
             return Response.PERMISSION_DENIED();
         }
+        validateName(configuration);
         Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
         if (dbConfiguration != null) {
             return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
@@ -543,6 +558,9 @@ public class ConfigurationResource {
             }
             try {
                 this.configurationDAO.insertConfiguration(copy);
+            } catch (RuntimeException e) {
+                log.error("Unexpected error when copying the configuration " + configuration.getId(), e);
+                return Response.INTERNAL_ERROR();
             } finally {
                 if (held != null) held.release();
             }

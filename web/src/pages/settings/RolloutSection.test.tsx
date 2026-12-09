@@ -91,6 +91,7 @@ describe('Agent rollout: a refresh the server refuses', () => {
   it.each([
     ['error.permission.denied', 'Managing rollouts needs permission to edit devices and access to every device.'],
     ['error.internal.server', 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'],
+    ['Rollout store unavailable', 'Rollout store unavailable.'],
   ])('says %s in words, the rollout’s own words first', async (key, text) => {
     open(() => null, STATUS, key);
     expect(await main().findByText(`Couldn’t refresh the rollout: ${text}`)).toBeTruthy();

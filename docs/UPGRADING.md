@@ -311,13 +311,18 @@ exited or credentials cleared while the older agent ran.
 
 ### v0.6.4
 
-- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). On /recovery, the fix comes
-  with the 0.6.4 supervisor. A one-click update to 0.6.4 doesn't restart the supervisor. The 0.6.4 supervisor starts
-  at your next `docker compose up -d` or `./setup.sh --update`. Until then, /recovery shows a Roll back that worked
-  as a failed update.
-- **After a Roll back to 0.6.3 or earlier**, Settings → Updates still shows it as a failed update. The console comes
-  back as that release's, which reads a Roll back the old way. /recovery shows it right once the 0.6.4 supervisor
-  runs.
+Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+**Settings → Agent rollout** is optional.
+
+- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). /recovery shows it right only
+  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor. On a quick start, run
+  `docker compose pull && docker compose up -d` after the update ([Quick-start installs](#quick-start-installs)).
+  From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs, /recovery shows a Roll back that
+  worked as a failed update.
+- **After a Roll back to 0.6.3 or earlier**, the console comes back as that release's and reads the Roll back the old
+  way. Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's
+  Server card show "Update rolled back" with **Open recovery**. /recovery shows the Roll back right once the 0.6.4
+  supervisor runs.
 
 ### v0.6.3
 

@@ -39,7 +39,7 @@ public class ConfigurationResourceExtensionsTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Stores into fields instead of a database. */
-    private static final class FakeConfigurationDAO extends ConfigurationDAO {
+    private static class FakeConfigurationDAO extends ConfigurationDAO {
         Configuration stored;
         boolean access = true;
         final List<Configuration> updated = new ArrayList<>();
@@ -159,12 +159,57 @@ public class ConfigurationResourceExtensionsTest {
     public void anUnknownLocationServicesActionIsRefusedAndNothingIsStored() {
         Configuration bad = configuration(3, null);
         bad.setLocationServicesAction("toggle");
-        try {
-            resource.updateConfiguration(bad);
-            org.junit.Assert.fail("expected a 400");
-        } catch (javax.ws.rs.BadRequestException expected) {
-            assertEquals(0, dao.updated.size());
-        }
+        assertEquals("locationServicesAction must be keep, on, off, or notManaged",
+                Fakes.badRequestMessage(() -> resource.updateConfiguration(bad)));
+        assertEquals(0, dao.updated.size());
+    }
+
+    @Test
+    public void aNameLongerThanTheColumnIsRefusedWithTheReasonOnSaveAndCopy() {
+        String tooLong = new String(new char[ConfigurationResource.MAX_NAME_LENGTH + 1]).replace('\0', 'n');
+        String why = "name must be at most " + ConfigurationResource.MAX_NAME_LENGTH + " characters";
+        Configuration save = configuration(3, null);
+        save.setName(tooLong);
+        assertEquals(why, Fakes.badRequestMessage(() -> resource.updateConfiguration(save)));
+        Configuration copy = new Configuration();
+        copy.setId(3);
+        copy.setName(tooLong);
+        assertEquals(why, Fakes.badRequestMessage(() -> resource.copyConfiguration(copy)));
+        assertEquals(0, dao.updated.size() + dao.inserted.size());
+        copy.setName(tooLong.substring(1));
+        assertEquals(Response.ResponseStatus.OK, resource.copyConfiguration(copy).getStatus());
+    }
+
+    /** The column counts characters as PostgreSQL does: an emoji is one, though Java's length() counts two. */
+    @Test
+    public void aNameIsMeasuredInCharactersAsTheColumnCountsThem() {
+        String letters = new String(new char[ConfigurationResource.MAX_NAME_LENGTH - 1]).replace('\0', 'n');
+        String fits = letters + "\uD83D\uDE9A";   // 99 letters and a truck: 100 characters
+        Configuration save = configuration(3, null);
+        save.setName(fits);
+        assertEquals(Response.ResponseStatus.OK, resource.updateConfiguration(save).getStatus());
+        Configuration copy = new Configuration();
+        copy.setId(3);
+        copy.setName(fits);
+        assertEquals(Response.ResponseStatus.OK, resource.copyConfiguration(copy).getStatus());
+        copy.setName("n" + fits);
+        assertEquals("name must be at most " + ConfigurationResource.MAX_NAME_LENGTH + " characters",
+                Fakes.badRequestMessage(() -> resource.copyConfiguration(copy)));
+    }
+
+    @Test
+    public void aCopyTheStoreFailsToWriteIsAServerErrorInTheEnvelope() {
+        dao = new FakeConfigurationDAO() {
+            @Override public void insertConfiguration(Configuration c) { throw new IllegalStateException("db down"); }
+        };
+        dao.stored = configuration(3, null);
+        resource = resource(Fakes.noExtensionPoints());
+        Configuration copy = new Configuration();
+        copy.setId(3);
+        copy.setName("warehouse copy");
+        Response r = resource.copyConfiguration(copy);
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals("error.internal.server", r.getMessage());
     }
 
     @Test

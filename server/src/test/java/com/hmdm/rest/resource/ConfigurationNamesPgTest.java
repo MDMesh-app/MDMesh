@@ -100,11 +100,13 @@ public class ConfigurationNamesPgTest {
     }
 
     @Test
-    public void aNameWithATabIsAnotherNameAndSavesUnchanged() throws Exception {
-        // The index trims spaces only, so "Kiosk\t" is not "Kiosk" and must save as it is.
-        int tab = DB.configuration(customer, "Kiosk\t");
-        assertEquals(Response.ResponseStatus.OK, save(read(tab)).getStatus());
-        assertEquals("Kiosk\t", DB.text("SELECT name FROM configurations WHERE id = " + tab));
+    public void aNameEndingInATabOrNewlineIsAnotherNameAndSavesUnchanged() throws Exception {
+        // The index trims spaces only, so "Kiosk\t" is not "Kiosk" and must save as it is; and so "Kiosk \n".
+        for (String name : new String[] {"Kiosk\t", "Kiosk \n"}) {
+            int id = DB.configuration(customer, name);
+            assertEquals(name, Response.ResponseStatus.OK, save(read(id)).getStatus());
+            assertEquals(name, DB.text("SELECT name FROM configurations WHERE id = " + id));
+        }
     }
 
     @Test

@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { bundleErrorText } from './applications';
+import { ApiError } from './client';
+import { commandErrorText } from './commands';
+import { bulkErrorText } from './devices';
+import { apiErrorText, asSentence, setErrorTextLocale } from './errorText';
+import { managementError } from './users';
+
+const refused = (key: string) => new ApiError(key, 'ERROR', 200);
+
+describe('asSentence', () => {
+  it('adds a full stop only where one is missing', () => {
+    expect(asSentence('Session expired')).toBe('Session expired.');
+    expect(asSentence('You don’t have permission to do this. ')).toBe('You don’t have permission to do this.');
+    expect(asSentence('Try again?')).toBe('Try again?');
+  });
+
+  it('counts any closing punctuation as the end, even inside a quote or bracket', () => {
+    expect(asSentence('Wait!')).toBe('Wait!');
+    expect(asSentence('Still working…')).toBe('Still working…');
+    expect(asSentence('Still working...')).toBe('Still working...');
+    expect(asSentence('The server said “No.”')).toBe('The server said “No.”');
+    expect(asSentence('The server said "No."')).toBe('The server said "No."');
+    expect(asSentence("It said 'done!'")).toBe("It said 'done!'");
+    expect(asSentence('Try again (it may work.)')).toBe('Try again (it may work.)');
+    expect(asSentence('Wrong value [42?]')).toBe('Wrong value [42?]');
+    expect(asSentence('The server said “No”')).toBe('The server said “No”.');
+    expect(asSentence('Request failed (HTTP 502)')).toBe('Request failed (HTTP 502).');
+  });
+
+  it('ends a sentence that trails off in ; : or , with a full stop instead', () => {
+    expect(asSentence('Bad request;')).toBe('Bad request.');
+    expect(asSentence('Bad request: ')).toBe('Bad request.');
+    expect(asSentence('Bad request,')).toBe('Bad request.');
+  });
+
+  it('leaves no text as no text', () => {
+    expect(asSentence('')).toBe('');
+    expect(asSentence('   ')).toBe('');
+    expect(asSentence(':')).toBe('');
+  });
+});
+
+describe('apiErrorText', () => {
+  afterEach(() => setErrorTextLocale('en'));
+
+  it('says what the common server keys mean, in words', () => {
+    expect(apiErrorText(refused('error.internal.server'))).toBe(
+      'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',
+    );
+    expect(apiErrorText(refused('error.permission.denied'))).toBe('You don’t have permission to do this.');
+    expect(apiErrorText(refused('error.notfound.object'))).toBe(
+      'The server no longer has this. It may have been deleted. Reload the page.',
+    );
+    expect(apiErrorText(refused('error.notfound.device'))).toBe(
+      'The server has no such device. It may have been deleted. Reload the page.',
+    );
+    expect(apiErrorText(refused('error.agent.device.unknown'))).toBe(
+      'The server has no such device. It may have been deleted. Reload the page.',
+    );
+    expect(apiErrorText(refused('error.agent.command.invalid'))).toBe(
+      'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
+    );
+  });
+
+  it('shows anything else as it is, and nothing for what isn’t an error', () => {
+    expect(apiErrorText(refused('name must be at most 100 characters'))).toBe('name must be at most 100 characters');
+    expect(apiErrorText(refused('toString'))).toBe('toString');
+    expect(apiErrorText('error.internal.server')).toBe('');
+  });
+
+  it('speaks the console’s language once IntlRoot sets it', () => {
+    setErrorTextLocale('xx', { 'api.error.permissionDenied': 'Nicht erlaubt.' });
+    expect(apiErrorText(refused('error.permission.denied'))).toBe('Nicht erlaubt.');
+  });
+
+  it('is where every error helper ends, after its own words', () => {
+    const internal = 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.';
+    expect(managementError(refused('error.internal.server'))).toBe(internal);
+    expect(bulkErrorText(refused('error.internal.server'))).toBe(internal);
+    expect(bundleErrorText(refused('error.internal.server'))).toBe(internal);
+    expect(commandErrorText(refused('error.permission.denied'))).toBe('You don’t have permission to do this.');
+    expect(commandErrorText(refused('error.agent.command.invalid'))).toBe(
+      'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
+    );
+    // A helper's own words for a key still come first.
+    expect(managementError(refused('error.permission.denied'))).toBe(
+      'Not allowed. You can give only the access you have, and change only accounts within your own access.',
+    );
+    expect(commandErrorText(refused('error.agent.command.wiped'))).toBe('The device was wiped, so it takes no more commands.');
+  });
+});

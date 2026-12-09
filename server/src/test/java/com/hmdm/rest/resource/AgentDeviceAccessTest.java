@@ -87,6 +87,9 @@ public class AgentDeviceAccessTest {
     private String insertFailsFor;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
+    /** What Sync apps' installer answers, or throws when set. */
+    private ConfigAppInstaller.Queued installerResult = new ConfigAppInstaller.Queued(1, 0);
+    private RuntimeException installerFails;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
 
@@ -180,7 +183,11 @@ public class AgentDeviceAccessTest {
             @Override public boolean isOnline(String n) { return socketOpen; }
         };
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, null) {
-            @Override public int enqueueConfigApps(Device d) { sideEffects.add("syncApps " + d.getNumber()); return 1; }
+            @Override public Queued enqueueConfigApps(Device d) {
+                sideEffects.add("syncApps " + d.getNumber());
+                if (installerFails != null) throw installerFails;
+                return installerResult;
+            }
         };
         DesiredConfigContributor plugin = new DesiredConfigContributor() {
             @Override public String pluginId() { return "fixture-broken"; }
@@ -1012,5 +1019,26 @@ public class AgentDeviceAccessTest {
 
         login(true);
         assertEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void syncAppsAnswersHowManyAppsWereQueuedAndHowManyWereNot() {
+        login(true);
+        installerResult = new ConfigAppInstaller.Queued(2, 1);
+        Response r = resource.syncConfigApps(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        Map<String, Object> body = (Map<String, Object>) r.getData();
+        assertEquals(2, body.get("queued"));
+        assertEquals(1, body.get("failed"));
+    }
+
+    @Test
+    public void syncAppsThatCantReadTheConfigurationsAppsAnswersAServerError() {
+        login(true);
+        installerFails = new org.apache.ibatis.exceptions.PersistenceException("connection lost");
+        Response r = resource.syncConfigApps(VISIBLE);
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals("error.internal.server", r.getMessage());
     }
 }

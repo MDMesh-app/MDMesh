@@ -24,8 +24,9 @@ import {
 } from '../../ui';
 import { plural } from './sync';
 import './modals.css';
+import { apiErrorText } from '../../api/errorText';
 
-const errMessage = (e: unknown) => (e instanceof Error ? e.message : '');
+const errMessage = apiErrorText;
 
 const messages = defineMessages({
   duplicate: {

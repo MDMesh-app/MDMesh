@@ -98,6 +98,7 @@ import {
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
+import { apiErrorText } from '../api/errorText';
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -617,7 +618,7 @@ function Editor({
       }
       const dup = duplicateName(intl, e);
       if (dup) setNameError(dup);
-      toast.push('err', 'Save failed', dup ?? (e instanceof Error ? e.message : ''));
+      toast.push('err', 'Save failed', dup ?? apiErrorText(e));
       setBusy(false);
     }
   }
@@ -709,7 +710,7 @@ function Editor({
       try {
         file = (await normalizeKioskImage(picked)).file;
       } catch (e) {
-        toast.push('err', 'Image not used', e instanceof Error ? e.message : 'The image could not be read.');
+        toast.push('err', 'Image not used', apiErrorText(e) || 'The image could not be read.');
         return;
       }
       const problem = kioskImageProblem(file);

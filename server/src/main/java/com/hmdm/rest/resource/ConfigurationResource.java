@@ -342,7 +342,7 @@ public class ConfigurationResource {
     /** Trims the name, refusing one that is then empty or longer than the column. */
     private static void trimName(Configuration configuration) {
         String name = configuration.getName() == null ? "" : configuration.getName().trim();
-        if (name.isEmpty() || name.length() > 100) throw new BadRequestException("name must be 1 to 100 characters");
+        if (name.isEmpty() || name.codePointCount(0, name.length()) > 100) throw badRequest("name must be 1 to 100 characters");
         configuration.setName(name);
     }
 

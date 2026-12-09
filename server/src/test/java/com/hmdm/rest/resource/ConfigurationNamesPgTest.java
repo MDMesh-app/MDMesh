@@ -120,21 +120,31 @@ public class ConfigurationNamesPgTest {
 
     @Test
     public void blankAndOverlongNamesAreRefused() throws Exception {
-        String longName = new String(new char[101]).replace('\0', 'x');
-        for (String name : new String[] {"   ", longName}) {
+        String x99 = new String(new char[99]).replace('\0', 'x');
+        for (String name : new String[] {"   ", x99 + "xx"}) {
             try {
                 save(create(name));
                 fail("save '" + name + "'");
             } catch (BadRequestException expected) {
+                assertRefusal(expected);
             }
             try {
                 resource.copyConfiguration(copy(kiosk, name));
                 fail("copy '" + name + "'");
             } catch (BadRequestException expected) {
+                assertRefusal(expected);
             }
         }
         assertEquals(0, DB.scalar("SELECT count(*) FROM configurations WHERE customerId = " + customer
                 + " AND id <> " + kiosk));
+        // 100 characters, as the column counts them, though an emoji is two Java chars.
+        assertEquals(Response.ResponseStatus.OK, save(create(x99 + "\uD83D\uDE00")).getStatus());
+    }
+
+    /** The console shows a 400's message from the usual ERROR envelope. */
+    private static void assertRefusal(BadRequestException e) {
+        Response body = (Response) e.getResponse().getEntity();
+        assertEquals("ERROR name must be 1 to 100 characters", body.getStatus() + " " + body.getMessage());
     }
 
     private int named(String name) throws Exception {

@@ -33,6 +33,7 @@ import { EXT_SOURCES, SHA256_HEX, isBundleName, isHostedHere, type DeploySubject
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes } from './appsModel';
+import { apiErrorText } from '../api/errorText';
 
 type Mode = 'upload' | 'link';
 
@@ -354,7 +355,7 @@ export function AppsCustom({
         toast.push('ok', 'Already in Library', 'This app is already in your Library — you can assign it to a configuration.');
         return existing.id;
       }
-      toast.push('err', 'Could not add to Library', e instanceof Error ? e.message : 'The server rejected the save.');
+      toast.push('err', 'Could not add to Library', apiErrorText(e) || 'The server rejected the save.');
       return undefined;
     } finally {
       setSavingToLibrary(false);

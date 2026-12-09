@@ -8,6 +8,7 @@ import {
   type AuthUser,
 } from '../../api/auth';
 import { Button, Callout, Field, IconAlert, Modal, PasswordInput, RuleList, useToast, type Rule } from '../../ui';
+import { apiErrorText } from '../../api/errorText';
 
 /** Also the account editor's minimum (Settings → Users & roles). */
 export const MIN_LENGTH = 8;
@@ -69,7 +70,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
       else if (m === 'error.password.empty') setErr('Enter a new password.');
       else if (m === IMPERSONATED) setErr(IMPERSONATED_MESSAGE);
       else if (m === 'error.permission.denied') setErr('The server refused the change. Sign out and in again, then retry.');
-      else setErr(m || 'The password was not changed.');
+      else setErr(apiErrorText(ex) || 'The password was not changed.');
     } finally {
       setBusy(false);
     }

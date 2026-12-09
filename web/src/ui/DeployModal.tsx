@@ -16,6 +16,7 @@ import { SkeletonRows } from './Skeleton';
 import { STATUS_META, StatusDot } from './Status';
 import { TabPanel, Tabs } from './Tabs';
 import './DeployModal.css';
+import { apiErrorText } from '../api/errorText';
 
 type Mode = 'device' | 'config';
 
@@ -161,7 +162,7 @@ export function DeployModal({
       onAssigned?.(subject.applicationId);
       onClose();
     } catch (e) {
-      toast.push('err', 'Assign failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Assign failed', apiErrorText(e));
     } finally {
       setBusy(false);
     }

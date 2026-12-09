@@ -223,7 +223,8 @@ public class AgentAdminResource {
     @ApiOperation(value = "Sync configuration apps", notes = "Queues app.install commands for every one of the device's "
             + "configuration apps marked action=install. Apps added to its configuration, and a move to another "
             + "configuration, install at the next check-in without this; use it to send apps again, e.g. after one "
-            + "was removed on the device or gave up after failing.")
+            + "was removed on the device or gave up after failing. Answers {queued, failed}: failed counts the apps "
+            + "that got no install command now (recorded as failed with the reason, or logged on the server).")
     @POST
     @Path("/devices/{deviceId}/syncApps")
     @Produces(MediaType.APPLICATION_JSON)
@@ -243,14 +244,21 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
-        int queued;
+        com.hmdm.rest.resource.support.ConfigAppInstaller.Queued result;
         try {
-            queued = configAppInstaller.enqueueConfigApps(device);
+            result = configAppInstaller.enqueueConfigApps(device);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "sync configuration apps");
+        } catch (RuntimeException e) {
+            logger.error("Sync apps for device {}: the configuration's apps could not be read", deviceId, e);
+            return Response.INTERNAL_ERROR();
         }
-        logger.info("Sync apps for device {}: {} app.install queued", deviceId, queued);
-        return Response.OK(java.util.Collections.singletonMap("queued", queued));
+        logger.info("Sync apps for device {}: {} app.install queued, {} not", deviceId, result.getQueued(),
+                result.getFailed());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("queued", result.getQueued());
+        body.put("failed", result.getFailed());
+        return Response.OK(body);
     }
 
     // =================================================================================================================

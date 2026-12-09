@@ -318,6 +318,27 @@ public class DeviceImeiSearchQueriesTest {
     }
 
     @Test
+    public void aFirstCheckInWithoutTelemetryHasNoReportedTime() throws Exception {
+        int c = customer();
+        String number = "first-no-telemetry-" + c;
+        device(c, number, null, null);
+        checkIn(number, 1000L, null);
+        assertNull(injector.getInstance(DeviceStateMapper.class).findByDeviceNumber(number).getTelemetryAt());
+    }
+
+    /** Back on 0.6.x without restoring the dump, the server stores telemetry and never sets telemetryAt. */
+    @Test
+    public void telemetryAnOlderServerStoredIsAsOldAsItsCheckIn() throws Exception {
+        int c = customer();
+        String number = "older-server-" + c;
+        int d = device(c, number, null, null);
+        stateBeforeUpgrade(d, "{\"identity\":{}}");
+        checkIn(number, 9_000_000L, null);
+        assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(d)),
+                injector.getInstance(DeviceStateMapper.class).findByDeviceNumber(number).getTelemetryAt());
+    }
+
+    @Test
     public void telemetryStoredBeforeTheUpgradeWasReportedAtTheLastCheckIn() {
         DeviceStateMapper states = injector.getInstance(DeviceStateMapper.class);
         assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(offline)),

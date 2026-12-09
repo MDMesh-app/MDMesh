@@ -24,12 +24,15 @@ public interface DeviceStateMapper {
             "lastBootAt = EXCLUDED.lastBootAt, updatedAt = EXCLUDED.updatedAt, " +
             "agentVersion = EXCLUDED.agentVersion, powerMode = EXCLUDED.powerMode, " +
             // No telemetry (the agent's snapshot failed, or it was too big to store) says nothing new: keep the last
-            // one and when it was reported. IMEIs are kept only when the check-in brought neither telemetry nor IMEIs.
-            // An oversized snapshot's IMEIs (AgentResource reads them before dropping it) replace them; one that names
-            // none keeps them, as nothing can be read from it. Stored telemetry without IMEIs clears them.
+            // one and when it was reported. A row an older server wrote has telemetry but no telemetryAt; its telemetry
+            // came with its last check-in. IMEIs are kept only when the check-in brought neither telemetry nor IMEIs.
+            // An oversized snapshot's IMEIs (AgentResource reads them before dropping it) replace them. One that names
+            // none looks here like a check-in without a snapshot, so the stored IMEIs stay. Stored telemetry without
+            // IMEIs clears them.
             "telemetry = COALESCE(EXCLUDED.telemetry, device_state.telemetry), " +
-            "telemetryAt = CASE WHEN EXCLUDED.telemetry IS NULL THEN device_state.telemetryAt " +
-            "                   ELSE EXCLUDED.updatedAt END, " +
+            "telemetryAt = CASE WHEN EXCLUDED.telemetry IS NOT NULL THEN EXCLUDED.updatedAt " +
+            "                   WHEN device_state.telemetry IS NULL THEN NULL " +
+            "                   ELSE COALESCE(device_state.telemetryAt, device_state.updatedAt) END, " +
             "reportedImeis = CASE WHEN EXCLUDED.telemetry IS NULL AND EXCLUDED.reportedImeis IS NULL " +
             "                     THEN device_state.reportedImeis ELSE EXCLUDED.reportedImeis END, " +
             // Keep the last known applied revision when a check-in omits it (state without config info).

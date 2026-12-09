@@ -381,11 +381,7 @@ public class ConfigurationResource {
         try {
             return backgroundImages.apply(configuration, stored);
         } catch (IllegalArgumentException e) {
-            // The usual ERROR envelope, so the console can show the message.
-            throw new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
-                    .type(MediaType.APPLICATION_JSON)
-                    .entity(Response.ERROR(e.getMessage()))
-                    .build());
+            throw badRequest(e.getMessage());
         }
     }
 
@@ -424,12 +420,16 @@ public class ConfigurationResource {
         if (c.getBackgroundImageFocalY() == null) c.setBackgroundImageFocalY(stored.getBackgroundImageFocalY());
     }
 
-    /** The longest name the configurations table stores (configurations.name). */
+    /** The longest name the configurations table stores (configurations.name), in characters. */
     static final int MAX_NAME_LENGTH = 100;
 
-    /** A longer name would fail in the database, as a server error that doesn't say why. */
+    /**
+     * A longer name would fail in the database, as a server error that doesn't say why. PostgreSQL counts characters
+     * (code points): an emoji is one, where {@link String#length()} counts two.
+     */
     private static void validateName(Configuration c) {
-        if (c.getName() != null && c.getName().length() > MAX_NAME_LENGTH) {
+        String name = c.getName();
+        if (name != null && name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
             throw badRequest("name must be at most " + MAX_NAME_LENGTH + " characters");
         }
     }

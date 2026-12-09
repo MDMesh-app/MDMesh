@@ -180,6 +180,23 @@ public class ConfigurationResourceExtensionsTest {
         assertEquals(Response.ResponseStatus.OK, resource.copyConfiguration(copy).getStatus());
     }
 
+    /** The column counts characters as PostgreSQL does: an emoji is one, though Java's length() counts two. */
+    @Test
+    public void aNameIsMeasuredInCharactersAsTheColumnCountsThem() {
+        String letters = new String(new char[ConfigurationResource.MAX_NAME_LENGTH - 1]).replace('\0', 'n');
+        String fits = letters + "\uD83D\uDE9A";   // 99 letters and a truck: 100 characters
+        Configuration save = configuration(3, null);
+        save.setName(fits);
+        assertEquals(Response.ResponseStatus.OK, resource.updateConfiguration(save).getStatus());
+        Configuration copy = new Configuration();
+        copy.setId(3);
+        copy.setName(fits);
+        assertEquals(Response.ResponseStatus.OK, resource.copyConfiguration(copy).getStatus());
+        copy.setName("n" + fits);
+        assertEquals("name must be at most " + ConfigurationResource.MAX_NAME_LENGTH + " characters",
+                Fakes.badRequestMessage(() -> resource.copyConfiguration(copy)));
+    }
+
     @Test
     public void aCopyTheStoreFailsToWriteIsAServerErrorInTheEnvelope() {
         dao = new FakeConfigurationDAO() {

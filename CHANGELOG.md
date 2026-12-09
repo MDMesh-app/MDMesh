@@ -76,7 +76,7 @@ Fixes
 - Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
-  no longer reach says permission denied, not a server error.
+  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

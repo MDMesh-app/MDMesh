@@ -427,6 +427,10 @@ public class DeviceResource {
         try {
             final List<ApplicationSetting> deviceApplicationSettings = this.deviceDAO.getDeviceApplicationSettings(id);
             return Response.OK(deviceApplicationSettings);
+        } catch (SecurityException e) {
+            log.warn("Prohibited to read the application settings of device #{} by user {}", id,
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
         } catch (Exception e) {
             log.error("Failed to retrieve the application settings for device #{}", id, e);
             return Response.INTERNAL_ERROR();
@@ -451,6 +455,10 @@ public class DeviceResource {
         try {
             this.deviceDAO.saveDeviceApplicationSettings(id, applicationSettings);
             return Response.OK();
+        } catch (SecurityException e) {
+            log.warn("Prohibited to save the application settings of device #{} by user {}", id,
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
         } catch (Exception e) {
             log.error("Failed to save the application settings for device #{}", id, e);
             return Response.INTERNAL_ERROR();
@@ -504,8 +512,8 @@ public class DeviceResource {
             this.deviceDAO.updateDeviceDescription(deviceId, newDeviceDescription);
             return Response.OK();
         } catch (SecurityException e) {
-            // Gone, or moved out of this user's reach since the page loaded.
-            log.error("Prohibited to save the description for device #{} by user {}", deviceId,
+            // Moved out of this user's reach since the page loaded (a deleted device is a no-op, answered OK).
+            log.warn("Prohibited to save the description for device #{} by user {}", deviceId,
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         } catch (Exception e) {

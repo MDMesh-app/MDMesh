@@ -163,7 +163,10 @@ describe('bulk results say what happened', () => {
     await settled();
   });
 
-  it('a Custom kiosk whose answer is lost counts that request’s devices as unconfirmed, not as not sent', async () => {
+  it.each([
+    ['no answer came', () => Promise.reject(new TypeError('Failed to fetch')), 'Network error contacting the server: Failed to fetch.'],
+    ['a proxy answered 502', () => Promise.resolve(new Response('Bad Gateway', { status: 502 })), 'Request failed with HTTP 502.'],
+  ])('a Custom kiosk whose answer is lost (%s) counts that request’s devices as unconfirmed, not as not sent', async (_, lost, reason) => {
     let calls = 0;
     const fetch = openBulk((p) => {
       if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
@@ -174,7 +177,7 @@ describe('bulk results say what happened', () => {
     const base = fetch.getMockImplementation()!;
     fetch.mockImplementation(async (input, init) => {
       // The second request may have reached the server, but no answer came back.
-      if (String(input).endsWith('/bulk/commands') && ++calls === 2) throw new TypeError('Failed to fetch');
+      if (String(input).endsWith('/bulk/commands') && ++calls === 2) return lost();
       return base(input, init);
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
@@ -189,7 +192,7 @@ describe('bulk results say what happened', () => {
     expect(t.className).toContain('warn');
     // Device 3's request may have queued; device 4's (the third request) was never made.
     expect(t.textContent).toContain(
-      'Queued for 1 device (1 skipped); unconfirmed for 1 device, which may have it already; not sent to 1 device: Network error contacting the server: Failed to fetch.',
+      `Queued for 1 device (1 skipped); unconfirmed for 1 device, which may have it already; not sent to 1 device: ${reason}`,
     );
     await settled();
   });

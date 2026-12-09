@@ -31,11 +31,13 @@ import type { Block, NotesSection } from '../../whatsnew/changelog';
 import { InlineText, NotesList } from '../../whatsnew/NotesView';
 import {
   agentAfterServerUpdate,
+  applyOutcome,
   applyPhaseLabel,
   blockedText,
   lastCheckError,
   missedSecurityLink,
   missedSecurityText,
+  outcomeFailed,
   safeReleaseUrl,
   unverifiedRelease,
   upToDate,
@@ -247,9 +249,13 @@ export function UpdatesSection({
 
   const apply = s?.apply ?? null;
   const running = applyRunning(s);
-  const failed = !!apply && (apply.phase === 'failed' || apply.phase === 'rolled_back');
+  // An update or a Roll back, and how it ended: a Roll back that worked ends rolled_back too, and is no failure.
+  const outcome = applyOutcome(apply);
+  const failed = outcomeFailed(outcome);
   const justDone =
-    !!apply && apply.phase === 'done' && !!apply.finishedAt && Date.now() - apply.finishedAt < DONE_NOTICE_MS;
+    (outcome === 'updated' || outcome === 'rolledBack') &&
+    !!apply?.finishedAt &&
+    Date.now() - apply.finishedAt < DONE_NOTICE_MS;
   const canApply = s?.applySupported !== false;
   const lastError = lastCheckError(s);
   const releaseUrl = safeReleaseUrl(s?.release?.url);
@@ -330,7 +336,17 @@ export function UpdatesSection({
         <div className="v2-settings-upd v2-settings-upd--busy">
           <div className="v2-settings-upd__titleline">
             <span className="v2-settings-upd__title">
-              Updating to MDMesh <span className="v2-num">{apply.toVersion}</span>
+              {outcome === 'rollingBack' ? (
+                <FormattedMessage
+                  id="settings.updates.rollbackRunning"
+                  defaultMessage="Roll back from MDMesh {version}"
+                  values={{ version: <span className="v2-num">{apply.fromVersion}</span> }}
+                />
+              ) : (
+                <>
+                  Updating to MDMesh <span className="v2-num">{apply.toVersion}</span>
+                </>
+              )}
             </span>
             {apply.trigger === 'auto' ? <Badge tone="neutral" size="md">Started automatically</Badge> : null}
           </div>
@@ -341,7 +357,12 @@ export function UpdatesSection({
               current={Math.max(0, PHASES.indexOf(apply.phase as (typeof PHASES)[number]))}
             />
           )}
-          <p className={cx('v2-settings-upd__line', apply.phase === 'rollback' && 'is-warn')} role="status" aria-live="polite">
+          {/* Amber when an update is undoing itself; a Roll back the admin chose is no warning. */}
+          <p
+            className={cx('v2-settings-upd__line', apply.phase === 'rollback' && outcome !== 'rollingBack' && 'is-warn')}
+            role="status"
+            aria-live="polite"
+          >
             {applyPhaseLabel(apply.phase)}
             {apply.startedAt ? ` Started ${ago(apply.startedAt)}.` : null}
           </p>
@@ -353,15 +374,30 @@ export function UpdatesSection({
         </div>
       ) : null}
 
-      {/* The last apply failed or rolled back. */}
+      {/* The last update failed or rolled itself back, or a Roll back failed. */}
       {s && failed && apply ? (
         <div className="v2-settings-upd v2-settings-upd--alert" role="alert">
           <span className="v2-settings-upd__title">
-            The update to <span className="v2-num">{apply.toVersion}</span>
-            {apply.phase === 'rolled_back' ? ' was rolled back' : ' failed'}
+            {outcome === 'rollbackFailed' ? (
+              <FormattedMessage
+                id="settings.updates.rollbackFailed"
+                defaultMessage="The Roll back from MDMesh {version} failed"
+                values={{ version: <span className="v2-num">{apply.fromVersion}</span> }}
+              />
+            ) : (
+              <>
+                The update to <span className="v2-num">{apply.toVersion}</span>
+                {outcome === 'updateRolledBack' ? ' was rolled back' : ' failed'}
+              </>
+            )}
           </span>
           <p className="v2-settings-upd__help">
-            {apply.phase === 'rolled_back' ? (
+            {outcome === 'rollbackFailed' ? (
+              <FormattedMessage
+                id="settings.updates.rollbackFailedHelp"
+                defaultMessage="It didn’t finish: the detail below says where it stopped and what to do."
+              />
+            ) : outcome === 'updateRolledBack' ? (
               <>
                 It didn&rsquo;t pass its checks, so the server went back to{' '}
                 <span className="v2-num">{apply.fromVersion}</span> and its database backup.
@@ -407,8 +443,22 @@ export function UpdatesSection({
         <Callout tone="ok" role="status" icon={<IconCheck />}>
           <span className="v2-settings-callout-row">
             <span>
-              Updated to MDMesh <span className="v2-num">{apply.toVersion}</span>{' '}
-              {ago(apply.finishedAt as number)}. Reload to use the new console.
+              {outcome === 'rolledBack' ? (
+                <FormattedMessage
+                  id="settings.updates.rolledBack"
+                  defaultMessage="Rolled back from {from} to MDMesh {to} {ago}. Reload to use the {to} console."
+                  values={{
+                    from: <span className="v2-num">{apply.fromVersion}</span>,
+                    to: <span className="v2-num">{apply.toVersion}</span>,
+                    ago: ago(apply.finishedAt as number),
+                  }}
+                />
+              ) : (
+                <>
+                  Updated to MDMesh <span className="v2-num">{apply.toVersion}</span>{' '}
+                  {ago(apply.finishedAt as number)}. Reload to use the new console.
+                </>
+              )}
             </span>
             <Button size="sm" onClick={() => window.location.reload()}>
               Reload

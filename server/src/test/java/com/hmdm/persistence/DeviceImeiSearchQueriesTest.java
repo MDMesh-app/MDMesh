@@ -9,6 +9,7 @@ import com.google.inject.Injector;
 import com.google.inject.name.Names;
 import com.hmdm.guice.module.PersistenceModule;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceListSortBy;
 import com.hmdm.persistence.domain.DeviceSearchRequest;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.mapper.DeviceMapper;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -47,7 +49,7 @@ import static org.junit.Assert.fail;
 
 /** Real PostgreSQL and production MyBatis mapper: IMEIs reported by current agents (device_state.reportedImeis,
  * including what the update that added it fills from stored telemetry), legacy fields, ranking, pagination/count
- * agreement, and customer/group access boundaries. Uses an isolated schema.
+ * agreement, and customer/group access boundaries; kiosk mode as either agent reports it. Uses an isolated schema.
  * Requires MDMESH_TEST_PG_URL; set MDMESH_TEST_PG_REQUIRED=true to forbid skipped runs. */
 public class DeviceImeiSearchQueriesTest {
 
@@ -441,5 +443,56 @@ public class DeviceImeiSearchQueriesTest {
         matches(r);
         r.setValue("visible-" + c);
         matches(r, visible);
+    }
+
+    /** Kiosk mode as the device reported it: {@code agent} is device_state.kioskActive, {@code legacy} infojson. */
+    private static int kioskDevice(int customerId, String number, Boolean agent, Boolean legacy) throws Exception {
+        int id = device(customerId, number, null, null);
+        if (legacy != null) sql("UPDATE " + schema + ".devices SET infojson = '{\"kioskMode\":" + legacy + "}' WHERE id = " + id);
+        if (agent != null) sql("INSERT INTO " + schema + ".device_state (deviceNumber,updatedAt,kioskActive) VALUES ('"
+                + number + "',0," + agent + ")");
+        return id;
+    }
+
+    @Test
+    public void kioskModeIsWhatTheDeviceReportsWhicheverAgentItRuns() throws Exception {
+        int c = customer(), u = user(c, true);
+        int agentKiosk = kioskDevice(c, "agent-kiosk-" + c, true, null);
+        int agentOff = kioskDevice(c, "agent-off-" + c, false, null);
+        int legacyKiosk = kioskDevice(c, "legacy-kiosk-" + c, null, true);
+        // Moved from the legacy launcher to the agent: the agent's report is the current one.
+        int moved = kioskDevice(c, "moved-" + c, false, true);
+        int unreported = kioskDevice(c, "unreported-" + c, null, null);
+        assertEquals(Boolean.TRUE, listed(c, agentKiosk).getKioskMode());
+        assertEquals(Boolean.FALSE, listed(c, agentOff).getKioskMode());
+        assertEquals(Boolean.TRUE, listed(c, legacyKiosk).getKioskMode());
+        assertEquals(Boolean.FALSE, listed(c, moved).getKioskMode());
+        assertNull(listed(c, unreported).getKioskMode());
+        DeviceSearchRequest kiosk = request(c, u, null);
+        kiosk.setKioskMode(true);
+        matches(kiosk, agentKiosk, legacyKiosk);
+        DeviceSearchRequest notKiosk = request(c, u, null);
+        notKiosk.setKioskMode(false);
+        matches(notKiosk, agentOff, moved);
+    }
+
+    @Test
+    public void sortingByKioskModeReadsWhatTheDeviceReportsWhicheverAgentItRuns() throws Exception {
+        int c = customer(), u = user(c, true);
+        int agentKiosk = kioskDevice(c, "agent-kiosk-" + c, true, null);
+        int agentOff = kioskDevice(c, "agent-off-" + c, false, null);
+        int legacyKiosk = kioskDevice(c, "legacy-kiosk-" + c, null, true);
+        int moved = kioskDevice(c, "moved-" + c, false, true);
+        int unreported = kioskDevice(c, "unreported-" + c, null, null);
+        DeviceSearchRequest r = request(c, u, null);
+        r.setSortBy(DeviceListSortBy.KIOSK_MODE);
+        r.setSortDir("ASC");
+        List<Integer> order = new ArrayList<>();
+        for (Device d : injector.getInstance(DeviceMapper.class).getAllDevices(r)) order.add(d.getId());
+        // Not reported first, then not in kiosk mode, then in kiosk mode; within each, any order.
+        assertEquals(5, order.size());
+        assertEquals(Collections.singletonList(unreported), order.subList(0, 1));
+        assertEquals(new HashSet<>(Arrays.asList(agentOff, moved)), new HashSet<>(order.subList(1, 3)));
+        assertEquals(new HashSet<>(Arrays.asList(agentKiosk, legacyKiosk)), new HashSet<>(order.subList(3, 5)));
     }
 }

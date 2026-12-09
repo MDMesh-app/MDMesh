@@ -6,11 +6,19 @@ package com.hmdm.rest.resource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.notification.PushService;
+import com.hmdm.event.EventService;
 import com.hmdm.persistence.ApplicationDAO;
+import com.hmdm.persistence.ApplicationSettingDAO;
+import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.ConfigurationDAO;
 import com.hmdm.persistence.CustomerDAO;
 import com.hmdm.persistence.UserDAO;
 import com.hmdm.persistence.domain.Configuration;
+import com.hmdm.persistence.domain.Customer;
+import com.hmdm.persistence.mapper.ApplicationMapper;
+import com.hmdm.persistence.mapper.ConfigurationMapper;
+import com.hmdm.persistence.mapper.CustomerMapper;
+import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.rest.json.Response;
 import com.hmdm.security.SecurityContext;
@@ -24,6 +32,7 @@ import org.junit.Test;
 import javax.ws.rs.BadRequestException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,7 +43,8 @@ import static org.junit.Assert.fail;
 
 /**
  * Configuration names on real PostgreSQL: unique within a customer, ignoring upper and lower case and spaces at either
- * end, on create, rename and copy, and under concurrent creates; stored stripped; blank or over 100 characters refused.
+ * end (only spaces, as the index trims), on create, rename and copy, under concurrent creates and copies, and when a new
+ * customer asks for a configuration twice; stored stripped; blank or over 100 characters refused.
  *
  * <p>Runs when MDMESH_TEST_PG_URL is set ({@link PgDatabase}).</p>
  */
@@ -70,32 +80,83 @@ public class ConfigurationNamesPgTest {
 
     @Test
     public void twoCreatesWithOneNameMakeOneConfiguration() throws Exception {
-        int n = 6;
         String body = create("twice").toString();
+        List<String> answers = race(() -> {
+            Configuration c = JSON.readValue(body, Configuration.class);
+            return () -> resource.updateConfiguration(c);
+        });
+        assertEquals("configurations named 'twice'", 1, named("twice"));
+        for (String answer : answers) assertEquals("ERROR " + DUPLICATE, answer);
+    }
+
+    @Test
+    public void twoCopiesToOneNameMakeOneConfiguration() throws Exception {
+        List<String> answers = race(() -> {
+            Configuration c = copy(kiosk, "copied");
+            return () -> resource.copyConfiguration(c);
+        });
+        assertEquals("configurations named 'copied'", 1, named("copied"));
+        for (String answer : answers) assertEquals("ERROR " + DUPLICATE, answer);
+    }
+
+    @Test
+    public void aNameWithATabIsAnotherNameAndSavesUnchanged() throws Exception {
+        // The index trims spaces only, so "Kiosk\t" is not "Kiosk" and must save as it is.
+        int tab = DB.configuration(customer, "Kiosk\t");
+        assertEquals(Response.ResponseStatus.OK, save(read(tab)).getStatus());
+        assertEquals("Kiosk\t", DB.text("SELECT name FROM configurations WHERE id = " + tab));
+    }
+
+    @Test
+    public void aNewCustomerAskingForAConfigurationTwiceGetsOneCopy() throws Exception {
+        DB.sql("INSERT INTO settings (customerId) VALUES (" + customer + ")");   // what the new customer starts from
+        SecurityContext.release();
+        SecurityContext.init(Fakes.superAdmin(1, customer));
+        SecurityContext.get().confirmCurrentPassword();      // as CustomerResource does once the password passes
+        CustomerDAO customers = new CustomerDAO(DB.get(CustomerMapper.class), DB.get(ConfigurationMapper.class),
+                DB.get(ApplicationMapper.class), DB.get(DeviceMapper.class), DB.get(UserDAO.class),
+                DB.get(CommonDAO.class), DB.get(ApplicationSettingDAO.class), "target/config-names-customer-files",
+                PgDatabase.ORG_ADMIN, DB.get(EventService.class));
+        Customer tenant = new Customer();
+        tenant.setName("t" + customer + "x" + kiosk);
+        tenant.setPrefix("t" + kiosk);
+        tenant.setConfigurationIds(new Integer[] {kiosk, kiosk});
+        tenant.setDeviceConfigurationId(kiosk);
+
+        customers.insertCustomer(tenant);
+
+        assertEquals(1, DB.scalar("SELECT count(*) FROM configurations WHERE customerId = " + tenant.getId()));
+    }
+
+    /**
+     * Six calls at once, each as the test's user and prepared before they start; the answers ("STATUS message") of all
+     * but one that succeeded.
+     */
+    private List<String> race(Callable<Callable<Response>> prepare) throws Exception {
+        int n = 6;
         CyclicBarrier start = new CyclicBarrier(n);
         ExecutorService pool = Executors.newFixedThreadPool(n);
         List<String> answers = new ArrayList<>();
         try {
-            List<Future<Response>> saves = new ArrayList<>();
+            List<Future<Response>> calls = new ArrayList<>();
             for (int i = 0; i < n; i++) {
-                saves.add(pool.submit(() -> {
+                calls.add(pool.submit(() -> {
                     SecurityContext.init(user);
                     try {
-                        Configuration c = JSON.readValue(body, Configuration.class);
+                        Callable<Response> call = prepare.call();
                         start.await();
-                        return resource.updateConfiguration(c);
+                        return call.call();
                     } finally {
                         SecurityContext.release();
                     }
                 }));
             }
-            for (Future<Response> f : saves) answers.add(f.get().getStatus() + " " + f.get().getMessage());
+            for (Future<Response> f : calls) answers.add(f.get().getStatus() + " " + f.get().getMessage());
         } finally {
             pool.shutdownNow();
         }
-        assertEquals("configurations named 'twice'", 1, named("twice"));
         answers.remove("OK null");
-        for (String answer : answers) assertEquals("ERROR " + DUPLICATE, answer);
+        return answers;
     }
 
     @Test

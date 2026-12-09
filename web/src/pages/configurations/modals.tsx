@@ -39,6 +39,9 @@ const messages = defineMessages({
 export const duplicateName = (intl: IntlShape, e: unknown) =>
   errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
+/** A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. */
+export const trimName = (name: string) => name.replace(/^ +| +$/g, '');
+
 /**
  * Copy a configuration on the server under a new name (classic CopyModal: "Copy" / "Use as template"). The server
  * copy (PUT /configurations/copy) takes every setting, the apps, configuration files and app settings of the saved
@@ -95,7 +98,7 @@ function CopyForm({
 
   async function go(e: FormEvent) {
     e.preventDefault();
-    const n = name.trim();
+    const n = trimName(name);
     if (!n || source.id == null) return;
     setBusy(true);
     setError(null);

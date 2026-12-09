@@ -8,7 +8,8 @@
 #   STUB_ADMIN    the admin account's passwordreset (t or f)
 #   STUB_REPAIRS  the database repairs' postcondition (default 1)
 #   STUB_NAMES    the configuration names check (configuration-names-check.sql): dup, psql stops on duplicates (exit
-#                 3); down, postgres doesn't answer (exit 1); unset, it passes
+#                 3); many, on 23 groups of 100-character names, listing 20; down, postgres doesn't answer (exit 1);
+#                 unset, it passes
 #   STUB_EDGE     what inspect says of the edge container (default running)
 #   STUB_BIND     the edge's port bindings once the stack's `up` ran (none before it); "fail" makes inspect fail
 #   STUB_UP_FAIL  1: the stack's `up` fails (exit 99), which ends the run
@@ -60,6 +61,11 @@ case "$*" in
     case "$(printf '%s\n' "$in" | head -n 1)${STUB_NAMES:-}" in
       "-- Configuration names are unique"*dup)
         printf 'psql:<stdin>:24: ERROR:  Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "\033[2Jkiosk ".\nCONTEXT:  PL/pgSQL function inline_code_block line 18 at RAISE\n' >&2
+        exit 3 ;;
+      "-- Configuration names are unique"*many)
+        l=$(printf 'x%.0s' $(seq 100)); g=
+        for i in $(seq 20); do g="$g${g:+; }Acme: #$i \"$l\", #$((i + 100)) \"$l \""; done
+        printf 'psql:<stdin>:27: ERROR:  Configurations were not changed: some have the same name. %s; and 3 more.\n' "$g" >&2
         exit 3 ;;
       "-- Configuration names are unique"*down) echo 'service "postgres" is not running' >&2; exit 1 ;;
     esac ;;

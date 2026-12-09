@@ -2,6 +2,9 @@
 -- configurations_customer_name_key). This stops, listing the first 20 clashes, while some are not. Run by changeset
 -- 26.12.08-configuration-name-unique, and before an update changes anything by setup.sh and the native installer
 -- (mdm_config_names_check, install/lib/db.sh), where psql exits 3 on the exception.
+-- Never edit this file, not even a comment. Liquibase keeps its checksum on every install that ran the changeset, and
+-- a changed byte makes each of those servers refuse to start. Change the check in a new changeset with its own file,
+-- or add the new checksum to this changeset as <validCheckSum>.
 DO $$
 DECLARE
     total int;
@@ -18,7 +21,7 @@ BEGIN
           HAVING count(*) > 1) clashes;
     IF total > 0 THEN
         RAISE EXCEPTION 'Configurations were not changed: some have the same name, ignoring upper and lower case and '
-            'spaces at either end. Rename one of each, then update again. %.',
+            'spaces at either end. Rename all but one in each group, then update again. %.',
             list || CASE WHEN total > 20 THEN '; and ' || (total - 20) || ' more' ELSE '' END;
     END IF;
 END $$;

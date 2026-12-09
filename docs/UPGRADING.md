@@ -451,9 +451,9 @@ exited or credentials cleared while the older agent ran.
   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT customerId, string_agg(id || ': ' || name, ', ') FROM configurations WHERE customerId IS NOT NULL GROUP BY customerId, lower(btrim(name)) HAVING count(*) > 1"
   ```
 
-  Rename one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update` runs the
-  same check and stops until you have renamed them. So does the native installer, which leaves the server running
-  when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
+  Rename all but one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update`
+  runs the same check and stops until you have renamed them. So does the native installer, which leaves the server
+  running when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
   it again:
 
   ```sh

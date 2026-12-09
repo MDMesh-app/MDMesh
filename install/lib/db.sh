@@ -109,6 +109,6 @@ mdm_config_names_check() {
   out=$(mdm_psql < "$1" 2>&1) || rc=$?
   [ "$rc" = 0 ] && return 0
   [ "$rc" = 3 ] && out=$(printf '%s\n' "$out" | sed -E '/^(CONTEXT|DETAIL|HINT): /d; s/^(psql:[^ ]+ )?ERROR: +//' | tr -d '\000-\010\013-\037\177')
-  printf '%s\n' "${out:0:2000}"
+  printf '%s\n' "$out"   # the check lists 20 groups at most, then how many more
   [ "$rc" = 3 ] && return 1 || return 2
 }

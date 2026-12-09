@@ -214,18 +214,22 @@ case "$SCENARIO" in
       check "offline, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
     fi
     # Two configurations whose names differ only in case and a space: the upgrade stops before it builds or stops
-    # anything, listing them, and the old release still answers; with one deleted, it goes on.
+    # anything, listing them, and the old release still answers; with one deleted, it goes on. A release that has the
+    # names' unique index refuses the second one: then the upgrade below goes on over the index, and checks it is there.
     dup=$(guest dup-config)
-    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install names || rc=$?
-    check "duplicate configuration names stop the upgrade before the build, listing them" \
-      "$rc $(grep -c '▸ Building the server' "$OUT/names.out") $(grep -c "#$dup \"" "$OUT/names.out")" "1 0 1"
-    check "with duplicate names, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
-    check "with duplicate names, the old server's database password still works" "$(guest db-login)" "ok"
-    guest dup-config "$dup"
+    if [ "$dup" != indexed ]; then
+      rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install names || rc=$?
+      check "duplicate configuration names stop the upgrade before the build, listing them" \
+        "$rc $(grep -c '▸ Building the server' "$OUT/names.out") $(grep -c "#$dup \"" "$OUT/names.out")" "1 0 1"
+      check "with duplicate names, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+      check "with duplicate names, the old server's database password still works" "$(guest db-login)" "ok"
+      guest dup-config "$dup"
+    fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
     rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?
     check "the upgrade's installer exits 0" "$rc" 0
+    check "the upgraded database keeps configuration names unique (its index)" "$(guest dup-config)" indexed
     settings_kept upgrade
     continuity_after upgrade
     check_install upgrade "$TO_SHA"

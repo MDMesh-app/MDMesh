@@ -621,6 +621,11 @@ bk_upd bk-cfgnames PGDATA_VOL=mdmesh_pgdata STUB_NAMES=dup
   && [ "$(cat "$WORK/bk-cfgnames/.env")" = "$before" ] && [ ! -e "$WORK/bk-cfgnames/backups" ]; } \
   || { fail "--update over duplicate configuration names does not stop before the dump, up and .env, listing them"; show; }
 ok
+# More groups than the check lists, with long names: the stop still says how many more there are.
+bk_clone bk-cfgnames-many 9.0.0; bk_upd bk-cfgnames-many PGDATA_VOL=mdmesh_pgdata STUB_NAMES=many
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF '#120 "' "$WORK/out" && grep -qF '; and 3 more.' "$WORK/out"; } \
+  || { fail "--update over more duplicate names than the check lists does not say how many more"; show; }
+ok
 bk_clone bk-cfgnames-down 9.0.0; bk_upd bk-cfgnames-down PGDATA_VOL=mdmesh_pgdata STUB_NAMES=down
 { [ "$(bk_steps)" = "dump up " ] && grep -qF "Couldn't check configuration names before the update" "$WORK/out"; } \
   || { fail "--update with a names check that can't run does not say so and go on"; show; }

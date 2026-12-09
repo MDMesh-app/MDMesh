@@ -296,6 +296,14 @@ describe('configuration sections: problems', () => {
     expect(screen.getAllByText(rule)).toHaveLength(2); // the toast, and under the name
   });
 
+  it('saves the name without the spaces at either end, keeping a tab as the server and its unique index do', async () => {
+    const { puts } = open({ config: { name: '  Kiosk\t  ' } });
+    await typeDescription('Scanners');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].name).toBe('Kiosk\t');
+  });
+
   it('shows a server validator’s refusal as sentences in the toast, and in the section it names', async () => {
     const refusal = new Refusal('error.extension.demo.taken', [
       { namespace: 'demo', key: 'error.extension.demo.taken', message: 'The label Back is taken.' },

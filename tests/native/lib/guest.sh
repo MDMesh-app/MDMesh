@@ -32,7 +32,8 @@
 #   set-proxy <addresses>          proxy.addresses=<addresses> added to ROOT.xml, as an admin would edit it (docs/OPERATIONS.md)
 #   counts                         configurations / devices / users counts (psql as postgres)
 #   dup-config [<id>]              add a configuration named as the first one, in upper case with a space after, and
-#                                  print its id; with an id, delete that configuration
+#                                  print its id; "indexed" instead when the names' unique index would refuse it; with
+#                                  an id, delete that configuration
 #   db-login                       "ok" when ROOT.xml's JDBC.password opens a new connection as the mdmesh role, as the
 #                                  server's next connection would; "refused" otherwise
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
@@ -353,6 +354,7 @@ psql_pg() { (cd / && runuser -u postgres -- psql -X -d mdmesh -tAc "$1"); }
 
 cmd_dup_config() {
   if [ "$#" = 1 ]; then psql_pg "DELETE FROM configurations WHERE id = $1" > /dev/null; return; fi
+  if [ -n "$(psql_pg "SELECT to_regclass('configurations_customer_name_key')")" ]; then echo indexed; return; fi
   psql_pg "WITH n AS (INSERT INTO configurations (name, customerId) SELECT upper(name) || ' ', customerId
     FROM configurations ORDER BY id LIMIT 1 RETURNING id) SELECT id FROM n"
 }

@@ -87,7 +87,14 @@ import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
 import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
-import { AppPickerModal, CopyConfigModal, DeleteConfigModal, duplicateName, KioskConfirmModal } from './configurations/modals';
+import {
+  AppPickerModal,
+  CopyConfigModal,
+  DeleteConfigModal,
+  duplicateName,
+  KioskConfirmModal,
+  trimName,
+} from './configurations/modals';
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
@@ -593,7 +600,7 @@ function Editor({
     try {
       // The whole configuration goes back (the server replaces every column and list), with the name as validated.
       // Its `extensions` are the loaded ones, with the namespaces the sections changed on top (saveConfiguration).
-      const name = String(draft.name ?? '').trim();
+      const name = trimName(String(draft.name ?? ''));
       await saveConfiguration({ ...draft, name, extensions: baseline.extensions }, host.changed);
       toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
       const watch: ConfigWatch | undefined =

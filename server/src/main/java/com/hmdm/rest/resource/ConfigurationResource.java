@@ -240,9 +240,9 @@ public class ConfigurationResource {
                     "ordinary saves preserve the stored Location-services policy. " +
                     "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
                     "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
-                    "is refused with HTTP 400. The name is trimmed; a blank one or one over 100 characters is " +
-                    "refused with HTTP 400, and one the customer's other configurations use, ignoring case and " +
-                    "spaces at either end, with error.duplicate.configuration (as on copy)."
+                    "is refused with HTTP 400. Spaces at either end of the name are removed; a blank name or one " +
+                    "over 100 characters is refused with HTTP 400, and one the customer's other configurations " +
+                    "use, ignoring case and spaces at either end, with error.duplicate.configuration (as on copy)."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -339,9 +339,12 @@ public class ConfigurationResource {
         }
     }
 
-    /** Trims the name, refusing one that is then empty or longer than the column. */
+    /**
+     * Removes the spaces at either end of the name, and only spaces, as btrim(name) in the index
+     * configurations_customer_name_key does; refuses a name that is then empty or longer than the column.
+     */
     private static void trimName(Configuration configuration) {
-        String name = configuration.getName() == null ? "" : configuration.getName().trim();
+        String name = configuration.getName() == null ? "" : configuration.getName().replaceAll("^ +| +$", "");
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 100) throw badRequest("name must be 1 to 100 characters");
         configuration.setName(name);
     }

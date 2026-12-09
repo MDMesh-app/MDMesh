@@ -106,7 +106,7 @@ import {
   validTime,
 } from './deviceDetailFormat';
 import './DeviceDetailPage.css';
-import { apiErrorText } from '../api/errorText';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
 const DAY = 24 * 3600 * 1000;
@@ -836,7 +836,7 @@ export function DeviceDetailPage() {
       offered: false,
       onReturn: openReturn,
       hint: configurationError
-        ? `Couldn’t load ${cfgMid}, so its kiosk isn’t available here: ${configurationError}. Trying again in 15 seconds.`
+        ? `Couldn’t load ${cfgMid}, so its kiosk isn’t available here: ${asSentence(configurationError)} Trying again in 15 seconds.`
         : undefined,
     };
   } else if (configuration.kioskMode !== true) {
@@ -848,7 +848,7 @@ export function DeviceDetailPage() {
       onReturn: openReturn,
       hint: (
         <>
-          Couldn’t load the apps of {cfgMid}, so its kiosk can’t be built: {cfgAppsError}.{' '}
+          Couldn’t load the apps of {cfgMid}, so its kiosk can’t be built: {asSentence(cfgAppsError)}{' '}
           <LinkButton onClick={() => setCfgAppsAttempt((n) => n + 1)}>Retry</LinkButton>
         </>
       ),

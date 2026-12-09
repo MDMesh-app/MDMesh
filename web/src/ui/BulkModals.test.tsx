@@ -52,6 +52,34 @@ describe('bulk Return to configured kiosk', () => {
     await settled();
     expect(sent).toEqual([{ deviceIds: [1, 2], command: { type: 'kiosk.enter', payload: '{"configured":true}' } }]);
   });
+
+  it('says a refusal in words, as one sentence', async () => {
+    const fetch = stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby', kioskMode: true }];
+      if (p === '/private/configurations/applications/3') {
+        return [{ id: 1, name: 'Player', pkg: 'com.acme.player', action: 1, selected: true }];
+      }
+      return null;
+    });
+    const ok = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).endsWith('/bulk/commands')
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.permission.denied', data: null }))
+        : ok(input, init),
+    );
+    render(
+      <ToastProvider>
+        <RunActionModal deviceIds={[1]} devices={[{ id: 1, configurationId: 3 }]} onClose={() => undefined} onDone={() => undefined} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Return 1 device to configured kiosk' }));
+    const alert = await screen.findByText(/Couldn’t queue the command/);
+    await settled();
+    expect(alert.textContent).toBe('Couldn’t queue the command: You don’t have permission to do this.');
+  });
 });
 
 /** The bulk dialog, with `api` answering its calls; the toast it leaves. */

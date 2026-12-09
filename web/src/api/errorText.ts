@@ -21,6 +21,11 @@ const common = defineMessages({
     id: 'api.error.deviceNotFound',
     defaultMessage: 'The server has no such device. It may have been deleted. Reload the page.',
   },
+  // The agent endpoints' word for the same thing.
+  'error.agent.device.unknown': {
+    id: 'api.error.deviceNotFound',
+    defaultMessage: 'The server has no such device. It may have been deleted. Reload the page.',
+  },
   'error.agent.command.invalid': {
     id: 'api.error.commandInvalid',
     defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',

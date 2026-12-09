@@ -42,7 +42,7 @@ import {
   useToast,
 } from '../ui';
 import { DialogTarget } from './DeviceDetailControl';
-import { apiErrorText } from '../api/errorText';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type Mode = 'launcher' | 'single';
 type Source = 'library' | 'device';
@@ -624,7 +624,7 @@ export function ConfiguredKioskDialog({
       {waitsForSetup ? <SetupWaitHint /> : null}
       {error ? (
         <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
-          Couldn’t queue the command: {error}
+          Couldn’t queue the command: {asSentence(error)}
         </Callout>
       ) : null}
     </Modal>

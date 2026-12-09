@@ -369,7 +369,8 @@ public class AgentEventIngestPgTest {
         telemetry.put("unicode", "ñ\ud83d\ude00\n");
         telemetry.putObject("identity").putArray("imei").add("359881234567890");
         assertEquals(telemetry, new ObjectMapper().readTree(storedTelemetry(telemetry)));
-        assertNull(storedTelemetry(null));
+        // A check-in without telemetry keeps what the device last reported.
+        assertEquals(telemetry, new ObjectMapper().readTree(storedTelemetry(null)));
     }
 
     private static String storedTelemetry(JsonNode telemetry) throws Exception {

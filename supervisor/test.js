@@ -1112,11 +1112,12 @@ const rollbackShape = (s, before) => ({ keys: Object.keys(s.apply).sort(), phase
   error: typeof s.apply.error, fromBefore: s.apply.fromVersion === before, toCurrent: s.apply.toVersion === s.current,
   stillBefore: s.current === before });
 
+const V2 = 'SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n';
 /** The state after a successful apply 0.0.1 → 0.0.2 (.env bumped, a backup of the old versions + dump) and a
- *  supervisor on it whose rollback check is slow (or hangs). */
-async function afterAnUpdate(tt, hang = false) {
+ *  supervisor on it whose rollback check is slow (or hangs). `startOn` is the .env it starts on. */
+async function afterAnUpdate(tt, hang = false, startOn = V2) {
   const fs = require('fs'), path = require('path');
-  const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
+  const d = makeDeploy(startOn);
   armBackup(d, V1, '0.0.2');
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
@@ -1160,6 +1161,19 @@ t.test('rollback resets /update/status current to the version it restored; statu
   a.match(s2.refused.reason, /^there is no update to roll back/);
   a.equal(s2.rollback, null);
   a.equal(s2.current, '0.0.1');
+});
+
+t.test('a Roll back names the version .env runs as it starts, even when the supervisor missed the update (apply.sh '
+  + 'run by hand)', { timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, sup, status, rollback, finished } = await afterAnUpdate(tt, false, V1);
+  a.equal((await status()).current, '0.0.1');
+  fs.writeFileSync(path.join(d.project, '.env'), V2);
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.equal(s.apply.phase, 'rolled_back', sup.log());
+  a.deepEqual([s.apply.fromVersion, s.apply.toVersion, s.current], ['0.0.2', '0.0.1', '0.0.1'], JSON.stringify(s.apply));
+  a.equal(s.autoSkipped, '0.0.2', 'the version rolled away from is not auto-applied again');
 });
 
 t.test('a Roll back refused because the backup no longer applies says so in status.rollback, in the status with the refusal',

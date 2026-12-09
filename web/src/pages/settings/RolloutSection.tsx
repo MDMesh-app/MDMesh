@@ -32,6 +32,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../../ext/core/access';
 import { usePermission } from '../../ext/permissions';
 import { rolloutActive, type RolloutState } from './hooks';
+import { apiErrorText, asSentence } from '../../api/errorText';
 
 const AGENT_PACKAGE = (import.meta.env.VITE_AGENT_PACKAGE as string) || 'com.mdmesh.agent';
 /** Devices fetched per search in the canary picker (classic: one page of 200). */
@@ -39,7 +40,7 @@ const PICKER_PAGE = 200;
 /** How often "current on every device" is checked again, so a device enrolled meanwhile brings the offer back. */
 export const SUMMARY_POLL_MS = 30000;
 
-/** Server error keys (RolloutResource) in words. Anything else is shown as the server sent it. */
+/** Server error keys (RolloutResource) in words. Anything else goes to apiErrorText, as every error does. */
 const ROLLOUT_ERRORS: Record<string, string> = {
   'error.rollout.active': 'Another rollout is already running. Refresh to see it.',
   'error.rollout.canary.empty': 'None of the chosen devices can take part. Pick devices you manage.',
@@ -49,8 +50,8 @@ const ROLLOUT_ERRORS: Record<string, string> = {
   'error.permission.denied': 'Managing rollouts needs permission to edit devices and access to every device.',
 };
 const rolloutError = (e: unknown) => {
-  const m = (e as Error)?.message || 'Something went wrong.';
-  return ROLLOUT_ERRORS[m] ?? m;
+  const m = e instanceof Error ? e.message : '';
+  return ROLLOUT_ERRORS[m] ?? (apiErrorText(e) || 'Something went wrong.');
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -179,7 +180,7 @@ function CanaryPicker({
             setTotal(r.devices?.totalItemsCount ?? 0);
           })
           .catch((e) => {
-            if (id === seq.current) setLoadErr((e as Error).message || '');
+            if (id === seq.current) setLoadErr(apiErrorText(e));
           })
           .finally(() => {
             if (id === seq.current) setLoading(false);
@@ -456,7 +457,7 @@ export function RolloutSection({
       ) : null}
       {loadError ? (
         <Callout tone="warn" icon={<IconAlert />}>
-          Couldn’t refresh the rollout: {rolloutError({ message: loadError })}
+          Couldn’t refresh the rollout: {asSentence(rolloutError(new Error(loadError)))}
         </Callout>
       ) : null}
       {err ? (

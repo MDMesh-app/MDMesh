@@ -28,6 +28,8 @@ New
   only.
 
 Fixes
+- Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
+  as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
@@ -81,10 +83,15 @@ Fixes
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
 - Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
   kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Console: an error the server answers with a common key (a server error, permission denied, not found, an
+  incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
+  `error.internal.server`.
 - Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
   no longer reach, or reading or saving its application settings, says permission denied, not a server error.
+- **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
+  skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
 - Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
   waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
   installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.

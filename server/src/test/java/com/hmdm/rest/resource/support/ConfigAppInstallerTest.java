@@ -60,6 +60,8 @@ public class ConfigAppInstallerTest {
         final List<Application> apps = new ArrayList<>();
         final Map<Integer, ApplicationVersion> versions = new HashMap<>();
         final Map<Integer, String> savedHashes = new HashMap<>();
+        /** A version whose lookup fails, as when the database does. */
+        Integer failingVersion;
 
         FakeUnsecureDAO() {
             super(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
@@ -67,7 +69,10 @@ public class ConfigAppInstallerTest {
         }
 
         @Override public List<Application> getPlainConfigurationApplications(Integer customerId, Integer id) { return apps; }
-        @Override public ApplicationVersion findApplicationVersionById(Integer id) { return versions.get(id); }
+        @Override public ApplicationVersion findApplicationVersionById(Integer id) {
+            if (id.equals(failingVersion)) throw new IllegalStateException("connection lost");
+            return versions.get(id);
+        }
         @Override public void saveApkFileHash(Integer appVersionId, String hashValue) { savedHashes.put(appVersionId, hashValue); }
     }
 
@@ -134,7 +139,7 @@ public class ConfigAppInstallerTest {
     public void hostedApkIsHashedLiveEvenWithAStoredHash() throws Exception {
         // The stored hash is stale (the hosted file was replaced at the same URL): the file decides.
         configApp(10, "com.a", "http://mdm.lan:8080/files/a.apk", InstallIntegrityStale.APK_HASH);
-        assertEquals(1, installer.enqueueConfigApps(device));
+        assertEquals(1, installer.enqueueConfigApps(device).getQueued());
         assertEquals(HEX, payload(0).get("sha256").asText());
         assertEquals(1, resolver.asked.size());
     }
@@ -142,7 +147,7 @@ public class ConfigAppInstallerTest {
     @Test
     public void legacyHostedRowWithoutHashIsHashedFromTheFile() throws Exception {
         configApp(11, "com.b", "http://mdm.lan:8080/files/b.apk", null);
-        assertEquals(1, installer.enqueueConfigApps(device));
+        assertEquals(1, installer.enqueueConfigApps(device).getQueued());
         assertEquals(HEX, payload(0).get("sha256").asText());
         assertTrue(dao.savedHashes.isEmpty());
     }
@@ -155,7 +160,7 @@ public class ConfigAppInstallerTest {
     @Test
     public void externalAppWithAStoredHashIsQueued() throws Exception {
         configApp(13, "com.d", "https://f-droid.org/repo/d.apk", APK_HASH);
-        assertEquals(1, installer.enqueueConfigApps(device));
+        assertEquals(1, installer.enqueueConfigApps(device).getQueued());
         assertEquals("pending", commands.inserted.get(0).getStatus());
         assertEquals(HEX, payload(0).get("sha256").asText());
         assertEquals(1, resolver.asked.size()); // not hosted here, so the stored hash answers
@@ -164,7 +169,7 @@ public class ConfigAppInstallerTest {
     @Test
     public void externalAppWithoutAHashIsRecordedAsFailedNotSent() throws Exception {
         configApp(12, "com.c", "http://apks.lan/c.apk", null);
-        assertEquals(0, installer.enqueueConfigApps(device));
+        assertEquals(0, installer.enqueueConfigApps(device).getQueued());
         assertEquals(1, commands.inserted.size());
         AgentCommand c = commands.inserted.get(0);
         assertEquals("failed", c.getStatus());
@@ -179,11 +184,35 @@ public class ConfigAppInstallerTest {
         Application a = configApp(14, "com.e", null, null);
         a.setParts("[{\"url\":\"http://mdm.lan:8080/files/base.apk\",\"sha256\":\"" + OTHER_HEX + "\"},"
                 + "{\"url\":\"http://mdm.lan:8080/files/split.apk\"}]");
-        assertEquals(1, installer.enqueueConfigApps(device));
+        assertEquals(1, installer.enqueueConfigApps(device).getQueued());
         JsonNode parts = payload(0).get("parts");
         assertEquals(OTHER_HEX, parts.get(0).get("sha256").asText());
         assertEquals(HEX, parts.get(1).get("sha256").asText());
         assertEquals(1, resolver.asked.size());
         assertTrue(dao.savedHashes.isEmpty());
+    }
+
+    /** One app that can't be queued doesn't stop the rest, and the answer says how many weren't. */
+    @Test
+    public void anAppThatFailsToQueueIsCountedAndTheRestAreQueued() throws Exception {
+        configApp(20, "com.f", "http://mdm.lan:8080/files/f.apk", null);
+        configApp(21, "com.g", "http://mdm.lan:8080/files/g.apk", null);
+        configApp(22, "com.h", "http://mdm.lan:8080/files/h.apk", null);
+        dao.failingVersion = 21;
+        ConfigAppInstaller.Queued result = installer.enqueueConfigApps(device);
+        assertEquals(2, result.getQueued());
+        assertEquals(1, result.getFailed());
+        assertEquals(2, commands.inserted.size());
+        assertEquals("com.h", payload(1).get("packageName").asText());
+    }
+
+    /** An app recorded as failed (no SHA-256) is not queued either: it counts with the failed ones. */
+    @Test
+    public void anAppRecordedAsFailedCountsAsNotQueued() throws Exception {
+        configApp(23, "com.i", "http://apks.lan/i.apk", null);
+        configApp(24, "com.j", "http://mdm.lan:8080/files/j.apk", null);
+        ConfigAppInstaller.Queued result = installer.enqueueConfigApps(device);
+        assertEquals(1, result.getQueued());
+        assertEquals(1, result.getFailed());
     }
 }

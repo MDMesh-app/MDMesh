@@ -28,6 +28,8 @@ New
   only.
 
 Fixes
+- New agents can download the next verified APK while the current app installs, when the server accepts a
+  two-app window. Android still installs the apps one at a time.
 - App installs are delivered one at a time. The agent reports command results immediately and picks up the next
   pending install without waiting for its next scheduled check-in.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,

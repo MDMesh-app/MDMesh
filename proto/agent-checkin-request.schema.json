@@ -6,6 +6,10 @@
   "additionalProperties": true,
   "required": ["deviceId", "capabilities"],
   "properties": {
+    "appInstallWindow": {
+      "enum": [1, 2],
+      "description": "Optional. A value of 2 opts in to receiving up to two adjacent app installs. Defaults to one."
+    },
     "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$", "description": "Sent on every check-in from 1.12 on; agents before 1.12 leave it out. The server keeps a check-in retryable for those (a database error that stops its events fails it), as they count every event delivered on success." },
     "deviceId": { "type": "string" },
     "capabilities": { "$ref": "capability-matrix.schema.json#/properties/capabilities" },

@@ -695,6 +695,45 @@ public class AgentCheckInLimitsTest {
     }
 
     @Test
+    public void aTwoInstallWindowIsNegotiatedAndStillKeepsQueueOrder() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "app.install"));
+        commands.pending.add(queuedCommand(3, "app.install"));
+        commands.pending.add(queuedCommand(4, "device.reboot"));
+
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+        AgentCheckInResponse first = (AgentCheckInResponse) checkin(request).getData();
+        assertEquals(Integer.valueOf(2), first.getAppInstallWindow());
+        assertEquals(2, first.getCommands().size());
+        assertEquals("1", first.getCommands().get(0).getCommandId());
+        assertEquals("2", first.getCommands().get(1).getCommandId());
+        assertEquals(3, commands.pending.get(0).getId().intValue());
+
+        request.setAppInstallWindow(50);
+        commands.pending.add(queuedCommand(5, "app.install"));
+        AgentCheckInResponse second = (AgentCheckInResponse) checkin(request).getData();
+        assertNull(second.getAppInstallWindow());
+        assertEquals("3", second.getCommands().get(0).getCommandId());
+        assertEquals("device.reboot", second.getCommands().get(1).getType());
+        assertEquals(5, commands.pending.get(0).getId().intValue());
+    }
+
+    @Test
+    public void anInterveningCommandEndsTheAdjacentInstallWindow() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "device.lock"));
+        commands.pending.add(queuedCommand(3, "app.install"));
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+
+        AgentCheckInResponse response = (AgentCheckInResponse) checkin(request).getData();
+        assertEquals(2, response.getCommands().size());
+        assertEquals("device.lock", response.getCommands().get(1).getType());
+        assertEquals(3, commands.pending.get(0).getId().intValue());
+    }
+
+    @Test
     public void logsADeviceSentTypeOnOneLineWithoutSplittingACharacter() {
         assertEquals("a?b?c?d", AgentResource.loggable("a\nb\u2028c\u2029d", 40));
         String emoji = "\uD83D\uDE00";

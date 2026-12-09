@@ -120,6 +120,11 @@ is re-posted every check-in (cheap, keeps the token set fresh as the OS/agent ch
 takes at most 1000 per check-in). The agent drops those and keeps the rest for its next check-in. Absent (an older
 server) means all of them were taken.
 
+The server normally sends at most one app install per response. A request with `appInstallWindow: 2` asks for up to
+two adjacent installs. Servers that honor it return `appInstallWindow: 2`. Only then may the agent download the
+following APK while Android installs the first. Installation sessions are serial. Old servers can continue to serve
+new agents without enabling prefetch.
+
 `events` are the agent's buffered lifecycle events, oldest first. `eventsAccepted` (protocol 1.12) is how many of
 them, counted from the first, the server consumed; the agent drops those and sends the rest on its next check-in. The
 server stores at most 500 per check-in, in one transaction. It skips an event whose `type` isn't 1 to 64 of

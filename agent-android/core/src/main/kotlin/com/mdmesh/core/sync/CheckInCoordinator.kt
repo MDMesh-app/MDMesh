@@ -239,6 +239,7 @@ class CheckInCoordinator @Inject constructor(
                     telemetry = runCatching { telemetrySource.snapshot() }.getOrNull(),
                     events = bufferedEvents,
                     hardwareId = runCatching { hardwareIdSource.get() }.getOrNull(),
+                    appInstallWindow = 2,
                 ),
             )
         } catch (t: Throwable) {
@@ -263,8 +264,7 @@ class CheckInCoordinator @Inject constructor(
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
 
-        for (command in data.commands) {
-            val result = dispatcher.dispatch(command)
+        dispatcher.dispatchBatch(data.commands, allowPrefetch = data.appInstallWindow == 2) { result ->
             // Saved one by one: a later command can end the process (an agent self-update does), and the results
             // before it must still reach the server.
             pending.add(listOf(result))

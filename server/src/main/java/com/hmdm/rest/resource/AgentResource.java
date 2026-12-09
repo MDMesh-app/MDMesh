@@ -570,6 +570,7 @@ public class AgentResource {
             }
         }
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
+        int appInstallWindow = Integer.valueOf(2).equals(request.getAppInstallWindow()) ? 2 : 1;
         int appInstalls = 0;
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
@@ -577,7 +578,10 @@ public class AgentResource {
             }
             boolean appInstall = InstallIntegrity.INSTALL_TYPE.equals(stored.getType());
             // Stop at the next install instead of pulling later commands (including reboot) ahead of it.
-            if (appInstall && appInstalls == 1) break;
+            if (appInstall && (appInstalls >= appInstallWindow
+                    || (appInstalls > 0 && !InstallIntegrity.INSTALL_TYPE.equals(commands.get(commands.size() - 1).getType())))) {
+                break;
+            }
             String read = stored.getPayload();
             // An app.install queued before hashes were required has none: give it one now (this response tells the
             // agent to refuse an install without), or end it with the reason when there is definitely none. A lookup
@@ -620,6 +624,7 @@ public class AgentResource {
         }
 
         AgentCheckInResponse response = new AgentCheckInResponse(commands);
+        if (appInstallWindow == 2) response.setAppInstallWindow(appInstallWindow);
         response.setResultsAccepted(resultsAccepted);
         response.setEventsAccepted(eventsAccepted);
         return Response.OK(response);

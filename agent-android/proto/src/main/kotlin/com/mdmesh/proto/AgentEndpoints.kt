@@ -69,6 +69,8 @@ data class AgentCheckInRequest(
     val events: List<TelemetryEventDto> = emptyList(),
     /** Same stable device id as enroll — lets already-enrolled devices backfill it. */
     val hardwareId: String? = null,
+    /** Opt in to two adjacent app installs in a response. Omitted means one. */
+    val appInstallWindow: Int? = null,
 )
 
 /** Compact device-state snapshot (device -> server) reported on each check-in. */
@@ -108,6 +110,8 @@ data class AgentCheckInResponse(
      * the agent sends the rest on the next check-in. Null (servers before protocol 1.12): the first 100.
      */
     val eventsAccepted: Int? = null,
+    /** Present when the server accepts the two-install window. */
+    val appInstallWindow: Int? = null,
 ) {
     companion object {
         const val INSTALL_INTEGRITY_REQUIRED: String = "required"

@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommandDispatcherTest {
@@ -168,5 +169,41 @@ class CommandDispatcherTest {
         assertNull(cancelled)
         assertEquals(CommandStatus.DONE, again.status)
         assertEquals(2, runs)
+    }
+
+    @Test
+    fun `batch dispatch retains normal expiry and duplicate handling`() = runTest {
+        val dispatcher = CommandDispatcher(
+            handlers = listOf(EchoHandler("config.sync")),
+            nowEpochSeconds = { 10_000_000_000L },
+        )
+        val current = envelope("config.sync").copy(commandId = "current")
+        val expired = envelope("config.sync", ttlSeconds = 60, issuedAt = "1970-01-01T00:00:00Z")
+            .copy(commandId = "expired")
+
+        val results = dispatcher.dispatchBatch(listOf(current, expired, current))
+
+        assertEquals(listOf(CommandStatus.DONE, CommandStatus.EXPIRED, CommandStatus.DONE), results.map { it.status })
+        assertTrue(results.last().detail?.contains("duplicate") == true)
+    }
+
+    @Test
+    fun `batch result is persisted before the following command starts`() = runTest {
+        val persisted = mutableListOf<String>()
+        val second = object : CommandHandler {
+            override val type = "second"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                assertEquals(listOf("first"), persisted)
+                return CommandResults.done(command)
+            }
+        }
+        val dispatcher = CommandDispatcher(listOf(EchoHandler("first"), second))
+
+        val results = dispatcher.dispatchBatch(
+            listOf(envelope("first").copy(commandId = "first"), envelope("second").copy(commandId = "second")),
+        ) { result -> persisted += result.commandId }
+
+        assertEquals(listOf("first", "second"), persisted)
+        assertEquals(listOf(CommandStatus.DONE, CommandStatus.DONE), results.map { it.status })
     }
 }

@@ -7,6 +7,10 @@
   "additionalProperties": true,
   "required": ["protocolVersion", "commands"],
   "properties": {
+    "appInstallWindow": {
+      "const": 2,
+      "description": "Present when the server accepts the two-install window. An agent prefetches only when this is present."
+    },
     "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
     "commands": {
       "type": "array",

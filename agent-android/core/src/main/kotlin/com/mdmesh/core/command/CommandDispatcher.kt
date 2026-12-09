@@ -1,6 +1,7 @@
 package com.mdmesh.core.command
 
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
+import com.mdmesh.core.command.handlers.AppInstallHandler
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.DeviceAction
@@ -38,7 +39,10 @@ class CommandDispatcher(
     private val handlersByType: Map<String, CommandHandler> = handlers.associateBy { it.type }
     private val executed: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
-    suspend fun dispatch(command: CommandEnvelope): CommandResult {
+    suspend fun dispatch(command: CommandEnvelope): CommandResult = dispatch(command, null)
+
+    @Suppress("ReturnCount") // Keep the existing expiry, wipe and deduplication guards on both dispatch paths.
+    private suspend fun dispatch(command: CommandEnvelope, nextInstall: CommandEnvelope?): CommandResult {
         if (isExpired(command)) {
             return CommandResults.expired(command, "command past ttl")
         }
@@ -54,7 +58,10 @@ class CommandDispatcher(
         val handler = handlersByType[command.type]
             ?: return CommandResults.unsupported(command, "unknown command type: ${command.type}")
 
-        return runCatching { handler.handle(command) }.getOrElse {
+        return runCatching {
+            if (handler is AppInstallHandler) handler.handleWithPrefetch(command, nextInstall)
+            else handler.handle(command)
+        }.getOrElse {
             if (it is CancellationException) {
                 // Cut off (a stopped check-in): no result to report, and a re-fetch runs it rather than ignoring it.
                 executed.remove(command.commandId)
@@ -64,6 +71,32 @@ class CommandDispatcher(
         }
     }
 
+    /**
+     * Dispatches a server batch serially; adjacent app installs may overlap only download of the following APK.
+     *
+     * [onResult] runs before the following command starts. The coordinator uses that boundary to persist a terminal
+     * result immediately: an agent update or cancellation during the following command must not lose earlier work.
+     */
+    suspend fun dispatchBatch(
+        commands: List<CommandEnvelope>,
+        allowPrefetch: Boolean = false,
+        onResult: suspend (CommandResult) -> Unit = {},
+    ): List<CommandResult> {
+        val results = ArrayList<CommandResult>(commands.size)
+        try {
+            commands.forEachIndexed { index, command ->
+                val nextInstall = if (allowPrefetch && command.type == AppInstallHandler.TYPE)
+                    prefetchCandidate(commands.getOrNull(index + 1)) else null
+                val result = dispatch(command, nextInstall)
+                onResult(result)
+                results += result
+            }
+        } finally {
+            handlersByType.values.filterIsInstance<AppInstallHandler>().forEach { it.discardPrefetch() }
+        }
+        return results
+    }
+
     private fun isExpired(command: CommandEnvelope): Boolean {
         val ttl = command.ttlSeconds ?: return false
         if (ttl <= 0) return false
@@ -71,6 +104,12 @@ class CommandDispatcher(
             java.time.Instant.parse(command.issuedAt).epochSecond
         }.getOrNull() ?: return false
         return nowEpochSeconds() - issuedAtEpoch > ttl
+    }
+
+    /** A staged APK must still be a command the following dispatch would be allowed to run. */
+    private fun prefetchCandidate(command: CommandEnvelope?): CommandEnvelope? = command?.takeIf {
+        it.type == AppInstallHandler.TYPE && !isExpired(it) &&
+            (it.type in RUN_WHILE_WIPING || !wiping()) && it.commandId !in executed
     }
 
     companion object {

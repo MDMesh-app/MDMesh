@@ -35,6 +35,9 @@ public class AgentCheckInRequest {
 
     private List<AgentCommandResult> results;
 
+    /** Opt in to delivery of up to two adjacent app installs per response. */
+    private Integer appInstallWindow;
+
     private AgentDeviceState state;
 
     /** Full device census (opaque JSON tree, stored as-is). */

@@ -81,6 +81,10 @@ Fixes
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
 - Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
   kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
+  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
+  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
+  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
 - Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
   waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
   installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.

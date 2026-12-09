@@ -12,6 +12,7 @@ import com.hmdm.persistence.ApplicationSettingDAO;
 import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.ConfigurationDAO;
 import com.hmdm.persistence.CustomerDAO;
+import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.UserDAO;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Customer;
@@ -21,9 +22,11 @@ import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.rest.json.Response;
+import com.hmdm.security.LoginThrottle;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.PgDatabase;
+import com.hmdm.util.PasswordUtil;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -111,23 +114,57 @@ public class ConfigurationNamesPgTest {
 
     @Test
     public void aNewCustomerAskingForAConfigurationTwiceGetsOneCopy() throws Exception {
-        DB.sql("INSERT INTO settings (customerId) VALUES (" + customer + ")");   // what the new customer starts from
+        asSuperAdmin(user.getId()).confirmCurrentPassword();      // as CustomerResource does once the password passes
+        Customer tenant = tenant(kiosk, kiosk);
+
+        customers().insertCustomer(tenant);
+
+        assertEquals(1, DB.scalar("SELECT count(*) FROM configurations WHERE customerId = " + tenant.getId()));
+    }
+
+    @Test
+    public void aNewCustomerAskingForTwoConfigurationsWhoseNamesClashIsRefused() throws Exception {
+        String md5 = "5F4DCC3B5AA765D61D8327DEB882CF99";
+        int caller = DB.user(customer, PgDatabase.ORG_ADMIN, true);
+        DB.sql("UPDATE users SET password = '" + PasswordUtil.getHashFromMd5(md5) + "' WHERE id = " + caller);
+        asSuperAdmin(caller);
+        CustomerResource customerResource = new CustomerResource(customers(), DB.get(UnsecureDAO.class),
+                DB.get(UserDAO.class), null, new LoginThrottle("", false,
+                "0123456789abcdef0123456789abcdef0123456789abcdef", ""));
+        Customer tenant = tenant(kiosk, DB.configuration(DB.customer(), "KIOSK"));
+        tenant.setOldPassword(md5);
+
+        Response answer = customerResource.updateCustomer(tenant, null);
+
+        assertEquals("ERROR " + DUPLICATE, answer.getStatus() + " " + answer.getMessage());
+    }
+
+    /** The test's customer, with settings for a new customer to start from, and a super-admin of it as the user. */
+    private SecurityContext asSuperAdmin(int userId) throws Exception {
+        DB.sql("INSERT INTO settings (customerId) VALUES (" + customer + ")");
+        User admin = Fakes.superAdmin(userId, customer);
+        admin.setLogin(DB.text("SELECT login FROM users WHERE id = " + userId));
         SecurityContext.release();
-        SecurityContext.init(Fakes.superAdmin(1, customer));
-        SecurityContext.get().confirmCurrentPassword();      // as CustomerResource does once the password passes
-        CustomerDAO customers = new CustomerDAO(DB.get(CustomerMapper.class), DB.get(ConfigurationMapper.class),
+        SecurityContext.init(admin);
+        return SecurityContext.get();
+    }
+
+    /** A CustomerDAO whose new customers' files go under target/. */
+    private static CustomerDAO customers() {
+        return new CustomerDAO(DB.get(CustomerMapper.class), DB.get(ConfigurationMapper.class),
                 DB.get(ApplicationMapper.class), DB.get(DeviceMapper.class), DB.get(UserDAO.class),
                 DB.get(CommonDAO.class), DB.get(ApplicationSettingDAO.class), "target/config-names-customer-files",
                 PgDatabase.ORG_ADMIN, DB.get(EventService.class));
+    }
+
+    /** A new customer asking for copies of these configurations, its devices on the first. */
+    private Customer tenant(Integer... configurationIds) {
         Customer tenant = new Customer();
-        tenant.setName("t" + customer + "x" + kiosk);
-        tenant.setPrefix("t" + kiosk);
-        tenant.setConfigurationIds(new Integer[] {kiosk, kiosk});
-        tenant.setDeviceConfigurationId(kiosk);
-
-        customers.insertCustomer(tenant);
-
-        assertEquals(1, DB.scalar("SELECT count(*) FROM configurations WHERE customerId = " + tenant.getId()));
+        tenant.setName("t" + customer + "x" + configurationIds[1]);
+        tenant.setPrefix("t" + configurationIds[1]);
+        tenant.setConfigurationIds(configurationIds);
+        tenant.setDeviceConfigurationId(configurationIds[0]);
+        return tenant;
     }
 
     /**

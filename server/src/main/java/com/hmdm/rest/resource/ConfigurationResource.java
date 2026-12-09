@@ -69,8 +69,8 @@ public class ConfigurationResource {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigurationResource.class);
     /** Names are unique within a customer, ignoring upper and lower case and spaces at either end. */
-    private static final Set<String> NAME_KEY = java.util.Collections.singleton("configurations_customer_name_key");
-    private static final String DUPLICATE_NAME = "error.duplicate.configuration";
+    static final Set<String> NAME_KEY = java.util.Collections.singleton("configurations_customer_name_key");
+    static final String DUPLICATE_NAME = "error.duplicate.configuration";
 
     private ConfigurationDAO configurationDAO;
     private ApplicationDAO applicationDAO;

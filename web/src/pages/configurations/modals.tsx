@@ -134,7 +134,7 @@ function CopyForm({
         <Button size="lg" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" type="submit" disabled={busy || !name.trim()}>
+        <Button size="lg" variant="primary" type="submit" disabled={busy || !trimName(name)}>
           {busy ? 'Duplicating…' : 'Duplicate'}
         </Button>
       </div>

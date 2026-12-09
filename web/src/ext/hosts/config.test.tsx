@@ -304,6 +304,14 @@ describe('configuration sections: problems', () => {
     expect(puts[0].name).toBe('Kiosk\t');
   });
 
+  it('counts a name as blank as the server does: only spaces', async () => {
+    const { puts } = open({ config: { name: ' \t ' } });
+    await typeDescription('Scanners');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].name).toBe('\t');
+  });
+
   it('shows a server validator’s refusal as sentences in the toast, and in the section it names', async () => {
     const refusal = new Refusal('error.extension.demo.taken', [
       { namespace: 'demo', key: 'error.extension.demo.taken', message: 'The label Back is taken.' },

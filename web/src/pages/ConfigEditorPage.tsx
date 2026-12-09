@@ -564,7 +564,7 @@ function Editor({
       toast.push('err', 'Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
       return;
     }
-    if (!String(draft.name ?? '').trim()) {
+    if (!trimName(String(draft.name ?? ''))) {
       setNameError('Give the configuration a name.');
       toast.push('err', 'Name required', 'Give the configuration a name.');
       nameRef.current?.focus();

@@ -128,7 +128,9 @@ class CheckInCoordinatorTest {
     fun `reports each result immediately and stops when no commands remain`() = runTest {
         val api = FakeMdmApi().apply {
             for (id in listOf("c1", "c2")) {
-                checkInReplies.add(ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = listOf(command(id)))))
+                checkInReplies.add(
+                    ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = listOf(command(id)))),
+                )
             }
         }
         val pending = PendingResults()
@@ -439,8 +441,11 @@ class CheckInCoordinatorTest {
         coordinator.runOnce()
         testScheduler.advanceUntilIdle()
 
-        assertEquals("a peer that keeps returning commands cannot extend the holder", 1 + CheckInCoordinator.MAX_COMMAND_FOLLOWUPS,
-            api.checkInRequests.size)
+        assertEquals(
+            "a peer that keeps returning commands cannot extend the holder",
+            1 + CheckInCoordinator.MAX_COMMAND_FOLLOWUPS,
+            api.checkInRequests.size,
+        )
         assertEquals(listOf("c${CheckInCoordinator.MAX_COMMAND_FOLLOWUPS}"), pending.drain().map { it.commandId })
         assertTrue("every waiter returned", waiters.all { it.isCompleted })
     }

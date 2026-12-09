@@ -52,8 +52,9 @@ jobs:
             # shots fixtures; CHANGELOG.md is built into the console.
             a11y: web/**, scripts/shots/**, CHANGELOG.md
             agent: agent-android/**, proto/**, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
-            # docs/UPGRADING.md: two supervisor tests read its Restoring by hand and rollback messages.
-            supervisor: supervisor/**, docker/supervisor.Dockerfile, release/minisign.pub, scripts/supervisor-smoke.sh, .dockerignore, docs/UPGRADING.md
+            # docs/UPGRADING.md: two supervisor tests read its Restoring by hand and rollback messages. Two check their
+            # Roll back records against the ones the console's tests render (web/src/test/rollbackStatus.json).
+            supervisor: supervisor/**, docker/supervisor.Dockerfile, release/minisign.pub, scripts/supervisor-smoke.sh, .dockerignore, docs/UPGRADING.md, web/src/test/rollbackStatus.json
             # Listed explicitly: the kit's fail-closed **/Dockerfile* does not match docker/web.Dockerfile. web/**,
             # web-entrypoint.sh, edge-peers.sh, CHANGELOG.md and .dockerignore are the web image build's inputs.
             # DEPLOY.md: edge-check runs its site.d example; docs/proxies/**: it parses the ready proxy configurations;
@@ -218,7 +219,7 @@ jobs:
         name: Build image + unit tests + compose-shaped smoke
         run: |
           docker build -f docker/supervisor.Dockerfile -t "$SUP_IMG" .
-          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$SUP_IMG" node --test test.js   # tests read ../docs/UPGRADING.md
+          docker run --rm -v "$PWD/docs:/docs:ro" -v "$PWD/web/src/test:/web/src/test:ro" -w /app "$SUP_IMG" node --test test.js   # tests read ../docs/UPGRADING.md and ../web/src/test/rollbackStatus.json
           scripts/supervisor-smoke.sh "$SUP_IMG"
       - if: always() && matrix.name == 'supervisor'
         name: Remove the per-run supervisor image
@@ -398,7 +399,7 @@ jobs:
       - if: matrix.image == 'supervisor'
         name: Supervisor unit tests + compose-shaped smoke on arm64
         run: |
-          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$IMG" node --test test.js   # tests read ../docs/UPGRADING.md
+          docker run --rm -v "$PWD/docs:/docs:ro" -v "$PWD/web/src/test:/web/src/test:ro" -w /app "$IMG" node --test test.js   # tests read ../docs/UPGRADING.md and ../web/src/test/rollbackStatus.json
           scripts/supervisor-smoke.sh "$IMG"
 
   # The console's accessibility sweep in a real browser: axe (WCAG 2.0-2.2 A/AA) on every page and its key states

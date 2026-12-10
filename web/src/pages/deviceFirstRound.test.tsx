@@ -43,4 +43,32 @@ describe('the device page before its first state report', () => {
     expect(within(actions.getByRole('radiogroup', { name: 'Connection' })).getByRole('radio', { name: 'Battery-saver' }).getAttribute('aria-checked')).toBe('true');
     expect(document.querySelector('.v2-device-presence .v2-skel')).toBeNull();
   });
+
+  it('waits for the saved locations before saying no fix was reported', async () => {
+    const fetch = stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: {} };
+      if (p === `/devices/number/${DEVICE.number}`) return DEVICE;
+      if (p === `/agent/v1/devices/${DEVICE.number}/state`) return { battery: 80, updatedAt: Date.now(), agentVersion: '0.1.0' };
+      if (p.endsWith('/events') || p.endsWith('/commands') || p.endsWith('/locations')) return [];
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/locations')) await held;
+      return base(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}` });
+    const actions = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    // The state round is in: the PIN button has come.
+    await actions.findByRole('button', { name: 'Clear PIN lockout' }, LOAD);
+    const rail = within(screen.getByRole('complementary', { name: 'Device' }));
+    expect(rail.queryByText('No fix reported yet')).toBeNull();
+
+    answer();
+    await settled();
+    expect(rail.getByText('No fix reported yet')).toBeTruthy();
+  });
 });

@@ -139,7 +139,7 @@ export function DevicesPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const { devices, total, configurations, loading, error, query: serverQuery, reload } = useDevices();
+  const { devices, total, configurations, loading, error, known, query: serverQuery, reload } = useDevices();
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
   // (ext/core/lists.tsx). A role without edit_devices gets the list to read.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
@@ -337,8 +337,8 @@ export function DevicesPage() {
   }, [devices, presence]);
   // What "All" shows: a wiped device erased itself and no longer reports, so it shows under Wiped only (#137).
   const active = devices.length - counts.wiped;
-  // The counts are known once the first load has landed, and not after a failed one: until then "—", never 0.
-  const countsKnown = settled && !error;
+  // The counts are known once a load has landed, and not after a failed one, nor while its retry runs: "—", never 0.
+  const countsKnown = settled && known;
   const countOf = (n: number) => (countsKnown ? n : DASH);
   // No devices at all: the status and view choices have nothing to sort, so only the empty state shows.
   const noDevices = countsKnown && devices.length === 0 && !serverQuery;

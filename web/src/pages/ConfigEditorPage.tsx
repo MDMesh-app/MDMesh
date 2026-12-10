@@ -188,7 +188,17 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
     return (
       <>
         <PageHeader
-          title={state.kind === 'loading' && !isNew ? <Skeleton width="10em" height="title" /> : title}
+          title={
+            state.kind === 'loading' && !isNew ? (
+              <>
+                {/* The placeholder is hidden from assistive technology: the heading keeps a name meanwhile. */}
+                <span className="v2-visually-hidden">{title}</span>
+                <Skeleton width="10em" height="title" />
+              </>
+            ) : (
+              title
+            )
+          }
           docTitle={title}
           breadcrumb={crumbs(title)}
         />

@@ -1027,7 +1027,14 @@ export function DeviceDetailPage() {
         {
           key: 'none',
           label: 'Location',
-          value: doNotTrack ? 'Not tracked' : firstRound ? <Skeleton width="9em" /> : 'No fix reported yet',
+          // No fix yet is an answer only once the first round and the saved locations are both in.
+          value: doNotTrack ? (
+            'Not tracked'
+          ) : firstRound || (fixes === null && !fixesError) ? (
+            <Skeleton width="9em" />
+          ) : (
+            'No fix reported yet'
+          ),
         },
       ];
 

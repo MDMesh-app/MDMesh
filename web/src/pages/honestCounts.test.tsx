@@ -1,6 +1,6 @@
 // A number the console doesn't know shows as "—" or not at all, never as 0, and a check that can't run says so.
 // Rendered through the real routes against a stubbed API, with some requests failing.
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
@@ -29,6 +29,28 @@ describe('the Devices status counts', () => {
     await main().findByRole('button', { name: 'Retry' });
     await settled();
     expect(statusCounts()).toEqual(['—', '—', '—', '—']);
+  });
+
+  it('still show "—", with the choices, while Retry is on its way', async () => {
+    const fetch = stubFailing(/\/devices\/search/);
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    const retry = await main().findByRole('button', { name: 'Retry' });
+    await settled();
+    // The retry's answer is held until the page has been looked at.
+    let answer = () => {};
+    const failing = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) =>
+      /\/devices\/search/.test(String(input))
+        ? new Promise<Response>((resolve) => (answer = () => void failing(input, init).then(resolve)))
+        : failing(input, init),
+    );
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(main().queryByRole('button', { name: 'Retry' })).toBeNull());
+    expect(statusCounts()).toEqual(['—', '—', '—', '—']);
+    expect(screen.getByRole('radiogroup', { name: 'View' })).toBeTruthy();
+    answer();
+    await settled();
   });
 
   it('with no devices at all, leave only the empty state: no status or view choices', async () => {
@@ -97,5 +119,20 @@ describe('the configuration editor’s title', () => {
     await main().findByRole('button', { name: 'Retry' });
     await settled();
     expect(main().getByRole('heading', { level: 1 }).textContent).toBe('Configuration 4');
+  });
+
+  it('keeps a name for the heading while it loads (the placeholder is hidden from screen readers)', async () => {
+    const fetch = stubApi(() => null);
+    const base = fetch.getMockImplementation()!;
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    fetch.mockImplementation(async (input, init) => {
+      if (/\/configurations\/4$/.test(String(input))) await held;
+      return base(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/configurations/4' });
+    expect(await main().findByRole('heading', { level: 1, name: 'Configuration 4' })).toBeTruthy();
+    answer();
+    await settled();
   });
 });

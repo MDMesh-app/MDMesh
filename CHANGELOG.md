@@ -103,6 +103,10 @@ Fixes
   configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
   says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
   `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
+- A check-in without telemetry (the agent couldn't read it, or it was too large to store) keeps the device's last
+  reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
+  details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
+  device.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

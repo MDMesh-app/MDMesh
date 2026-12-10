@@ -1,9 +1,11 @@
 package com.hmdm.rest.resource.support;
 
+import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.rest.json.agent.DesiredConfig;
@@ -17,8 +19,10 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /** Ensures a pre-runtime-permissions agent cannot acknowledge a document section it never received. */
 public class ConfigReconcilerPermissionCapabilityTest {
@@ -41,13 +45,37 @@ public class ConfigReconcilerPermissionCapabilityTest {
     }
 
     private static ConfigReconciler reconciler(List<ManagedAppPermission> rules) {
+        return reconciler(rules, null);
+    }
+
+    private static ConfigReconciler reconciler(List<ManagedAppPermission> rules, AgentCommandDAO commands) {
         Configuration configuration = new Configuration();
         configuration.setId(7);
         configuration.setCustomerId(1);
         Application app = new Application();
         app.setId(4); app.setPkg("org.example.camera"); app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
         return new ConfigReconciler(new FakeUnsecureDAO(configuration, Collections.singletonList(app), rules),
-                null, Fakes.noExtensionPoints());
+                commands, Fakes.noExtensionPoints());
+    }
+
+    /** A device that reported {@code capabilities} and {@code applied}, with no config.apply open. */
+    private static AgentCommandDAO deviceThatApplied(String capabilities, String applied) {
+        return new AgentCommandDAO(null, null, null, null) {
+            @Override public String getDeviceCapabilities(String n) { return capabilities; }
+            @Override public DeviceState getState(String n) {
+                DeviceState state = new DeviceState();
+                state.setAppliedConfigRevision(applied);
+                return state;
+            }
+            @Override public boolean refreshPending(String n, String type, String payload) { return false; }
+            @Override public boolean hasOpenOfType(String n, String type) { return false; }
+        };
+    }
+
+    private static ManagedAppPermission denyCamera() {
+        ManagedAppPermission rule = new ManagedAppPermission();
+        rule.setApplicationId(4); rule.setPermission("android.permission.CAMERA"); rule.setState("deny");
+        return rule;
     }
 
     private static Device device() {
@@ -81,6 +109,28 @@ public class ConfigReconcilerPermissionCapabilityTest {
         assertNotEquals(sentToOldAgent, reconciler.currentRevision(device(), OLD_AGENT));
         assertEquals(reconciler.currentDocument(device(), NEW_AGENT).getRevision(),
                 reconciler.currentRevision(device(), NEW_AGENT));
+    }
+
+    /**
+     * An older agent that applied all but the rules is told so, by its status and by Retry apply: not "it applies at its
+     * next check-in", which never comes, nor "already applied" while the status says out of sync.
+     */
+    @Test
+    public void anOlderAgentThatAppliedAllButTheRulesIsToldSo() {
+        List<ManagedAppPermission> rules = Collections.singletonList(denyCamera());
+        ConfigReconciler probe = reconciler(rules);
+        String applied = probe.currentDocument(device(), OLD_AGENT).getRevision();
+        DesiredConfig full = probe.statusDocument(device());
+        assertTrue(ConfigReconciler.appPermissionsUnsupported(full, OLD_AGENT, applied));
+        assertFalse("an agent that can apply them", ConfigReconciler.appPermissionsUnsupported(full, NEW_AGENT, applied));
+        assertFalse("one on an older revision is out of sync for that",
+                ConfigReconciler.appPermissionsUnsupported(full, OLD_AGENT, "older"));
+        assertFalse("a configuration without rules", ConfigReconciler.appPermissionsUnsupported(
+                reconciler(Collections.<ManagedAppPermission>emptyList()).statusDocument(device()), OLD_AGENT, applied));
+        assertEquals("the document is left as it was", 1, full.getAppPermissions().size());
+
+        ConfigReconciler reconciler = reconciler(rules, deviceThatApplied("{\"device\":[\"configApply\"]}", applied));
+        assertEquals(ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED, reconciler.retryNow(device(), 1000L));
     }
 
     @Test

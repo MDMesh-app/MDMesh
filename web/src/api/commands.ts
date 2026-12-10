@@ -1,4 +1,5 @@
-import { apiClient } from './client';
+import { defineMessages, type IntlShape } from 'react-intl';
+import { ApiError, apiClient } from './client';
 import { apiErrorText } from './errorText';
 
 // Queue a command for a device (agent v1 contract):
@@ -61,6 +62,32 @@ export async function queueCommand(
 export interface BulkCommandResult {
   queued: number;
   skipped: number[];
+}
+
+/**
+ * Whether a failed request may still have been carried out: no answer came back, or a server or proxy failure (5xx)
+ * that can come after the server queued it. A refusal the server answered (its ERROR reply, a 4xx) queued nothing.
+ */
+export const mayHaveBeenQueued = (e: unknown): boolean =>
+  e instanceof ApiError && (e.httpStatus === 0 || e.httpStatus >= 500);
+
+const bulkToastMessages = defineMessages<{ nothingQueued: { action: string } }>({
+  nothingQueued: { id: 'devices.bulk.nothingQueued', defaultMessage: '{action}: nothing queued' },
+});
+
+/**
+ * A send to several devices as its toast shows it: green when every device got it, amber when some didn't (skipped or
+ * failed), red when none did, titled so. `text` is the toast's line.
+ */
+export function bulkToast(
+  intl: IntlShape,
+  action: string,
+  queued: number,
+  notQueued: number,
+  text: string,
+): ['ok' | 'warn' | 'err', string, string] {
+  if (queued === 0 && notQueued > 0) return ['err', intl.formatMessage(bulkToastMessages.nothingQueued, { action }), text];
+  return [notQueued > 0 ? 'warn' : 'ok', `${action} queued`, text];
 }
 
 /**
@@ -234,6 +261,8 @@ export const CLEAR_PIN_LOCKOUT_AGENT = '0.5.0';
 export interface DeviceState {
   battery: number; charging: boolean; locked: boolean; kioskActive: boolean;
   androidRelease: string; lastBootAt: number; updatedAt: number;
+  /** When the stored telemetry was reported: a check-in without telemetry keeps the last one. */
+  telemetryAt?: number | null;
   agentVersion?: string | null;
   powerMode?: string | null;
   appliedConfigRevision?: string | null;
@@ -277,7 +306,14 @@ export async function forceSync(deviceId: number | string): Promise<{ connected?
 }
 
 /** What Retry apply did (AgentAdminResource.retryConfig). */
-export type RetryConfigResult = 'queued' | 'alreadyQueued' | 'inSync' | 'unsupported' | 'noConfiguration' | 'buildFailed';
+export type RetryConfigResult =
+  | 'queued'
+  | 'alreadyQueued'
+  | 'inSync'
+  | 'appPermissionsUnsupported'
+  | 'unsupported'
+  | 'noConfiguration'
+  | 'buildFailed';
 
 /**
  * Retry apply: the server queues the device's configuration now, without the hour it otherwise waits after a failed
@@ -290,7 +326,9 @@ export async function retryConfigApply(
     `/private/agent/v1/devices/${deviceId}/retryConfig`,
     {},
   );
-  const known: RetryConfigResult[] = ['queued', 'alreadyQueued', 'inSync', 'unsupported', 'noConfiguration', 'buildFailed'];
+  const known: RetryConfigResult[] = [
+    'queued', 'alreadyQueued', 'inSync', 'appPermissionsUnsupported', 'unsupported', 'noConfiguration', 'buildFailed',
+  ];
   return {
     result: known.includes(res?.result as RetryConfigResult) ? (res?.result as RetryConfigResult) : undefined,
     connected: typeof res?.connected === 'boolean' ? res.connected : undefined,

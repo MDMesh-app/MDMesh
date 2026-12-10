@@ -3380,4 +3380,13 @@
             ALTER TABLE agentCommand DROP COLUMN configured;</rollback>
     </changeSet>
 
+    <changeSet id="26.12.08-deviceState-telemetryAt" author="lunacy" context="common">
+        <comment>Column,new: device_state#telemetryAt, when the stored telemetry was reported. A check-in without
+            telemetry now keeps the last one, so it can be older than updatedAt. Until now every check-in replaced
+            the telemetry, so a stored one was reported at updatedAt.</comment>
+        <sql>ALTER TABLE device_state ADD COLUMN telemetryAt BIGINT;
+            UPDATE device_state SET telemetryAt = updatedAt WHERE telemetry IS NOT NULL;</sql>
+        <rollback>ALTER TABLE device_state DROP COLUMN telemetryAt;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

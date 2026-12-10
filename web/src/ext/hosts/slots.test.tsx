@@ -454,6 +454,29 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(JSON.parse(String(post[1]?.body))).toEqual({ deviceIds: [7, 8], command: { type: 'demo.ping' } });
   });
 
+  it('a bulk send the server skipped some devices of is amber, not green', async () => {
+    const bulk = ext('bulk', [
+      {
+        slot: 'list.bulkAction',
+        id: 'ping',
+        list: 'devices',
+        order: 1000,
+        label: 'Ping all',
+        run: (devices, { sendCommand }) => sendCommand(devices, { label: 'Ping', request: { type: 'demo.ping' } }).then(() => undefined),
+      },
+    ]);
+    open('/devices', {
+      registry: registryOf(bulk),
+      server: (path, init) => (path.endsWith('/agent/v1/bulk/commands') ? { queued: 1, skipped: [8] } : api(path, init)),
+    });
+    await main().findByRole('link', { name: /Front desk/ });
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
+    fireEvent.click(await main().findByRole('button', { name: 'Ping all' }));
+    expect(await screen.findByText('Queued for 1 device (1 skipped).')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Notifications' }).querySelector('.toast')?.className).toContain('warn');
+    await settled();
+  });
+
   it('refuses wipe, passcode reset and uninstall for any number of devices, one included, before any request', async () => {
     const sent: boolean[] = [];
     const destructive = ext('destructive', [

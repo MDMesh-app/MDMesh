@@ -16,7 +16,12 @@ public class DeviceState implements Serializable {
     private String agentVersion;
     private String powerMode;
     private String telemetry;
-    /** The IMEIs in {@link #telemetry} (identity.imei), kept apart so the device search needs no JSON. */
+    /** When {@link #telemetry} was reported: a check-in without telemetry keeps the last one, so this can be older. */
+    private Long telemetryAt;
+    /**
+     * The IMEIs the device last reported (telemetry's identity.imei), kept apart so the device search needs no JSON.
+     * After an oversized snapshot they are its IMEIs, newer than the kept {@link #telemetry}.
+     */
     private String[] reportedImeis;
     private String appliedConfigRevision;
     private Long appliedConfigAt;
@@ -57,6 +62,8 @@ public class DeviceState implements Serializable {
     public String getPowerMode() { return powerMode; }
     public void setPowerMode(String v) { this.powerMode = v; }
     public String getTelemetry() { return telemetry; }
+    public Long getTelemetryAt() { return telemetryAt; }
+    public void setTelemetryAt(Long v) { this.telemetryAt = v; }
     public void setTelemetry(String v) { this.telemetry = v; }
     public String[] getReportedImeis() { return reportedImeis; }
     public void setReportedImeis(String[] v) { this.reportedImeis = v; }

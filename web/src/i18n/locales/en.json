@@ -50,6 +50,12 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.config.appPermissionsUnsupported.text": {
+    "defaultMessage": "The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then."
+  },
+  "device.config.appPermissionsUnsupported.title": {
+    "defaultMessage": "App permission rules not applied"
+  },
   "device.configApps.notQueued": {
     "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
     "description": "Install configuration apps: apps that got no install command (no SHA-256, or a server error)"
@@ -63,12 +69,26 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.retryApply.appPermissionsUnsupported": {
+    "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
+  },
   "device.retryApply.buildFailed": {
     "defaultMessage": "The configuration can’t be built. See the server log.",
     "description": "Retry apply: the server could not build the configuration, a server plugin failing on it for example"
   },
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
+  },
+  "devices.bulk.nothingQueued": {
+    "defaultMessage": "{action}: nothing queued"
+  },
+  "devices.bulk.partlySent": {
+    "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; not sent to {rest, plural, one {# device} other {# devices}}: {reason}",
+    "description": "A send to several devices that stopped part-way: queued, skipped by the server, and not sent; reason is why the rest were not sent"
+  },
+  "devices.bulk.partlyUnconfirmed": {
+    "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}",
+    "description": "A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer"
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"

@@ -238,6 +238,10 @@ const retryMessages = defineMessages({
     defaultMessage: 'The configuration can’t be built. See the server log.',
     description: 'Retry apply: the server could not build the configuration, a server plugin failing on it for example',
   },
+  appPermissionsUnsupported: {
+    id: 'device.retryApply.appPermissionsUnsupported',
+    defaultMessage: 'The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing.',
+  },
 });
 
 const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQueued: { failed: number } }>({
@@ -671,6 +675,8 @@ export function DeviceDetailPage() {
       if (result === 'inSync') toast.push('ok', 'Already applied', 'The device has the current configuration.');
       else if (result === 'unsupported' || result === 'noConfiguration')
         toast.push('warn', 'Not sent', result === 'unsupported' ? 'The device’s agent is too old for configurations.' : 'The device has no configuration.');
+      else if (result === 'appPermissionsUnsupported')
+        toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.appPermissionsUnsupported));
       else if (result === 'buildFailed')
         toast.push('err', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.buildFailed));
       else if (connected === false) toast.push('warn', ...notConnected(number, 'command'));
@@ -1099,7 +1105,7 @@ export function DeviceDetailPage() {
             </div>
           </>
         ),
-        telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.updatedAt} waitsForSetup={waitsForSetup} />,
+        telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
         apps: <AppsTab number={device.number} history={history} loaded={historyLoaded} scan={canEdit && !wiped ? appScan : undefined} />,
         activity: (
           <ActivityTab events={events} eventsLoaded={eventsLoaded} commands={history} commandsLoaded={historyLoaded} now={now} />

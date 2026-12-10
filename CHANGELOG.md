@@ -90,6 +90,8 @@ Fixes
   instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it, and
   when the server's answer was lost, which devices may have it. Deploy to devices says why the devices that failed
   weren't sent the app.
+- Users: a save that fails for any reason but a taken login no longer says **That login is already in use**. It reports
+  a server error, and the server log has the cause.
 - Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
@@ -103,6 +105,10 @@ Fixes
   configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
   says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
   `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
+- A check-in without telemetry (the agent couldn't read it, or it was too large to store) keeps the device's last
+  reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
+  details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
+  device.
 - Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
   waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
   installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.

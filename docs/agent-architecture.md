@@ -215,7 +215,8 @@ device shows isn't reported yet.
   the fleet, and an app added after it installs at the next check-in, even on a device that was offline during the
   update. Apps a configuration already had are left as they are.
 - **Install configuration apps** on the device page sends every app again (`POST .../syncApps`), e.g. after one was removed on
-  the device. Removing an app from a configuration doesn't uninstall it.
+  the device. An app that can't be queued is skipped and the rest still are; the answer is `{queued, failed}`. Removing
+  an app from a configuration doesn't uninstall it.
 - A hosted APK is hashed once per file (kept until its size or modification time changes), not once per device.
 
 ## Status UI — BUILD-NEW (Views, minSdk 24 friendly)
@@ -242,5 +243,9 @@ lean on DO + lock-task auto-launch + WorkManager.
 Before reading a location, the agent (as Device Owner) grants itself any missing foreground or background location
 permission; devices enrolled by QR code used to lack the background one (agent 0.3.8). A missing grant is retried at
 most every 15 minutes. The fix callback runs on the binder thread and telemetry on Dispatchers.IO, so a check-in never
-blocks the main thread. With no cached position, "GPS (fresh fix)" gets up to 30 seconds for a first fix at most once
-every 15 minutes; otherwise a fix has 5 seconds.
+blocks the main thread. "GPS (fresh fix)" asks GPS first, then the network provider (Wi-Fi and cell positioning)
+when GPS has no fix, for example indoors. Each gets 5 seconds, so a check-in can wait up to 10 seconds. With no cached
+position, the first provider gets up to 30 seconds for a first fix, at most once every 15 minutes, so that check-in can
+wait up to 35 seconds. When neither gives a fix, the agent reports the last known position with the time it was
+taken, and the device page shows its age. A fresh fix needs Android 11 or later; older devices report the last known
+position.

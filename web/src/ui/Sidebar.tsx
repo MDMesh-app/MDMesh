@@ -1,11 +1,20 @@
 import { createElement, useState } from 'react';
+import { useIntl } from 'react-intl';
 import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
 import { useTheme } from './theme';
-import { isApplyTerminal, type UpdateStatus } from '../api/updates';
+import type { UpdateStatus } from '../api/updates';
 import { useSupervisor } from '../data/useSupervisor';
-import { applyPhaseLabel, blockedShort, missedSecurityShort, updateOffer } from '../data/updateStatus';
+import {
+  applyOutcome,
+  applyPhaseLabel,
+  blockedShort,
+  missedSecurityShort,
+  outcomeFailed,
+  rollbackCardMessages,
+  updateOffer,
+} from '../data/updateStatus';
 import { ExtensionBoundary } from '../ext/ExtensionBoundary';
 import { useContributions } from '../ext/useContributions';
 import { paths, UPDATES_HREF } from '../routes';
@@ -37,17 +46,24 @@ export function Wordmark({ size = 17, className }: { size?: 17 | 18; className?:
 function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNavigate?: () => void }) {
   // Only the admin who runs the install may update; anyone else is told so instead of how long it takes.
   const canUpdate = useMayManageDeployment();
+  const intl = useIntl();
   if (!status) return null;
   const apply = status.apply;
-  const active = !!apply && !isApplyTerminal(apply.phase);
-  const failed = !!apply && (apply.phase === 'failed' || apply.phase === 'rolled_back');
+  // A Roll back that worked is no failure: the card goes on to what is on offer.
+  const outcome = applyOutcome(apply);
+  const active = outcome === 'updating' || outcome === 'rollingBack';
+  const failed = outcomeFailed(outcome);
 
   if (active && apply) {
     return (
       <Link to={UPDATES_HREF} className="v2-updcard" onClick={onNavigate}>
         <span className="v2-updcard__title">
           <span className="v2-updcard__dot is-warn" aria-hidden="true" />
-          Updating to {apply.toVersion}
+          {outcome === 'rollingBack' ? (
+            intl.formatMessage(rollbackCardMessages.running, { version: apply.fromVersion })
+          ) : (
+            <>Updating to {apply.toVersion}</>
+          )}
         </span>
         <span className="v2-updcard__text">{applyPhaseLabel(apply.phase)}</span>
         <span className="v2-updcard__action">View progress</span>
@@ -59,7 +75,11 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
       <a href="/recovery" className="v2-updcard">
         <span className="v2-updcard__title">
           <span className="v2-updcard__dot is-alert" aria-hidden="true" />
-          {apply.phase === 'rolled_back' ? 'Update rolled back' : 'Update failed'}
+          {outcome === 'rollbackFailed'
+            ? intl.formatMessage(rollbackCardMessages.failed)
+            : outcome === 'updateRolledBack'
+              ? 'Update rolled back'
+              : 'Update failed'}
         </span>
         {apply.error ? <span className="v2-updcard__text">{apply.error}</span> : null}
         <span className="v2-updcard__action">Open recovery</span>

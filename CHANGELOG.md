@@ -16,6 +16,7 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
 
 New
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
@@ -27,6 +28,8 @@ New
   only.
 
 Fixes
+- Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
+  as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
@@ -73,9 +76,29 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
-- A command the device's agent reports it can't run (Clear PIN lockout on an agent before 0.5.0, say) is refused with
-  that reason, instead of showing queued and then expiring an hour later with no reason. Sent to several devices, those
-  devices are skipped. A device that hasn't reported what it can do yet still gets the command.
+- A Roll back on /recovery that worked now says so, there and in Settings → Updates: "Rolled back from 0.6.1 to MDMesh
+  0.6.0". It used to show as a failed update, with the two versions swapped, and point to recovery. A Roll back that
+  fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
+  reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
+  this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
+- Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
+  kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Console: an error the server answers with a common key (a server error, permission denied, not found, an
+  incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
+  `error.internal.server`.
+- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
+  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
+  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
+  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
+- **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
+  skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
+- Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
+  network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
+  old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).
+- A command for a device whose agent doesn't report what it needs (Clear PIN lockout on an agent before 0.5.0, say)
+  is still queued, as before, since the agent may report it after an update. The console now says so at once, in an
+  amber note. Sent to several devices, the note counts those devices. If the command expires before the device reports
+  it, its history says which capability was missing, instead of expiring with no reason.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

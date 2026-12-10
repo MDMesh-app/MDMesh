@@ -1,5 +1,6 @@
 import { defineMessages, type IntlShape } from 'react-intl';
 import { apiClient } from './client';
+import { apiErrorText } from './errorText';
 
 // Queue a command for a device (agent v1 contract):
 //   POST /rest/private/agent/v1/devices/{deviceId}/commands
@@ -43,7 +44,7 @@ const commandMessages: Record<string, string> = {
 /** What a refused command (or Install configuration apps, or Retry apply) says, by the server's error key. */
 export function commandErrorText(e: unknown): string {
   const message = e instanceof Error ? e.message : '';
-  return commandMessages[message] ?? message;
+  return commandMessages[message] ?? apiErrorText(e);
 }
 
 const queueMessages = defineMessages({
@@ -311,9 +312,12 @@ export async function retryConfigApply(
   };
 }
 
-/** Queue app.install for the device's configuration apps marked action=install. */
-export async function syncConfigApps(deviceId: number | string): Promise<{ queued: number }> {
-  return apiClient.post<{ queued: number }>(`/private/agent/v1/devices/${deviceId}/syncApps`, {});
+/**
+ * Queue app.install for the device's configuration apps marked action=install. `failed`: apps that got no install
+ * command (recorded as failed with the reason, or logged on the server); older servers don't send it.
+ */
+export async function syncConfigApps(deviceId: number | string): Promise<{ queued: number; failed?: number }> {
+  return apiClient.post<{ queued: number; failed?: number }>(`/private/agent/v1/devices/${deviceId}/syncApps`, {});
 }
 
 // --- App deploy (app store) -------------------------------------------------

@@ -1,4 +1,19 @@
 {
+  "api.error.commandInvalid": {
+    "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
+  },
+  "api.error.deviceNotFound": {
+    "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
+  },
+  "api.error.internalServer": {
+    "defaultMessage": "The server couldn’t do this. Try again. If it keeps failing, the server log has the cause."
+  },
+  "api.error.notFound": {
+    "defaultMessage": "The server no longer has this. It may have been deleted. Reload the page."
+  },
+  "api.error.permissionDenied": {
+    "defaultMessage": "You don’t have permission to do this."
+  },
   "app.notFound.empty": {
     "defaultMessage": "No page here"
   },
@@ -35,6 +50,13 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.configApps.notQueued": {
+    "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
+    "description": "Install configuration apps: apps that got no install command (no SHA-256, or a server error)"
+  },
+  "device.configApps.someNotQueued": {
+    "defaultMessage": "Some configuration apps weren’t queued"
+  },
   "device.kiosk.setupWait.enterCovers": {
     "defaultMessage": "Setup isn’t finished; entering now covers it."
   },
@@ -48,6 +70,9 @@
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
   },
+  "settings.nav.updates.rollingBack": {
+    "defaultMessage": "Rolling back"
+  },
   "settings.updates.failedNoRollback": {
     "defaultMessage": "It stopped and could not roll back on its own. Roll back has no backup left to restore: the detail below says what to do."
   },
@@ -56,5 +81,23 @@
   },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
+  },
+  "settings.updates.rollbackFailed": {
+    "defaultMessage": "The Roll back from MDMesh {version} failed"
+  },
+  "settings.updates.rollbackFailedHelp": {
+    "defaultMessage": "It didn’t finish: the detail below says where it stopped and what to do."
+  },
+  "settings.updates.rollbackRunning": {
+    "defaultMessage": "Roll back from MDMesh {version}"
+  },
+  "settings.updates.rolledBack": {
+    "defaultMessage": "Rolled back from {from} to MDMesh {to} {ago}. Reload to use the {to} console."
+  },
+  "updates.card.rollbackFailed": {
+    "defaultMessage": "Roll back failed"
+  },
+  "updates.card.rollbackRunning": {
+    "defaultMessage": "Roll back from {version}"
   }
 }

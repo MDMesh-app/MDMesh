@@ -2,7 +2,8 @@
 // from the registry (core's included, ext/core/lists.tsx), each behind `requires` and its own boundary, and the
 // helpers their actions get.
 import { isValidElement, useCallback, useMemo, useState, type ReactNode } from 'react';
-import { BULK_FORBIDDEN_TEXT, bulkQueueCommand, commandErrorText, forceSync, isBulkForbidden, queueCommand } from '../../api/commands';
+import { useIntl } from 'react-intl';
+import { BULK_FORBIDDEN_TEXT, bulkQueueCommand, bulkToast, commandErrorText, forceSync, isBulkForbidden, queueCommand } from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
 import { notConnected } from '../../data/presence';
 import { Button } from '../../ui/Button';
@@ -247,6 +248,7 @@ const plural = (n: number) => `${n} device${n === 1 ? '' : 's'}`;
 /** The Devices list's helpers: `refresh` reloads the list, `sendCommand` queues and toasts. */
 export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers {
   const toast = useToast();
+  const intl = useIntl();
   return useMemo(() => {
     async function sendCommand(devices: readonly DeviceView[], command: DeviceCommand, values: Record<string, string> = {}) {
       if (!devices.length) return false;
@@ -271,7 +273,7 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
             request,
           );
           const skipped = res.skipped?.length ?? 0;
-          toast.push('ok', `${label} queued`, `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.');
+          toast.push(...bulkToast(intl, label, res.queued, skipped, `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'));
         }
         return true;
       } catch (e) {
@@ -280,7 +282,7 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
       }
     }
     return { toast, refresh, sendCommand };
-  }, [toast, refresh]);
+  }, [toast, refresh, intl]);
 }
 
 /** The Apps library's helpers. */

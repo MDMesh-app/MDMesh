@@ -551,16 +551,16 @@ export function DeviceDetailPage() {
   useEffect(() => {
     void loadFixes();
   }, [loadFixes]);
-  // A new state report may bring new fixes. The first report the page sees is covered by the load above, which
-  // starts with it, so only a later one loads them again.
-  const seenReport = useRef<{ number?: string; at?: number }>({});
-  const reportAt = ds?.updatedAt;
+  // A new state report may bring new fixes. The first state answer is covered by the load above, which starts with
+  // it, so only a later report loads them again: a newer one, or the first one from a device that had none.
+  const seenReport = useRef<{ number?: string; at?: number | null }>({});
+  const reportAt = ds?.updatedAt ?? null;
   useEffect(() => {
-    if (reportAt == null) return;
+    if (!dsLoaded) return;
     const seen = seenReport.current;
     seenReport.current = { number, at: reportAt };
-    if (seen.number === number && seen.at != null && seen.at !== reportAt) void loadFixes();
-  }, [reportAt, number, loadFixes]);
+    if (seen.number === number && reportAt != null && seen.at !== reportAt) void loadFixes();
+  }, [dsLoaded, reportAt, number, loadFixes]);
 
   // Another range: say it is loading rather than show the last range's fixes under the new one's name.
   const changeFixesRange = (hours: number) => {

@@ -40,7 +40,7 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
-  cx,
+  useMediaQuery,
   IconControl,
   IconLock,
   IconPencil,
@@ -110,6 +110,8 @@ import './DeviceDetailPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
+/** The page stacks into one column at this width (DeviceDetailPage.css). */
+const DEVICE_ONE_COLUMN = '(max-width: 960px)';
 const DAY = 24 * 3600 * 1000;
 
 /* ===============================================================================================================
@@ -796,9 +798,11 @@ export function DeviceDetailPage() {
   }
 
   /* ---- derived ---- */
-  // Activity owns the command history (I12); a quiet way there, under Control's actions (under the facts on phones).
-  const allActivity = (className: string) => (
-    <div className={cx('v2-device-allact', className)}>
+  // Activity owns the command history (I12); a quiet way there, under Control's actions. On one column (phones) it
+  // comes after the facts instead, rather than between Control and them.
+  const oneColumn = useMediaQuery(DEVICE_ONE_COLUMN);
+  const allActivity = (
+    <div className="v2-device-allact">
       <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
         View all activity
       </LinkButton>
@@ -1121,7 +1125,7 @@ export function DeviceDetailPage() {
                 settling={firstRound}
               />
             ) : null}
-            {allActivity('v2-device-allact--panel')}
+            {oneColumn ? null : allActivity}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
@@ -1280,8 +1284,7 @@ export function DeviceDetailPage() {
             </a>
           ) : null}
         </aside>
-        {/* On one column (phones), the way to the history comes after the facts, not between Control and them. */}
-        {deviceTabs.active === 'control' ? allActivity('v2-device-allact--below') : null}
+        {oneColumn && deviceTabs.active === 'control' ? allActivity : null}
       </div>
 
       {shownDialog ? (

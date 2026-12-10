@@ -32,6 +32,12 @@ Fixes
   as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
+- Console: a number that isn't known shows as "—", not 0: the Devices status counts while the list loads or after it
+  failed, and the Apps library count after it failed. With no devices at all, Devices shows only its empty state. The
+  Overview's **Configuration in sync** says it could not be checked when the fleet didn't load, instead of checking
+  for good. A device's page shows placeholders for its status, location, **Clear PIN lockout** and power use until its
+  first report arrives, instead of answers that change a moment later. **Lock** is in the device page's header only,
+  no longer also under Remote actions. On phones, **View all activity** comes after the device's facts.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
 - Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
   configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has

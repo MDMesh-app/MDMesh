@@ -148,11 +148,11 @@ export interface Notes {
 /** The section headings CHANGELOG.md uses, each alone on its line, with an optional "(…)" or ": text" after it. */
 const LABEL = /^(Upgrading|Heads-up|New|Fixes|Security|Under the hood|CI \/ release)( \([^)]*\))?(?::\s*(.*))?$/;
 const KIND: Readonly<Record<string, SectionKind>> = {
-  New: 'new',
-  'Heads-up': 'headsUp',
-  Upgrading: 'upgrading',
-  Fixes: 'fixes',
-  'Under the hood': 'underTheHood',
+  [FRAGMENT_TYPES.new]: 'new',
+  [FRAGMENT_TYPES['heads-up']]: 'headsUp',
+  [FRAGMENT_TYPES.upgrading]: 'upgrading',
+  [FRAGMENT_TYPES.fixes]: 'fixes',
+  [FRAGMENT_TYPES['under-the-hood']]: 'underTheHood',
 };
 const RANK: Readonly<Record<SectionKind, number>> = { new: 0, headsUp: 1, upgrading: 2, fixes: 3, other: 4, underTheHood: 5 };
 const BULLET = /^[-*] +/;

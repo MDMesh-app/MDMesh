@@ -16,6 +16,8 @@ class StubKioskController : KioskController {
     override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult =
         KioskResult.Unsupported
 
+    override fun claimHome(homeComponent: ComponentName): KioskResult = KioskResult.Unsupported
+
     override fun exit(): KioskResult = KioskResult.Unsupported
 
     override fun isLocked(context: Context): Boolean = false

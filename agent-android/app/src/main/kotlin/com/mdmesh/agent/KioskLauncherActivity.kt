@@ -18,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DecodeLimits
@@ -57,7 +58,7 @@ import javax.inject.Inject
 
 /**
  * MDMesh kiosk HOME. This is the device's persistent launcher (`CATEGORY_HOME`), repointed to
- * by [KioskController.enter] via `addPersistentPreferredActivity`. It renders the last-applied
+ * by [KioskController.claimHome] via `addPersistentPreferredActivity`. It renders the last-applied
  * [KioskApplyPayload] persisted in [KioskStateStore]:
  *
  *  - `mode == "single"` → launch + pin the single allowed app ([KioskApplyPayload.pinPackage]).
@@ -183,7 +184,9 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
+                // A kiosk being entered comes first: it locks here before it is saved (KioskApplier.entering).
+                combine(applier.entering, store.flow()) { entering, saved -> entering ?: saved }
+                    .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
                     .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }
         }

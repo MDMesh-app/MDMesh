@@ -27,7 +27,7 @@ class KioskApplierTest {
         assertEquals(KioskResult.Ok, r)
         assertEquals(listOf("com.a"), c.entered)
         assertEquals("com.a", store.load()?.pinPackage)
-        assertEquals(listOf("claim:true", "launcher"), h.log)
+        assertEquals("HOME enabled once the launcher is shown", listOf("launcher", "claim:true"), h.log)
     }
     @Test fun `a new kiosk is handed on (background prefetch), a repeated or failed entry is not`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
@@ -107,7 +107,7 @@ class KioskApplierTest {
             .enter(KioskApplyPayload())
         assertEquals(KioskResult.Unsupported, r)
         assertNull(store.load())
-        assertEquals(listOf("claim:true", "claim:false"), h.log)
+        assertEquals("refused before any enable; HOME released anyway", listOf("claim:false"), h.log)
     }
     @Test fun `a failed entry on a device not in kiosk clears what it may have set (no allowlist left behind)`() =
         runTest {
@@ -121,12 +121,14 @@ class KioskApplierTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore(); store.save(p)
         c.failFor = listOf("com.b")
+        c.onClaim = { h.log += "claimed" }
         val r = KioskApplier(c, store, h, home) { true }
             .enter(KioskApplyPayload(mode = "single", pinPackage = "com.b", allowedPackages = listOf("com.b")))
         assertEquals(KioskResult.Failed("dpm"), r)
         assertEquals("the old kiosk is put back", listOf(listOf("com.b"), listOf("com.a")), c.enters)
         assertEquals(p, store.load())
-        assertFalse("HOME stays claimed, so a restart comes back to kiosk", "claim:false" in h.log)
+        assertEquals("HOME enabled and claimed again, so a restart comes back to kiosk",
+            listOf("claim:true", "claimed"), h.log)
     }
     @Test fun `entering kiosk blocks Safe Mode unless the configuration allows it`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a")
@@ -588,5 +590,65 @@ class KioskApplierTest {
         assertFalse(applier(c, store, j = j, configuredOn = false).resumeInterruptedExit())
         assertEquals(true, j.saved?.failed)
         assertEquals(ExitJournal.fingerprint(kioskA), j.saved?.kiosk)
+    }
+
+    // #344: each HOME claim announces a HOME change, and an app may show its own UI on it while lock task is off.
+    @Test fun `HOME is claimed only once the kiosk is locked, and the kiosk is saved after that`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore()
+        var locked = false
+        val a = KioskApplier(c, store, h, home) { locked }
+        val order = mutableListOf<String>()
+        c.beforeEnter = { order += "allowlist" }
+        h.onLauncher = { order += "launcher"; assertEquals("the launcher draws the entry", p, a.entering.value); locked = true }
+        c.onClaim = { order += "claim locked=$locked saved=${kotlinx.coroutines.runBlocking { store.load() }}" }
+        assertEquals(KioskResult.Ok, a.enter(p))
+        assertEquals(listOf("allowlist", "launcher", "claim locked=true saved=null"), order)
+        assertEquals(p, store.load())
+        assertNull("the entry is over", a.entering.value)
+    }
+
+    @Test fun `a lock that never comes still claims HOME and saves the kiosk (fail closed)`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val c = FakeController(KioskResult.Ok); val store = InMemoryKioskStateStore()
+        assertEquals(KioskResult.Ok, KioskApplier(c, store, FakeHome(), home) { false }.enter(p))
+        assertEquals("HOME claimed once", 1, c.claims.size)
+        assertEquals(p, store.load())
+    }
+
+    @Test fun `a failed HOME claim saves nothing, and the launcher is handed no kiosk`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val c = FakeController(KioskResult.Ok).apply { claimResult = KioskResult.Failed("dpm") }
+        val store = InMemoryKioskStateStore()
+        val h = FakeHome()
+        val a = KioskApplier(c, store, h, home) { false }
+        assertEquals(KioskResult.Failed("dpm"), a.enter(p))
+        assertNull(store.load())
+        assertNull(a.entering.value)
+        assertEquals("enabled, then released with nothing saved",
+            listOf("launcher", "claim:true", "claim:false"), h.log)
+    }
+
+    // #344 review: a return that died between its lock and its enable leaves a locked kiosk with its alias off.
+    @Test fun `a locked kiosk is re-enabled as HOME when the same kiosk is applied again`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore(); store.save(p)
+        assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home) { true }.enter(p))
+        assertTrue("not entered again", c.enters.isEmpty())
+        assertEquals(listOf("claim:true"), h.log)
+    }
+
+    @Test fun `the launcher's setup-wait check doesn't wait behind an entry under way`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val c = FakeController(KioskResult.Ok); val h = FakeHome()
+        var locked = false
+        val a = KioskApplier(c, InMemoryKioskStateStore(), h, home) { locked }
+        var waits: Boolean? = null
+        // The launcher, shown by the entry, checks the setup wait before it locks; it must not wait for the entry's
+        // lock, or the entry times out and claims HOME before lock task is on.
+        h.onLauncher = { launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { waits = a.armSetupWait() } }
+        c.onClaim = { assertEquals("answered before the claim", false, waits); locked = true }
+        a.enter(p)
+        assertEquals("HOME claimed once", 1, c.claims.size)
     }
 }

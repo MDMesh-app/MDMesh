@@ -212,8 +212,28 @@ class ConfigApplierSetupWizardTest {
         setupComplete(true)
         assertEquals(1, followUps().size)
         assertEquals("the re-apply enters it", ConfigOutcome.APPLIED, a.reapplyPersisted()?.outcomes?.get("kiosk"))
-        assertTrue("HOME claimed again before the launcher shows",
-            home.log.lastIndexOf("claim:true") in 1 until home.log.lastIndexOf("launcher"))
+        assertEquals("HOME enabled again once the launcher shows", listOf("launcher", "claim:true"),
+            home.log.takeLast(2))
+    }
+
+    // #344 review: ConfigReapplyWorker's order once the wizard is done, "kiosk return" then "config re-apply". The
+    // return's launcher locks at once (it is allowlisted), so the re-apply only stays in the kiosk.
+    @Test fun `after the wizard, the worker's return then re-apply leave the kiosk locked with HOME on`() = runTest {
+        saved.save(kioskDoc.kiosk!!)
+        config.save(kioskDoc)
+        controller.claimHome(ComponentName("a", "b")) // the older agent's claim, which survives the update
+        val (a, kiosk) = appliers()
+        assertFalse(kiosk.returnToKiosk())
+        assertEquals("HOME released while the kiosk waits", listOf("claim:false"), home.log)
+        setupComplete(true)
+        home.onLauncher = { locked = true }
+
+        assertTrue("kiosk return", kiosk.returnToKiosk())
+        assertEquals("config re-apply", ConfigOutcome.APPLIED, a.reapplyPersisted()?.outcomes?.get("kiosk"))
+
+        assertTrue(locked)
+        assertEquals("HOME on", "claim:true", home.log.last())
+        assertTrue("and still claimed", controller.claims.isNotEmpty() && !controller.exited)
     }
 
     @Test fun `after Exit kiosk over the wizard, the next apply waits afresh`() = runTest {

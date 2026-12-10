@@ -56,6 +56,7 @@ class DeviceOwnerAfterStartTest {
     )
 
     private class NoKiosk : KioskController {
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int) =
             KioskResult.Ok
         override fun exit() = KioskResult.Ok

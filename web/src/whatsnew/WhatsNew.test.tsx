@@ -28,12 +28,31 @@ const BODY = [
   '- A device’s open tab is in its address. See [Updates](/settings#updates) and [GitHub](https://github.com/MDMesh-app/MDMesh).',
 ].join('\n');
 
+/** A release long enough for tabs: 12 counted items of its own, Upgrading and Under the hood apart. */
+const LONG = [
+  'Upgrading',
+  '- Back up first.',
+  '',
+  'New',
+  ...['Groups', 'Kiosk', 'Reports', 'Maps', 'Search'].map((s) => `- ${s} are new.`),
+  '',
+  'Fixes',
+  ...['Login', 'Uploads', 'Charts', 'Export', 'Filters'].map((s) => `- ${s} work again.`),
+  '',
+  'Security',
+  '- A session fix.',
+  '',
+  'CI / release',
+  '- Signed images.',
+].join('\n');
+
 vi.mock('virtual:mdmesh-changelog', () => ({
   // 0.3.6's section is listed but doesn't load.
-  versions: ['0.4.0', '0.3.7', '0.3.6'],
+  versions: ['0.5.0', '0.4.0', '0.3.7', '0.3.6'],
   hasUnreleased: false,
   load: async () => ({
     sections: {
+      '0.5.0': { version: '0.5.0', date: '2026-12-01', body: LONG },
       '0.4.0': { version: '0.4.0', date: '2026-11-04', body: BODY },
       '0.3.7': { version: '0.3.7', date: '2026-10-22', body: 'Fixes\n- Kiosk fixes.' },
     },
@@ -332,5 +351,86 @@ describe('NotesView', () => {
     show('Under the hood\n- Tests.');
     expect(screen.getByRole('heading', { name: 'Under the hood' })).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('What’s new: a run of releases', () => {
+  /** 0.5.0 on a browser that last saw 0.3.7, after an update from 0.4.1, a release this console has no notes for. */
+  async function open(trigger = 'manual') {
+    const apply = { phase: 'done', fromVersion: '0.4.1', toVersion: '0.5.0', trigger, startedAt: 0, finishedAt: 1, error: null };
+    visit('/settings', {
+      before: { ...SIGNED_IN, [seenKey('0.3.7')]: 'seen', [seenKey('0.5.0')]: 'seen' },
+      current: '0.5.0',
+      override: (path) => (path.startsWith('/update/status') ? new Response(JSON.stringify({ ...status('0.5.0'), apply })) : undefined),
+    });
+    const link = await screen.findByRole('button', { name: 'What’s new' });
+    link.focus();
+    fireEvent.click(link);
+    return { d: await screen.findByRole('dialog', { name: 'What’s new in 0.5.0' }), link };
+  }
+
+  it('counts every release since the one this browser saw, and lists the one it has no notes for', async () => {
+    const { d } = await open();
+    expect(within(d).getByText('Since 0.3.7 in this browser: 3 releases.')).toBeTruthy();
+    // 0.5.0's and 0.4.0's together; Upgrading and "CI / release" not counted.
+    const tiles = [...d.querySelectorAll('.v2-stat')].map((c) => c.textContent);
+    expect(tiles).toEqual(['New6', 'Heads-up1', 'Fixes6', 'Security1']);
+    expect(within(d).getByText(/Notes for 0\.4\.1 aren’t in this console/)).toBeTruthy();
+    expect(within(d).getByRole('link', { name: 'Read them on GitHub ↗' }).getAttribute('href')).toBe(
+      'https://github.com/MDMesh-app/MDMesh/releases/tag/v0.4.1',
+    );
+    // Each release under its version, newest first.
+    expect(within(d).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['0.5.02026-12-01', '0.4.02026-11-04']);
+  });
+
+  it('has a tab per section, moved through with the arrow keys, Home and End', async () => {
+    const { d } = await open();
+    const tabs = within(d).getByRole('tablist', { name: 'Release notes by section' });
+    const names = within(tabs).getAllByRole('tab').map((t) => t.textContent);
+    expect(names).toEqual(['Overview', 'New6', 'Heads-up1', 'Fixes6', 'Security1', 'Under the hood3']);
+    const overview = within(tabs).getByRole('tab', { name: /^Overview/ });
+    expect(overview.getAttribute('aria-selected')).toBe('true');
+    overview.focus();
+    fireEvent.keyDown(overview, { key: 'ArrowRight' });
+    const added = within(tabs).getByRole('tab', { name: /^New/ });
+    expect(added.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(added);
+    const panel = within(d).getByRole('tabpanel');
+    expect(panel.getAttribute('aria-labelledby')).toBe(added.id);
+    expect(within(panel).getByText('Kiosk are new.')).toBeTruthy();
+    expect(within(panel).queryByText('Login work again.')).toBeNull();
+
+    fireEvent.keyDown(added, { key: 'End' });
+    const hood = within(tabs).getByRole('tab', { name: /^Under the hood/ });
+    expect(document.activeElement).toBe(hood);
+    // A section whose label says more than the tab's keeps its own heading.
+    expect(within(within(d).getByRole('tabpanel')).getByRole('heading', { name: 'CI / release' })).toBeTruthy();
+    fireEvent.keyDown(hood, { key: 'Home' });
+    expect(document.activeElement).toBe(overview);
+  });
+
+  it('shows the newest release’s upgrade steps open, and folds an older one’s', async () => {
+    const { d } = await open();
+    const panel = within(d).getByRole('tabpanel');
+    expect(within(panel).getByText('Back up first.')).toBeTruthy();
+    const older = within(panel).getByRole('button', { name: 'Upgrading (1)' });
+    expect(older.getAttribute('aria-expanded')).toBe('false');
+    expect(within(panel).queryByText('Update the server, then roll out agent 0.4.0.')).toBeNull();
+    fireEvent.click(older);
+    expect(older.getAttribute('aria-expanded')).toBe('true');
+    expect(within(panel).getByText('Update the server, then roll out agent 0.4.0.').closest('[hidden]')).toBeNull();
+  });
+
+  it('leaves out the version a Roll back came from', async () => {
+    const { d } = await open('rollback');
+    expect(within(d).queryByText(/Notes for 0\.4\.1/)).toBeNull();
+    expect(within(d).getByText('Since 0.3.7 in this browser: 2 releases.')).toBeTruthy();
+  });
+
+  it('closes on Escape and gives focus back', async () => {
+    const { d, link } = await open();
+    fireEvent.keyDown(d, { key: 'Escape' });
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(document.activeElement).toBe(link);
   });
 });

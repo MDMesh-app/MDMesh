@@ -116,5 +116,21 @@
   },
   "updates.card.rollbackRunning": {
     "defaultMessage": "Roll back from {version}"
+  },
+  "whatsNew.dialog.since": {
+    "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."
+  },
+  "whatsNew.release.folded": {
+    "defaultMessage": "{title} ({count})",
+    "description": "An older release’s folded section: its title (Upgrading) and how many items it holds"
+  },
+  "whatsNew.release.missing": {
+    "defaultMessage": "Notes for {version} aren’t in this console. <link>Read them on GitHub ↗</link>"
+  },
+  "whatsNew.release.overview": {
+    "defaultMessage": "Overview"
+  },
+  "whatsNew.release.sections": {
+    "defaultMessage": "Release notes by section"
   }
 }

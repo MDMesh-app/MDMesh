@@ -201,7 +201,8 @@ class KioskGuard(
      * [pkg]'s overlay access changed: true when it is a kiosk app, read again at the next arm. A change naming no app
      * (null: the guard's own lift, or any restriction moving) is not one.
      */
-    fun overlayAccessChanged(pkg: String?): Boolean = pkg != null && protects(pkg) && accessChanged.add(pkg).let { true }
+    fun overlayAccessChanged(pkg: String?): Boolean =
+        pkg != null && protects(pkg) && run { accessChanged += pkg; true }
 
     /**
      * Kiosk has ended: put back what the guard changed, then forget it. Call only once lock task is known to have
@@ -478,7 +479,7 @@ class KioskGuard(
 
         private const val CREATE_WINDOWS = UserManager.DISALLOW_CREATE_WINDOWS
 
-        /** How long a lift may take to reach app ops (it applies it after the call returns), and how often it is read. */
+        /** How long a lift may take to reach app ops (applied after the call returns), and how often it is read. */
         internal const val LIFT_WAIT_MS = 500L
         private const val LIFT_POLL_MS = 20L
 

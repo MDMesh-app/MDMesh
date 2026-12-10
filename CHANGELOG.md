@@ -16,6 +16,10 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Configuration names are unique within a customer, ignoring upper and lower case and spaces at either end. An update
+  over two configurations that break this rule stops before configurations change, and lists them. **Quick starts:**
+  run the check in [UPGRADING.md](docs/UPGRADING.md#unreleased) before you select **Update**. Otherwise the update
+  fails its checks and rolls back by itself.
 - Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
 
 New
@@ -32,6 +36,8 @@ Fixes
   same width and ignores further presses, and keyboard focus stays on it instead of jumping to the top of the page. A
   greyed-out Save, Send or Move says on hover, and to screen readers, what it is waiting for, such as "Pick at least
   one app."
+- Saving or duplicating a configuration with a name already in use no longer fails with a general error or creates a
+  second configuration with that name. A blank name is refused with a clear message.
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
   as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
@@ -65,11 +71,6 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
-- A Roll back on /recovery that worked now says so, there and in Settings → Updates: "Rolled back from 0.6.1 to MDMesh
-  0.6.0". It used to show as a failed update, with the two versions swapped, and point to recovery. A Roll back that
-  fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
-  reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
-  this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
 - Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
   kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
 - Console: an error the server answers with a common key (a server error, permission denied, not found, an
@@ -118,6 +119,24 @@ Under the hood
 - Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
   An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
   when another rule in the same configuration failed.
+
+## v0.6.4 — 2026-12-09
+
+Upgrading
+- Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+  **Settings → Agent rollout** is optional. This patch doesn't wait for 0.7.0, because a Roll back that worked
+  showed as a failed update.
+- On a quick start, run `docker compose pull && docker compose up -d` after the update. It starts the 0.6.4
+  supervisor, which /recovery's fix needs, and a one-click update doesn't restart the supervisor. From source,
+  `./setup.sh --update` starts it ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v064)).
+
+Fixes
+- A Roll back on /recovery that worked now says so: on /recovery, in Settings → Updates, on the sidebar's update card
+  and on the Overview's Server card. They showed it as a failed update that points to recovery, and Settings →
+  Updates swapped the two versions. A Roll back that fails says the Roll back failed, not an update.
+- After a Roll back to 0.6.3 or earlier, the console comes back as that release's and reads the Roll back the old way.
+  Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's Server
+  card show "Update rolled back" with **Open recovery**.
 
 ## v0.6.3 — 2026-12-07
 

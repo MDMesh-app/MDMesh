@@ -154,7 +154,6 @@ export function AppsCustom({
       return;
     }
     if (!f.name.toLowerCase().endsWith('.apk')) {
-      toast.push('err', 'Not an APK', 'Drop an .apk, .xapk, .apks, .apkm or .zip file.');
       setBundle(null);
       setFile({ name: f.name, size: f.size, read: false, error: 'Not an Android app. Choose an .apk or a split bundle.' });
       return;
@@ -208,10 +207,10 @@ export function AppsCustom({
             toast.push('ok', 'APK ready', 'Details filled in — review and deploy.');
           }
         } else {
-          toast.push('ok', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
+          toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
         }
       } catch {
-        toast.push('ok', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
+        toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
       }
     } catch (e) {
       toast.push('err', 'Upload failed', errorText(e));

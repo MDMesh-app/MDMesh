@@ -251,11 +251,13 @@ export function AppsLibrary({
   const appCell = (a: Application) => (
     <div className="v2-apps-lib__app">
       <AppTile name={a.name} size={32} />
-      <span className="v2-apps-lib__name" title={a.name}>
-        {a.name}
-      </span>
-      <span className="v2-apps-lib__pkg" title={a.pkg}>
-        {a.pkg}
+      <span className="v2-apps-lib__text">
+        <span className="v2-apps-lib__name" title={a.name}>
+          {a.name}
+        </span>
+        <span className="v2-apps-lib__pkg" title={a.pkg}>
+          {a.pkg}
+        </span>
       </span>
     </div>
   );

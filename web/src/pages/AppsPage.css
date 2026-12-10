@@ -28,15 +28,20 @@
   color: var(--text-2);
 }
 
-/* ---- library table: one-line identity (tile, name, package), one-line source ---- */
+/* ---- library table: the package under the name and the source's note under the source, so the table fits a 1280
+   window with its actions in view; "Used in" wraps before it widens the table ---- */
 .v2 .v2-apps-lib__app {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
 }
+.v2 .v2-apps-lib__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .v2 .v2-apps-lib__name {
-  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -44,7 +49,6 @@
   font-weight: var(--weight-medium);
 }
 .v2 .v2-apps-lib__pkg {
-  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -59,8 +63,7 @@
 }
 .v2 .v2-apps-lib__src {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  flex-direction: column;
   min-width: 0;
   white-space: nowrap;
 }
@@ -109,10 +112,6 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--card-pad);
-}
-.v2 .v2-apps-libcard__top .v2-apps-lib__app {
-  flex-wrap: wrap;
-  row-gap: 0;
 }
 .v2 .v2-apps-libcard__facts {
   margin: 0;

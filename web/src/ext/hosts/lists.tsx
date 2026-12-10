@@ -6,6 +6,7 @@ import { useIntl } from 'react-intl';
 import {
   BULK_FORBIDDEN_TEXT,
   bulkQueueCommand,
+  bulkToast,
   capabilityWaitText,
   commandErrorText,
   forceSync,
@@ -282,10 +283,8 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
             request,
           );
           const skipped = res.skipped?.length ?? 0;
-          const waiting = res.withoutCapability?.length ?? 0;
           const text = `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
-          if (waiting) toast.push('warn', `${label} queued`, `${text} ${capabilityWaitText(intl, waiting)}`);
-          else toast.push('ok', `${label} queued`, text);
+          toast.push(...bulkToast(intl, label, res.queued, skipped, text, res.withoutCapability?.length));
         }
         return true;
       } catch (e) {

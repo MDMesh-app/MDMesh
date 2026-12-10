@@ -90,10 +90,12 @@ public class AgentDeviceAccessTest {
     /** What Sync apps' installer answers, or throws when set. */
     private ConfigAppInstaller.Queued installerResult = new ConfigAppInstaller.Queued(1, 0);
     private RuntimeException installerFails;
+    /** The configuration's app permission rules, the capabilities the device reported, and what it applied. */
+    private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
+    private String deviceCapabilities;
+    private String stateApplied;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
-    /** What each device reported it can do at its last check-in; absent: nothing reported yet. */
-    private final Map<String, String> capabilities = new HashMap<>();
 
     private static Device device(int id, String number) {
         Device d = new Device();
@@ -146,11 +148,15 @@ public class AgentDeviceAccessTest {
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
             }
-            @Override public DeviceState getState(String n) { return new DeviceState(); }
+            @Override public DeviceState getState(String n) {
+                DeviceState state = new DeviceState();
+                state.setAppliedConfigRevision(stateApplied);
+                return state;
+            }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
-            @Override public String getDeviceCapabilities(String n) { return capabilities.get(n); }
+            @Override public String getDeviceCapabilities(String n) { return deviceCapabilities; }
             @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
                                                             int limit) {
@@ -204,6 +210,7 @@ public class AgentDeviceAccessTest {
                 revisionReads++;
                 com.hmdm.rest.json.agent.DesiredConfig doc = new com.hmdm.rest.json.agent.DesiredConfig();
                 doc.setRevision("rev");
+                doc.setAppPermissions(statusRules);
                 return doc;
             }
         };
@@ -453,7 +460,7 @@ public class AgentDeviceAccessTest {
     @SuppressWarnings("unchecked")
     public void aCommandTheDevicesAgentDoesNotReportYetIsQueuedAndTheAnswerSaysSo() {
         com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
-        capabilities.put(VISIBLE, "{\"device\":[\"lock\"]}");
+        deviceCapabilities = "{\"device\":[\"lock\"]}";
 
         Response one = resource.queueCommand(VISIBLE, gated("device.ring"));
         assertEquals(Response.ResponseStatus.OK, one.getStatus());
@@ -463,7 +470,7 @@ public class AgentDeviceAccessTest {
         login(true);
         Response many = bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID);
         assertEquals(Collections.emptyList(), skipped(many));
-        assertEquals("one that has reported nothing yet waits too", Arrays.asList(VISIBLE_ID, HIDDEN_ID),
+        assertEquals(Arrays.asList(VISIBLE_ID, HIDDEN_ID),
                 ((Map<String, Object>) many.getData()).get("withoutCapability"));
         assertEquals(Collections.emptyList(),
                 ((Map<String, Object>) bulk(gated("device.lock"), VISIBLE_ID).getData()).get("withoutCapability"));
@@ -1070,5 +1077,44 @@ public class AgentDeviceAccessTest {
         Response r = resource.syncConfigApps(VISIBLE);
         assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
         assertEquals("error.internal.server", r.getMessage());
+    }
+
+    /**
+     * A device whose agent applied all of its configuration but the app permission rules, which it can't apply: the
+     * status says so.
+     */
+    @Test
+    public void configStatusSaysTheAgentAppliedAllButTheAppPermissionRulesItCantApply() {
+        login(true);
+        com.hmdm.rest.json.agent.DesiredAppPermissions rule = new com.hmdm.rest.json.agent.DesiredAppPermissions();
+        rule.setPackageName("org.example.camera");
+        rule.setPermissions(Collections.singletonMap("android.permission.CAMERA", "deny"));
+        statusRules = Collections.singletonList(rule);
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";  // no app.runtimePermissions
+        com.hmdm.rest.json.agent.DesiredConfig withoutRules = new com.hmdm.rest.json.agent.DesiredConfig();
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(withoutRules);
+
+        com.hmdm.rest.json.agent.ConfigStatusView status = configStatus();
+        assertTrue(status.isSupported());
+        assertFalse(status.isInSync());
+        assertTrue(status.isAppPermissionsUnsupported());
+
+        stateApplied = "older";
+        assertFalse("out of sync for another reason", configStatus().isAppPermissionsUnsupported());
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(withoutRules);
+        deviceCapabilities = "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"]}";
+        assertFalse("an agent that can apply them", configStatus().isAppPermissionsUnsupported());
+    }
+
+    @Test
+    public void retryApplySaysTheAgentCantApplyTheAppPermissionRulesByName() {
+        assertEquals("appPermissionsUnsupported",
+                AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
+    }
+
+    private com.hmdm.rest.json.agent.ConfigStatusView configStatus() {
+        Response r = resource.getConfigStatus(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        return (com.hmdm.rest.json.agent.ConfigStatusView) r.getData();
     }
 }

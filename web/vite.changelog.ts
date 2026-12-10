@@ -1,5 +1,6 @@
 // The What's new notes as a Vite plugin (vite.config.ts): CHANGELOG.md, read at build time.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { RELEASE_VERSION, releaseSection, releaseVersions, unreleasedSection } from './src/whatsnew/changelog.ts';
@@ -8,7 +9,8 @@ import { RELEASE_VERSION, releaseSection, releaseVersions, unreleasedSection } f
  * The What's new dialog's notes: the repository's CHANGELOG.md, read at build time (docker/web.Dockerfile copies it
  * next to web/). `virtual:mdmesh-changelog` holds the versions with a section, and loads the sections themselves as
  * a chunk of their own (`virtual:mdmesh-changelog/notes`), cut by release/changelog-section.sh's rules
- * (src/whatsnew/changelog.ts). Unreleased is in dev builds only (`vite`, and tests). Types: src/whatsnew/virtual.d.ts.
+ * (src/whatsnew/changelog.ts). Unreleased is in dev builds only (`vite`, and tests): the fragments in changes/, next
+ * to CHANGELOG.md, as the release would render them (a new fragment shows after a restart). Types: virtual.d.ts.
  * A production build fails without CHANGELOG.md; a dev server or test run only warns. `file` is for tests.
  */
 export function changelogNotes(
@@ -39,7 +41,7 @@ export function changelogNotes(
         this.warn(`${file} not found: the console runs without What's new notes`);
       }
       const versions = releaseVersions(text);
-      const unreleased = dev ? unreleasedSection(text) : null;
+      const unreleased = dev ? unreleasedSection(fragments(join(dirname(file), 'changes'), (f) => this.addWatchFile(f))) : null;
       if (id === `\0${INDEX}`) {
         const v = appVersion?.replace(/^v/, '');
         if (!dev && v && RELEASE_VERSION.test(v) && !versions.includes(v)) {
@@ -55,4 +57,15 @@ export function changelogNotes(
       return `export const sections = ${JSON.stringify(sections)};\nexport const unreleased = ${JSON.stringify(unreleased)};`;
     },
   };
+}
+
+/** The fragments in `dir` (changes/), each file watched; none when it isn't there. */
+function fragments(dir: string, watch: (file: string) => void): { name: string; text: string }[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.md') && name !== 'README.md')
+    .map((name) => {
+      watch(join(dir, name));
+      return { name, text: readFileSync(join(dir, name), 'utf8') };
+    });
 }

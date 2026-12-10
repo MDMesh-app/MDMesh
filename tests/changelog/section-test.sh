@@ -4,8 +4,8 @@
 # Usage: tests/changelog/section-test.sh
 #
 # Checks that --history fails while a tag older than the release has no section (a patch not merged forward) or two,
-# and ignores tags older than the file's oldest section; and that --unchanged passes a new Unreleased line and a new
-# released section but fails an edited, re-dated or dropped one. Needs: bash, git.
+# and ignores tags older than the file's oldest section; and that --unchanged passes a new released section but fails
+# an edited, re-dated or dropped one, or a line under Unreleased (it belongs in changes/). Needs: bash, git.
 set -euo pipefail
 HERE=$(cd -P -- "$(dirname -- "$0")" && pwd)
 S="$HERE/../../release/changelog-section.sh"
@@ -36,8 +36,12 @@ expect 0 'has its one' 'the patch merged forward' --history v1.2.0
 notes $'## v1.1.1 — 2026-02-02\n\n- c\n\n## v1.1.1 — 2026-02-02\n\n- c\n\n' > CHANGELOG.md
 expect 1 'v1[.]1[.]1 [(]2 sections[)]' 'a section twice' --history v1.2.0
 
-notes $'- a new line\n\n## v1.1.1 — 2026-02-02\n\nSecurity\n- c\n\n' > CHANGELOG.md
-expect 0 'unchanged' 'an Unreleased line and a new section' --unchanged HEAD
+notes $'## v1.1.1 — 2026-02-02\n\nSecurity\n- c\n\n' > CHANGELOG.md
+expect 0 'unchanged, and Unreleased is empty' 'a new section' --unchanged HEAD
+notes $'Fixes\n- a new line\n\n' > CHANGELOG.md
+expect 1 'lines under Unreleased' 'a line under Unreleased' --unchanged HEAD
+notes $'<!-- pending #1 -->\n\n' > CHANGELOG.md
+expect 1 'lines under Unreleased' 'a pending marker under Unreleased' --unchanged HEAD
 notes "" | sed 's/^- b$/- b\n- a line a merge put here/' > CHANGELOG.md
 expect 1 'v1[.]1[.]0 section changed' 'a line added to a released section' --unchanged HEAD
 notes "" | sed 's/2026-01-01/2026-01-02/' > CHANGELOG.md

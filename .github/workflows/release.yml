@@ -115,6 +115,14 @@ jobs:
           git fetch --force --quiet origin "refs/tags/${REF_NAME}:refs/tags/${REF_NAME}"
           release/changelog-section.sh --check "$REF_NAME" "$GITHUB_SHA" \
             || { echo "::error::${REF_NAME} is not its CHANGELOG.md section on ${GITHUB_SHA} (details above; RELEASING.md)"; exit 1; }
+      # Every earlier release has its one section here (fetch-depth 0 fetched every tag): a patch tagged from
+      # maint/vX.Y must be merged forward before main's next release, or its notes and securityReleases go missing.
+      - name: Every earlier release has its CHANGELOG.md section
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          release/changelog-section.sh --history "$REF_NAME" \
+            || { echo "::error::CHANGELOG.md on ${GITHUB_SHA} lacks an earlier release's section (details above; RELEASING.md, Patch releases)"; exit 1; }
 
   # --- The server, web and supervisor images, for linux/amd64 and linux/arm64 ---
   # Each platform is built on its own GitHub runner (x86_64, and the native Arm64 one: no emulation) and pushed by

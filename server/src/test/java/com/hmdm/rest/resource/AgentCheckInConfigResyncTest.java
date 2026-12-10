@@ -191,7 +191,7 @@ public class AgentCheckInConfigResyncTest {
         @Override public String getDeviceCapabilities(String n) { return caps; }
         @Override public void updateAndroidVersion(String n, String v) { }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { }
-        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl) { }
+        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
 
         @Override public void upsertState(DeviceState row) {
             if (state != null) {
@@ -281,6 +281,14 @@ public class AgentCheckInConfigResyncTest {
             c.setStatus(status);
             c.setDetail(detail);
             c.setCompletedAt(at);
+        }
+        @Override public boolean failPending(String n, Integer id, String reason, Long at) {
+            AgentCommand c = commands.get(id - 1);
+            if (!"pending".equals(c.getStatus())) return false;
+            c.setStatus("failed");
+            c.setDetail(reason);
+            c.setCompletedAt(at);
+            return true;
         }
         @Override public int abandonDelivered(String n, String type, long deliveredBefore, long now, String detail) {
             int ended = 0;

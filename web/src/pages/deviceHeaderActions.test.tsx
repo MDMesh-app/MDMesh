@@ -81,4 +81,19 @@ describe('device header actions', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false), LOAD);
     await settled();
   });
+
+  it('queues a command the device’s agent doesn’t report yet, and says it waits for it', async () => {
+    stubApi((path, init) =>
+      String(path).endsWith('/commands') && init?.method === 'POST' ? { id: 42, status: 'pending', missingCapability: 'device.lock' } : api(path, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    await waitFor(() => expect(bar.getByRole('button', { name: 'Lock' }).hasAttribute('disabled')).toBe(false), LOAD);
+    fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
+    const toast = (await screen.findByText('Lock queued', undefined, LOAD)).closest('.toast');
+    expect(toast?.classList.contains('warn')).toBe(true);
+    expect(toast?.textContent).toContain('The device’s agent doesn’t report that it can do this yet.');
+    await settled();
+  });
+
 });

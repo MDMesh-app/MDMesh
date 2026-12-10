@@ -34,8 +34,8 @@ Fixes
   and the device page says **Waiting for setup to finish**.
 - Console: a number that isn't known shows as "—", not 0: the Devices status counts while the list loads or after it
   failed, and the Apps library count after it failed. With no devices at all, Devices shows only its empty state. The
-  Overview's **Configuration in sync** says it could not be checked when the fleet didn't load, instead of checking
-  for good. A device's page shows placeholders for its status, location, **Clear PIN lockout** and power use until its
+  Overview's **Configuration in sync** says it could not be checked when the fleet didn't load, instead of "Checking…"
+  forever. A device's page shows placeholders for its status, location, **Clear PIN lockout** and power use until its
   first report arrives, instead of answers that change a moment later. **Lock** is in the device page's header only,
   no longer also under Remote actions. On phones, **View all activity** comes after the device's facts. While
   pages load, their placeholders take the page's own shape: Configurations shows its cards and filter, the Overview's

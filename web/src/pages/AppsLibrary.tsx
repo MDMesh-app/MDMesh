@@ -318,7 +318,7 @@ export function AppsLibrary({
   // Core's columns are the page's own; extension columns take their places among them (ORDER.appsColumn).
   const C = ORDER.appsColumn;
   const coreColumns: PlacedColumn<Application>[] = [
-    { key: 'app', order: C.app, header: 'App', cell: appCell, className: 'v2-apps-lib__colapp' },
+    { key: 'app', order: C.app, header: 'App', cell: appCell },
     { key: 'version', order: C.version, header: 'Version', mono: true, cell: (a) => a.version || '—' },
     { key: 'source', order: C.source, header: 'Source', cell: sourceCell },
     { key: 'checksum', order: C.checksum, header: 'Checksum', cell: checksumCell },

@@ -450,21 +450,24 @@ public class AgentDeviceAccessTest {
     }
 
     @Test
-    public void aCommandTheDevicesAgentCannotRunIsRefusedInsteadOfQueued() {
+    @SuppressWarnings("unchecked")
+    public void aCommandTheDevicesAgentDoesNotReportYetIsQueuedAndTheAnswerSaysSo() {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
         capabilities.put(VISIBLE, "{\"device\":[\"lock\"]}");
 
         Response one = resource.queueCommand(VISIBLE, gated("device.ring"));
-        assertEquals(Response.ResponseStatus.ERROR, one.getStatus());
-        assertEquals("error.agent.command.unsupported", one.getMessage());
+        assertEquals(Response.ResponseStatus.OK, one.getStatus());
+        assertEquals("device.ring", json.valueToTree(one.getData()).path("missingCapability").asText(null));
+        assertTrue(json.valueToTree(resource.queueCommand(VISIBLE, gated("device.lock")).getData())
+                .path("missingCapability").isMissingNode());
         login(true);
-        assertEquals("only the device that reported its capabilities", Collections.singletonList(VISIBLE_ID),
-                skipped(bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID)));
-        assertEquals("one that has reported none yet still gets it", Collections.singletonList(HIDDEN),
-                inserted.stream().map(AgentCommand::getDeviceNumber).collect(java.util.stream.Collectors.toList()));
-
-        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, gated("device.lock")).getStatus());
-        assertEquals(Collections.emptyList(), skipped(bulk(gated("device.lock"), VISIBLE_ID)));
-        assertEquals(3, inserted.size());
+        Response many = bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Collections.emptyList(), skipped(many));
+        assertEquals("one that has reported nothing yet waits too", Arrays.asList(VISIBLE_ID, HIDDEN_ID),
+                ((Map<String, Object>) many.getData()).get("withoutCapability"));
+        assertEquals(Collections.emptyList(),
+                ((Map<String, Object>) bulk(gated("device.lock"), VISIBLE_ID).getData()).get("withoutCapability"));
+        assertEquals("all of them queued", 5, inserted.size());
     }
 
     @Test

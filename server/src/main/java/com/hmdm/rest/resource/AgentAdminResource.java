@@ -263,8 +263,8 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device. A device marked wiped is "
-            + "refused (error.agent.command.wiped), and so is a command whose requiresCapability the device's agent "
-            + "reports it lacks (error.agent.command.unsupported).")
+            + "refused (error.agent.command.wiped). The answer names missingCapability when the device's agent doesn't "
+            + "report the command's requiresCapability yet: the command waits for it, and expires if it never comes.")
     @POST
     @Path("/devices/{deviceId}/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -294,9 +294,7 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
-        if (lacksCapability(device, body.getRequiresCapability())) {
-            return Response.ERROR(AdminCommandPolicy.UNSUPPORTED);
-        }
+        boolean reports = reportsCapability(device, body.getRequiresCapability());
 
         final String payload;
         try {
@@ -321,14 +319,18 @@ public class AgentAdminResource {
         }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
-        return Response.OK(CommandHistoryView.from(command, Actor.loginsVisible()));
+        CommandHistoryView view = CommandHistoryView.from(command, Actor.loginsVisible());
+        if (!reports) {
+            view.setMissingCapability(body.getRequiresCapability());
+        }
+        return Response.OK(view);
     }
 
-    /** The device's agent reports it can't run a command that requires {@code requiresCapability}. */
-    private boolean lacksCapability(Device device, String requiresCapability) {
-        return requiresCapability != null && !requiresCapability.isEmpty()
-                && AdminCommandPolicy.lacksCapability(requiresCapability,
-                        commandDAO.getDeviceCapabilities(device.getNumber()));
+    /** Whether the device's agent last reported {@code requiresCapability}: the check-in delivers only then. */
+    private boolean reportsCapability(Device device, String requiresCapability) {
+        return requiresCapability == null || requiresCapability.isEmpty()
+                || AgentCapabilityTokens.isAllowed(requiresCapability,
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(device.getNumber())));
     }
 
     /** A command that cannot be queued, with the response that says why. */
@@ -419,8 +421,8 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command for many devices",
             notes = "Fans one opaque command out to a list of device ids. Destructive types are rejected; "
-                    + "devices the user can't reach, marked wiped, or whose agent reports it lacks the command's "
-                    + "requiresCapability are skipped.")
+                    + "devices the user can't reach or marked wiped are skipped. withoutCapability lists the queued "
+                    + "devices whose agent doesn't report the command's requiresCapability yet.")
     @POST
     @Path("/bulk/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -459,6 +461,7 @@ public class AgentAdminResource {
 
         int queued = 0;
         List<Integer> skipped = new ArrayList<>();
+        List<Integer> withoutCapability = new ArrayList<>();
         Map<Integer, Object> configuredKiosks = new HashMap<>();
         boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
         // Each device on its own: one that fails is skipped, so the answer always counts what was queued.
@@ -466,14 +469,15 @@ public class AgentAdminResource {
             if (id == null) { continue; }
             try {
                 Device device = unsecureDAO.getDeviceById(id);
-                if (device == null || queueRefusal(device) != null
-                        || lacksCapability(device, req.getCommand().getRequiresCapability())) {
+                if (device == null || queueRefusal(device) != null) {
                     skipped.add(id);
                     continue;
                 }
+                boolean reports = reportsCapability(device, req.getCommand().getRequiresCapability());
                 enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
                         req.getCommand().getRequiresCapability(), configured);
                 queued++;
+                if (!reports) withoutCapability.add(id);
             } catch (ConfiguredKioskUnavailable e) {
                 skipped.add(id); // asks for its configuration's kiosk or PIN, and that has none to give
             } catch (DeviceGoneException e) {
@@ -489,6 +493,7 @@ public class AgentAdminResource {
         java.util.Map<String, Object> result = new java.util.HashMap<>();
         result.put("queued", queued);
         result.put("skipped", skipped);
+        result.put("withoutCapability", withoutCapability);
         return Response.OK(result);
     }
 

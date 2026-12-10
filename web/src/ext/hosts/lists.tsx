@@ -3,7 +3,15 @@
 // helpers their actions get.
 import { isValidElement, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import { BULK_FORBIDDEN_TEXT, bulkQueueCommand, forceSync, isBulkForbidden, queueCommand, queueErrorText } from '../../api/commands';
+import {
+  BULK_FORBIDDEN_TEXT,
+  bulkQueueCommand,
+  capabilityWaitText,
+  commandErrorText,
+  forceSync,
+  isBulkForbidden,
+  queueCommand,
+} from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
 import { notConnected } from '../../data/presence';
 import { Button } from '../../ui/Button';
@@ -263,8 +271,9 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
         }
         if (devices.length === 1) {
           const [device] = devices;
-          await queueCommand(device.number, request);
-          toast.push('ok', `${label} queued`, device.number);
+          const res = await queueCommand(device.number, request);
+          if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+          else toast.push('ok', `${label} queued`, device.number);
           const nudge = await forceSync(device.number).catch(() => undefined); // nudge, as on the device page
           if (nudge?.connected === false) toast.push('warn', ...notConnected(device.number, 'command'));
         } else {
@@ -273,11 +282,14 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
             request,
           );
           const skipped = res.skipped?.length ?? 0;
-          toast.push('ok', `${label} queued`, `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.');
+          const waiting = res.withoutCapability?.length ?? 0;
+          const text = `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
+          if (waiting) toast.push('warn', `${label} queued`, `${text} ${capabilityWaitText(intl, waiting)}`);
+          else toast.push('ok', `${label} queued`, text);
         }
         return true;
       } catch (e) {
-        toast.push('err', `${label} failed`, queueErrorText(e, intl));
+        toast.push('err', `${label} failed`, commandErrorText(e));
         return false;
       }
     }

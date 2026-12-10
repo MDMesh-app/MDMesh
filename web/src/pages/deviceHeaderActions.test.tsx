@@ -82,22 +82,18 @@ describe('device header actions', () => {
     await settled();
   });
 
-  it('says so when the device’s agent can’t run the command, instead of a key', async () => {
-    const fetch = stubApi(api);
-    const base = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) => {
-      if (String(input).endsWith('/commands') && init?.method === 'POST') {
-        const refused = { status: 'ERROR', message: 'error.agent.command.unsupported', data: null };
-        return new Response(JSON.stringify(refused), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
-      return base(input, init);
-    });
+  it('queues a command the device’s agent doesn’t report yet, and says it waits for it', async () => {
+    stubApi((path, init) =>
+      String(path).endsWith('/commands') && init?.method === 'POST' ? { id: 42, status: 'pending', missingCapability: 'device.lock' } : api(path, init),
+    );
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
     await waitFor(() => expect(bar.getByRole('button', { name: 'Lock' }).hasAttribute('disabled')).toBe(false), LOAD);
     fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
-    const toast = (await screen.findByText('Lock failed', undefined, LOAD)).closest('.toast');
-    expect(toast?.textContent).toContain('The device’s agent reports it can’t do this, so it wasn’t queued.');
+    const toast = (await screen.findByText('Lock queued', undefined, LOAD)).closest('.toast');
+    expect(toast?.classList.contains('warn')).toBe(true);
+    expect(toast?.textContent).toContain('The device’s agent doesn’t report that it can do this yet.');
     await settled();
   });
+
 });

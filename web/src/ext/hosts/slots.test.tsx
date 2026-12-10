@@ -454,6 +454,28 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(JSON.parse(String(post[1]?.body))).toEqual({ deviceIds: [7, 8], command: { type: 'demo.ping' } });
   });
 
+  it('says when some of the devices don’t report they can run the command yet', async () => {
+    const bulk = ext('bulk', [
+      {
+        slot: 'list.bulkAction',
+        id: 'ping',
+        list: 'devices',
+        order: 1000,
+        label: 'Ping all',
+        run: (devices, { sendCommand }) => sendCommand(devices, { label: 'Ping', request: { type: 'demo.ping' } }).then(() => undefined),
+      },
+    ]);
+    const server = (path: string, init?: RequestInit) =>
+      String(path).endsWith('/agent/v1/bulk/commands') ? { queued: 2, skipped: [], withoutCapability: [8] } : api(path, init);
+    open('/devices', { registry: registryOf(bulk), server });
+    await main().findByRole('link', { name: /Front desk/ });
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
+    fireEvent.click(await main().findByRole('button', { name: 'Ping all' }));
+    const toast = (await screen.findByText(/^Queued for 2 devices\./)).closest('.toast');
+    expect(toast?.classList.contains('warn')).toBe(true);
+    expect(toast?.textContent).toContain('1 device’s agent doesn’t report that it can do this yet.');
+  });
+
   it('refuses wipe, passcode reset and uninstall for any number of devices, one included, before any request', async () => {
     const sent: boolean[] = [];
     const destructive = ext('destructive', [

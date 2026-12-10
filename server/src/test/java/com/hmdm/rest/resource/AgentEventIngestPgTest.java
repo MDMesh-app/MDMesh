@@ -20,6 +20,7 @@ import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.rest.json.Response;
+import com.hmdm.rest.json.agent.AgentCapabilities;
 import com.hmdm.rest.json.agent.AgentCheckInRequest;
 import com.hmdm.rest.json.agent.AgentCheckInResponse;
 import com.hmdm.rest.json.agent.AgentCommandResult;
@@ -628,6 +629,46 @@ public class AgentEventIngestPgTest {
         assertEquals("5", commandValue("deliveredAt", cmd));
         assertNull("a command is claimed once", dao.claimForDelivery(cmd, 6L));
         assertEquals("5", commandValue("deliveredAt", cmd));
+    }
+
+    /** A command row as the console queues it, {@code ageMillis} old; {@code status} as given. */
+    private static void command(String type, String requires, String status, long ageMillis) throws Exception {
+        long at = System.currentTimeMillis() - ageMillis;
+        sql("INSERT INTO " + schema + ".agentCommand (deviceNumber, type, requiresCapability, status, createdAt, "
+                + "deliveredAt) VALUES ('" + AgentCheckInLimitsTest.DEVICE + "', '" + type + "', "
+                + (requires == null ? "NULL" : "'" + requires + "'") + ", '" + status + "', " + at + ", "
+                + ("delivered".equals(status) ? at : "NULL") + ")");
+    }
+
+    @Test
+    public void aCommandThatExpiresWaitingForACapabilitySaysWhichOne() throws Exception {
+        long old = 7L * 60L * 60L * 1000L;
+        command("device.ring", "device.ring", "pending", old);
+        command("device.lock", "device.lock", "pending", old);
+        command("device.reboot", null, "pending", old);
+        command("app.install", "app.install", "delivered", old);
+        command("device.locate", "device.locate", "pending", 0L);
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+        req.setProtocolVersion("1.12");
+        req.setCapabilities(new AgentCapabilities(new ObjectMapper().readTree("{\"device\":[\"lock\"]}")));
+        assertEquals(Response.ResponseStatus.OK, checkin(req).getStatus());
+
+        assertEquals(Arrays.asList(
+                "app.install expired null",
+                "device.locate pending null",
+                "device.lock expired null",
+                "device.reboot expired null",
+                "device.ring expired not delivered: the device's agent doesn't report device.ring"), commandRows());
+    }
+
+    private static List<String> commandRows() throws Exception {
+        List<String> rows = new ArrayList<>();
+        try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(
+                "SELECT type, status, detail FROM " + schema + ".agentCommand ORDER BY type")) {
+            while (r.next()) rows.add(r.getString(1) + " " + r.getString(2) + " " + r.getString(3));
+        }
+        return rows;
     }
 
     @Test

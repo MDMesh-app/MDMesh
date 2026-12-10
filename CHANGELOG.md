@@ -95,10 +95,10 @@ Fixes
 - Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
   network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
   old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).
-- A command for a device whose agent doesn't report what it needs (Clear PIN lockout on an agent before 0.5.0, say)
-  is still queued, as before, since the agent may report it after an update. The console now says so at once, in an
-  amber note. Sent to several devices, the note counts those devices. If the command expires before the device reports
-  it, its history says which capability was missing, instead of expiring with no reason.
+- Commands: one the device's agent doesn't report it can run yet (Clear PIN lockout on an agent before 0.5.0, say) now
+  says so when you send it, in an amber note, instead of a plain "queued". It still waits for the device, which may
+  report it after an agent update. If it expires first, its history says which capability was missing; it used to
+  expire with no reason. Sent to several devices, the note counts the devices it applies to.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

@@ -1,7 +1,6 @@
 package com.hmdm.rest.resource.support;
 
 import com.hmdm.persistence.domain.Device;
-import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.DesiredConfigBuilder;
 
 import java.util.Locale;
@@ -16,7 +15,6 @@ import java.util.Map;
  *   <li>A device marked wiped takes no command of any type ({@link #refusalFor}).</li>
  *   <li>Some types never go out in bulk ({@link #BULK_FORBIDDEN_TYPES}): one device at a time, from its page.</li>
  *   <li>{@code config.apply} is the server's alone ({@link #isServerOwned}).</li>
- *   <li>A command the device's agent reports it can't run is not queued for it ({@link #lacksCapability}).</li>
  * </ul>
  */
 public final class AdminCommandPolicy {
@@ -27,8 +25,6 @@ public final class AdminCommandPolicy {
     public static final String BULK_FORBIDDEN = "error.agent.command.bulkForbidden";
     /** The answer for a type only the server queues. */
     public static final String SERVER_OWNED = "error.agent.command.serverOwned";
-    /** The answer for a command the device's agent reports it can't run. */
-    public static final String UNSUPPORTED = "error.agent.command.unsupported";
 
     /**
      * Types never sent in bulk, lowercase, each with what it destroys: a slip in a selection would do it fleet-wide.
@@ -66,18 +62,6 @@ public final class AdminCommandPolicy {
      */
     public static boolean isServerOwned(String type) {
         return DesiredConfigBuilder.COMMAND_TYPE.toLowerCase(Locale.ROOT).equals(normalize(type));
-    }
-
-    /**
-     * Whether a command requiring {@code requiresCapability} would never reach the device: it has reported its
-     * capabilities ({@code capabilitiesJson}, as stored at its last check-in) and the token isn't among them. Check-in
-     * delivers only what the tokens allow (AgentResource), so such a command would wait unseen and expire an hour later
-     * with no reason. A device that has reported none yet gets the command: its first check-in reports them.
-     */
-    public static boolean lacksCapability(String requiresCapability, String capabilitiesJson) {
-        return capabilitiesJson != null
-                && !AgentCapabilityTokens.isAllowed(requiresCapability,
-                        AgentCapabilityTokens.flatten(capabilitiesJson));
     }
 
     private static String normalize(String type) {

@@ -12,10 +12,10 @@ import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { getConfigStatus, summarizeStatus, type ConfigStatus } from '../api/configSync';
 import {
   commandErrorText,
-  queueErrorText,
   forceSync,
   retryConfigApply,
   getDeviceState,
+  capabilityWaitText,
   listCommandHistory,
   queueCommand,
   syncConfigApps,
@@ -718,14 +718,15 @@ export function DeviceDetailPage() {
       try {
         const res = await queueCommand(number, request());
         const cmdId = (res?.id as number | string | undefined) ?? '';
-        toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
+        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+        else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
         if (nudge?.connected === false) toast.push('warn', ...notConnected(number, 'command'));
         refresh();
         return true;
       } catch (e) {
-        toast.push('err', `${label} failed`, queueErrorText(e, intl));
+        toast.push('err', `${label} failed`, commandErrorText(e));
         return false;
       }
     },

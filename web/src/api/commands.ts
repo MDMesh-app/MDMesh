@@ -1,4 +1,4 @@
-import { defineMessages, type IntlShape } from 'react-intl';
+import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { apiClient } from './client';
 import { apiErrorText } from './errorText';
 
@@ -18,6 +18,8 @@ export interface QueuedCommand {
   id?: number | string;
   type?: string;
   status?: string;
+  /** The requiresCapability the device's agent doesn't report yet: the command waits for it. */
+  missingCapability?: string;
   [key: string]: unknown;
 }
 
@@ -47,20 +49,6 @@ export function commandErrorText(e: unknown): string {
   return commandMessages[message] ?? apiErrorText(e);
 }
 
-const queueMessages = defineMessages({
-  unsupported: {
-    id: 'device.command.unsupported',
-    defaultMessage: 'The device’s agent reports it can’t do this, so it wasn’t queued.',
-  },
-});
-/** What a refused command for one device says: as {@link commandErrorText}, and when its agent can't run it. */
-export function queueErrorText(e: unknown, intl: IntlShape): string {
-  if (e instanceof Error && e.message === 'error.agent.command.unsupported') {
-    return intl.formatMessage(queueMessages.unsupported);
-  }
-  return commandErrorText(e);
-}
-
 export async function queueCommand(
   deviceId: number | string,
   req: QueueCommandRequest,
@@ -76,6 +64,29 @@ export async function queueCommand(
 export interface BulkCommandResult {
   queued: number;
   skipped: number[];
+  /** Queued devices whose agent doesn't report the command's requiresCapability yet. */
+  withoutCapability?: number[];
+}
+
+const capabilityMessages = defineMessages<{ waits: NoMessageValues; someWait: { count: number } }>({
+  waits: {
+    id: 'device.command.waitsForCapability',
+    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it.',
+  },
+  someWait: {
+    id: 'device.command.someWaitForCapability',
+    defaultMessage:
+      '{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them.',
+  },
+});
+/**
+ * What the console says when a queued command waits for a capability the device's agent doesn't report yet: for one
+ * device, or with `count`, for that many of several.
+ */
+export function capabilityWaitText(intl: IntlShape, count?: number): string {
+  return count === undefined
+    ? intl.formatMessage(capabilityMessages.waits)
+    : intl.formatMessage(capabilityMessages.someWait, { count });
 }
 
 /**

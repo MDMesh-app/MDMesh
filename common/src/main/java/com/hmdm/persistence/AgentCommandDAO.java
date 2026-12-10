@@ -72,6 +72,14 @@ public class AgentCommandDAO {
     }
 
     /**
+     * The server refuses a command it has not handed out: 'failed' with {@code reason}. True when it was still pending
+     * and is now failed; false when a concurrent check-in delivered it (or something else ended it) first.
+     */
+    public boolean failPending(String deviceNumber, Integer commandId, String reason, Long completedAt) {
+        return mapper.failPending(deviceNumber, commandId, reason, completedAt) == 1;
+    }
+
+    /**
      * Atomically claim a pending command for delivery. Returns the row as this caller claimed it (its payload as stored
      * at the claim), or null when another caller claimed it first.
      */

@@ -14,6 +14,7 @@ import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
+import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
@@ -27,6 +28,7 @@ import com.hmdm.rest.json.agent.AgentCommandResult;
 import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
+import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
 import com.hmdm.security.Actor;
@@ -642,6 +644,76 @@ public class AgentEventIngestPgTest {
         assertEquals("5", commandValue("deliveredAt", cmd));
         assertNull("a command is claimed once", dao.claimForDelivery(cmd, 6L));
         assertEquals("5", commandValue("deliveredAt", cmd));
+    }
+
+    /**
+     * A check-in refuses a command it read as pending (an install with no hash to give, a configured kiosk with no
+     * kiosk to give). When another check-in delivers it meanwhile, the device has it: the refusal leaves it alone, and
+     * the device's result counts. With nothing in between, the refusal ends it with the reason.
+     */
+    @Test
+    public void aRefusalEndsOnlyACommandThatIsStillPending() throws Exception {
+        for (String type : new String[]{"app.install", "kiosk.enter"}) {
+            for (boolean deliveredMeanwhile : new boolean[]{false, true}) {
+                emptyTables();
+                String what = type + (deliveredMeanwhile ? ", delivered meanwhile" : "");
+                AgentCommand cmd = new AgentCommand();
+                cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+                cmd.setType(type);
+                cmd.setStatus("pending");
+                cmd.setCreatedAt(System.currentTimeMillis());
+                cmd.setConfigured("kiosk.enter".equals(type));
+                injector.getInstance(AgentCommandDAO.class).insert(cmd);
+                AgentCheckInRequest req = new AgentCheckInRequest();
+                req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+
+                Response r = refusing(cmd, deliveredMeanwhile).checkin("Bearer " + AgentCheckInLimitsTest.SECRET,
+                        null, req);
+
+                assertEquals(what, 0, ((AgentCheckInResponse) r.getData()).getCommands().size());
+                if (!deliveredMeanwhile) {
+                    assertEquals(what, "failed", commandValue("status", cmd));
+                    assertEquals(what, "refused", commandValue("detail", cmd));
+                    continue;
+                }
+                assertEquals(what, "delivered", commandValue("status", cmd));
+                AgentCommandResult done = new AgentCommandResult();
+                done.setCommandId(String.valueOf(cmd.getId()));
+                done.setStatus("done");
+                req.setResults(Collections.singletonList(done));
+                checkin(req);
+                assertEquals(what + ": the device's result counts", "done", commandValue("status", cmd));
+            }
+        }
+    }
+
+    /**
+     * A check-in that refuses {@code cmd} with the reason "refused". With {@code deliveredMeanwhile}, another check-in
+     * claims it after this one read its pending commands and before it refuses.
+     */
+    private static AgentResource refusing(AgentCommand cmd, boolean deliveredMeanwhile) {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        Runnable beforeRefusal = () -> {
+            if (deliveredMeanwhile) assertNotNull(dao.claimForDelivery(cmd, System.currentTimeMillis()));
+        };
+        ConfigReconciler reconciler = new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
+            @Override public boolean reconcile(Device d, Set<String> t, String rev, String agentVersion,
+                                               String configAgentVersion, long now, long receivedAt) { return false; }
+            @Override public String configuredKiosk(Device d) throws ConfiguredKioskUnavailable {
+                beforeRefusal.run();
+                throw new ConfiguredKioskUnavailable("refused");
+            }
+        };
+        InstallHashes hashes = new InstallHashes(null, null) {
+            @Override public String forDelivery(AgentCommand c, int customerId) {
+                if (c.isConfigured()) return c.getPayload();
+                beforeRefusal.run();
+                throw new IllegalArgumentException("refused");
+            }
+        };
+        return new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null, dao, reconciler,
+                new AppReconciler(null, null, null, null), new AgentCheckInLimitsTest.NoopRequeuer(), hashes,
+                new KioskLockoutAlert(null, null, null), null);
     }
 
     /** A command row as the console queues it, {@code ageMillis} old; {@code status} as given. */

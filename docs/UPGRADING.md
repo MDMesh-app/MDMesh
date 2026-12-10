@@ -418,11 +418,6 @@ exited or credentials cleared while the older agent ran.
 
 ### Unreleased
 
-- **Roll back undoes only the last one-click update** ([What a rollback does](#what-a-rollback-does)). The fix comes
-  with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run
-  it: until then the 0.6.2 supervisor's Roll back undoes the update as before. 0.6.3's Roll back doesn't use a backup
-  taken before 0.6.3, because such a backup doesn't record which update it undoes. To undo such an update, restore
-  by hand ([Restoring by hand](#restoring-by-hand)).
 - **Docker installs move to PostgreSQL 18, once, by hand.** PostgreSQL 14 is end of life. New installs start on 18;
   an existing one keeps running on 14 until you move it with `scripts/pg-upgrade-18.sh` (a few minutes offline).
   From source, `./setup.sh --update` stops before it changes anything until you have. See
@@ -444,9 +439,43 @@ exited or credentials cleared while the older agent ran.
   waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
   configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
   even once setup is done.
+- **Configuration names must be unique within a customer before you update.** The rule ignores upper and lower case
+  and spaces at either end. On a quick start, run this check before you select **Update**:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT customerId, string_agg(id || ': ' || name, ', ') FROM configurations WHERE customerId IS NOT NULL GROUP BY customerId, lower(btrim(name)) HAVING count(*) > 1"
+  ```
+
+  Rename all but one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update`
+  runs the same check and stops until you have renamed them. So does the native installer, which leaves the server
+  running when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
+  it again:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE configurations SET name = 'Kiosk 2' WHERE id = 31"
+  ```
+
+  On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
+  configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
+
+### v0.6.3
+
+- **App permissions outside kiosk.** Outside kiosk, apps MDMesh didn't install now show Android's permission question
+  for any permission they don't have yet. On a device nobody uses, the app then waits on that question while the
+  console shows the device in sync. To have MDMesh grant an app's permissions, MDMesh must install it: its APK must be
+  newer than the version on the device, or remove the app first. An app Google Play updates afterwards may ask again
+  for permissions added by the update. Preinstalled apps can't be given permissions this way: run them in a kiosk
+  ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
+- **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
+  either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
+- **Roll back undoes only the last one-click update** ([What a rollback does](#what-a-rollback-does)). The fix comes
+  with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run
+  it: until then the 0.6.2 supervisor's Roll back undoes the update as before. 0.6.3's Roll back doesn't use a backup
+  taken before 0.6.3, because such a backup doesn't record which update it undoes. To undo such an update, restore
+  by hand ([Restoring by hand](#restoring-by-hand)).
 
 ### v0.6.2
 

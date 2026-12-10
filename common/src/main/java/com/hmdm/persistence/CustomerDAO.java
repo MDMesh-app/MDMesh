@@ -50,8 +50,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -232,10 +234,10 @@ public class CustomerDAO {
                 this.settingDAO.saveDefaultDesignSettingsBySuperAdmin(customerSettings);
             }
 
-            // Copy configurations if required
+            // Copy configurations if required, each once however often the request names it
             Map<Integer, Integer> configIdsMapping = new HashMap<>();
             if (customer.getConfigurationIds() != null && customer.getConfigurationIds().length > 0) {
-                for (Integer configurationId: customer.getConfigurationIds()) {
+                for (Integer configurationId: new LinkedHashSet<>(Arrays.asList(customer.getConfigurationIds()))) {
                     final Integer copyId = copyConfigurationForCustomer(customer,
                             SecurityContext.get().getCurrentUser().get().getCustomerId(), configurationId);
                     configIdsMapping.put(configurationId, copyId);

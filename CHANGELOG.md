@@ -90,6 +90,8 @@ Fixes
   instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it, and
   when the server's answer was lost, which devices may have it. Deploy to devices says why the devices that failed
   weren't sent the app.
+- Users: a save that fails for any reason but a taken login no longer says **That login is already in use**. It reports
+  a server error, and the server log has the cause.
 - Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can

@@ -60,3 +60,42 @@ describe('the Overview’s Configuration in sync', () => {
     await settled();
   });
 });
+
+describe('the Configurations list', () => {
+  it('shows a "—" for each kind’s count while the list loads, then the counts', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const fetch = stubApi((path) =>
+      path.endsWith('/configurations/search')
+        ? [
+            { id: 1, name: 'Managed Launcher', type: 'COMMON' },
+            { id: 4, name: 'Default' },
+          ]
+        : null,
+    );
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/configurations/search')) await held;
+      return base(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/configurations' });
+    const counts = async () =>
+      Array.from((await main().findByRole('radiogroup', { name: 'Show' })).querySelectorAll('.v2-seg__count')).map(
+        (c) => c.textContent,
+      );
+    expect(await counts()).toEqual(['—', '—', '—']);
+    answer();
+    await settled();
+    expect(await counts()).toEqual(['2', '1', '1']);
+  });
+});
+
+describe('the configuration editor’s title', () => {
+  it('names the configuration by its id when it failed to load', async () => {
+    stubFailing(/\/configurations\/4$/);
+    renderInConsole(<AppRoutes />, { path: '/configurations/4' });
+    await main().findByRole('button', { name: 'Retry' });
+    await settled();
+    expect(main().getByRole('heading', { level: 1 }).textContent).toBe('Configuration 4');
+  });
+});

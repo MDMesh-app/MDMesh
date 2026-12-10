@@ -78,7 +78,7 @@ import { withCoreParts } from '../ext/core/device';
 import { usePermission } from '../ext/permissions';
 import { commandRequest, type DeviceCommand } from '../ext/types';
 import { DeviceRailGroups } from '../ext/hosts/DeviceRail';
-import { DeviceTabs, useDeviceTabs } from '../ext/hosts/DeviceTabs';
+import { DeviceTabs, DeviceTabsLoading, useDeviceTabs } from '../ext/hosts/DeviceTabs';
 import { DeviceProvider } from '../ext/useDevice';
 import {
   configuredKiosk,
@@ -935,9 +935,12 @@ export function DeviceDetailPage() {
             <Skeleton width="50%" />
             <Skeleton height="control" />
           </Card>
-          <Card className="v2-device-main">
-            <SkeletonFacts count={8} />
-          </Card>
+          <div className="v2-device-main">
+            <DeviceTabsLoading {...deviceTabs} idBase={tabsId} />
+            <Card className="v2-device-panel">
+              <SkeletonFacts count={8} />
+            </Card>
+          </div>
           <Card className="v2-device-rail">
             <SkeletonFacts count={6} />
           </Card>

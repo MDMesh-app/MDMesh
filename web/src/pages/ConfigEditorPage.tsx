@@ -67,6 +67,7 @@ import {
   SectionLayout,
   SectionNav,
   Select,
+  Skeleton,
   SkeletonFacts,
   StickySaveBar,
   Textarea,
@@ -180,10 +181,16 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   );
 
   if (state.kind !== 'ready') {
-    const title = isNew ? 'New configuration' : 'Configuration';
+    // The name comes with the configuration: until then a placeholder, and after a failure the id from the URL.
+    const num = isNew ? null : parseId(id);
+    const title = isNew ? 'New configuration' : num != null ? `Configuration ${num}` : 'Configuration';
     return (
       <>
-        <PageHeader title={title} breadcrumb={crumbs(title)} />
+        <PageHeader
+          title={state.kind === 'loading' && !isNew ? <Skeleton width="10em" height="title" /> : title}
+          docTitle={title}
+          breadcrumb={crumbs(title)}
+        />
         {state.kind === 'loading' ? (
           <Card aria-busy="true">
             <SkeletonFacts count={6} label="Loading configuration…" />

@@ -90,7 +90,7 @@ public class AgentCheckInLimitsTest {
             statuses.add(status);
         }
         boolean expireFails;
-        @Override public void expireStale(String n, long a, long b) {
+        @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) {
             if (expireFails) {
                 throw new PersistenceException(new SQLException("failed", "08006"));
             }

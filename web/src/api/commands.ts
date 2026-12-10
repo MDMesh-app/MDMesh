@@ -1,4 +1,4 @@
-import { defineMessages, type IntlShape } from 'react-intl';
+import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { ApiError, apiClient } from './client';
 import { apiErrorText } from './errorText';
 
@@ -18,6 +18,8 @@ export interface QueuedCommand {
   id?: number | string;
   type?: string;
   status?: string;
+  /** The requiresCapability the device's agent doesn't report yet: the command waits for it. */
+  missingCapability?: string;
   [key: string]: unknown;
 }
 
@@ -62,6 +64,29 @@ export async function queueCommand(
 export interface BulkCommandResult {
   queued: number;
   skipped: number[];
+  /** Queued devices whose agent doesn't report the command's requiresCapability yet. */
+  withoutCapability?: number[];
+}
+
+const capabilityMessages = defineMessages<{ waits: NoMessageValues; someWait: { count: number } }>({
+  waits: {
+    id: 'device.command.waitsForCapability',
+    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it.',
+  },
+  someWait: {
+    id: 'device.command.someWaitForCapability',
+    defaultMessage:
+      '{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them.',
+  },
+});
+/**
+ * What the console says when a queued command waits for a capability the device's agent doesn't report yet: for one
+ * device, or with `count`, for that many of several.
+ */
+export function capabilityWaitText(intl: IntlShape, count?: number): string {
+  return count === undefined
+    ? intl.formatMessage(capabilityMessages.waits)
+    : intl.formatMessage(capabilityMessages.someWait, { count });
 }
 
 /**
@@ -77,7 +102,8 @@ const bulkToastMessages = defineMessages<{ nothingQueued: { action: string } }>(
 
 /**
  * A send to several devices as its toast shows it: green when every device got it, amber when some didn't (skipped or
- * failed), red when none did, titled so. `text` is the toast's line.
+ * failed) or `waiting` of them wait for a capability their agent doesn't report yet, red when none did, titled so.
+ * `text` is the toast's line.
  */
 export function bulkToast(
   intl: IntlShape,
@@ -85,8 +111,10 @@ export function bulkToast(
   queued: number,
   notQueued: number,
   text: string,
+  waiting = 0,
 ): ['ok' | 'warn' | 'err', string, string] {
   if (queued === 0 && notQueued > 0) return ['err', intl.formatMessage(bulkToastMessages.nothingQueued, { action }), text];
+  if (waiting > 0) return ['warn', `${action} queued`, `${text} ${capabilityWaitText(intl, waiting)}`];
   return [notQueued > 0 ? 'warn' : 'ok', `${action} queued`, text];
 }
 

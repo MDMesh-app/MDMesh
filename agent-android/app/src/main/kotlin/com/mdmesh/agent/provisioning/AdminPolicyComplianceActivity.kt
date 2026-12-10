@@ -10,8 +10,8 @@ import com.mdmesh.core.action.ResetPasswordTokenStore
 import com.mdmesh.core.config.ServerConfigStore
 import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
+import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.core.sync.CheckInWorker
-import com.mdmesh.policy.PolicyManager
 import com.mdmesh.policy.wifi.DpmHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +38,8 @@ class AdminPolicyComplianceActivity : Activity() {
         // Before the first enroll: it reports the enrollment-specific id, which needs the org id. On Android 12+ this
         // activity can run before the admin receiver's callbacks that also set it.
         AdminReceiver.setStableOrganizationId(ctx)
+        // A new device: the kiosk guard grants every app MDMesh installs. Before any check-in, which would decide it.
+        runCatching { SharedPrefsConfigStateStore(ctx).saveGrantAllManaged(true) }
         CheckInWorker.schedule(ctx) // periodic reconcile
         applyBaselinePolicy(ctx)
 
@@ -67,13 +69,12 @@ class AdminPolicyComplianceActivity : Activity() {
         finish()
     }
 
-    /** Benign Device-Owner baseline: auto-grant runtime permissions to managed apps so they
-     *  never prompt. Restrictive policies are pushed by the admin via commands, not here. */
+    /** Benign Device-Owner baseline: the agent's own permissions. Restrictive policies are pushed by the admin via
+     *  commands, not here. */
     private fun applyBaselinePolicy(ctx: android.content.Context) {
         runCatching {
             val dpm = ctx.getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
             val handle = DpmHandle(dpm, AdminReceiver.componentName(ctx))
-            PolicyManager(handle).setPermissionAutoGrant()
             // Provision the DO reset-password token once, so device.passcodeReset works later.
             ResetPasswordTokenStore(ctx, handle).ensureToken()
             // Silently grant the telemetry runtime permissions as Device Owner.

@@ -225,18 +225,20 @@ public class AgentCheckInAppReconcileTest {
         List<String> enrollmentSet = new ArrayList<>();
         for (Application a : installer.installableApps(device)) enrollmentSet.add(a.getPkg());
 
-        List<com.hmdm.rest.json.agent.AgentCommand> sent =
-                checkIn("{\"appManagement\":[\"silentInstall\"],\"device\":[\"configApply\"]}", SECRET);
+        String caps = "{\"appManagement\":[\"silentInstall\"],\"device\":[\"configApply\"]}";
+        List<com.hmdm.rest.json.agent.AgentCommand> first = checkIn(caps, SECRET);
+        assertEquals(2, first.size());
+        assertEquals("config.apply", first.get(0).getType());
+        assertEquals("app.install", first.get(1).getType());
 
-        List<String> types = new ArrayList<>();
-        List<String> installed = new ArrayList<>();
-        for (com.hmdm.rest.json.agent.AgentCommand c : sent) {
-            types.add(c.getType());
-            if ("app.install".equals(c.getType())) installed.add(c.getPayload().get("packageName").asText());
-        }
-        assertEquals(java.util.Arrays.asList("config.apply", "app.install", "app.install"), types);
+        List<com.hmdm.rest.json.agent.AgentCommand> second = checkIn(caps, SECRET);
+        assertEquals(1, second.size());
+        assertEquals("app.install", second.get(0).getType());
         assertEquals(java.util.Arrays.asList("com.a", "com.b"), enrollmentSet);
-        assertEquals(enrollmentSet, installed);
+        assertEquals(enrollmentSet, java.util.Arrays.asList(first.get(1).getPayload().get("packageName").asText(),
+                second.get(0).getPayload().get("packageName").asText()));
+        assertTrue(checkIn(caps, SECRET).isEmpty());
+        assertTrue(commands.stream().allMatch(command -> "done".equals(command.getStatus())));
     }
 
     @Test

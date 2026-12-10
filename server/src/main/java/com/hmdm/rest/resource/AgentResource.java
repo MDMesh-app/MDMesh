@@ -554,7 +554,8 @@ public class AgentResource {
         // retry window (markCheckedIn), so that now closes only after a check-in gets this far.
         commandDAO.touchLastUpdate(deviceNumber);
 
-        List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
+        List<AgentCommand> pending = new ArrayList<>(commandDAO.listPending(deviceNumber));
+        prioritizeBlockedWipe(pending, deviceTokens);
         // Return to configured kiosk: the kiosk the configuration defines now, built once before any claim. A refusal
         // fails those rows with the reason; any other error (the database) holds them.
         String configuredKiosk = null;
@@ -569,10 +570,14 @@ public class AgentResource {
             }
         }
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
+        int appInstalls = 0;
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
                 continue;
             }
+            boolean appInstall = InstallIntegrity.INSTALL_TYPE.equals(stored.getType());
+            // Stop at the next install instead of pulling later commands (including reboot) ahead of it.
+            if (appInstall && appInstalls == 1) break;
             String read = stored.getPayload();
             // An app.install queued before hashes were required has none: give it one now (this response tells the
             // agent to refuse an install without), or end it with the reason when there is definitely none. A lookup
@@ -603,10 +608,14 @@ public class AgentResource {
                     stored.setPayload(claimed.getPayload());
                 }
                 commands.add(toWire(stored));
+                if (appInstall) appInstalls++;
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);
                     logger.info("Device {} received its wipe (command {}): marked wiped", deviceNumber, stored.getId());
+                    break;
                 }
+                // A reboot may stop the process before it can run the rest of this response.
+                if ("device.reboot".equals(stored.getType())) break;
             }
         }
 
@@ -614,6 +623,23 @@ public class AgentResource {
         response.setResultsAccepted(resultsAccepted);
         response.setEventsAccepted(eventsAccepted);
         return Response.OK(response);
+    }
+
+    /** Move a wipe ahead only when the install window or a reboot could prevent delivery on this check-in. */
+    private static void prioritizeBlockedWipe(List<AgentCommand> pending, Set<String> deviceTokens) {
+        int installs = 0;
+        boolean reboot = false;
+        for (int index = 0; index < pending.size(); index++) {
+            AgentCommand candidate = pending.get(index);
+            if (!AgentCapabilityTokens.isAllowed(candidate.getRequiresCapability(), deviceTokens)) continue;
+            String type = candidate.getType();
+            if (WIPE_COMMAND.equals(type)) {
+                if (installs > 1 || reboot) pending.add(0, pending.remove(index));
+                return;
+            }
+            if (InstallIntegrity.INSTALL_TYPE.equals(type)) installs++;
+            if ("device.reboot".equals(type)) reboot = true;
+        }
     }
 
     /**

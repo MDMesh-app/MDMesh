@@ -53,6 +53,8 @@ Fixes
 - Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
   columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
   status and is shown in full, on cards too.
+- App installs are delivered one at a time. The agent reports command results immediately and picks up the next
+  pending install without waiting for its next scheduled check-in.
 - Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
   refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
 - The console no longer offers a Roll back that was refused because its backup no longer applies: the updater checks

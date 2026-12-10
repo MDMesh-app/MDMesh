@@ -86,6 +86,10 @@ Fixes
 - Console: an error the server answers with a common key (a server error, permission denied, not found, an
   incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
   `error.internal.server`.
+- Console: a command sent to several devices shows red when no device got it, and amber when some were skipped,
+  instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it, and
+  when the server's answer was lost, which devices may have it. Deploy to devices says why the devices that failed
+  weren't sent the app.
 - Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
   "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
   managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
@@ -95,6 +99,10 @@ Fixes
 - Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
   network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
   old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).
+- A device whose agent can't apply app permission rules (agents before 0.5.0, or not the device owner) no longer says its
+  configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
+  says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
+  `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
 - Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
   waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
   installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.

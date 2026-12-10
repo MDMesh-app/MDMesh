@@ -8,6 +8,11 @@ export interface ConfigStatus {
   appliedAt?: number | null;
   inSync: boolean;
   supported: boolean;
+  /**
+   * The device applied all of its configuration but the app permission rules, which its agent can't apply (absent on
+   * older servers). It stays out of sync, and sending the configuration again changes nothing.
+   */
+  appPermissionsUnsupported?: boolean;
   lastCommand?: { id: number; status: string; detail?: string | null; createdAt?: number; completedAt?: number } | null;
   /**
    * The kiosk background image the device's configuration specifies (absent without one, and on older servers). Not

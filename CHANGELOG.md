@@ -9,6 +9,9 @@ Unreleased.
 
 ## Unreleased
 
+### New
+- Android agent: headless / non-QR provisioning via Managed Configurations (`DevicePolicyManager.getApplicationRestrictions`) and optional `BuildConfig` defaults (`MDM_BASE_URL`, `MDM_ENROLL_TOKEN`, `MDM_HIDE_PACKAGES`), #196.
+
 Upgrading
 - Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
   install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes

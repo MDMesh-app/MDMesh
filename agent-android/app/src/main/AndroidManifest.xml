@@ -60,6 +60,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MdmAgent"
         tools:targetApi="35">
+        <meta-data
+    android:name="android.content.APP_RESTRICTIONS"
+    android:resource="@xml/app_restrictions" />
 
         <!-- The status screen (real managed state). Not HOME: the kiosk launcher owns HOME. Not exported: every launch
              comes through the .MainActivity entry below, which draws nothing inside a kiosk.

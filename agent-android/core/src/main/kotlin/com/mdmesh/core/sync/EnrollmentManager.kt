@@ -39,7 +39,7 @@ class EnrollmentManager @Inject constructor(
     private val environment: EnrollmentEnvironment = EnrollmentEnvironment(),
 ) {
 
-    private val mutex = Mutex()
+    private val mutex = EnrollmentManager.mutex
 
     /** Recoveries this process made (see [credentialsRejectedBeforeFirstCheckIn]); bounded so it can't loop. */
     @Volatile private var recoveries = 0
@@ -228,6 +228,11 @@ class EnrollmentManager @Inject constructor(
         val raw = environment.serverAddress.baseUrl()
         raw.toHttpUrlOrNull()?.host ?: raw
     }.getOrNull()
+
+    companion object {
+        /** Shared across enrollment and provisioning writers so updates cannot race `/enroll`. */
+        val mutex = Mutex()
+    }
 }
 
 /**
@@ -251,6 +256,7 @@ class EnrollmentEnvironment(
         syncStatus: SyncStatus = SyncStatus(),
         log: EnrollmentLog = EnrollmentLog { _, _ -> },
     ) : this(HardwareIdSource { null }, serverAddress, syncStatus, log)
+    
 }
 
 /**

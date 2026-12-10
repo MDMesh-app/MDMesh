@@ -15,6 +15,11 @@ import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.KioskGuardWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Device-admin / Device-Owner receiver — the component named when binding the DPC
@@ -24,6 +29,7 @@ import com.mdmesh.core.sync.KioskGuardWorker
  * injected graph. The signing certificate of the app that owns this receiver is what
  * the DO binding is tied to — see the release signing note in `app/build.gradle.kts`.
  */
+@Suppress("TooManyFunctions")
 class AdminReceiver : DeviceAdminReceiver() {
 
     override fun onEnabled(context: Context, intent: Intent) {
@@ -32,11 +38,15 @@ class AdminReceiver : DeviceAdminReceiver() {
         setStableOrganizationId(context)
         grantLocationAccess(context)
         protectAgentProcess(context)
+        val hasQrBundle = intent.hasExtra(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
+        if (hasQrBundle) markQrProvisioned(context)
+        applyNonQrProvisioning(context, allowBuildDefaults = !hasQrBundle)
         CheckInWorker.schedule(context)
     }
 
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
         super.onProfileProvisioningComplete(context, intent)
+        markQrProvisioned(context)
         // Fully-managed provisioning finished. Set the org id FIRST so getEnrollmentSpecificId()
         // is populated before the first check-in reports the hardware id (see HardwareIdCollector).
         setStableOrganizationId(context)
@@ -154,6 +164,10 @@ class AdminReceiver : DeviceAdminReceiver() {
 
         /** Constant fleet org id feeding the factory-reset-stable enrollment-specific id. */
         const val ORGANIZATION_ID = "mdmesh-fleet"
+        
+        /** Key carrying comma-separated package names to hide on activation. */
+        const val EXTRA_HIDE_PACKAGES = "com.mdmesh.HIDE_PACKAGES"
+
 
         /**
          * Set a fleet-wide, constant organization id so [DevicePolicyManager.getEnrollmentSpecificId]
@@ -176,5 +190,94 @@ class AdminReceiver : DeviceAdminReceiver() {
         /** This agent's admin component, used wherever a [ComponentName] is needed. */
         fun componentName(context: Context): ComponentName =
             ComponentName(context.applicationContext, AdminReceiver::class.java)
+        
+        /**
+         * Supports headless / non-QR provisioning (e.g. AOSP / GrapheneOS via `dpm set-device-owner`):
+         * reads parameters from Managed Configurations (`getApplicationRestrictions`) first, falling
+         * back to optional build-time defaults (`BuildConfig`) when baked into a custom build.
+         */
+        private fun markQrProvisioned(context: Context) {
+            context.applicationContext.getSharedPreferences("non_qr_provisioning", Context.MODE_PRIVATE)
+                .edit().putBoolean("qr_provisioned", true).apply()
+        }
+
+        fun applyNonQrProvisioning(context: Context, allowBuildDefaults: Boolean = true): kotlinx.coroutines.Job? {
+            val appCtx = context.applicationContext
+            val dpm = appCtx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            val pkg = appCtx.packageName
+            if (dpm == null || !dpm.isDeviceOwnerApp(pkg)) return null
+            setStableOrganizationId(appCtx)
+            val admin = componentName(appCtx)
+
+            return CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val shouldSchedule = com.mdmesh.core.sync.EnrollmentManager.mutex.withLock {
+                        applyNonQrLocked(appCtx, dpm, admin, pkg, allowBuildDefaults)
+                    }
+                    if (shouldSchedule) {
+                        CheckInWorker.scheduleNow(appCtx)
+                        CheckInService.start(appCtx)
+                    }
+                }.onFailure { err ->
+                    if (err is kotlinx.coroutines.CancellationException) throw err
+                }
+            }
+        }
+
+        private fun hideConfiguredPackages(
+            dpm: DevicePolicyManager,
+            admin: ComponentName,
+            pkg: String,
+            hidePackages: String?,
+        ) {
+            hidePackages?.split(',')
+                ?.map(String::trim)
+                ?.filter { it.isNotEmpty() && it != pkg }
+                ?.forEach { target -> runCatching { dpm.setApplicationHidden(admin, target, true) } }
+        }
+
+        @Suppress("CyclomaticComplexMethod")
+        private suspend fun applyNonQrLocked(
+            appCtx: Context,
+            dpm: DevicePolicyManager,
+            admin: ComponentName,
+            pkg: String,
+            allowBuildDefaults: Boolean,
+        ): Boolean {
+            val prefs = appCtx.getSharedPreferences("non_qr_provisioning", Context.MODE_PRIVATE)
+            val useBuildDefaults = allowBuildDefaults && !prefs.getBoolean("qr_provisioned", false)
+            val restrictions = runCatching { dpm.getApplicationRestrictions(admin, pkg) }.getOrNull()
+            fun resolve(key: String, fallback: String): String? =
+                restrictions?.getString(key)?.takeIf { it.isNotBlank() }
+                    ?: fallback.takeIf { useBuildDefaults && it.isNotBlank() }
+
+            val managedUrl = restrictions?.getString(EXTRA_SERVER_URL)?.takeIf { it.isNotBlank() }
+            val enrollToken = resolve(EXTRA_ENROLL_TOKEN, com.mdmesh.agent.BuildConfig.MDM_ENROLL_TOKEN)
+            val hidePackages = resolve(EXTRA_HIDE_PACKAGES, com.mdmesh.agent.BuildConfig.MDM_HIDE_PACKAGES)
+            hideConfiguredPackages(dpm, admin, pkg, hidePackages)
+
+            val stores = AgentDataStores.stores(appCtx)
+            val isEnrolled = !stores.deviceIdStore().deviceId.first().isNullOrBlank()
+            val serverStore = ServerConfigStore(appCtx)
+            val prevUrl = serverStore.baseUrl()
+
+            return if (isEnrolled || (managedUrl != null && !serverStore.save(managedUrl))) {
+                false
+            } else {
+                val urlChanged = managedUrl != null && serverStore.baseUrl() != prevUrl
+                val tokenStore = stores.enrollTokenStore()
+                val lastApplied = prefs.getString("last_applied_token", null)
+                val canApplyToken = tokenStore.token().isNullOrBlank() ||
+                    (lastApplied != null && lastApplied != enrollToken)
+                val tokenChanged = if (!enrollToken.isNullOrBlank() && canApplyToken) {
+                    prefs.edit().putString("last_applied_token", enrollToken).commit()
+                    tokenStore.save(enrollToken)
+                    true
+                } else {
+                    false
+                }
+                tokenChanged || (urlChanged && !tokenStore.token().isNullOrBlank())
+            }
+        }
     }
 }

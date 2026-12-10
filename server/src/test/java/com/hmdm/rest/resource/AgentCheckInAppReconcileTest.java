@@ -84,7 +84,7 @@ public class AgentCheckInAppReconcileTest {
             @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
             @Override public void touchLastUpdate(String n) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
-            @Override public void expireStale(String n, long pendingTtl, long deliveredTtl) { }
+            @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
             @Override public void recordDone(String n, Integer id) { }
             @Override public void upsertState(DeviceState row) {
                 if (state != null) row.setAppsRevision(state.getAppsRevision());   // the upsert never writes it

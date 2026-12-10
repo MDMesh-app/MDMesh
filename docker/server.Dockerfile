@@ -12,6 +12,8 @@ FROM maven:3.9-eclipse-temurin-17 AS build
 COPY --from=m2 / /root/.m2/repository/
 WORKDIR /src
 COPY pom.xml ./
+# Maven's settings for every build from the repository root: more retries when Maven Central answers 429 (#257).
+COPY .mvn ./.mvn
 COPY common ./common
 COPY jwt ./jwt
 COPY notification ./notification

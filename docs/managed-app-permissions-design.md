@@ -9,8 +9,8 @@ legacy launcher's `/sync` behavior.
 
 ## Problem
 
-MDMesh currently makes the agent Device Owner and sets Android's global runtime-permission policy to auto-grant at
-enrollment. That prevents prompts for apps the device manages, but offers no per-application restriction. The
+MDMesh makes the agent Device Owner. Outside kiosk, Android asks before an app gets a runtime permission, except for
+apps the agent installed, which it grants (see [KIOSK.md](KIOSK.md)). That offers no per-application restriction. The
 inherited `appPermissions` values (`GRANTALL`, `ASKLOCATION`, `DENYLOCATION`, `ASKALL`) are not delivered to the
 modern agent and must not be presented as working policy.
 
@@ -25,9 +25,8 @@ managed applications: for example, let a maps app use Location while denying a g
   permission strings and can only affect a package that requests that permission.
 - Android 6/API 23 is the practical minimum for runtime-permission control. A Device Owner is required. Apps targeting
   earlier APIs and install-time permissions cannot be made to follow this contract.
-- The current enrollment baseline calls `setPermissionPolicy(PERMISSION_POLICY_AUTO_GRANT)`. Consequently,
-  `PERMISSION_GRANT_STATE_DEFAULT` means "return to the device-wide auto-grant baseline", **not** "ask the user".
-  A UI must not label this state Ask.
+- `PERMISSION_GRANT_STATE_DEFAULT` returns the pair to the agent's baseline: granted for an app the agent installed,
+  otherwise Android asks (and the grant the app has stays). A UI must not label this state Ask.
 - Special access controls—Accessibility, notification listener, exact alarms, unrestricted battery use, VPN, and
   Settings roles—are not normal runtime permissions and are explicitly out of scope.
 - The current `config.apply` document has only Boolean `policies`; per-app permission state needs a new optional
@@ -42,7 +41,7 @@ each eligible package/permission pair, the administrator chooses:
 
 | State | Agent action | Meaning |
 | --- | --- | --- |
-| Default | `PERMISSION_GRANT_STATE_DEFAULT` | Remove MDMesh's explicit per-app override and return to the existing global auto-grant baseline. |
+| Default | `PERMISSION_GRANT_STATE_DEFAULT` | Remove MDMesh's explicit per-app override and return to the agent's baseline. |
 | Grant | `PERMISSION_GRANT_STATE_GRANTED` | Explicitly grant the requested runtime permission. |
 | Deny | `PERMISSION_GRANT_STATE_DENIED` | Explicitly deny the requested runtime permission. |
 
@@ -117,8 +116,7 @@ must distinguish *requested*, *configured*, and *Android currently granted* stat
 
 ## Deliberately Deferred
 
-- **Ask at runtime.** This requires replacing or narrowing the global auto-grant enrollment baseline and has fleet-
-  wide behavioral consequences. It is not a first-release option.
+- **Ask at runtime** as a rule for an app the agent installed. It is not a first-release option.
 - **System or preinstalled apps.** They may be included after explicit API/OEM tests, but should not be implied by
   the initial configured-APK scope.
 - **Permissions added by a later APK version.** Show them as unconfigured after device inventory reports the new
@@ -142,5 +140,5 @@ must distinguish *requested*, *configured*, and *Android currently granted* stat
 ## Decision
 
 Implemented as a separate multi-plane feature, not a follow-up to the Camera policy: a structured desired-state
-section, its own table, a capability token and per-rule outcomes. Default means the device-wide auto-grant baseline,
+section, its own table, a capability token and per-rule outcomes. Default means the agent's baseline,
 not Ask; Ask stays deferred (above).

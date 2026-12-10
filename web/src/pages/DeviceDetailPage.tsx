@@ -15,6 +15,7 @@ import {
   forceSync,
   retryConfigApply,
   getDeviceState,
+  capabilityWaitText,
   listCommandHistory,
   queueCommand,
   syncConfigApps,
@@ -723,7 +724,8 @@ export function DeviceDetailPage() {
       try {
         const res = await queueCommand(number, request());
         const cmdId = (res?.id as number | string | undefined) ?? '';
-        toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
+        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+        else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
         if (nudge?.connected === false) toast.push('warn', ...notConnected(number, 'command'));
@@ -734,7 +736,7 @@ export function DeviceDetailPage() {
         return false;
       }
     },
-    [number, toast, refresh],
+    [number, toast, refresh, intl],
   );
 
   /**

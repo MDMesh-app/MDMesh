@@ -112,6 +112,10 @@ Fixes
 - Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
   waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
   installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.
+- Commands: one the device's agent doesn't report it can run yet (Clear PIN lockout on an agent before 0.5.0, say) now
+  says so when you send it, in an amber note, instead of a plain "queued". It still waits for the device, which may
+  report it after an agent update. If it expires first, its history says which capability was missing; it used to
+  expire with no reason. Sent to several devices, the note counts the devices it applies to.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

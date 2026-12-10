@@ -449,6 +449,34 @@ public class AgentDeviceAccessTest {
         }
     }
 
+    private static AgentCommand gated(String type) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType(type);
+        cmd.setRequiresCapability(type);
+        return cmd;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aCommandTheDevicesAgentDoesNotReportYetIsQueuedAndTheAnswerSaysSo() {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        deviceCapabilities = "{\"device\":[\"lock\"]}";
+
+        Response one = resource.queueCommand(VISIBLE, gated("device.ring"));
+        assertEquals(Response.ResponseStatus.OK, one.getStatus());
+        assertEquals("device.ring", json.valueToTree(one.getData()).path("missingCapability").asText(null));
+        assertTrue(json.valueToTree(resource.queueCommand(VISIBLE, gated("device.lock")).getData())
+                .path("missingCapability").isMissingNode());
+        login(true);
+        Response many = bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Collections.emptyList(), skipped(many));
+        assertEquals(Arrays.asList(VISIBLE_ID, HIDDEN_ID),
+                ((Map<String, Object>) many.getData()).get("withoutCapability"));
+        assertEquals(Collections.emptyList(),
+                ((Map<String, Object>) bulk(gated("device.lock"), VISIBLE_ID).getData()).get("withoutCapability"));
+        assertEquals("all of them queued", 5, inserted.size());
+    }
+
     @Test
     public void returnToConfiguredKioskGetsEachDevicesOwnConfigurationPinFromTheServer() throws Exception {
         com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();

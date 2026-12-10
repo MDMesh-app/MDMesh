@@ -5,7 +5,9 @@ import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
 import com.mdmesh.core.command.DeviceReboot
 import com.mdmesh.core.command.handlers.DeviceRebootHandler
+import com.mdmesh.core.config.AppPermissionsSection
 import com.mdmesh.core.install.InstallIntegrityPolicy
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.proto.AgentCheckInResponse
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
@@ -24,6 +26,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -93,6 +98,7 @@ class CheckInCoordinatorTest {
         identity: FakeIdentity = FakeIdentity(initialId = identityId, initialSecret = "sek-1"),
         wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
         extraHandlers: List<CommandHandler> = emptyList(),
+        pendingInstalls: PendingInstalls = PendingInstalls(),
     ): CheckInCoordinator {
         val eventSink = events ?: object : com.mdmesh.core.telemetry.EventSink {
             override fun record(type: String, detail: String?) {}
@@ -118,6 +124,7 @@ class CheckInCoordinatorTest {
             installIntegrity = installIntegrity,
             ioDispatcher = ioDispatcher,
             wipeHold = wipeHold,
+            pendingInstalls = pendingInstalls,
         )
     }
 
@@ -847,5 +854,150 @@ class CheckInCoordinatorTest {
             listOf("c1" to CommandStatus.FAILED),
             api.checkInRequests.flatMap { it.results }.map { it.commandId to it.status },
         )
+    }
+
+    private fun cmd(id: String, type: String, pkg: String? = null) = CommandEnvelope(
+        commandId = id, issuedAt = "2026-01-01T00:00:00Z", type = type,
+        payload = pkg?.let { buildJsonObject { put("packageName", it) } },
+    )
+
+    /** Handles [type] by recording the command and what is pending then; fails the installs of [failing]. */
+    private class Recorder(
+        override val type: String,
+        private val installs: PendingInstalls,
+        private val ran: MutableList<String>,
+        private val failing: Set<String> = emptySet(),
+    ) : CommandHandler {
+        override suspend fun handle(command: CommandEnvelope): CommandResult {
+            ran += "${command.commandId} ${installs.packages.value.sorted()}"
+            val pkg = (command.payload?.get("packageName") as? JsonPrimitive)?.content
+            return if (pkg != null && pkg in failing) {
+                CommandResults.failed(command, "install failed")
+            } else {
+                CommandResults.done(command)
+            }
+        }
+    }
+
+    private fun TestScope.batchCoordinator(
+        commands: List<CommandEnvelope>,
+        installs: PendingInstalls,
+        handlers: List<CommandHandler>,
+    ): CheckInCoordinator {
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = commands))
+        }
+        return coordinator(api, PendingResults(), extraHandlers = handlers, pendingInstalls = installs)
+    }
+
+    @Test fun `a batch's installs name their packages, and the rest of the batch names none`() {
+        val batch = listOf(cmd("1", "app.install", "com.a"), cmd("2", "config.apply"), cmd("3", "app.install"))
+        assertEquals(listOf("com.a"), installPackages(batch))
+    }
+
+    @Test fun `a batch's installs are on their way from its start until each ends, in the server's order`() = runTest {
+        // Enrollment: the configuration first, then its apps. A failed install is no longer on its way while the
+        // next one downloads, so the kiosk says its app is missing at once.
+        val installs = PendingInstalls()
+        val ran = mutableListOf<String>()
+        val batch = listOf(
+            cmd("1", "config.apply"), cmd("2", "app.install", "com.a"), cmd("3", "app.install", "com.b"),
+            cmd("4", "app.install", "com.c"),
+        )
+        batchCoordinator(
+            batch, installs,
+            listOf(Recorder("config.apply", installs, ran), Recorder("app.install", installs, ran, setOf("com.a"))),
+        ).runOnce()
+
+        assertEquals(
+            listOf("1 [com.a, com.b, com.c]", "2 [com.a, com.b, com.c]", "3 [com.b, com.c]", "4 [com.c]"),
+            ran,
+        )
+        assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    @Test fun `an install and an uninstall of one app keep the server's order around config_apply`() = runTest {
+        val installs = PendingInstalls()
+        val ran = mutableListOf<String>()
+        val batch = listOf(
+            cmd("1", "app.install", "com.a"), cmd("2", "app.uninstall", "com.a"), cmd("3", "config.apply"),
+        )
+        batchCoordinator(
+            batch, installs,
+            listOf("app.install", "app.uninstall", "config.apply").map { Recorder(it, installs, ran) },
+        ).runOnce()
+
+        assertEquals(listOf("1", "2", "3"), ran.map { it.substringBefore(' ') })
+    }
+
+    @Test fun `an app the batch installs twice stays on its way until the second install`() = runTest {
+        val installs = PendingInstalls()
+        val ran = mutableListOf<String>()
+        val batch = listOf(cmd("1", "app.install", "com.a"), cmd("2", "config.apply"), cmd("3", "app.install", "com.a"))
+        batchCoordinator(batch, installs, listOf("app.install", "config.apply").map { Recorder(it, installs, ran) })
+            .runOnce()
+
+        assertEquals(listOf("1 [com.a]", "2 [com.a]", "3 [com.a]"), ran)
+        assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    @Test fun `a batch cut off mid-install leaves no app on its way`() = runTest {
+        val installs = PendingInstalls()
+        val hanging = object : CommandHandler {
+            override val type = "app.install"
+            override suspend fun handle(command: CommandEnvelope): CommandResult = awaitCancellation()
+        }
+        val coordinator = batchCoordinator(listOf(cmd("1", "app.install", "com.a")), installs, listOf(hanging))
+
+        val run = launch { coordinator.runOnce() }
+        installs.packages.first { "com.a" in it }
+        run.cancel()
+        run.join()
+
+        assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    /**
+     * A batch of a config.apply, whose runs answer [details] in turn, then an install; and the next check-in. Returns
+     * the commands run and the results that check-in reported.
+     */
+    private suspend fun TestScope.applyThenInstall(
+        vararg details: String,
+    ): Pair<List<String>, List<Pair<String, String?>>> {
+        val ran = mutableListOf<String>()
+        val answers = ArrayDeque(details.toList())
+        val apply = object : CommandHandler {
+            override val type = "config.apply"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                ran += command.commandId
+                return CommandResults.done(command, answers.removeFirst())
+            }
+        }
+        val installs = PendingInstalls()
+        val batch = listOf(cmd("1", "config.apply"), cmd("2", "app.install", "com.a"))
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = batch))
+        }
+        val coordinator = coordinator(
+            api, PendingResults(), extraHandlers = listOf(apply, Recorder("app.install", installs, ran)),
+            pendingInstalls = installs,
+        )
+        coordinator.runOnce()
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+        coordinator.runOnce()
+        return ran to api.checkInRequests.flatMap { it.results }.map { it.commandId to it.detail }
+    }
+
+    @Test fun `a configuration whose rules waited for the batch's installs runs again and reports that result`() =
+        runTest {
+            val (ran, reported) = applyThenInstall("{\"r\":\"${AppPermissionsSection.INSTALL_PENDING}\"}", "applied")
+            assertEquals(listOf("1", "2 [com.a]", "1"), ran)
+            assertEquals(listOf("1" to "applied", "2" to null), reported)
+        }
+
+    @Test fun `a configuration that waited for no install runs once`() = runTest {
+        val (ran, reported) = applyThenInstall("applied")
+        assertEquals(listOf("1", "2 [com.a]"), ran)
+        assertEquals(listOf("1" to "applied", "2" to null), reported)
     }
 }

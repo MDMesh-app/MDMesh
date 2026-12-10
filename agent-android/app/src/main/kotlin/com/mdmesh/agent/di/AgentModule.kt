@@ -58,6 +58,7 @@ import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.state.DeviceStateCollector
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.ConfigStateStore
@@ -515,8 +516,9 @@ object AgentModule {
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
+        installs: PendingInstalls,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock), userSetup)
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

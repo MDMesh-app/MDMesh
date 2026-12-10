@@ -1,6 +1,7 @@
 package com.mdmesh.core.config
 
 import android.content.ComponentName
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.ConfiguredSafeModeSetting
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskHomeSwitch
@@ -183,6 +184,57 @@ class ConfigApplierTest {
         assertEquals(ConfigOutcome.APPLIED, after.outcomes["appPermissions.org.example.android.permission.CAMERA"])
         assertEquals("p1", store.revision())
         assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
+    }
+
+    /**
+     * Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. The document is
+     * applied again after the install (CheckInCoordinator, or the server's re-send), so the console shows the rule
+     * applied, not deferred.
+     */
+    @Test fun `a rule for an app this check-in installs is deferred, the document saved, then applied and re-sent`() =
+        runTest {
+            val permissions = FakeAppPermissions()
+            val store = InMemoryConfigStateStore()
+            val installs = PendingInstalls().apply { add(listOf("org.example")) }
+            val a = ConfigApplier(
+                fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+            )
+            val key = "appPermissions.org.example.android.permission.CAMERA"
+
+            val first = a.apply(denyCamera)
+            assertEquals(ConfigOutcome.deferred("install pending"), first.outcomes[key])
+            assertTrue(ConfigApplier.succeeded(first))
+            assertEquals("p1", store.load()?.revision)
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+
+            permissions.installed += "org.example"
+            installs.remove(listOf("org.example"))
+            assertEquals(ConfigOutcome.APPLIED, a.applyAfterInstall("org.example")!!.outcomes[key])
+            assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+
+            assertEquals(ConfigOutcome.APPLIED, a.apply(denyCamera).outcomes[key]) // applied again
+            assertEquals("p1", store.reportedRevision())
+        }
+
+    /** The boot re-apply while the server re-installs a removed app: stale too, or the device would show in sync. */
+    @Test fun `a rule deferred on the boot re-apply reports the saved document stale`() = runTest {
+        val permissions = FakeAppPermissions().apply { installed += "org.example" }
+        val store = InMemoryConfigStateStore()
+        val installs = PendingInstalls()
+        val a = ConfigApplier(
+            fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+        )
+        a.apply(denyCamera)
+        assertEquals("p1", store.reportedRevision())
+
+        permissions.installed -= "org.example"
+        installs.add(listOf("org.example"))
+        val boot = a.reapplyPersisted()!!
+
+        val key = "appPermissions.org.example.android.permission.CAMERA"
+        assertEquals(ConfigOutcome.deferred("install pending"), boot.outcomes[key])
+        assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
     }
 
     /**

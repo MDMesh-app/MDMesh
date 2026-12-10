@@ -2,8 +2,10 @@ package com.mdmesh.core.sync
 
 import com.mdmesh.core.capability.CapabilitySource
 import com.mdmesh.core.command.CommandDispatcher
+import com.mdmesh.core.config.AppPermissionsSection
 import com.mdmesh.core.di.IoDispatcher
 import com.mdmesh.core.install.InstallIntegrityPolicy
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.net.MdmApi
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.DeviceIdentity
@@ -11,6 +13,8 @@ import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.core.telemetry.TelemetrySource
 import com.mdmesh.proto.AgentCheckInRequest
+import com.mdmesh.proto.CommandEnvelope
+import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.EventType
 import androidx.annotation.VisibleForTesting
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
@@ -22,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -69,6 +75,8 @@ class CheckInCoordinator @Inject constructor(
      * check-in.
      */
     private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
+    /** The batch's app installs, each until it ends: the kiosk launcher waits for a pinned app that is among them. */
+    private val pendingInstalls: PendingInstalls = PendingInstalls(),
 ) {
 
     @VisibleForTesting
@@ -261,13 +269,30 @@ class CheckInCoordinator @Inject constructor(
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
 
-        for (command in data.commands) {
-            val result = dispatcher.dispatch(command)
-            // Saved one by one: a later command can end the process (an agent self-update does), and the results
-            // before it must still reach the server.
-            pending.add(listOf(result))
-            // Record each command outcome as a timeline event (flushed next cycle).
-            eventSink.record(EventType.COMMAND_RESULT, "${result.commandId}:${result.status}")
+        // Every app the batch installs is on its way until its own install ends; the kiosk waits on its splash for one.
+        pendingInstalls.add(installPackages(data.commands))
+        var waiting: CommandEnvelope? = null
+        try {
+            data.commands.forEachIndexed { i, command ->
+                val result = dispatcher.dispatch(command)
+                // Saved one by one: a later command can end the process (an agent self-update does), and the results
+                // before it must still reach the server.
+                pending.add(listOf(result))
+                // Record each command outcome as a timeline event (flushed next cycle).
+                eventSink.record(EventType.COMMAND_RESULT, "${result.commandId}:${result.status}")
+                // Its install ended: installed, it opens; failed, the kiosk says it's missing, without waiting for the
+                // rest of the batch. Unless a later install in the batch names it too.
+                val later = installPackages(data.commands.subList(i + 1, data.commands.size)).toSet()
+                pendingInstalls.remove(installPackages(listOf(command)) - later)
+                if (command.type == DeviceAction.CONFIG_APPLY) {
+                    waiting = command.takeIf { result.detail.orEmpty().contains(AppPermissionsSection.INSTALL_PENDING) }
+                }
+            }
+            // Rules that waited for this batch's installs: applied now, and their result goes out in place of the
+            // first, so the next check-in reports the configuration applied rather than out of sync for the hour.
+            waiting?.let { pending.addNow(dispatcher.rerun(it)) }
+        } finally {
+            pendingInstalls.remove(installPackages(data.commands))
         }
         return data.commands.isNotEmpty()
     }
@@ -282,6 +307,13 @@ enum class CheckInOutcome {
     /** It handed the request over, but no check-in ran for it (that cycle failed, was cancelled or hit its cap). */
     NOT_SERVED,
 }
+
+/** The packages [commands]' `app.install`s name; one without a readable `packageName` is left out. */
+internal fun installPackages(commands: List<CommandEnvelope>): List<String> = commands
+    .filter { it.type == APP_INSTALL }
+    .mapNotNull { (it.payload?.get("packageName") as? JsonPrimitive)?.contentOrNull }
+
+private const val APP_INSTALL = "app.install"
 
 /** A check-in was rejected by the server. Lets the worker retry with backoff. */
 class CheckInException(message: String) : Exception(message)

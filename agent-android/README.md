@@ -131,3 +131,9 @@ ADB loop above is for the dev inner loop only.
 
 A configuration's kiosk waits for the setup wizard's remaining pages, capped (`UserSetup`, `SetupWait`); see
 [KIOSK.md](../docs/KIOSK.md#set-up-a-kiosk).
+
+The kiosk launcher waits on its splash for a pinned app that a running check-in batch is installing
+(`PendingInstalls`, from the batch's start until that install ends) and opens it when it lands. A pinned app that
+isn't installed and isn't on its way gets the grid's "not installed" notice. Permission rules for an app on its way
+report `deferred: install pending` and the revision stale; once the batch's installs end, the agent runs that
+`config.apply` again and reports its result in place of the first.

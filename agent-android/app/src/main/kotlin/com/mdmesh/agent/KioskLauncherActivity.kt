@@ -33,6 +33,7 @@ import com.mdmesh.agent.ui.KioskRenderer
 import com.mdmesh.agent.ui.Placement
 import com.mdmesh.agent.ui.KioskScreen
 import com.mdmesh.agent.ui.MdmDialog
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskBackgroundImageStore
 import com.mdmesh.core.store.KioskStateStore
@@ -84,6 +85,7 @@ class KioskLauncherActivity : ComponentActivity() {
     @Inject lateinit var holdStore: HoldStore
     @Inject lateinit var backgroundImages: KioskBackgroundImageStore
     @Inject lateinit var pinGate: ExitPinGate
+    @Inject lateinit var pendingInstalls: PendingInstalls
 
     /** Last applied non-null kiosk state, so [onResume] can recover a bounced single-app pin. */
     private var active: KioskApplyPayload? = null
@@ -166,6 +168,11 @@ class KioskLauncherActivity : ComponentActivity() {
             renderer.setBackdrop(bitmap, info)
         }
         render(KioskScreen.Idle)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                pendingInstalls.packages.collect { onPendingInstallsChanged() }
+            }
+        }
         // React to kiosk.enter/kiosk.exit live: those run in the check-in service, not here, so we
         // observe the persisted state and re-render (enter → grid/pin, exit → unpin + idle) without
         // waiting for the user to touch the screen.
@@ -281,16 +288,20 @@ class KioskLauncherActivity : ComponentActivity() {
         if (p.mode != "single") return
         when {
             returns.held -> hold(p)
-            // Not installed (or disabled): nothing was opened, so nothing closed or crashed; the grid says why.
-            !pinnedLaunchable(p) -> showGrid(p)
-            // The app wasn't open (it was missing, and is back): open it, without counting a return.
-            screen !is KioskScreen.Splash -> launchPinned(p)
+            // Not launchable: nothing was opened, so nothing closed or crashed. Not installed yet, it waits on the
+            // splash; disabled or without a launcher entry, the grid says why (launchPinned).
+            !pinnedLaunchable(p) -> launchPinned(p)
+            // The app wasn't open (it was missing or on its way, and is here now): open it, without counting a return.
+            (screen as? KioskScreen.Splash)?.installing != false -> launchPinned(p)
             else -> when (returns.onReturned()) {
                 KioskReturnPolicy.Action.HOLD -> hold(p)
                 KioskReturnPolicy.Action.REOPEN -> launchPinned(p)
             }
         }
     }
+
+    /** [pkg] is installed, launchable or not. */
+    private fun isInstalled(pkg: String): Boolean = runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     /** The single-app kiosk's app is installed and enabled (PackageManager has a launch intent for it). */
     private fun pinnedLaunchable(p: KioskApplyPayload): Boolean =
@@ -397,7 +408,11 @@ class KioskLauncherActivity : ComponentActivity() {
         // Resolved here, not in the background: the app opens in the same step that decided to open it.
         val intent = pkg?.let(::launchIntentFor)
         if (pkg == null || intent == null) {
-            return showGrid(p) // unknown package → fall back to the grid
+            // On its way: at enrollment the server sends the configuration before its apps, so the kiosk starts
+            // first and waits on the splash while its app's install is pending; packageChanges opens it when it
+            // lands. Missing, or installed but not launchable: the grid says so.
+            val onItsWay = pkg != null && pkg in pendingInstalls && !isInstalled(pkg)
+            return if (onItsWay) awaitPinned(p, checkNotNull(pkg)) else showGrid(p)
         }
         val splash = KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg))
         render(splash)
@@ -405,6 +420,25 @@ class KioskLauncherActivity : ComponentActivity() {
         if (splash.appName == null) {
             load { apps.label(pkg)?.let { name -> if (screen == splash) render(splash.copy(appName = name)) } }
         }
+        return LauncherScreen.PINNED_APP
+    }
+
+    /**
+     * The pinned app's install started or ended: the splash waits for it, the grid says it's missing or can't be
+     * opened ([launchPinned]). Installed and launchable, packageChanges or [onReturnedToFront] opens it.
+     */
+    private fun onPendingInstallsChanged() {
+        val p = active ?: return
+        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" } ?: return
+        val pending = pkg in pendingInstalls
+        val ended = (screen as? KioskScreen.Splash)?.installing == true && !pending && launchIntentFor(pkg) == null
+        val missingButComing = pending && !isInstalled(pkg) && (screen as? KioskScreen.Grid)?.missingApp == pkg
+        if (ended || missingButComing) launchPinned(p)
+    }
+
+    /** The splash, while the pinned app [pkg] is not installed yet ([launchPinned]). */
+    private fun awaitPinned(p: KioskApplyPayload, pkg: String): LauncherScreen {
+        render(KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg), installing = true))
         return LauncherScreen.PINNED_APP
     }
 

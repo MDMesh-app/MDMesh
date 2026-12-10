@@ -70,6 +70,11 @@ Fixes
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+- Kiosk: while a new device still downloads its kiosk app, the kiosk shows its loading screen and opens the app once
+  it is installed, instead of saying the app isn't installed. It says so only if the install fails. Permission rules
+  for an app still installing wait for the install, so a new device's first configuration no longer shows as failed:
+  the device applies them once its installs end and shows in sync at its next check-in. Needs this release's agent
+  (carried over from #296, thanks @alessfi).
 - Configurations: a device that checks in while a configuration is being saved gets the configuration from before the
   save or after it. It could get a mix of both, for one check-in: a kiosk switched to another app could come out with
   no app pinned. A configuration queued for a device that is offline (by Retry apply, say) is sent as it is when the

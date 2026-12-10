@@ -106,8 +106,7 @@
 .v2 .v2-configs-id__line .v2-badge {
   flex: none;
 }
-.v2 .v2-configs-id__desc,
-.v2 .v2-configs-main {
+.v2 .v2-configs-id__desc {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -118,7 +117,11 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
+/* The main app's name and version wrap rather than being cut ("Signage Playe…"). */
 .v2 .v2-configs-main {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--text-2);
 }
 .v2 .v2-configs-sync {

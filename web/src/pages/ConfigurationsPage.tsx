@@ -433,7 +433,7 @@ function MainApp({
   const main = mainId != null ? assigned?.find((a) => a.usedVersionId === mainId) : undefined;
   const label = main ? `${main.name ?? main.pkg}${main.version ? ` ${main.version}` : ''}` : appNameForVersionId(apps, mainId, assigned ?? []);
   return (
-    <span className="v2-configs-main" title={typeof label === 'string' ? label : undefined}>
+    <span className="v2-configs-main">
       {label}
     </span>
   );

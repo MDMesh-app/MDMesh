@@ -108,7 +108,35 @@ describe('Set password', () => {
     );
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
+
+  it('marks a rule not met only once its field is left, and met at once', async () => {
+    stubServer((p) => (p.includes('/public/auth/login') ? { data: flagged } : {}));
+    renderFlagged();
+    const pw = await screen.findByLabelText('New password');
+    const again = screen.getByLabelText('Type it again');
+
+    fireEvent.change(pw, { target: { value: 'short' } });
+    expect(ruleState('At least 8 characters')).toBe('is-idle');
+    fireEvent.blur(pw);
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
+    fireEvent.change(pw, { target: { value: 'long-enough-1' } });
+    expect(ruleState('At least 8 characters')).toBe('is-ok');
+
+    fireEvent.change(again, { target: { value: 'long' } });
+    expect(ruleState('Both passwords match')).toBe('is-idle');
+    expect(again.getAttribute('aria-invalid')).not.toBe('true');
+    fireEvent.blur(again);
+    expect(ruleState('Both passwords match')).toBe('is-alert');
+    fireEvent.change(again, { target: { value: 'long-enough-1' } });
+    expect(ruleState('Both passwords match')).toBe('is-ok');
+  });
 });
+
+/** The state class of the password rule whose label includes `label`. */
+function ruleState(label: string) {
+  const li = screen.getAllByRole('listitem').find((el) => el.textContent?.includes(label));
+  return li?.className;
+}
 
 describe('Change password (Settings)', () => {
   it('says "Too many failed sign-ins" when the current-password check is limited', async () => {

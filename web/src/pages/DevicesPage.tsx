@@ -959,7 +959,7 @@ export function DevicesPage() {
         <SearchInput
           className="v2-devices-search"
           aria-label="Search devices"
-          placeholder="Search name, number, IMEI, configuration"
+          placeholder="Name, number, IMEI or configuration"
           value={q}
           onChange={setQ}
         />

@@ -1,4 +1,4 @@
-import { forwardRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useState, type ReactNode } from 'react';
 import { Input, type InputProps } from './Input';
 import { Tooltip } from './Tooltip';
 import { IconCheckSmall, IconCrossSmall, IconDashSmall, IconEye, IconEyeOff } from './icons';
@@ -47,6 +47,20 @@ export interface Rule {
   label: ReactNode;
   /** true met, false not met, null not checked yet (nothing typed). */
   met: boolean | null;
+}
+
+/**
+ * Marks for a RuleList. A rule turns ✓ as soon as it holds, but ✗ only once the person has left the field it checks
+ * (`leave(field)` on that input's blur), so the list doesn't go red while they are still typing.
+ * `mark(field, typed, met)`: null with nothing typed. `reset()` forgets the left fields (a dialog that closed).
+ */
+export function useRuleMarks() {
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set());
+  const leave = useCallback((field: string) => setLeft((s) => (s.has(field) ? s : new Set(s).add(field))), []);
+  const reset = useCallback(() => setLeft(new Set()), []);
+  const mark = (field: string, typed: boolean, met: boolean): boolean | null =>
+    !typed ? null : met ? true : left.has(field) ? false : null;
+  return { leave, mark, reset, left: (field: string) => left.has(field) };
 }
 
 /**

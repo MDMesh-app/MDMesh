@@ -79,6 +79,18 @@ describe('seen marks without storage', () => {
     expect(isSeen('0.4.0')).toBe(false);
   });
 
+  it('keeps this page load’s marks for "since" and a Roll back when storage refuses', () => {
+    for (const m of ['getItem', 'setItem', 'key'] as const) {
+      vi.spyOn(Storage.prototype, m).mockImplementation(() => {
+        throw new Error('denied');
+      });
+    }
+    readHistoryAgain();
+    markSeen('0.6.0');
+    expect(sinceVersion('0.6.2')).toBe('0.6.0');
+    expect(whatsNewOnSignIn('0.5.2')).toBe('seen');
+  });
+
   it('opens by itself with storage that writes, after an upgrade', () => {
     localStorage.setItem('hmdm.admin.user', '{}');
     readHistoryAgain();
@@ -144,5 +156,15 @@ describe('a Roll back', () => {
     readHistoryAgain();
     expect(whatsNewOnSignIn('0.6.1')).toBe('seen');
     expect(whatsNewOnSignIn('0.6.3')).toBe('show');
+  });
+
+  it('counts only release versions: a newer-looking key that isn’t one is no Roll back', () => {
+    localStorage.setItem('hmdm.admin.user', '{}');
+    localStorage.setItem(seenKey('0.6.0'), 'seen');
+    // compareVersions orders "0.7" after 0.6.2, but no release is called that.
+    localStorage.setItem(seenKey('0.7'), 'seen');
+    readHistoryAgain();
+    expect(whatsNewOnSignIn('0.6.2')).toBe('show');
+    expect(sinceVersion('0.6.2')).toBe('0.6.0');
   });
 });

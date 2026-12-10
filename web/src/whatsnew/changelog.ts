@@ -287,6 +287,44 @@ export function parseNotes(body: string): Notes {
 }
 
 /**
+ * What in a release's notes the dialog would show wrong, most likely a mistyped label (any line the parser doesn't
+ * know as a label is text): a label with nothing under it, a label twice ("New (agent …)" is "New"), a paragraph inside
+ * a section or a list after the closing lines, and a paragraph of 1-3 words with no end punctuation. Run by the tests
+ * over every release since 0.4.0 and the fragments (changelog.test.ts), never in the UI.
+ */
+export function lintNotes(body: string): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  /** Sections whose label line carries their first paragraph ("Fixes: one thing"). */
+  const inline = new Set<string>();
+  let open: { line: string; filled: boolean } | null = null;
+  const close = () => open && !open.filled && problems.push(`"${open.line}" has nothing under it`);
+  for (const line of body.split('\n')) {
+    const label = LABEL.exec(line);
+    if (!label) {
+      if (open && line.trim()) open.filled = true;
+      continue;
+    }
+    close();
+    if (seen.has(label[1])) problems.push(`"${label[1]}" is there twice`);
+    seen.add(label[1]);
+    if (label[3]) inline.add(label[1] + (label[2] ?? ''));
+    open = { line, filled: !!label[3] };
+  }
+  close();
+  const notes = parseNotes(body);
+  const paras = (blocks: Block[]) => blocks.flatMap((b) => (b.kind === 'para' ? [b.text] : []));
+  for (const s of notes.sections) {
+    for (const t of paras(s.blocks).slice(inline.has(s.title) ? 1 : 0)) problems.push(`"${t}" is a paragraph in ${s.title}`);
+  }
+  if (notes.outro.some((b) => b.kind === 'list')) problems.push('a list comes after the closing lines');
+  for (const t of [...paras(notes.intro), ...notes.sections.flatMap((s) => paras(s.blocks)), ...paras(notes.outro)]) {
+    if (t.split(/\s+/).length <= 3 && !/[.!?:…]$/.test(t)) problems.push(`"${t}" reads as a label`);
+  }
+  return problems;
+}
+
+/**
  * A link's address as the dialog may open it: an http(s) address, or a path in the console ("/settings#updates", not
  * "//host"). Anything else (javascript:, data:, a repository file such as RELEASING.md) is null, and its label shows
  * as plain text.

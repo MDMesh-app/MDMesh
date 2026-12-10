@@ -83,6 +83,12 @@ Fixes
   this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
 - Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
   kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Console: the Overview's Needs attention list shows device names in full, and a long reason wraps. A configuration
+  card shows its main app's full name. The Devices search shows its whole placeholder at 1280 pixels. The sign-in
+  card no longer jumps down when a wrong password is reported. While a new password is typed, a rule it doesn't meet
+  yet stays grey until you leave the field. Times that count up ("Updated 5s ago") no longer jitter. A device's page
+  loads its location history once when it opens, not twice. Settings → Enrollment's choice is now named
+  **Pre-selected on Enroll**: it is this browser's pick, not the server default.
 - Console: an error the server answers with a common key (a server error, permission denied, not found, an
   incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
   `error.internal.server`.

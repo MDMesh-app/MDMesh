@@ -103,6 +103,10 @@ Fixes
   configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
   says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
   `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
+- Console: row actions (Deploy, Sync now, the "…" menu) show on every table row all the time, not only under the
+  pointer. The Apps library fits a 1280-pixel window with its actions in view: the package sits under the app's name
+  and the source's note under the source. An APK the server couldn't host shows an amber toast instead of a green
+  one, and a file that isn't an app is said once, in the form, without a toast as well.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

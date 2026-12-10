@@ -58,8 +58,9 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-apps-lib__table .v2-apps-lib__colapp {
-  max-width: 420px;
+/* A long name or package ends in an ellipsis (the full one is its tooltip) before it widens the table. */
+.v2 .v2-apps-lib__table .v2-apps-lib__text {
+  max-width: 280px;
 }
 .v2 .v2-apps-lib__src {
   display: flex;
@@ -78,9 +79,6 @@
 }
 .v2 .v2-apps-lib__badge {
   display: inline-flex;
-  white-space: nowrap;
-}
-.v2 .v2-apps-lib__used {
   white-space: nowrap;
 }
 .v2 .v2-apps-lib__muted {
@@ -145,7 +143,6 @@
 }
 /* A card's cell is narrow: its Used in list wraps between names instead of running past the card. */
 .v2 .v2-apps-libcard__facts .v2-apps-lib__used {
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 

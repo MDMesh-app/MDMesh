@@ -112,9 +112,9 @@ Patches are tagged from `main`, like every release, unless an urgent fix has to 
   later commit of the branch) into `main` with one merge commit: until then clones of `main` don't count the patch as
   theirs, and the next patch is checked against what `main` and the branch share. Main's next release can't be tagged
   before that merge: the `gate` job runs `release/changelog-section.sh --history vX.Y.Z`, which fails unless every
-  earlier tag has its one CHANGELOG.md section. Once `maint/vX.Y` exists, every
-  later vX.Y patch is tagged from it, never from `main`: a patch tagged from `main` isn't on the branch's first-parent
-  history, so the branch could never release again.
+  earlier tag has its one CHANGELOG.md section. Once `maint/vX.Y` exists, every later vX.Y patch is tagged from it,
+  never from `main`: a patch tagged from `main` isn't on the branch's first-parent history, so the branch could never
+  release again.
 
 The `gate` job accepts a tag on `maint/vX.Y` only for a patch (never `.0`), on the branch's first-parent history,
 descending from the previous patch on that same history, holding nothing from `main` after that patch (what `main`
@@ -177,8 +177,7 @@ The tag must point at a commit on `main` or its `maint/vX.Y` (first-parent histo
 [Patch releases](#patch-releases)), be newer than every earlier release, and carry
 the tagged commit's CHANGELOG.md section as its annotation (`release/changelog-section.sh --check vX.Y.Z`, which
 you can also run locally), and that CHANGELOG.md must have a section for every earlier tag (`--history vX.Y.Z`): the
-workflow's `gate` job checks that first. The `images` job then builds the **server**,
-**web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on its own GitHub runner (`ubuntu-24.04`
+workflow's `gate` job checks that first. The `images` job then builds the **server**, **web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on its own GitHub runner (`ubuntu-24.04`
 and `ubuntu-24.04-arm`, no emulation), pushes them by digest, untagged (nothing pulls them), and checks the pushed
 builds on both: the supervisor's smoke test, and the server's JVM (`scripts/server-jvm-check.sh`). It needs no secrets; the web image's enrollment QR gets the APK signing checksum recorded
 in `release/agent-signature-checksum`. The `release` job (the only one with the signing secrets) starts once those

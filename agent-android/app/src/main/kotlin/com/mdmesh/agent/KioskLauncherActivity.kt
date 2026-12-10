@@ -500,7 +500,8 @@ class KioskLauncherActivity : ComponentActivity() {
     private fun hideOverlays(p: KioskApplyPayload?) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val apps = p?.let { it.allowedPackages + listOfNotNull(it.pinPackage) }
-        window.setHideOverlayWindows(apps != null && !OverlayAccess(this).grantedToAny(apps))
+        // Never a reason to stop the kiosk HOME: the guard's restriction still holds if this is refused.
+        runCatching { window.setHideOverlayWindows(apps != null && !OverlayAccess(this).grantedToAny(apps)) }
     }
 
     private fun stopLockTaskSafely() {

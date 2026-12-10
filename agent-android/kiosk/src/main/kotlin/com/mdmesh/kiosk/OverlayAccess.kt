@@ -11,21 +11,20 @@ import android.os.Build
  * Read raw, as `DISALLOW_CREATE_WINDOWS` makes the ordinary read "ignored" for all. Android 9 has no raw read: none is.
  */
 class OverlayAccess(private val context: Context) {
-    fun grantedToAny(apps: Collection<String>): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && apps.any(::granted)
+    fun grantedToAny(apps: Collection<String>): Boolean = apps.any(::granted)
 
-    private fun granted(pkg: String): Boolean = runCatching {
+    private fun granted(pkg: String): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching {
         val pm = context.packageManager
         val info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
-        if (info.requestedPermissions?.contains(Manifest.permission.SYSTEM_ALERT_WINDOW) != true) return false
-        val uid = info.applicationInfo?.uid ?: return false
+        val uid = info.applicationInfo?.uid
+        val saw = Manifest.permission.SYSTEM_ALERT_WINDOW
         val ops = context.getSystemService(AppOpsManager::class.java)
-        when (ops.unsafeCheckOpRawNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, pkg)) {
-            AppOpsManager.MODE_ALLOWED -> true
-            AppOpsManager.MODE_DEFAULT ->
-                pm.checkPermission(Manifest.permission.SYSTEM_ALERT_WINDOW, pkg) == PackageManager.PERMISSION_GRANTED
-            else -> false
-        }
+        uid != null && info.requestedPermissions?.contains(saw) == true &&
+            when (ops.unsafeCheckOpRawNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, pkg)) {
+                AppOpsManager.MODE_ALLOWED -> true
+                AppOpsManager.MODE_DEFAULT -> pm.checkPermission(saw, pkg) == PackageManager.PERMISSION_GRANTED
+                else -> false
+            }
     }.getOrDefault(false)
 
     /** Calls [onChange] whenever any app's overlay access changes, for as long as the process lives. */

@@ -384,6 +384,8 @@ jobs:
           release/changelog-section.sh --unchanged "$BASE"
       - name: changelog-section.sh's fixture test
         run: tests/changelog/section-test.sh
+      - name: Every file in changes/ is a fragment
+        run: release/changelog-section.sh --fragments
       - uses: ./.github/actions/ci-kit/setup-uv
       - name: The fragments in changes/ render
         run: uv run --locked towncrier build --draft --version 0.0.0

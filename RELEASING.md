@@ -27,21 +27,23 @@
 1. **Freeze and release PR.** Branch `release/vX.Y.Z` from the release's branch (`main` or `maint/vX.Y`) and open a
    PR into it. Rebase it onto any fix that lands during the freeze.
 2. **Render the fragments** in `changes/` into `## vX.Y.Z — YYYY-MM-DD` with
-   [towncrier](https://towncrier.readthedocs.io) (the version locked in `uv.lock`; needs [uv](https://docs.astral.sh/uv/)).
-   It writes the section under the empty `## Unreleased`, each line under its type's heading, and deletes the
-   fragments:
+   [towncrier](https://towncrier.readthedocs.io) (the version locked in `uv.lock`; needs
+   [uv](https://docs.astral.sh/uv/)). It writes the section under the empty `## Unreleased`, each line under its type's
+   heading, and deletes the fragments:
 
    ```bash
    uv run towncrier build --draft --version X.Y.Z     # preview
    uv run towncrier build --version X.Y.Z --date YYYY-MM-DD --yes
    ```
 
-   The release workflow refuses a tag whose commit still has fragments in `changes/`. A `maint/vX.Y` cut before
-   `changes/` existed (`maint/v0.6`) has no towncrier: edit CHANGELOG.md there by hand. The script refuses a released
-   section with an HTML comment in it. Sum up the Dependabot bumps in Under the hood. Then trim it to
-   [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things new in this release,
-   and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`, which warns past
-   120 lines.
+   The release workflow refuses a tag whose commit still has fragments in `changes/`. A fragment that lands after the
+   render (a fix during the freeze, or a security fix merged once the release is ready) can't be rendered again:
+   towncrier refuses a version it already wrote. Move its line into the section by hand, under its heading, and delete
+   the fragment. A `maint/vX.Y` cut before `changes/` existed (`maint/v0.6`) has no towncrier: edit CHANGELOG.md there
+   by hand. The script refuses a released section with an HTML comment in it. Sum up the Dependabot bumps in Under the
+   hood. Then trim it to [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things
+   new in this release, and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`,
+   which warns past 120 lines.
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:
 

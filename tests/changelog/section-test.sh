@@ -5,7 +5,8 @@
 #
 # Checks that --history fails while a tag older than the release has no section (a patch not merged forward) or two,
 # and ignores tags older than the file's oldest section; and that --unchanged passes a new released section but fails
-# an edited, re-dated or dropped one, or a line under Unreleased (it belongs in changes/). Needs: bash, git.
+# an edited, re-dated or dropped one, or a line under Unreleased (it belongs in changes/); and that --fragments passes
+# fragments but fails a file towncrier would render wrongly or not at all. Needs: bash, git.
 set -euo pipefail
 HERE=$(cd -P -- "$(dirname -- "$0")" && pwd)
 S="$HERE/../../release/changelog-section.sh"
@@ -49,5 +50,22 @@ expect 1 'v1[.]0[.]0 section changed' 'a released section re-dated' --unchanged 
 notes "" | sed '/^## v1.0.0/,$d' > CHANGELOG.md
 expect 1 "no '## v1[.]0[.]0' section" 'a released section dropped' --unchanged HEAD
 
+mkdir -p frag
+printf '# x\n' > frag/README.md
+printf 'A fix.\n' > frag/401.fixes.md
+printf 'More.\n' > frag/kiosk-reboot.under-the-hood.1.md
+expect 0 'every file in changes/ is a fragment' 'fragments' --fragments frag
+for bad in x.fixes x.fixes.txt x.fixes.md.orig .x.fixes.md; do
+  printf 'A line.\n' > "frag/$bad"
+  expect 1 "changes/[.]?x[.]fixes.* is not a fragment" "a file named $bad" --fragments frag
+  rm -- "frag/$bad"
+done
+printf ' \n\n' > frag/9.fixes.md
+expect 1 'changes/9[.]fixes[.]md is empty' 'an empty fragment' --fragments frag
+rm -- frag/9.fixes.md
+mkdir frag/sub.fixes.md
+expect 1 'changes/sub[.]fixes[.]md is not a fragment' 'a directory' --fragments frag
+rmdir frag/sub.fixes.md
+
 [ "$FAILS" = 0 ] || { echo "$FAILS failed" >&2; exit 1; }
-echo "changelog-section --history and --unchanged: ok"
+echo "changelog-section --history, --unchanged and --fragments: ok"

@@ -24,7 +24,7 @@
     <!-- Keep the wake channel reachable while parked (request battery-optimization exemption). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Telemetry census (maximized; DO auto-grants the dangerous ones at provisioning). -->
+    <!-- Telemetry census (maximized; the agent grants itself the dangerous ones at provisioning). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -32,7 +32,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Report location while parked/backgrounded (Android 10+); DO auto-grants it at provisioning. -->
+    <!-- Report location while parked/backgrounded (Android 10+); the agent grants it itself at provisioning. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!--

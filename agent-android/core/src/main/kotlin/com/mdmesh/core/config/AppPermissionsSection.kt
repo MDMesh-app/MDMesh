@@ -19,7 +19,7 @@ class AppPermissionsSection(
     private val store: ConfigStateStore,
     private val appPermissions: AppRuntimePermissions,
     private val grantLock: PermissionGrantLock,
-) : KeyedSection<AppPermissionsSection.Rule>("appPermissions") {
+) : KeyedSection<AppPermissionsSection.Rule>(NAME) {
     data class Rule(val packageName: String, val permission: String, val state: String)
 
     override fun entries(doc: ConfigApplyPayload): Map<String, Rule>? = doc.appPermissions?.let(::rulesOf)
@@ -68,5 +68,9 @@ class AppPermissionsSection(
         AppPermissionOutcome.NotRequested -> "not-requested"
         AppPermissionOutcome.NotInstalled -> ConfigOutcome.failed("app not installed")
         is AppPermissionOutcome.Failed -> ConfigOutcome.failed(outcome.reason)
+    }
+
+    companion object {
+        const val NAME = "appPermissions"
     }
 }

@@ -228,7 +228,7 @@ export function UserEditor({
         if (!busy) onClose();
       }}
       dismissOnBackdrop={false}
-      dirty={draft !== opened || !!(password || confirmation || currentPassword)}
+      dirty={!busy && (draft !== opened || !!(password || confirmation || currentPassword))}
       description="Set the account’s role and the devices and configurations it can access."
       footer={
         <>

@@ -67,7 +67,7 @@ export function CopyConfigModal({
       title="Duplicate configuration"
       size="sm"
       dismissOnBackdrop={false}
-      dirty={dirty}
+      dirty={dirty && !busy}
     >
       {shown ? (
         <CopyForm

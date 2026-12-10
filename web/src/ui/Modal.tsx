@@ -26,7 +26,10 @@ export interface ModalProps {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Keep the dialog open on backdrop clicks. */
   dismissOnBackdrop?: boolean;
-  /** Unsaved input: a backdrop click does nothing, and Escape asks "Discard changes?" before closing. */
+  /**
+   * Unsaved input: a backdrop click does nothing, and Escape asks "Discard changes?" before closing. Pass false while
+   * the dialog can't close (a save running), so it offers no Discard it couldn't honour.
+   */
   dirty?: boolean;
   /** `alertdialog` for destructive confirmations: a click outside never dismisses it. */
   role?: 'dialog' | 'alertdialog';

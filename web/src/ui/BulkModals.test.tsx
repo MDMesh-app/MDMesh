@@ -216,3 +216,17 @@ describe('bulk results say what happened', () => {
     await settled();
   });
 });
+
+describe('bulk Run action with unsaved input', () => {
+  it('still asks on Escape after Back from a Custom kiosk with apps picked (the picks are kept)', async () => {
+    openBulk((p) => (p === '/private/applications/search' ? [{ id: 1, name: 'Player', pkg: 'com.acme.player' }] : null));
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByRole('button', { name: 'Custom kiosk' });
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
+    await settled();
+  });
+});

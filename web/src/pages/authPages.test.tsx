@@ -177,4 +177,24 @@ describe('Change password (Settings)', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('offers no Discard while the change is being saved (it couldn’t be stopped)', async () => {
+    const fetch = stubServer(() => ({}));
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input) =>
+      String(input).includes('/private/users/current') ? new Promise<Response>(() => {}) : base(input),
+    );
+    renderInConsole(<ChangePasswordModal open user={{ id: 12, login: 'admin' }} onClose={() => {}} />, { path: '/settings' });
+
+    fireEvent.change(await screen.findByLabelText('Current password'), { target: { value: 'guess-one' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'long-enough-1' } });
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'long-enough-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/private/users/current'))).toBe(true));
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Change password' })).toBeTruthy();
+  });
 });

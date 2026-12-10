@@ -37,8 +37,16 @@ describe('Custom APK upload', () => {
     expect(toasts()).toHaveLength(0);
   });
 
-  it('warns, not succeeds, when the details were read but the file couldn’t be hosted', async () => {
-    open(() => ({}));
+  it.each([
+    ['the server answered with no URL', () => ({})],
+    [
+      'the request failed',
+      () => {
+        throw new Error('offline');
+      },
+    ],
+  ])('warns, not succeeds, when the details were read but the file couldn’t be hosted: %s', async (_, commit) => {
+    open(commit);
     await drop('scanner.apk');
     const title = await screen.findByText('Details extracted', undefined, { timeout: 10_000 });
     await settled();

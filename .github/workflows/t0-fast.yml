@@ -363,10 +363,11 @@ jobs:
 
   # A released CHANGELOG.md section is its tag's notes: a PR may add one (a release, a patch merged forward) but not
   # change one, so a line that a merge put under a released version instead of Unreleased fails here. A release PR
-  # (release/v*) may fix earlier notes. Plus the script's own fixture test.
+  # (release/v* in this repository; a fork's branch name proves nothing) may fix earlier notes. Plus the script's own
+  # fixture test.
   changelog:
     needs: paths
-    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/v') && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).changelog)
+    if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'release/v') && github.event.pull_request.head.repo.full_name == github.repository) && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).changelog)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

@@ -10,14 +10,13 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import javax.ws.rs.BadRequestException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
+import static org.junit.Assert.assertTrue;
 
 /**
  * PUT /configurations: managedAppPermissions are checked before anything is saved, with or without the
@@ -60,13 +59,10 @@ public class ConfigurationResourceAppPermissionsTest {
         return c;
     }
 
+    /** Refused, with the reason, before any DAO is touched (none is wired). */
     private static void refused(Configuration c) {
-        try {
-            new ConfigurationResource().updateConfiguration(c);
-            fail("saved " + c.getManagedAppPermissions().size() + " rules");
-        } catch (BadRequestException expected) {
-            // refused before any DAO is touched (none is wired)
-        }
+        assertTrue(Fakes.badRequestMessage(() -> new ConfigurationResource().updateConfiguration(c))
+                .startsWith("managedAppPermissions must be"));
     }
 
     @Test

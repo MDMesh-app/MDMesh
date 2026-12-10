@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { defineMessages, useIntl, type IntlShape, type NoMessageValues } from 'react-intl';
+import { defineMessages, useIntl, type IntlShape, type MessageTag, type NoMessageValues } from 'react-intl';
 import {
   ACTION_TEMPLATES,
   CLEAR_PIN_LOCKOUT_AGENT,
@@ -103,6 +103,21 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
   );
 }
 
+const configPanelMessages = defineMessages<{
+  appPermissionsUnsupportedTitle: NoMessageValues;
+  appPermissionsUnsupported: { name: string; b: MessageTag; updates: MessageTag };
+}>({
+  appPermissionsUnsupportedTitle: {
+    id: 'device.config.appPermissionsUnsupported.title',
+    defaultMessage: 'App permission rules not applied',
+  },
+  appPermissionsUnsupported: {
+    id: 'device.config.appPermissionsUnsupported.text',
+    defaultMessage:
+      'The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then.',
+  },
+});
+
 export function ConfigPanel({
   status,
   configName,
@@ -127,6 +142,7 @@ export function ConfigPanel({
   events?: ReadonlyArray<DeviceEvent>;
 }) {
   const titleId = useId();
+  const intl = useIntl();
   const verdict = summarizeStatus(status);
   const parsed = parseOutcomes(status?.lastCommand?.detail);
   const outcomes = useMemo(() => Object.entries(parsed?.outcomes ?? {}).map(([k, v]) => {
@@ -225,6 +241,8 @@ export function ConfigPanel({
     );
   }
 
+  // Applied all but the app permission rules, which the agent can't apply: the next check-in changes nothing.
+  const rulesGap = status.appPermissionsUnsupported === true && verdict.label === 'Out of sync' && failed === 0;
   let tone: PanelTone = 'warn';
   let title = 'Configuration out of sync';
   let text: ReactNode = (
@@ -252,6 +270,13 @@ export function ConfigPanel({
         {strongName} failed to apply{status.lastCommand?.detail ? `: ${status.lastCommand.detail}` : '.'}
       </>
     );
+  } else if (rulesGap) {
+    title = intl.formatMessage(configPanelMessages.appPermissionsUnsupportedTitle);
+    text = intl.formatMessage(configPanelMessages.appPermissionsUnsupported, {
+      name,
+      b: (chunks) => <strong>{chunks}</strong>,
+      updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
+    });
   } else if (verdict.label === 'Applying…') {
     tone = 'idle';
     title = 'Applying configuration';
@@ -291,7 +316,8 @@ export function ConfigPanel({
     );
   }
 
-  const retryable = status.supported && !status.inSync && (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
+  const retryable =
+    status.supported && !status.inSync && !rulesGap && (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
   const icon = tone === 'idle' ? <IconDashSmall size={14} /> : <IconWarning size={17} />;
 
   return (

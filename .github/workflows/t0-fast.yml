@@ -44,7 +44,7 @@ jobs:
             # VERSIONING.md's highest row, and a held bump must still be under Unreleased (so a release PR runs it).
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
-            server: pom.xml, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
+            server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
             # CHANGELOG.md is built into the console (What's new) and its tests read every release's section, checked
             # against release/changelog-section.sh, and its Security labels against release/security-releases.py.
             web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
@@ -52,8 +52,9 @@ jobs:
             # shots fixtures; CHANGELOG.md is built into the console.
             a11y: web/**, scripts/shots/**, CHANGELOG.md
             agent: agent-android/**, proto/**, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
-            # docs/UPGRADING.md: two supervisor tests read its Restoring by hand and rollback messages.
-            supervisor: supervisor/**, docker/supervisor.Dockerfile, release/minisign.pub, scripts/supervisor-smoke.sh, .dockerignore, docs/UPGRADING.md
+            # docs/UPGRADING.md: two supervisor tests read its Restoring by hand and rollback messages. Two check their
+            # Roll back records against the ones the console's tests render (web/src/test/rollbackStatus.json).
+            supervisor: supervisor/**, docker/supervisor.Dockerfile, release/minisign.pub, scripts/supervisor-smoke.sh, .dockerignore, docs/UPGRADING.md, web/src/test/rollbackStatus.json
             # Listed explicitly: the kit's fail-closed **/Dockerfile* does not match docker/web.Dockerfile. web/**,
             # web-entrypoint.sh, edge-peers.sh, CHANGELOG.md and .dockerignore are the web image build's inputs.
             # DEPLOY.md: edge-check runs its site.d example; docs/proxies/**: it parses the ready proxy configurations;
@@ -72,6 +73,8 @@ jobs:
             native: tests/native/**
             # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).
             canary: scripts/secret-canary.sh, tests/secret-canary/**
+            # The changelog job: released sections stay as they were.
+            changelog: CHANGELOG.md, release/changelog-section.sh, tests/changelog/**
 
   build:
     name: ${{ matrix.name }}
@@ -139,6 +142,14 @@ jobs:
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Build WAR
         run: mvn -B -DskipTests package
+      # .mvn/maven.config against a stub repository on 127.0.0.1 that answers 429 more often than Maven's defaults retry.
+      # It runs in the server image's build-stage Maven, pinned, so the runner's own Maven doesn't matter.
+      - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
+        name: Maven retries a 429
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584
+          tests/maven-retry/run.sh
       # The WAR's LICENSE, NOTICE and third-party list: every jar listed, each under an allowed licence (or a recorded
       # choice), compared with docs/licenses/inventory/ (docs/licenses/policy.md). Differences there only warn.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
@@ -218,7 +229,7 @@ jobs:
         name: Build image + unit tests + compose-shaped smoke
         run: |
           docker build -f docker/supervisor.Dockerfile -t "$SUP_IMG" .
-          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$SUP_IMG" node --test test.js   # tests read ../docs/UPGRADING.md
+          docker run --rm -v "$PWD/docs:/docs:ro" -v "$PWD/web/src/test:/web/src/test:ro" -w /app "$SUP_IMG" node --test test.js   # tests read ../docs/UPGRADING.md and ../web/src/test/rollbackStatus.json
           scripts/supervisor-smoke.sh "$SUP_IMG"
       - if: always() && matrix.name == 'supervisor'
         name: Remove the per-run supervisor image
@@ -358,6 +369,28 @@ jobs:
         name: Remove the per-run web image
         run: docker rmi -f "$WEB_IMG" >/dev/null 2>&1 || true
 
+  # A released CHANGELOG.md section is its tag's notes: a PR may add one (a release, a patch merged forward) but not
+  # change one, so a line that a merge put under a released version instead of Unreleased fails here. A release PR
+  # (release/v* in this repository; a fork's branch name proves nothing) may fix earlier notes. Plus the script's own
+  # fixture test.
+  changelog:
+    needs: paths
+    if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'release/v') && github.event.pull_request.head.repo.full_name == github.repository) && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).changelog)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Released CHANGELOG.md sections are unchanged
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          release/changelog-section.sh --unchanged "$BASE"
+      - name: changelog-section.sh's fixture test
+        run: tests/changelog/section-test.sh
+
   # The release images on Arm64, built on GitHub's Arm runner as release.yml builds them: a base image, Alpine package
   # or npm binary without an arm64 build would otherwise first fail in a release. The supervisor also runs its unit
   # tests and smoke there, and the server starts on the dev stack's postgres, runs with -XX:-UseBASE64Intrinsics, and
@@ -398,7 +431,7 @@ jobs:
       - if: matrix.image == 'supervisor'
         name: Supervisor unit tests + compose-shaped smoke on arm64
         run: |
-          docker run --rm -v "$PWD/docs:/docs:ro" -w /app "$IMG" node --test test.js   # tests read ../docs/UPGRADING.md
+          docker run --rm -v "$PWD/docs:/docs:ro" -v "$PWD/web/src/test:/web/src/test:ro" -w /app "$IMG" node --test test.js   # tests read ../docs/UPGRADING.md and ../web/src/test/rollbackStatus.json
           scripts/supervisor-smoke.sh "$IMG"
 
   # The console's accessibility sweep in a real browser: axe (WCAG 2.0-2.2 A/AA) on every page and its key states

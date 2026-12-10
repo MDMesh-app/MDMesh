@@ -65,7 +65,7 @@ public class AgentDeliveryHashTest {
         AgentCommandDAO commands = new AgentCommandDAO(null, null, null, null) {
             @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
             @Override public void touchLastUpdate(String n) { }
-            @Override public void expireStale(String n, long a, long b) { }
+            @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
             @Override public String getDeviceCapabilities(String n) { return null; }
             @Override public boolean failPending(String n, Integer id, String reason, Long at) {

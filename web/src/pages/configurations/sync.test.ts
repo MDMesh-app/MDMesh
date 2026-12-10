@@ -42,6 +42,12 @@ describe('a configuration with live devices', () => {
   });
 });
 
+describe('a configuration with devices out of sync', () => {
+  it('calls them out of sync, not applying: their apply may have failed', () => {
+    expect(syncLine(row({ total: 3, inSync: 1, outOfSync: 2 }), false).text).toBe('1 of 3 in sync · 2 out of sync');
+  });
+});
+
 describe('an unused configuration, and an older server that sends no wiped count', () => {
   it('still reads as unused', () => {
     expect(syncLine(row(), false).text).toBe('Not used by any device yet');

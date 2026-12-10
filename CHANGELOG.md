@@ -16,6 +16,7 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
 
 New
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
@@ -27,6 +28,8 @@ New
   only.
 
 Fixes
+- Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
+  as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
   and the device page says **Waiting for setup to finish**.
 - Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
@@ -73,6 +76,46 @@ Fixes
   device comes back, not as it was when it was queued.
 - Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
   to the server log, instead of failing with a server error. The API answers `buildFailed`.
+- A Roll back on /recovery that worked now says so, there and in Settings → Updates: "Rolled back from 0.6.1 to MDMesh
+  0.6.0". It used to show as a failed update, with the two versions swapped, and point to recovery. A Roll back that
+  fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
+  reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
+  this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
+- Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
+  kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
+- Console: an error the server answers with a common key (a server error, permission denied, not found, an
+  incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
+  `error.internal.server`.
+- Console: a command sent to several devices shows red when no device got it, and amber when some were skipped,
+  instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it, and
+  when the server's answer was lost, which devices may have it. Deploy to devices says why the devices that failed
+  weren't sent the app.
+- Users: a save that fails for any reason but a taken login no longer says **That login is already in use**. It reports
+  a server error, and the server log has the cause.
+- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
+  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
+  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
+  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
+- **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
+  skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
+- Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
+  network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
+  old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).
+- A device whose agent can't apply app permission rules (agents before 0.5.0, or not the device owner) no longer says its
+  configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
+  says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
+  `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
+- A check-in without telemetry (the agent couldn't read it, or it was too large to store) keeps the device's last
+  reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
+  details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
+  device.
+- Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
+  waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
+  installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.
+- Commands: one the device's agent doesn't report it can run yet (Clear PIN lockout on an agent before 0.5.0, say) now
+  says so when you send it, in an amber note, instead of a plain "queued". It still waits for the device, which may
+  report it after an agent update. If it expires first, its history says which capability was missing; it used to
+  expire with no reason. Sent to several devices, the note counts the devices it applies to.
 - Commands: when a device checks in twice at once, a command one check-in delivers is no longer marked failed by the
   other (an app install with no checksum, or a Return to configured kiosk whose configuration has kiosk off). It
   stays delivered, and the device's result shows when it reports one. Before, the device's real result was ignored.

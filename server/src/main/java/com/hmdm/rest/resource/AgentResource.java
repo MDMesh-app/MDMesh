@@ -513,12 +513,12 @@ public class AgentResource {
         // device well before that). DELIVERED commands age by delivery time with a much longer
         // leash (6 h): the device HAS them — a slow install on metered network must not be
         // expired out from under its own genuine result.
-        commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L);
-
-        // Gate pending commands by capability-token set membership, reusing the matrix this very
-        // request carried (fall back to the stored copy only when the agent omitted it).
+        // Pending commands are gated by capability-token set membership, reusing the matrix this very
+        // request carried (fall back to the stored copy only when the agent omitted it). One that
+        // expires held back by the gate says which capability it waited for.
         Set<String> deviceTokens = AgentCapabilityTokens.flatten(
                 capsJson != null ? capsJson : commandDAO.getDeviceCapabilities(deviceNumber));
+        commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L, deviceTokens);
         long now = System.currentTimeMillis();
 
         String configAgentVersion = null;

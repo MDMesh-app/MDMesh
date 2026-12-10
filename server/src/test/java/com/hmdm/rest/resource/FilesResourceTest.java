@@ -227,6 +227,49 @@ public class FilesResourceTest {
     }
 
     @Test
+    public void testStandalonesAreSkippedWhenTheBundleHasSplits() throws IOException {
+        assertOnlyTheSplitIsExtracted("toc.pb", "splits/base-master.apk", "standalones/standalone-x.apk");
+    }
+
+    @Test
+    public void testInstantApksAreSkippedWhenTheBundleHasSplits() throws IOException {
+        assertOnlyTheSplitIsExtracted("toc.pb", "splits/base-master.apk", "instant/instant-base-master.apk");
+    }
+
+    @Test
+    public void testAnEmptySplitsFolderDoesNotHideTheStandalones() throws IOException {
+        File zipFile = temporaryFolder.newFile("empty_splits_folder.apks");
+        writeNamedEntries(zipFile, "splits/", "standalones/standalone-x.apk");
+
+        List<File> parts = new FilesResource().extractApkParts(zipFile, customer());
+        try {
+            Assert.assertEquals(1, parts.size());
+            Assert.assertEquals("standalones/standalone-x.apk", new String(readBytes(parts.get(0)), "UTF-8"));
+        } finally {
+            for (File part : parts) part.delete();
+        }
+    }
+
+    /** Extracts a bundle of these entries and checks that only splits/base-master.apk came out and was counted. */
+    private void assertOnlyTheSplitIsExtracted(String... names) throws IOException {
+        File zipFile = temporaryFolder.newFile("bundle.apks");
+        writeNamedEntries(zipFile, names);
+
+        Customer customer = customer(920003);
+        int before = bundlePartCount(customer);
+        // The limit fits the split alone, so any other APK that was counted would refuse the bundle.
+        long splitSize = "splits/base-master.apk".getBytes("UTF-8").length;
+        List<File> parts = new FilesResource().extractApkParts(zipFile, customer, splitSize);
+        try {
+            Assert.assertEquals(1, parts.size());
+            Assert.assertEquals("splits/base-master.apk", new String(readBytes(parts.get(0)), "UTF-8"));
+            Assert.assertEquals(before + 1, bundlePartCount(customer));
+        } finally {
+            for (File part : parts) part.delete();
+        }
+    }
+
+    @Test
     public void testLaterUniversalApkReplacesEarlierOneWithoutLeaking() throws IOException {
         File zipFile = temporaryFolder.newFile("two_universal.apks");
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipFile))) {
@@ -332,6 +375,17 @@ public class FilesResourceTest {
             // Refused, not wrapped around.
         }
         FilesResource.checkUnpackedSize(java.util.Arrays.asList(small, small), 2000); // exactly the limit passes
+    }
+
+    /** Writes one entry per name, holding the name itself; a name ending in "/" is an empty folder entry. */
+    private static void writeNamedEntries(File zipFile, String... names) throws IOException {
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipFile))) {
+            for (String name : names) {
+                zos.putNextEntry(new ZipEntry(name));
+                if (!name.endsWith("/")) zos.write(name.getBytes("UTF-8"));
+                zos.closeEntry();
+            }
+        }
     }
 
     private Customer customer(int id) {

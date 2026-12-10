@@ -54,13 +54,13 @@ class KeepAliveReceiver : BroadcastReceiver() {
         // service only re-posts its notification; a Device Owner may start it from the background, and where that is
         // refused, nothing else changes.
         CheckInService.start(context, fromHeartbeat = true)
-        val pending = goAsync()
+        val release = keepAlive()
         Heartbeat.launch(
             scope = scope,
             hooks = Heartbeat.Hooks(
                 onError = { Log.w(TAG, "heartbeat check-in failed", it) }, // transient — the next heartbeat retries
                 onLate = { Log.i(TAG, "heartbeat still running at its deadline; broadcast released, it goes on") },
-                finish = { pending.finish() },
+                finish = release,
                 keepAwake = { timeoutMs -> wakeLock(context, timeoutMs) },
             ),
         ) {

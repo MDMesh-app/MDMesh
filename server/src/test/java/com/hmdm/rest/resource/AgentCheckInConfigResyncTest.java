@@ -191,7 +191,7 @@ public class AgentCheckInConfigResyncTest {
         @Override public String getDeviceCapabilities(String n) { return caps; }
         @Override public void updateAndroidVersion(String n, String v) { }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { }
-        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl) { }
+        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
 
         @Override public void upsertState(DeviceState row) {
             if (state != null) {

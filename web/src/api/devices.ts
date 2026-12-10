@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from './client';
+import { apiErrorText } from './errorText';
 
 // Endpoint (see server: com.hmdm.rest.resource.DeviceResource#getAllDevices):
 //   POST /rest/private/devices/search   body: DeviceSearchRequest
@@ -42,6 +43,7 @@ export interface DeviceView {
   androidVersion?: string;
   enrollTime?: number;
   mdmMode?: boolean;
+  /** In kiosk mode, as the device last reported it: the MDMesh agent's state, else the legacy launcher's. */
   kioskMode?: boolean;
   launcherVersion?: string;
   /** The legacy API's check-in colour (green | yellow | red). The console doesn't read it: presence is
@@ -115,7 +117,7 @@ export function bulkErrorText(e: unknown, change: 'devices' | 'configuration' = 
   if (change === 'configuration' && message === 'error.permission.denied') {
     return 'You can’t change one or more of these devices, or use this configuration, so nothing was changed.';
   }
-  return bulkMessages[message] ?? message;
+  return bulkMessages[message] ?? apiErrorText(e);
 }
 
 /** Rename a device's friendly description — POST /private/devices/{id}/description

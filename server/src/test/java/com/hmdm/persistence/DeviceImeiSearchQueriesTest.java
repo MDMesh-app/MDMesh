@@ -9,8 +9,11 @@ import com.google.inject.Injector;
 import com.google.inject.name.Names;
 import com.hmdm.guice.module.PersistenceModule;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceListSortBy;
 import com.hmdm.persistence.domain.DeviceSearchRequest;
+import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.mapper.DeviceMapper;
+import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.rest.json.DeviceLookupItem;
 import liquibase.Liquibase;
 import liquibase.database.Database;
@@ -33,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -45,7 +49,7 @@ import static org.junit.Assert.fail;
 
 /** Real PostgreSQL and production MyBatis mapper: IMEIs reported by current agents (device_state.reportedImeis,
  * including what the update that added it fills from stored telemetry), legacy fields, ranking, pagination/count
- * agreement, and customer/group access boundaries. Uses an isolated schema.
+ * agreement, and customer/group access boundaries; kiosk mode as either agent reports it. Uses an isolated schema.
  * Requires MDMESH_TEST_PG_URL; set MDMESH_TEST_PG_REQUIRED=true to forbid skipped runs. */
 public class DeviceImeiSearchQueriesTest {
 
@@ -54,11 +58,12 @@ public class DeviceImeiSearchQueriesTest {
     private static final String PASSWORD = System.getenv("MDMESH_TEST_PG_PASSWORD");
 
     private static final String CHANGESET = "26.11.23-deviceState-reportedImeis";
+    private static final String TELEMETRY_AT_CHANGESET = "26.12.08-deviceState-telemetryAt";
 
     private static String schema;
     private static Injector injector;
     /** Set up by {@link #reportedBeforeTheUpgrade}. */
-    private static int upgradeCustomer, offline, messy;
+    private static int upgradeCustomer, offline, messy, silent;
     private static int[] unreadableIds;
 
     @BeforeClass
@@ -103,13 +108,14 @@ public class DeviceImeiSearchQueriesTest {
     }
 
     /**
-     * Devices whose agents reported before the update that added device_state.reportedImeis, and have not checked
-     * in since: the schema goes back to before that changeset (its rollback), they are stored as such a server
-     * stored them (telemetry only), and the changeset runs again.
+     * Devices whose agents reported before the update that added device_state.reportedImeis (and telemetryAt), and
+     * have not checked in since: the schema goes back to before those changesets (their rollbacks), they are stored
+     * as such a server stored them (telemetry only), and the changesets run again.
      */
     private static void reportedBeforeTheUpgrade(String url) throws Exception {
-        sql("ALTER TABLE " + schema + ".device_state DROP COLUMN reportedImeis",
-                "DELETE FROM " + schema + ".databasechangelog WHERE id = '" + CHANGESET + "'");
+        sql("ALTER TABLE " + schema + ".device_state DROP COLUMN reportedImeis, DROP COLUMN telemetryAt",
+                "DELETE FROM " + schema + ".databasechangelog WHERE id IN ('" + CHANGESET + "', '"
+                        + TELEMETRY_AT_CHANGESET + "')");
         upgradeCustomer = customer();
         offline = device(upgradeCustomer, "offline-" + upgradeCustomer, null, null);
         stateBeforeUpgrade(offline, "{\"identity\":{\"imei\":[\"868681234567890\",\"868689876543210\"]},"
@@ -117,6 +123,8 @@ public class DeviceImeiSearchQueriesTest {
         messy = device(upgradeCustomer, "messy-" + upgradeCustomer, null, null);
         stateBeforeUpgrade(messy, "{\"identity\":{\"imei\":[\"868680000000001\",42,null,\"\",\"with space\","
                 + "\"123456789012345678901234567890123\",\"2\",\"3\",\"4\",\"5\"]}}");
+        silent = device(upgradeCustomer, "silent-" + upgradeCustomer, null, null);
+        stateBeforeUpgrade(silent, null); // checked in, but never reported telemetry
         String[] unreadable = {
                 "{\"identity\":{\"imei\":[\"868681234567890\"]},\"model\":\"\\u0000\"}",
                 "{\"identity\":{\"imei\":[\"86868\\u0000\"]}}",
@@ -139,12 +147,18 @@ public class DeviceImeiSearchQueriesTest {
         return new String(new char[n]).replace("\0", s);
     }
 
+    /** The device's last check-in before the upgrade: a different, non-zero time per device. */
+    private static long checkedInBeforeTheUpgrade(int deviceId) {
+        return 5_000L + deviceId;
+    }
+
     private static void stateBeforeUpgrade(int deviceId, String telemetry) throws Exception {
         try (Connection c = DriverManager.getConnection(URL, user(), password()); PreparedStatement s = c.prepareStatement(
                 "INSERT INTO " + schema + ".device_state (deviceNumber, updatedAt, telemetry) "
-                        + "SELECT number, 0, ? FROM " + schema + ".devices WHERE id = ?")) {
-            s.setString(1, telemetry);
-            s.setInt(2, deviceId);
+                        + "SELECT number, ?, ? FROM " + schema + ".devices WHERE id = ?")) {
+            s.setLong(1, checkedInBeforeTheUpgrade(deviceId));
+            s.setString(2, telemetry);
+            s.setInt(3, deviceId);
             assertEquals(1, s.executeUpdate());
         }
     }
@@ -266,6 +280,77 @@ public class DeviceImeiSearchQueriesTest {
         matches(request(c,u,"000000000000000"));
     }
 
+    /** A check-in's state, as the check-in stores it: {@code telemetry} null when it sent none or too much. */
+    private static void checkIn(String number, long at, String telemetry, String... imeis) {
+        DeviceState row = new DeviceState();
+        row.setDeviceNumber(number);
+        row.setUpdatedAt(at);
+        row.setTelemetry(telemetry);
+        row.setReportedImeis(imeis.length == 0 ? null : imeis);
+        injector.getInstance(DeviceStateMapper.class).upsert(row);
+    }
+
+    @Test
+    public void aCheckInWithoutTelemetryKeepsTheLastReportedTelemetryAndImeis() throws Exception {
+        int c = customer(), u = user(c, true);
+        String number = "no-telemetry-" + c;
+        int d = device(c, number, null, null);
+        String telemetry = "{\"identity\":{\"imei\":[\"359881234567890\"]}}";
+        checkIn(number, 1000L, telemetry, "359881234567890");
+        DeviceStateMapper states = injector.getInstance(DeviceStateMapper.class);
+        assertEquals(Long.valueOf(1000L), states.findByDeviceNumber(number).getTelemetryAt());
+        // The agent's snapshot failed: nothing new is known.
+        checkIn(number, 2000L, null);
+        DeviceState state = states.findByDeviceNumber(number);
+        assertEquals(telemetry, state.getTelemetry().replace(" ", ""));
+        assertEquals(Long.valueOf(2000L), state.getUpdatedAt());
+        assertEquals("the kept telemetry is as old as it is", Long.valueOf(1000L), state.getTelemetryAt());
+        assertEquals(Collections.singletonList("359881234567890"), storedImeis(d));
+        matches(request(c, u, "359881234567890"), d);
+        // The server dropped an oversized snapshot, but read its IMEIs first: those are the device's now.
+        checkIn(number, 2500L, null, "359889876543210");
+        assertEquals(Collections.singletonList("359889876543210"), storedImeis(d));
+        assertEquals(Long.valueOf(1000L), states.findByDeviceNumber(number).getTelemetryAt());
+        matches(request(c, u, "359889876543210"), d);
+        // Telemetry that names no IMEI is a report: the device has none now.
+        checkIn(number, 3000L, "{\"identity\":{}}");
+        assertNull(storedImeis(d));
+        assertEquals(Long.valueOf(3000L), states.findByDeviceNumber(number).getTelemetryAt());
+        matches(request(c, u, "359889876543210"));
+    }
+
+    @Test
+    public void aFirstCheckInWithoutTelemetryHasNoReportedTime() throws Exception {
+        int c = customer();
+        String number = "first-no-telemetry-" + c;
+        device(c, number, null, null);
+        checkIn(number, 1000L, null);
+        assertNull(injector.getInstance(DeviceStateMapper.class).findByDeviceNumber(number).getTelemetryAt());
+    }
+
+    /** Back on 0.6.x without restoring the dump, the server stores telemetry and never sets telemetryAt. */
+    @Test
+    public void telemetryAnOlderServerStoredIsAsOldAsItsCheckIn() throws Exception {
+        int c = customer();
+        String number = "older-server-" + c;
+        int d = device(c, number, null, null);
+        stateBeforeUpgrade(d, "{\"identity\":{}}");
+        checkIn(number, 9_000_000L, null);
+        assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(d)),
+                injector.getInstance(DeviceStateMapper.class).findByDeviceNumber(number).getTelemetryAt());
+    }
+
+    @Test
+    public void telemetryStoredBeforeTheUpgradeWasReportedAtTheLastCheckIn() {
+        DeviceStateMapper states = injector.getInstance(DeviceStateMapper.class);
+        assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(offline)),
+                states.findByDeviceNumber("offline-" + upgradeCustomer).getTelemetryAt());
+        assertEquals(Long.valueOf(checkedInBeforeTheUpgrade(messy)),
+                states.findByDeviceNumber("messy-" + upgradeCustomer).getTelemetryAt());
+        assertNull("no telemetry, so no time it was reported",
+                states.findByDeviceNumber("silent-" + upgradeCustomer).getTelemetryAt());
+    }
+
     @Test
     public void aDeviceThatReportedBeforeTheUpgradeAndHasBeenOfflineSinceIsFoundByItsImeis() throws Exception {
         int u = user(upgradeCustomer, true);
@@ -358,5 +443,56 @@ public class DeviceImeiSearchQueriesTest {
         matches(r);
         r.setValue("visible-" + c);
         matches(r, visible);
+    }
+
+    /** Kiosk mode as the device reported it: {@code agent} is device_state.kioskActive, {@code legacy} infojson. */
+    private static int kioskDevice(int customerId, String number, Boolean agent, Boolean legacy) throws Exception {
+        int id = device(customerId, number, null, null);
+        if (legacy != null) sql("UPDATE " + schema + ".devices SET infojson = '{\"kioskMode\":" + legacy + "}' WHERE id = " + id);
+        if (agent != null) sql("INSERT INTO " + schema + ".device_state (deviceNumber,updatedAt,kioskActive) VALUES ('"
+                + number + "',0," + agent + ")");
+        return id;
+    }
+
+    @Test
+    public void kioskModeIsWhatTheDeviceReportsWhicheverAgentItRuns() throws Exception {
+        int c = customer(), u = user(c, true);
+        int agentKiosk = kioskDevice(c, "agent-kiosk-" + c, true, null);
+        int agentOff = kioskDevice(c, "agent-off-" + c, false, null);
+        int legacyKiosk = kioskDevice(c, "legacy-kiosk-" + c, null, true);
+        // Moved from the legacy launcher to the agent: the agent's report is the current one.
+        int moved = kioskDevice(c, "moved-" + c, false, true);
+        int unreported = kioskDevice(c, "unreported-" + c, null, null);
+        assertEquals(Boolean.TRUE, listed(c, agentKiosk).getKioskMode());
+        assertEquals(Boolean.FALSE, listed(c, agentOff).getKioskMode());
+        assertEquals(Boolean.TRUE, listed(c, legacyKiosk).getKioskMode());
+        assertEquals(Boolean.FALSE, listed(c, moved).getKioskMode());
+        assertNull(listed(c, unreported).getKioskMode());
+        DeviceSearchRequest kiosk = request(c, u, null);
+        kiosk.setKioskMode(true);
+        matches(kiosk, agentKiosk, legacyKiosk);
+        DeviceSearchRequest notKiosk = request(c, u, null);
+        notKiosk.setKioskMode(false);
+        matches(notKiosk, agentOff, moved);
+    }
+
+    @Test
+    public void sortingByKioskModeReadsWhatTheDeviceReportsWhicheverAgentItRuns() throws Exception {
+        int c = customer(), u = user(c, true);
+        int agentKiosk = kioskDevice(c, "agent-kiosk-" + c, true, null);
+        int agentOff = kioskDevice(c, "agent-off-" + c, false, null);
+        int legacyKiosk = kioskDevice(c, "legacy-kiosk-" + c, null, true);
+        int moved = kioskDevice(c, "moved-" + c, false, true);
+        int unreported = kioskDevice(c, "unreported-" + c, null, null);
+        DeviceSearchRequest r = request(c, u, null);
+        r.setSortBy(DeviceListSortBy.KIOSK_MODE);
+        r.setSortDir("ASC");
+        List<Integer> order = new ArrayList<>();
+        for (Device d : injector.getInstance(DeviceMapper.class).getAllDevices(r)) order.add(d.getId());
+        // Not reported first, then not in kiosk mode, then in kiosk mode; within each, any order.
+        assertEquals(5, order.size());
+        assertEquals(Collections.singletonList(unreported), order.subList(0, 1));
+        assertEquals(new HashSet<>(Arrays.asList(agentOff, moved)), new HashSet<>(order.subList(1, 3)));
+        assertEquals(new HashSet<>(Arrays.asList(agentKiosk, legacyKiosk)), new HashSet<>(order.subList(3, 5)));
     }
 }

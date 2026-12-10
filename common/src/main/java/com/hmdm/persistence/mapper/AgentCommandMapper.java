@@ -75,14 +75,20 @@ public interface AgentCommandMapper {
     /**
      * Two-tier lazy expiry: PENDING ages by creation time, but DELIVERED ages by delivery time
      * with its own (longer) leash — the device already holds a delivered command, and expiring it
-     * by createdAt was killing slow in-flight installs at the 60-minute mark.
+     * by createdAt was killing slow in-flight installs at the 60-minute mark. A pending one held back because the
+     * device's agent doesn't report its requiresCapability (not among {@code tokens}) gets {@code missing} and that
+     * capability as its detail.
      */
-    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now} " +
+    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, " +
+            "detail = CASE WHEN status = 'pending' AND requiresCapability <> '' AND NOT (requiresCapability = " +
+            "ANY(#{tokens,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})) " +
+            "THEN #{missing} || requiresCapability ELSE detail END " +
             "WHERE deviceNumber = #{deviceNumber} AND (" +
             "(status = 'pending' AND createdAt < #{pendingCutoff}) OR " +
             "(status = 'delivered' AND deliveredAt IS NOT NULL AND deliveredAt < #{deliveredCutoff}))"})
     void expireStale(@Param("deviceNumber") String deviceNumber, @Param("pendingCutoff") long pendingCutoff,
-                     @Param("deliveredCutoff") long deliveredCutoff, @Param("now") long now);
+                     @Param("deliveredCutoff") long deliveredCutoff, @Param("now") long now,
+                     @Param("tokens") String[] tokens, @Param("missing") String missing);
 
     /**
      * End the device's DELIVERED commands of {@code type} handed out before {@code deliveredBefore} (the arrival of

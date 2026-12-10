@@ -348,11 +348,24 @@ public class UserResource {
                 logger.warn("Failed to update user {}: not allowed for {}", user.getId(), u.getLogin());
                 return Response.PERMISSION_DENIED();
             } catch (Exception e) {
-                logger.error("Failed to create user {}: ", user.getLogin(), e);
-                e.printStackTrace();
-                return Response.ERROR("error.duplicate.login");
+                if (loginTakenByAnother(user)) {
+                    logger.warn("Failed to save user {}: another request took the login meanwhile", user.getLogin());
+                    return Response.ERROR("error.duplicate.login");
+                }
+                logger.error("Failed to save user {}", user.getLogin(), e);
+                return Response.INTERNAL_ERROR();
             }
         }).orElse(Response.PERMISSION_DENIED());
+    }
+
+    /** Whether another account has this login now; false when that can't be read either. */
+    private boolean loginTakenByAnother(User user) {
+        try {
+            User other = unsecureDAO.findByLogin(user.getLogin());
+            return other != null && !other.getId().equals(user.getId());
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private User updatePasswordWithReset(User user, String password, boolean reset) {

@@ -17,6 +17,7 @@ import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.security.Actor;
 
 import java.util.List;
+import java.util.Set;
 import org.mybatis.guice.transactional.Transactional;
 
 /**
@@ -106,12 +107,18 @@ public class AgentCommandDAO {
     /**
      * Lazy TTL expiry. Pending commands age out {@code pendingTtlMillis} after creation;
      * delivered ones get their own {@code deliveredTtlMillis} leash from delivery time (the
-     * device already holds them — see the mapper note).
+     * device already holds them — see the mapper note). One the agent never reported the capability for
+     * ({@code deviceTokens}, as the delivery gate reads them) says which capability that was.
      */
-    public void expireStale(String deviceNumber, long pendingTtlMillis, long deliveredTtlMillis) {
+    public void expireStale(String deviceNumber, long pendingTtlMillis, long deliveredTtlMillis,
+                            Set<String> deviceTokens) {
         long now = System.currentTimeMillis();
-        mapper.expireStale(deviceNumber, now - pendingTtlMillis, now - deliveredTtlMillis, now);
+        mapper.expireStale(deviceNumber, now - pendingTtlMillis, now - deliveredTtlMillis, now,
+                deviceTokens.toArray(new String[0]), MISSING_CAPABILITY_DETAIL);
     }
+
+    /** The detail of a command that expired because the device's agent doesn't report what it requires. */
+    public static final String MISSING_CAPABILITY_DETAIL = "not delivered: the device's agent doesn't report ";
 
     /**
      * End the device's delivered commands of {@code type} handed out before {@code deliveredBefore} as 'expired' with

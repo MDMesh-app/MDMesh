@@ -22,7 +22,8 @@ Both sides flatten a `CapabilityMatrix.capabilities` object into a flat `Set<Str
 
 A `CommandEnvelope.requiresCapability` (when present) MUST be one of these tokens. The server
 sends a command to a device only if `requiresCapability` is null or ∈ the device's latest token
-set. This is the entire gate — dynamic and type-agnostic.
+set. This is the entire gate — dynamic and type-agnostic. A command held back this way expires an hour after it was
+queued, with the capability it waited for in its detail; the console's queue answer names that capability up front.
 
 ## POST /enroll
 

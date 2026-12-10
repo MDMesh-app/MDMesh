@@ -27,6 +27,12 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "device.command.someWaitForCapability": {
+    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
+  },
+  "device.command.waitsForCapability": {
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it."
+  },
   "device.commands.by.person": {
     "defaultMessage": "by {login}"
   },

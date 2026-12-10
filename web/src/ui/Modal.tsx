@@ -197,7 +197,10 @@ export function Modal({
       }}
     >
       <D.Portal>
-        <D.Overlay className="v2-modal__scrim" />
+        {/* A press on the scrim leaves focus where it was: a browser would move it to the page body, outside the dialog
+            that stays open (a dialog with unsaved input or an alert), and Escape's question would then have no field to
+            return focus to. */}
+        <D.Overlay className="v2-modal__scrim" onMouseDown={(e) => e.preventDefault()} />
         <D.Content
           role={alert ? 'alertdialog' : 'dialog'}
           {...(description ? {} : { 'aria-describedby': undefined })}

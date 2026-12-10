@@ -131,6 +131,9 @@ describe('Modal: a press outside', () => {
     await screen.findByRole('dialog');
     await pressOutside();
     expect(closed).toBe(0);
+    // The press doesn't take focus out of the dialog (a browser moves it to the page body; jsdom doesn't, so check
+    // that the press's default was stopped).
+    expect(fireEvent.mouseDown(document.querySelector('.v2-modal__scrim')!)).toBe(false);
   });
 
   it('never closes an alertdialog (a destructive confirmation)', async () => {

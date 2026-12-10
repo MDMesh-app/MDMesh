@@ -243,5 +243,9 @@ lean on DO + lock-task auto-launch + WorkManager.
 Before reading a location, the agent (as Device Owner) grants itself any missing foreground or background location
 permission; devices enrolled by QR code used to lack the background one (agent 0.3.8). A missing grant is retried at
 most every 15 minutes. The fix callback runs on the binder thread and telemetry on Dispatchers.IO, so a check-in never
-blocks the main thread. With no cached position, "GPS (fresh fix)" gets up to 30 seconds for a first fix at most once
-every 15 minutes; otherwise a fix has 5 seconds.
+blocks the main thread. "GPS (fresh fix)" asks GPS first, then the network provider (Wi-Fi and cell positioning)
+when GPS has no fix, for example indoors. Each gets 5 seconds, so a check-in can wait up to 10 seconds. With no cached
+position, the first provider gets up to 30 seconds for a first fix, at most once every 15 minutes, so that check-in can
+wait up to 35 seconds. When neither gives a fix, the agent reports the last known position with the time it was
+taken, and the device page shows its age. A fresh fix needs Android 11 or later; older devices report the last known
+position.

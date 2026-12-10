@@ -20,7 +20,10 @@ import java.util.concurrent.TimeUnit
  * download or install pushed to an idle device would stall as soon as it suspends.
  */
 object Heartbeat {
-    /** Well under the ~60s a background broadcast may take, with room for a cold location fix plus the round-trip. */
+    /**
+     * Well under the ~60s a background broadcast may take. A first location fix (up to 35s, at most every 15 minutes)
+     * leaves 5s of it for the round-trip; a check-in still running then carries on under its own wakelock.
+     */
     const val DEADLINE_MS = 40_000L
     /** As long as an install may wait for the platform's result. */
     const val WAKELOCK_TIMEOUT_MS = 10 * 60_000L

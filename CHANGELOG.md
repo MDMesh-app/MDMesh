@@ -16,6 +16,10 @@ Upgrading
   and checks that before it changes anything. A quick start downloads the script with a
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+- Configuration names are unique within a customer, ignoring upper and lower case and spaces at either end. An update
+  over two configurations that break this rule stops before configurations change, and lists them. **Quick starts:**
+  run the check in [UPGRADING.md](docs/UPGRADING.md#unreleased) before you select **Update**. Otherwise the update
+  fails its checks and rolls back by itself.
 - Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
 
 New
@@ -28,6 +32,8 @@ New
   only.
 
 Fixes
+- Saving or duplicating a configuration with a name already in use no longer fails with a general error or creates a
+  second configuration with that name. A blank name is refused with a clear message.
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
   as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,

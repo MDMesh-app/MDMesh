@@ -8,6 +8,7 @@ import type { AuthUser } from '../../api/auth';
 import type { Configuration } from '../../api/configurations';
 import { AppRoutes } from '../../App';
 import { ConfigEditorPage } from '../../pages/ConfigEditorPage';
+import { trimName } from '../../pages/configurations/modals';
 import { ROLES, registryOf, renderInConsole } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
@@ -285,6 +286,40 @@ describe('configuration sections: problems', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: /Change kiosk/ })).getByRole('button', { name: 'Save and apply' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].extensions).toEqual({ demo: { label: 'Front', on: true } });
+  });
+
+  it('says what the rule is when another configuration has the name', async () => {
+    open({ onPut: () => new Refusal('error.duplicate.configuration') });
+    await typeDescription('Scanners');
+    await save();
+    const rule = 'Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end.';
+    await waitFor(() => expect(toastText()).toContain(rule));
+    expect(screen.getAllByText(rule)).toHaveLength(2); // the toast, and under the name
+  });
+
+  it('saves the name without the spaces at either end, keeping a tab as the server and its unique index do', async () => {
+    const { puts } = open({ config: { name: '  Kiosk\t  ' } });
+    await typeDescription('Scanners');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].name).toBe('Kiosk\t');
+  });
+
+  it('counts a name as blank as the server does: only spaces', async () => {
+    const { puts } = open({ config: { name: ' \t ' } });
+    await typeDescription('Scanners');
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].name).toBe('\t');
+  });
+
+  it('trims in time in step with the name: 100,000 spaces take well under a second', () => {
+    // A regular expression took about 4 s on 40,000 spaces, and 25 s or so on these; a scan takes a millisecond.
+    const spaces = ' '.repeat(100_000);
+    const started = performance.now();
+    expect(trimName(`x${spaces}x`)).toBe(`x${spaces}x`);
+    expect(trimName(`${spaces}x${spaces}`)).toBe('x');
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('shows a server validator’s refusal as sentences in the toast, and in the section it names', async () => {

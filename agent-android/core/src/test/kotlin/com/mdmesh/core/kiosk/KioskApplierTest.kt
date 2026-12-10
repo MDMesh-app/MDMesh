@@ -61,7 +61,7 @@ class KioskApplierTest {
         h.log.clear()
         a.enter(moved)
         assertEquals("not re-entered", 1, c.enters.size)
-        assertEquals("no relaunch", emptyList<String>(), h.log)
+        assertEquals("no relaunch, HOME only re-enabled", listOf("claim:true"), h.log.distinct())
         assertEquals("https://new.example/1.png", store.load()?.theme?.backgroundImage?.url)
         assertEquals("prefetch from the new URL", "https://new.example/1.png", handed.last().theme.backgroundImage?.url)
     }
@@ -84,7 +84,7 @@ class KioskApplierTest {
             assertEquals("$look: saved", next, store.load())
         }
         assertEquals("entered once", 1, c.enters.size)
-        assertEquals("no relaunch", emptyList<String>(), h.log)
+        assertEquals("no relaunch, HOME only re-enabled", listOf("claim:true"), h.log.distinct())
     }
 
     @Test fun `new lock-task features for the same apps enter again with the new flags, lock task on`() = runTest {
@@ -196,7 +196,7 @@ class KioskApplierTest {
         val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore(); store.save(p)
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home) { true }.enter(p))
         assertNull("no lock-task re-entry", c.entered)
-        assertTrue("no launcher relaunch (no flicker)", h.log.isEmpty())
+        assertEquals("no launcher relaunch (no flicker), HOME only re-enabled", listOf("claim:true"), h.log)
     }
     @Test fun `same payload re-enters when lock task is not active, changed payload always re-enters`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
@@ -244,7 +244,7 @@ class KioskApplierTest {
         val h = FakeHome()
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home) { true }.enter(p))
         assertNull("no lock-task re-entry", c.entered)
-        assertTrue("no launcher relaunch", h.log.isEmpty())
+        assertEquals("no launcher relaunch, HOME only re-enabled", listOf("claim:true"), h.log)
         assertEquals(listOf(true, true), c.volume)
     }
 

@@ -82,7 +82,7 @@ class KioskApplierGuardTest {
         assertEquals(listOf("cleared:com.a"), h.log)
         app.reconcileGuard()
         app.enter(a)
-        assertEquals("only at the first arm", listOf("cleared:com.a"), h.log)
+        assertEquals("only at the first arm (then HOME re-enabled)", listOf("cleared:com.a", "claim:true"), h.log)
     }
 
     @Test fun `a guard first armed before the lock starts nothing`() = runTest {

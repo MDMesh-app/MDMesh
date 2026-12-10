@@ -64,6 +64,15 @@ public interface AgentCommandMapper {
                             @Param("completedAt") Long completedAt);
 
     /**
+     * The server refuses a command it has not handed out: 'failed' with the reason, but only while it is still pending.
+     * One a concurrent check-in already delivered ({@link #claimForDelivery}) is on the device, whose result counts.
+     */
+    @Update({"UPDATE agentCommand SET status = 'failed', detail = #{detail}, completedAt = #{completedAt} " +
+            "WHERE id = #{id} AND deviceNumber = #{deviceNumber} AND status = 'pending'"})
+    int failPending(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id,
+                    @Param("detail") String detail, @Param("completedAt") Long completedAt);
+
+    /**
      * Two-tier lazy expiry: PENDING ages by creation time, but DELIVERED ages by delivery time
      * with its own (longer) leash — the device already holds a delivered command, and expiring it
      * by createdAt was killing slow in-flight installs at the 60-minute mark. A pending one held back because the

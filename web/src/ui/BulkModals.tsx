@@ -521,6 +521,8 @@ export function RunActionModal({
   } else if (step.kind === 'configured') {
     const ready = groups?.filter((g) => g.kiosk) ?? [];
     const readyCount = ready.reduce((k, g) => k + g.ids.length, 0);
+    // Until the configurations answer, the count is unknown: no "0 devices", and no "none has a kiosk"
+    const known = groups !== null && !groupsErr;
     title = 'Return to configured kiosk?';
     description = 'Each device goes back into the kiosk its configuration defines. Devices without one are skipped.';
     body = (
@@ -561,10 +563,19 @@ export function RunActionModal({
           variant="primary"
           disabled={readyCount === 0}
           disabledReason={
-            <FormattedMessage
-              id="devices.bulk.blocked.noKiosk"
-              defaultMessage="None of these devices has a kiosk in its configuration."
-            />
+            groupsErr ? (
+              <FormattedMessage
+                id="devices.bulk.blocked.kiosksFailed"
+                defaultMessage="The configurations’ kiosks couldn’t be loaded."
+              />
+            ) : !groups ? (
+              <FormattedMessage id="devices.bulk.blocked.kiosksLoading" defaultMessage="Loading the configurations’ kiosks." />
+            ) : (
+              <FormattedMessage
+                id="devices.bulk.blocked.noKiosk"
+                defaultMessage="None of these devices has a kiosk in its configuration."
+              />
+            )
           }
           pending={busy}
           pendingLabel="Queueing…"
@@ -572,7 +583,11 @@ export function RunActionModal({
             void returnToConfiguredKiosk();
           }}
         >
-          {`Return ${plural(readyCount)} to configured kiosk`}
+          {known ? (
+            `Return ${plural(readyCount)} to configured kiosk`
+          ) : (
+            <FormattedMessage id="devices.bulk.returnKiosk" defaultMessage="Return to configured kiosk" />
+          )}
         </Button>
       </>
     );

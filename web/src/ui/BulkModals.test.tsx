@@ -248,9 +248,36 @@ describe('a disabled send button says why', () => {
   it('Return to configured kiosk says none of the devices has one', async () => {
     openBulk((p) => (p === '/private/configurations/search' ? [{ id: 3, name: 'Lobby', kioskMode: false }] : null));
     fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
-    const send = await screen.findByRole('button', { name: 'Return 0 devices to configured kiosk' });
+    await screen.findByRole('list', { name: 'By configuration' });
+    const send = screen.getByRole('button', { name: 'Return 0 devices to configured kiosk' });
     expect(send).toHaveProperty('disabled', true);
     expect(reason(send)).toBe('None of these devices has a kiosk in its configuration.');
+    await settled();
+  });
+
+  it('Return to configured kiosk claims no count while the configurations load or fail', async () => {
+    const fetch = openBulk(() => null);
+    // The configurations answer only when the test says so, and then with an error
+    const original = fetch.getMockImplementation()!;
+    let answer = () => undefined as void;
+    fetch.mockImplementation((input, init) =>
+      String(input).includes('/configurations/search')
+        ? new Promise<Response>((resolve) => {
+            answer = () =>
+              resolve(new Response(JSON.stringify({ status: 'ERROR', message: 'Database unavailable', data: null })));
+          })
+        : original(input, init),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    await screen.findByRole('heading', { name: 'Return to configured kiosk?' });
+    const send = screen.getByRole('button', { name: 'Return to configured kiosk' });
+    expect(send).toHaveProperty('disabled', true);
+    expect(reason(send)).toBe('Loading the configurations’ kiosks.');
+    answer();
+    await screen.findByRole('button', { name: /Retry/ });
+    expect(reason(screen.getByRole('button', { name: 'Return to configured kiosk' }))).toBe(
+      'The configurations’ kiosks couldn’t be loaded.',
+    );
     await settled();
   });
 });

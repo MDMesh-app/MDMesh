@@ -111,7 +111,8 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 - **Other apps can't draw over the kiosk.** With agent 0.7.0 on Android 12 or later, the kiosk's home screen also
   hides overlays from preinstalled apps, such as a wallet's swipe-up bar. It can't hide them over a kiosk app, so a
   single-app kiosk may still show them. A kiosk app that must draw over other apps, such as a remote support app,
-  can once it has **Display over other apps** in Android settings. Turn that on before the kiosk starts. While a kiosk
+  can once it has **Display over other apps** in Android settings. Turn that on before the kiosk starts, or in the kiosk
+  if Android settings is one of its apps. While a kiosk
   app has it, other apps that have it can draw over the kiosk too.
 
 When kiosk mode ends, the device answers permission requests as it did before kiosk. A device set up with the QR code

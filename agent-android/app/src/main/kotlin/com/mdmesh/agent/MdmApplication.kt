@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import com.mdmesh.agent.service.WakeKeepAlive
 import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.kiosk.AndroidUserSetup
+import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.kiosk.OverlayAccess
@@ -25,6 +26,7 @@ class MdmApplication : Application(), Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var userSetup: AndroidUserSetup
+    @Inject lateinit var kioskGuard: KioskGuard
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
@@ -37,8 +39,9 @@ class MdmApplication : Application(), Configuration.Provider {
         CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
         CheckInWorker.scheduleOnProcessStart(this) // prompt check-in on every cold start (install, reboot, kill)
         WakeKeepAlive.schedule(this)   // doze-proof reconcile heartbeat
-        // An app given or denied overlay access: the kiosk guard re-decides whether overlays are allowed in kiosk.
-        OverlayAccess(this).watch { KioskGuardWorker.schedule(this) }
+        // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
+        OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
+        KioskGuardWorker.schedule(this)
         // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
         scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }
     }

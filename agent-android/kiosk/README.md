@@ -85,7 +85,9 @@ loop. `:app` is responsible for (done there, not here):
    and denies the kiosk apps the background ones), the kiosk apps can't be stopped, cleared or uninstalled
    (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are
    blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk, unless a kiosk app has
-   overlay access granted (`OverlayAccess`, read raw, re-checked when any app's access changes). The kiosk HOME also
+   overlay access granted (`OverlayAccess`, read raw). The restriction blinds that read, so the guard lifts it for one
+   read when access may have changed unseen: once per process, and when a change names a kiosk app. It waits up to
+   500 ms for the lift to apply and, failing that, keeps the restriction. The kiosk HOME also
    hides other apps' overlays while it shows (`setHideOverlayWindows`, API 31+), under the same rule. HOME is claimed
    only once the kiosk is locked: every claim announces a HOME change. Disarming puts back the
    permission policy the device had (auto-grant on an Android 12+ QR-provisioned device, so nothing asks after kiosk

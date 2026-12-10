@@ -9,8 +9,12 @@ import android.os.UserManager
 import android.util.Log
 import com.mdmesh.kiosk.KioskGuardControl
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Answers a kiosk's permission requests itself and protects its kiosk apps. While lock task is (or may be) active:
@@ -59,8 +63,8 @@ class KioskGuard(
     private val wiping: () -> Boolean = { false },
     /** Shared with the configuration's rules, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
-    /** Whether any of these kiosk apps has overlay access granted ([com.mdmesh.kiosk.OverlayAccess]). */
-    private val overlaysAllowed: (Set<String>) -> Boolean = { false },
+    /** The kiosk apps' overlay access ([com.mdmesh.kiosk.OverlayAccess]). */
+    private val overlays: OverlayReads = OverlayReads.None,
     /**
      * Whether lock task is active now. A record marked releasing whose re-arm couldn't be saved still holds Factory
      * reset while the device is locked: the next process reads the older record, not what the arm set. No default:
@@ -95,6 +99,12 @@ class KioskGuard(
 
     /** Set while an arm runs over an unreadable record: nothing is saved (an older record must not be overwritten). */
     private var transientArm = false
+
+    /** Kiosk apps whose overlay access changed since the last arm ([overlayAccessChanged]). */
+    private val accessChanged: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The process's first look at overlay access, which may have changed while no process watched. */
+    private val firstLook = AtomicBoolean(true)
 
     /**
      * True while the guard holds Factory reset: Block ([FactoryResetKioskHold]): armed, and not past a disarm's Factory
@@ -167,6 +177,31 @@ class KioskGuard(
     /** Whether a kiosk restriction is held for the kiosk apps [apps]: all are, overlays only while none needs them. */
     private fun held(restriction: String, apps: Set<String>): Boolean =
         restriction != CREATE_WINDOWS || !overlaysAllowed(apps)
+
+    /**
+     * Whether a kiosk app has overlay access. The restriction blinds the read, so when access may have changed unseen
+     * (the first look in this process, or a change naming a kiosk app) and the guard holds it, it is lifted for one
+     * read. The caller sets it back unless access is granted: a lift app ops hasn't applied in time reads "denied".
+     */
+    private fun overlaysAllowed(apps: Set<String>): Boolean {
+        if (overlays.grantedToAny(apps)) return true
+        val due = firstLook.getAndSet(false) or accessChanged.removeAll(apps)
+        return due && control.holdsRestriction(CREATE_WINDOWS) == true && overlays.requestedByAny(apps) &&
+            control.setRestriction(CREATE_WINDOWS, false) && liftApplied() && overlays.grantedToAny(apps)
+    }
+
+    /** App ops applies a restriction's change after the call returns: waits for it, at most [LIFT_WAIT_MS]. */
+    private fun liftApplied(): Boolean {
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LIFT_WAIT_MS)
+        while (overlays.restricted() && System.nanoTime() < end) Thread.sleep(LIFT_POLL_MS)
+        return !overlays.restricted()
+    }
+
+    /**
+     * [pkg]'s overlay access changed: true when it is a kiosk app, read again at the next arm. A change naming no app
+     * (null: the guard's own lift, or any restriction moving) is not one.
+     */
+    fun overlayAccessChanged(pkg: String?): Boolean = pkg != null && protects(pkg) && accessChanged.add(pkg).let { true }
 
     /**
      * Kiosk has ended: put back what the guard changed, then forget it. Call only once lock task is known to have
@@ -442,6 +477,10 @@ class KioskGuard(
         private const val FACTORY_RESET = UserManager.DISALLOW_FACTORY_RESET
 
         private const val CREATE_WINDOWS = UserManager.DISALLOW_CREATE_WINDOWS
+
+        /** How long a lift may take to reach app ops (it applies it after the call returns), and how often it is read. */
+        internal const val LIFT_WAIT_MS = 500L
+        private const val LIFT_POLL_MS = 20L
 
         /** Held while armed ([held]), lifted when kiosk ends (nothing else in the agent sets them). */
         private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, CREATE_WINDOWS)

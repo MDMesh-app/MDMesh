@@ -31,7 +31,8 @@ Fixes
 - Kiosk: other apps' overlays no longer show on the kiosk's home screen on Android 12 or later, including a
   preinstalled app's, such as a wallet's swipe-up bar. They can still show over a kiosk app. The agent now locks the
   kiosk before it makes itself the home app (Refs #344). A kiosk app with **Display over other apps** turned on, such
-  as a remote support app, can now draw over the kiosk (#336). Needs this release's agent.
+  as a remote support app, can now draw over the kiosk, whether it was turned on before or during the kiosk, and on
+  devices already in kiosk when the agent updates (#336). Needs this release's agent.
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
   as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,

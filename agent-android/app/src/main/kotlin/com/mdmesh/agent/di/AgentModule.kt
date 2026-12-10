@@ -182,7 +182,7 @@ object AgentModule {
             },
             wiping = { wipeHold.held },
             grantLock = grantLock,
-            overlaysAllowed = OverlayAccess(context)::grantedToAny,
+            overlays = OverlayAccess(context),
             isLockTaskActive = { controller.isLocked(context) },
         )
     }

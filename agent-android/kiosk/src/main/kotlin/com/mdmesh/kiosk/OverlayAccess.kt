@@ -5,33 +5,60 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
+
+private const val SAW = Manifest.permission.SYSTEM_ALERT_WINDOW
+
+/** What the kiosk guard reads of Display over other apps ([OverlayAccess] on a device). */
+interface OverlayReads {
+    fun grantedToAny(apps: Collection<String>): Boolean
+    fun requestedByAny(apps: Collection<String>): Boolean
+
+    /** Whether app ops applies `DISALLOW_CREATE_WINDOWS` now, blinding [grantedToAny] for all but priv-apps. */
+    fun restricted(): Boolean
+
+    object None : OverlayReads {
+        override fun grantedToAny(apps: Collection<String>) = false
+        override fun requestedByAny(apps: Collection<String>) = false
+        override fun restricted() = false
+    }
+}
 
 /**
- * Whether a kiosk app asks for and was granted Display over other apps; only then are overlays let through in kiosk.
- * Read raw, as `DISALLOW_CREATE_WINDOWS` makes the ordinary read "ignored" for all. Android 9 has no raw read: none is.
+ * Whether kiosk apps ask for, and were granted, Display over other apps. Read raw; while `DISALLOW_CREATE_WINDOWS`
+ * applies, every read but a priv-app's says "ignored". Android 9 has no raw read: no app has access there.
  */
-class OverlayAccess(private val context: Context) {
-    fun grantedToAny(apps: Collection<String>): Boolean = apps.any(::granted)
+class OverlayAccess(private val context: Context) : OverlayReads {
+    override fun grantedToAny(apps: Collection<String>): Boolean = apps.any(::granted)
 
-    private fun granted(pkg: String): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching {
+    override fun requestedByAny(apps: Collection<String>): Boolean = apps.any(::requested)
+
+    override fun restricted(): Boolean = mode(Process.myUid(), context.packageName) == AppOpsManager.MODE_IGNORED
+
+    private fun requested(pkg: String): Boolean = runCatching {
+        context.packageManager.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(SAW)
+    }.getOrNull() == true
+
+    private fun granted(pkg: String): Boolean = requested(pkg) && runCatching {
         val pm = context.packageManager
-        val info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
-        val uid = info.applicationInfo?.uid
-        val saw = Manifest.permission.SYSTEM_ALERT_WINDOW
-        val ops = context.getSystemService(AppOpsManager::class.java)
-        uid != null && info.requestedPermissions?.contains(saw) == true &&
-            when (ops.unsafeCheckOpRawNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, pkg)) {
-                AppOpsManager.MODE_ALLOWED -> true
-                AppOpsManager.MODE_DEFAULT -> pm.checkPermission(saw, pkg) == PackageManager.PERMISSION_GRANTED
-                else -> false
-            }
+        when (mode(pm.getPackageUid(pkg, 0), pkg)) {
+            AppOpsManager.MODE_ALLOWED -> true
+            AppOpsManager.MODE_DEFAULT -> pm.checkPermission(SAW, pkg) == PackageManager.PERMISSION_GRANTED
+            else -> false
+        }
     }.getOrDefault(false)
 
-    /** Calls [onChange] whenever any app's overlay access changes, for as long as the process lives. */
-    fun watch(onChange: () -> Unit) {
+    private fun mode(uid: Int, pkg: String): Int? = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        context.getSystemService(AppOpsManager::class.java)
+            .unsafeCheckOpRawNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, pkg)
+    }.getOrNull()
+
+    /** Calls [onChange] with the app each change of overlay access names; a restriction's change names none (null). */
+    fun watch(onChange: (String?) -> Unit) {
         runCatching {
             context.getSystemService(AppOpsManager::class.java)
-                .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, null) { _, _ -> onChange() }
+                .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, null) { _, pkg -> onChange(pkg) }
         }
     }
 }

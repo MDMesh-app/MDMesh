@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { listConfigurationNames, type ConfigurationSummary } from '../api/configurations';
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
@@ -203,9 +204,15 @@ export function DeployModal({
             size="lg"
             variant="primary"
             disabled={!canSubmit}
-            disabledReason={mode === 'device' ? 'Pick at least one device.' : 'Pick a configuration.'}
+            disabledReason={
+              mode === 'device' ? (
+                <FormattedMessage id="apps.deploy.blocked.device" defaultMessage="Pick at least one device." />
+              ) : (
+                <FormattedMessage id="apps.deploy.blocked.configuration" defaultMessage="Pick a configuration." />
+              )
+            }
             pending={busy}
-            pendingLabel="Deploying…"
+            pendingLabel={<FormattedMessage id="apps.deploy.pending" defaultMessage="Deploying…" />}
             onClick={() => void (mode === 'device' ? pushNow() : assignConfig())}
           >
             {submitLabel}

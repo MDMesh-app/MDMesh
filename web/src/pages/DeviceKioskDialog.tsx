@@ -258,7 +258,12 @@ export function DeviceKioskDialog({
 
   // The configuration's PIN rule: a custom kiosk's PIN is new, so it must follow it.
   const pinError = exitPinValid(password) ? undefined : EXIT_PIN_RULE;
-  const blocker = themeLoading ? 'The configuration’s kiosk look is still loading.' : kioskBlocker(selected.size, mode, pinError);
+  const blockedBy = kioskBlocker(selected.size, mode, pinError);
+  const blocker = themeLoading ? (
+    <FormattedMessage id="device.kiosk.blocked.themeLoading" defaultMessage="The configuration’s kiosk look is still loading." />
+  ) : blockedBy ? (
+    <FormattedMessage {...blockedBy} />
+  ) : undefined;
 
   async function apply() {
     const pkgs = [...selected];

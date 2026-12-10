@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import {
   copyConfiguration,
   deleteConfiguration,
@@ -124,7 +125,7 @@ function CopyForm({
           variant="primary"
           type="submit"
           disabled={!name.trim()}
-          disabledReason="Enter a name."
+          disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
           pending={busy}
           pendingLabel="Duplicating…"
         >
@@ -297,7 +298,7 @@ export function KioskConfirmModal({
   keys: string[] | null;
   count: number | null;
   saveDisabled?: boolean;
-  saveDisabledReason?: string;
+  saveDisabledReason?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -445,7 +446,7 @@ function PickerBody({
           size="lg"
           variant="primary"
           disabled={picked.size === 0}
-          disabledReason="Pick at least one app."
+          disabledReason={<FormattedMessage id="configs.appPicker.blocked.noApp" defaultMessage="Pick at least one app." />}
           onClick={() => {
             const chosen = apps.filter((a) => picked.has(a.id));
             if (chosen.length) onAdd(chosen);

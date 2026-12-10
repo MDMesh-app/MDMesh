@@ -68,7 +68,7 @@ export type ButtonProps = CommonProps &
      * Why it is disabled: shown on hover and read with the button. Pass it (undefined when there is none) wherever the
      * button can be disabled, so the button stays the same element as its state flips.
      */
-    disabledReason?: string;
+    disabledReason?: ReactNode;
   };
 
 /** Text button. Defaults to `type="button"` so it never submits a form by accident. */

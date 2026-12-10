@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import {
   deleteApplication,
   getAppConfigLinks,
@@ -576,7 +577,9 @@ function Sha256Dialog({
             type="submit"
             form="v2-apps-sha"
             disabled={!valid}
-            disabledReason="Enter the 64-character hexadecimal checksum."
+            disabledReason={
+              <FormattedMessage id="apps.library.sha.invalid" defaultMessage="Enter the 64-character hexadecimal checksum." />
+            }
             pending={busy}
             pendingLabel="Saving…"
           >

@@ -18,7 +18,7 @@ export interface StickySaveBarProps {
   /** Block saving (e.g. assigned apps failed to load) while still showing the bar. */
   saveDisabled?: boolean;
   /** Why saving is blocked, shown on the Save button. */
-  saveDisabledReason?: string;
+  saveDisabledReason?: ReactNode;
   className?: string;
 }
 

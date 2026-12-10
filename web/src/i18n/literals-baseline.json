@@ -35,7 +35,7 @@
   "src/ext/hosts/lists.tsx": 1,
   "src/ext/registry.ts": 8,
   "src/pages/AppsCustom.tsx": 85,
-  "src/pages/AppsFdroid.tsx": 26,
+  "src/pages/AppsFdroid.tsx": 24,
   "src/pages/AppsLibrary.tsx": 73,
   "src/pages/AppsPage.tsx": 7,
   "src/pages/ConfigEditorPage.tsx": 109,

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { defineMessages, FormattedMessage } from 'react-intl';
 import { fetchCurrentUser } from '../../api/auth';
 import {
   getUser,
@@ -101,6 +102,14 @@ function FormSkeleton({ fields }: { fields: number }) {
   );
 }
 
+/** Why Save user is greyed out. */
+const userEditorBlockers = defineMessages({
+  loading: { id: 'users.editor.blocked.loading', defaultMessage: 'The account is still loading.' },
+  role: { id: 'users.editor.blocked.role', defaultMessage: 'Pick a role.' },
+  password: { id: 'users.editor.blocked.password', defaultMessage: 'The password doesn’t meet the rules yet.' },
+  currentPassword: { id: 'users.editor.blocked.currentPassword', defaultMessage: 'Enter your current password.' },
+});
+
 export function UserEditor({
   open = true,
   target,
@@ -190,15 +199,16 @@ export function UserEditor({
     { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: password ? longEnough : null },
     { key: 'match', label: 'Both passwords match', met: confirmation ? matches : null },
   ];
-  const saveBlocked = !ready
-    ? 'The account is still loading.'
+  const blockedBy = !ready
+    ? userEditorBlockers.loading
     : !draft?.userRole?.id
-      ? 'Pick a role.'
+      ? userEditorBlockers.role
       : !passwordValid
-        ? 'The password doesn’t meet the rules yet.'
+        ? userEditorBlockers.password
         : needsCurrentPassword && !currentPassword
-          ? 'Enter your current password.'
+          ? userEditorBlockers.currentPassword
           : undefined;
+  const saveBlocked = blockedBy ? <FormattedMessage {...blockedBy} /> : undefined;
   const submit = async () => {
     if (!draft || busy) return;
     setError('');

@@ -4,7 +4,7 @@
 // from useStickyValue, a fresh `key` per opening) so it animates out. Not in the barrel (API code): import from
 // '../ui/BulkModals'.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
@@ -477,7 +477,11 @@ export function RunActionModal({
           size="lg"
           variant={t.group === 'destructive' ? 'danger-primary' : 'primary'}
           disabled={!!missing}
-          disabledReason={missing ? `Fill in ${missing.label}.` : undefined}
+          disabledReason={
+            missing ? (
+              <FormattedMessage id="devices.bulk.blocked.param" defaultMessage="Fill in {field}." values={{ field: missing.label }} />
+            ) : undefined
+          }
           pending={busy}
           pendingLabel="Queueing…"
           onClick={() => {
@@ -556,7 +560,12 @@ export function RunActionModal({
           size="lg"
           variant="primary"
           disabled={readyCount === 0}
-          disabledReason="None of these devices has a kiosk in its configuration."
+          disabledReason={
+            <FormattedMessage
+              id="devices.bulk.blocked.noKiosk"
+              defaultMessage="None of these devices has a kiosk in its configuration."
+            />
+          }
           pending={busy}
           pendingLabel="Queueing…"
           onClick={() => {
@@ -570,7 +579,8 @@ export function RunActionModal({
   } else {
     // A custom kiosk's PIN is new: it follows the configurations' rule.
     const pinError = exitPinValid(password) ? undefined : EXIT_PIN_RULE;
-    const blocker = kioskBlocker(pkgs.size, mode, pinError);
+    const blockedBy = kioskBlocker(pkgs.size, mode, pinError);
+    const blocker = blockedBy ? <FormattedMessage {...blockedBy} /> : undefined;
     title = `Custom kiosk on ${plural(n)}`;
     description = 'A one-time kiosk with apps you pick now. The devices’ configurations don’t define it.';
     body = (
@@ -745,7 +755,9 @@ export function ChangeConfigurationModal({
             size="lg"
             variant="primary"
             disabled={!target}
-            disabledReason="Pick a configuration."
+            disabledReason={
+              <FormattedMessage id="devices.bulk.blocked.configuration" defaultMessage="Pick a configuration." />
+            }
             pending={busy}
             pendingLabel="Moving…"
             onClick={() => {

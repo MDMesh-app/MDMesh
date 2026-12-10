@@ -53,11 +53,17 @@ export interface KioskPayload {
   theme?: KioskTheme;
 }
 
-/** Why a custom kiosk can't be entered with these choices yet, or undefined when it can. */
-export function kioskBlocker(apps: number, mode: KioskChoice['mode'], pinError: string | undefined): string | undefined {
-  if (apps === 0) return 'Pick at least one app.';
-  if (mode !== 'launcher' && apps > 1) return 'A single-app kiosk takes one app.';
-  if (pinError) return 'Fix the exit PIN.';
+const kioskBlockers = defineMessages({
+  noApp: { id: 'kiosk.custom.blocked.noApp', defaultMessage: 'Pick at least one app.' },
+  oneApp: { id: 'kiosk.custom.blocked.oneApp', defaultMessage: 'A single-app kiosk takes one app.' },
+  pin: { id: 'kiosk.custom.blocked.pin', defaultMessage: 'Fix the exit PIN.' },
+});
+
+/** Why a custom kiosk can't be entered with these choices yet (a message), or undefined when it can. */
+export function kioskBlocker(apps: number, mode: KioskChoice['mode'], pinError: string | undefined) {
+  if (apps === 0) return kioskBlockers.noApp;
+  if (mode !== 'launcher' && apps > 1) return kioskBlockers.oneApp;
+  if (pinError) return kioskBlockers.pin;
   return undefined;
 }
 

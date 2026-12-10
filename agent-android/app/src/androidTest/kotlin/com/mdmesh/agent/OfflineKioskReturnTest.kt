@@ -177,7 +177,8 @@ class OfflineKioskReturnTest {
 
     /**
      * #344: the same kiosk applied again re-enables the HOME alias under the lock. With the alias on, that changes
-     * nothing and announces nothing; with it off (a return cut off between its lock and its enable), it is put back.
+     * nothing and announces nothing; with it off (a return cut off between its lock and its enable), it is put back
+     * without leaving lock task.
      */
     @Test
     fun reassertingHomeInTheSameKioskIsSilentUnlessTheAliasIsOff() = runBlocking {
@@ -193,19 +194,28 @@ class OfflineKioskReturnTest {
         listening(filter, record) {
             openAgent()
             applyKiosk("on")
-            awaitCondition { locked() && store.load() == payload }
+            // The system sends PACKAGE_CHANGED a moment late: count from zero only once the entry's own is heard.
+            awaitCondition { locked() && store.load() == payload && aliasChanges.get() > 0 }
             SystemClock.sleep(SETTLE_MS)
             aliasChanges.set(0)
             applyKiosk("again")
             SystemClock.sleep(2 * SETTLE_MS)
             assertEquals("an alias already on was announced again", 0, aliasChanges.get())
 
+            // Locked with the alias off, and locked throughout the heal: a kiosk that left lock task would be healed by
+            // a new entry, which isn't what this tests.
+            val stillLocked = { assertTrue("the kiosk left lock task", locked()) }
             context.packageManager.setComponentEnabledSetting(
                 alias, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
             )
-            awaitCondition { aliasChanges.get() == 1 }
+            awaitCondition { stillLocked(); aliasChanges.get() == 1 }
+            val settled = SystemClock.elapsedRealtime() + 2 * SETTLE_MS
+            while (SystemClock.elapsedRealtime() < settled) {
+                stillLocked()
+                SystemClock.sleep(POLL_MS)
+            }
             applyKiosk("heal")
-            awaitCondition { aliasChanges.get() == 2 }
+            awaitCondition { stillLocked(); aliasChanges.get() == 2 }
             val state = context.packageManager.getComponentEnabledSetting(alias)
             assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state)
             assertTrue(locked())

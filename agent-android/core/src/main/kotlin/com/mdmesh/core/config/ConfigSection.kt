@@ -15,7 +15,10 @@ class SectionRun(
     val previous: List<ConfigApplyPayload>,
     val unreleased: Set<String>,
     val outcomes: MutableMap<String, String>,
-)
+) {
+    /** The keys a section tried to release in this run, whether the release worked or not. */
+    val released = mutableSetOf<String>()
+}
 
 /**
  * A section of the desired-state document that [ConfigApplier] applies after the toggles, the kiosk and Safe Mode,
@@ -72,6 +75,7 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
         run.previous.forEach { doc -> entries(doc).orEmpty().forEach { (key, entry) -> prior.putIfAbsent(key, entry) } }
         run.unreleased.filter(::owns).forEach { key -> prior.putIfAbsent(key, entryOf(key)) }
         val releases = prior - desired.keys
+        run.released += releases.keys
         val kept = LinkedHashMap<String, E>(desired)
         releases.forEach { (key, entry) -> if (entry != null) kept[key] = entry }
         releases.forEach { (key, entry) ->

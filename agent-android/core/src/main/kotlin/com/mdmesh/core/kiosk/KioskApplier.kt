@@ -369,7 +369,7 @@ class KioskApplier(
         // An allowlist that can't be read (null) is no evidence either way: the guard stays as it is.
         val wanted = saved != null || isLockTaskActive() || allowlist.orEmpty().isNotEmpty() ||
             (allowlist == null && guard.armed())
-        if (!wanted) return guarded { settleOutsideKiosk() }
+        if (!wanted) return firstFailure(guarded { settleOutsideKiosk() }, baseline())
         // With no kiosk saved either, which apps are the kiosk's is unknown: none is let go.
         val known = saved != null || allowlist != null
         return guardFor(saved?.let(::targetOf).orEmpty() + allowlist.orEmpty(), saved?.pinPackage, known)
@@ -481,7 +481,13 @@ class KioskApplier(
             warn("kiosk guard kept: lock task has not ended yet")
             return KioskResult.Ok
         }
-        return guarded { disarm(kioskApps) }
+        return firstFailure(guarded { disarm(kioskApps) }, baseline())
+    }
+
+    /** [KioskGuard.settleBaseline], only with no kiosk saved, lock task off, and the allowlist read and empty. */
+    private suspend fun baseline(): KioskResult {
+        val outside = store.load() == null && !isLockTaskActive() && kiosk.allowedPackages()?.isEmpty() == true
+        return if (outside) guarded { settleBaseline() } else KioskResult.Ok
     }
 
     /** The kiosk's apps (the guard leaves the agent's own package out). */

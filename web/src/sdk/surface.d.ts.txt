@@ -138,6 +138,7 @@ export interface ConfigStatus {
     appliedAt?: number | null;
     inSync: boolean;
     supported: boolean;
+    appPermissionsUnsupported?: boolean;
     lastCommand?: {
         id: number;
         status: string;

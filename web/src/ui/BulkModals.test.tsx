@@ -1,6 +1,6 @@
 // Bulk Return to configured kiosk sends one `kiosk.enter` that the server fills in per device, and only for the
 // devices whose configuration has a kiosk: the groups the dialog lists as skipped are not sent.
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settled, stubApi } from '../test/console';
 import { render } from '../test/render';
@@ -48,6 +48,7 @@ describe('bulk Return to configured kiosk', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Return 2 devices to configured kiosk' }));
 
     expect(await screen.findByText('Queued for 1 device (3 skipped).')).toBeTruthy();
+    expect((await toast())?.className).toContain('warn');
     await settled();
     expect(sent).toEqual([{ deviceIds: [1, 2], command: { type: 'kiosk.enter', payload: '{"configured":true}' } }]);
   });
@@ -78,5 +79,140 @@ describe('bulk Return to configured kiosk', () => {
     const alert = await screen.findByText(/Couldn’t queue the command/);
     await settled();
     expect(alert.textContent).toBe('Couldn’t queue the command: You don’t have permission to do this.');
+  });
+});
+
+/** The bulk dialog, with `api` answering its calls; the toast it leaves. */
+function openBulk(api: (p: string, init?: RequestInit) => unknown) {
+  const fetch = stubApi((path, init) => api(new URL(path, 'http://console').pathname.replace('/rest', ''), init));
+  render(
+    <ToastProvider>
+      <RunActionModal deviceIds={[1, 2, 3, 4]} devices={DEVICES} onClose={() => undefined} onDone={() => undefined} />
+    </ToastProvider>,
+  );
+  return fetch;
+}
+
+const toast = async () => (await screen.findByRole('region', { name: 'Notifications' })).querySelector('.toast');
+
+describe('bulk results say what happened', () => {
+  it('is red, not green, when the server skipped every device', async () => {
+    openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 0, skipped: [1, 2, 3, 4] } : null));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    expect(await screen.findByText('Queued for 0 devices (4 skipped).')).toBeTruthy();
+    const t = await toast();
+    expect(t?.className).toContain('err');
+    expect(t?.textContent).toContain('Lock: nothing queued');
+    await settled();
+  });
+
+  it('is amber when the server skipped some devices', async () => {
+    openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 3, skipped: [4] } : null));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    expect(await screen.findByText('Queued for 3 devices (1 skipped).')).toBeTruthy();
+    expect((await toast())?.className).toContain('warn');
+    await settled();
+  });
+
+  it('is red when Install reaches no device', async () => {
+    openBulk((p) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player', url: 'https://cdn.example.com/p.apk' }];
+      if (p === '/private/agent/v1/bulk/commands') return { queued: 0, skipped: [1, 2, 3, 4] };
+      return null;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Install app' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Player' }));
+    expect(await screen.findByText('Player → 0 devices (4 skipped).')).toBeTruthy();
+    const t = await toast();
+    expect(t?.className).toContain('err');
+    expect(t?.textContent).toContain('Install: nothing queued');
+    await settled();
+  });
+
+  it('a Custom kiosk that stops part-way counts every device once: queued, skipped and not sent', async () => {
+    let calls = 0;
+    const fetch = openBulk((p) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }, { id: 4, name: 'Office' }];
+      if (p === '/private/agent/v1/bulk/commands') return { queued: 1, skipped: [2] }; // the first configuration's
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      // The first configuration's devices get it; the second request is refused.
+      if (String(input).endsWith('/bulk/commands') && ++calls === 2) {
+        return new Response(JSON.stringify({ status: 'ERROR', message: 'Session expired', data: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return base(input, init);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
+
+    const t = await waitFor(async () => {
+      const el = await toast();
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(t.className).toContain('warn');
+    expect(t.textContent).toContain('Custom kiosk queued');
+    expect(t.textContent).toContain('Queued for 1 device (1 skipped); not sent to 2 devices: Session expired.');
+    await settled();
+  });
+
+  it.each([
+    ['no answer came', () => Promise.reject(new TypeError('Failed to fetch')), 'Network error contacting the server: Failed to fetch.'],
+    ['a proxy answered 502', () => Promise.resolve(new Response('Bad Gateway', { status: 502 })), 'Request failed with HTTP 502.'],
+  ])('a Custom kiosk whose answer is lost (%s) counts that request’s devices as unconfirmed, not as not sent', async (_, lost, reason) => {
+    let calls = 0;
+    const fetch = openBulk((p) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }, { id: 4, name: 'Office' }];
+      if (p === '/private/agent/v1/bulk/commands') return { queued: 1, skipped: [2] }; // the first configuration's
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      // The second request may have reached the server, but no answer came back.
+      if (String(input).endsWith('/bulk/commands') && ++calls === 2) return lost();
+      return base(input, init);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
+
+    const t = await waitFor(async () => {
+      const el = await toast();
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(t.className).toContain('warn');
+    // Device 3's request may have queued; device 4's (the third request) was never made.
+    expect(t.textContent).toContain(
+      `Queued for 1 device (1 skipped); unconfirmed for 1 device, which may have it already; not sent to 1 device: ${reason}`,
+    );
+    await settled();
+  });
+
+  it('a Custom kiosk sent to every configuration is amber when the server skipped a device', async () => {
+    openBulk((p, init) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }, { id: 4, name: 'Office' }];
+      if (p === '/private/agent/v1/bulk/commands') {
+        const ids: number[] = JSON.parse(String(init?.body)).deviceIds;
+        return { queued: ids.filter((id) => id !== 2).length, skipped: ids.filter((id) => id === 2) };
+      }
+      return null;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
+
+    expect(await screen.findByText('Queued for 3 devices (1 skipped).')).toBeTruthy();
+    expect((await toast())?.className).toContain('warn');
+    await settled();
   });
 });

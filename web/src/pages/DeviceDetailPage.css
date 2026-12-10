@@ -440,6 +440,18 @@
   display: flex;
   justify-content: flex-end;
 }
+/* Two columns: under Control's actions. One column: under the facts, the last thing on the page. */
+.v2 .v2-device-allact--below {
+  display: none;
+}
+@media (max-width: 960px) {
+  .v2 .v2-device-allact--panel {
+    display: none;
+  }
+  .v2 .v2-device-allact--below {
+    display: flex;
+  }
+}
 
 /* ---- apps tab ---- */
 .v2 .v2-device-apps__body {

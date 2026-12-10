@@ -336,7 +336,8 @@ export function AppsLibrary({
 
   let body: ReactNode;
   if (apps === null) {
-    body = (
+    // A failed first load: the error and its Retry say it all.
+    body = error ? null : (
       <Card padding="none" clip aria-busy="true">
         <SkeletonRows count={6} label="Loading apps…" />
       </Card>

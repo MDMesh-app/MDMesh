@@ -40,6 +40,7 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
+  cx,
   IconControl,
   IconLock,
   IconPencil,
@@ -282,6 +283,9 @@ export function DeviceDetailPage() {
   const [dsLoaded, setDsLoaded] = useState(false);
   const [cfgStatus, setCfgStatus] = useState<ConfigStatus | null>(null);
   const [cfgLoaded, setCfgLoaded] = useState(false);
+  // Until the first polling round has settled (answered or failed), "none" can't be told from "not loaded yet": the
+  // status, location, PIN and power facts show placeholders rather than a "none" answer that flips a moment later.
+  const [firstRound, setFirstRound] = useState(true);
   const [history, setHistory] = useState<CommandHistoryItem[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [events, setEvents] = useState<DeviceEvent[]>([]);
@@ -428,6 +432,7 @@ export function DeviceDetailPage() {
     setDsLoaded(false);
     setCfgStatus(null);
     setCfgLoaded(false);
+    setFirstRound(true);
     setHistory([]);
     setHistoryLoaded(false);
     setEvents([]);
@@ -497,6 +502,7 @@ export function DeviceDetailPage() {
       ]);
       running = false;
       if (!on) return;
+      setFirstRound(false);
       if (again) {
         again = false;
         void run();
@@ -790,6 +796,14 @@ export function DeviceDetailPage() {
   }
 
   /* ---- derived ---- */
+  // Activity owns the command history (I12); a quiet way there, under Control's actions (under the facts on phones).
+  const allActivity = (className: string) => (
+    <div className={cx('v2-device-allact', className)}>
+      <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
+        View all activity
+      </LinkButton>
+    </div>
+  );
   const hw = teleObj(tele?.hardware);
   const idn = teleObj(tele?.identity);
   const sec = teleObj(tele?.security);
@@ -1002,7 +1016,13 @@ export function DeviceDetailPage() {
             ),
         },
       ]
-    : [{ key: 'none', label: 'Location', value: doNotTrack ? 'Not tracked' : 'No fix reported yet' }];
+    : [
+        {
+          key: 'none',
+          label: 'Location',
+          value: doNotTrack ? 'Not tracked' : firstRound ? <Skeleton width="9em" /> : 'No fix reported yet',
+        },
+      ];
 
   const model = teleStr(hw.model);
   const hardwareItems: KeyValueItem[] = [
@@ -1014,21 +1034,24 @@ export function DeviceDetailPage() {
     },
     // The Telemetry tab owns the full hardware and network facts; the rail keeps the identity ones, and the rest
     // only while there is no telemetry to show them.
-    ...(tele
+    ...(tele || firstRound
       ? []
       : [{ key: 'storage', label: 'Storage', value: fmtStorage(teleNum(hw.totalStorageBytes), teleNum(dyn.freeStorageBytes)) }]),
     { key: 'serial', label: 'Serial', value: teleStr(idn.serial) ?? device.serial ?? DASH, mono: true },
     { key: 'imei', label: 'IMEI', value: teleStr(idn.imei) ?? device.imei ?? DASH, mono: true },
   ];
   // With telemetry, the Telemetry tab shows the IPs; a public IP only the server knows (none in the report) stays here.
-  const networkItems: KeyValueItem[] = tele
-    ? !teleStr(topTele.publicIp) && device.publicIp
-      ? [{ key: 'public', label: 'Public IP', value: device.publicIp, mono: true }]
-      : []
-    : [
-        { key: 'local', label: 'Local IP', value: teleStr(dyn.ipAddress) ?? DASH, mono: true },
-        { key: 'public', label: 'Public IP', value: teleStr(topTele.publicIp) ?? device.publicIp ?? DASH, mono: true },
-      ];
+  // Until the first report has come (or failed), whether there is telemetry isn't known: no row yet.
+  const networkItems: KeyValueItem[] = firstRound
+    ? []
+    : tele
+      ? !teleStr(topTele.publicIp) && device.publicIp
+        ? [{ key: 'public', label: 'Public IP', value: device.publicIp, mono: true }]
+        : []
+      : [
+          { key: 'local', label: 'Local IP', value: teleStr(dyn.ipAddress) ?? DASH, mono: true },
+          { key: 'public', label: 'Public IP', value: teleStr(topTele.publicIp) ?? device.publicIp ?? DASH, mono: true },
+        ];
   const deviceOwner = typeof sec.isDeviceOwner === 'boolean' ? sec.isDeviceOwner : undefined;
   const ownerSource = deviceOwner ?? device.mdmMode;
   const managementItems: KeyValueItem[] = [
@@ -1095,14 +1118,10 @@ export function DeviceDetailPage() {
                 locationUnknown={!locationRequested && hasLocationCommand}
                 doNotTrack={doNotTrack}
                 agentVersion={ds?.agentVersion}
+                settling={firstRound}
               />
             ) : null}
-            {/* Activity owns the command history (I12); a quiet way there. */}
-            <div className="v2-device-allact">
-              <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
-                View all activity
-              </LinkButton>
-            </div>
+            {allActivity('v2-device-allact--panel')}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
@@ -1153,7 +1172,7 @@ export function DeviceDetailPage() {
             <span className="v2-device-presence">
               <Tooltip content={reasonText}>
                 <span>
-                  <StatusText variant="meta" status={presence} />
+                  {firstRound && !wiped ? <Skeleton width="6em" /> : <StatusText variant="meta" status={presence} />}
                 </span>
               </Tooltip>
               {reasonText ? <span className="v2-visually-hidden">: {reasonText}</span> : null}
@@ -1261,6 +1280,8 @@ export function DeviceDetailPage() {
             </a>
           ) : null}
         </aside>
+        {/* On one column (phones), the way to the history comes after the facts, not between Control and them. */}
+        {deviceTabs.active === 'control' ? allActivity('v2-device-allact--below') : null}
       </div>
 
       {shownDialog ? (

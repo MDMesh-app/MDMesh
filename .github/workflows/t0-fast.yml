@@ -73,6 +73,8 @@ jobs:
             native: tests/native/**
             # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).
             canary: scripts/secret-canary.sh, tests/secret-canary/**
+            # The changelog job: released sections stay as they were.
+            changelog: CHANGELOG.md, release/changelog-section.sh, tests/changelog/**
 
   build:
     name: ${{ matrix.name }}
@@ -366,6 +368,28 @@ jobs:
       - if: always() && matrix.name == 'edge'
         name: Remove the per-run web image
         run: docker rmi -f "$WEB_IMG" >/dev/null 2>&1 || true
+
+  # A released CHANGELOG.md section is its tag's notes: a PR may add one (a release, a patch merged forward) but not
+  # change one, so a line that a merge put under a released version instead of Unreleased fails here. A release PR
+  # (release/v* in this repository; a fork's branch name proves nothing) may fix earlier notes. Plus the script's own
+  # fixture test.
+  changelog:
+    needs: paths
+    if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'release/v') && github.event.pull_request.head.repo.full_name == github.repository) && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).changelog)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Released CHANGELOG.md sections are unchanged
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          release/changelog-section.sh --unchanged "$BASE"
+      - name: changelog-section.sh's fixture test
+        run: tests/changelog/section-test.sh
 
   # The release images on Arm64, built on GitHub's Arm runner as release.yml builds them: a base image, Alpine package
   # or npm binary without an arm64 build would otherwise first fail in a release. The supervisor also runs its unit

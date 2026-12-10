@@ -289,6 +289,8 @@ export const CLEAR_PIN_LOCKOUT_AGENT = '0.5.0';
 export interface DeviceState {
   battery: number; charging: boolean; locked: boolean; kioskActive: boolean;
   androidRelease: string; lastBootAt: number; updatedAt: number;
+  /** When the stored telemetry was reported: a check-in without telemetry keeps the last one. */
+  telemetryAt?: number | null;
   agentVersion?: string | null;
   powerMode?: string | null;
   appliedConfigRevision?: string | null;

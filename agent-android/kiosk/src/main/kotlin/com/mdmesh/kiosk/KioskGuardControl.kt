@@ -56,6 +56,9 @@ interface KioskGuardControl {
      */
     fun runtimePermissionsByApp(): Map<String, List<String>>?
 
+    /** [pkg]'s installer of record; null when there is none (adb, a system app) or it can't be read. */
+    fun installerOf(pkg: String): String?
+
     fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean
 
     /** Whether this admin blocks [pkg]'s uninstall; null when it can't be read. */
@@ -78,6 +81,7 @@ interface KioskGuardControl {
         override fun requestedRuntimePermissions(pkg: String): List<String>? = null
         override fun installedPackages(): List<String>? = null
         override fun runtimePermissionsByApp(): Map<String, List<String>>? = null
+        override fun installerOf(pkg: String): String? = null
         override fun setUninstallBlocked(pkg: String, blocked: Boolean) = false
         override fun isUninstallBlocked(pkg: String): Boolean? = null
         override fun holdsRestriction(key: String): Boolean? = null
@@ -139,6 +143,15 @@ class DpmKioskGuardControl(
     override fun runtimePermissionsByApp(): Map<String, List<String>>? = runCatching {
         @Suppress("DEPRECATION") // as above
         pm.getInstalledPackages(PackageManager.GET_PERMISSIONS).associate { it.packageName to runtimeOf(it) }
+    }.getOrNull()
+
+    override fun installerOf(pkg: String): String? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pm.getInstallSourceInfo(pkg).installingPackageName
+        } else {
+            @Suppress("DEPRECATION") // getInstallSourceInfo is API 30+
+            pm.getInstallerPackageName(pkg)
+        }
     }.getOrNull()
 
     // Each setter writes only when the device differs: a re-arm runs on every configuration apply.

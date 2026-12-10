@@ -31,7 +31,7 @@ import com.mdmesh.policy.wifi.DpmHandle
 
 /**
  * The Device-Owner-only policy helpers that don't fit the simple on/off
- * [TogglePolicy] shape — permission auto-grant, automatic system updates, status
+ * [TogglePolicy] shape — automatic system updates, status
  * bar / keyguard lockdown, and arbitrary `DISALLOW_*` restrictions.
  *
  * These are the levers the enroll baseline and `:core` command handlers reach for
@@ -53,23 +53,6 @@ class PolicyManager(
 
     private fun isDeviceOwner(): Boolean =
         dpm.isDeviceOwnerApp(handle.admin.packageName)
-
-    /**
-     * Auto-grant runtime permissions to managed apps
-     * ([DevicePolicyManager.setPermissionPolicy] with `PERMISSION_POLICY_AUTO_GRANT`).
-     * API 23+.
-     */
-    fun setPermissionAutoGrant(): PolicyOutcome {
-        if (!isDeviceOwner()) return PolicyOutcome.Unsupported
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return PolicyOutcome.Unsupported
-        return runCatching {
-            dpm.setPermissionPolicy(
-                handle.admin,
-                DevicePolicyManager.PERMISSION_POLICY_AUTO_GRANT,
-            )
-            PolicyOutcome.Applied
-        }.getOrElse { PolicyOutcome.Failed(it.message ?: "setPermissionAutoGrant failed") }
-    }
 
     /**
      * Install system updates automatically as soon as they are available

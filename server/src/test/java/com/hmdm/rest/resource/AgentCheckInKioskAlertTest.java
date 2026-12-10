@@ -60,7 +60,7 @@ public class AgentCheckInKioskAlertTest {
         FakeCommandDAO() { super(null, null, null, null); }
         @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
         @Override public void touchLastUpdate(String n) { }
-        @Override public void expireStale(String n, long a, long b) { }
+        @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) { }
         @Override public String getDeviceCapabilities(String n) { return null; }
         @Override public List<AgentCommand> listPending(String n) { return Collections.emptyList(); }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { events.add(type); }

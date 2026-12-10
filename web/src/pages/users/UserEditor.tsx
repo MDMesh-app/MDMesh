@@ -257,6 +257,7 @@ export function UserEditor({
         <form
           id="user-form"
           className="v2-users-form"
+          onKeyDown={marks.onEnter}
           onSubmit={(e) => {
             e.preventDefault();
             void submit();

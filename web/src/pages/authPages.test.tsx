@@ -2,7 +2,8 @@
 // limit (LoginThrottle) says so instead of "Wrong username or password." (the current-password check of a password change
 // counts too), and a reset token the server no longer takes (it works once, for 24 hours) sends the flagged session
 // back to sign in, which issues a fresh one.
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
@@ -130,6 +131,15 @@ describe('Set password', () => {
     fireEvent.change(again, { target: { value: 'long-enough-1' } });
     expect(ruleState('Both passwords match')).toBe('is-ok');
   });
+
+  it('marks a rule not met when Enter is pressed, since the disabled submit does nothing', async () => {
+    stubServer((p) => (p.includes('/public/auth/login') ? { data: flagged } : {}));
+    renderFlagged();
+    const pw = await screen.findByLabelText('New password');
+    fireEvent.change(pw, { target: { value: 'short' } });
+    fireEvent.keyDown(pw, { key: 'Enter' });
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
+  });
 });
 
 /** The state class of the password rule whose label includes `label`. */
@@ -151,5 +161,38 @@ describe('Change password (Settings)', () => {
     await waitFor(() =>
       expect(screen.getByText('Too many failed sign-ins. Wait a few minutes, then try again.')).toBeTruthy(),
     );
+  });
+
+  /** The dialog behind an Open button, closed by its own Cancel, as Settings uses it. */
+  function Opener() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open</button>
+        <ChangePasswordModal open={open} user={{ id: 12, login: 'admin' }} onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+
+  it('marks a rule not met once its field is left or Enter is pressed, and forgets that when it closes', async () => {
+    stubServer(() => ({}));
+    renderInConsole(<Opener />, { path: '/settings' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const next = await screen.findByLabelText('New password');
+    fireEvent.change(next, { target: { value: 'short' } });
+    expect(ruleState('At least 8 characters')).toBe('is-idle');
+    fireEvent.keyDown(next, { key: 'Enter' });
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByLabelText('New password')).toBeNull());
+    // The typed values and the marks are cleared once the dialog has finished closing.
+    await act(() => new Promise((r) => setTimeout(r, 350)));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const reopened = await screen.findByLabelText('New password');
+    fireEvent.change(reopened, { target: { value: 'short' } });
+    expect(ruleState('At least 8 characters')).toBe('is-idle');
+    fireEvent.blur(reopened);
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
   });
 });

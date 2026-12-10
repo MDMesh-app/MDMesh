@@ -118,6 +118,7 @@ export function SetPasswordPage() {
           value={pw}
           onChange={(e) => setPw(e.target.value)}
           onBlur={() => marks.leave('pw')}
+          onKeyDown={marks.onEnter}
         />
       </Field>
 
@@ -132,6 +133,7 @@ export function SetPasswordPage() {
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           onBlur={() => marks.leave('confirm')}
+          onKeyDown={marks.onEnter}
         />
       </Field>
 

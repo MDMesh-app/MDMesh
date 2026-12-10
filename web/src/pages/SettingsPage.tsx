@@ -39,7 +39,10 @@ import './SettingsPage.css';
 /** Section ids, also the anchors other pages link to (ext/core/settings.tsx). */
 const S = CORE_SETTINGS;
 
-/** Per-browser default enrollment configuration (read by Enroll). The server keeps no default. */
+/**
+ * This browser's pick for Enroll's configuration (read by Enroll). A code made without one lands the device in the
+ * customer settings' default configuration, which the server keeps and this console doesn't set.
+ */
 const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 /** Build-time console version (Docker images set it; source and dev builds don't). */
 const CONSOLE_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) || null;

@@ -98,7 +98,13 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
         </>
       }
     >
-      <form id={formId} className="v2-settings-pwform" onSubmit={(e) => void submit(e)} noValidate>
+      <form
+        id={formId}
+        className="v2-settings-pwform"
+        onSubmit={(e) => void submit(e)}
+        onKeyDown={marks.onEnter}
+        noValidate
+      >
         {err ? (
           <Callout tone="alert" role="alert" icon={<IconAlert />}>
             {err}

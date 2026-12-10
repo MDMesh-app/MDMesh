@@ -107,6 +107,8 @@ class FakeMdmApi : MdmApi {
         return enrollResponse
     }
 
+    val checkInReplies = ArrayDeque<ResponseEnvelope<AgentCheckInResponse>>()
+
     override suspend fun checkIn(
         authorization: String,
         request: AgentCheckInRequest,
@@ -115,6 +117,6 @@ class FakeMdmApi : MdmApi {
         checkInRequests += request
         checkInGate?.await()
         checkInThrows?.let { throw it }
-        return checkInResponse
+        return checkInReplies.removeFirstOrNull() ?: checkInResponse
     }
 }

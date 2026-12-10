@@ -18,6 +18,7 @@ import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.TogglePolicy
+import com.mdmesh.proto.AgentCheckInRequest
 import com.mdmesh.proto.AgentCheckInResponse
 import com.mdmesh.proto.AgentDeviceStateDto
 import com.mdmesh.proto.CommandEnvelope
@@ -134,10 +135,14 @@ class ServerInjectedPolicyTest {
 
         /** Script the next check-in response: this is the "server" handing down a command batch. */
         fun serverSays(vararg commands: CommandEnvelope) {
-            api.checkInResponse = ResponseEnvelope(
-                status = "OK",
-                data = AgentCheckInResponse(commands = commands.toList()),
+            api.checkInReplies.add(
+                ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = commands.toList())),
             )
+        }
+
+        fun followUp(): AgentCheckInRequest {
+            assertEquals("one check-in to receive commands and one to report results", 2, api.checkInRequests.size)
+            return api.checkInRequests[1]
         }
 
         private fun snapshot(store: ConfigStateStore) = AgentDeviceStateDto(
@@ -188,7 +193,7 @@ class ServerInjectedPolicyTest {
 
         // The command travelled the whole chain: server -> coordinator -> dispatcher -> handler -> strategy.
         assertEquals(listOf(false), factoryReset.calls)
-        val ack = harness.pending.drain().single()
+        val ack = harness.followUp().results.single()
         assertEquals(CommandStatus.DONE, ack.status)
     }
 
@@ -203,11 +208,14 @@ class ServerInjectedPolicyTest {
         val harness = Harness(mapOf("factoryReset" to factoryReset))
 
         harness.serverSays(policyCommand("c1", "factoryReset", enabled = false))
-        harness.coordinator.runOnce()
         harness.serverSays(policyCommand("c2", "factoryReset", enabled = true))
         harness.coordinator.runOnce()
 
         assertEquals(listOf(false, true), factoryReset.calls)
+        assertEquals(
+            listOf(emptyList(), listOf("c1"), listOf("c2")),
+            harness.api.checkInRequests.map { request -> request.results.map { it.commandId } },
+        )
     }
 
     @Test
@@ -218,11 +226,7 @@ class ServerInjectedPolicyTest {
 
         assertTrue("first cycle acks nothing", harness.api.checkInRequests.first().results.isEmpty())
 
-        // The server marks the command delivered and returns an empty batch.
-        harness.serverSays()
-        harness.coordinator.runOnce()
-
-        val delivered = harness.api.checkInRequests[1].results.single()
+        val delivered = harness.followUp().results.single()
         assertEquals("c1", delivered.commandId)
         assertEquals(CommandStatus.DONE, delivered.status)
         assertTrue("buffer emptied after delivery", harness.pending.drain().isEmpty())
@@ -243,11 +247,12 @@ class ServerInjectedPolicyTest {
 
         harness.coordinator.runOnce()
 
-        val acks = harness.pending.drain().associateBy { it.commandId }
+        val acks = harness.followUp().results.associateBy { it.commandId }
         assertEquals(
             CommandStatus.UNSUPPORTED,
             acks.getValue("c1").status,
         )
+        assertEquals(CommandStatus.DONE, acks.getValue("c2").status)
         assertEquals("the good command in the same batch still applied", listOf(false), camera.calls)
     }
 
@@ -276,16 +281,14 @@ class ServerInjectedPolicyTest {
         assertEquals(listOf(false), camera.calls)
         assertEquals("dev-7", harness.configStore.revision())
 
-        val ack = harness.pending.drain().single()
+        val followUp = harness.followUp()
+        val ack = followUp.results.single()
         assertEquals(CommandStatus.DONE, ack.status)
         val result = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), ack.detail!!)
         assertEquals(ConfigOutcome.APPLIED, result.outcomes["policies.factoryReset"])
         assertEquals(ConfigOutcome.APPLIED, result.outcomes["policies.camera"])
 
-        // Next cycle: the server learns which revision the device is actually running.
-        harness.serverSays()
-        harness.coordinator.runOnce()
-        assertEquals("dev-7", harness.api.checkInRequests[1].state?.appliedConfigRevision)
+        assertEquals("dev-7", followUp.state?.appliedConfigRevision)
     }
 
     @Test
@@ -301,7 +304,7 @@ class ServerInjectedPolicyTest {
         assertEquals("false = Safe Mode blocked", listOf(false), safeBoot.calls)
         val result = ProtocolJson.json.decodeFromString(
             ConfigApplyResult.serializer(),
-            harness.pending.drain().single().detail!!,
+            harness.followUp().results.single().detail!!,
         )
         assertEquals(ConfigOutcome.APPLIED, result.outcomes["policies.safeBoot"])
         assertEquals("dev-9", harness.configStore.revision())
@@ -325,7 +328,7 @@ class ServerInjectedPolicyTest {
 
         old.coordinator.runOnce()
 
-        val ack = old.pending.drain().single()
+        val ack = old.followUp().results.single()
         assertEquals(CommandStatus.DONE, ack.status)
         val result = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), ack.detail!!)
         assertEquals(ConfigOutcome.UNSUPPORTED, result.outcomes["policies.safeBoot"])
@@ -356,7 +359,7 @@ class ServerInjectedPolicyTest {
 
         harness.coordinator.runOnce()
 
-        val ack = harness.pending.drain().single()
+        val ack = harness.followUp().results.single()
         assertEquals(CommandStatus.FAILED, ack.status)
         assertNull("a failed document must not become the applied revision", harness.configStore.revision())
     }

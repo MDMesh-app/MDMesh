@@ -125,26 +125,25 @@ class CheckInCoordinatorTest {
         CommandEnvelope(commandId = id, issuedAt = "2026-01-01T00:00:00Z", type = "test.cmd")
 
     @Test
-    fun `dispatches returned commands and buffers their results`() = runTest {
+    fun `reports each result immediately and stops when no commands remain`() = runTest {
         val api = FakeMdmApi().apply {
-            checkInResponse = ResponseEnvelope(
-                status = "OK",
-                data = AgentCheckInResponse(commands = listOf(command("c1"))),
-            )
+            for (id in listOf("c1", "c2")) {
+                checkInReplies.add(
+                    ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = listOf(command(id)))),
+                )
+            }
         }
         val pending = PendingResults()
 
         coordinator(api, pending).runOnce()
 
-        assertEquals(1, api.checkInRequests.size)
+        assertEquals(3, api.checkInRequests.size)
         assertEquals("dev-1", api.checkInRequests.first().deviceId)
         assertEquals("must present the per-device secret as a bearer token", "Bearer sek-1", api.checkInAuth.first())
         assertTrue("first cycle sends no acks", api.checkInRequests.first().results.isEmpty())
-        // The dispatched command's result is buffered for the next cycle.
-        val buffered = pending.drain()
-        assertEquals(1, buffered.size)
-        assertEquals("c1", buffered.first().commandId)
-        assertEquals(CommandStatus.DONE, buffered.first().status)
+        assertEquals(listOf("c1" to CommandStatus.DONE, "c2" to CommandStatus.DONE),
+            api.checkInRequests.drop(1).map { it.results.single().let { result -> result.commandId to result.status } })
+        assertTrue(pending.drain().isEmpty())
     }
 
     @Test
@@ -152,10 +151,10 @@ class CheckInCoordinatorTest {
         // The foreground service calls runOnce from the main thread, which the kiosk HOME shares: an apps.scan,
         // apps.icons or APK hash there must not block it.
         val api = FakeMdmApi().apply {
-            checkInResponse = ResponseEnvelope(
+            checkInReplies.add(ResponseEnvelope(
                 status = "OK",
                 data = AgentCheckInResponse(commands = listOf(command("c1").copy(type = "test.thread"))),
-            )
+            ))
         }
         val probe = ThreadProbeHandler()
         val caller = Thread.currentThread()
@@ -165,7 +164,8 @@ class CheckInCoordinatorTest {
         val ranOn = probe.ranOn
         assertNotNull("the command ran", ranOn)
         assertNotSame("command ran on the caller's thread", caller, ranOn)
-        assertEquals(1, api.checkInRequests.size)
+        assertEquals(2, api.checkInRequests.size)
+        assertEquals("c1", api.checkInRequests.last().results.single().commandId)
     }
 
     /** Survives a "process restart": a new EventLog on the same store. */
@@ -436,12 +436,17 @@ class CheckInCoordinatorTest {
                 return CommandResults.done(command)
             }
         }
-        coordinator = coordinator(api, PendingResults(), probe = probe)
+        val pending = PendingResults(FakeBackup())
+        coordinator = coordinator(api, pending, probe = probe)
         coordinator.runOnce()
         testScheduler.advanceUntilIdle()
 
-        assertEquals("one cycle plus at most three trailing", 1 + CheckInCoordinator.MAX_TRAILING_CYCLES,
-            api.checkInRequests.size)
+        assertEquals(
+            "a peer that keeps returning commands cannot extend the holder",
+            1 + CheckInCoordinator.MAX_COMMAND_FOLLOWUPS,
+            api.checkInRequests.size,
+        )
+        assertEquals(listOf("c${CheckInCoordinator.MAX_COMMAND_FOLLOWUPS}"), pending.drain().map { it.commandId })
         assertTrue("every waiter returned", waiters.all { it.isCompleted })
     }
 
@@ -797,10 +802,10 @@ class CheckInCoordinatorTest {
     }
 
     private fun rebootCommand(api: FakeMdmApi) {
-        api.checkInResponse = ResponseEnvelope(
+        api.checkInReplies.add(ResponseEnvelope(
             status = "OK",
             data = AgentCheckInResponse(commands = listOf(command("c1").copy(type = "device.reboot"))),
-        )
+        ))
     }
 
     @Test
@@ -840,9 +845,6 @@ class CheckInCoordinatorTest {
         val coordinator = coordinator(api, pending, extraHandlers = listOf(handler))
 
         coordinator.runOnce()
-        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
-        coordinator.runOnce()
-
         assertEquals(
             listOf("c1" to CommandStatus.FAILED),
             api.checkInRequests.flatMap { it.results }.map { it.commandId to it.status },

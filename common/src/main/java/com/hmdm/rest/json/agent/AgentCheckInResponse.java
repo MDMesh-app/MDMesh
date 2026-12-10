@@ -25,6 +25,9 @@ public class AgentCheckInResponse {
 
     private List<AgentCommand> commands;
 
+    /** Present when the server accepts the agent's two-install window. */
+    private Integer appInstallWindow;
+
     /**
      * Every {@code app.install} this server queues carries the APK's SHA-256 ({@code InstallIntegrity}), so the agent
      * may refuse one without. Additive (protocol 1.3): older agents ignore it.

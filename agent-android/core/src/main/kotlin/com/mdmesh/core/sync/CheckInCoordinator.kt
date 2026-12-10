@@ -131,10 +131,9 @@ class CheckInCoordinator @Inject constructor(
     }
 
     /**
-     * Caller holds the lock. One cycle, then one trailing cycle per batch of hand-offs still waiting (requests that
-     * arrived after a cycle sent, or joined one that then ran commands; several share one), at most
-     * [MAX_TRAILING_CYCLES]. Requests past that, and those of a cycle that failed before sending or was cancelled,
-     * are let go unserved; the next trigger covers them.
+     * Caller holds the lock. Follow a command-bearing response with an ordinary check-in carrying its outcomes.
+     * A holder with no commands still services waiting hand-offs. Both paths are bounded so a busy server cannot
+     * hold the lock indefinitely. Results at the limit stay on disk for the next trigger.
      */
     private suspend fun holderCycles() {
         synchronized(handOffLock) {
@@ -142,24 +141,24 @@ class CheckInCoordinator @Inject constructor(
             currentSent = false
         }
         try {
-            servedCycle()
+            var ranCommands = servedCycle()
             var trailing = 0
             while (true) {
                 val proceed = synchronized(handOffLock) {
-                    when {
-                        handOff.isEmpty() -> false
-                        trailing >= MAX_TRAILING_CYCLES -> false // let go: the finally releases them unserved
-                        else -> {
-                            current += handOff // the next cycle serves them, and anyone who asks before it sends
-                            handOff.clear()
-                            currentSent = false
-                            true
-                        }
-                    }.also { if (!it) holderOpen = false }
+                    val limit = if (ranCommands) MAX_COMMAND_FOLLOWUPS else MAX_TRAILING_CYCLES
+                    val next = trailing < limit && (ranCommands || handOff.isNotEmpty())
+                    if (next) {
+                        current += handOff
+                        handOff.clear()
+                        currentSent = false
+                    } else {
+                        holderOpen = false
+                    }
+                    next
                 }
                 if (!proceed) return
                 trailing++
-                servedCycle()
+                ranCommands = servedCycle()
             }
         } finally {
             synchronized(handOffLock) {
@@ -175,7 +174,7 @@ class CheckInCoordinator @Inject constructor(
      * One cycle, then its joined requests: served if it ran no commands; moved on to the next cycle if it did (that
      * one reports their results); on a failure, served only if the request had gone out.
      */
-    private suspend fun servedCycle() {
+    private suspend fun servedCycle(): Boolean {
         var made = false
         var ranCommands = false
         try {
@@ -196,6 +195,7 @@ class CheckInCoordinator @Inject constructor(
                 current.clear()
             }
         }
+        return ranCommands
     }
 
     /** From here on this cycle's request is (being) sent: later hand-offs need a cycle of their own. */
@@ -214,6 +214,8 @@ class CheckInCoordinator @Inject constructor(
     companion object {
         /** Trailing cycles one holder runs for hand-offs before it lets go. */
         const val MAX_TRAILING_CYCLES = 3
+        /** Enough to drain a typical enrollment, with a finite budget even if every response contains commands. */
+        internal const val MAX_COMMAND_FOLLOWUPS = 32
         private const val HAND_OFF_RETRY_MS = 10L
     }
 
@@ -237,6 +239,7 @@ class CheckInCoordinator @Inject constructor(
                     telemetry = runCatching { telemetrySource.snapshot() }.getOrNull(),
                     events = bufferedEvents,
                     hardwareId = runCatching { hardwareIdSource.get() }.getOrNull(),
+                    appInstallWindow = 2,
                 ),
             )
         } catch (t: Throwable) {
@@ -261,8 +264,7 @@ class CheckInCoordinator @Inject constructor(
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
 
-        for (command in data.commands) {
-            val result = dispatcher.dispatch(command)
+        dispatcher.dispatchBatch(data.commands, allowPrefetch = data.appInstallWindow == 2) { result ->
             // Saved one by one: a later command can end the process (an agent self-update does), and the results
             // before it must still reach the server.
             pending.add(listOf(result))

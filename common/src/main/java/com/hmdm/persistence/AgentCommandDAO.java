@@ -105,8 +105,8 @@ public class AgentCommandDAO {
 
     /**
      * Lazy TTL expiry. Pending commands age out {@code pendingTtlMillis} after creation;
-     * delivered ones get their own {@code deliveredTtlMillis} leash from delivery time (the
-     * device already holds them — see the mapper note).
+     * pending APK installs use the longer {@code deliveredTtlMillis} allowance while waiting for delivery.
+     * Delivered commands get the same allowance measured from delivery time.
      */
     public void expireStale(String deviceNumber, long pendingTtlMillis, long deliveredTtlMillis) {
         long now = System.currentTimeMillis();

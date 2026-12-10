@@ -15,6 +15,7 @@ import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.AgentCapabilities;
 import com.hmdm.rest.json.agent.AgentCheckInRequest;
+import com.hmdm.rest.json.agent.AgentCheckInResponse;
 import com.hmdm.rest.json.agent.AgentCommandResult;
 import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.agent.AgentProtocol;
@@ -101,7 +102,12 @@ public class AgentCheckInLimitsTest {
             capabilityReads++;
             return "{\"device\":[\"lock\"]}";
         }
-        @Override public List<AgentCommand> listPending(String n) { return Collections.emptyList(); }
+        final List<AgentCommand> pending = new ArrayList<>();
+        @Override public List<AgentCommand> listPending(String n) { return new ArrayList<>(pending); }
+        @Override public AgentCommand claimForDelivery(AgentCommand command, Long now) {
+            return pending.remove(command) ? command : null;
+        }
+        @Override public void markWiped(String n, long now) { }
         DeviceState state;
         final List<String> androidVersions = new ArrayList<>();
         /** Set: the database fails the state's write with this SQL state. */
@@ -638,6 +644,93 @@ public class AgentCheckInLimitsTest {
 
         checkin(req);
         assertEquals(Collections.singletonList("output"), commands.details);
+    }
+
+    private static AgentCommand queuedCommand(int id, String type) {
+        AgentCommand command = new AgentCommand();
+        command.setId(id);
+        command.setDeviceNumber(DEVICE);
+        command.setType(type);
+        command.setStatus("pending");
+        command.setCreatedAt(System.currentTimeMillis());
+        command.setPayload("app.install".equals(type)
+                ? "{\"url\":\"https://example.test/" + id + ".apk\",\"packageName\":\"app." + id
+                    + "\",\"sha256\":\"" + String.join("", Collections.nCopies(64, "a")) + "\"}"
+                : "{}");
+        return command;
+    }
+
+    @Test
+    public void aWipeIsNotHeldBehindAnInstallWindow() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "app.install"));
+        commands.pending.add(queuedCommand(3, "device.wipe"));
+
+        AgentCheckInResponse response = (AgentCheckInResponse) checkin(new AgentCheckInRequest()).getData();
+        assertEquals(1, response.getCommands().size());
+        assertEquals("device.wipe", response.getCommands().get(0).getType());
+        assertEquals(Arrays.asList(1, 2), Arrays.asList(commands.pending.get(0).getId(), commands.pending.get(1).getId()));
+    }
+
+    @Test
+    public void checkInsKeepOneInstallPerResponseAndDoNotMoveARebootAheadOfIt() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "app.install"));
+        commands.pending.add(queuedCommand(3, "device.reboot"));
+        commands.pending.add(queuedCommand(4, "app.install"));
+
+        AgentCheckInResponse first = (AgentCheckInResponse) checkin(new AgentCheckInRequest()).getData();
+        assertEquals(1, first.getCommands().size());
+        assertEquals("1", first.getCommands().get(0).getCommandId());
+
+        AgentCheckInRequest ack = new AgentCheckInRequest();
+        ack.setResults(Collections.singletonList(result(1, "installed")));
+        Response response = checkin(ack);
+        assertEquals(1, accepted(response));
+        AgentCheckInResponse second = (AgentCheckInResponse) response.getData();
+        assertEquals(2, second.getCommands().size());
+        assertEquals("2", second.getCommands().get(0).getCommandId());
+        assertEquals("device.reboot", second.getCommands().get(1).getType());
+        assertEquals(4, commands.pending.get(0).getId().intValue());
+    }
+
+    @Test
+    public void aTwoInstallWindowIsNegotiatedAndStillKeepsQueueOrder() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "app.install"));
+        commands.pending.add(queuedCommand(3, "app.install"));
+        commands.pending.add(queuedCommand(4, "device.reboot"));
+
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+        AgentCheckInResponse first = (AgentCheckInResponse) checkin(request).getData();
+        assertEquals(Integer.valueOf(2), first.getAppInstallWindow());
+        assertEquals(2, first.getCommands().size());
+        assertEquals("1", first.getCommands().get(0).getCommandId());
+        assertEquals("2", first.getCommands().get(1).getCommandId());
+        assertEquals(3, commands.pending.get(0).getId().intValue());
+
+        request.setAppInstallWindow(50);
+        commands.pending.add(queuedCommand(5, "app.install"));
+        AgentCheckInResponse second = (AgentCheckInResponse) checkin(request).getData();
+        assertNull(second.getAppInstallWindow());
+        assertEquals("3", second.getCommands().get(0).getCommandId());
+        assertEquals("device.reboot", second.getCommands().get(1).getType());
+        assertEquals(5, commands.pending.get(0).getId().intValue());
+    }
+
+    @Test
+    public void anInterveningCommandEndsTheAdjacentInstallWindow() {
+        commands.pending.add(queuedCommand(1, "app.install"));
+        commands.pending.add(queuedCommand(2, "device.lock"));
+        commands.pending.add(queuedCommand(3, "app.install"));
+        AgentCheckInRequest request = new AgentCheckInRequest();
+        request.setAppInstallWindow(2);
+
+        AgentCheckInResponse response = (AgentCheckInResponse) checkin(request).getData();
+        assertEquals(2, response.getCommands().size());
+        assertEquals("device.lock", response.getCommands().get(1).getType());
+        assertEquals(3, commands.pending.get(0).getId().intValue());
     }
 
     @Test

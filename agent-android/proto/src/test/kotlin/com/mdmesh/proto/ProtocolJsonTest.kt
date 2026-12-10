@@ -30,6 +30,17 @@ class ProtocolJsonTest {
     }
 
     @Test
+    fun `prefetch is optional and must be acknowledged by the server`() {
+        val request = AgentCheckInRequest(deviceId = "d", capabilities = Capabilities())
+        assertTrue("appInstallWindow" !in json.encodeToString(AgentCheckInRequest.serializer(), request))
+        val encoded = json.encodeToString(AgentCheckInRequest.serializer(), request.copy(appInstallWindow = 2))
+        assertTrue(encoded, "\"appInstallWindow\":2" in encoded)
+        assertNull(json.decodeFromString(AgentCheckInResponse.serializer(), """{"commands":[]}""").appInstallWindow)
+        val negotiated = """{"commands":[],"appInstallWindow":2}"""
+        assertEquals(2, json.decodeFromString(AgentCheckInResponse.serializer(), negotiated).appInstallWindow)
+    }
+
+    @Test
     fun `ignores unknown keys for forward compatibility`() {
         val payload = """
             {

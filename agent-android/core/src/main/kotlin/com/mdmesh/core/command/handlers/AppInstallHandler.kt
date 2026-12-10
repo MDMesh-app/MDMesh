@@ -29,7 +29,7 @@ class AppInstallHandler(
     private val afterInstall: suspend (packageName: String) -> Unit = {},
 ) : CommandHandler {
 
-    override val type: String = "app.install"
+    override val type: String = TYPE
 
     @Serializable
     private data class PartPayload(
@@ -49,28 +49,37 @@ class AppInstallHandler(
         val parts: List<PartPayload> = emptyList(),
     )
 
-    override suspend fun handle(command: CommandEnvelope): CommandResult {
-        val payload = command.payload
-            ?: return CommandResults.failed(command, "app.install requires a payload")
-        val p = runCatching {
-            ProtocolJson.json.decodeFromJsonElement(Payload.serializer(), payload)
-        }.getOrElse { return CommandResults.failed(command, "bad payload: ${it.message}") }
+    override suspend fun handle(command: CommandEnvelope): CommandResult = handleWithPrefetch(command, null)
 
-        val outcome = installManager.install(
-            InstallRequest(
-                url = p.url,
-                localPath = p.localPath,
-                packageName = p.packageName,
-                versionCode = p.versionCode,
-                sha256 = p.sha256,
-                runAfterInstall = p.runAfterInstall,
-                parts = p.parts.map { ApkPart(url = it.url, localPath = it.localPath, sha256 = it.sha256) },
-            ),
+    /** Installs [command] while staging the immediately following compatible app command, if any. */
+    suspend fun handleWithPrefetch(command: CommandEnvelope, next: CommandEnvelope?): CommandResult {
+        val request = request(command).getOrElse {
+            val detail = if (command.payload == null) "app.install requires a payload" else "bad payload: ${it.message}"
+            return CommandResults.failed(command, detail)
+        }
+        val nextRequest = next?.takeIf { it.type == type }?.let { request(it).getOrNull() }
+        val outcome = installManager.install(request, nextRequest)
+        return result(command, request.packageName, outcome)
+    }
+
+    fun discardPrefetch() = installManager.discardPrefetch()
+
+    private fun request(command: CommandEnvelope): Result<InstallRequest> = runCatching {
+        val payload = requireNotNull(command.payload) { "app.install requires a payload" }
+        val p =
+            ProtocolJson.json.decodeFromJsonElement(Payload.serializer(), payload)
+        InstallRequest(
+            url = p.url, localPath = p.localPath, packageName = p.packageName, versionCode = p.versionCode,
+            sha256 = p.sha256, runAfterInstall = p.runAfterInstall,
+            parts = p.parts.map { ApkPart(url = it.url, localPath = it.localPath, sha256 = it.sha256) },
         )
+    }
+
+    private suspend fun result(command: CommandEnvelope, packageName: String, outcome: InstallOutcome): CommandResult {
         return when (outcome) {
             InstallOutcome.Success -> {
                 // The install succeeded whatever the follow-up does; the server's re-send applies the rules later.
-                runCatching { afterInstall(p.packageName) }
+                runCatching { afterInstall(packageName) }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 CommandResults.done(command)
             }
@@ -80,6 +89,8 @@ class AppInstallHandler(
     }
 
     companion object {
+        const val TYPE = "app.install"
+
         /**
          * The agent's after-install steps: [rules] (the configuration's permission rules for the app), then the kiosk
          * guard, so a kiosk app installed while in kiosk is protected now; each runs whatever the other does.

@@ -1,6 +1,7 @@
-import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router';
 import { cx } from './cx';
+import { Tooltip } from './Tooltip';
 import './Button.css';
 
 /**
@@ -54,18 +55,67 @@ function Inner({ icon, iconEnd, children }: { icon?: ReactNode; iconEnd?: ReactN
   );
 }
 
-export type ButtonProps = CommonProps & ButtonHTMLAttributes<HTMLButtonElement>;
+export type ButtonProps = CommonProps &
+  ButtonHTMLAttributes<HTMLButtonElement> & {
+    /**
+     * Waiting on what it started. It ignores clicks (and a form's submit) but stays focusable, so focus doesn't drop
+     * to the page, unlike `disabled`.
+     */
+    pending?: boolean;
+    /** The label while pending ("Saving…"). Both labels take one cell, so the button keeps the wider one's width. */
+    pendingLabel?: ReactNode;
+    /**
+     * Why it is disabled: shown on hover and read with the button. Pass it (undefined when there is none) wherever the
+     * button can be disabled, so the button stays the same element as its state flips.
+     */
+    disabledReason?: string;
+  };
 
 /** Text button. Defaults to `type="button"` so it never submits a form by accident. */
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, size, icon, iconEnd, strong, block, className, children, type = 'button', ...rest },
-  ref,
-) {
-  return (
-    <button ref={ref} type={type} className={classes({ variant, size, strong, block }, className)} {...rest}>
-      <Inner icon={icon} iconEnd={iconEnd}>{children}</Inner>
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(props, ref) {
+  const {
+    variant,
+    size,
+    icon,
+    iconEnd,
+    strong,
+    block,
+    className,
+    children,
+    type = 'button',
+    pending,
+    pendingLabel,
+    disabledReason,
+    onClick,
+    ...rest
+  } = props;
+  const label =
+    pendingLabel === undefined ? (
+      children
+    ) : (
+      <span className="v2-btn__swap">
+        <span className={cx(pending && 'is-off')} aria-hidden={pending || undefined}>
+          {children}
+        </span>
+        <span className={cx(!pending && 'is-off')} aria-hidden={!pending || undefined}>
+          {pendingLabel}
+        </span>
+      </span>
+    );
+  const button = (
+    <button
+      ref={ref}
+      type={type}
+      className={classes({ variant, size, strong, block }, cx(pending && 'is-pending', className))}
+      aria-disabled={pending || undefined}
+      onClick={pending ? (e: MouseEvent<HTMLButtonElement>) => e.preventDefault() : onClick}
+      {...rest}
+    >
+      <Inner icon={icon} iconEnd={iconEnd}>{label}</Inner>
     </button>
   );
+  if (!('disabledReason' in props)) return button;
+  return <Tooltip content={rest.disabled ? disabledReason : undefined}>{button}</Tooltip>;
 });
 
 export type ButtonLinkProps = CommonProps & LinkProps;

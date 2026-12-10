@@ -47,3 +47,7 @@
 .v2 .v2-tooltip-wrap > :disabled {
   pointer-events: none;
 }
+/* Stretched by its row (a narrow dialog's footer), the wrapper stretches its control with it. */
+.v2 .v2-tooltip-wrap > * {
+  flex: 1 1 auto;
+}

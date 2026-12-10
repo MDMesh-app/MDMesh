@@ -119,8 +119,16 @@ function CopyForm({
         <Button size="lg" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" type="submit" disabled={busy || !name.trim()}>
-          {busy ? 'Duplicating…' : 'Duplicate'}
+        <Button
+          size="lg"
+          variant="primary"
+          type="submit"
+          disabled={!name.trim()}
+          disabledReason="Enter a name."
+          pending={busy}
+          pendingLabel="Duplicating…"
+        >
+          Duplicate
         </Button>
       </div>
     </form>
@@ -177,8 +185,8 @@ export function DeleteConfigModal({
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button size="lg" variant="danger-primary" onClick={() => void go()} disabled={busy}>
-            {busy ? 'Deleting…' : 'Delete configuration'}
+          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting…">
+            Delete configuration
           </Button>
         </>
       }
@@ -282,12 +290,14 @@ export function KioskConfirmModal({
   keys,
   count,
   saveDisabled = false,
+  saveDisabledReason,
   onCancel,
   onConfirm,
 }: {
   keys: string[] | null;
   count: number | null;
   saveDisabled?: boolean;
+  saveDisabledReason?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -302,7 +312,7 @@ export function KioskConfirmModal({
           <Button size="lg" onClick={onCancel}>
             Keep editing
           </Button>
-          <Button size="lg" variant="primary" onClick={onConfirm} disabled={saveDisabled}>
+          <Button size="lg" variant="primary" onClick={onConfirm} disabled={saveDisabled} disabledReason={saveDisabledReason}>
             Save and apply
           </Button>
         </>
@@ -435,6 +445,7 @@ function PickerBody({
           size="lg"
           variant="primary"
           disabled={picked.size === 0}
+          disabledReason="Pick at least one app."
           onClick={() => {
             const chosen = apps.filter((a) => picked.has(a.id));
             if (chosen.length) onAdd(chosen);

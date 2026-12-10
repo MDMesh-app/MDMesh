@@ -174,9 +174,8 @@ export function DeployModal({
   }
 
   const canSubmit = mode === 'device' ? picked.size > 0 : !!config;
-  const submitLabel = busy
-    ? 'Deploying…'
-    : mode === 'device'
+  const submitLabel =
+    mode === 'device'
       ? picked.size > 0
         ? `Deploy to ${picked.size} device${picked.size === 1 ? '' : 's'}`
         : 'Deploy'
@@ -203,7 +202,10 @@ export function DeployModal({
           <Button
             size="lg"
             variant="primary"
-            disabled={busy || !canSubmit}
+            disabled={!canSubmit}
+            disabledReason={mode === 'device' ? 'Pick at least one device.' : 'Pick a configuration.'}
+            pending={busy}
+            pendingLabel="Deploying…"
             onClick={() => void (mode === 'device' ? pushNow() : assignConfig())}
           >
             {submitLabel}

@@ -65,6 +65,33 @@ describe('Sign in', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password.');
   });
+
+  it('keeps the button focusable while signing in, and sends one request however often it is pressed', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const fetch = vi.fn(
+      (input: RequestInfo | URL) =>
+        new Promise<Response>((resolve) => {
+          if (String(input).includes('/public/auth/login')) answer = resolve;
+          else resolve(new Response(JSON.stringify({ status: 'OK', data: null }), { status: 200 }));
+        }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    renderInConsole(<LoginPage />, { user: null, path: '/login' });
+
+    signInWith('admin', 'wrong');
+    // A disabled button drops focus to the page, so Tab would start over from the top.
+    const button = screen.getByRole('button', { name: 'Signing in…' });
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const logins = () => fetch.mock.calls.filter(([input]) => String(input).includes('/public/auth/login')).length;
+    expect(logins()).toBe(1);
+
+    answer(new Response(JSON.stringify({ status: 'ERROR', message: null }), { status: 200 }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBe(button);
+  });
 });
 
 describe('Set password', () => {

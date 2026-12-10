@@ -570,8 +570,17 @@ function Sha256Dialog({
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" type="submit" form="v2-apps-sha" disabled={busy || !valid}>
-            {busy ? 'Saving…' : 'Save'}
+          <Button
+            size="lg"
+            variant="primary"
+            type="submit"
+            form="v2-apps-sha"
+            disabled={!valid}
+            disabledReason="Enter the 64-character hexadecimal checksum."
+            pending={busy}
+            pendingLabel="Saving…"
+          >
+            Save
           </Button>
         </>
       }

@@ -17,6 +17,8 @@ export interface StickySaveBarProps {
   busyLabel?: string;
   /** Block saving (e.g. assigned apps failed to load) while still showing the bar. */
   saveDisabled?: boolean;
+  /** Why saving is blocked, shown on the Save button. */
+  saveDisabledReason?: string;
   className?: string;
 }
 
@@ -35,6 +37,7 @@ export function StickySaveBar({
   busy,
   busyLabel = 'Saving…',
   saveDisabled,
+  saveDisabledReason,
   className,
 }: StickySaveBarProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,8 +75,17 @@ export function StickySaveBar({
         <Button size="lg" onClick={onDiscard} disabled={busy}>
           {discardLabel}
         </Button>
-        <Button size="lg" variant="primary" className="v2-savebar__save" onClick={onSave} disabled={busy || saveDisabled}>
-          {busy ? busyLabel : saveLabel}
+        <Button
+          size="lg"
+          variant="primary"
+          className="v2-savebar__save"
+          onClick={onSave}
+          disabled={saveDisabled}
+          disabledReason={saveDisabledReason}
+          pending={busy}
+          pendingLabel={busyLabel}
+        >
+          {saveLabel}
         </Button>
       </div>
     </div>

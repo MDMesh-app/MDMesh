@@ -28,6 +28,10 @@ New
   only.
 
 Fixes
+- Console: a button stays where it is while its save or send runs. It shows Saving… (or Signing in…, Sending…) at the
+  same width and ignores further presses, and keyboard focus stays on it instead of jumping to the top of the page. A
+  greyed-out Save, Send or Move says on hover, and to screen readers, what it is waiting for, such as "Pick at least
+  one app."
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
   as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,

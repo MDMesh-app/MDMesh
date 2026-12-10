@@ -190,6 +190,15 @@ export function UserEditor({
     { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: password ? longEnough : null },
     { key: 'match', label: 'Both passwords match', met: confirmation ? matches : null },
   ];
+  const saveBlocked = !ready
+    ? 'The account is still loading.'
+    : !draft?.userRole?.id
+      ? 'Pick a role.'
+      : !passwordValid
+        ? 'The password doesn’t meet the rules yet.'
+        : needsCurrentPassword && !currentPassword
+          ? 'Enter your current password.'
+          : undefined;
   const submit = async () => {
     if (!draft || busy) return;
     setError('');
@@ -235,11 +244,12 @@ export function UserEditor({
             variant="primary"
             type="submit"
             form="user-form"
-            disabled={
-              !ready || !draft?.userRole?.id || !passwordValid || (needsCurrentPassword && !currentPassword) || busy
-            }
+            disabled={!!saveBlocked}
+            disabledReason={saveBlocked}
+            pending={busy}
+            pendingLabel="Saving…"
           >
-            {busy ? 'Saving…' : 'Save user'}
+            Save user
           </Button>
         </>
       }

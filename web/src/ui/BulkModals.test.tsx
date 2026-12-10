@@ -216,3 +216,32 @@ describe('bulk results say what happened', () => {
     await settled();
   });
 });
+
+describe('a disabled send button says why', () => {
+  const reason = (button: HTMLElement) => document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent;
+
+  it('a Custom kiosk asks for an app first, then sends', async () => {
+    openBulk((p) => {
+      if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player' }];
+      if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }];
+      return null;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    const send = await screen.findByRole('button', { name: 'Enter kiosk on 4 devices' });
+    expect(send).toHaveProperty('disabled', true);
+    expect(reason(send)).toBe('Pick at least one app.');
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
+    expect(send).toHaveProperty('disabled', false);
+    expect(send.hasAttribute('aria-describedby')).toBe(false);
+    await settled();
+  });
+
+  it('Return to configured kiosk says none of the devices has one', async () => {
+    openBulk((p) => (p === '/private/configurations/search' ? [{ id: 3, name: 'Lobby', kioskMode: false }] : null));
+    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    const send = await screen.findByRole('button', { name: 'Return 0 devices to configured kiosk' });
+    expect(send).toHaveProperty('disabled', true);
+    expect(reason(send)).toBe('None of these devices has a kiosk in its configuration.');
+    await settled();
+  });
+});

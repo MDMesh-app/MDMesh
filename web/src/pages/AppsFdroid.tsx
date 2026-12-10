@@ -249,10 +249,18 @@ export function AppsFdroid({
                     ) : (
                       <>
                         {canAdd ? (
-                          <Button size="sm" disabled={busy} onClick={() => void addToLibrary(a)}>
+                          <Button
+                            size="sm"
+                            pending={busy}
+                            pendingLabel={
+                              <>
+                                Adding…<span className="v2-visually-hidden"> {a.name}</span>
+                              </>
+                            }
+                            onClick={() => void addToLibrary(a)}
+                          >
                             {/* The name starts with the visible words (2.5.3, label in name); the app's name follows. */}
-                            {busy ? 'Adding…' : 'Add to library'}
-                            <span className="v2-visually-hidden">{busy ? ` ${a.name}` : `: ${a.name}`}</span>
+                            Add to library<span className="v2-visually-hidden">: {a.name}</span>
                           </Button>
                         ) : null}
                         {deployable(a) ? (

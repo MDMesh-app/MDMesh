@@ -53,6 +53,14 @@ export interface KioskPayload {
   theme?: KioskTheme;
 }
 
+/** Why a custom kiosk can't be entered with these choices yet, or undefined when it can. */
+export function kioskBlocker(apps: number, mode: KioskChoice['mode'], pinError: string | undefined): string | undefined {
+  if (apps === 0) return 'Pick at least one app.';
+  if (mode !== 'launcher' && apps > 1) return 'A single-app kiosk takes one app.';
+  if (pinError) return 'Fix the exit PIN.';
+  return undefined;
+}
+
 /** Build the custom (one-time) `kiosk.enter` payload (device-independent). Mirrors the single-device apply() exactly. */
 export function buildKioskPayload(c: KioskChoice, theme?: KioskTheme): KioskPayload {
   const common = {

@@ -32,6 +32,7 @@ import {
   configuredKioskSummary,
   EXIT_PIN_HELP,
   EXIT_PIN_PLACEHOLDER,
+  kioskBlocker,
   kioskTheme,
   type ConfiguredKiosk,
   type KioskChoice,
@@ -438,7 +439,7 @@ export function RunActionModal({
     );
   } else if (step.kind === 'params') {
     const t = step.t;
-    const canSend = !t.params?.some((p) => p.required && !values[p.key]);
+    const missing = t.params?.find((p) => p.required && !values[p.key]);
     title = t.title ?? t.label;
     description = t.description;
     body = (
@@ -475,12 +476,15 @@ export function RunActionModal({
         <Button
           size="lg"
           variant={t.group === 'destructive' ? 'danger-primary' : 'primary'}
-          disabled={busy || !canSend}
+          disabled={!!missing}
+          disabledReason={missing ? `Fill in ${missing.label}.` : undefined}
+          pending={busy}
+          pendingLabel="Queueing…"
           onClick={() => {
             void run(t, values);
           }}
         >
-          {busy ? 'Queueing…' : t.danger ? `${t.label} ${plural(n)}` : `Send to ${plural(n)}`}
+          {t.danger ? `${t.label} ${plural(n)}` : `Send to ${plural(n)}`}
         </Button>
       </>
     );
@@ -551,19 +555,22 @@ export function RunActionModal({
         <Button
           size="lg"
           variant="primary"
-          disabled={busy || readyCount === 0}
+          disabled={readyCount === 0}
+          disabledReason="None of these devices has a kiosk in its configuration."
+          pending={busy}
+          pendingLabel="Queueing…"
           onClick={() => {
             void returnToConfiguredKiosk();
           }}
         >
-          {busy ? 'Queueing…' : `Return ${plural(readyCount)} to configured kiosk`}
+          {`Return ${plural(readyCount)} to configured kiosk`}
         </Button>
       </>
     );
   } else {
     // A custom kiosk's PIN is new: it follows the configurations' rule.
     const pinError = exitPinValid(password) ? undefined : EXIT_PIN_RULE;
-    const canApply = pkgs.size > 0 && (mode === 'launcher' || pkgs.size === 1) && pinError == null;
+    const blocker = kioskBlocker(pkgs.size, mode, pinError);
     title = `Custom kiosk on ${plural(n)}`;
     description = 'A one-time kiosk with apps you pick now. The devices’ configurations don’t define it.';
     body = (
@@ -628,12 +635,15 @@ export function RunActionModal({
         <Button
           size="lg"
           variant="primary"
-          disabled={busy || !canApply}
+          disabled={!!blocker}
+          disabledReason={blocker}
+          pending={busy}
+          pendingLabel="Queueing…"
           onClick={() => {
             void enterKiosk();
           }}
         >
-          {busy ? 'Queueing…' : `Enter kiosk on ${plural(n)}`}
+          {`Enter kiosk on ${plural(n)}`}
         </Button>
       </>
     );
@@ -734,12 +744,15 @@ export function ChangeConfigurationModal({
           <Button
             size="lg"
             variant="primary"
-            disabled={busy || !target}
+            disabled={!target}
+            disabledReason="Pick a configuration."
+            pending={busy}
+            pendingLabel="Moving…"
             onClick={() => {
               void apply();
             }}
           >
-            {busy ? 'Moving…' : 'Move'}
+            Move
           </Button>
         </>
       }
@@ -835,12 +848,13 @@ export function DeleteDevicesModal({
           <Button
             size="lg"
             variant="danger-primary"
-            disabled={busy}
+            pending={busy}
+            pendingLabel="Deleting…"
             onClick={() => {
               void apply();
             }}
           >
-            {busy ? 'Deleting…' : `Delete ${label && n === 1 ? label : plural(n)}`}
+            {`Delete ${label && n === 1 ? label : plural(n)}`}
           </Button>
         </>
       }

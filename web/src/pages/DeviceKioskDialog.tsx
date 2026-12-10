@@ -14,6 +14,7 @@ import {
   configuredKioskSummary,
   EXIT_PIN_HELP,
   EXIT_PIN_PLACEHOLDER,
+  kioskBlocker,
   kioskTheme,
   NO_PIN_MEANS,
   setupWaitMessages,
@@ -257,8 +258,7 @@ export function DeviceKioskDialog({
 
   // The configuration's PIN rule: a custom kiosk's PIN is new, so it must follow it.
   const pinError = exitPinValid(password) ? undefined : EXIT_PIN_RULE;
-  const canApply =
-    !themeLoading && selected.size > 0 && (mode === 'launcher' || selected.size === 1) && pinError == null;
+  const blocker = themeLoading ? 'The configuration’s kiosk look is still loading.' : kioskBlocker(selected.size, mode, pinError);
 
   async function apply() {
     const pkgs = [...selected];
@@ -295,8 +295,16 @@ export function DeviceKioskDialog({
           <Button size="lg" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" disabled={busy || !canApply} onClick={() => void apply()}>
-            {busy ? 'Sending…' : selected.size ? `Enter kiosk with ${selected.size} app${selected.size === 1 ? '' : 's'}` : 'Enter kiosk'}
+          <Button
+            size="lg"
+            variant="primary"
+            disabled={!!blocker}
+            disabledReason={blocker}
+            pending={busy}
+            pendingLabel="Sending…"
+            onClick={() => void apply()}
+          >
+            {selected.size ? `Enter kiosk with ${selected.size} app${selected.size === 1 ? '' : 's'}` : 'Enter kiosk'}
           </Button>
         </>
       }
@@ -356,11 +364,11 @@ export function DeviceKioskDialog({
           ) : null}
           {source === 'device' && apps ? (
             <>
-              <Button size="md" disabled={loadingIcons} onClick={() => void loadDeviceIcons()}>
-                {loadingIcons ? 'Loading icons…' : 'Load icons'}
+              <Button size="md" pending={loadingIcons} pendingLabel="Loading icons…" onClick={() => void loadDeviceIcons()}>
+                Load icons
               </Button>
-              <Button size="md" disabled={scanning} onClick={() => void scan()}>
-                {scanning ? 'Scanning…' : 'Re-scan'}
+              <Button size="md" pending={scanning} pendingLabel="Scanning…" onClick={() => void scan()}>
+                Re-scan
               </Button>
             </>
           ) : null}
@@ -576,8 +584,8 @@ export function ConfiguredKioskDialog({
           <Button size="lg" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" disabled={busy} onClick={() => void send()}>
-            {busy ? 'Sending…' : 'Return to kiosk'}
+          <Button size="lg" variant="primary" pending={busy} pendingLabel="Sending…" onClick={() => void send()}>
+            Return to kiosk
           </Button>
         </>
       }

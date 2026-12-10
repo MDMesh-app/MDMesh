@@ -47,6 +47,7 @@ import com.mdmesh.core.kiosk.ConfiguredSafeModeSetting
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskBackgroundPrefetchWorker
 import com.mdmesh.core.kiosk.KioskGuard
+import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.kiosk.GuardRecordStore
 import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
@@ -379,6 +380,18 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideUserSetup(@ApplicationContext context: Context): AndroidUserSetup = AndroidUserSetup(context)
+
+    /** One instance: the enrollment's hide, process starts and the heartbeat share its lock. */
+    @Provides
+    @Singleton
+    fun provideSetupQuiet(
+        @ApplicationContext context: Context,
+        restrictions: RestrictionAccess,
+        userSetup: AndroidUserSetup,
+    ): SetupQuiet = SetupQuiet(
+        context.getSharedPreferences(SetupQuiet.PREFS, Context.MODE_PRIVATE),
+        restrictions, userSetup::isComplete, { Boot.count(context) }, SystemClock::elapsedRealtime,
+    )
 
     @Provides
     @Singleton

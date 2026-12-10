@@ -2,12 +2,17 @@ package com.mdmesh.agent.provisioning
 
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.os.PersistableBundle
+import com.mdmesh.agent.MdmApplication
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.core.action.ResetPasswordTokenStore
 import com.mdmesh.core.config.ServerConfigStore
+import com.mdmesh.core.kiosk.EnrollmentHiddenApps
 import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.sync.CheckInWorker
@@ -62,9 +67,34 @@ class AdminPolicyComplianceActivity : Activity() {
             CheckInService.start(ctx)
         }
 
+        hideEnrollmentApps(ctx)
+
         // TODO: enforce mandatory baseline policy here before returning RESULT_OK.
         setResult(RESULT_OK)
         finish()
+    }
+
+    /**
+     * Before RESULT_OK, so the setup wizard has not yet reached the pages these apps add ([EnrollmentHiddenApps]).
+     * Device-Owner status can lag this activity (see [applyBaselinePolicy]), so what could not be hidden is retried
+     * for a few seconds in the background: the wizard still has Google's own pages to show first. Android 12 and later
+     * only, the versions it was designed for: Android 10 and 11 log the key as ignored, and before 10 enrollment never
+     * reaches this activity.
+     */
+    private fun hideEnrollmentApps(ctx: Context) {
+        val packages = EnrollmentHiddenApps.parse(extrasString(EnrollmentHiddenApps.EXTRA), ctx.packageName)
+        if (packages.isEmpty()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            Log.w(TAG, "${EnrollmentHiddenApps.EXTRA} ignored: below Android 12")
+            return
+        }
+        val app = application as MdmApplication
+        // Never in enrollment's way: whatever goes wrong here hides nothing, and setup goes on.
+        runCatching {
+            val device = EnrollmentHideDevice(ctx, app.setupQuiet)
+            EnrollmentHiddenApps.start(packages, device, EnrollmentHideDevice.progress(ctx), app.scope)
+        }
+            .onFailure { Log.w(TAG, "apps not hidden at enrollment", it) }
     }
 
     /** Benign Device-Owner baseline: auto-grant runtime permissions to managed apps so they
@@ -111,4 +141,8 @@ class AdminPolicyComplianceActivity : Activity() {
         intent.getParcelableExtra<PersistableBundle>(
             DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE,
         )?.getString(key)
+
+    private companion object {
+        const val TAG = "AdminPolicyCompliance"
+    }
 }

@@ -119,3 +119,15 @@ can arrive first or alone. Agents must not rely on the order: each command stand
 | `remote.stopSession` | — | `{ sessionId }`. Planned: no agent handler yet. |
 
 Per-type payload JSON Schemas go in `proto/payloads/` as the registry grows.
+
+## Provisioning admin-extras keys
+
+Read by the agent from the QR's (or NFC's) `PROVISIONING_ADMIN_EXTRAS_BUNDLE`, before it first reaches the server.
+The same rules as the rest of the contract: a key is never renamed, removed or repurposed, new keys are optional, and
+an agent ignores a key it doesn't know. Values are strings; a list is comma-separated.
+
+| key | meaning | first agent | min SDK |
+|-----|---------|-------------|---------|
+| `com.mdmesh.ENROLL_TOKEN` | the enrollment code | 0.1.0 | 24 |
+| `com.mdmesh.SERVER_URL` | the server the agent enrolls with | 0.1.0 | 24 |
+| `com.mdmesh.HIDE_PACKAGES` | system apps to hide during setup (`EnrollmentHiddenApps`); absent ones and those setup needs are left out | 0.7.0 | 31 |

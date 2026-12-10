@@ -131,3 +131,25 @@ ADB loop above is for the dev inner loop only.
 
 A configuration's kiosk waits for the setup wizard's remaining pages, capped (`UserSetup`, `SetupWait`); see
 [KIOSK.md](../docs/KIOSK.md#set-up-a-kiosk).
+
+Pages an OEM adds can be skipped instead, on Android 12 and later. The QR's admin extras bundle may name system apps
+to hide, comma-separated, under `com.mdmesh.HIDE_PACKAGES`; the agent hides them in `ADMIN_POLICY_COMPLIANCE`, before
+the wizard reaches their pages. On a Lenovo tablet, `com.tblenovo.setup,com.aura.oobe.lenovo` removes the
+navigation-mode and "setup complete" pages and the app promoter shown after setup. Hidden apps are not uninstalled, but
+they stay hidden: only a factory reset brings them back. See `EnrollmentHiddenApps`. Apps the device doesn't have are
+left out, and so are those setup needs (`EssentialPackages`: the setup wizard, launchers, keyboards, Settings,
+provisioning, the package installer, permission controller and verifier, core system apps, device admins and the
+agent); logcat says which and why. When nothing is left to hide, the agent does nothing else.
+
+Hiding an OEM's setup app can make the setup wizard crash when it next loads that app's part of its script. Closed, the
+wizard restarts on its short provisioned path and finishes, skipping the remaining pages, Google's included. So that no
+"has stopped" dialog waits for the person enrolling, the agent sets `DISALLOW_SYSTEM_ERROR_DIALOGS` before it hides
+anything. It lifts it after setup completes (seen after the last restart, or at the next 10-minute heartbeat), after 30
+minutes or the third reboot if setup never does, or at once if nothing could be hidden (`SetupQuiet`). Each crash only
+closes the wizard's top page, though, and it reopens its history back to the QR scanner. So the agent then restarts the
+wizard from scratch, opening its entry in a new task that replaces its own, which sends it down its short path to its
+exit, repeated a few times while an app is hidden and setup is not complete (`SetupWizardRestart`). The agent keeps
+where it is in that sequence, so after a process death it goes on at the next process start, with the restarts left and
+within the same 30-minute cap. Never by hiding the wizard's package: Android then treats it as uninstalled and deletes
+the Wi-Fi networks it saved, the setup Wi-Fi included. The restart has been seen working on a Lenovo TB311XU (Android
+16) only.

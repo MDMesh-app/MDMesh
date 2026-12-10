@@ -377,6 +377,19 @@ describe('Users & roles administration', () => {
     );
   });
 
+  it('says a save the server failed in words, not as the server’s key', async () => {
+    const fetch = open();
+    await rowAction('operator', 'Edit');
+    const dialog = within(await screen.findByRole('dialog'));
+    const name = await dialog.findByLabelText('Name');
+    refuseWrites(fetch, 'error.internal.server');
+    fireEvent.submit(name.closest('form')!);
+    expect(await dialog.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',
+    );
+  });
+
   it('asks for the caller’s own password when the server needs it for a change the form did not show', async () => {
     // Someone changed the account's email meanwhile, so this save would change it back
     const fetch = open();

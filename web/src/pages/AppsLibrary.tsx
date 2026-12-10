@@ -69,7 +69,7 @@ function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boole
 
 /**
  * Library: every deployable app in the library as a table (cards ≤ 900px), with the missing-checksum
- * notice, and per row Deploy plus the "…" menu (SHA-256 checksum, Remove from library), revealed on hover or focus.
+ * notice, and per row Deploy plus the "…" menu (SHA-256 checksum, Remove from library), shown at rest.
  */
 export function AppsLibrary({
   tabs,

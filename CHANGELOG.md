@@ -109,6 +109,9 @@ Fixes
   reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
   details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
   device.
+- Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
+  waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
+  installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

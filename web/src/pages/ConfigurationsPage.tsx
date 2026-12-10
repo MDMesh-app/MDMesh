@@ -472,10 +472,9 @@ function RowMenu({ c, onDelete }: { c: Configuration; onDelete?: () => void }) {
   return <Menu items={menu} label={`More for ${c.name}`} iconSize="xs" align="end" />;
 }
 
-/**
- * One configuration as a card: name, tags and description with its "…" menu (Delete); main app, apps and devices;
- * the sync bar; and its actions (Edit or View, Duplicate).
- */
+/** A card's facts, named the same while it loads. */
+const FACTS = { main: 'Main app', apps: 'Apps', devices: 'Devices' };
+
 /** A configuration card's shape (name, description, facts, sync bar, buttons) while the list loads. */
 function ConfigCardSkeleton() {
   const fact = (key: string, label: string, width: string) => ({ key, label, value: <Skeleton width={width} /> });
@@ -489,7 +488,7 @@ function ConfigCardSkeleton() {
         boxed
         className="v2-configs-card__meta"
         columns="minmax(0, 1.6fr) repeat(2, minmax(0, 1fr))"
-        cells={[fact('main', 'Main app', '70%'), fact('apps', 'Apps', '2ch'), fact('devices', 'Devices', '2ch')]}
+        cells={[fact('main', FACTS.main, '70%'), fact('apps', FACTS.apps, '2ch'), fact('devices', FACTS.devices, '2ch')]}
       />
       <div className="v2-configs-sync">
         <Skeleton height="6px" radius="full" />
@@ -503,6 +502,10 @@ function ConfigCardSkeleton() {
   );
 }
 
+/**
+ * One configuration as a card: name, tags and description with its "…" menu (Delete); main app, apps and devices;
+ * the sync bar; and its actions (Edit or View, Duplicate).
+ */
 function ConfigCard({
   c,
   apps,
@@ -538,13 +541,13 @@ function ConfigCard({
         className="v2-configs-card__meta"
         columns="minmax(0, 1.6fr) repeat(2, minmax(0, 1fr))"
         cells={[
-          { key: 'main', label: 'Main app', value: <MainApp c={c} apps={apps} assigned={assigned} /> },
+          { key: 'main', label: FACTS.main, value: <MainApp c={c} apps={apps} assigned={assigned} /> },
           {
             key: 'apps',
-            label: 'Apps',
+            label: FACTS.apps,
             value: assigned === undefined ? <Skeleton width="2ch" /> : assigned === null ? '—' : assigned.length,
           },
-          { key: 'devices', label: 'Devices', value: devices === undefined ? <Skeleton width="2ch" /> : devices },
+          { key: 'devices', label: FACTS.devices, value: devices === undefined ? <Skeleton width="2ch" /> : devices },
         ]}
       />
       <SyncCell row={sync} failed={syncFailed} loaded={syncLoaded} />

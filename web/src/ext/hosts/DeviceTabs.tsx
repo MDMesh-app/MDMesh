@@ -106,11 +106,16 @@ function tabItems(tabs: DeviceTabsState['tabs'], device?: DeviceContextValue) {
   });
 }
 
-/** The tab strip while the device loads: in place, so the tabs don't pop in, and inert until there is a panel. */
+const TABS_LABEL = 'Device sections';
+
+/**
+ * The tab strip while the device loads: in place, so the tabs don't pop in. Inert and hidden from assistive technology
+ * until there is a panel (the page's loading status speaks for it).
+ */
 export function DeviceTabsLoading({ tabs, active, idBase }: DeviceTabsState & { idBase: string }) {
   return (
-    <div inert>
-      <Tabs items={tabItems(tabs)} value={active ?? ''} onChange={() => {}} aria-label="Device sections" idBase={idBase} />
+    <div inert aria-hidden="true">
+      <Tabs items={tabItems(tabs)} value={active ?? ''} onChange={() => {}} aria-label={TABS_LABEL} idBase={idBase} />
     </div>
   );
 }
@@ -126,7 +131,7 @@ export function DeviceTabs({ tabs, active, select, idBase }: DeviceTabsState & {
         items={items}
         value={active ?? ''}
         onChange={(id, via) => select(id, { replace: via === 'keyboard' })}
-        aria-label="Device sections"
+        aria-label={TABS_LABEL}
         idBase={idBase}
       />
       {open ? (

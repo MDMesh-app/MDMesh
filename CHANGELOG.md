@@ -95,9 +95,9 @@ Fixes
   details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
   device.
 - Console: Escape in New user, Duplicate, Change password or Run action asks **Discard changes?** once something is
-  typed, and a click outside the dialog no longer closes it. A dialog opens on its first field or button, not Close.
-  After Change configuration or Delete on a selection, focus goes to the page instead of being lost. A failed sign-in
-  puts the cursor back in the password, and one that couldn't reach the server checks the connection line again.
+  typed. A dialog opens on its first field or button, not Close. After Change configuration or Delete on a selection,
+  focus goes to the page instead of being lost. A failed sign-in puts the cursor back in the password, and one that
+  couldn't reach the server checks the connection line again.
 - Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
   waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
   installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.

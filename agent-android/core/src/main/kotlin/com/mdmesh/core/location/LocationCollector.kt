@@ -23,10 +23,10 @@ import javax.inject.Singleton
 /**
  * Reads the device location for telemetry. Passive mode (default) returns the OS's freshest
  * last-known fix across providers — near-zero battery, no active GPS. Active mode requests one fresh
- * fix per call (API 30+), waiting 5 s (30 s for a first fix, at most every 15 min), falling back to
- * last-known. Off mode ("Do not track") returns null without touching [LocationManager] at all. Never
- * throws; returns null without a location permission, with location services off, or when no fix is
- * available.
+ * fix per call (API 30+), from GPS then network, waiting 5 s each (30 s for a first fix, at most every
+ * 15 min), falling back to last-known, which keeps its own time. Off mode ("Do not track") returns null
+ * without touching [LocationManager] at all. Never throws; returns null without a location permission,
+ * with location services off, or when no fix is available.
  */
 @Singleton
 class LocationCollector @Inject constructor(
@@ -75,14 +75,17 @@ class LocationCollector @Inject constructor(
     }.getOrNull()
 
     /**
-     * A fresh fix (API 30+) from the first enabled of GPS and network, or null when there is none to wait for. The
-     * cold-start budget is only spent when there is a provider to wait on.
+     * A fresh fix (API 30+) from the enabled providers in turn, GPS then network, or null when none gives one. Indoors
+     * GPS often has no fix, and the network provider (Wi-Fi, cell) does (#335). The first provider gets the cold-start
+     * budget, which is only spent when there is a provider to wait on.
      */
     private fun freshFix(lm: LocationManager, hasCachedFix: Boolean): Location? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val provider = FRESH_FIX_PROVIDERS.firstOrNull { lm.isProviderEnabled(it) }
-        val coldStart = provider != null && !hasCachedFix && coldStarts.tryUse()
-        return provider?.let { currentFix(lm, it, fixTimeoutSeconds(coldStart)) }
+        val providers = FRESH_FIX_PROVIDERS.filter { lm.isProviderEnabled(it) }
+        val coldStart = providers.isNotEmpty() && !hasCachedFix && coldStarts.tryUse()
+        return providers.withIndex().firstNotNullOfOrNull { (i, provider) ->
+            currentFix(lm, provider, fixTimeoutSeconds(coldStart && i == 0))
+        }
     }
 
     /** One fix from [provider] within [timeoutSeconds]; null on timeout or failure. */

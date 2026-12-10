@@ -3,6 +3,7 @@ package com.mdmesh.agent
 import android.Manifest
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -167,13 +168,13 @@ class OfflineKioskReturnTest {
             awaitCondition { locked() }
             repeat(RE_ENTRIES) { round ->
                 assertEquals(KioskResult.Ok, applier.exit())
-                awaitCondition { ui.rootInActiveWindow?.packageName?.toString() == oemHomePackage }
-                SystemClock.sleep(SETTLE_MS) // the exit's own announcement (HOME released) is heard before this
-                synchronized(heard) { heard.clear() }
+                awaitCondition { ui.rootInActiveWindow?.packageName?.toString() == oemHomePackage && !holdsHomeRole() }
+                SystemClock.sleep(SETTLE_MS) // the exit's own announcements (HOME released, role handed back)
                 openAgent()
                 awaitCondition { node("Return to kiosk")?.isEnabled == true }
                 click("Return to kiosk")
                 awaitCondition { node("Return to kiosk?") != null }
+                synchronized(heard) { heard.clear() } // from here on, only what going back in announces
                 click("Return to kiosk")
                 awaitCondition { locked() && store.load() == payload && synchronized(heard) { heard.isNotEmpty() } }
                 SystemClock.sleep(SETTLE_MS)
@@ -252,6 +253,11 @@ class OfflineKioskReturnTest {
     private fun locked(): Boolean =
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).lockTaskModeState ==
             ActivityManager.LOCK_TASK_MODE_LOCKED
+
+    /** The HOME role follows the claim, and the system hands it back seconds after an exit when the device is busy. */
+    private fun holdsHomeRole(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
 
     private fun node(text: String): AccessibilityNodeInfo? =
         findNode(ui.rootInActiveWindow) { it.text?.toString()?.equals(text, ignoreCase = true) == true }

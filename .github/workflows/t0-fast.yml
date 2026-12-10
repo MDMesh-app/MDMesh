@@ -45,7 +45,7 @@ jobs:
             # fragments into CHANGELOG.md, so it runs; changes/** alone doesn't, to keep fragment-only PRs cheap).
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
-            server: pom.xml, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
+            server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
             # CHANGELOG.md is built into the console (What's new) and its tests read every release's section, checked
             # against release/changelog-section.sh, and its Security labels against release/security-releases.py.
             web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
@@ -143,6 +143,14 @@ jobs:
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Build WAR
         run: mvn -B -DskipTests package
+      # .mvn/maven.config against a stub repository on 127.0.0.1 that answers 429 more often than Maven's defaults retry.
+      # It runs in the server image's build-stage Maven, pinned, so the runner's own Maven doesn't matter.
+      - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
+        name: Maven retries a 429
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584
+          tests/maven-retry/run.sh
       # The WAR's LICENSE, NOTICE and third-party list: every jar listed, each under an allowed licence (or a recorded
       # choice), compared with docs/licenses/inventory/ (docs/licenses/policy.md). Differences there only warn.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)

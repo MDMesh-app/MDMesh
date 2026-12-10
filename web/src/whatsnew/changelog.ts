@@ -145,6 +145,16 @@ export interface Notes {
   outro: Block[];
 }
 
+/**
+ * A Security section ("Security", "Security (agent 0.5.0)"), which every release with a security fix carries. Keyed on
+ * the label, not the kind: parseNotes files Security and "CI / release" alike as `other`.
+ */
+export const isSecurityGroup = (s: NotesSection): boolean => /^Security\b/.test(s.title);
+
+/** A section's top-level items and paragraphs: what its count says. */
+export const sectionSize = (s: NotesSection): number =>
+  s.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
+
 /** The section headings CHANGELOG.md uses, each alone on its line, with an optional "(…)" or ": text" after it. */
 const LABEL = /^(Upgrading|Heads-up|New|Fixes|Security|Under the hood|CI \/ release)( \([^)]*\))?(?::\s*(.*))?$/;
 const KIND: Readonly<Record<string, SectionKind>> = {

@@ -443,6 +443,21 @@ exited or credentials cleared while the older agent ran.
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
 
+### v0.6.4
+
+Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+**Settings → Agent rollout** is optional.
+
+- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). /recovery shows it right only
+  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor. On a quick start, run
+  `docker compose pull && docker compose up -d` after the update ([Quick-start installs](#quick-start-installs)).
+  From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs, /recovery shows a Roll back that
+  worked as a failed update.
+- **After a Roll back to 0.6.3 or earlier**, the console comes back as that release's and reads the Roll back the old
+  way. Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's
+  Server card show "Update rolled back" with **Open recovery**. /recovery shows the Roll back right once the 0.6.4
+  supervisor runs.
+
 ### v0.6.3
 
 - **App permissions outside kiosk.** Outside kiosk, apps MDMesh didn't install now show Android's permission question

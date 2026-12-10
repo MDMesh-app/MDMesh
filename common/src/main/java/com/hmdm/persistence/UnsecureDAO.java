@@ -589,9 +589,13 @@ public class UnsecureDAO {
                 && customerDAO.isServiceCustomerActive(user.getCustomerId());
     }
 
+    public boolean canManageCustomerAsTrustedOperator(int customerId) {
+        return customerDAO.canManageCustomerAsTrustedOperator(customerId);
+    }
+
     public boolean canEnrollForCustomer(int customerId) {
         SecurityContext context = SecurityContext.get();
-        return context.isSuperAdmin() ? customerDAO.canManageCustomerAsTrustedOperator(customerId)
+        return context.isSuperAdmin() ? canManageCustomerAsTrustedOperator(customerId)
                 : context.canAccessCustomer(customerId) && customerDAO.isServiceCustomerActive(customerId);
     }
 

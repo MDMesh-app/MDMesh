@@ -78,7 +78,8 @@ export function OverviewPage() {
 
 function FleetOverview() {
   const showRollout = usePermission(AGENT_ROLLOUT_ACCESS);
-  const data = useOverviewData(showRollout);
+  const user = useCurrentUser();
+  const data = useOverviewData(showRollout && !(user?.serviceMode && user.superAdmin));
   const now = useNow(30_000);
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
@@ -110,7 +111,6 @@ function FleetOverview() {
   // Nothing enrolled yet: the first-run steps instead of a fleet of zeros.
   // Only for someone who sees the whole fleet (a scoped user's empty view says nothing about the fleet) and may enroll;
   // anyone else gets the cards' own "No devices yet".
-  const user = useCurrentUser();
   const firstRun = !firstLoad && !unknown && data.total === 0 && canEnroll && !!user?.allDevices;
   const extensionStats = useHasExtensionStats();
 

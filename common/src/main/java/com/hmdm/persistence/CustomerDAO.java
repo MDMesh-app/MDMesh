@@ -280,7 +280,7 @@ public class CustomerDAO {
             user.setEmail(customer.getEmail());
             user.setUserRole(orgAdminRole);
 
-            userDAO.insert(user);
+            userDAO.insertInitialCustomerAdmin(user, customer.getId());
             log.info("Created customer account: {}", customer);
             log.info("Created customer admin account: {}", user.getLogin());
 

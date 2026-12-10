@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { searchDevices, type DeviceView } from '../../api/devices';
+import { searchDevices } from '../../api/devices';
 import {
   cancelRollout,
   createRollout,
   getRolloutTargetSummary,
+  getRolloutCandidates,
+  type RolloutCandidate,
   promoteRollout,
   type ActiveRollout,
   type RolloutCounts,
@@ -144,6 +146,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
 function CanaryPicker({
   open,
   version,
+  customerId,
   busy,
   error,
   onCancel,
@@ -151,17 +154,18 @@ function CanaryPicker({
 }: {
   open: boolean;
   version: string;
+  customerId?: number;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
   onStart: (numbers: string[]) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [devices, setDevices] = useState<DeviceView[]>([]);
+  const [devices, setDevices] = useState<RolloutCandidate[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Map<string, DeviceView>>(new Map());
+  const [selected, setSelected] = useState<Map<string, RolloutCandidate>>(new Map());
   const [retry, setRetry] = useState(0);
   const seq = useRef(0);
 
@@ -172,11 +176,13 @@ function CanaryPicker({
       () => {
         setLoading(true);
         setLoadErr(null);
-        searchDevices({ value: query.trim(), pageSize: PICKER_PAGE })
-          .then((r) => {
+        const results = customerId === undefined
+          ? searchDevices({ value: query.trim(), pageSize: PICKER_PAGE }).then((r) => r.devices)
+          : getRolloutCandidates(customerId, query.trim());
+        results.then((r) => {
             if (id !== seq.current) return;
-            setDevices(r.devices?.items ?? []);
-            setTotal(r.devices?.totalItemsCount ?? 0);
+            setDevices(r?.items ?? []);
+            setTotal(r?.totalItemsCount ?? 0);
           })
           .catch((e) => {
             if (id === seq.current) setLoadErr((e as Error).message || '');
@@ -188,9 +194,9 @@ function CanaryPicker({
       query ? 250 : 0,
     );
     return () => clearTimeout(t);
-  }, [open, query, retry]);
+  }, [open, query, retry, customerId]);
 
-  const toggle = (d: DeviceView) =>
+  const toggle = (d: RolloutCandidate) =>
     setSelected((s) => {
       const next = new Map(s);
       if (next.has(d.number)) next.delete(d.number);
@@ -243,7 +249,7 @@ function CanaryPicker({
         ) : null}
         <ul className="v2-settings-picker__list" aria-label="Devices" aria-busy={loading || undefined}>
           {devices.map((d) => (
-            <li key={d.id}>
+            <li key={d.number}>
               <Checkbox
                 checked={selected.has(d.number)}
                 onChange={() => toggle(d)}
@@ -284,11 +290,13 @@ export function RolloutSection({
   ro,
   status,
   statusLoaded,
+  customerId,
 }: {
   id: string;
   ro: RolloutState;
   status: UpdateStatus | null;
   statusLoaded: boolean;
+  customerId?: number;
 }) {
   const { rollout, loaded, loadError } = ro;
   const active = rolloutActive(rollout) ? rollout : null;
@@ -323,10 +331,10 @@ export function RolloutSection({
       setSummary(null);
       return;
     }
-    return getRolloutTargetSummary(apk.version)
+    return getRolloutTargetSummary(apk.version, customerId)
       .then((next) => { if (request === summaryRequest.current) setSummary(next); })
       .catch(() => { if (request === summaryRequest.current) setSummary(null); });
-  }, [apk?.available, apk?.version]);
+  }, [apk?.available, apk?.version, customerId]);
 
   // A rollout can finish during Settings' normal polling. Its target summary must be refreshed
   // when that active rollout disappears, otherwise the old incomplete summary offers it again.
@@ -356,7 +364,7 @@ export function RolloutSection({
         apkVersionCode: apk.versionCode,
         apkSha256: apk.sha256,
         canaryDeviceNumbers: numbers,
-      });
+      }, customerId);
       ro.set(created);
       setPicking(false);
       setErr(null);
@@ -373,7 +381,7 @@ export function RolloutSection({
     setBusy(true);
     setErr(null);
     try {
-      ro.set(await promoteRollout(active.id));
+      ro.set(await promoteRollout(active.id, customerId));
       void ro.refresh();
     } catch (e) {
       setErr(rolloutError(e));
@@ -389,7 +397,7 @@ export function RolloutSection({
     setBusy(true);
     setErr(null);
     try {
-      await cancelRollout(active.id);
+      await cancelRollout(active.id, customerId);
       ro.set(null);
       void ro.refresh();
     } catch (e) {
@@ -542,6 +550,7 @@ export function RolloutSection({
           key={pickSession}
           open={picking}
           version={apk.version}
+          customerId={customerId}
           busy={busy}
           error={pickErr}
           onCancel={() => setPicking(false)}

@@ -259,10 +259,11 @@ public class DeviceDAO extends AbstractDAO<Device> {
      */
     @Transactional
     public List<Device> updateDevicesConfiguration(Collection<Integer> ids, Integer configurationId) {
-        if (!isConfigurationUsableByUser(configurationId)) {
+        List<Device> before = lockAccessible(orderedIds(ids));
+        if (before.stream().map(Device::getCustomerId).distinct()
+                .anyMatch(owner -> !isConfigurationUsableByUser(configurationId, owner))) {
             throw SecurityException.onConfigurationAccessViolation(configurationId);
         }
-        List<Device> before = lockAccessible(orderedIds(ids));
         if (before.isEmpty()) {
             return before;
         }
@@ -390,7 +391,7 @@ public class DeviceDAO extends AbstractDAO<Device> {
         } else {
             if (sharedInstallation) ownerOfNewDevice(device);
             insertRecord(device, d -> {
-                requireUsableConfiguration(d.getConfigurationId(), null);
+                requireUsableConfiguration(d.getConfigurationId(), null, d.getCustomerId());
                 if (!SecurityContext.get().isResourceDeletionAllowed() && d.getGroups() != null && !d.getGroups().isEmpty()) {
                     throw SecurityException.onDeviceAccessViolation(d);
                 }
@@ -458,7 +459,7 @@ public class DeviceDAO extends AbstractDAO<Device> {
             if (agentNumber != null && !agentNumber.equals(device.getNumber())) {
                 throw new AgentDeviceRenameException(agentNumber);
             }
-            requireUsableConfiguration(device.getConfigurationId(), dbDevice.getConfigurationId());
+            requireUsableConfiguration(device.getConfigurationId(), dbDevice.getConfigurationId(), dbDevice.getCustomerId());
             boolean mayManageGroups = SecurityContext.get().isResourceDeletionAllowed();
             if (mayManageGroups) requireUsableGroups(device.getGroups(), dbDevice.getGroups());
             device.setCustomerId(dbDevice.getCustomerId());
@@ -528,25 +529,26 @@ public class DeviceDAO extends AbstractDAO<Device> {
     }
 
     /**
-     * <p>Checks if the current user may put devices into the configuration: it belongs to the user's customer and,
-     * for a user limited to some configurations, is one of those.</p>
+     * <p>Checks whether the configuration belongs to the device owner and the current user may use it.</p>
      */
-    public boolean isConfigurationUsableByUser(Integer configurationId) {
+    public boolean isConfigurationUsableByUser(Integer configurationId, int deviceOwner) {
         if (configurationId == null) {
             return true;
         }
-        return SecurityContext.get().getCurrentUser()
-                .map(u -> this.mapper.isCustomerConfiguration(configurationId, u.getCustomerId())
+        SecurityContext context = SecurityContext.get();
+        return context.getCurrentUser()
+                .map(u -> context.canAccessCustomer(deviceOwner)
+                        && this.mapper.isCustomerConfiguration(configurationId, deviceOwner)
                         && u.mayUseConfiguration(configurationId))
                 .orElse(false);
     }
 
     /** A device may be moved only into a configuration usable by the current user; keeping its current one is fine. */
-    private void requireUsableConfiguration(Integer configurationId, Integer currentConfigurationId) {
+    private void requireUsableConfiguration(Integer configurationId, Integer currentConfigurationId, int deviceOwner) {
         if (configurationId == null || configurationId.equals(currentConfigurationId)) {
             return;
         }
-        if (!isConfigurationUsableByUser(configurationId)) {
+        if (!isConfigurationUsableByUser(configurationId, deviceOwner)) {
             throw SecurityException.onConfigurationAccessViolation(configurationId);
         }
     }

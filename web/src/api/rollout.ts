@@ -49,27 +49,37 @@ export interface CreateRolloutRequest {
 }
 
 const BASE = '/private/agent/v1/rollout';
+const scope = (customerId?: number) => customerId === undefined ? '' : `?customerId=${customerId}`;
 
-/** The current canary/fleet rollout for this customer, or null if none is active. */
-export async function getActiveRollout(): Promise<ActiveRollout | null> {
-  return apiClient.get<ActiveRollout | null>(`${BASE}/active`);
+export type RolloutCandidate = { number: string; description?: string | null; lastUpdate?: number };
+
+export function getRolloutCandidates(customerId: number, query: string) {
+  return apiClient.get<{ items: RolloutCandidate[]; totalItemsCount: number }>(
+    `${BASE}/devices${scope(customerId)}&q=${encodeURIComponent(query)}`,
+  );
 }
 
-export async function getRolloutTargetSummary(targetVersion: string): Promise<RolloutTargetSummary> {
-  return apiClient.get<RolloutTargetSummary>(`${BASE}/summary?targetVersion=${encodeURIComponent(targetVersion)}`);
+/** The current canary/fleet rollout for this customer, or null if none is active. */
+export async function getActiveRollout(customerId?: number): Promise<ActiveRollout | null> {
+  return apiClient.get<ActiveRollout | null>(`${BASE}/active${scope(customerId)}`);
+}
+
+export async function getRolloutTargetSummary(targetVersion: string, customerId?: number): Promise<RolloutTargetSummary> {
+  const customer = customerId === undefined ? '' : `&customerId=${customerId}`;
+  return apiClient.get<RolloutTargetSummary>(`${BASE}/summary?targetVersion=${encodeURIComponent(targetVersion)}${customer}`);
 }
 
 /** Start a canary-stage rollout. Throws ApiError (e.g. a rollout is already active). */
-export async function createRollout(req: CreateRolloutRequest): Promise<ActiveRollout> {
-  return apiClient.post<ActiveRollout>(BASE, req);
+export async function createRollout(req: CreateRolloutRequest, customerId?: number): Promise<ActiveRollout> {
+  return apiClient.post<ActiveRollout>(`${BASE}${scope(customerId)}`, req);
 }
 
 /** Advance a canary rollout to the rest of the fleet. */
-export async function promoteRollout(id: number): Promise<ActiveRollout> {
-  return apiClient.post<ActiveRollout>(`${BASE}/${id}/promote`);
+export async function promoteRollout(id: number, customerId?: number): Promise<ActiveRollout> {
+  return apiClient.post<ActiveRollout>(`${BASE}/${id}/promote${scope(customerId)}`);
 }
 
 /** Stop offering the update (in-flight installs run their course). */
-export async function cancelRollout(id: number): Promise<void> {
-  await apiClient.post<void>(`${BASE}/${id}/cancel`);
+export async function cancelRollout(id: number, customerId?: number): Promise<void> {
+  await apiClient.post<void>(`${BASE}/${id}/cancel${scope(customerId)}`);
 }

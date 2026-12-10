@@ -171,7 +171,7 @@ public class AgentAdminResource {
             }
             owner = cfg.getCustomerId();
             // A user limited to some configurations may bind only one of those.
-            if (!(shared && SecurityContext.get().isSuperAdmin()) && !deviceDAO.isConfigurationUsableByUser(configurationId)) {
+            if (!(shared && SecurityContext.get().isSuperAdmin()) && !deviceDAO.isConfigurationUsableByUser(configurationId, owner)) {
                 logger.warn("Enrollment token refused: configuration {} is not usable by user {}", configurationId,
                         SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
                 return Response.ERROR("error.configuration.not.found");

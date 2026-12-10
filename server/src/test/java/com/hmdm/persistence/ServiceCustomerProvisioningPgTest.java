@@ -4,6 +4,7 @@ package com.hmdm.persistence;
 import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.User;
 import com.hmdm.security.SecurityException;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
@@ -15,6 +16,10 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.After;
 import org.junit.ClassRule;
 import org.junit.Test;
+
+import java.util.List;
+
+import static java.util.Collections.singletonList;
 
 import java.sql.Connection;
 
@@ -67,6 +72,27 @@ public class ServiceCustomerProvisioningPgTest {
         assertTrue(DB.get(DeviceDAO.class).insertDeviceWithinLimit(device, 0));
         assertEquals(owner, DB.scalar("SELECT customerId FROM devices WHERE id = " + device.getId()));
         assertEquals(group, DB.scalar("SELECT groupId FROM deviceGroups WHERE deviceId = " + device.getId()));
+
+        int next = DB.configuration(owner, "Second customer configuration");
+        int foreign = DB.configuration(other, "Foreign configuration");
+        DB.sql("INSERT INTO groups (name, customerId, enrollmentDefault) VALUES ('Other devices', "
+                + other + ", true)");
+        int foreignDevice = DB.scalar("INSERT INTO devices (number, customerId, configurationId) VALUES "
+                + "('trusted-foreign-device', " + other + ", " + foreign + ") RETURNING id");
+        DeviceDAO deviceDAO = DB.get(DeviceDAO.class);
+        assertThrows(SecurityException.class,
+                () -> deviceDAO.updateDevicesConfiguration(List.of(device.getId(), foreignDevice), next));
+        assertEquals(config.getId().intValue(),
+                DB.scalar("SELECT configurationId FROM devices WHERE id = " + device.getId()));
+        assertEquals(1, deviceDAO.updateDevicesConfiguration(singletonList(device.getId()), next).size());
+        Device edit = deviceDAO.getDeviceById(device.getId());
+        edit.setConfigurationId(foreign);
+        assertThrows(SecurityException.class, () -> deviceDAO.applyDeviceUpdate(edit));
+        edit.setConfigurationId(config.getId());
+        assertTrue(deviceDAO.applyDeviceUpdate(edit));
+        assertEquals(config.getId().intValue(),
+                DB.scalar("SELECT configurationId FROM devices WHERE id = " + device.getId()));
+
         assertThrows(java.sql.SQLException.class, () -> DB.sql("INSERT INTO devices(number, customerId, configurationId) "
                 + "VALUES ('platform-device', " + platform + ", " + config.getId() + ")"));
 
@@ -102,13 +128,14 @@ public class ServiceCustomerProvisioningPgTest {
         }
     }
 
-    @Test public void provisionedTenantUsesAValidTemplateAndCreatesNoDevice() throws Exception {
+    @Test public void serviceProviderProvisionsAStarterAdminAndNoDevices() throws Exception {
         int platform = DB.scalar("SELECT id FROM customers WHERE name = 'DEFAULT'");
         int template = DB.scalar("INSERT INTO configurations (name, customerId, pushOptions) VALUES " +
                 "('Test service starter', " + platform + ", 'mqttAlarm') RETURNING id");
         DB.sql("INSERT INTO settings (customerId, newDeviceConfigurationId, passwordLength, passwordStrength) VALUES (" +
                 platform + ", " + template + ", 12, 0)");
-        SecurityContext.init(Fakes.superAdmin(1, 1));
+        SecurityContext.init(Fakes.superAdmin(1, platform));
+        SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
         SecurityContext.get().confirmCurrentPassword();
         Customer customer = new Customer();
         customer.setName("Family " + System.nanoTime());
@@ -123,6 +150,10 @@ public class ServiceCustomerProvisioningPgTest {
         int defaultGroup = DB.scalar("SELECT id FROM groups WHERE enrollmentDefault AND customerId = " + id);
         assertEquals("mqttAlarm", DB.text("SELECT pushOptions FROM configurations WHERE customerId = " + id));
         assertEquals(1, DB.scalar("SELECT count(*) FROM users WHERE customerId = " + id + " AND passwordReset = true"));
+        User extra = new User();
+        extra.setCustomerId(id);
+        extra.setLogin("unapproved-extra-admin");
+        assertThrows(SecurityException.class, () -> DB.get(UserDAO.class).insert(extra));
         assertTrue(DB.text("SELECT serviceStatus FROM customers WHERE id = " + id).equals("active"));
 
         int config = DB.scalar("SELECT id FROM configurations WHERE customerId = " + id);

@@ -38,6 +38,49 @@ afterEach(() => {
 });
 
 describe('Agent rollout', () => {
+  it('scopes Trusted Family candidates and canary requests to the selected customer', async () => {
+    const fetch = stubApi((path, init) => {
+      const url = new URL(path, 'http://console');
+      if (url.pathname.endsWith('/service/customers/profile')) return { profile: 'trusted-family' };
+      if (url.pathname.endsWith('/service/customers')) return [
+        { id: 7, name: 'First family', serviceStatus: 'active' },
+        { id: 8, name: 'Second family', serviceStatus: 'active' },
+      ];
+      if (url.pathname.endsWith('/rollout/devices')) {
+        const number = url.searchParams.get('customerId') === '8' ? 'second-device' : 'first-device';
+        return { items: [{ number }], totalItemsCount: 1 };
+      }
+      if (url.pathname.endsWith('/rollout') && init?.method === 'POST') return canary(1);
+      return null;
+    });
+    const rest = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).startsWith('/update/status') ? new Response(JSON.stringify(STATUS)) : rest(input, init),
+    );
+    renderInConsole(<AppRoutes />, {
+      path: '/settings', user: { ...ROLES.superAdmin, serviceMode: true, platformOnly: false },
+    });
+
+    const customer = await screen.findByRole('combobox', { name: 'Rollout customer' });
+    await waitFor(() => expect(customer.hasAttribute('disabled')).toBe(false));
+    expect(fetch.mock.calls.some(([u]) => String(u).includes('/agent/v1/rollout'))).toBe(false);
+    fireEvent.click(customer);
+    fireEvent.click(await screen.findByRole('option', { name: 'Second family' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Roll out agent' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Choose canary devices' }));
+    fireEvent.click(await dialog.findByRole('checkbox', { name: 'second-device' }));
+    expect(dialog.queryByText('first-device')).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Start canary (1)' }));
+
+    await waitFor(() => {
+      const call = fetch.mock.calls.find(([u, init]) => String(u).endsWith('/rollout?customerId=8') && init?.method === 'POST');
+      expect(JSON.parse(String(call?.[1]?.body)).canaryDeviceNumbers).toEqual(['second-device']);
+    });
+    expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/rollout/active?customerId=8'))).toBe(true);
+    expect(fetch.mock.calls.some(([u]) => String(u).includes('/rollout/summary?targetVersion=0.5.0&customerId=8'))).toBe(true);
+    await settled();
+  });
+
   it('offers Finish, not Promote, when every device is in the canary', async () => {
     const fetch = open((p) => (p === '/agent/v1/rollout/active' ? canary(0) : null));
     await main().findByText(/Updating the agent to/);

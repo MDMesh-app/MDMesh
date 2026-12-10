@@ -24,10 +24,13 @@ const ROLLOUT_POLL_MS = 10000;
  * `set` (the answer of a promote, cancel or start) counts as the newest: a poll still in flight when it lands is
  * older than that action and is dropped, so it can't put the previous stage back on screen.
  */
-export function useActiveRollout(enabled = true): RolloutState {
+export function useActiveRollout(enabled = true, customerId?: number): RolloutState {
   const [rollout, setRollout] = useState<ActiveRollout | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedScope, setLoadedScope] = useState<number>();
+  const scope = useRef(customerId);
+  scope.current = customerId;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const on = useRef(true);
   const last = useRef<ActiveRollout | null>(null);
@@ -42,27 +45,32 @@ export function useActiveRollout(enabled = true): RolloutState {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!enabled) return;
+    if (!enabled || scope.current !== customerId) return;
     clearTimeout(timer.current);
     const id = ++seq.current;
     try {
-      const r = await getActiveRollout();
-      if (!on.current || id !== seq.current) return;
+      const r = await getActiveRollout(customerId);
+      if (!on.current || scope.current !== customerId || id !== seq.current) return;
       last.current = r;
       setRollout(r);
       setLoadError(null);
     } catch (e) {
-      if (!on.current || id !== seq.current) return;
+      if (!on.current || scope.current !== customerId || id !== seq.current) return;
       setLoadError((e as Error).message || 'Could not load the rollout.');
     }
+    setLoadedScope(customerId);
     setLoaded(true);
     arm();
-  }, [arm, enabled]);
+  }, [arm, enabled, customerId]);
   refreshRef.current = refresh;
 
   useEffect(() => {
     if (!enabled) return;
     on.current = true;
+    last.current = null;
+    setRollout(null);
+    setLoaded(false);
+    setLoadError(null);
     void refresh();
     return () => {
       on.current = false;
@@ -73,15 +81,17 @@ export function useActiveRollout(enabled = true): RolloutState {
 
   const set = useCallback(
     (r: ActiveRollout | null) => {
+      if (!on.current || scope.current !== customerId) return;
       seq.current++; // anything in flight was sent before this action's answer
       last.current = r;
       setRollout(r);
       arm();
     },
-    [arm],
+    [arm, customerId],
   );
 
-  return { rollout, loaded, loadError, refresh, set };
+  const current = enabled && loadedScope === customerId;
+  return { rollout: current ? rollout : null, loaded: current && loaded, loadError: current ? loadError : null, refresh, set };
 }
 
 export type Connection = { state: 'checking' } | { state: 'ok'; ms: number } | { state: 'down' };

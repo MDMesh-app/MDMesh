@@ -268,6 +268,20 @@ public class UserDAO extends AbstractDAO<User> {
     public void insert(User user) {
         requireConfirmedPassword("create user " + user.getLogin());
         checkGrantableAccess(user, null);
+        insertAccount(user);
+    }
+
+    /** Used only by CustomerDAO after inserting a new customer in the same transaction. */
+    void insertInitialCustomerAdmin(User user, int newCustomerId) {
+        requireConfirmedPassword("create the initial customer administrator");
+        if (!SecurityContext.get().isSuperAdmin() || user.getCustomerId() != newCustomerId
+                || !isOrgAdmin(user)) {
+            throw SecurityException.onAdminDataAccessViolation("create the initial customer administrator");
+        }
+        insertAccount(user);
+    }
+
+    private void insertAccount(User user) {
         if (quotas != null) {
             quotas.requireUserSlot(user.getCustomerId());
         }

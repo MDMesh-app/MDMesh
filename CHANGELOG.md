@@ -55,6 +55,8 @@ Fixes
   the answer counts both. It used to stop with an error partway through.
 - Console: signing out clears the return link to the previous account's page.
 - Shared console users need the customer administrator role to delete configurations or remove library apps and versions.
+- Shared Mode: Trusted Family superadmins can roll out agents per customer and reassign devices within their customer's
+  configurations. Service Provider operators can provision new customers, and account actions show failures in the dialog.
 - Console: the sidebar device count refreshes as you move between pages and while the console is visible.
 - Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
   one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,

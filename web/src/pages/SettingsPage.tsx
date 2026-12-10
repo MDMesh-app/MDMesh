@@ -30,6 +30,7 @@ import {
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { UsersSection } from './settings/UsersSection';
 import { DeviceGroupsSection } from './settings/DeviceGroupsSection';
+import { useTrustedCustomers } from '../data/useTrustedCustomers';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
 import { AGENT_ROLLOUT_ACCESS, CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -43,6 +44,10 @@ import { useWhatsNew } from '../whatsnew/WhatsNew';
 import './SettingsPage.css';
 
 const sharedMessages = defineMessages({
+  agentRollout: { id: 'settings.shared.agentRollout', defaultMessage: 'Agent rollout' },
+  rolloutCustomer: { id: 'settings.shared.rolloutCustomer', defaultMessage: 'Rollout customer' },
+  chooseRolloutCustomer: { id: 'settings.shared.chooseRolloutCustomer', defaultMessage: 'Choose a customer' },
+  noRolloutCustomers: { id: 'settings.shared.noRolloutCustomers', defaultMessage: 'No active customers available.' },
   trustedFamily: { id: "settings.shared.trustedFamily", defaultMessage: "Trusted family" },
   serviceProvider: { id: "settings.shared.serviceProvider", defaultMessage: "Service provider" },
   resolveTheRemainingPlatformOwned: { id: "settings.shared.resolveTheRemainingPlatformOwned", defaultMessage: "Resolve the remaining platform-owned devices before promoting." },
@@ -158,7 +163,14 @@ export function SettingsPage() {
   const { preference, setPreference } = useTheme();
   const sup = useSupervisor(5 * 60 * 1000);
   const showRollout = usePermission(AGENT_ROLLOUT_ACCESS);
-  const ro = useActiveRollout(showRollout);
+  const trustedRollout = showRollout && user?.serviceMode === true && user.superAdmin === true;
+  const [rolloutOwner, setRolloutOwner] = useState('');
+  const { customers: rolloutCustomers, error: rolloutCustomersError } = useTrustedCustomers(trustedRollout);
+  const rolloutCustomerId = trustedRollout
+    ? rolloutCustomers?.find((customer) => String(customer.id) === rolloutOwner)?.id
+    : undefined;
+  const rolloutReady = !trustedRollout || rolloutCustomerId !== undefined;
+  const ro = useActiveRollout(showRollout && rolloutReady, rolloutCustomerId);
   const { conn, recheck } = useConnection();
   const [pwOpen, setPwOpen] = useState(false);
   const [pwSession, setPwSession] = useState(0);
@@ -394,7 +406,28 @@ export function SettingsPage() {
       <UpdatesSection id={S.updates} sup={sup} rolloutHref={showRollout ? `#${S.agentRollout}` : undefined} />
     ),
     agentRollout: showRollout ? (
-      <RolloutSection id={S.agentRollout} ro={ro} status={s} statusLoaded={sup.loaded} />
+      <>
+        {trustedRollout ? (
+          <Card id={rolloutReady ? undefined : S.agentRollout} className="v2-settings-card">
+            {!rolloutReady ? <CardHeader title={intl.formatMessage(sharedMessages.agentRollout)} /> : null}
+            <Field
+              label={intl.formatMessage(sharedMessages.rolloutCustomer)}
+              help={rolloutCustomersError || (rolloutCustomers?.length === 0
+                ? intl.formatMessage(sharedMessages.noRolloutCustomers) : undefined)}
+            >
+              <Select value={rolloutOwner} disabled={!rolloutCustomers?.length}
+                onChange={(event) => setRolloutOwner(event.target.value)}>
+                <option value="">{intl.formatMessage(sharedMessages.chooseRolloutCustomer)}</option>
+                {rolloutCustomers?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+              </Select>
+            </Field>
+          </Card>
+        ) : null}
+        {rolloutReady ? (
+          <RolloutSection key={rolloutCustomerId ?? 'own'} id={S.agentRollout} ro={ro} status={s}
+            statusLoaded={sup.loaded} customerId={rolloutCustomerId} />
+        ) : null}
+      </>
     ) : null,
     enrollment: user?.serviceMode && user.superAdmin ? null : (
       <Card id={S.enrollment} aria-labelledby={`${S.enrollment}-title`} padding="rows" className="v2-settings-card">

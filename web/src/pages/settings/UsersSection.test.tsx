@@ -320,6 +320,18 @@ describe('Users & roles administration', () => {
     expect((dialog.getByRole('checkbox', { name: 'Warehouse' }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it('explains the customer plan limit when creating a user is refused', async () => {
+    const fetch = open();
+    refuseWrites(fetch, 'error.service.quota.users.exceeded');
+    const { dialog, form } = await fillNewUser();
+    fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: MY_SECRET } });
+    fireEvent.submit(form);
+
+    expect(await dialog.findByRole('alert')).toHaveProperty('textContent',
+      'Your user limit has been reached. Ask the service administrator to raise the plan limit.');
+    await settled();
+  });
+
   it('asks for the caller’s own password to create an account', async () => {
     const fetch = open();
     const { dialog, form } = await fillNewUser();

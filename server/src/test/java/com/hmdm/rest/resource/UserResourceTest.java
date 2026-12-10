@@ -2,6 +2,8 @@ package com.hmdm.rest.resource;
 
 import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.ServiceQuotaDAO;
+import com.hmdm.persistence.ServiceQuotaExceededException;
 import com.hmdm.persistence.UserDAO;
 import com.hmdm.persistence.domain.Settings;
 import com.hmdm.persistence.domain.User;
@@ -68,6 +70,7 @@ public class UserResourceTest {
     /** Runs at the next findById: what another request did while this one was between its reads. */
     private Runnable atNextRead;
     private UserDAO userDAO;
+    private boolean userQuotaFull;
     private LoginThrottle throttle;
     /** What CustomerMapper.isMultiTenant answers: false = a single-customer (private-mode) install. */
     private boolean multiTenant = false;
@@ -81,7 +84,11 @@ public class UserResourceTest {
     @Before
     public void setUp() {
         UserMapper mapper = fakeMapper();
-        userDAO = new UserDAO(mapper, ORG_ADMIN.getId());
+        userDAO = new UserDAO(mapper, ORG_ADMIN.getId(), new ServiceQuotaDAO(null, null, null, "shared") {
+            @Override public void requireUserSlot(int customerId) {
+                if (userQuotaFull) throw new ServiceQuotaExceededException("error.service.quota.users.exceeded");
+            }
+        });
         com.hmdm.testsupport.Fakes.FakeMapper<com.hmdm.persistence.mapper.CustomerMapper> customers =
                 new com.hmdm.testsupport.Fakes.FakeMapper<>(com.hmdm.persistence.mapper.CustomerMapper.class);
         customers.answer("isMultiTenant", a -> multiTenant);
@@ -106,6 +113,18 @@ public class UserResourceTest {
     @After
     public void tearDown() {
         SecurityContext.release();
+    }
+
+    @Test
+    public void userCreationDistinguishesThePlanLimitFromADuplicateLogin() {
+        signIn(orgAdmin);
+        userQuotaFull = true;
+
+        assertEquals("error.service.quota.users.exceeded",
+                resource.updateUser(newUser("new-operator", USER), null).getMessage());
+        assertEquals("error.duplicate.login",
+                resource.updateUser(newUser(tenantUser.getLogin(), USER), null).getMessage());
+        assertTrue(writes.isEmpty());
     }
 
     @Test

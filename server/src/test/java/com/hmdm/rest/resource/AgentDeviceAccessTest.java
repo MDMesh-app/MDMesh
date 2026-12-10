@@ -120,7 +120,8 @@ public class AgentDeviceAccessTest {
         FakeMapper<CustomerMapper> customerMapper = new FakeMapper<>(CustomerMapper.class)
                 .answer("findSharedOperatingProfile", a -> serviceProvider ? "service-provider" : "trusted-family")
                 .answer("findSharedOperatingProfileSealedAt", a -> null)
-                .answer("findServiceStatus", a -> customerActive ? "active" : "suspended");
+                .answer("findServiceStatus", a -> (Integer) a[0] == CUSTOMER + 1 ? null
+                        : customerActive ? "active" : "suspended");
         CustomerDAO customers = new CustomerDAO(customerMapper.mapper, null, null, null, null, null, null, "files", 2, null);
         UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, customers,
                 null, null, null, "files", 2, "launcher") {
@@ -246,6 +247,7 @@ public class AgentDeviceAccessTest {
                 return activeCanary ? Arrays.asList(VISIBLE, HIDDEN) : new ArrayList<String>();
             }
             @Override public List<RolloutDeviceRow> listCustomerDevices(int c) {
+                if (shared && c != CUSTOMER) return Collections.emptyList();
                 List<RolloutDeviceRow> rows = new ArrayList<>();
                 for (String n : Arrays.asList(VISIBLE, HIDDEN)) {
                     RolloutDeviceRow r = new RolloutDeviceRow();
@@ -342,15 +344,33 @@ public class AgentDeviceAccessTest {
         shared = true;
         login(true);
 
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.create(null).getMessage());
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.promote(77).getMessage());
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.cancel(77).getMessage());
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active().getMessage());
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.summary("1.0").getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.create(null, null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.promote(77, null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.cancel(77, null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active(null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.summary("1.0", null).getMessage());
         assertTrue(sideEffects.isEmpty());
 
-        login(Fakes.superAdmin(9, CUSTOMER));
-        assertEquals(Response.ResponseStatus.OK, rollouts.active().getStatus());
+        login(Fakes.superAdmin(9, CUSTOMER + 1));
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active(null).getMessage());
+        assertEquals(Response.ResponseStatus.OK, rollouts.active(CUSTOMER).getStatus());
+        assertEquals(Response.PERMISSION_DENIED().getStatus(), rollouts.active(CUSTOMER + 1).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.devices(CUSTOMER, "").getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.summary("2", CUSTOMER).getStatus());
+
+        RolloutResource.CreateRolloutRequest body = new RolloutResource.CreateRolloutRequest();
+        body.setTargetVersion("2");
+        body.setPackageName("com.example.agent");
+        body.setApkVersionCode(2);
+        body.setApkSha256(String.join("", Collections.nCopies(64, "a")));
+        body.setCanaryDeviceNumbers(Fakes.list(VISIBLE, "foreign-device"));
+        assertEquals(Response.ResponseStatus.OK, rollouts.create(body, CUSTOMER).getStatus());
+        assertTrue(sideEffects.contains("canary " + VISIBLE));
+        assertFalse(sideEffects.contains("canary foreign-device"));
+        assertEquals(Response.PERMISSION_DENIED().getStatus(), rollouts.promote(77, CUSTOMER + 2).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.promote(77, CUSTOMER).getStatus());
+        assertEquals(Response.PERMISSION_DENIED().getStatus(), rollouts.cancel(77, CUSTOMER + 2).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77, CUSTOMER).getStatus());
     }
 
     @Test
@@ -365,14 +385,15 @@ public class AgentDeviceAccessTest {
         body.setApkVersionCode(2);
         body.setApkSha256(new String(new char[64]).replace('\0', 'a'));
         body.setCanaryDeviceNumbers(Fakes.list(VISIBLE));
-        assertEquals(Response.ResponseStatus.OK, rollouts.create(body).getStatus());
+        assertEquals(Response.PERMISSION_DENIED().getStatus(), rollouts.create(body, CUSTOMER + 1).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.create(body, null).getStatus());
         assertTrue(sideEffects.contains("canary " + VISIBLE));
-        assertEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
-        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.promote(77, null).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77, null).getStatus());
 
         login(Fakes.user(11, CUSTOMER + 1, "edit_devices"));
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.promote(77).getMessage());
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.cancel(77).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.promote(77, null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.cancel(77, null).getMessage());
     }
 
     @Test
@@ -382,16 +403,16 @@ public class AgentDeviceAccessTest {
         User ordinary = Fakes.user(7, CUSTOMER, "edit_devices");
         ordinary.getUserRole().setId(3);
         login(ordinary);
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active().getMessage());
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.create(null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active(null).getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.create(null, null).getMessage());
 
         login(true);
         customerActive = false;
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.summary("2").getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.summary("2", null).getMessage());
 
         login(Fakes.superAdmin(9, CUSTOMER + 1));
         SecurityContext.get().setCrossCustomerSuperAdminAccess(false);
-        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active().getMessage());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), rollouts.active(null).getMessage());
         assertTrue(sideEffects.isEmpty());
     }
 
@@ -969,11 +990,11 @@ public class AgentDeviceAccessTest {
         body.setCanaryDeviceNumbers(Fakes.list(VISIBLE));
 
         // A group-limited user would hold the customer's single active rollout
-        assertNotEquals(Response.ResponseStatus.OK, rollouts.create(body).getStatus());
+        assertNotEquals(Response.ResponseStatus.OK, rollouts.create(body, null).getStatus());
         assertEquals(Collections.emptyList(), sideEffects);
 
         login(true);
-        assertEquals(Response.ResponseStatus.OK, rollouts.create(body).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.create(body, null).getStatus());
         assertTrue(sideEffects.toString(), sideEffects.contains("canary " + VISIBLE));
     }
 
@@ -987,28 +1008,28 @@ public class AgentDeviceAccessTest {
         body.setCanaryDeviceNumbers(Fakes.list("NOT-A-DEVICE"));
 
         login(true);
-        assertNotEquals(Response.ResponseStatus.OK, rollouts.create(body).getStatus());
+        assertNotEquals(Response.ResponseStatus.OK, rollouts.create(body, null).getStatus());
         assertEquals(Collections.emptyList(), sideEffects);
     }
 
     @Test
     public void cancellingTheFleetRolloutNeedsAccessToAllDevices() {
-        assertNotEquals(Response.ResponseStatus.OK, rollouts.cancel(77).getStatus());
+        assertNotEquals(Response.ResponseStatus.OK, rollouts.cancel(77, null).getStatus());
         assertEquals(Collections.emptyList(), sideEffects);
 
         login(true);
-        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77, null).getStatus());
     }
 
     @Test
     @SuppressWarnings("unchecked")
     public void activeRolloutProgressCountsOnlyTheUsersDevices() {
         active = true;   // a fleet-stage rollout over both devices
-        Map<String, Object> progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active().getData()).get("progress");
+        Map<String, Object> progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active(null).getData()).get("progress");
         assertEquals(1, ((com.hmdm.util.RolloutProgress.Counts) progress.get("fleet")).getTotal());
 
         login(true);
-        progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active().getData()).get("progress");
+        progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active(null).getData()).get("progress");
         assertEquals(2, ((com.hmdm.util.RolloutProgress.Counts) progress.get("fleet")).getTotal());
     }
 
@@ -1016,12 +1037,12 @@ public class AgentDeviceAccessTest {
     @SuppressWarnings("unchecked")
     public void rolloutTargetSummaryReportsWhetherEveryEligibleDeviceIsCurrent() {
         login(true);
-        Map<String, Object> pending = (Map<String, Object>) rollouts.summary("2").getData();
+        Map<String, Object> pending = (Map<String, Object>) rollouts.summary("2", null).getData();
         assertFalse((Boolean) pending.get("complete"));
         assertEquals(2, ((com.hmdm.util.RolloutProgress.Counts) pending.get("progress")).getOutstanding());
 
         rolloutDeviceVersion = "2";
-        Map<String, Object> current = (Map<String, Object>) rollouts.summary("2").getData();
+        Map<String, Object> current = (Map<String, Object>) rollouts.summary("2", null).getData();
         assertTrue((Boolean) current.get("complete"));
         assertEquals(2, ((com.hmdm.util.RolloutProgress.Counts) current.get("progress")).getUpdated());
     }
@@ -1034,7 +1055,7 @@ public class AgentDeviceAccessTest {
         activeCanary = true;
         rolloutDeviceVersion = "2";
 
-        Map<String, Object> view = (Map<String, Object>) rollouts.active().getData();
+        Map<String, Object> view = (Map<String, Object>) rollouts.active(null).getData();
 
         assertEquals("done", view.get("stage"));
         assertTrue(sideEffects.toString(), sideEffects.contains("stage done"));
@@ -1048,11 +1069,11 @@ public class AgentDeviceAccessTest {
         activeCanary = true;
         rolloutDeviceCaps = "{}";
 
-        Map<String, Object> view = (Map<String, Object>) rollouts.active().getData();
+        Map<String, Object> view = (Map<String, Object>) rollouts.active(null).getData();
 
         assertEquals("canary", view.get("stage"));
         assertFalse(sideEffects.toString(), sideEffects.contains("stage done"));
-        assertFalse((Boolean) ((Map<String, Object>) rollouts.summary("2").getData()).get("complete"));
+        assertFalse((Boolean) ((Map<String, Object>) rollouts.summary("2", null).getData()).get("complete"));
     }
 
     @Test
@@ -1064,7 +1085,7 @@ public class AgentDeviceAccessTest {
         rolloutDeviceVersion = "2";
         racedStage = "cancelled";
 
-        assertNull(rollouts.active().getData());
+        assertNull(rollouts.active(null).getData());
         assertFalse(sideEffects.toString(), sideEffects.contains("stage done"));
     }
 
@@ -1073,7 +1094,7 @@ public class AgentDeviceAccessTest {
         login(true);
         racedStage = "done";
 
-        assertEquals("error.rollout.stage", rollouts.promote(77).getMessage());
+        assertEquals("error.rollout.stage", rollouts.promote(77, null).getMessage());
         assertEquals(Collections.emptyList(), sideEffects);
     }
 
@@ -1082,7 +1103,7 @@ public class AgentDeviceAccessTest {
         login(true);
         racedStage = "done";
 
-        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.cancel(77, null).getStatus());
         assertEquals(Collections.emptyList(), sideEffects);
     }
 
@@ -1092,20 +1113,20 @@ public class AgentDeviceAccessTest {
         login(true);
         active = true;
         activeCanary = true; // both devices are canaries
-        Map<String, Object> progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active().getData()).get("progress");
+        Map<String, Object> progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active(null).getData()).get("progress");
         assertEquals(0, progress.get("others"));
 
         activeCanary = false;
-        progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active().getData()).get("progress");
+        progress = (Map<String, Object>) ((Map<String, Object>) rollouts.active(null).getData()).get("progress");
         assertEquals(2, progress.get("others"));
     }
 
     @Test
     public void promotingToTheWholeFleetNeedsAccessToAllDevices() {
-        assertNotEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
+        assertNotEquals(Response.ResponseStatus.OK, rollouts.promote(77, null).getStatus());
         assertEquals(Collections.emptyList(), sideEffects);
 
         login(true);
-        assertEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
+        assertEquals(Response.ResponseStatus.OK, rollouts.promote(77, null).getStatus());
     }
 }

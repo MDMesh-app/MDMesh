@@ -35,6 +35,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Comparator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -133,7 +135,7 @@ public class RolloutResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response create(CreateRolloutRequest body) {
+    public Response create(CreateRolloutRequest body, @QueryParam("customerId") Integer requestedCustomerId) {
         if (!canEditDevices("create rollout")) {
             return Response.PERMISSION_DENIED();
         }
@@ -141,7 +143,7 @@ public class RolloutResource {
         if (!canReachWholeFleet("create rollout")) {
             return Response.PERMISSION_DENIED();
         }
-        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        Optional<Integer> customerId = resolveCustomer(requestedCustomerId);
         if (!customerId.isPresent()) {
             return Response.PERMISSION_DENIED();
         }
@@ -167,10 +169,9 @@ public class RolloutResource {
 
         // The canary set: only device numbers of this customer that the user may access. Nothing is created
         // when none is left.
-        List<RolloutDeviceRow> rows = rolloutDAO.listCustomerDevices(cust);
+        List<RolloutDeviceRow> rows = visibleDevices(cust);
         Set<String> customerNumbers = new HashSet<>();
         for (RolloutDeviceRow row : rows) customerNumbers.add(row.getDeviceNumber());
-        customerNumbers.retainAll(deviceDAO.getDeviceNumbersAccessibleToUser());
         Set<String> canary = new HashSet<>(body.getCanaryDeviceNumbers());
         canary.retainAll(customerNumbers);
         if (canary.isEmpty()) {
@@ -220,10 +221,10 @@ public class RolloutResource {
     @POST
     @Path("/{id}/promote")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response promote(@PathParam("id") int id) {
+    public Response promote(@PathParam("id") int id, @QueryParam("customerId") Integer requestedCustomerId) {
         if (!canEditDevices("promote rollout")) return Response.PERMISSION_DENIED();
         if (!canReachWholeFleet("promote rollout")) return Response.PERMISSION_DENIED();
-        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        Optional<Integer> customerId = resolveCustomer(requestedCustomerId);
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         AgentRollout r = rolloutDAO.findById(id);
         if (r == null || !customerId.get().equals(r.getCustomerId())) return Response.PERMISSION_DENIED();
@@ -248,10 +249,10 @@ public class RolloutResource {
     @POST
     @Path("/{id}/cancel")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancel(@PathParam("id") int id) {
+    public Response cancel(@PathParam("id") int id, @QueryParam("customerId") Integer requestedCustomerId) {
         if (!canEditDevices("cancel rollout")) return Response.PERMISSION_DENIED();
         if (!canReachWholeFleet("cancel rollout")) return Response.PERMISSION_DENIED();
-        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        Optional<Integer> customerId = resolveCustomer(requestedCustomerId);
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         AgentRollout r = rolloutDAO.findById(id);
         if (r == null || !customerId.get().equals(r.getCustomerId())) return Response.PERMISSION_DENIED();
@@ -264,9 +265,9 @@ public class RolloutResource {
     @GET
     @Path("/active")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response active() {
+    public Response active(@QueryParam("customerId") Integer requestedCustomerId) {
         if (!canViewRollouts()) return Response.PERMISSION_DENIED();
-        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        Optional<Integer> customerId = resolveCustomer(requestedCustomerId);
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         AgentRollout r = completeCanaryWhenItIsTheWholeFleet(rolloutDAO.findActiveByCustomer(customerId.get()));
         return Response.OK(r == null ? null : buildView(r));
@@ -281,17 +282,14 @@ public class RolloutResource {
     @Path("/summary")
     @Produces(MediaType.APPLICATION_JSON)
     @ApiOperation(value = "Rollout target summary", notes = "Counts devices current, pending, outstanding, or ineligible for an agent version.")
-    public Response summary(@QueryParam("targetVersion") String targetVersion) {
+    public Response summary(@QueryParam("targetVersion") String targetVersion,
+                            @QueryParam("customerId") Integer requestedCustomerId) {
         if (!canViewRollouts()) return Response.PERMISSION_DENIED();
-        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        Optional<Integer> customerId = resolveCustomer(requestedCustomerId);
         if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
         if (isBlank(targetVersion)) return Response.ERROR("error.rollout.invalid");
 
-        Set<String> accessible = deviceDAO.getDeviceNumbersAccessibleToUser();
-        List<RolloutDeviceRow> rows = new ArrayList<>();
-        for (RolloutDeviceRow row : rolloutDAO.listCustomerDevices(customerId.get())) {
-            if (accessible.contains(row.getDeviceNumber())) rows.add(row);
-        }
+        List<RolloutDeviceRow> rows = visibleDevices(customerId.get());
         RolloutProgress.Counts counts = RolloutProgress.counts(targetVersion, rows,
                 rolloutDAO.listPendingInstallNumbers(customerId.get(), AGENT_PACKAGE));
 
@@ -300,6 +298,57 @@ public class RolloutResource {
         view.put("progress", counts);
         view.put("complete", RolloutProgress.isComplete(counts));
         return Response.OK(view);
+    }
+
+    @GET
+    @Path("/devices")
+    @Produces(MediaType.APPLICATION_JSON)
+    @ApiOperation(value = "Canary candidates for a Trusted Family customer")
+    public Response devices(@QueryParam("customerId") Integer requestedCustomerId, @QueryParam("q") String query) {
+        if (!canEditDevices("list canary candidates") || !unsecureDAO.isSharedInstallation()
+                || !SecurityContext.get().isSuperAdmin()) return Response.PERMISSION_DENIED();
+        Optional<Integer> customerId = resolveCustomer(requestedCustomerId);
+        if (!customerId.isPresent()) return Response.PERMISSION_DENIED();
+
+        String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        List<Map<String, Object>> items = new ArrayList<>();
+        int total = 0;
+        List<RolloutDeviceRow> rows = new ArrayList<>(rolloutDAO.listCustomerDevices(customerId.get()));
+        rows.sort(Comparator.comparing(RolloutDeviceRow::getDeviceNumber));
+        for (RolloutDeviceRow row : rows) {
+            String description = row.getDescription();
+            if (!row.getDeviceNumber().toLowerCase(Locale.ROOT).contains(filter)
+                    && (description == null || !description.toLowerCase(Locale.ROOT).contains(filter))) continue;
+            total++;
+            if (items.size() == 200) continue;
+            Map<String, Object> device = new LinkedHashMap<>();
+            device.put("number", row.getDeviceNumber());
+            device.put("description", description);
+            device.put("lastUpdate", row.getLastUpdate());
+            items.add(device);
+        }
+        return Response.OK(Map.of("items", items, "totalItemsCount", total));
+    }
+
+    /** Shared operators must explicitly choose an active customer. Other callers are scoped to their own. */
+    private Optional<Integer> resolveCustomer(Integer requestedCustomerId) {
+        SecurityContext context = SecurityContext.get();
+        if (unsecureDAO.isSharedInstallation() && context.isSuperAdmin()) {
+            return requestedCustomerId != null && unsecureDAO.canManageCustomerAsTrustedOperator(requestedCustomerId)
+                    ? Optional.of(requestedCustomerId) : Optional.empty();
+        }
+        return context.getCurrentCustomerId().filter(id -> requestedCustomerId == null || id.equals(requestedCustomerId));
+    }
+
+    private List<RolloutDeviceRow> visibleDevices(int customerId) {
+        List<RolloutDeviceRow> rows = rolloutDAO.listCustomerDevices(customerId);
+        if (unsecureDAO.isSharedInstallation() && SecurityContext.get().isSuperAdmin()) return rows;
+        Set<String> accessible = deviceDAO.getDeviceNumbersAccessibleToUser();
+        List<RolloutDeviceRow> visible = new ArrayList<>();
+        for (RolloutDeviceRow row : rows) {
+            if (accessible.contains(row.getDeviceNumber())) visible.add(row);
+        }
+        return visible;
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------
@@ -372,11 +421,7 @@ public class RolloutResource {
     private Map<String, Object> buildView(AgentRollout r) {
         int cust = r.getCustomerId();
         // Progress counts only the devices the current user may access
-        Set<String> accessible = deviceDAO.getDeviceNumbersAccessibleToUser();
-        List<RolloutDeviceRow> rows = new ArrayList<>();
-        for (RolloutDeviceRow row : rolloutDAO.listCustomerDevices(cust)) {
-            if (accessible.contains(row.getDeviceNumber())) rows.add(row);
-        }
+        List<RolloutDeviceRow> rows = visibleDevices(cust);
         Set<String> pending = rolloutDAO.listPendingInstallNumbers(cust, r.getPackageName());
         Set<String> canary = new HashSet<>(rolloutDAO.listCanaryNumbers(r.getId()));
         List<RolloutDeviceRow> canaryRows = filter(rows, canary, true);

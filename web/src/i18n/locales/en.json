@@ -423,8 +423,14 @@
   "settings.shared.activeProfile": {
     "defaultMessage": "Active profile"
   },
+  "settings.shared.agentRollout": {
+    "defaultMessage": "Agent rollout"
+  },
   "settings.shared.cancel": {
     "defaultMessage": "Cancel"
+  },
+  "settings.shared.chooseRolloutCustomer": {
+    "defaultMessage": "Choose a customer"
   },
   "settings.shared.continueToFinalConfirmation": {
     "defaultMessage": "Continue to final confirmation"
@@ -446,6 +452,9 @@
   },
   "settings.shared.noConfigurationsAvailable": {
     "defaultMessage": "No configurations available."
+  },
+  "settings.shared.noRolloutCustomers": {
+    "defaultMessage": "No active customers available."
   },
   "settings.shared.operatingProfile": {
     "defaultMessage": "Operating profile"
@@ -479,6 +488,9 @@
   },
   "settings.shared.reviewServiceProviderPromotion": {
     "defaultMessage": "Review service-provider promotion"
+  },
+  "settings.shared.rolloutCustomer": {
+    "defaultMessage": "Rollout customer"
   },
   "settings.shared.serviceProvider": {
     "defaultMessage": "Service provider"

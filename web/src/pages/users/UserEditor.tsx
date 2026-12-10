@@ -25,6 +25,7 @@ import {
   Skeleton,
   type Rule,
 } from '../../ui';
+import { quotaErrorText } from '../appsModel';
 import { MIN_LENGTH } from '../settings/ChangePasswordModal';
 
 const sharedMessages = defineMessages({
@@ -218,7 +219,7 @@ export function UserEditor({
         setAskCurrent(true);
         setError('Enter your current password to save this change.');
       } else {
-        setError(managementError(e));
+        setError(quotaErrorText(e, intl) ?? managementError(e));
       }
     } finally {
       setBusy(false);

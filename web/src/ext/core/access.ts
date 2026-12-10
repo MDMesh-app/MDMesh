@@ -71,7 +71,7 @@ export const CORE_ACTION_ACCESS = {
    * an agent rollout, and then canReachWholeFleet: a user limited to some device groups may not, as the one active
    * rollout is the whole fleet's.
    */
-  rollout: { ...EDIT_DEVICES, when: (context) => AGENT_ROLLOUT_ACCESS.when(context) && context.user.allDevices },
+  rollout: { ...EDIT_DEVICES, when: (context) => AGENT_ROLLOUT_ACCESS.when(context) && (context.user.superAdmin || context.user.allDevices) },
   /**
    * The device name's pencil: DeviceResource POST /{id}/description checks edit_device_desc (Observer lost it in
    * 26.10.13).

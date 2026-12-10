@@ -61,6 +61,9 @@ code. A duplicate stays with the source configuration's customer. Each enrolled 
 that owns its configuration and joins that customer's default device group. Use your own family customer for personal
 devices. Built-in platform templates are separate from customer configurations.
 
+In **Settings → Agent rollout**, select an active customer before starting or reviewing a rollout. Canary selection,
+progress, promotion, and cancellation all apply to that customer's fleet. Repeat for each customer you intend to update.
+
 Before promoting to Service Provider, resolve any devices owned by the platform from an older installation. Remove
 those records or reset and re-enroll the devices under a customer. Promotion stops old platform enrollment codes.
 Customer-owned devices, configurations, and enrollment codes keep their existing ownership.

@@ -96,6 +96,10 @@ Fixes
   no longer reach, or reading or saving its application settings, says permission denied, not a server error.
 - **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
   skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
+- Console: on a touch screen, a tapped button, row or menu no longer stays grey as if the pointer were still over it.
+  Sidebar links, tabs, section links, the password reveal and picker rows darken while pressed, as buttons already
+  did. A disabled control fades as a whole, label included, and a disabled text field keeps its value readable on a
+  grey fill. A tooltip shows above a toast, and the drawer on phones closes as quickly as dialogs do.
 - Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
   network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
   old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).

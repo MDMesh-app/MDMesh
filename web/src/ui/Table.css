@@ -33,8 +33,10 @@
 .v2 .v2-table--compact tbody tr {
   height: var(--row-compact);
 }
-.v2 .v2-table tbody tr:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-table tbody tr:hover {
+    background: var(--hover);
+  }
 }
 .v2 .v2-table tbody tr.is-selected {
   background: var(--row-selected);

@@ -93,8 +93,15 @@
 
 /* Chip: a Badge you can press (link or button). Keeps its tone colour on hover. A labelled button, so it keeps the
    soft tone line (see the text-button note in Button.css). */
-.v2 .v2-chip {
+/* Its underline is there at rest in transparent (a link chip too), so hover only eases the colour in. */
+.v2 .v2-chip,
+.v2 a.v2-chip {
   cursor: pointer;
+  text-decoration: underline transparent;
+  text-underline-offset: 0.2em;
+  transition-property: filter, text-decoration-color;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
 }
 .v2 .v2-chip.v2-badge--ok,
 .v2 .v2-chip.v2-badge--ok:hover {
@@ -117,12 +124,15 @@
   color: var(--text-2);
 }
 .v2 .v2-chip:hover {
-  filter: brightness(0.97);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-decoration-color: currentColor;
 }
-[data-theme='dark'] .v2 .v2-chip:hover {
-  filter: brightness(1.15);
+@media (hover: hover) {
+  .v2 .v2-chip:hover {
+    filter: brightness(0.97);
+  }
+  [data-theme='dark'] .v2 .v2-chip:hover {
+    filter: brightness(1.15);
+  }
 }
 /* Pressed: the edge takes the text colour (the border is always there, so nothing shifts). */
 .v2 .v2-chip.is-pressed {

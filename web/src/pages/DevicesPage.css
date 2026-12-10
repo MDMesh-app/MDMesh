@@ -99,10 +99,14 @@
   border-radius: var(--radius-card);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-micro) var(--ease);
+  transition-property: background-color, border-color;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
 }
-.v2 .v2-devices-card:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .v2 .v2-devices-card:not(.is-selected):hover {
+    background: var(--hover);
+  }
 }
 .v2 .v2-devices-card.is-selected {
   border-color: var(--border-strong);

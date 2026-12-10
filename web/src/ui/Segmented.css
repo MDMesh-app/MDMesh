@@ -50,6 +50,9 @@
 .v2 .v2-seg__opt:not(.is-selected, :disabled):hover {
   color: var(--ink);
 }
+.v2 .v2-seg__opt:not(.is-selected, :disabled):active {
+  color: var(--text-2);
+}
 .v2 .v2-seg__opt.is-selected {
   background: var(--seg-selected);
   box-shadow: var(--elev-1);

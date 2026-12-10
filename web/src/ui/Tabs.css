@@ -26,7 +26,7 @@
   opacity: 1;
 }
 .v2 .v2-tabs[data-indicator='ready']::after {
-  transition: transform var(--dur-enter) var(--ease);
+  transition: transform var(--dur-micro) var(--ease);
 }
 .v2 .v2-tabs__tab {
   position: relative;
@@ -53,6 +53,9 @@
 .v2 .v2-tabs__tab:not(.is-selected, :disabled, .is-disabled):hover {
   color: var(--ink);
 }
+.v2 .v2-tabs__tab:not(.is-selected, :disabled, .is-disabled):active {
+  color: var(--text-2);
+}
 .v2 .v2-tabs__tab.is-selected {
   color: var(--ink);
 }
@@ -73,6 +76,9 @@
 }
 .v2 a.v2-tabs__tab:not(.is-selected):hover {
   color: var(--ink);
+}
+.v2 a.v2-tabs__tab:not(.is-selected):active {
+  color: var(--text-2);
 }
 .v2 a.v2-tabs__tab.is-selected {
   color: var(--ink);

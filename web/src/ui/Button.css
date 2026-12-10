@@ -62,9 +62,11 @@
   border-color: var(--ink);
   color: var(--on-ink);
 }
-.v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):hover {
-  background: var(--ink-hover);
-  border-color: var(--ink-hover);
+@media (hover: hover) {
+  .v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--ink-hover);
+    border-color: var(--ink-hover);
+  }
 }
 .v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):active {
   background: var(--ink-pressed);
@@ -77,7 +79,12 @@
   border-color: var(--danger);
   color: var(--on-danger);
 }
-.v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):hover,
+@media (hover: hover) {
+  .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--danger-hover);
+    border-color: var(--danger-hover);
+  }
+}
 .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):active {
   background: var(--danger-hover);
   border-color: var(--danger-hover);
@@ -122,18 +129,20 @@
   color: var(--text);
 }
 
-.v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):hover,
-.v2 .v2-btn--subtle:not(:disabled, [aria-disabled='true']):hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):hover {
-  background: var(--pressed);
-  color: var(--ink);
-}
-.v2 .v2-btn--danger:not(:disabled, [aria-disabled='true']):hover {
-  background: var(--alert-soft);
-  border-color: var(--alert-line);
+@media (hover: hover) {
+  .v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):hover,
+  .v2 .v2-btn--subtle:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--pressed);
+    color: var(--ink);
+  }
+  .v2 .v2-btn--danger:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--alert-soft);
+    border-color: var(--alert-line);
+  }
 }
 .v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):active,
 .v2 .v2-btn--subtle:not(:disabled, [aria-disabled='true']):active,
@@ -181,16 +190,23 @@
   width: var(--control-lg);
   height: var(--control-lg);
 }
-.v2 .v2-iconbtn:not(:disabled):hover,
 .v2 .v2-iconbtn[aria-expanded='true'] {
   border-color: var(--border-strong);
   background: var(--hover);
   color: var(--ink);
 }
-.v2 .v2-iconbtn:not(:disabled):active {
+@media (hover: hover) {
+  .v2 .v2-iconbtn:not(:disabled, [aria-disabled='true']):hover {
+    border-color: var(--border-strong);
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.v2 .v2-iconbtn:not(:disabled, [aria-disabled='true']):active {
   background: var(--pressed);
 }
-.v2 .v2-iconbtn:disabled {
+.v2 .v2-iconbtn:disabled,
+.v2 .v2-iconbtn[aria-disabled='true'] {
   opacity: var(--disabled-opacity);
   cursor: default;
 }

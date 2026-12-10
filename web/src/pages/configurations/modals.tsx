@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { defineMessages, useIntl, type IntlShape } from 'react-intl';
 import {
   copyConfiguration,
   deleteConfiguration,
@@ -26,6 +27,30 @@ import './modals.css';
 import { apiErrorText } from '../../api/errorText';
 
 const errMessage = apiErrorText;
+
+const messages = defineMessages({
+  duplicate: {
+    id: 'configurations.name.duplicate',
+    defaultMessage:
+      'Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end.',
+  },
+});
+
+/** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
+export const duplicateName = (intl: IntlShape, e: unknown) =>
+  errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
+
+/**
+ * A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. A scan
+ * from each end, as a regular expression takes time in the square of a long run of spaces.
+ */
+export const trimName = (name: string) => {
+  let start = 0;
+  let end = name.length;
+  while (start < end && name[start] === ' ') start++;
+  while (end > start && name[end - 1] === ' ') end--;
+  return name.slice(start, end);
+};
 
 /**
  * Copy a configuration on the server under a new name (classic CopyModal: "Copy" / "Use as template"). The server
@@ -103,23 +128,23 @@ function CopyForm({
   onDone: (name: string, id: number | null) => void;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const offered = `${source.name} copy`;
   const [name, setName] = useState(offered);
   const [error, setError] = useState<string | null>(null);
 
   async function go(e: FormEvent) {
     e.preventDefault();
-    const n = name.trim();
+    const n = trimName(name);
     if (!n || source.id == null) return;
     setBusy(true);
     setError(null);
     try {
       await copyConfiguration(source.id, n, source.description as string | undefined);
     } catch (err) {
-      const msg = errMessage(err);
-      const dup = /duplicate/i.test(msg);
-      if (dup) setError('A configuration with that name exists.');
-      toast.push('err', 'Duplicate failed', dup ? 'A configuration with that name exists.' : msg);
+      const dup = duplicateName(intl, err);
+      if (dup) setError(dup);
+      toast.push('err', 'Duplicate failed', dup ?? errMessage(err));
       setBusy(false);
       return;
     }
@@ -153,7 +178,7 @@ function CopyForm({
         <Button size="lg" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" type="submit" disabled={busy || !name.trim()}>
+        <Button size="lg" variant="primary" type="submit" disabled={busy || !trimName(name)}>
           {busy ? 'Duplicating…' : 'Duplicate'}
         </Button>
       </div>

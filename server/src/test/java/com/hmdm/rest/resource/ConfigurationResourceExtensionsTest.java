@@ -180,6 +180,23 @@ public class ConfigurationResourceExtensionsTest {
         assertEquals(Response.ResponseStatus.OK, resource.copyConfiguration(copy).getStatus());
     }
 
+    /** Trimming takes time in step with the name's length: a regular expression took seconds on 80,000 spaces. */
+    @Test(timeout = 10000)
+    public void aNameOfAMillionSpacesIsRefusedQuickly() {
+        SecurityContext.init(Fakes.user(5, 1, "configurations", "add_config", "copy_config"));   // the timeout's thread has none
+        String spaces = new String(new char[1000000]).replace('\0', ' ');
+        Configuration save = configuration(3, null);
+        save.setName("x" + spaces + "x");
+        assertEquals("name must be at most " + ConfigurationResource.MAX_NAME_LENGTH + " characters",
+                Fakes.badRequestMessage(() -> resource.updateConfiguration(save)));
+        Configuration copy = new Configuration();
+        copy.setId(3);
+        copy.setName("x" + spaces + "x");
+        assertEquals("name must be at most " + ConfigurationResource.MAX_NAME_LENGTH + " characters",
+                Fakes.badRequestMessage(() -> resource.copyConfiguration(copy)));
+        SecurityContext.release();
+    }
+
     /** The column counts characters as PostgreSQL does: an emoji is one, though Java's length() counts two. */
     @Test
     public void aNameIsMeasuredInCharactersAsTheColumnCountsThem() {

@@ -439,9 +439,42 @@ exited or credentials cleared while the older agent ran.
   waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
   configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
   even once setup is done.
+- **Configuration names must be unique within a customer before you update.** The rule ignores upper and lower case
+  and spaces at either end. On a quick start, run this check before you select **Update**:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT customerId, string_agg(id || ': ' || name, ', ') FROM configurations WHERE customerId IS NOT NULL GROUP BY customerId, lower(btrim(name)) HAVING count(*) > 1"
+  ```
+
+  Rename all but one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update`
+  runs the same check and stops until you have renamed them. So does the native installer, which leaves the server
+  running when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
+  it again:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE configurations SET name = 'Kiosk 2' WHERE id = 31"
+  ```
+
+  On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
+  configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
+
+### v0.6.4
+
+Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+**Settings → Agent rollout** is optional.
+
+- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). /recovery shows it right only
+  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor. On a quick start, run
+  `docker compose pull && docker compose up -d` after the update ([Quick-start installs](#quick-start-installs)).
+  From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs, /recovery shows a Roll back that
+  worked as a failed update.
+- **After a Roll back to 0.6.3 or earlier**, the console comes back as that release's and reads the Roll back the old
+  way. Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's
+  Server card show "Update rolled back" with **Open recovery**. /recovery shows the Roll back right once the 0.6.4
+  supervisor runs.
 
 ### v0.6.3
 

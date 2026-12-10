@@ -21,6 +21,8 @@ Upgrading
   run the check in [UPGRADING.md](docs/UPGRADING.md#unreleased) before you select **Update**. Otherwise the update
   fails its checks and rolls back by itself.
 - Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
+- The database adds one column (`configurations.modifyAccounts`) on start. Existing configurations leave accounts
+  unmanaged.
 
 New
 - Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
@@ -30,6 +32,10 @@ New
   settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
   recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
   only.
+- Configurations can block adding and removing accounts (Security → **Accounts**), so nobody adds a second Google
+  account to a managed phone or removes the one it was set up with. Accounts already on the device stay, and an app that
+  manages its own accounts can still add them itself. Needs agent 0.7.0; Not managed lifts a block the configuration set
+  (#141).
 
 Fixes
 - Saving or duplicating a configuration with a name already in use no longer fails with a general error or creates a
@@ -115,6 +121,7 @@ Under the hood
 - Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
   An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
   when another rule in the same configuration failed.
+- Agent protocol 1.13: the `modifyAccounts` policy key (additive).
 
 ## v0.6.4 — 2026-12-09
 

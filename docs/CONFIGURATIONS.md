@@ -59,7 +59,7 @@ Most of these settings have three states:
 | Section | Settings |
 |---------|----------|
 | Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
-| Security | **Camera**, **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
+| Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
 
 **Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
 blocked included. To lift a block, set the setting to **Allow**. The exceptions:
@@ -67,6 +67,8 @@ blocked included. To lift a block, set the setting to **Allow**. The exceptions:
 - **Wi-Fi radio** and **Location services**: Not managed lifts their lock.
 - **Camera** (agent 0.5.0 or later): Not managed restores the camera after an MDMesh camera block.
 - **Bluetooth** and **USB storage** (agent 0.7.0 or later): Not managed lifts an MDMesh block.
+- **Accounts** (agent 0.7.0 or later): Not managed lifts a block the configuration set on adding and removing accounts.
+  Block stops people adding accounts; an app that manages its own accounts can still add them itself.
 - **Safe Mode** (agent 0.3.7 or later): Not managed blocks Safe Mode on a configuration with kiosk on and on any
   device in kiosk, and otherwise allows it, lifting an earlier block.
 

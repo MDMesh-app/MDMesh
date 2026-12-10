@@ -5,6 +5,7 @@ import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.UserRestrictionToggle
 import com.mdmesh.policy.UserRestrictions.DISALLOW_BLUETOOTH
+import com.mdmesh.policy.UserRestrictions.DISALLOW_MODIFY_ACCOUNTS
 import com.mdmesh.policy.UserRestrictions.DISALLOW_MOUNT_PHYSICAL_MEDIA
 import com.mdmesh.policy.UserRestrictions.DISALLOW_USB_FILE_TRANSFER
 import org.junit.Assert.assertEquals
@@ -88,6 +89,16 @@ class UserRestrictionToggleTest {
     @Test fun `release lifts our block`() {
         val access = FakeRestrictionAccess(held = usb.toMutableSet())
         assertEquals(PolicyOutcome.Applied, toggle("usbStorage", access).release())
+        assertEquals(emptySet<String>(), access.held)
+    }
+
+    @Test fun `Accounts blocks with DISALLOW_MODIFY_ACCOUNTS and release lifts it`() {
+        val access = FakeRestrictionAccess()
+        val accounts = toggle("modifyAccounts", access)
+
+        assertEquals(PolicyOutcome.Applied, accounts.setEnabled(false))
+        assertEquals(setOf(DISALLOW_MODIFY_ACCOUNTS), access.held)
+        assertEquals(PolicyOutcome.Applied, accounts.release())
         assertEquals(emptySet<String>(), access.held)
     }
 }

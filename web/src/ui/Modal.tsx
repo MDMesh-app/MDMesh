@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useInsertionEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import * as D from '@radix-ui/react-dialog';
-import { IconButton } from './Button';
+import { FormattedMessage } from 'react-intl';
+import { Button, IconButton } from './Button';
 import { IconClose } from './icons';
 import { cx } from './cx';
-import { FOCUSABLE, focusPlace, placeOf, type FocusPlace } from './focusPlace';
+import { FOCUSABLE, focusMain, focusPlace, placeOf, type FocusPlace } from './focusPlace';
 import './Modal.css';
 
 export interface ModalProps {
@@ -18,10 +19,15 @@ export interface ModalProps {
   footer?: ReactNode;
   /** Width: `sm` 400 · `md` 520 (default) · `lg` 720 · `full` the whole viewport (full-screen QR code). */
   size?: 'sm' | 'md' | 'lg' | 'full';
-  /** Element to focus on open (default: first focusable in the body, else the close button). */
+  /**
+   * Element to focus on open. Default: the first control in the body (or the first to appear there, for a body that
+   * loads after opening), else the footer's first button (the safe one, Cancel), else the close button.
+   */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** Keep the dialog open on backdrop clicks (forms with unsaved input). */
+  /** Keep the dialog open on backdrop clicks. */
   dismissOnBackdrop?: boolean;
+  /** Unsaved input: a backdrop click does nothing, and Escape asks "Discard changes?" before closing. */
+  dirty?: boolean;
   /** `alertdialog` for destructive confirmations: a click outside never dismisses it. */
   role?: 'dialog' | 'alertdialog';
   className?: string;
@@ -65,6 +71,53 @@ function useScrollStop(el: HTMLDivElement | null, open: boolean): boolean {
   return stop;
 }
 
+/** The first control in `root` that is drawn (one in a collapsed part has no boxes), else the first not `hidden`. */
+function firstControl(root: Element | null): HTMLElement | undefined {
+  const controls = Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+  return controls.find((x) => x.getClientRects().length > 0) ?? controls.find((x) => !x.closest('[hidden]'));
+}
+
+/**
+ * Asks before unsaved input is lost: Keep editing, or the way out. An alertdialog, so it opens on Keep editing (its
+ * footer's first button) and a click outside never dismisses it. The page's leave guard and a dirty Modal's Escape.
+ */
+export function DiscardDialog({
+  open,
+  title,
+  description,
+  leaveLabel,
+  onKeep,
+  onLeave,
+}: {
+  open: boolean;
+  title: ReactNode;
+  description: ReactNode;
+  leaveLabel: ReactNode;
+  onKeep: () => void;
+  onLeave: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onKeep}
+      role="alertdialog"
+      size="sm"
+      title={title}
+      description={description}
+      footer={
+        <>
+          <Button size="lg" onClick={onKeep}>
+            <FormattedMessage id="ui.discard.keep" defaultMessage="Keep editing" />
+          </Button>
+          <Button size="lg" variant="danger" onClick={onLeave}>
+            {leaveLabel}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 /**
  * Modal dialog on Radix Dialog: the page behind is inert and doesn't scroll, Escape closes, Tab stays inside, and
  * focus returns to the element that opened it. Opens with a short scale-and-fade (180ms) and closes with the same
@@ -81,10 +134,16 @@ export function Modal({
   size = 'md',
   initialFocus,
   dismissOnBackdrop = true,
+  dirty = false,
   role = 'dialog',
   className,
 }: ModalProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  // Focus put outside the body on open because the body had no control yet: moved to the body's first control once
+  // one appears, unless focus has moved on by then.
+  const awaitingBody = useRef<HTMLElement | null>(null);
+  const [asking, setAsking] = useState(false);
   // The body as state, not only a ref: the portal mounts it after this component, and the scroll stop watches it.
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -94,7 +153,9 @@ export function Modal({
   const wasOpen = useRef(false);
   useInsertionEffect(() => {
     if (open && !wasOpen.current) {
-      returnTo.current = document.activeElement instanceof HTMLElement ? placeOf(document.activeElement) : null;
+      // No opener (a dialog that opens on its own, What's new) leaves focus on the page body: none to return to.
+      const active = document.activeElement;
+      returnTo.current = active instanceof HTMLElement && active !== document.body ? placeOf(active) : null;
     }
     wasOpen.current = open;
   }, [open]);
@@ -108,6 +169,25 @@ export function Modal({
   }, []);
   const alert = role === 'alertdialog';
   const titleId = useId();
+
+  useEffect(() => {
+    if (!open || !body) return;
+    const watch = new MutationObserver(() => {
+      const waiting = awaitingBody.current;
+      if (!waiting) return;
+      if (document.activeElement !== waiting) {
+        awaitingBody.current = null;
+        return;
+      }
+      const first = firstControl(body);
+      if (first) {
+        awaitingBody.current = null;
+        first.focus();
+      }
+    });
+    watch.observe(body, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [body, open]);
 
   return (
     <D.Root
@@ -123,35 +203,43 @@ export function Modal({
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cx('v2-modal', `v2-modal--${size}`, className)}
           onOpenAutoFocus={(e) => {
-            // The caller's target, else the first control in the body, else the close button: never the close button
-            // ahead of the content (Radix's default is the first focusable in the dialog, which is the close button).
+            // The caller's target, else the first control in the body, else the footer's first (the safe Cancel or
+            // Keep editing), else the close button: never the close button ahead of the content (Radix's default is
+            // the first focusable in the dialog, which is the close button).
             e.preventDefault();
             // Fallback for an opener not seen as `open` turned true; never an element inside this dialog.
             const active = document.activeElement;
-            if (!returnTo.current && active instanceof HTMLElement && !(e.currentTarget as Node).contains(active)) {
+            if (
+              !returnTo.current &&
+              active instanceof HTMLElement &&
+              active !== document.body &&
+              !(e.currentTarget as Node).contains(active)
+            ) {
               returnTo.current = placeOf(active);
             }
-            // The first control that is drawn (one in a collapsed or hidden part has no boxes), else the first not
-            // inside a `hidden` part (where nothing has boxes yet).
-            const controls = Array.from(bodyRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-            const target =
-              initialFocus?.current ??
-              controls.find((x) => x.getClientRects().length > 0) ??
-              controls.find((x) => !x.closest('[hidden]')) ??
-              closeRef.current;
+            const inBody = initialFocus?.current ?? firstControl(bodyRef.current);
+            const target = inBody ?? firstControl(footRef.current) ?? closeRef.current;
             target?.focus();
+            awaitingBody.current = inBody || !bodyRef.current ? null : (target ?? null);
           }}
           onCloseAutoFocus={(e) => {
             // Back to the element that opened the dialog (there is no Radix trigger to return to), or, when what
             // the dialog did removed it with its list item (a Delete), to the item's neighbour (ui/focusPlace).
             e.preventDefault();
+            awaitingBody.current = null;
             if (returnTo.current) focusPlace(returnTo.current);
+            else if (document.activeElement === document.body || !document.activeElement) focusMain();
+          }}
+          onEscapeKeyDown={(e) => {
+            if (!dirty) return;
+            e.preventDefault();
+            setAsking(true);
           }}
           onPointerDownOutside={(e) => {
-            if (alert || !dismissOnBackdrop) e.preventDefault();
+            if (alert || !dismissOnBackdrop || dirty) e.preventDefault();
           }}
           onInteractOutside={(e) => {
-            if (alert || !dismissOnBackdrop) e.preventDefault();
+            if (alert || !dismissOnBackdrop || dirty) e.preventDefault();
           }}
         >
           <div className="v2-modal__panel">
@@ -175,8 +263,30 @@ export function Modal({
                 {children}
               </div>
             ) : null}
-            {footer ? <div className="v2-modal__foot">{footer}</div> : null}
+            {footer ? (
+              <div ref={footRef} className="v2-modal__foot">
+                {footer}
+              </div>
+            ) : null}
           </div>
+          {dirty ? (
+            <DiscardDialog
+              open={asking && open}
+              title={<FormattedMessage id="ui.discard.dialog.title" defaultMessage="Discard changes?" />}
+              description={
+                <FormattedMessage
+                  id="ui.discard.dialog.description"
+                  defaultMessage="What you entered in this dialog will be lost."
+                />
+              }
+              leaveLabel={<FormattedMessage id="ui.discard.dialog.leave" defaultMessage="Discard changes" />}
+              onKeep={() => setAsking(false)}
+              onLeave={() => {
+                setAsking(false);
+                onCloseRef.current();
+              }}
+            />
+          ) : null}
         </D.Content>
       </D.Portal>
     </D.Root>

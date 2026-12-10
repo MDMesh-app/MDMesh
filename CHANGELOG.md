@@ -109,6 +109,10 @@ Fixes
   reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
   details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
   device.
+- Console: Escape in New user, Duplicate, Change password or Run action asks **Discard changes?** once something is
+  typed, and a click outside the dialog no longer closes it. A dialog opens on its first field or button, not Close.
+  After Change configuration or Delete on a selection, focus goes to the page instead of being lost. A failed sign-in
+  puts the cursor back in the password, and one that couldn't reach the server checks the connection line again.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

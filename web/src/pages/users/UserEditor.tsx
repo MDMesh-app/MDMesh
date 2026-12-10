@@ -130,6 +130,8 @@ export function UserEditor({
         }
       : null,
   );
+  // The draft as opened or loaded: any edit replaces it, so a draft that isn't this one is unsaved input.
+  const [opened, setOpened] = useState(draft);
   const [groups, setGroups] = useState<AccessItem[]>([]);
   const [configs, setConfigs] = useState<AccessItem[]>([]);
   const [ready, setReady] = useState(false);
@@ -162,7 +164,9 @@ export function UserEditor({
           configs: !unlimited && caller?.allConfigAvailable === false,
         });
         if (user) {
-          setDraft({ ...user, groups: user.groups ?? [], configurations: user.configurations ?? [] });
+          const loaded = { ...user, groups: user.groups ?? [], configurations: user.configurations ?? [] };
+          setOpened(loaded);
+          setDraft(loaded);
           setStoredEmail(user.email ?? '');
           setStoredAll({ devices: !!user.allDevicesAvailable, configs: !!user.allConfigAvailable });
         }
@@ -224,6 +228,7 @@ export function UserEditor({
         if (!busy) onClose();
       }}
       dismissOnBackdrop={false}
+      dirty={draft !== opened || !!(password || confirmation || currentPassword)}
       description="Set the account’s role and the devices and configurations it can access."
       footer={
         <>

@@ -646,6 +646,10 @@ export function RunActionModal({
       title={title}
       description={description}
       dismissOnBackdrop={step.kind === 'catalog'}
+      dirty={
+        (step.kind === 'params' && Object.values(values).some(Boolean)) ||
+        (step.kind === 'kiosk' && (pkgs.size > 0 || password !== ''))
+      }
       footer={footer}
     >
       {body}
@@ -710,8 +714,11 @@ export function ChangeConfigurationModal({
       await bulkSetConfiguration(ids, Number(target));
       const name = configurations.find((c) => c.id === Number(target))?.name ?? 'configuration';
       toast.push('ok', 'Configuration changed', `${plural(n)} → ${name}.`);
+      // onDone first: it clears the selection at once, so the bulk bar that opened this is gone before the dialog
+      // hands focus back, and focus goes to the page instead of to a button about to disappear.
+      const done = onDone();
       onClose();
-      await onDone();
+      await done;
     } catch (e) {
       toast.push('err', 'Change failed', bulkErrorText(e, 'configuration') || 'The server didn’t accept the change.');
     } finally {
@@ -790,8 +797,10 @@ export function DeleteDevicesModal({
     try {
       await deleteDevicesBulk(ids);
       toast.push('ok', n === 1 ? 'Device deleted' : 'Devices deleted', `${label && n === 1 ? label : plural(n)} removed.`);
+      // As in Change configuration: the selection goes before focus returns.
+      const done = onDone();
       onClose();
-      await onDone();
+      await done;
     } catch (e) {
       const partial = bulkDeletePartial(e);
       if (partial && partial.deleted.length > 0 && partial.notDeleted.length > 0) {
@@ -803,8 +812,9 @@ export function DeleteDevicesModal({
           `${plural(partial.deleted.length)} deleted. ${left === 1 ? 'The other is' : `The other ${left} are`} still ` +
             'selected: delete again to retry.',
         );
+        const done = onDone(partial.notDeleted);
         onClose();
-        await onDone(partial.notDeleted);
+        await done;
       } else {
         // Nothing went: a plain failure. The dialog stays, and Delete retries (a device already gone counts).
         toast.push('err', n === 1 ? 'Device not deleted' : 'Devices not deleted',

@@ -46,16 +46,40 @@ export function CopyConfigModal({
   onDone: (name: string, id: number | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  // A name other than the one offered: Escape asks before it is lost.
+  const [dirty, setDirty] = useState(false);
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
   const shown = useStickyValue(source);
   // Escape and the close button wait for a running copy (closing would hide its outcome).
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    setDirty(false);
+    onClose();
+  };
+  const done = (name: string, id: number | null) => {
+    setDirty(false);
+    onDone(name, id);
   };
   return (
-    <Modal open={source != null} onClose={close} title="Duplicate configuration" size="sm" dismissOnBackdrop={false}>
+    <Modal
+      open={source != null}
+      onClose={close}
+      title="Duplicate configuration"
+      size="sm"
+      dismissOnBackdrop={false}
+      dirty={dirty}
+    >
       {shown ? (
-        <CopyForm key={shown.id} source={shown} note={note} busy={busy} setBusy={setBusy} onClose={close} onDone={onDone} />
+        <CopyForm
+          key={shown.id}
+          source={shown}
+          note={note}
+          busy={busy}
+          setBusy={setBusy}
+          onDirty={setDirty}
+          onClose={close}
+          onDone={done}
+        />
       ) : null}
     </Modal>
   );
@@ -66,6 +90,7 @@ function CopyForm({
   note,
   busy,
   setBusy,
+  onDirty,
   onClose,
   onDone,
 }: {
@@ -73,11 +98,13 @@ function CopyForm({
   note?: string;
   busy: boolean;
   setBusy: (b: boolean) => void;
+  onDirty: (dirty: boolean) => void;
   onClose: () => void;
   onDone: (name: string, id: number | null) => void;
 }) {
   const toast = useToast();
-  const [name, setName] = useState(`${source.name} copy`);
+  const offered = `${source.name} copy`;
+  const [name, setName] = useState(offered);
   const [error, setError] = useState<string | null>(null);
 
   async function go(e: FormEvent) {
@@ -113,7 +140,14 @@ function CopyForm({
       </p>
       {note ? <p className="v2-configs-modalform__lead">{note}</p> : null}
       <Field label="New name" error={error}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <Input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            onDirty(e.target.value !== offered);
+          }}
+          autoFocus
+        />
       </Field>
       <div className="v2-configs-modalform__actions">
         <Button size="lg" onClick={onClose} disabled={busy}>

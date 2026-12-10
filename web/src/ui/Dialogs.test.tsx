@@ -121,6 +121,18 @@ describe('Modal: a press outside', () => {
     expect(closed).toBe(1);
   });
 
+  it('leaves a dialog with unsaved input open', async () => {
+    let closed = 0;
+    render(
+      <Modal open dirty onClose={() => (closed += 1)} title="Run action">
+        <input aria-label="Message" defaultValue="Back at 3" />
+      </Modal>,
+    );
+    await screen.findByRole('dialog');
+    await pressOutside();
+    expect(closed).toBe(0);
+  });
+
   it('never closes an alertdialog (a destructive confirmation)', async () => {
     let closed = 0;
     render(
@@ -131,6 +143,99 @@ describe('Modal: a press outside', () => {
     await screen.findByRole('alertdialog');
     await pressOutside();
     expect(closed).toBe(0);
+  });
+});
+
+describe('Modal: unsaved input', () => {
+  it('Escape asks first: Keep editing goes back to the field, Discard changes closes', async () => {
+    let closed = 0;
+    render(
+      <Modal open dirty onClose={() => (closed += 1)} title="New user">
+        <input aria-label="Login" defaultValue="ana" />
+      </Modal>,
+    );
+    const login = await screen.findByLabelText('Login');
+    await waitFor(() => expect(document.activeElement).toBe(login));
+    fireEvent.keyDown(login, { key: 'Escape' });
+    const ask = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+    expect(closed).toBe(0);
+    // An alertdialog opens on its safe choice.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Keep editing'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(ask.isConnected).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(login));
+    expect(closed).toBe(0);
+
+    fireEvent.keyDown(login, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(closed).toBe(1);
+  });
+
+  it('Escape closes at once when nothing was entered', async () => {
+    let closed = 0;
+    render(
+      <Modal open onClose={() => (closed += 1)} title="New user">
+        <input aria-label="Login" />
+      </Modal>,
+    );
+    fireEvent.keyDown(await screen.findByLabelText('Login'), { key: 'Escape' });
+    expect(closed).toBe(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('Modal: where focus goes', () => {
+  it('a confirmation with nothing to fill in opens on its footer’s first button, not on Close', async () => {
+    render(
+      <Modal
+        open
+        role="alertdialog"
+        onClose={() => {}}
+        title="Delete device?"
+        footer={
+          <>
+            <button type="button">Cancel</button>
+            <button type="button">Delete</button>
+          </>
+        }
+      >
+        <p>Gone for good.</p>
+      </Modal>,
+    );
+    await screen.findByRole('alertdialog');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Cancel'));
+  });
+
+  it('a body that loads after opening takes focus at its first field, unless focus moved on', async () => {
+    function Loading({ ready }: { ready: boolean }) {
+      return (
+        <Modal open onClose={() => {}} title="New user" footer={<button type="button">Cancel</button>}>
+          {ready ? <input aria-label="Login" /> : <p>Loading…</p>}
+        </Modal>
+      );
+    }
+    const { rerender } = render(<Loading ready={false} />);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Cancel'));
+    rerender(<Loading ready />);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Login')));
+  });
+
+  it('goes to the page’s main region when it closes with no opener (a dialog that opened on its own)', async () => {
+    function Page({ open }: { open: boolean }) {
+      return (
+        <main id="v2-main" tabIndex={-1}>
+          <Modal open={open} onClose={() => {}} title="What’s new">
+            <p>Notes.</p>
+          </Modal>
+        </main>
+      );
+    }
+    (document.activeElement as HTMLElement | null)?.blur();
+    const { rerender } = render(<Page open />);
+    await screen.findByRole('dialog');
+    rerender(<Page open={false} />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.id).toBe('v2-main'));
   });
 });
 

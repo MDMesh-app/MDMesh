@@ -792,10 +792,11 @@ export interface ModalProps {
     size?: 'sm' | 'md' | 'lg' | 'full';
     initialFocus?: RefObject<HTMLElement | null>;
     dismissOnBackdrop?: boolean;
+    dirty?: boolean;
     role?: 'dialog' | 'alertdialog';
     className?: string;
 }
-export declare function Modal({ open, onClose, title, description, children, footer, size, initialFocus, dismissOnBackdrop, role, className, }: ModalProps): import("react").JSX.Element;
+export declare function Modal({ open, onClose, title, description, children, footer, size, initialFocus, dismissOnBackdrop, dirty, role, className, }: ModalProps): import("react").JSX.Element;
 
 // ---- ui/PageHeader ----
 export interface PageHeaderProps {

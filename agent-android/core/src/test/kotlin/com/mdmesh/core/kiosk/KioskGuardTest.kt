@@ -592,6 +592,33 @@ class KioskGuardTest {
         assertNull(why, records.record)
     }
 
+    // #336: a kiosk app the admin chose to draw over others (remote support) can, once granted overlay access.
+    @Test fun `overlays are allowed in kiosk only while a kiosk app has overlay access granted`() {
+        val d = device()
+        var granted = true
+        val g = KioskGuard(d, LoggedRecords(d), AGENT, overlaysAllowed = { granted && "com.kiosk" in it }) { false }
+        assertEquals(KioskResult.Ok, g.arm(setOf("com.kiosk")))
+        assertEquals(setOf(appsControl, unknownSources, reset), d.restrictions)
+        granted = false // revoked in kiosk: the next arm (the app-op watcher's reconcile) blocks overlays again
+        g.arm(setOf("com.kiosk"))
+        assertTrue(windows in d.restrictions)
+        granted = true
+        g.arm(setOf("com.kiosk"))
+        assertFalse(windows in d.restrictions)
+    }
+
+    @Test fun `a switch away from the overlay app's kiosk blocks overlays again at commit`() {
+        val d = device()
+        val g = KioskGuard(d, LoggedRecords(d), AGENT, overlaysAllowed = { "com.kiosk" in it }) { false }
+        g.arm(setOf("com.kiosk"))
+        g.arm(setOf("com.other"))
+        assertFalse("both kiosks' apps run until the commit", windows in d.restrictions)
+        assertEquals(KioskResult.Ok, g.commit(setOf("com.other")))
+        assertTrue(windows in d.restrictions)
+        assertEquals(KioskResult.Ok, g.disarm())
+        assertFalse(windows in d.restrictions)
+    }
+
     private companion object {
         const val AGENT = "com.mdmesh.agent"
     }

@@ -35,6 +35,15 @@ internal class FakeController(
         allowlist = allowedPackages + "com.mdmesh.agent"
         return if (allowedPackages == failFor) KioskResult.Failed("dpm") else enterResult
     }
+    /** Every HOME claim, in order; [onClaim] runs first (a test logs the order of calls, or cuts the process off). */
+    val claims = mutableListOf<ComponentName>()
+    var onClaim: () -> Unit = {}
+    var claimResult: KioskResult = KioskResult.Ok
+    override fun claimHome(homeComponent: ComponentName): KioskResult {
+        onClaim()
+        claims += homeComponent
+        return claimResult
+    }
     /** The lock-task allowlist now: an enter sets it, an exit empties it unless [exitKeepsAllowlist] (it failed). */
     var allowlist: List<String> = emptyList()
     var exitKeepsAllowlist = false
@@ -56,7 +65,9 @@ internal class FakeController(
 internal class FakeHome : KioskHomeSwitch {
     val log = mutableListOf<String>()
     override fun setClaimEnabled(enabled: Boolean) { log += "claim:$enabled" }
-    override fun showLauncher() { log += "launcher" }
+    /** Runs as the launcher is shown: a test makes lock task start here, as the system does for a fresh start. */
+    var onLauncher: () -> Unit = {}
+    override fun showLauncher() { log += "launcher"; onLauncher() }
     override fun showOemHome() { log += "oem" }
     override fun relaunchCleared(pkg: String) { log += "cleared:$pkg" }
 }

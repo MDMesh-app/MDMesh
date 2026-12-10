@@ -84,7 +84,10 @@ loop. `:app` is responsible for (done there, not here):
    Android 12+ devices set up without admin sensor grants, the guard leaves foreground sensor requests to Android
    and denies the kiosk apps the background ones), the kiosk apps can't be stopped, cleared or uninstalled
    (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are
-   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk. Disarming puts back the
+   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk, unless a kiosk app has
+   overlay access granted (`OverlayAccess`, read raw, re-checked when any app's access changes). The kiosk HOME also
+   hides other apps' overlays while it shows (`setHideOverlayWindows`, API 31+), under the same rule. HOME is claimed
+   only once the kiosk is locked: every claim announces a HOME change. Disarming puts back the
    permission policy the device had (auto-grant on an Android 12+ QR-provisioned device, so nothing asks after kiosk
    either; a device that asked before asks again, the grants made in kiosk released to revocable ones), and sets
    Factory reset to what the configuration says (or, when it doesn't manage it, what the device had).

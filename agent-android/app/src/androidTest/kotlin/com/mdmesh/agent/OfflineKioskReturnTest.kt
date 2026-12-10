@@ -2,9 +2,11 @@ package com.mdmesh.agent
 
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
@@ -13,6 +15,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mdmesh.agent.admin.AdminReceiver
@@ -138,6 +141,43 @@ class OfflineKioskReturnTest {
         }
     }
 
+    /**
+     * #344: every HOME claim announces a HOME change, which some apps act on while lock task is off. Going back into
+     * the kiosk on the device (the agent's own applier, which hands the launcher the kiosk before saving it) must
+     * announce it only once locked, each time.
+     */
+    @Test
+    fun goingBackIntoKioskAnnouncesHomeOnlyOnceLocked() = runBlocking {
+        val heard = mutableListOf<Boolean>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { synchronized(heard) { heard += locked() } }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(PREFERRED_ACTIVITY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        try {
+            openAgent()
+            assertTrue(ConfigApplier.succeeded(configApplier.apply(ConfigApplyPayload(revision = "on", kiosk = payload))))
+            awaitCondition { locked() }
+            repeat(RE_ENTRIES) { round ->
+                assertEquals(KioskResult.Ok, applier.exit())
+                awaitCondition { ui.rootInActiveWindow?.packageName?.toString() == oemHomePackage }
+                SystemClock.sleep(SETTLE_MS) // the exit's own announcement (HOME released) is heard before this
+                synchronized(heard) { heard.clear() }
+                openAgent()
+                awaitCondition { node("Return to kiosk")?.isEnabled == true }
+                click("Return to kiosk")
+                awaitCondition { node("Return to kiosk?") != null }
+                click("Return to kiosk")
+                awaitCondition { locked() && store.load() == payload && synchronized(heard) { heard.isNotEmpty() } }
+                SystemClock.sleep(SETTLE_MS)
+                synchronized(heard) { assertTrue("round $round: announced while unlocked: $heard", heard.all { it }) }
+            }
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
     @Test
     fun configurationDisablingKioskRemovesReturnButtonFromAnOpenAgentScreen() = runBlocking {
         openAgent()
@@ -207,5 +247,8 @@ class OfflineKioskReturnTest {
         const val TIMEOUT_MS = 15_000L
         const val POLL_MS = 100L
         const val SCREEN_IDLE_MS = 500L
+        const val RE_ENTRIES = 5
+        const val SETTLE_MS = 1_500L
+        const val PREFERRED_ACTIVITY_CHANGED = "android.intent.action.ACTION_PREFERRED_ACTIVITY_CHANGED"
     }
 }

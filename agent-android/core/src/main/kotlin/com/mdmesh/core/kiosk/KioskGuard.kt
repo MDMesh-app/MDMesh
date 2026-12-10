@@ -27,7 +27,7 @@ import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
  * - `DISALLOW_APPS_CONTROL` and an uninstall block on every kiosk app;
  * - no installs from unknown sources ([KioskGuardControl.unknownSourcesRestriction]);
  * - `DISALLOW_FACTORY_RESET`, except while a wipe the admin asked for is under way ([wiping]);
- * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk).
+ * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk), unless a kiosk app has overlay access granted.
  *
  * When kiosk ends ([disarm]) it puts back the policy the device had. If that policy asked, the grants made while in
  * kiosk are released to ordinary grants the user can revoke (not the configuration's own rules, not the agent's).
@@ -59,6 +59,8 @@ class KioskGuard(
     private val wiping: () -> Boolean = { false },
     /** Shared with the configuration's rules, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
+    /** Whether any of these kiosk apps has overlay access granted ([com.mdmesh.kiosk.OverlayAccess]). */
+    private val overlaysAllowed: (Set<String>) -> Boolean = { false },
     /**
      * Whether lock task is active now. A record marked releasing whose re-arm couldn't be saved still holds Factory
      * reset while the device is locked: the next process reads the older record, not what the arm set. No default:
@@ -137,7 +139,7 @@ class KioskGuard(
         setPolicy(PERMISSION_POLICY_AUTO_GRANT, failures)
         if (!control.canAdminGrantSensors()) rec = denyUnanswerable(rec, failures)
         setUninstallBlocked(rec.packages, true, failures)
-        kioskRestrictions.forEach { setRestriction(it, true, failures) }
+        kioskRestrictions.forEach { setRestriction(it, held(it, rec.packages), failures) }
         if (!wiping()) setRestriction(FACTORY_RESET, true, failures)
         return result(failures)
     }
@@ -156,11 +158,15 @@ class KioskGuard(
         val theirs = rec.denied.filter { pairPackage(it) in gone }
         val released = theirs.filter(::releaseDenial).toSet()
         (theirs - released).forEach { failures += "$it could not be released" }
-        if (!save(rec.copy(packages = rec.packages - gone + kept, denied = rec.denied - released))) {
-            failures += RECORD_NOT_SAVED
-        }
+        val packages = rec.packages - gone + kept
+        if (!save(rec.copy(packages = packages, denied = rec.denied - released))) failures += RECORD_NOT_SAVED
+        setRestriction(CREATE_WINDOWS, held(CREATE_WINDOWS, packages), failures)
         return result(failures)
     }
+
+    /** Whether a kiosk restriction is held for the kiosk apps [apps]: all are, overlays only while none needs them. */
+    private fun held(restriction: String, apps: Set<String>): Boolean =
+        restriction != CREATE_WINDOWS || !overlaysAllowed(apps)
 
     /**
      * Kiosk has ended: put back what the guard changed, then forget it. Call only once lock task is known to have
@@ -435,8 +441,10 @@ class KioskGuard(
         private const val SEPARATOR = "|"
         private const val FACTORY_RESET = UserManager.DISALLOW_FACTORY_RESET
 
-        /** Held while armed, lifted when kiosk ends (nothing else in the agent sets them). */
-        private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CREATE_WINDOWS)
+        private const val CREATE_WINDOWS = UserManager.DISALLOW_CREATE_WINDOWS
+
+        /** Held while armed ([held]), lifted when kiosk ends (nothing else in the agent sets them). */
+        private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, CREATE_WINDOWS)
 
         /** Sensor permissions an auto-grant can't answer where the admin can't grant sensors: denied in kiosk. */
         private val UNANSWERABLE = listOf(

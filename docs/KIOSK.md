@@ -108,6 +108,11 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 - **Factory reset** can't be started from the device's settings, whatever the configuration's **Factory reset**
   says. The console's **Wipe** still works.
 - **Installs from unknown sources** are blocked on the device. Installs from the console still work.
+- **Other apps can't draw over the kiosk.** With agent 0.7.0 on Android 12 or later, the kiosk's home screen also
+  hides overlays from preinstalled apps, such as a wallet's swipe-up bar. It can't hide them over a kiosk app, so a
+  single-app kiosk may still show them. A kiosk app that must draw over other apps, such as a remote support app,
+  can once it has **Display over other apps** in Android settings. Turn that on before the kiosk starts. While a kiosk
+  app has it, other apps that have it can draw over the kiosk too.
 
 When kiosk mode ends, the device answers permission requests as it did before kiosk. A device set up with the QR code
 on Android 12 or later grants them without asking, as during kiosk. A device that asked before kiosk (set up with adb,

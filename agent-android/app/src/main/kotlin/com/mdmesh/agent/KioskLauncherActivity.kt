@@ -18,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DecodeLimits
@@ -47,6 +48,7 @@ import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.KioskReturnPolicy
 import com.mdmesh.kiosk.LockTask
+import com.mdmesh.kiosk.OverlayAccess
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
 import dagger.hilt.android.AndroidEntryPoint
@@ -183,7 +185,9 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
+                // A kiosk being entered comes first: it locks here before it is saved (KioskApplier.entering).
+                combine(applier.entering, store.flow()) { entering, saved -> entering ?: saved }
+                    .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
                     .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }
         }
@@ -268,6 +272,7 @@ class KioskLauncherActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        hideOverlays(active)
         if (resumeGate.onResume() == HomeResumeGate.Step.RETURN) onReturnedToFront()
     }
 
@@ -314,6 +319,7 @@ class KioskLauncherActivity : ComponentActivity() {
         val restored = dialogs.takeRestored()
         val previous = active
         active = p
+        hideOverlays(p)
         // Compared as drawn: a change that only adds or drops the agent's own app changes nothing on screen.
         val was = previous?.let(::drawn)
         val now = p?.let(::drawn)
@@ -488,6 +494,13 @@ class KioskLauncherActivity : ComponentActivity() {
         // moment later, when AdminReceiver closes them), and under a lock this task started, so it is the lock's root:
         // removing the root task ends the lock, and an older agent's status screen could be one.
         if (lockedHere && StatusActivity.inKiosk(this)) StatusActivity.removeTasks(this)
+    }
+
+    /** In kiosk, hides other apps' overlays over this HOME (Android 12+), unless a kiosk app needs them. */
+    private fun hideOverlays(p: KioskApplyPayload?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val apps = p?.let { it.allowedPackages + listOfNotNull(it.pinPackage) }
+        window.setHideOverlayWindows(apps != null && !OverlayAccess(this).grantedToAny(apps))
     }
 
     private fun stopLockTaskSafely() {

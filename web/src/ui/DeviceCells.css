@@ -21,8 +21,10 @@
   text-underline-offset: 0.2em;
   transition: text-decoration-color var(--dur-micro) var(--ease);
 }
-.v2 a.v2-devid:hover .v2-devid__name {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .v2 a.v2-devid:hover .v2-devid__name {
+    text-decoration-color: currentColor;
+  }
 }
 .v2 .v2-devid__glyph {
   display: inline-flex;

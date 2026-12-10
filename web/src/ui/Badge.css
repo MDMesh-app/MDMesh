@@ -123,11 +123,9 @@
 .v2 .v2-chip.v2-badge--outline:hover {
   color: var(--text-2);
 }
-.v2 .v2-chip:hover {
-  text-decoration-color: currentColor;
-}
 @media (hover: hover) {
   .v2 .v2-chip:hover {
+    text-decoration-color: currentColor;
     filter: brightness(0.97);
   }
   [data-theme='dark'] .v2 .v2-chip:hover {

@@ -598,7 +598,11 @@ class KioskApplierTest {
         val a = KioskApplier(c, store, h, home) { locked }
         val order = mutableListOf<String>()
         c.beforeEnter = { order += "allowlist" }
-        h.onLauncher = { order += "launcher"; assertEquals("the launcher draws the entry", p, a.entering.value); locked = true }
+        h.onLauncher = {
+            order += "launcher"
+            assertEquals("the launcher draws the entry", p, a.entering.value)
+            locked = true
+        }
         c.onClaim = { order += "claim locked=$locked saved=${kotlinx.coroutines.runBlocking { store.load() }}" }
         assertEquals(KioskResult.Ok, a.enter(p))
         assertEquals(listOf("allowlist", "launcher", "claim locked=true saved=null"), order)

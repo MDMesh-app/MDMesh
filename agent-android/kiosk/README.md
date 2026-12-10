@@ -84,10 +84,10 @@ loop. `:app` is responsible for (done there, not here):
    Android 12+ devices set up without admin sensor grants, the guard leaves foreground sensor requests to Android
    and denies the kiosk apps the background ones), the kiosk apps can't be stopped, cleared or uninstalled
    (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are
-   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk. Disarming puts back the
-   permission policy the device had (auto-grant on an Android 12+ QR-provisioned device, so nothing asks after kiosk
-   either; a device that asked before asks again, the grants made in kiosk released to revocable ones), and sets
-   Factory reset to what the configuration says (or, when it doesn't manage it, what the device had).
+   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk. Disarming makes the device
+   ask again (deny, if it denied before), the grants made in kiosk released to revocable ones (not those of apps the
+   agent installed, which `KioskGuard.settleBaseline` keeps granted outside kiosk), and sets Factory reset to what
+   the configuration says (or, when it doesn't manage it, what the device had).
    `AdminReceiver`'s
    `onLockTaskModeEntering`/`onLockTaskModeExiting` reconcile it whatever started or stopped lock task.
    `KioskGuardControl` (here) is its device seam. After an agent update and at boot, a kiosk saved with lock task off

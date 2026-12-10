@@ -245,9 +245,8 @@ export function RunActionModal({
       const req = t.build ? t.build(vals) : t.request;
       const res = await bulkQueueCommand(deviceIds, req);
       const skipped = res.skipped?.length ?? 0;
-      toast.push(
-        ...bulkToast(intl, t.label, res.queued, skipped, `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'),
-      );
+      const text = `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
+      toast.push(...bulkToast(intl, t.label, res.queued, skipped, text, res.withoutCapability?.length));
       finish();
     } catch (e) {
       toast.push('err', `${t.label} failed`, commandErrorText(e));
@@ -266,7 +265,8 @@ export function RunActionModal({
     try {
       const res = await bulkQueueCommand(deviceIds, buildInstallCommand(spec));
       const skipped = res.skipped?.length ?? 0;
-      toast.push(...bulkToast(intl, 'Install', res.queued, skipped, `${app.name} → ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'));
+      const text = `${app.name} → ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
+      toast.push(...bulkToast(intl, 'Install', res.queued, skipped, text, res.withoutCapability?.length));
       finish();
     } catch (e) {
       toast.push('err', 'Install failed', commandErrorText(e));

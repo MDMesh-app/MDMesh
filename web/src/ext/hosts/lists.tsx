@@ -3,7 +3,16 @@
 // helpers their actions get.
 import { isValidElement, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import { BULK_FORBIDDEN_TEXT, bulkQueueCommand, bulkToast, commandErrorText, forceSync, isBulkForbidden, queueCommand } from '../../api/commands';
+import {
+  BULK_FORBIDDEN_TEXT,
+  bulkQueueCommand,
+  bulkToast,
+  capabilityWaitText,
+  commandErrorText,
+  forceSync,
+  isBulkForbidden,
+  queueCommand,
+} from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
 import { notConnected } from '../../data/presence';
 import { Button } from '../../ui/Button';
@@ -263,8 +272,9 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
         }
         if (devices.length === 1) {
           const [device] = devices;
-          await queueCommand(device.number, request);
-          toast.push('ok', `${label} queued`, device.number);
+          const res = await queueCommand(device.number, request);
+          if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+          else toast.push('ok', `${label} queued`, device.number);
           const nudge = await forceSync(device.number).catch(() => undefined); // nudge, as on the device page
           if (nudge?.connected === false) toast.push('warn', ...notConnected(device.number, 'command'));
         } else {
@@ -273,7 +283,8 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
             request,
           );
           const skipped = res.skipped?.length ?? 0;
-          toast.push(...bulkToast(intl, label, res.queued, skipped, `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.'));
+          const text = `Queued for ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
+          toast.push(...bulkToast(intl, label, res.queued, skipped, text, res.withoutCapability?.length));
         }
         return true;
       } catch (e) {

@@ -53,27 +53,12 @@ Fixes
   status and is shown in full, on cards too.
 - Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
   refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
-- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
-  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
-  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
-  backup was taken. A Roll back it refuses shows as not started, with the reason, not as a failed update. When a
-  rollback restored the database but the old server did not start or stayed unhealthy, the message says to start it,
-  not to restore a backup. A failed update that changed nothing says so, instead of offering Roll back.
-- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
-  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
-  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
-  the last one, as Docker Compose does.
 - The console no longer offers a Roll back that was refused because its backup no longer applies: the updater checks
   the backup again at once. The /recovery page still offers it, and it is refused again there. An unattended update
   that waits for another updater to finish now tries again on time even when a Roll back ran and was refused in the
   meantime, instead of at the next check for updates (every 6 hours by default, `POLL_INTERVAL_HOURS`). While that
   retry is waiting, the next unattended update waits for it: up to one retry interval (a tenth of the check interval,
   at most 5 minutes).
-- A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
-  download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
-  an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
-  start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
-  manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
 - Configurations: a device that checks in while a configuration is being saved gets the configuration from before the
   save or after it. It could get a mix of both, for one check-in: a kiosk switched to another app could come out with
   no app pinned. A configuration queued for a device that is offline (by Retry apply, say) is sent as it is when the
@@ -113,6 +98,16 @@ Fixes
   reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
   details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
   device.
+- Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
+  waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
+  installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.
+- Commands: one the device's agent doesn't report it can run yet (Clear PIN lockout on an agent before 0.5.0, say) now
+  says so when you send it, in an amber note, instead of a plain "queued". It still waits for the device, which may
+  report it after an agent update. If it expires first, its history says which capability was missing; it used to
+  expire with no reason. Sent to several devices, the note counts the devices it applies to.
+- Commands: when a device checks in twice at once, a command one check-in delivers is no longer marked failed by the
+  other (an app install with no checksum, or a Return to configured kiosk whose configuration has kiosk off). It
+  stays delivered, and the device's result shows when it reports one. Before, the device's real result was ignored.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to
@@ -123,6 +118,42 @@ Under the hood
 - Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
   An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
   when another rule in the same configuration failed.
+
+## v0.6.3 — 2026-12-07
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**. The Security fix below needs it, and
+  older agents keep working. This is a security release, so it doesn't wait for 0.7.0.
+- Agent: apps that need background location or background body sensors need a Grant rule for it in their
+  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+- Roll back's fix comes with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3
+  works before you run it. Until then, Roll back undoes the update as in 0.6.2
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
+Security
+- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
+  default ([GHSA-8gh6-78f3-xjg9](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-8gh6-78f3-xjg9)). Apps
+  MDMesh installs are still granted what they declare, except background location and background body sensors (add
+  a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already have stay
+  granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments need the
+  updated server, so they get the new agent.
+
+Fixes
+- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
+  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
+  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
+  backup was taken. A Roll back it refuses shows as not started, with the reason, not as a failed update. When a
+  rollback restored the database but the old server did not start or stayed unhealthy, the message says to start it,
+  not to restore a backup. A failed update that changed nothing says so, instead of offering Roll back.
+- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
+  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
+  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
+  the last one, as Docker Compose does.
+- A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
+  download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
+  an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
+  start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
+  manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
 
 ## v0.6.2 — 2026-12-01
 

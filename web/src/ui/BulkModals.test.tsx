@@ -114,6 +114,15 @@ describe('bulk results say what happened', () => {
     await settled();
   });
 
+  it('is amber, and says why, when some devices don’t report they can run it yet', async () => {
+    openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 4, skipped: [], withoutCapability: [3, 4] } : null));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    const t = (await screen.findByText(/^Queued for 4 devices\./)).closest('.toast');
+    expect(t?.className).toContain('warn');
+    expect(t?.textContent).toContain('2 devices’ agents don’t report that they can do this yet.');
+    await settled();
+  });
+
   it('is red when Install reaches no device', async () => {
     openBulk((p) => {
       if (p === '/private/applications/search') return [{ id: 1, name: 'Player', pkg: 'com.acme.player', url: 'https://cdn.example.com/p.apk' }];

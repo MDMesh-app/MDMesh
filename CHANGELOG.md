@@ -113,6 +113,9 @@ Fixes
   pointer. The Apps library fits a 1280-pixel window with its actions in view: the package sits under the app's name
   and the source's note under the source. An APK the server couldn't host shows an amber toast instead of a green
   one, and a file that isn't an app is said once, in the form, without a toast as well.
+- Building the server image from source (`./setup.sh` from a checkout, the dev stack) retries a file up to 8 times,
+  waiting longer each time, when Maven Central answers "429 Too Many Requests", instead of giving up after 3. Native
+  installs build with the distribution's Maven, which doesn't use these settings, so they behave as before.
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

@@ -93,6 +93,10 @@
     "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}",
     "description": "A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer"
   },
+  "enroll.wifi.securityHelp": {
+    "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
+    "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
+  },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
   },

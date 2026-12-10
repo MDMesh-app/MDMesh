@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   extensionErrorsOf,
@@ -87,7 +88,14 @@ import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
 import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
-import { AppPickerModal, CopyConfigModal, DeleteConfigModal, KioskConfirmModal } from './configurations/modals';
+import {
+  AppPickerModal,
+  CopyConfigModal,
+  DeleteConfigModal,
+  duplicateName,
+  KioskConfirmModal,
+  trimName,
+} from './configurations/modals';
 import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } from './configurations/sync';
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
@@ -399,6 +407,7 @@ function Editor({
   crumbs: (label: string) => ReactNode;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
   const isNew = initial.id == null;
@@ -574,7 +583,7 @@ function Editor({
       toast.push('err', 'Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
       return;
     }
-    if (!String(draft.name ?? '').trim()) {
+    if (!trimName(String(draft.name ?? ''))) {
       setNameError('Give the configuration a name.');
       toast.push('err', 'Name required', 'Give the configuration a name.');
       nameRef.current?.focus();
@@ -610,7 +619,7 @@ function Editor({
     try {
       // The whole configuration goes back (the server replaces every column and list), with the name as validated.
       // Its `extensions` are the loaded ones, with the namespaces the sections changed on top (saveConfiguration).
-      const name = String(draft.name ?? '').trim();
+      const name = trimName(String(draft.name ?? ''));
       await saveConfiguration({ ...draft, name, extensions: baseline.extensions }, host.changed);
       toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
       const watch: ConfigWatch | undefined =
@@ -625,10 +634,9 @@ function Editor({
         setBusy(false);
         return;
       }
-      const msg = e instanceof Error ? e.message : '';
-      const dup = /duplicate/i.test(msg);
-      if (dup) setNameError('A configuration with that name exists.');
-      toast.push('err', 'Save failed', dup ? 'A configuration with that name exists.' : apiErrorText(e));
+      const dup = duplicateName(intl, e);
+      if (dup) setNameError(dup);
+      toast.push('err', 'Save failed', dup ?? apiErrorText(e));
       setBusy(false);
     }
   }

@@ -33,7 +33,7 @@ New
 
 Fixes
 - Saving or duplicating a configuration with a name already in use no longer fails with a general error or creates a
-  second configuration with that name. A name over 100 characters is refused with a clear message.
+  second configuration with that name. A blank name is refused with a clear message.
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
   as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
 - Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,

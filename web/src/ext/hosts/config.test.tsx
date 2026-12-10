@@ -8,6 +8,7 @@ import type { AuthUser } from '../../api/auth';
 import type { Configuration } from '../../api/configurations';
 import { AppRoutes } from '../../App';
 import { ConfigEditorPage } from '../../pages/ConfigEditorPage';
+import { trimName } from '../../pages/configurations/modals';
 import { ROLES, registryOf, renderInConsole } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
@@ -310,6 +311,15 @@ describe('configuration sections: problems', () => {
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].name).toBe('\t');
+  });
+
+  it('trims in time in step with the name: 100,000 spaces take well under a second', () => {
+    // A regular expression took about 4 s on 40,000 spaces, and 25 s or so on these; a scan takes a millisecond.
+    const spaces = ' '.repeat(100_000);
+    const started = performance.now();
+    expect(trimName(`x${spaces}x`)).toBe(`x${spaces}x`);
+    expect(trimName(`${spaces}x${spaces}`)).toBe('x');
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('shows a server validator’s refusal as sentences in the toast, and in the section it names', async () => {

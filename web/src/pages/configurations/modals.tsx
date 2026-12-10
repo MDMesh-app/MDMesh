@@ -40,8 +40,17 @@ const messages = defineMessages({
 export const duplicateName = (intl: IntlShape, e: unknown) =>
   errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
-/** A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. */
-export const trimName = (name: string) => name.replace(/^ +| +$/g, '');
+/**
+ * A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. A scan
+ * from each end, as a regular expression takes time in the square of a long run of spaces.
+ */
+export const trimName = (name: string) => {
+  let start = 0;
+  let end = name.length;
+  while (start < end && name[start] === ' ') start++;
+  while (end > start && name[end - 1] === ' ') end--;
+  return name.slice(start, end);
+};
 
 /**
  * Copy a configuration on the server under a new name (classic CopyModal: "Copy" / "Use as template"). The server

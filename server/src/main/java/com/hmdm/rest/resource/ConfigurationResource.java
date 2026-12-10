@@ -344,10 +344,15 @@ public class ConfigurationResource {
      * Removes the spaces at either end of the name, and only spaces, as btrim(name) in the index
      * configurations_customer_name_key does; refuses a name that is then empty or longer than the column. A longer name
      * would fail in the database, as a server error that doesn't say why. PostgreSQL counts characters (code points): an
-     * emoji is one, where {@link String#length()} counts two.
+     * emoji is one, where {@link String#length()} counts two. A scan from each end, as a regular expression would take
+     * time in the square of a long run of spaces, and a name's length is checked only after this.
      */
     private static void trimName(Configuration configuration) {
-        String name = configuration.getName() == null ? "" : configuration.getName().replaceAll("\\A +| +\\z", "");
+        String raw = configuration.getName() == null ? "" : configuration.getName();
+        int start = 0, end = raw.length();
+        while (start < end && raw.charAt(start) == ' ') start++;
+        while (end > start && raw.charAt(end - 1) == ' ') end--;
+        String name = raw.substring(start, end);
         if (name.isEmpty()) throw badRequest("name must not be blank");
         if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
             throw badRequest("name must be at most " + MAX_NAME_LENGTH + " characters");

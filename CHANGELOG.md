@@ -94,6 +94,9 @@ Fixes
   no longer reach, or reading or saving its application settings, says permission denied, not a server error.
 - **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
   skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
+- Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
+  network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
+  old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).
 
 Under the hood
 - A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to

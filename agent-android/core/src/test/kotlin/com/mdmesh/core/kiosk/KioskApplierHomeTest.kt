@@ -131,7 +131,7 @@ class KioskApplierHomeTest {
         var cut = false
         override suspend fun save(payload: KioskApplyPayload?) {
             saved.save(payload)
-            if (cut) { cut = false; throw IllegalStateException("cut off") }
+            if (cut) { cut = false; error("cut off") }
         }
     }
 

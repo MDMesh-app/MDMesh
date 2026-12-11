@@ -157,6 +157,21 @@
   cursor: default;
   opacity: var(--disabled-opacity);
 }
+.v2 .v2-btn.is-pending {
+  cursor: progress;
+}
+
+/* ---- a pending label: both labels in one cell, the other one hidden, so the width never changes ---- */
+.v2 .v2-btn__swap {
+  display: inline-grid;
+  justify-items: center;
+}
+.v2 .v2-btn__swap > * {
+  grid-area: 1 / 1;
+}
+.v2 .v2-btn__swap > .is-off {
+  visibility: hidden;
+}
 
 /* ---- icon buttons: squares at the control heights. At rest a hairline edge on the surface (it reads as a button,
    not a bare icon); hovered, a fill and a stronger edge. ---- */

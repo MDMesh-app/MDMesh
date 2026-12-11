@@ -387,7 +387,7 @@ export function AppsCustom({
 
   const versionText = [version, vc ? `(code ${vc})` : ''].filter(Boolean).join(' ') || '—';
   const saved = !!savedAppId;
-  const addDisabled = uploading || savingToLibrary || saved || !pkg.trim() || !hasInstallable;
+  const addDisabled = uploading || saved || !pkg.trim() || !hasInstallable;
   const deployDisabled = uploading || savingToLibrary || !hasSource;
 
   return (
@@ -544,9 +544,11 @@ export function AppsCustom({
                   variant="primary"
                   icon={saved ? <IconCheck size={16} /> : <IconPlus size={16} />}
                   disabled={addDisabled}
+                  pending={savingToLibrary}
+                  pendingLabel="Adding…"
                   onClick={() => void saveToLibrary()}
                 >
-                  {saved ? 'In library' : savingToLibrary ? 'Adding…' : 'Add to library'}
+                  {saved ? 'In library' : 'Add to library'}
                 </Button>
               ) : null}
               {onDeploy ? (

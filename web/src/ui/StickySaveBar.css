@@ -53,10 +53,12 @@
   .v2 .v2-savebar__msg {
     display: none;
   }
+  /* Equal columns, not flex-basis 0: that floors each item at its own padding, so a Save inside its reason's
+     tooltip wrapper (no padding of its own) came out narrower than Discard. */
   .v2 .v2-savebar__actions {
     flex: 1 1 100%;
-  }
-  .v2 .v2-savebar__actions > * {
-    flex: 1 1 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
   }
 }

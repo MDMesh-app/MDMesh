@@ -425,10 +425,12 @@ export function UsersSection({
             <Button
               variant="danger-primary"
               size="lg"
-              disabled={busy || (shownDelete?.kind === 'user' && !deletePassword)}
+              disabled={shownDelete?.kind === 'user' && !deletePassword}
+              pending={busy}
+              pendingLabel="Deleting…"
               onClick={() => void confirmDelete()}
             >
-              {busy ? 'Deleting…' : shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
+              {shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
             </Button>
           </>
         }

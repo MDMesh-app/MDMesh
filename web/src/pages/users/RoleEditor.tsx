@@ -51,8 +51,8 @@ export function RoleEditor({
           <Button size="lg" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" type="submit" form="role-form" disabled={busy}>
-            {busy ? 'Saving…' : 'Save role'}
+          <Button size="lg" variant="primary" type="submit" form="role-form" pending={busy} pendingLabel="Saving…">
+            Save role
           </Button>
         </>
       }

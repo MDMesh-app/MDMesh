@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useIntl } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   extensionErrorsOf,
@@ -909,11 +909,25 @@ function Editor({
     );
   else if (syncKnown) subtitle = 'Not used by any device yet.';
 
+  const saveBlocked = backgroundUploading ? (
+    <FormattedMessage id="configs.editor.blocked.uploading" defaultMessage="The background image is still uploading." />
+  ) : !appsReady ? (
+    <FormattedMessage id="configs.editor.blocked.appsLoading" defaultMessage="The assigned apps haven’t loaded." />
+  ) : undefined;
+
   // Duplicate = the server copy (PUT /configurations/copy), the same path as the list's Duplicate: it copies every
   // setting, the apps, configuration files and app settings of the saved configuration.
   const actions = isNew ? (
-    <Button size="lg" variant="primary" onClick={requestSave} disabled={busy || !appsReady || backgroundUploading}>
-      {busy ? 'Creating…' : 'Create configuration'}
+    <Button
+      size="lg"
+      variant="primary"
+      onClick={requestSave}
+      disabled={!appsReady || backgroundUploading}
+      disabledReason={saveBlocked}
+      pending={busy}
+      pendingLabel="Creating…"
+    >
+      Create configuration
     </Button>
   ) : !canCopy ? null : readOnly ? (
     <Button size="lg" variant="primary" icon={<IconCopy />} onClick={() => setCopying(true)}>
@@ -1172,6 +1186,7 @@ function Editor({
             busy={busy}
             busyLabel={isNew ? 'Creating…' : 'Saving…'}
             saveDisabled={!appsReady || backgroundUploading}
+            saveDisabledReason={saveBlocked}
           />
         )}
       </SectionLayout>
@@ -1187,6 +1202,7 @@ function Editor({
         keys={confirmKeys}
         count={deviceCount}
         saveDisabled={backgroundUploading}
+        saveDisabledReason={saveBlocked}
         onCancel={() => setConfirmKeys(null)}
         onConfirm={() => {
           if (backgroundUploading) return;

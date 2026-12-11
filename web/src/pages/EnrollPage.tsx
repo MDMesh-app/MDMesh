@@ -649,8 +649,8 @@ export function EnrollPage() {
           )}
         </div>
         <div className="v2-qr__actions">
-          <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy}>
-            {busy ? 'Making a code…' : 'New code'}
+          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code…">
+            New code
           </Button>
         </div>
       </div>
@@ -744,8 +744,8 @@ export function EnrollPage() {
               </span>
             )}
             <div>
-              <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy}>
-                {busy && token ? 'Making a token…' : 'New token'}
+              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token…">
+                New token
               </Button>
             </div>
             <KeyValueList variant="facts" items={facts(false)} />
@@ -875,8 +875,14 @@ export function EnrollPage() {
             <Button size="lg" disabled={stopping} onClick={() => setStopOpen(false)}>
               Cancel
             </Button>
-            <Button size="lg" variant="danger-primary" disabled={stopping} onClick={() => void stopAll()}>
-              {stopping ? 'Stopping…' : 'Stop all codes'}
+            <Button
+              size="lg"
+              variant="danger-primary"
+              pending={stopping}
+              pendingLabel="Stopping…"
+              onClick={() => void stopAll()}
+            >
+              Stop all codes
             </Button>
           </>
         }

@@ -412,8 +412,14 @@ function NeedsAttention({
     let action: ReactNode;
     if (r.action === 'sync' && canEdit) {
       action = (
-        <Button size="sm" disabled={!!busy[d.number]} aria-label={`Sync now: ${name}`} onClick={() => void syncNow(d)}>
-          {busy[d.number] ? 'Syncing…' : 'Sync now'}
+        <Button
+          size="sm"
+          pending={!!busy[d.number]}
+          pendingLabel="Syncing…"
+          aria-label={`Sync now: ${name}`}
+          onClick={() => void syncNow(d)}
+        >
+          Sync now
         </Button>
       );
     } else if (r.action === 'agent' && canEdit) {

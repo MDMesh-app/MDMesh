@@ -146,8 +146,8 @@ export function SetPasswordPage() {
       ) : null}
 
       <div className="v2-login-submit">
-        <Button type="submit" variant="primary" size="lg" disabled={busy || !valid}>
-          {busy ? 'Saving…' : 'Set password'}
+        <Button type="submit" variant="primary" size="lg" disabled={!valid} pending={busy} pendingLabel="Saving…">
+          Set password
         </Button>
         <p className="v2-login-submit__note">You’ll sign in once more with the new password.</p>
       </div>

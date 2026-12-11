@@ -168,7 +168,8 @@ class KioskGuard(
      */
     fun commit(apps: Set<String>): KioskResult {
         val rec = record()
-        val gone = rec?.packages.orEmpty() - (apps - ownPackage)
+        val kiosk = apps - ownPackage
+        val gone = rec?.packages.orEmpty() - kiosk
         if (rec == null || gone.isEmpty() || !control.isDeviceOwner()) return KioskResult.Ok
         val failures = mutableListOf<String>()
         val kept = gone.filterNot { pkg -> control.setUninstallBlocked(pkg, false) }.toSet()
@@ -178,7 +179,8 @@ class KioskGuard(
         (theirs - released).forEach { failures += "$it could not be released" }
         val packages = rec.packages - gone + kept
         if (!save(rec.copy(packages = packages, denied = rec.denied - released))) failures += RECORD_NOT_SAVED
-        setRestriction(CREATE_WINDOWS, held(CREATE_WINDOWS, packages), failures)
+        // The kiosk's own apps: an old app still protected (its block stuck) mustn't keep overlays open.
+        setRestriction(CREATE_WINDOWS, held(CREATE_WINDOWS, kiosk), failures)
         return result(failures)
     }
 

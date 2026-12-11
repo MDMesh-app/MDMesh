@@ -166,6 +166,18 @@ class KioskGuardOverlayTest : GuardTestBase() {
         assertEquals("read once on its return", 1, ops.lifts())
     }
 
+    @Test fun `a switch whose old overlay app can't be unblocked still blocks overlays for the new kiosk`() {
+        val d = device()
+        val g = overlayGuard(d, FakeAppOps(d).apply { granted += "com.kiosk" })
+        g.arm(setOf("com.kiosk"))
+        assertFalse(windows in d.restrictions)
+        d.stuckBlocked += "com.kiosk"
+        g.arm(setOf("com.other"))
+        g.commit(setOf("com.other"))
+        assertTrue("com.kiosk stays protected", g.protects("com.kiosk"))
+        assertTrue("com.other has no overlay access", windows in d.restrictions)
+    }
+
     private companion object {
         const val LOOP_BOUND = 5
     }

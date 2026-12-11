@@ -210,7 +210,10 @@ class KioskApplier(
         val before = written.value
         var settled = false
         val r = try {
-            lockTo(p, launch = true).also { if (it == KioskResult.Ok) saveEntered(p, pending); settled = true }
+            lockTo(p, launch = true).also {
+                if (it == KioskResult.Ok) saveEntered(p, pending)
+                settled = true
+            }
         } finally {
             // Cut off before the save: what was drawn before. Not the store, which may not have heard it yet.
             if (!settled && written.value?.saved == false) written.value = before

@@ -50,6 +50,7 @@ class ConfigApplierTest {
     private class FakeController(private val enterResult: KioskResult = KioskResult.Ok) : KioskController {
         var enters = 0; var exits = 0
         var exitResult: KioskResult = KioskResult.Ok
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult { enters++; return enterResult }
         override fun exit(): KioskResult { exits++; return exitResult }
         override fun isLocked(context: android.content.Context) = false
@@ -58,6 +59,7 @@ class ConfigApplierTest {
     /** Records Safe Mode blocks; [safeModeResult] is what each call returns. */
     private class SafeModeController(var safeModeResult: KioskResult = KioskResult.Ok) : KioskController {
         val safeMode = mutableListOf<Boolean>()
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int) = KioskResult.Ok
         override fun exit() = KioskResult.Ok
         override fun setSafeModeBlocked(blocked: Boolean): KioskResult { safeMode += blocked; return safeModeResult }

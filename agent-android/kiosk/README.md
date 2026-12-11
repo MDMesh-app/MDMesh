@@ -32,8 +32,11 @@ Constructed directly with `(dpm: DevicePolicyManager, admin: ComponentName)` —
 - **`enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int)`** —
   `setLockTaskPackages` (allowlist + the agent's own package), `setLockTaskFeatures(features)`
   on API 28+ (`features` is a `LOCK_TASK_FEATURE_*` bitmask, usually from
-  `lockTaskFeatures(KioskToggles)`), and `addPersistentPreferredActivity` for
-  `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME.
+  `lockTaskFeatures(KioskToggles)`).
+- **`claimHome(homeComponent: ComponentName)`** — `addPersistentPreferredActivity` for
+  `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME. Separate from `enter`, because
+  every claim announces a HOME change to the device: `KioskApplier` claims once the kiosk has locked, or after
+  waiting a second for a lock that doesn't come.
 - **`exit()`** — clears the allowlist, `clearPackagePersistentPreferredActivities`,
   sets lock-task features to `LOCK_TASK_FEATURE_NONE` (API 28+).
 - **`isLocked(context)`** — `ActivityManager.lockTaskModeState == LOCK_TASK_MODE_LOCKED`.
@@ -50,8 +53,9 @@ loop. `:app` is responsible for (done there, not here):
 
 1. **Manifest** — the kiosk launcher is `com.mdmesh.agent.KioskLauncherActivity`, declared
    `android:lockTaskMode="if_whitelisted"`. The HOME intent filter sits on a disabled
-   `activity-alias`, `.KioskHomeAlias`, that targets it; `kiosk.enter` enables the alias and
-   passes it as `homeComponent`, `kiosk.exit` disables it so HOME falls back to the OEM launcher:
+   `activity-alias`, `.KioskHomeAlias`, that targets it. To enter a kiosk, `KioskApplier` starts the launcher, waits up
+   to a second for it to lock, then enables the alias (which also announces a HOME change) and claims it as
+   `homeComponent`. Leaving the kiosk disables it so HOME falls back to the OEM launcher:
 
    ```xml
    <activity

@@ -26,7 +26,7 @@ class KioskReturnAfterUpdateTest : KioskHarness() {
         app.sendBroadcast(Intent(Intent.ACTION_MY_PACKAGE_REPLACED).setClass(app, BootReceiver::class.java))
         settle()
         val started = generateSequence { shadowOf(app).nextStartedActivity }.toList()
-        assertTrue("the kiosk HOME: $started", started.any { it.component?.className == HOME_ALIAS })
+        assertTrue("the kiosk HOME: $started", started.any { it.component?.className == KIOSK_LAUNCHER })
         assertTrue(
             "the pinned app afresh: $started",
             started.any { it.isAfresh(pinned) },
@@ -37,6 +37,7 @@ class KioskReturnAfterUpdateTest : KioskHarness() {
         (component?.packageName ?: `package`) == pkg && flags and Intent.FLAG_ACTIVITY_CLEAR_TASK != 0
 
     private companion object {
-        const val HOME_ALIAS = "com.mdmesh.agent.KioskHomeAlias"
+        // The alias's target: the alias itself stays off until the kiosk is locked.
+        const val KIOSK_LAUNCHER = "com.mdmesh.agent.KioskLauncherActivity"
     }
 }

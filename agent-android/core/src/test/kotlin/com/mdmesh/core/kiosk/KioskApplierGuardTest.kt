@@ -82,7 +82,7 @@ class KioskApplierGuardTest {
         assertEquals(listOf("cleared:com.a"), h.log)
         app.reconcileGuard()
         app.enter(a)
-        assertEquals("only at the first arm", listOf("cleared:com.a"), h.log)
+        assertEquals("only at the first arm (then HOME re-enabled)", listOf("cleared:com.a", "claim:true"), h.log)
     }
 
     @Test fun `a guard first armed before the lock starts nothing`() = runTest {
@@ -256,7 +256,8 @@ class KioskApplierGuardTest {
         assertTrue(h.log.isEmpty())
         locked = false // an agent update ended lock task
         assertTrue(app().returnToKiosk())
-        assertEquals("the pinned app afresh, then HOME", listOf("claim:true", "cleared:com.a", "launcher"), h.log)
+        assertEquals("the pinned app afresh, then HOME, enabled after",
+            listOf("cleared:com.a", "launcher", "claim:true"), h.log)
     }
 
     @Test fun `a device that auto-granted asks after its kiosk, and what kiosk fixed is released`() = runTest {

@@ -63,7 +63,8 @@ class KioskApplierCrashSafetyTest {
         assertFalse("never finished as an exit", applier(c, store, h, j, configuredOn).resumeInterruptedExit())
         assertFalse(c.exited)
         assertEquals("allowlist restored", listOf(saved.allowedPackages), c.enters)
-        assertEquals("HOME claimed again", "claim:true", h.log.first())
+        assertEquals("HOME enabled again once shown", listOf("launcher", "claim:true"), h.log)
+        assertEquals("and claimed", 1, c.claims.size)
         assertEquals(saved, store.load())
         assertNull("settled", j.saved)
     }
@@ -103,7 +104,7 @@ class KioskApplierCrashSafetyTest {
      * again, never finish the old exit (the device was being put in a kiosk, not taken out).
      */
     @Test fun `a death while entering a new kiosk over a cut-off exit never finishes that exit`() = runTest {
-        for (dieAt in listOf("lock", "save")) {
+        for (dieAt in listOf("lock", "claim", "save")) {
             val j = MemJournal(); j.saved = ExitJournal.Pending(true, true, ExitJournal.fingerprint(kioskA))
             val inMemory = InMemoryKioskStateStore(); inMemory.save(kioskA)
             var beforeSave: () -> Unit = {}
@@ -113,7 +114,11 @@ class KioskApplierCrashSafetyTest {
             val c = FakeController(KioskResult.Ok)
             val a = applier(c, store, j = j, configuredOn = false)
             val onDisk = journalAtDeath(j, { die ->
-                if (dieAt == "lock") c.beforeEnter = { die() } else beforeSave = { die() }
+                when (dieAt) {
+                    "lock" -> c.beforeEnter = { die() }
+                    "claim" -> c.onClaim = { die() }
+                    else -> beforeSave = { die() }
+                }
             }) { a.enter(kioskB) }
             assertNextStartRelocks(onDisk, inMemory, kioskA, configuredOn = false)
         }
@@ -239,9 +244,10 @@ class KioskApplierCrashSafetyTest {
         val j = MemJournal(); val store = InMemoryKioskStateStore(); store.save(kioskA)
         j.saved = ExitJournal.Pending(true, false, ExitJournal.fingerprint(kioskA), failed = true)
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
+        c.onClaim = { h.log += "claimed" }
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home, journal = j) { true }.enter(kioskA))
         assertEquals("allowlist and HOME re-asserted", listOf(listOf("com.a")), c.enters)
-        assertTrue("claim:true" in h.log)
+        assertEquals("the settle enables HOME, then claims it", listOf("claim:true", "claim:true", "claimed"), h.log)
         assertFalse("not relaunched", "launcher" in h.log)
         assertNull(j.saved)
     }
@@ -290,5 +296,21 @@ class KioskApplierCrashSafetyTest {
         assertEquals(listOf(false), c.safeMode)
         assertEquals(listOf("claim:false", "oem"), h.log)
         assertNull(j.saved)
+    }
+
+    /**
+     * #344 review R4-1: the kiosk is saved only once locked and HOME claimed. Saved before the claim, a death there
+     * would leave a saved kiosk with no HOME entry, which the next start takes as "already in this kiosk" and never
+     * claims HOME for.
+     */
+    @Test fun `a death before the HOME claim leaves the new kiosk unsaved`() = runTest {
+        val store = InMemoryKioskStateStore()
+        val c = FakeController(KioskResult.Ok)
+        val a = applier(c, store, j = MemJournal(), configuredOn = true)
+        var died = false
+        c.onClaim = { died = true; throw ProcessDeath() }
+        runCatching { a.enter(kioskA) }
+        assertTrue(died)
+        assertNull("nothing saved: the next entry claims HOME", store.load())
     }
 }

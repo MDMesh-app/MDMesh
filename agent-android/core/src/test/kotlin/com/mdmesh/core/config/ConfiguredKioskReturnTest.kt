@@ -28,6 +28,7 @@ class ConfiguredKioskReturnTest {
     private class Controller : KioskController {
         var enterResult: KioskResult = KioskResult.Ok
         var enters = 0
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult {
             enters++
             return enterResult

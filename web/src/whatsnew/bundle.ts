@@ -4,7 +4,7 @@
 // The version is the one the server reports (`/update/status` `current`, which Settings and the sign-in page show):
 // the supervisor knows it on every kind of install, while a console build knows its own only in release images
 // (VITE_APP_VERSION). The build's version is the fallback when the supervisor can't be reached. A version this build
-// has no section for shows nothing. In a dev build (`vite`) that has something under Unreleased, it is Unreleased.
+// has no section for shows nothing. In a dev build (`vite`) with fragments in changes/, it is Unreleased.
 import { hasUnreleased, load, versions } from 'virtual:mdmesh-changelog';
 import { RELEASE_VERSION, type ChangelogSection } from './changelog';
 
@@ -44,9 +44,9 @@ export async function loadSection(target: WhatsNewTarget): Promise<ChangelogSect
   }
 }
 
-/** The GitHub release of a version; for Unreleased, the changelog on main. */
+/** The GitHub release of a version; for Unreleased, the fragments on main. */
 export function releaseNotesUrl(target: WhatsNewTarget): string {
   return target.version === null
-    ? 'https://github.com/MDMesh-app/MDMesh/blob/main/CHANGELOG.md'
+    ? 'https://github.com/MDMesh-app/MDMesh/tree/main/changes'
     : `https://github.com/MDMesh-app/MDMesh/releases/tag/v${target.version}`;
 }

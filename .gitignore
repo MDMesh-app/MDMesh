@@ -87,3 +87,6 @@ tests/proxy-e2e/.e2e-data/
 
 # the updaters' lock: one of setup.sh, the one-click update and Roll back at a time (supervisor/updater.sh)
 /.update.lock
+
+# uv run (pyproject.toml): the release tools environment
+.venv/

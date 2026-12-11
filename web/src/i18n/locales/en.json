@@ -27,6 +27,9 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "configurations.name.duplicate": {
+    "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
+  },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
   },

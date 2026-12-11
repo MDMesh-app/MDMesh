@@ -112,8 +112,14 @@ export function KioskBackgroundField({
         <p className="v2-kbg__state">No image: the kiosk shows its background color.</p>
       )}
       <div className="v2-kbg__actions" role="group" aria-labelledby={labelId}>
-        <Button size="sm" onClick={() => inputRef.current?.click()} disabled={readOnly || uploading}>
-          {uploading ? 'Uploading…' : has ? 'Replace image' : 'Choose image'}
+        <Button
+          size="sm"
+          onClick={() => inputRef.current?.click()}
+          disabled={readOnly}
+          pending={uploading}
+          pendingLabel="Uploading…"
+        >
+          {has ? 'Replace image' : 'Choose image'}
         </Button>
         {onBrowse ? (
           <Button size="sm" onClick={onBrowse} disabled={readOnly || uploading}>

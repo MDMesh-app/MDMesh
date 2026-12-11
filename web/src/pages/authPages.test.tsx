@@ -2,7 +2,8 @@
 // limit (LoginThrottle) says so instead of "Wrong username or password." (the current-password check of a password change
 // counts too), and a reset token the server no longer takes (it works once, for 24 hours) sends the flagged session
 // back to sign in, which issues a fresh one.
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
@@ -65,6 +66,33 @@ describe('Sign in', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password.');
   });
+
+  it('keeps the button focusable while signing in, and sends one request however often it is pressed', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const fetch = vi.fn(
+      (input: RequestInfo | URL) =>
+        new Promise<Response>((resolve) => {
+          if (String(input).includes('/public/auth/login')) answer = resolve;
+          else resolve(new Response(JSON.stringify({ status: 'OK', data: null }), { status: 200 }));
+        }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    renderInConsole(<LoginPage />, { user: null, path: '/login' });
+
+    signInWith('admin', 'wrong');
+    // A disabled button drops focus to the page, so Tab would start over from the top.
+    const button = screen.getByRole('button', { name: 'Signing in…' });
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const logins = () => fetch.mock.calls.filter(([input]) => String(input).includes('/public/auth/login')).length;
+    expect(logins()).toBe(1);
+
+    answer(new Response(JSON.stringify({ status: 'ERROR', message: null }), { status: 200 }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBe(button);
+  });
 });
 
 describe('Set password', () => {
@@ -108,7 +136,44 @@ describe('Set password', () => {
     );
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
+
+  it('marks a rule not met only once its field is left, and met at once', async () => {
+    stubServer((p) => (p.includes('/public/auth/login') ? { data: flagged } : {}));
+    renderFlagged();
+    const pw = await screen.findByLabelText('New password');
+    const again = screen.getByLabelText('Type it again');
+
+    fireEvent.change(pw, { target: { value: 'short' } });
+    expect(ruleState('At least 8 characters')).toBe('is-idle');
+    fireEvent.blur(pw);
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
+    fireEvent.change(pw, { target: { value: 'long-enough-1' } });
+    expect(ruleState('At least 8 characters')).toBe('is-ok');
+
+    fireEvent.change(again, { target: { value: 'long' } });
+    expect(ruleState('Both passwords match')).toBe('is-idle');
+    expect(again.getAttribute('aria-invalid')).not.toBe('true');
+    fireEvent.blur(again);
+    expect(ruleState('Both passwords match')).toBe('is-alert');
+    fireEvent.change(again, { target: { value: 'long-enough-1' } });
+    expect(ruleState('Both passwords match')).toBe('is-ok');
+  });
+
+  it('marks a rule not met when Enter is pressed, since the disabled submit does nothing', async () => {
+    stubServer((p) => (p.includes('/public/auth/login') ? { data: flagged } : {}));
+    renderFlagged();
+    const pw = await screen.findByLabelText('New password');
+    fireEvent.change(pw, { target: { value: 'short' } });
+    fireEvent.keyDown(pw, { key: 'Enter' });
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
+  });
 });
+
+/** The state class of the password rule whose label includes `label`. */
+function ruleState(label: string) {
+  const li = screen.getAllByRole('listitem').find((el) => el.textContent?.includes(label));
+  return li?.className;
+}
 
 describe('Change password (Settings)', () => {
   it('says "Too many failed sign-ins" when the current-password check is limited', async () => {
@@ -123,5 +188,38 @@ describe('Change password (Settings)', () => {
     await waitFor(() =>
       expect(screen.getByText('Too many failed sign-ins. Wait a few minutes, then try again.')).toBeTruthy(),
     );
+  });
+
+  /** The dialog behind an Open button, closed by its own Cancel, as Settings uses it. */
+  function Opener() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open</button>
+        <ChangePasswordModal open={open} user={{ id: 12, login: 'admin' }} onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+
+  it('marks a rule not met once its field is left or Enter is pressed, and forgets that when it closes', async () => {
+    stubServer(() => ({}));
+    renderInConsole(<Opener />, { path: '/settings' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const next = await screen.findByLabelText('New password');
+    fireEvent.change(next, { target: { value: 'short' } });
+    expect(ruleState('At least 8 characters')).toBe('is-idle');
+    fireEvent.keyDown(next, { key: 'Enter' });
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByLabelText('New password')).toBeNull());
+    // The typed values and the marks are cleared once the dialog has finished closing.
+    await act(() => new Promise((r) => setTimeout(r, 350)));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const reopened = await screen.findByLabelText('New password');
+    fireEvent.change(reopened, { target: { value: 'short' } });
+    expect(ruleState('At least 8 characters')).toBe('is-idle');
+    fireEvent.blur(reopened);
+    expect(ruleState('At least 8 characters')).toBe('is-alert');
   });
 });

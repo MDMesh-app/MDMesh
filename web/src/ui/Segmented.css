@@ -50,6 +50,11 @@
 .v2 .v2-seg__opt:not(.is-selected, :disabled):hover {
   color: var(--ink);
 }
+/* Held: a sunken fill on the track (hover already takes the label to ink, so a colour alone can't go further). */
+.v2 .v2-seg__opt:not(.is-selected, :disabled):active {
+  background: var(--border);
+  color: var(--ink);
+}
 .v2 .v2-seg__opt.is-selected {
   background: var(--seg-selected);
   box-shadow: var(--elev-1);

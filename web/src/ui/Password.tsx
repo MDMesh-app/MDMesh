@@ -1,4 +1,4 @@
-import { forwardRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Input, type InputProps } from './Input';
 import { Tooltip } from './Tooltip';
 import { IconCheckSmall, IconCrossSmall, IconDashSmall, IconEye, IconEyeOff } from './icons';
@@ -47,6 +47,30 @@ export interface Rule {
   label: ReactNode;
   /** true met, false not met, null not checked yet (nothing typed). */
   met: boolean | null;
+}
+
+/**
+ * Marks for a RuleList. A rule turns ✓ as soon as it holds, but ✗ only once the person has left the field it checks
+ * (`leave(field)` on that input's blur), so the list doesn't go red while they are still typing. Enter in a field
+ * (`onEnter` on the form, or on the inputs) counts as leaving them all: the submit button is disabled while a rule
+ * fails, so Enter would otherwise do nothing visible.
+ * `mark(field, typed, met)`: null with nothing typed. `reset()` forgets the left fields (a dialog that closed).
+ */
+export function useRuleMarks() {
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set());
+  const [tried, setTried] = useState(false);
+  const leave = useCallback((field: string) => setLeft((s) => (s.has(field) ? s : new Set(s).add(field))), []);
+  const reset = useCallback(() => {
+    setLeft(new Set());
+    setTried(false);
+  }, []);
+  const onEnter = useCallback((e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) setTried(true);
+  }, []);
+  const isLeft = (field: string) => tried || left.has(field);
+  const mark = (field: string, typed: boolean, met: boolean): boolean | null =>
+    !typed ? null : met ? true : isLeft(field) ? false : null;
+  return { leave, mark, reset, onEnter, left: isLeft };
 }
 
 /**

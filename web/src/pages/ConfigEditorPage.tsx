@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useIntl } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   extensionErrorsOf,
@@ -68,6 +68,7 @@ import {
   SectionLayout,
   SectionNav,
   Select,
+  Skeleton,
   SkeletonFacts,
   StickySaveBar,
   Textarea,
@@ -124,6 +125,7 @@ type Library = Application[] | 'loading' | 'error';
 
 /** A configuration id from the URL: digits only (Number() would also take "1e1", "0x2" or " 2"). */
 const parseId = (s: string | null): number | null => (s != null && /^\d{1,9}$/.test(s) ? Number(s) : null);
+const NEW_TITLE = 'New configuration';
 
 function EditorLoader({ id, from }: { id: string; from: string | null }) {
   const isNew = id === 'new';
@@ -188,10 +190,26 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   );
 
   if (state.kind !== 'ready') {
-    const title = isNew ? 'New configuration' : 'Configuration';
+    // The name comes with the configuration: until then a placeholder, and after a failure the id from the URL.
+    const num = isNew ? null : parseId(id);
+    const title = isNew ? NEW_TITLE : num != null ? `Configuration ${num}` : 'Configuration';
     return (
       <>
-        <PageHeader title={title} breadcrumb={crumbs(title)} />
+        <PageHeader
+          title={
+            state.kind === 'loading' && !isNew ? (
+              <>
+                {/* The placeholder is hidden from assistive technology: the heading keeps a name meanwhile. */}
+                <span className="v2-visually-hidden">{title}</span>
+                <Skeleton width="10em" height="title" />
+              </>
+            ) : (
+              title
+            )
+          }
+          docTitle={title}
+          breadcrumb={crumbs(title)}
+        />
         {state.kind === 'loading' ? (
           <Card aria-busy="true">
             <SkeletonFacts count={6} label="Loading configuration…" />
@@ -865,7 +883,7 @@ function Editor({
   );
 
   // ---- header ----
-  const savedName = isNew ? 'New configuration' : String(baseline.name ?? '');
+  const savedName = isNew ? NEW_TITLE : String(baseline.name ?? '');
   const usedBy = usedByLine(syncRow);
   let subtitle: ReactNode = null;
   if (isNew) subtitle = base ? `Based on “${base.name}”. Not saved yet.` : 'Not saved yet.';
@@ -891,11 +909,25 @@ function Editor({
     );
   else if (syncKnown) subtitle = 'Not used by any device yet.';
 
+  const saveBlocked = backgroundUploading ? (
+    <FormattedMessage id="configs.editor.blocked.uploading" defaultMessage="The background image is still uploading." />
+  ) : !appsReady ? (
+    <FormattedMessage id="configs.editor.blocked.appsLoading" defaultMessage="The assigned apps haven’t loaded." />
+  ) : undefined;
+
   // Duplicate = the server copy (PUT /configurations/copy), the same path as the list's Duplicate: it copies every
   // setting, the apps, configuration files and app settings of the saved configuration.
   const actions = isNew ? (
-    <Button size="lg" variant="primary" onClick={requestSave} disabled={busy || !appsReady || backgroundUploading}>
-      {busy ? 'Creating…' : 'Create configuration'}
+    <Button
+      size="lg"
+      variant="primary"
+      onClick={requestSave}
+      disabled={!appsReady || backgroundUploading}
+      disabledReason={saveBlocked}
+      pending={busy}
+      pendingLabel="Creating…"
+    >
+      Create configuration
     </Button>
   ) : !canCopy ? null : readOnly ? (
     <Button size="lg" variant="primary" icon={<IconCopy />} onClick={() => setCopying(true)}>
@@ -1154,6 +1186,7 @@ function Editor({
             busy={busy}
             busyLabel={isNew ? 'Creating…' : 'Saving…'}
             saveDisabled={!appsReady || backgroundUploading}
+            saveDisabledReason={saveBlocked}
           />
         )}
       </SectionLayout>
@@ -1169,6 +1202,7 @@ function Editor({
         keys={confirmKeys}
         count={deviceCount}
         saveDisabled={backgroundUploading}
+        saveDisabledReason={saveBlocked}
         onCancel={() => setConfirmKeys(null)}
         onConfirm={() => {
           if (backgroundUploading) return;

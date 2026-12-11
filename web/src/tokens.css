@@ -13,6 +13,14 @@
    and follow the new scale (they are snapshotted in sdk/surface.txt and go after one release's notice).
    ========================================================================= */
 
+/* Motion timing sits on the root, so the theme's view transition (drawn on <html>, outside .v2) uses it too. */
+:root {
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-micro: 150ms; /* hover fills, tab indicator, switch */
+  --dur-enter: 180ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
+  --dur-exit: 120ms; /* the same closing */
+}
+
 .v2 {
   /* ---- surfaces ---- */
   --app: #f6f7f9; /* page background */
@@ -77,7 +85,7 @@
   --idle-line: #e7e9ee;
   --bar-idle: #d6dae1;
 
-  /* ---- disabled: the same variant, faded (one visual language) ---- */
+  /* ---- disabled: a control fades as a whole; a text field keeps its value readable on the disabled fill ---- */
   --disabled-opacity: 0.45;
   --disabled-bg: #e7e9ee;
   --disabled-ink: #4a5163;
@@ -176,12 +184,10 @@
   --z-drawer: 40;
   --z-overlay: 50;
   --z-toast: 60;
+  --z-tooltip: 70; /* above a toast it may describe */
+  --z-skip: 80; /* the skip link, over everything */
 
-  /* ---- motion: one easing, transform and opacity only ---- */
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-  --dur-micro: 150ms; /* hover fills, tab indicator, switch */
-  --dur-enter: 180ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
-  --dur-exit: 120ms; /* the same closing */
+  /* ---- motion: one easing, transform and opacity only (the easing and durations are on :root, above) ---- */
   --lift: 4px; /* how far a popover travels in */
   --scale-in: 0.97; /* a dialog's starting scale */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
@@ -349,8 +355,8 @@ body,
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 200ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease);
 }
 .v2 ::-webkit-scrollbar {
   width: 10px;

@@ -15,13 +15,16 @@
   padding: var(--space-1) var(--space-2);
   vertical-align: middle;
 }
+/* The device's name and number keep their width (a name is cut only past 16em); the reason wraps instead. */
 .v2 .v2-attn .v2-attn__device {
-  max-width: 0;
-  width: 40%;
   padding-left: var(--card-pad);
+}
+.v2 .v2-attn .v2-devid__name {
+  max-width: 16em;
 }
 .v2 .v2-attn__reason .v2-stext {
   max-width: 100%;
+  white-space: normal;
 }
 .v2 .v2-attn__when {
   width: 1%;

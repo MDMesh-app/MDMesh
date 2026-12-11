@@ -154,10 +154,12 @@
     height: var(--touch);
   }
 }
-.v2 .v2-locmap .leaflet-bar a:not(.leaflet-disabled):hover {
-  border-color: var(--border-strong);
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .v2 .v2-locmap .leaflet-bar a:not(.leaflet-disabled):hover {
+    border-color: var(--border-strong);
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 .v2 .v2-locmap .leaflet-bar a:not(.leaflet-disabled):active {
   background: var(--pressed);
@@ -216,7 +218,12 @@
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
-.v2 .v2-locmap a.leaflet-popup-close-button:hover {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .v2 .v2-locmap a.leaflet-popup-close-button:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.v2 .v2-locmap a.leaflet-popup-close-button:active {
+  background: var(--pressed);
 }

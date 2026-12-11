@@ -23,7 +23,6 @@ import {
   SearchInput,
   Segmented,
   Skeleton,
-  SkeletonRows,
   StackedBar,
   Grid,
   GridCell,
@@ -35,6 +34,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { DASH } from '../ui/format';
 import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
 import { CopyConfigModal, DeleteConfigModal, NewConfigChooser } from './configurations/modals';
 import { devicesBlockingDelete, syncLine } from './configurations/sync';
@@ -209,10 +209,17 @@ export function ConfigurationsPage() {
 
   let body: ReactNode = null;
   if (configs === null) {
-    body = (
-      <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={4} label="Loading configurations…" />
-      </Card>
+    body = error ? null : (
+      <div role="status">
+        <span className="v2-visually-hidden">Loading configurations…</span>
+        <Grid stretch aria-hidden="true" className="v2-configs__grid">
+          {[0, 1, 2].map((i) => (
+            <GridCell span={4} key={i}>
+              <ConfigCardSkeleton />
+            </GridCell>
+          ))}
+        </Grid>
+      </div>
     );
   } else if (configs.length === 0) {
     body = error ? null : (
@@ -306,15 +313,16 @@ export function ConfigurationsPage() {
           placeholder="Search configurations"
           aria-label="Search configurations"
         />
-        {bothKinds ? (
+        {/* Shown while the list loads (counts unknown), as most servers have both kinds. */}
+        {bothKinds || configs === null ? (
           <Segmented<Show>
             aria-label="Show"
             value={show}
             onChange={setShow}
             options={[
-              { value: 'all', label: 'All', count: counts.all },
-              { value: 'custom', label: 'Custom', count: counts.custom },
-              { value: 'builtin', label: 'Built-in', count: counts.builtin },
+              { value: 'all', label: 'All', count: configs ? counts.all : DASH },
+              { value: 'custom', label: 'Custom', count: configs ? counts.custom : DASH },
+              { value: 'builtin', label: 'Built-in', count: configs ? counts.builtin : DASH },
             ]}
           />
         ) : null}
@@ -433,7 +441,7 @@ function MainApp({
   const main = mainId != null ? assigned?.find((a) => a.usedVersionId === mainId) : undefined;
   const label = main ? `${main.name ?? main.pkg}${main.version ? ` ${main.version}` : ''}` : appNameForVersionId(apps, mainId, assigned ?? []);
   return (
-    <span className="v2-configs-main" title={typeof label === 'string' ? label : undefined}>
+    <span className="v2-configs-main">
       {label}
     </span>
   );
@@ -462,6 +470,36 @@ function RowMenu({ c, onDelete }: { c: Configuration; onDelete?: () => void }) {
     { key: 'delete', label: 'Delete', textValue: 'Delete', icon: <IconTrash />, danger: true, onSelect: onDelete },
   ];
   return <Menu items={menu} label={`More for ${c.name}`} iconSize="xs" align="end" />;
+}
+
+/** A card's facts, named the same while it loads. */
+const FACTS = { main: 'Main app', apps: 'Apps', devices: 'Devices' };
+
+/** A configuration card's shape (name, description, facts, sync bar, buttons) while the list loads. */
+function ConfigCardSkeleton() {
+  const fact = (key: string, label: string, width: string) => ({ key, label, value: <Skeleton width={width} /> });
+  return (
+    <Card className="v2-configs-card">
+      <div className="v2-configs-id">
+        <Skeleton width="50%" />
+        <Skeleton width="85%" />
+      </div>
+      <MetaGrid
+        boxed
+        className="v2-configs-card__meta"
+        columns="minmax(0, 1.6fr) repeat(2, minmax(0, 1fr))"
+        cells={[fact('main', FACTS.main, '70%'), fact('apps', FACTS.apps, '2ch'), fact('devices', FACTS.devices, '2ch')]}
+      />
+      <div className="v2-configs-sync">
+        <Skeleton height="6px" radius="full" />
+        <Skeleton width="45%" />
+      </div>
+      <div className="v2-configs-card__foot">
+        <Skeleton width="4em" height="control" />
+        <Skeleton width="6em" height="control" />
+      </div>
+    </Card>
+  );
 }
 
 /**
@@ -503,13 +541,13 @@ function ConfigCard({
         className="v2-configs-card__meta"
         columns="minmax(0, 1.6fr) repeat(2, minmax(0, 1fr))"
         cells={[
-          { key: 'main', label: 'Main app', value: <MainApp c={c} apps={apps} assigned={assigned} /> },
+          { key: 'main', label: FACTS.main, value: <MainApp c={c} apps={apps} assigned={assigned} /> },
           {
             key: 'apps',
-            label: 'Apps',
+            label: FACTS.apps,
             value: assigned === undefined ? <Skeleton width="2ch" /> : assigned === null ? '—' : assigned.length,
           },
-          { key: 'devices', label: 'Devices', value: devices === undefined ? <Skeleton width="2ch" /> : devices },
+          { key: 'devices', label: FACTS.devices, value: devices === undefined ? <Skeleton width="2ch" /> : devices },
         ]}
       />
       <SyncCell row={sync} failed={syncFailed} loaded={syncLoaded} />

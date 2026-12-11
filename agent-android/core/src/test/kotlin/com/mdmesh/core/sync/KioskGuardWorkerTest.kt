@@ -1,8 +1,8 @@
 package com.mdmesh.core.sync
 
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_AUTO_GRANT
 import android.content.ComponentName
-import android.app.KeyguardManager
 import android.content.Context
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider

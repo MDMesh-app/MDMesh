@@ -51,6 +51,18 @@ function open(
 
 const ext = (id: string, contributions: Contribution[]) =>
   defineExtension({ id, apiVersion: 1, title: id[0].toUpperCase() + id.slice(1), contributions });
+/** A bulk action that sends `demo.ping` to the selected devices. */
+const pingAll = () =>
+  ext('bulk', [
+    {
+      slot: 'list.bulkAction',
+      id: 'ping',
+      list: 'devices',
+      order: 1000,
+      label: 'Ping all',
+      run: (devices, { sendCommand }) => sendCommand(devices, { label: 'Ping', request: { type: 'demo.ping' } }).then(() => undefined),
+    },
+  ]);
 /** A body that throws on render, for any slot's props. */
 function throwing<P extends object>(what: string): LazyComponent<P> {
   const Broken = (_: P): never => {
@@ -435,17 +447,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   });
 
   it('sends a command to several devices as one bulk request', async () => {
-    const bulk = ext('bulk', [
-      {
-        slot: 'list.bulkAction',
-        id: 'ping',
-        list: 'devices',
-        order: 1000,
-        label: 'Ping all',
-        run: (devices, { sendCommand }) => sendCommand(devices, { label: 'Ping', request: { type: 'demo.ping' } }).then(() => undefined),
-      },
-    ]);
-    const fetch = open('/devices', { registry: registryOf(bulk) });
+    const fetch = open('/devices', { registry: registryOf(pingAll()) });
     await main().findByRole('link', { name: /Front desk/ });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
     fireEvent.click(await main().findByRole('button', { name: 'Ping all' }));
@@ -455,18 +457,8 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   });
 
   it('a bulk send the server skipped some devices of is amber, not green', async () => {
-    const bulk = ext('bulk', [
-      {
-        slot: 'list.bulkAction',
-        id: 'ping',
-        list: 'devices',
-        order: 1000,
-        label: 'Ping all',
-        run: (devices, { sendCommand }) => sendCommand(devices, { label: 'Ping', request: { type: 'demo.ping' } }).then(() => undefined),
-      },
-    ]);
     open('/devices', {
-      registry: registryOf(bulk),
+      registry: registryOf(pingAll()),
       server: (path, init) => (path.endsWith('/agent/v1/bulk/commands') ? { queued: 1, skipped: [8] } : api(path, init)),
     });
     await main().findByRole('link', { name: /Front desk/ });
@@ -474,6 +466,21 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.click(await main().findByRole('button', { name: 'Ping all' }));
     expect(await screen.findByText('Queued for 1 device (1 skipped).')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Notifications' }).querySelector('.toast')?.className).toContain('warn');
+    await settled();
+  });
+
+  it('says when some of the devices don’t report they can run the command yet', async () => {
+    open('/devices', {
+      registry: registryOf(pingAll()),
+      server: (path, init) =>
+        path.endsWith('/agent/v1/bulk/commands') ? { queued: 2, skipped: [], withoutCapability: [8] } : api(path, init),
+    });
+    await main().findByRole('link', { name: /Front desk/ });
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
+    fireEvent.click(await main().findByRole('button', { name: 'Ping all' }));
+    const toast = (await screen.findByText(/^Queued for 2 devices\./)).closest('.toast');
+    expect(toast?.classList.contains('warn')).toBe(true);
+    expect(toast?.textContent).toContain('1 device’s agent doesn’t report that it can do this yet.');
     await settled();
   });
 

@@ -31,6 +31,11 @@
 #   set-token <token>              GITHUB_TOKEN=<token> in the current supervisor.env, as an admin would edit it
 #   set-proxy <addresses>          proxy.addresses=<addresses> added to ROOT.xml, as an admin would edit it (docs/OPERATIONS.md)
 #   counts                         configurations / devices / users counts (psql as postgres)
+#   dup-config [<id>]              add a configuration named as the first one, in upper case with a space after, and
+#                                  print its id; "indexed" instead when the names' unique index would refuse it; with
+#                                  an id, delete that configuration
+#   db-login                       "ok" when ROOT.xml's JDBC.password opens a new connection as the mdmesh role, as the
+#                                  server's next connection would; "refused" otherwise
 #   new-devices [<create> <id>]    the settings for new devices: createnewdevices and newdeviceconfigurationid ("true 1",
 #                                  "false none"); with arguments, set to them first (true|false, a configuration id, or NULL or none)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
@@ -349,6 +354,18 @@ cmd_settings() {
 
 psql_pg() { (cd / && runuser -u postgres -- psql -X -d mdmesh -tAc "$1"); }
 
+cmd_dup_config() {
+  if [ "$#" = 1 ]; then psql_pg "DELETE FROM configurations WHERE id = $1" > /dev/null; return; fi
+  if [ -n "$(psql_pg "SELECT to_regclass('configurations_customer_name_key')")" ]; then echo indexed; return; fi
+  psql_pg "WITH n AS (INSERT INTO configurations (name, customerId) SELECT upper(name) || ' ', customerId
+    FROM configurations ORDER BY id LIMIT 1 RETURNING id) SELECT id FROM n"
+}
+
+cmd_db_login() {
+  if (cd / && PGPASSWORD=$(xml_param JDBC.password) psql -X -h 127.0.0.1 -U mdmesh -d mdmesh -tAc 'SELECT 1') > /dev/null 2>&1
+  then echo ok; else echo refused; fi
+}
+
 cmd_counts() {
   psql_pg "SELECT 'configurations='||(SELECT count(*) FROM configurations)||' devices='||(SELECT count(*) FROM devices)||' users='||(SELECT count(*) FROM users)"
 }
@@ -472,7 +489,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

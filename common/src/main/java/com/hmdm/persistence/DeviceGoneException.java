@@ -3,13 +3,9 @@
  */
 package com.hmdm.persistence;
 
-import org.postgresql.util.PSQLException;
-import org.postgresql.util.ServerErrorMessage;
-
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -20,8 +16,6 @@ import java.util.function.Supplier;
  * leaving a row no device owns. Callers answer as for an unknown device.
  */
 public final class DeviceGoneException extends RuntimeException {
-
-    private static final String FOREIGN_KEY_VIOLATION = "23503";
 
     /** The history tables' foreign keys to devices(number), as PostgreSQL names them (unquoted, so lower case). */
     static final Set<String> HISTORY_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -35,19 +29,9 @@ public final class DeviceGoneException extends RuntimeException {
         this.deviceNumber = deviceNumber;
     }
 
-    /**
-     * True when {@code e} is, or is caused by, a history foreign key refusing a row for a device that is gone. Read from
-     * the error's constraint field, which no server language changes (the message text and its quote marks do).
-     */
+    /** True when {@code e} is, or is caused by, a history foreign key refusing a row for a device that is gone. */
     static boolean isHistoryKeyViolation(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
-            if (t instanceof PSQLException && FOREIGN_KEY_VIOLATION.equals(((PSQLException) t).getSQLState())) {
-                ServerErrorMessage server = ((PSQLException) t).getServerErrorMessage();
-                return server != null && server.getConstraint() != null
-                        && HISTORY_KEYS.contains(server.getConstraint().toLowerCase(Locale.ROOT));
-            }
-        }
-        return false;
+        return SqlErrors.violates(e, SqlErrors.FOREIGN_KEY_VIOLATION, HISTORY_KEYS);
     }
 
     /** Runs a history write for {@code deviceNumber}, turning a history foreign key violation into this exception. */

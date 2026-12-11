@@ -4,51 +4,49 @@ What changed in each MDMesh release, for the people running it, newest first. A 
 annotation and GitHub release notes, word for word ([RELEASING.md](RELEASING.md)). From v0.3.2 on, its sections come
 in this order, empty ones left out: Upgrading, Heads-up, Security, New, Fixes, Under the hood. A release that fixes a
 security issue has a Security section, and only such a release has one. Feature releases (0.x.0) ship every three
-weeks; patch releases (0.x.y) only for a security fix or something broken in the field. Each PR adds its line under
-Unreleased.
+weeks; patch releases (0.x.y) only for a security fix or something broken in the field. Each PR adds its line as a
+file in `changes/`, and the release renders them here (changes/README.md).
 
 ## Unreleased
 
-Upgrading
-- Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
-  install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
-  offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
-  and checks that before it changes anything. A quick start downloads the script with a
-  block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
-  `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
-- Updates no longer choose a configuration for new devices or turn on creating new devices. Only a new install does.
+## v0.6.4 — 2026-12-09
 
-New
-- Switching Bluetooth or USB storage from Block to Not managed now lifts the block on agent 0.7.0. On older agents,
-  choose Allow to lift it. Allow now reports deferred when something other than MDMesh still blocks Bluetooth or USB
-  storage, and Block when Android didn't record the block (thanks @steveclarke for the design).
-- A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
-  settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
-  recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
-  only.
+Upgrading
+- Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+  **Settings → Agent rollout** is optional. This patch doesn't wait for 0.7.0, because a Roll back that worked
+  showed as a failed update.
+- On a quick start, run `docker compose pull && docker compose up -d` after the update. It starts the 0.6.4
+  supervisor, which /recovery's fix needs, and a one-click update doesn't restart the supervisor. From source,
+  `./setup.sh --update` starts it ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v064)).
 
 Fixes
-- Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs
-  as splits, which made the install fail. With splits present, the standalone and instant APKs are left out.
-- Kiosk: a kiosk waiting for the setup wizard reports **Applied**, so it no longer counts as deferred on the Overview,
-  and the device page says **Waiting for setup to finish**.
-- Kiosk: a restart or agent update while setup is unfinished no longer locks the kiosk over the setup wizard.
-- Return to configured kiosk is recognised in every browser and for bulk sends (#232). Return now sends the kiosk the
-  configuration defines when the device picks the command up, and a bulk Return skips devices whose configuration has
-  kiosk off.
-- A bulk command that fails for one device (a database error, say) skips that device and still queues the rest, and
-  the answer counts both. It used to stop with an error partway through.
-- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
-  one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
-  instead of running out of the card.
-- Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
-  of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
-  shows that tab instead of hiding it past the edge.
-- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
-  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
-  status and is shown in full, on cards too.
-- Agent: the console's Reboot shows Done once the device is back, not Delivered and later Expired, and a reboot
-  refused during a phone call says so in plain words. Needs this release's agent (#301, thanks @alessfi).
+- A Roll back on /recovery that worked now says so: on /recovery, in Settings → Updates, on the sidebar's update card
+  and on the Overview's Server card. They showed it as a failed update that points to recovery, and Settings →
+  Updates swapped the two versions. A Roll back that fails says the Roll back failed, not an update.
+- After a Roll back to 0.6.3 or earlier, the console comes back as that release's and reads the Roll back the old way.
+  Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's Server
+  card show "Update rolled back" with **Open recovery**.
+
+## v0.6.3 — 2026-12-07
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**. The Security fix below needs it, and
+  older agents keep working. This is a security release, so it doesn't wait for 0.7.0.
+- Agent: apps that need background location or background body sensors need a Grant rule for it in their
+  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+- Roll back's fix comes with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3
+  works before you run it. Until then, Roll back undoes the update as in 0.6.2
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
+Security
+- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
+  default ([GHSA-8gh6-78f3-xjg9](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-8gh6-78f3-xjg9)). Apps
+  MDMesh installs are still granted what they declare, except background location and background body sensors (add
+  a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already have stay
+  granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments need the
+  updated server, so they get the new agent.
+
+Fixes
 - Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
   Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
   --update) and lose everything written since. The recovery page shows the version it goes back to and when the
@@ -59,72 +57,11 @@ Fixes
   of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
   to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
   the last one, as Docker Compose does.
-- The console no longer offers a Roll back that was refused because its backup no longer applies: the updater checks
-  the backup again at once. The /recovery page still offers it, and it is refused again there. An unattended update
-  that waits for another updater to finish now tries again on time even when a Roll back ran and was refused in the
-  meantime, instead of at the next check for updates (every 6 hours by default, `POLL_INTERVAL_HOURS`). While that
-  retry is waiting, the next unattended update waits for it: up to one retry interval (a tenth of the check interval,
-  at most 5 minutes).
 - A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
   download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
   an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
   start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
   manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
-- Configurations: a device that checks in while a configuration is being saved gets the configuration from before the
-  save or after it. It could get a mix of both, for one check-in: a kiosk switched to another app could come out with
-  no app pinned. A configuration queued for a device that is offline (by Retry apply, say) is sent as it is when the
-  device comes back, not as it was when it was queued.
-- Retry apply on a configuration the server can't build (a server plugin that fails on it, say) now says so and points
-  to the server log, instead of failing with a server error. The API answers `buildFailed`.
-- A Roll back on /recovery that worked now says so, there and in Settings → Updates: "Rolled back from 0.6.1 to MDMesh
-  0.6.0". It used to show as a failed update, with the two versions swapped, and point to recovery. A Roll back that
-  fails says the Roll back failed, not an update. Rolling back to 0.6.3 or earlier still shows the old wording after the
-  reload, because the console comes back as that release's. /recovery shows the new wording once the supervisor runs
-  this release: a one-click update doesn't restart it, so run `docker compose up -d` or `./setup.sh --update`.
-- Devices: kiosk devices on the MDMesh agent show as Kiosk, not Phone, and **Type = Kiosk** lists them. The list read
-  kiosk mode only from the legacy launcher's report; it now reads what the device's agent reports first.
-- Console: an error the server answers with a common key (a server error, permission denied, not found, an
-  incomplete command) is shown in words in the console's error messages, instead of the raw key, such as
-  `error.internal.server`.
-- Console: a command sent to several devices shows red when no device got it, and amber when some were skipped,
-  instead of green "queued". A bulk Custom kiosk that stops part-way says how many devices already have it, and
-  when the server's answer was lost, which devices may have it. Deploy to devices says why the devices that failed
-  weren't sent the app.
-- Users: a save that fails for any reason but a taken login no longer says **That login is already in use**. It reports
-  a server error, and the server log has the cause.
-- Configurations: a name over 100 characters is refused with that reason, on save and on Duplicate, instead of
-  "Request failed with HTTP 500". The API's other refusals of a configuration save (no body, connectivityMode,
-  managedAppPermissions, locationServicesAction) now carry the ERROR envelope that says why. Renaming a device you can
-  no longer reach, or reading or saving its application settings, says permission denied, not a server error.
-- **Install configuration apps** no longer reports every app queued when some failed. An app that can't be queued is
-  skipped, the rest are still queued, and the device page says how many weren't. The API answers `{queued, failed}`.
-- Console: on a touch screen, a tapped button, row or menu no longer stays grey, and a tapped chip or device name no
-  longer stays underlined, as if the pointer were still over it. Sidebar links, section links, the password reveal
-  and picker rows darken while pressed, as buttons already did; a held tab shows a bar where its underline will go,
-  and a held segmented option a darker fill. A disabled control fades as a whole, label included, and a disabled text
-  field keeps its value readable on a grey fill. A tooltip shows above a toast, and the drawer on phones closes as
-  quickly as dialogs do.
-- Agent: with Location reporting on **GPS (fresh fix)**, a device where GPS has no fix (indoors, say) now asks the
-  network provider (Wi-Fi and cell positioning) next. It used to report its last known position, which could be days
-  old. A check-in can take up to 5 seconds longer while it waits. Needs this release's agent (#335).
-- A device whose agent can't apply app permission rules (agents before 0.5.0, or not the device owner) no longer says its
-  configuration applies at its next check-in, and Retry apply no longer says **Already applied**. The device page
-  says the rules need agent 0.5.0 or later as the device owner, without a Retry apply button, and Retry apply answers
-  `appPermissionsUnsupported`. The Configurations page calls out-of-sync devices out of sync, not applying.
-- A check-in without telemetry (the agent couldn't read it, or it was too large to store) keeps the device's last
-  reported telemetry, and the Telemetry tab's *Reported* time says when that was. It used to blank the device page's
-  details. A check-in without telemetry or IMEIs keeps the last reported IMEIs too, so IMEI search still finds the
-  device.
-
-Under the hood
-- A new optional setting, `AGENT_ADDRESSES`, lists up to 2 addresses besides `BASE_URL` that devices may use to
-  reach this server. Unset, it is `BASE_URL`. It prepares moving devices to a new address without a factory reset;
-  devices don't change yet.
-- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
-  used shows up in the server's or the database's logs.
-- Agent: location, connectivity and app permission rules in a configuration are applied by one shared mechanism.
-  An app permission the configuration dropped stops counting for the kiosk guard as soon as it is released, even
-  when another rule in the same configuration failed.
 
 ## v0.6.2 — 2026-12-01
 

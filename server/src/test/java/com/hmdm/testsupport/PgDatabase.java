@@ -75,7 +75,8 @@ public class PgDatabase extends ExternalResource {
         }
     }
 
-    private void migrate() throws Exception {
+    /** Runs the changelog: what a server start does. */
+    public void migrate() throws Exception {
         try (Connection c = connect()) {
             Database db = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(c));
             new Liquibase("liquibase/db.changelog.xml", new ClassLoaderResourceAccessor(), db).update("common,private");

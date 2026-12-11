@@ -37,7 +37,7 @@ import {
   StatCell,
   StatGrid,
   StatusDot,
-  SkeletonFacts,
+  Skeleton,
   SkeletonRows,
   deriveDeviceKind,
   useToast,
@@ -591,7 +591,22 @@ function ByConfiguration({
         actions={<Link to={paths.configurations}>Manage</Link>}
       />
       {loading ? (
-        <SkeletonFacts count={3} label="Loading configurations…" />
+        // The rows' own shape (name and count, bar, note), so the card keeps its height when they arrive.
+        <div role="status">
+          <span className="v2-visually-hidden">Loading configurations…</span>
+          <ul className="v2-ov-cfgs" aria-hidden="true">
+            {[44, 56, 36].map((w) => (
+              <li key={w} className="v2-ov-cfg">
+                <div className="v2-ov-cfg__head">
+                  <Skeleton width={`${w}%`} />
+                  <Skeleton width="2ch" />
+                </div>
+                <Skeleton height="6px" radius="full" />
+                <Skeleton width={`${w + 20}%`} />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : unknown ? (
         <EmptyState bare title="Not known">
           The devices couldn’t be loaded.

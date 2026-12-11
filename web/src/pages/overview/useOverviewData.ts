@@ -134,6 +134,12 @@ export function useOverviewData(): OverviewData {
       // Keep the last good data; with none, the page shows its empty/error state.
       setActivity((a) => a ?? []);
       setSyncCheck((c) => (c === 'pending' ? 'failed' : c));
+      // The sync tile needs only the summary: it shows it, or says it could not be checked, never "Checking" for good.
+      void summaryP.then((sum) => {
+        if (!live()) return;
+        if (sum) setSummary(sum);
+        setSummaryFailed(!sum);
+      });
       return;
     } finally {
       if (live()) setLoading(false);

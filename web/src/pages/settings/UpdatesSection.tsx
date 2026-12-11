@@ -27,7 +27,7 @@ import {
 } from '../../ui';
 import { applyRunning, type SupervisorState } from '../../data/useSupervisor';
 import { entrySize, parseReleaseEntries, type ReleaseEntry } from '../../data/releaseNotes';
-import type { Block, NotesSection } from '../../whatsnew/changelog';
+import { sectionSize, type Block } from '../../whatsnew/changelog';
 import { InlineText, NotesList } from '../../whatsnew/NotesView';
 import {
   agentAfterServerUpdate,
@@ -116,8 +116,6 @@ function NotesBlocks({ blocks, folded }: { blocks: Block[]; folded: boolean }) {
   );
 }
 
-const groupSize = (g: NotesSection) => g.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
-
 /** One release: version and date, its one-line summary, then its items grouped under New, Fixes, Security and so on. */
 function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boolean }) {
   const headId = useId();
@@ -152,7 +150,7 @@ function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boo
         <div key={i} className="v2-relnotes__group">
           <h4 className="v2-eyebrow v2-relnotes__label">
             {g.title}
-            <span className="v2-relnotes__count v2-num">{groupSize(g)}</span>
+            <span className="v2-relnotes__count v2-num">{sectionSize(g)}</span>
           </h4>
           <NotesBlocks blocks={g.blocks} folded={folded} />
         </div>

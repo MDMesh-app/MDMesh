@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { compareVersions } from '../data/releaseNotes';
 import {
   FRAGMENT_TYPES,
+  lintNotes,
   normalize,
   parseInline,
   parseNotes,
@@ -194,6 +196,35 @@ describe('a section’s text as blocks', () => {
       const n = parseNotes(body);
       expect(n.intro.length + n.sections.length + n.outro.length, v).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('lintNotes: a mistyped label fails here, not in the dialog', () => {
+  it('passes every release since 0.4.0 and the fragments in changes/', () => {
+    const unreleased = unreleasedSection(FRAGMENTS);
+    const since040 = releaseVersions(CHANGELOG).filter((v) => compareVersions(v, '0.4.0') >= 0);
+    expect(since040.length).toBeGreaterThan(3);
+    for (const [v, body] of [...since040.map((v) => [v, releaseSection(CHANGELOG, v)!.body]), ...(unreleased ? [['Unreleased', unreleased.body]] : [])]) {
+      expect(lintNotes(body), v).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['a label without its closing parenthesis', 'Fixes\n- One.\n\nSecurity (agent 0.7.1\n- A session fix.'],
+    ['"Heads up" without its hyphen', 'New\n- One.\n\nHeads up\n- The console moved.'],
+    ['a mistyped label on the first line', 'Securty\n- A session fix.\n\nFixes\n- One.'],
+    ['a mistyped label with its text, before another section', 'New\n- One.\n\nHeads up: the console moved.\n- Its detail.\n\nFixes\n- Two.'],
+    ['a label with nothing under it', 'New\n\nFixes\n- One.'],
+    ['a label twice, a qualified one included', 'Security\n- One.\n\nSecurity (agent 0.7.1)\n- Two.'],
+    ['a list after the closing lines', 'Fixes\n- One.\n\nThanks to everyone who reported these.\n\n- A stray item.'],
+  ])('fails %s', (_, body) => {
+    expect(lintNotes(body)).not.toEqual([]);
+  });
+
+  it('passes a label with its text on its line, opening and closing lines, and nested lists', () => {
+    expect(
+      lintNotes('A release for kiosks.\n\nFixes: one thing.\n- Another.\n  - Its detail.\n\nSecurity (agent 0.7.1)\n- A fix.\n\nThanks @someone.'),
+    ).toEqual([]);
   });
 });
 

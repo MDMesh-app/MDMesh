@@ -4,7 +4,7 @@
 // reads each with the What's new parser (whatsnew/changelog.ts): plain data the page renders as React text, never as
 // HTML, so nothing in the notes can inject markup.
 
-import { parseNotes, type Block, type NotesSection } from '../whatsnew/changelog';
+import { isSecurityGroup, parseNotes, sectionSize, type Block, type NotesSection } from '../whatsnew/changelog';
 
 /** A release's notes, grouped for the Updates card. */
 export interface ReleaseEntry {
@@ -35,10 +35,8 @@ const TITLE_LINE = /^\s*(?:#{1,6}\s*)?(?:MDMesh\s+)?v?(\d+\.\d+\.\d+)\s*$/i;
  */
 const MD_HEADING = /^\s{0,3}#{1,6}\s+/;
 
-/** A Security section's title ("Security", "Security (agent 0.5.0)"). */
-export const isSecurityGroup = (g: NotesSection): boolean => /^Security\b/.test(g.title);
-
-function entry(version: string | null, date: string | null, body: string): ReleaseEntry {
+/** One release's notes as an entry: its text as a CHANGELOG section, without its heading. */
+export function releaseEntry(version: string | null, date: string | null, body: string): ReleaseEntry {
   const notes = parseNotes(body.split('\n').map((l) => l.replace(MD_HEADING, '')).join('\n'));
   // The summary is the opening line only, never a closing one (a release may open straight into a section).
   const first = notes.intro[0];
@@ -102,7 +100,7 @@ export function parseReleaseEntries(
     }
   }
   return bodies
-    .map((b) => entry(b.version, b.date ?? (b.version === offered ? published : null), b.lines.join('\n')))
+    .map((b) => releaseEntry(b.version, b.date ?? (b.version === offered ? published : null), b.lines.join('\n')))
     .sort((a, b) => (a.version && b.version ? compareVersions(b.version, a.version) : 0));
 }
 
@@ -116,8 +114,5 @@ export function compareVersions(a: string, b: string): number {
 
 /** How many items and paragraphs an entry holds. */
 export function entrySize(e: ReleaseEntry): number {
-  return (
-    e.intro.length +
-    e.groups.reduce((n, g) => n + g.blocks.reduce((m, b) => m + (b.kind === 'list' ? b.items.length : 1), 0), 0)
-  );
+  return e.intro.length + e.groups.reduce((n, g) => n + sectionSize(g), 0);
 }

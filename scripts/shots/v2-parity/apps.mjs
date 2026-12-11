@@ -170,8 +170,9 @@ await dep3.getByRole('button', { name: 'Cancel' }).click();
 
 // not an APK
 await page.locator('input[type=file]').first().setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10) });
-check('not an apk toast', await waitToast('Not an APK'));
-check('alert panel', (await page.locator('.v2-filepanel.is-alert').count()) === 1);
+// Said once, in the form: the alert panel, and no toast as well.
+check('alert panel', await page.locator('.v2-filepanel.is-alert').waitFor({ timeout: 5000 }).then(() => true, () => false));
+check('not an apk: no toast', !(await waitToast('Not an', 1500)));
 
 // bundle
 await page.route('**/rest/private/web-ui-files/bundle', (r) =>
@@ -365,6 +366,33 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
   await c.unroute('**/rest/private/applications/search');
   await p.getByRole('button', { name: 'Retry' }).click();
   check('library Retry loads it', await p.locator('table[aria-label="Library"] tbody tr').first().waitFor({ timeout: 5000 }).then(() => true, () => false) && (await p.getByText('Couldn’t load the app library.').count()) === 0);
+  await c.close();
+}
+
+// A 1280 window: the library table fits its wrapper, and every row's actions are in view and shown at rest, with
+// the pointer away from the table.
+{
+  const { c, p } = await freshPage({ viewport: { width: 1280, height: 800 } });
+  await p.goto(`${base}/apps`);
+  await p.locator('table[aria-label="Library"] tbody tr').first().waitFor();
+  await p.mouse.move(2, 2);
+  await p.waitForTimeout(500);
+  const fit = await p.evaluate(() => {
+    const wrap = document.querySelector('table[aria-label="Library"]').closest('.v2-tablewrap');
+    const table = wrap.querySelector('table');
+    const edge = Math.min(wrap.getBoundingClientRect().right, document.documentElement.clientWidth);
+    const actions = [...table.querySelectorAll('tbody .v2-rowactions')];
+    return {
+      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      table: Math.round(table.getBoundingClientRect().width),
+      wrap: wrap.clientWidth,
+      rows: actions.length,
+      hidden: actions.filter((a) => getComputedStyle(a).opacity !== '1' || getComputedStyle(a).visibility !== 'visible').length,
+      past: actions.filter((a) => a.getBoundingClientRect().right > edge + 0.5).length,
+    };
+  });
+  check('1280: library table fits its wrapper, no sideways scroll', fit.sideways <= 0 && fit.table <= fit.wrap, JSON.stringify(fit));
+  check('1280: every row shows its actions at rest, in view', fit.rows === 8 && fit.hidden === 0 && fit.past === 0, JSON.stringify(fit));
   await c.close();
 }
 

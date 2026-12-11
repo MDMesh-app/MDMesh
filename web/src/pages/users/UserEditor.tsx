@@ -20,6 +20,7 @@ import {
   Modal,
   PasswordInput,
   RuleList,
+  useRuleMarks,
   Select,
   Skeleton,
   type Rule,
@@ -146,6 +147,7 @@ export function UserEditor({
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const marks = useRuleMarks();
   // The caller's own password, for the changes the server asks it for (see needsCurrentPassword)
   const [currentPassword, setCurrentPassword] = useState('');
   const [askCurrent, setAskCurrent] = useState(false);
@@ -196,8 +198,8 @@ export function UserEditor({
   const needsCurrentPassword =
     target === 'new' || typed || askCurrent || (draft?.email ?? '').trim() !== storedEmail.trim();
   const rules: Rule[] = [
-    { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: password ? longEnough : null },
-    { key: 'match', label: 'Both passwords match', met: confirmation ? matches : null },
+    { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: marks.mark('password', !!password, longEnough) },
+    { key: 'match', label: 'Both passwords match', met: marks.mark('confirmation', !!confirmation, matches) },
   ];
   const blockedBy = !ready
     ? userEditorBlockers.loading
@@ -275,6 +277,7 @@ export function UserEditor({
         <form
           id="user-form"
           className="v2-users-form"
+          onKeyDown={marks.onEnter}
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -330,6 +333,7 @@ export function UserEditor({
                 required={target === 'new'}
                 autoComplete="new-password"
                 onChange={(e) => setPassword(e.target.value)}
+                onBlur={() => marks.leave('password')}
               />
             </Field>
             <Field label="Confirm password">
@@ -340,6 +344,7 @@ export function UserEditor({
                 toggleLabel="Show password confirmation"
                 aria-describedby={showRules ? rulesId : undefined}
                 onChange={(e) => setConfirmation(e.target.value)}
+                onBlur={() => marks.leave('confirmation')}
               />
             </Field>
             {showRules && <RuleList id={rulesId} rules={rules} />}

@@ -70,7 +70,7 @@ function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boole
 
 /**
  * Library: every deployable app in the library as a table (cards ≤ 900px), with the missing-checksum
- * notice, and per row Deploy plus the "…" menu (SHA-256 checksum, Remove from library), revealed on hover or focus.
+ * notice, and per row Deploy plus the "…" menu (SHA-256 checksum, Remove from library), shown at rest.
  */
 export function AppsLibrary({
   tabs,
@@ -252,11 +252,13 @@ export function AppsLibrary({
   const appCell = (a: Application) => (
     <div className="v2-apps-lib__app">
       <AppTile name={a.name} size={32} />
-      <span className="v2-apps-lib__name" title={a.name}>
-        {a.name}
-      </span>
-      <span className="v2-apps-lib__pkg" title={a.pkg}>
-        {a.pkg}
+      <span className="v2-apps-lib__text">
+        <span className="v2-apps-lib__name" title={a.name}>
+          {a.name}
+        </span>
+        <span className="v2-apps-lib__pkg" title={a.pkg}>
+          {a.pkg}
+        </span>
       </span>
     </div>
   );
@@ -317,7 +319,7 @@ export function AppsLibrary({
   // Core's columns are the page's own; extension columns take their places among them (ORDER.appsColumn).
   const C = ORDER.appsColumn;
   const coreColumns: PlacedColumn<Application>[] = [
-    { key: 'app', order: C.app, header: 'App', cell: appCell, className: 'v2-apps-lib__colapp' },
+    { key: 'app', order: C.app, header: 'App', cell: appCell },
     { key: 'version', order: C.version, header: 'Version', mono: true, cell: (a) => a.version || '—' },
     { key: 'source', order: C.source, header: 'Source', cell: sourceCell },
     { key: 'checksum', order: C.checksum, header: 'Checksum', cell: checksumCell },
@@ -337,7 +339,8 @@ export function AppsLibrary({
 
   let body: ReactNode;
   if (apps === null) {
-    body = (
+    // A failed first load: the error and its Retry say it all.
+    body = error ? null : (
       <Card padding="none" clip aria-busy="true">
         <SkeletonRows count={6} label="Loading apps…" />
       </Card>

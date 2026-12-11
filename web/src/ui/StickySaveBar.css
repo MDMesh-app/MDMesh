@@ -22,6 +22,7 @@
   align-items: center;
   gap: var(--space-2);
   font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 .v2 .v2-savebar__dot {
   width: var(--dot);

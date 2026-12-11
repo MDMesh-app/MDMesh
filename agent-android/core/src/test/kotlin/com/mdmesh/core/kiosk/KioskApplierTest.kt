@@ -10,8 +10,12 @@ import com.mdmesh.proto.KioskBackgroundImageDto
 import com.mdmesh.proto.KioskThemeDto
 import com.mdmesh.proto.KioskFeaturesDto
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -599,7 +603,8 @@ class KioskApplierTest {
         var locked = false
         val a = KioskApplier(c, store, h, home) { locked }
         val order = mutableListOf<String>()
-        c.beforeEnter = { order += "allowlist" }
+        // Not drawn before Android allows its apps: a single-app kiosk's app could be refused to start.
+        c.beforeEnter = { order += "allowlist drawn=${a.entering.value}" }
         h.onLauncher = {
             order += "launcher"
             assertEquals("the launcher draws the entry", p, a.entering.value)
@@ -607,9 +612,31 @@ class KioskApplierTest {
         }
         c.onClaim = { order += "claim locked=$locked saved=${kotlinx.coroutines.runBlocking { store.load() }}" }
         assertEquals(KioskResult.Ok, a.enter(p))
-        assertEquals(listOf("allowlist", "launcher", "claim locked=true saved=null"), order)
+        assertEquals(listOf("allowlist drawn=null", "launcher", "claim locked=true saved=null"), order)
         assertEquals(p, store.load())
         assertNull("the entry is over", a.entering.value)
+    }
+
+    /** A store whose collectors hear a save late, as DataStore's do; [publish] catches them up. */
+    private class LateStore(private val saved: InMemoryKioskStateStore = InMemoryKioskStateStore()) :
+        KioskStateStore by saved {
+        private val heard = MutableStateFlow<KioskApplyPayload?>(null)
+        override fun flow(): Flow<KioskApplyPayload?> = heard
+        suspend fun publish() { heard.value = saved.load() }
+    }
+
+    @Test fun `the launcher is never handed no kiosk between an entry and its save reaching it`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val store = LateStore()
+        val a = KioskApplier(FakeController(KioskResult.Ok), store, FakeHome(), home) { true }
+        val drawn = java.util.Collections.synchronizedList(mutableListOf<KioskApplyPayload?>())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { a.shown().collect { drawn += it } }
+        assertEquals(KioskResult.Ok, a.enter(p))
+        store.publish()
+        runCurrent()
+        assertEquals("drawn: $drawn", p, drawn.last())
+        val after = drawn.dropWhile { it == null }
+        assertFalse("handed no kiosk after the entry, which ends its lock: $drawn", null in after)
     }
 
     @Test fun `a lock that never comes still claims HOME and saves the kiosk (fail closed)`() = runTest {

@@ -32,8 +32,9 @@ New
   only.
 
 Fixes
-- Kiosk: entering a kiosk, or going back into one, no longer briefly tells other apps that the home app changed before
-  the kiosk locks. Some apps answered that with their own screen over the kiosk (Refs #344). Needs agent 0.7.0.
+- Kiosk: entering a kiosk, or going back into one, waits up to a second for the kiosk to lock before it tells other
+  apps that the home app changed. Before, it told them first, and some apps answered with their own screen over the
+  kiosk (Refs #344). Needs agent 0.7.0.
 - Saving or duplicating a configuration with a name already in use no longer fails with a general error or creates a
   second configuration with that name. A blank name is refused with a clear message.
 - Uploading a bundletool `.apks` that has `splits/` next to `standalones/` or `instant/` no longer installs those APKs

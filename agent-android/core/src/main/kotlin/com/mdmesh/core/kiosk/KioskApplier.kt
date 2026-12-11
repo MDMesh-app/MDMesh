@@ -15,9 +15,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
@@ -95,6 +97,14 @@ class KioskApplier(
 
     /** The kiosk being entered, not yet saved (that waits for the lock and HOME): the launcher draws this one first. */
     val entering: StateFlow<KioskApplyPayload?> = bringingUp.asStateFlow()
+
+    /**
+     * The kiosk the launcher draws: the one being entered, else the saved one. The save completes before [entering]
+     * clears, but reaches a [KioskStateStore.flow] collector later, so a null is read again from the store: a kiosk
+     * just entered is never drawn as none, which would end its lock.
+     */
+    fun shown(): Flow<KioskApplyPayload?> =
+        combine(bringingUp, store.flow()) { entering, saved -> entering ?: saved ?: store.load() }
 
     /** See [lastGuardResult]. */
     @Volatile
@@ -194,9 +204,9 @@ class KioskApplier(
         // one's until the new one is locked and saved. A guard that fails in part doesn't stop the kiosk: it is
         // reported apart ([lastGuardResult]), and armed again at the next apply, boot or lock-task change.
         val armed = guarded { arm(targetOf(p)) }
-        // Saved only once locked, enabled and claimed: a death before that leaves no kiosk saved, so the restarted
-        // launcher goes idle and the configuration's re-apply enters again.
-        bringingUp.value = p
+        // Saved only after the wait for the lock, the enable and the claim: a death before that leaves no kiosk saved,
+        // so the restarted launcher goes idle and the configuration's re-apply enters again. Drawn first ([shown]),
+        // from [lockTo].
         val r = try {
             lockTo(p, launch = true).also { if (it == KioskResult.Ok) saveEntered(p, pending) }
         } finally {
@@ -266,6 +276,8 @@ class KioskApplier(
         val allowed = (p.allowedPackages + listOfNotNull(p.pinPackage)).distinct()
         val r = kiosk.enter(homeComponent, allowed, features)
         if (r != KioskResult.Ok) return r
+        // Only now may its apps run locked: drawn before, a single-app kiosk's app could be refused its start.
+        if (launch) bringingUp.value = p
         enableHome(launch)
         return kiosk.claimHome(homeComponent)
     }

@@ -46,7 +46,7 @@ interface KioskController {
      *
      * Allowlists [allowedPackages] (plus the agent's own package, so the kiosk
      * launcher itself can run) and enables the standard lock-task UI features on
-     * API 28+. HOME is claimed apart, by [claimHome], once the kiosk is locked.
+     * API 28+. HOME is claimed apart, by [claimHome], after a wait for the lock.
      *
      * This configures the device-level policy. The dedicated kiosk activity still
      * calls `Activity.startLockTask()` itself once it is in the foreground (it is
@@ -58,7 +58,7 @@ interface KioskController {
 
     /**
      * Registers [homeComponent] as the persistent preferred HOME activity, so the agent owns the home button. Every
-     * call announces a HOME change to the device, which some apps act on, so the kiosk calls it once locked.
+     * call announces a HOME change to the device, which some apps act on, so the kiosk waits for the lock first.
      */
     fun claimHome(homeComponent: ComponentName): KioskResult
 

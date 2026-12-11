@@ -18,7 +18,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.ui.DecodeLimits
@@ -77,7 +76,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class KioskLauncherActivity : ComponentActivity() {
 
-    @Inject lateinit var store: KioskStateStore
     /** Every on-device exit goes through [KioskApplier.exit], which also releases the kiosk's volume lock. */
     @Inject lateinit var applier: KioskApplier
     @Inject lateinit var events: EventSink
@@ -184,8 +182,8 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                // A kiosk being entered comes first: it locks here before it is saved (KioskApplier.entering).
-                combine(applier.entering, store.flow()) { entering, saved -> entering ?: saved }
+                // A kiosk being entered comes first: it locks here before it is saved (KioskApplier.shown).
+                applier.shown()
                     .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
                     .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }

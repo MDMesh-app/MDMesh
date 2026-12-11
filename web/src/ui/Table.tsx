@@ -140,8 +140,8 @@ export function isRowClick(e: MouseEvent): boolean {
 
 /**
  * The console's one data table: a control-height head (meta/500 secondary), --row rows (--row-compact when compact) on hairline rules, a hover
- * fill, selected rows tinted, drawn checkboxes. Put row actions in a `v2-rowactions` element: they show on row hover
- * or focus (always on touch). Wrap it in <Card padding="list" clip> for the bordered look.
+ * fill, selected rows tinted, drawn checkboxes. Put row actions in a `v2-rowactions` element: they always show.
+ * Wrap it in <Card padding="list" clip> for the bordered look.
  */
 export function Table<Row>({
   columns,

@@ -32,8 +32,10 @@ Constructed directly with `(dpm: DevicePolicyManager, admin: ComponentName)` —
 - **`enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int)`** —
   `setLockTaskPackages` (allowlist + the agent's own package), `setLockTaskFeatures(features)`
   on API 28+ (`features` is a `LOCK_TASK_FEATURE_*` bitmask, usually from
-  `lockTaskFeatures(KioskToggles)`), and `addPersistentPreferredActivity` for
-  `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME.
+  `lockTaskFeatures(KioskToggles)`).
+- **`claimHome(homeComponent: ComponentName)`** — `addPersistentPreferredActivity` for
+  `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME. Separate from `enter`, because
+  every claim announces a HOME change to the device: `KioskApplier` claims once the kiosk has locked.
 - **`exit()`** — clears the allowlist, `clearPackagePersistentPreferredActivities`,
   sets lock-task features to `LOCK_TASK_FEATURE_NONE` (API 28+).
 - **`isLocked(context)`** — `ActivityManager.lockTaskModeState == LOCK_TASK_MODE_LOCKED`.
@@ -50,8 +52,9 @@ loop. `:app` is responsible for (done there, not here):
 
 1. **Manifest** — the kiosk launcher is `com.mdmesh.agent.KioskLauncherActivity`, declared
    `android:lockTaskMode="if_whitelisted"`. The HOME intent filter sits on a disabled
-   `activity-alias`, `.KioskHomeAlias`, that targets it; `kiosk.enter` enables the alias and
-   passes it as `homeComponent`, `kiosk.exit` disables it so HOME falls back to the OEM launcher:
+   `activity-alias`, `.KioskHomeAlias`, that targets it. To enter a kiosk, `KioskApplier` starts the launcher, and once
+   it has locked enables the alias (which also announces a HOME change) and claims it as `homeComponent`. Leaving the
+   kiosk disables it so HOME falls back to the OEM launcher:
 
    ```xml
    <activity
@@ -87,12 +90,11 @@ loop. `:app` is responsible for (done there, not here):
    blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk, unless a kiosk app has
    overlay access granted (`OverlayAccess`, read raw). The restriction blinds that read, so the guard lifts it for one
    read when access may have changed unseen: once per process, and when a change names a kiosk app. It waits up to
-   500 ms for the lift to apply and, failing that, keeps the restriction. The kiosk HOME also
-   hides other apps' overlays while it shows (`setHideOverlayWindows`, API 31+), under the same rule. HOME is claimed
-   only once the kiosk is locked: every claim announces a HOME change. Disarming puts back the
-   permission policy the device had (auto-grant on an Android 12+ QR-provisioned device, so nothing asks after kiosk
-   either; a device that asked before asks again, the grants made in kiosk released to revocable ones), and sets
-   Factory reset to what the configuration says (or, when it doesn't manage it, what the device had).
+   500 ms for the lift to apply and, failing that, keeps the restriction. The kiosk HOME also hides other apps'
+   overlays while it shows (`setHideOverlayWindows`, API 31+), under the same rule. Disarming makes the device ask
+   again (deny, if it denied before), the grants made in kiosk released to revocable ones (not those of apps the
+   agent installed, which `KioskGuard.settleBaseline` keeps granted outside kiosk), and sets Factory reset to what
+   the configuration says (or, when it doesn't manage it, what the device had).
    `AdminReceiver`'s
    `onLockTaskModeEntering`/`onLockTaskModeExiting` reconcile it whatever started or stopped lock task.
    `KioskGuardControl` (here) is its device seam. After an agent update and at boot, a kiosk saved with lock task off

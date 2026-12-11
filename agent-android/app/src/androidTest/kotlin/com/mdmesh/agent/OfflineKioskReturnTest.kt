@@ -31,6 +31,7 @@ import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.store.KioskStateStore
 import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.core.store.configuredKiosk
+import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.LockTaskKioskController
@@ -44,11 +45,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Run on a disposable, offline Device Owner emulator (Wi-Fi and mobile data disabled). Exercises the real PIN UI,
@@ -148,40 +151,78 @@ class OfflineKioskReturnTest {
     }
 
     /**
-     * #344: every HOME claim announces a HOME change, which some apps act on while lock task is off. Going back into
-     * the kiosk on the device (the agent's own applier, which hands the launcher the kiosk before saving it) must
-     * announce it only once locked, each time.
+     * #344: the HOME alias's enable and the HOME claim each announce a HOME change, which some apps act on while lock
+     * task is off. Going back into the kiosk, by the Return button or by the re-apply a boot or update starts, must
+     * announce it only once locked, each time, and leave the agent holding the HOME role.
      */
     @Test
     fun goingBackIntoKioskAnnouncesHomeOnlyOnceLocked() = runBlocking {
+        assumeTrue("The HOME role needs Android 10", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
         val heard = mutableListOf<Boolean>()
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { synchronized(heard) { heard += locked() } }
-        }
-        ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(PREFERRED_ACTIVITY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        try {
+        listening(IntentFilter(PREFERRED_ACTIVITY_CHANGED), { synchronized(heard) { heard += locked() } }) {
             openAgent()
-            val on = configApplier.apply(ConfigApplyPayload(revision = "on", kiosk = payload))
-            assertTrue(ConfigApplier.succeeded(on))
+            applyKiosk("on")
             awaitCondition { locked() }
             repeat(RE_ENTRIES) { round ->
                 assertEquals(KioskResult.Ok, applier.exit())
                 awaitCondition { ui.rootInActiveWindow?.packageName?.toString() == oemHomePackage && !holdsHomeRole() }
                 SystemClock.sleep(SETTLE_MS) // the exit's own announcements (HOME released, role handed back)
-                openAgent()
-                awaitCondition { node("Return to kiosk")?.isEnabled == true }
-                click("Return to kiosk")
-                awaitCondition { node("Return to kiosk?") != null }
                 synchronized(heard) { heard.clear() } // from here on, only what going back in announces
-                click("Return to kiosk")
-                awaitCondition { locked() && store.load() == payload && synchronized(heard) { heard.isNotEmpty() } }
+                if (round % 2 == 0) returnOnDevice() else ConfigReapplyWorker.scheduleNow(context)
+                awaitCondition(::homeHistory) {
+                    locked() && store.load() == payload && holdsHomeRole() && synchronized(heard) { heard.isNotEmpty() }
+                }
                 SystemClock.sleep(SETTLE_MS)
-                synchronized(heard) { assertTrue("round $round: announced while unlocked: $heard", heard.all { it }) }
+                val unlocked = synchronized(heard) { heard.toList().takeUnless { it.all { locked -> locked } } }
+                if (unlocked != null) fail("round $round: announced while unlocked: $unlocked${homeHistory()}")
             }
-        } finally {
-            context.unregisterReceiver(receiver)
+        }
+    }
+
+    /**
+     * #344: the same kiosk applied again re-enables the HOME alias under the lock. With the alias on, that changes
+     * nothing and announces nothing; with it off (a return cut off between its lock and its enable), it is put back
+     * without leaving lock task.
+     */
+    @Test
+    fun reassertingHomeInTheSameKioskIsSilentUnlessTheAliasIsOff() = runBlocking {
+        val alias = ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
+        val aliasChanges = AtomicInteger()
+        val filter = IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply { addDataScheme("package") }
+        val record: (Intent) -> Unit = {
+            val changed = it.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST).orEmpty()
+            if (it.data?.schemeSpecificPart == context.packageName && alias.className in changed) {
+                aliasChanges.incrementAndGet()
+            }
+        }
+        listening(filter, record) {
+            openAgent()
+            applyKiosk("on")
+            // The system sends PACKAGE_CHANGED a moment late: count from zero only once the entry's own is heard.
+            awaitCondition { locked() && store.load() == payload && aliasChanges.get() > 0 }
+            SystemClock.sleep(SETTLE_MS)
+            aliasChanges.set(0)
+            applyKiosk("again")
+            SystemClock.sleep(2 * SETTLE_MS)
+            assertEquals("an alias already on was announced again", 0, aliasChanges.get())
+
+            // Locked with the alias off, and locked throughout the heal: a kiosk that left lock task would be healed by
+            // a new entry, which isn't what this tests.
+            val stillLocked = { assertTrue("the kiosk left lock task", locked()) }
+            context.packageManager.setComponentEnabledSetting(
+                alias, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
+            )
+            awaitCondition { stillLocked(); aliasChanges.get() == 1 }
+            val settled = SystemClock.elapsedRealtime() + 2 * SETTLE_MS
+            while (SystemClock.elapsedRealtime() < settled) {
+                stillLocked()
+                SystemClock.sleep(POLL_MS)
+            }
+            applyKiosk("heal")
+            awaitCondition { stillLocked(); aliasChanges.get() == 2 }
+            val state = context.packageManager.getComponentEnabledSetting(alias)
+            assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state)
+            assertTrue(locked())
         }
     }
 
@@ -246,6 +287,51 @@ class OfflineKioskReturnTest {
         assertNull(store.load())
     }
 
+    private suspend fun applyKiosk(revision: String) {
+        val result = configApplier.apply(ConfigApplyPayload(revision = revision, kiosk = payload))
+        assertTrue(ConfigApplier.succeeded(result))
+    }
+
+    /** The Return to kiosk button on the agent's screen, and its confirmation. */
+    private suspend fun returnOnDevice() {
+        openAgent()
+        awaitCondition { node("Return to kiosk")?.isEnabled == true }
+        click("Return to kiosk")
+        awaitCondition { node("Return to kiosk?") != null }
+        click("Return to kiosk")
+    }
+
+    /** Runs [block] with [onReceive] registered for [filter] (it runs on the main thread). */
+    private suspend fun listening(
+        filter: IntentFilter,
+        onReceive: (Intent) -> Unit,
+        block: suspend () -> Unit,
+    ) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) = onReceive(i)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            block()
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    /** The HOME role follows the claim, and the system hands it back seconds after an exit when the device is busy. */
+    private fun holdsHomeRole(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+
+    /** The latest package changes and HOME announcements the system sent: a failure explains itself with these. */
+    private fun homeHistory(): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("dumpsys activity broadcasts history"))
+            .use { it.readBytes().decodeToString() }
+            .split(Regex("\n(?=\\s*#\\d+: act=)"))
+            .filter { "PACKAGE_" in it || "PREFERRED_ACTIVITY_CHANGED" in it }
+            .take(HISTORY_RECORDS)
+            .joinToString("\n", prefix = "\nrecent broadcasts:\n")
+
     private fun openAgent() {
         context.startActivity(Intent(context, StatusActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -253,11 +339,6 @@ class OfflineKioskReturnTest {
     private fun locked(): Boolean =
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).lockTaskModeState ==
             ActivityManager.LOCK_TASK_MODE_LOCKED
-
-    /** The HOME role follows the claim, and the system hands it back seconds after an exit when the device is busy. */
-    private fun holdsHomeRole(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
 
     private fun node(text: String): AccessibilityNodeInfo? =
         findNode(ui.rootInActiveWindow) { it.text?.toString()?.equals(text, ignoreCase = true) == true }
@@ -282,14 +363,14 @@ class OfflineKioskReturnTest {
         assertTrue("Cannot click $text", requireNotNull(node(text)).performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private suspend fun awaitCondition(condition: suspend () -> Boolean) {
+    private suspend fun awaitCondition(explain: () -> String = { "" }, condition: suspend () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS
         while (SystemClock.elapsedRealtime() < deadline) {
             if (condition()) return
             SystemClock.sleep(POLL_MS)
         }
         captureScreen("offline-kiosk-failure.png")
-        error("Timed out waiting for kiosk UI/state")
+        error("Timed out waiting for kiosk UI/state${explain()}")
     }
 
     private companion object {
@@ -299,6 +380,7 @@ class OfflineKioskReturnTest {
         const val RE_ENTRIES = 5
         const val GRANT_FLIPS = 3
         const val SETTLE_MS = 1_500L
+        const val HISTORY_RECORDS = 40
         const val PREFERRED_ACTIVITY_CHANGED = "android.intent.action.ACTION_PREFERRED_ACTIVITY_CHANGED"
     }
 }

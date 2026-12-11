@@ -9,7 +9,10 @@ import android.content.pm.PackageManager
 interface KioskHomeSwitch {
     /** Enable/disable the agent's HOME activity-alias (the persistent-preferred HOME while in kiosk). */
     fun setClaimEnabled(enabled: Boolean)
-    /** Bring the kiosk launcher forward (best-effort; the HOME claim covers the next HOME press). */
+    /**
+     * Bring the kiosk launcher forward (best-effort; the HOME claim covers the next HOME press). Starts the activity
+     * itself, not the alias: the alias is enabled only once the launcher has locked.
+     */
     fun showLauncher()
     /** Send the device to the OEM launcher after kiosk exit. */
     fun showOemHome()
@@ -25,7 +28,11 @@ class AndroidKioskHomeSwitch(private val context: Context, private val homeCompo
         }
     }
     override fun showLauncher() {
-        runCatching { context.startActivity(Intent().setComponent(homeComponent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching {
+            val pm = context.packageManager
+            val launcher = pm.getActivityInfo(homeComponent, PackageManager.MATCH_DISABLED_COMPONENTS).targetActivity
+            context.startActivity(Intent().setClassName(context, launcher).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
     override fun relaunchCleared(pkg: String) {
         // The agent's own app is never the kiosk's app (its status screen would open before the kiosk locks).

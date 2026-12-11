@@ -101,8 +101,8 @@ class ConfigApplier(
     /**
      * `app.install` just installed or updated [packageName]: apply the configuration's rules for it now.
      * The server queues `config.apply` before the configuration's `app.install`s, so a new app's rules first fail as
-     * not installed; without this they would wait for the server's re-send, an hour later, while the app ran under
-     * the device-wide auto-grant. An update may also request a configured permission the old version didn't.
+     * not installed; without this they would wait for the server's re-send, an hour later, while the app ran without
+     * them. An update may also request a configured permission the old version didn't.
      *
      * A delivered document that is not saved yet is applied whole, exactly as the server's re-send would, so it is
      * saved (and reported in sync) when nothing else fails. The saved one gets only this app's rules again; if one
@@ -188,6 +188,10 @@ class ConfigApplier(
         val run = SectionRun(doc, previous, unreleased, outcomes)
         // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
         sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
+        // The guard settled while the released rules still held: again, so MDMesh's app is granted now (best effort).
+        if (run.released.any { it.startsWith("${AppPermissionsSection.NAME}.") }) {
+            section(KIOSK_GUARD) { kiosk.reconcileGuard(); null }
+        }
         val result = ConfigApplyResult(doc.revision, outcomes)
         if (persist && succeeded(result)) store.save(doc)
         return result

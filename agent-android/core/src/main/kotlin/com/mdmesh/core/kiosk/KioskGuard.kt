@@ -3,10 +3,14 @@ package com.mdmesh.core.kiosk
 import android.Manifest
 import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT
 import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED
+import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
+import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY
 import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_AUTO_GRANT
 import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_PROMPT
 import android.os.UserManager
 import android.util.Log
+import com.mdmesh.core.store.ConfigStateStore
+import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.kiosk.KioskGuardControl
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
@@ -33,9 +37,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - `DISALLOW_FACTORY_RESET`, except while a wipe the admin asked for is under way ([wiping]);
  * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk), unless a kiosk app has overlay access granted.
  *
- * When kiosk ends ([disarm]) it puts back the policy the device had. If that policy asked, the grants made while in
- * kiosk are released to ordinary grants the user can revoke (not the configuration's own rules, not the agent's).
- * Factory reset goes back to what the configuration says, or, when it doesn't manage it, to what it was before.
+ * When kiosk ends ([disarm]) the device asks again (or denies again, if it denied before), and the grants made in
+ * kiosk are released to ordinary grants the user can revoke (not the rules', the agent's or MDMesh's apps'). Factory
+ * reset goes back to what the configuration says, or, when it doesn't manage it, to what it was before.
  *
  * Every operation makes the device so and reads it back; none toggles, so each can run again any time. A [GuardRecord]
  * is saved before the device is changed and cleared only when everything is put back: a failure, or a death between
@@ -65,6 +69,8 @@ class KioskGuard(
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
     /** The kiosk apps' overlay access ([com.mdmesh.kiosk.OverlayAccess]). */
     private val overlays: OverlayReads = OverlayReads.None,
+    /** Keeps the baseline's choice of MDMesh's apps ([settleBaseline]); the default is for tests. */
+    private val managed: ConfigStateStore = InMemoryConfigStateStore(),
     /**
      * Whether lock task is active now. A record marked releasing whose re-arm couldn't be saved still holds Factory
      * reset while the device is locked: the next process reads the older record, not what the arm set. No default:
@@ -105,6 +111,9 @@ class KioskGuard(
 
     /** The process's first look at overlay access, which may have changed while no process watched. */
     private val firstLook = AtomicBoolean(true)
+
+    /** Grants Android refused this process: left to Android, not tried again ([grantApp]). */
+    private val refused = mutableSetOf<String>()
 
     /**
      * True while the guard holds Factory reset: Block ([FactoryResetKioskHold]): armed, and not past a disarm's Factory
@@ -210,6 +219,7 @@ class KioskGuard(
      */
     fun disarm(alsoUnblock: Set<String> = emptySet()): KioskResult {
         if (!control.isDeviceOwner()) return KioskResult.Unsupported
+        decideGrantAll() // before the record it reads is cleared
         val rec = record()
         // Unknown (unreadable): nothing is undone yet.
         return if (rec == null && unreadable) result(listOf(RECORD_NOT_READ)) else disarmSteps(rec, alsoUnblock)
@@ -221,9 +231,11 @@ class KioskGuard(
             restorePermissions(rec, failures)
             rec.packages + alsoUnblock
         } else {
-            // Lost: the permission policy stays as it is (0.5.x configurations don't set one) and grants stay fixed,
-            // the cautious side. Every app this admin blocks is unblocked: only the guard blocks uninstalls.
-            warn("disarmed without its record; the permission policy is left as it is")
+            // Lost: the device asks again, its grants released. Every app this admin blocks is unblocked: only the
+            // guard blocks uninstalls.
+            warn("disarmed without its record")
+            setPolicy(PERMISSION_POLICY_PROMPT, failures)
+            releaseFixedSince(emptySet(), emptySet(), failures, ::mdmeshApp)
             val blocked = blockedApps()
             if (blocked == null) failures += APPS_NOT_LISTED
             alsoUnblock + blocked.orEmpty()
@@ -259,11 +271,17 @@ class KioskGuard(
     private fun blockedApps(): Set<String>? =
         otherApps()?.filter { control.isUninstallBlocked(it) == true }?.toSet()
 
-    /** The policy the device had, the grants made in kiosk released if it asked, the guard's denials released. */
+    /**
+     * Asks again (denies, if it denied), and releases the grants made in kiosk (all but MDMesh's apps' without a
+     * snapshot) and the guard's denials, before the record is cleared: a death in between runs it again.
+     */
     private fun restorePermissions(rec: GuardRecord, failures: MutableList<String>) {
-        setPolicy(rec.priorPolicy, failures)
+        val denying = rec.priorPolicy == PERMISSION_POLICY_AUTO_DENY
+        setPolicy(if (denying) PERMISSION_POLICY_AUTO_DENY else PERMISSION_POLICY_PROMPT, failures)
         if (rec.priorPolicy == PERMISSION_POLICY_PROMPT && rec.fixedBefore != null) {
             releaseFixedSince(rec.fixedBefore, rec.denied, failures)
+        } else {
+            releaseFixedSince(emptySet(), rec.denied, failures, ::mdmeshApp)
         }
         rec.denied.filterNot(::releaseDenial).forEach { failures += "$it could not be released" }
     }
@@ -276,7 +294,7 @@ class KioskGuard(
     }
 
     private fun firstRecord(target: Set<String>): GuardRecord {
-        // Unreadable: taken as auto-grant, so the end of kiosk never puts a device back to asking by mistake.
+        // Unreadable: taken as auto-grant, so no snapshot is taken and the disarm releases every grant instead.
         val prior = control.permissionPolicy() ?: PERMISSION_POLICY_AUTO_GRANT
         return GuardRecord(
             priorPolicy = prior,
@@ -297,7 +315,7 @@ class KioskGuard(
             pkg to perms.associateWith { control.grantState(pkg, it) }
         }
         val unknown = states == null || states.any { (_, s) -> s.values.any { it == null } }
-        if (unknown) warn("fixed grants not snapshotted (something couldn't be read): none are released after kiosk")
+        if (unknown) warn("fixed grants not snapshotted (something couldn't be read): all are released after kiosk")
         return states?.takeUnless { unknown }?.flatMap { (pkg, s) ->
             s.filterValues { it != PERMISSION_GRANT_STATE_DEFAULT }.keys.map { pair(pkg, it) }
         }?.toSet()
@@ -354,9 +372,14 @@ class KioskGuard(
      * Releases (to revocable grants) every pair fixed since the first arm, except rules' and the guard's own. Each app
      * under [grantLock], the rules read inside it.
      */
-    private fun releaseFixedSince(before: Set<String>, denied: Set<String>, failures: MutableList<String>) {
+    private fun releaseFixedSince(
+        before: Set<String>,
+        denied: Set<String>,
+        failures: MutableList<String>,
+        keepApp: (String) -> Boolean = { false },
+    ) {
         val apps = otherAppsPermissions() ?: return run { failures += APPS_NOT_LISTED }
-        apps.forEach { (pkg, perms) ->
+        apps.filterNot { (pkg, _) -> keepApp(pkg) }.forEach { (pkg, perms) ->
             grantLock.withLock {
                 val skip = before + denied + permissionRules()
                 perms
@@ -365,6 +388,73 @@ class KioskGuard(
                     .forEach { perm -> failures += "${pair(pkg, perm)} could not be released" }
             }
         }
+    }
+
+    /**
+     * Outside kiosk ([KioskApplier] checks), whatever the record says: MDMesh's apps are granted, an auto-granting
+     * device asks, and other apps' fixed grants are released (also while a record is left). Reports the policy write.
+     */
+    fun settleBaseline(): KioskResult {
+        if (!control.isDeviceOwner()) return KioskResult.Unsupported
+        decideGrantAll()?.let(::grantManaged)
+        val granting = control.permissionPolicy() == PERMISSION_POLICY_AUTO_GRANT
+        if (granting || armed()) sweep()
+        val failures = mutableListOf<String>()
+        if (granting) {
+            setPolicy(PERMISSION_POLICY_PROMPT, failures)
+            sweep() // what the auto-grant fixed in between
+        }
+        val failed = failures.joinToString("; ")
+        if (failed.isNotEmpty()) warn(failed)
+        return if (failed.isEmpty()) KioskResult.Ok else KioskResult.Failed("app permissions: $failed")
+    }
+
+    /** Releases every pair fixed by policy but the rules', the agent's and MDMesh's apps'; failures are logged. */
+    private fun sweep() {
+        val failures = mutableListOf<String>()
+        releaseFixedSince(emptySet(), emptySet(), failures, ::mdmeshApp)
+        if (failures.isNotEmpty()) warn("grants not released: ${failures.joinToString("; ")}")
+    }
+
+    /** One of MDMesh's apps: the agent is its installer of record. */
+    private fun mdmeshApp(pkg: String) = control.installerOf(pkg) == ownPackage
+
+    /**
+     * All of MDMesh's apps (where the device auto-granted: the record's prior, unreadable counts, else its policy), or
+     * only those the agent installs or updates. Decided once, before a disarm clears the record; null: not saved.
+     */
+    private fun decideGrantAll(): Boolean? = runCatching {
+        managed.grantAllManaged?.let { return@runCatching it }
+        val rec = record()
+        val prior = if (rec == null && unreadable) PERMISSION_POLICY_AUTO_GRANT else rec?.priorPolicy
+        val all = (prior ?: control.permissionPolicy() ?: return@runCatching null) == PERMISSION_POLICY_AUTO_GRANT
+        all.takeIf { managed.saveGrantAllManaged(it) }
+    }.getOrNull()
+
+    private fun grantManaged(all: Boolean) {
+        val apps = if (all) {
+            otherAppsPermissions().orEmpty()
+        } else {
+            (managed.installedByAgent - ownPackage).mapNotNull { pkg ->
+                control.requestedRuntimePermissions(pkg)?.let { pkg to it }
+            }
+        }
+        val skipped = if (control.canAdminGrantSensors()) UNANSWERABLE else ADMIN_RESTRICTED
+        apps.filter { (pkg, _) -> mdmeshApp(pkg) }.forEach { (pkg, perms) ->
+            runCatching { grantApp(pkg, perms - skipped) }.onFailure { warn("$pkg not granted: $it") }
+        }
+    }
+
+    /** Grants [perms] no rule owns and not fixed yet. One Android refuses is left to it (never fixed denied). */
+    private fun grantApp(pkg: String, perms: List<String>) = grantLock.withLock {
+        val skip = permissionRules() + refused
+        perms.filter { pair(pkg, it) !in skip && control.grantState(pkg, it) == PERMISSION_GRANT_STATE_DEFAULT }
+            .filterNot { control.setGrantState(pkg, it, PERMISSION_GRANT_STATE_GRANTED) }
+            .forEach {
+                refused += pair(pkg, it)
+                if (control.grantState(pkg, it) == PERMISSION_GRANT_STATE_DENIED) releasePair(pair(pkg, it))
+                warn("${pair(pkg, it)} not granted: Android refused it")
+            }
     }
 
     /**
@@ -486,10 +576,17 @@ class KioskGuard(
         /** Held while armed ([held]), lifted when kiosk ends (nothing else in the agent sets them). */
         private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, CREATE_WINDOWS)
 
-        /** Sensor permissions an auto-grant can't answer where the admin can't grant sensors: denied in kiosk. */
+        /** Sensors an auto-grant can't answer where the admin can't grant them: denied in kiosk, never auto-granted. */
         private val UNANSWERABLE = listOf(
             Manifest.permission.ACCESS_BACKGROUND_LOCATION,
             "android.permission.BODY_SENSORS_BACKGROUND", // Manifest.permission's is API 33
+        )
+
+        /** What the admin can't grant where it may not grant sensors (Android 12+, AdminRestrictedPermissionsUtils). */
+        private val ADMIN_RESTRICTED = UNANSWERABLE + listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.BODY_SENSORS,
+            "android.permission.ACTIVITY_RECOGNITION", // Manifest.permission's is API 29
         )
 
         fun pair(pkg: String, permission: String) = "$pkg$SEPARATOR$permission"

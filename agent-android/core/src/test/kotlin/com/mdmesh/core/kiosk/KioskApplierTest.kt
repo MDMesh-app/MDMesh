@@ -27,7 +27,7 @@ class KioskApplierTest {
         assertEquals(KioskResult.Ok, r)
         assertEquals(listOf("com.a"), c.entered)
         assertEquals("com.a", store.load()?.pinPackage)
-        assertEquals(listOf("claim:true", "launcher"), h.log)
+        assertEquals("HOME enabled once the launcher is shown", listOf("launcher", "claim:true"), h.log)
     }
     @Test fun `a new kiosk is handed on (background prefetch), a repeated or failed entry is not`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
@@ -61,7 +61,7 @@ class KioskApplierTest {
         h.log.clear()
         a.enter(moved)
         assertEquals("not re-entered", 1, c.enters.size)
-        assertEquals("no relaunch", emptyList<String>(), h.log)
+        assertEquals("no relaunch, HOME only re-enabled", listOf("claim:true"), h.log.distinct())
         assertEquals("https://new.example/1.png", store.load()?.theme?.backgroundImage?.url)
         assertEquals("prefetch from the new URL", "https://new.example/1.png", handed.last().theme.backgroundImage?.url)
     }
@@ -84,7 +84,7 @@ class KioskApplierTest {
             assertEquals("$look: saved", next, store.load())
         }
         assertEquals("entered once", 1, c.enters.size)
-        assertEquals("no relaunch", emptyList<String>(), h.log)
+        assertEquals("no relaunch, HOME only re-enabled", listOf("claim:true"), h.log.distinct())
     }
 
     @Test fun `new lock-task features for the same apps enter again with the new flags, lock task on`() = runTest {
@@ -107,7 +107,7 @@ class KioskApplierTest {
             .enter(KioskApplyPayload())
         assertEquals(KioskResult.Unsupported, r)
         assertNull(store.load())
-        assertEquals(listOf("claim:true", "claim:false"), h.log)
+        assertEquals("refused before any enable; HOME released anyway", listOf("claim:false"), h.log)
     }
     @Test fun `a failed entry on a device not in kiosk clears what it may have set (no allowlist left behind)`() =
         runTest {
@@ -121,12 +121,14 @@ class KioskApplierTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore(); store.save(p)
         c.failFor = listOf("com.b")
+        c.onClaim = { h.log += "claimed" }
         val r = KioskApplier(c, store, h, home) { true }
             .enter(KioskApplyPayload(mode = "single", pinPackage = "com.b", allowedPackages = listOf("com.b")))
         assertEquals(KioskResult.Failed("dpm"), r)
         assertEquals("the old kiosk is put back", listOf(listOf("com.b"), listOf("com.a")), c.enters)
         assertEquals(p, store.load())
-        assertFalse("HOME stays claimed, so a restart comes back to kiosk", "claim:false" in h.log)
+        assertEquals("HOME enabled and claimed again, so a restart comes back to kiosk",
+            listOf("claim:true", "claimed"), h.log)
     }
     @Test fun `entering kiosk blocks Safe Mode unless the configuration allows it`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a")
@@ -194,7 +196,7 @@ class KioskApplierTest {
         val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore(); store.save(p)
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home) { true }.enter(p))
         assertNull("no lock-task re-entry", c.entered)
-        assertTrue("no launcher relaunch (no flicker)", h.log.isEmpty())
+        assertEquals("no launcher relaunch (no flicker), HOME only re-enabled", listOf("claim:true"), h.log)
     }
     @Test fun `same payload re-enters when lock task is not active, changed payload always re-enters`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
@@ -242,7 +244,7 @@ class KioskApplierTest {
         val h = FakeHome()
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home) { true }.enter(p))
         assertNull("no lock-task re-entry", c.entered)
-        assertTrue("no launcher relaunch", h.log.isEmpty())
+        assertEquals("no launcher relaunch, HOME only re-enabled", listOf("claim:true"), h.log)
         assertEquals(listOf(true, true), c.volume)
     }
 
@@ -622,10 +624,22 @@ class KioskApplierTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val c = FakeController(KioskResult.Ok).apply { claimResult = KioskResult.Failed("dpm") }
         val store = InMemoryKioskStateStore()
-        val a = KioskApplier(c, store, FakeHome(), home) { false }
+        val h = FakeHome()
+        val a = KioskApplier(c, store, h, home) { false }
         assertEquals(KioskResult.Failed("dpm"), a.enter(p))
         assertNull(store.load())
         assertNull(a.entering.value)
+        assertEquals("enabled, then released with nothing saved",
+            listOf("launcher", "claim:true", "claim:false"), h.log)
+    }
+
+    // #344 review: a return that died between its lock and its enable leaves a locked kiosk with its alias off.
+    @Test fun `a locked kiosk is re-enabled as HOME when the same kiosk is applied again`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val c = FakeController(KioskResult.Ok); val h = FakeHome(); val store = InMemoryKioskStateStore(); store.save(p)
+        assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home) { true }.enter(p))
+        assertTrue("not entered again", c.enters.isEmpty())
+        assertEquals(listOf("claim:true"), h.log)
     }
 
     @Test fun `the launcher's setup-wait check doesn't wait behind an entry under way`() = runTest {

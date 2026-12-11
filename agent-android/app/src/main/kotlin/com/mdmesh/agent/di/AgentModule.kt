@@ -183,6 +183,7 @@ object AgentModule {
             wiping = { wipeHold.held },
             grantLock = grantLock,
             overlays = OverlayAccess(context),
+            managed = configStore,
             isLockTaskActive = { controller.isLocked(context) },
         )
     }
@@ -346,10 +347,11 @@ object AgentModule {
         installManager: InstallManager,
         applier: ConfigApplier,
         kiosk: KioskApplier,
+        configStore: ConfigStateStore,
     ): CommandHandler =
         AppInstallHandler(
-            installManager,
-            AppInstallHandler.afterInstall({ pkg -> applier.applyAfterInstall(pkg) }, kiosk),
+            installManager::install, installManager::launch,
+            AppInstallHandler.afterInstall(configStore, { pkg -> applier.applyAfterInstall(pkg) }, kiosk),
         )
 
     @Provides

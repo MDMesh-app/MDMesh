@@ -59,7 +59,7 @@ import javax.inject.Inject
 
 /**
  * MDMesh kiosk HOME. This is the device's persistent launcher (`CATEGORY_HOME`), repointed to
- * by [KioskController.enter] via `addPersistentPreferredActivity`. It renders the last-applied
+ * by [KioskController.claimHome] via `addPersistentPreferredActivity`. It renders the last-applied
  * [KioskApplyPayload] persisted in [KioskStateStore]:
  *
  *  - `mode == "single"` → launch + pin the single allowed app ([KioskApplyPayload.pinPackage]).

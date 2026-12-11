@@ -129,6 +129,9 @@ class KioskApplier(
         // Re-asserted first: anything changed out of band (a policy another tool reset) is put right. Its result is
         // the guard's own ([lastGuardResult]), never the kiosk's: the kiosk is up whatever the guard could set.
         guardFor(targetOf(p), p.pinPackage)
+        // Locked, so heard only under the lock, and silent when the alias is on already (an unchanged state isn't
+        // announced). Heals a locked kiosk whose alias is off: a death in [returnToKiosk] between its lock and enable.
+        home.setClaimEnabled(true)
         // Only an entry that is there is settled: no disk write on every entry.
         val locked = if (pending != null) settleUnderSameKiosk(p, pending) else KioskResult.Ok
         // The same kiosk, perhaps with a new look (colours, image, fit, focal point, or the image at a new URL): saved
@@ -148,7 +151,6 @@ class KioskApplier(
      */
     private suspend fun settleUnderSameKiosk(p: KioskApplyPayload, pending: ExitJournal.Pending): KioskResult {
         supersede(pending, reassert = true)
-        home.setClaimEnabled(true)
         val r = lockTo(p)
         if (r == KioskResult.Ok) {
             clearJournal("re-entry of the kiosk it was exiting")
@@ -188,11 +190,12 @@ class KioskApplier(
         current: KioskApplyPayload?,
         pending: ExitJournal.Pending?,
     ): KioskResult {
-        home.setClaimEnabled(true)
         // Before the lock: no kiosk app runs locked unguarded. A switch protects the old kiosk's apps and the new
         // one's until the new one is locked and saved. A guard that fails in part doesn't stop the kiosk: it is
         // reported apart ([lastGuardResult]), and armed again at the next apply, boot or lock-task change.
         val armed = guarded { arm(targetOf(p)) }
+        // Saved only once locked, enabled and claimed: a death before that leaves no kiosk saved, so the restarted
+        // launcher goes idle and the configuration's re-apply enters again.
         bringingUp.value = p
         val r = try {
             lockTo(p, launch = true).also { if (it == KioskResult.Ok) saveEntered(p, pending) }
@@ -250,9 +253,8 @@ class KioskApplier(
     }
 
     /**
-     * The allowlist and features, then HOME. With [launch], the launcher is shown and given [LOCK_WAIT_MS] to lock
-     * first, because each HOME claim announces a HOME change that some apps answer with UI while unlocked. A lock that
-     * doesn't come still claims HOME: fail closed.
+     * The allowlist and features, then HOME: the alias enabled ([enableHome], after the lock with [launch]), then
+     * claimed. Enable before claim: a claim on a disabled alias leaves the HOME role with the phone's own launcher.
      */
     private suspend fun lockTo(p: KioskApplyPayload, launch: Boolean = false): KioskResult {
         val features = lockTaskFeatures(
@@ -264,11 +266,21 @@ class KioskApplier(
         val allowed = (p.allowedPackages + listOfNotNull(p.pinPackage)).distinct()
         val r = kiosk.enter(homeComponent, allowed, features)
         if (r != KioskResult.Ok) return r
+        enableHome(launch)
+        return kiosk.claimHome(homeComponent)
+    }
+
+    /**
+     * Enables the HOME alias. With [launch], the launcher is shown first and given [LOCK_WAIT_MS] to lock, because
+     * the enable announces a HOME change (the system re-grants the HOME role), as a claim does, and some apps answer
+     * it with UI while unlocked. A lock that doesn't come still enables: fail closed.
+     */
+    private suspend fun enableHome(launch: Boolean) {
         if (launch) {
             home.showLauncher()
             withTimeoutOrNull(LOCK_WAIT_MS) { while (!isLockTaskActive()) delay(LOCK_POLL_MS) }
         }
-        return kiosk.claimHome(homeComponent)
+        home.setClaimEnabled(true)
     }
 
     /** In kiosk: block Safe Mode unless the configuration allows it ([safeModeBlocked]). */
@@ -398,7 +410,7 @@ class KioskApplier(
         // An allowlist that can't be read (null) is no evidence either way: the guard stays as it is.
         val wanted = saved != null || isLockTaskActive() || allowlist.orEmpty().isNotEmpty() ||
             (allowlist == null && guard.armed())
-        if (!wanted) return guarded { settleOutsideKiosk() }
+        if (!wanted) return firstFailure(guarded { settleOutsideKiosk() }, baseline())
         // With no kiosk saved either, which apps are the kiosk's is unknown: none is let go.
         val known = saved != null || allowlist != null
         return guardFor(saved?.let(::targetOf).orEmpty() + allowlist.orEmpty(), saved?.pinPackage, known)
@@ -425,11 +437,10 @@ class KioskApplier(
             if (saved && !away) holdForSetupLocked()
             if (away) {
                 warn("kiosk saved but lock task is off: showing the kiosk again")
-                home.setClaimEnabled(true)
                 // The pinned app's task from before may hold a screen that isn't the kiosk's: started afresh, then
-                // HOME (which locks and brings it forward).
+                // HOME (which locks and brings it forward). The claim stays from the entry: only the alias is enabled.
                 store.load()?.pinPackage?.let(home::relaunchCleared)
-                home.showLauncher()
+                enableHome(launch = true)
             }
             away
         }
@@ -511,7 +522,13 @@ class KioskApplier(
             warn("kiosk guard kept: lock task has not ended yet")
             return KioskResult.Ok
         }
-        return guarded { disarm(kioskApps) }
+        return firstFailure(guarded { disarm(kioskApps) }, baseline())
+    }
+
+    /** [KioskGuard.settleBaseline], only with no kiosk saved, lock task off, and the allowlist read and empty. */
+    private suspend fun baseline(): KioskResult {
+        val outside = store.load() == null && !isLockTaskActive() && kiosk.allowedPackages()?.isEmpty() == true
+        return if (outside) guarded { settleBaseline() } else KioskResult.Ok
     }
 
     /** The kiosk's apps (the guard leaves the agent's own package out). */

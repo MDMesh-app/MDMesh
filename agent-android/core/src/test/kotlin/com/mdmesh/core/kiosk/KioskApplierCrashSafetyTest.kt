@@ -63,7 +63,8 @@ class KioskApplierCrashSafetyTest {
         assertFalse("never finished as an exit", applier(c, store, h, j, configuredOn).resumeInterruptedExit())
         assertFalse(c.exited)
         assertEquals("allowlist restored", listOf(saved.allowedPackages), c.enters)
-        assertEquals("HOME claimed again", "claim:true", h.log.first())
+        assertEquals("HOME enabled again once shown", listOf("launcher", "claim:true"), h.log)
+        assertEquals("and claimed", 1, c.claims.size)
         assertEquals(saved, store.load())
         assertNull("settled", j.saved)
     }
@@ -243,9 +244,10 @@ class KioskApplierCrashSafetyTest {
         val j = MemJournal(); val store = InMemoryKioskStateStore(); store.save(kioskA)
         j.saved = ExitJournal.Pending(true, false, ExitJournal.fingerprint(kioskA), failed = true)
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
+        c.onClaim = { h.log += "claimed" }
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home, journal = j) { true }.enter(kioskA))
         assertEquals("allowlist and HOME re-asserted", listOf(listOf("com.a")), c.enters)
-        assertTrue("claim:true" in h.log)
+        assertEquals("the settle enables HOME, then claims it", listOf("claim:true", "claim:true", "claimed"), h.log)
         assertFalse("not relaunched", "launcher" in h.log)
         assertNull(j.saved)
     }

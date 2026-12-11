@@ -68,6 +68,7 @@ import {
   SectionLayout,
   SectionNav,
   Select,
+  Skeleton,
   SkeletonFacts,
   StickySaveBar,
   Textarea,
@@ -124,6 +125,7 @@ type Library = Application[] | 'loading' | 'error';
 
 /** A configuration id from the URL: digits only (Number() would also take "1e1", "0x2" or " 2"). */
 const parseId = (s: string | null): number | null => (s != null && /^\d{1,9}$/.test(s) ? Number(s) : null);
+const NEW_TITLE = 'New configuration';
 
 function EditorLoader({ id, from }: { id: string; from: string | null }) {
   const isNew = id === 'new';
@@ -188,10 +190,26 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   );
 
   if (state.kind !== 'ready') {
-    const title = isNew ? 'New configuration' : 'Configuration';
+    // The name comes with the configuration: until then a placeholder, and after a failure the id from the URL.
+    const num = isNew ? null : parseId(id);
+    const title = isNew ? NEW_TITLE : num != null ? `Configuration ${num}` : 'Configuration';
     return (
       <>
-        <PageHeader title={title} breadcrumb={crumbs(title)} />
+        <PageHeader
+          title={
+            state.kind === 'loading' && !isNew ? (
+              <>
+                {/* The placeholder is hidden from assistive technology: the heading keeps a name meanwhile. */}
+                <span className="v2-visually-hidden">{title}</span>
+                <Skeleton width="10em" height="title" />
+              </>
+            ) : (
+              title
+            )
+          }
+          docTitle={title}
+          breadcrumb={crumbs(title)}
+        />
         {state.kind === 'loading' ? (
           <Card aria-busy="true">
             <SkeletonFacts count={6} label="Loading configuration…" />
@@ -865,7 +883,7 @@ function Editor({
   );
 
   // ---- header ----
-  const savedName = isNew ? 'New configuration' : String(baseline.name ?? '');
+  const savedName = isNew ? NEW_TITLE : String(baseline.name ?? '');
   const usedBy = usedByLine(syncRow);
   let subtitle: ReactNode = null;
   if (isNew) subtitle = base ? `Based on “${base.name}”. Not saved yet.` : 'Not saved yet.';

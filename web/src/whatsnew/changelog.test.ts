@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  FRAGMENT_TYPES,
   normalize,
   parseInline,
   parseNotes,
@@ -16,6 +17,7 @@ import {
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const CHANGELOG = readFileSync(resolve(ROOT, 'CHANGELOG.md'), 'utf8');
+const FRAGMENTS = readdirSync(resolve(ROOT, 'changes')).map((name) => ({ name, text: readFileSync(resolve(ROOT, 'changes', name), 'utf8') }));
 
 const sample = [
   '# Changelog',
@@ -76,10 +78,31 @@ describe('the section of a release, as release/changelog-section.sh cuts it', ()
     expect(releaseSection('## v1.0.0 — 2026-01-02\r\n\r\nNew\r\n- a  \r\n', '1.0.0')?.body).toBe('New\n- a');
   });
 
-  it('gives Unreleased without its pending markers, and nothing when it is empty', () => {
-    expect(unreleasedSection(sample)).toEqual({ version: null, date: null, body: 'New\n- Something coming.' });
-    expect(unreleasedSection('## Unreleased\n\n<!-- pending -->\n\n## v1.0.0\n- a')).toBeNull();
-    expect(unreleasedSection('## v1.0.0\n- a')).toBeNull();
+  it('gives Unreleased from the fragments as towncrier renders them, and nothing without one', () => {
+    const f = (name: string, text: string) => ({ name, text });
+    const section = unreleasedSection([
+      f('401.fixes.md', 'Later PR.\n'),
+      f('README.md', '# Changelog fragments'),
+      f('kiosk.fixes.md', '\nA slug, with a\nsecond line.\n\n'),
+      f('99.fixes.md', 'Earlier PR.'),
+      f('99.fixes.1.md', 'Its second line.'),
+      f('7.new.md', 'Something new.'),
+      f('8.typo.md', 'Not a type.'),
+      f('9.fixes.md', '  \n'),
+    ]);
+    expect(section).toEqual({
+      version: null,
+      date: null,
+      body: 'New\n- Something new.\n\nFixes\n- A slug, with a\n  second line.\n- Earlier PR.\n- Its second line.\n- Later PR.',
+    });
+    expect(unreleasedSection([f('README.md', 'x')])).toBeNull();
+  });
+
+  it('has the fragment types of pyproject.toml, in its order', () => {
+    const script = "import tomllib, json; t = tomllib.load(open('pyproject.toml', 'rb'))['tool']['towncrier']['type']; "
+      + "print(json.dumps({x['directory']: x['name'] for x in t}))";
+    const types = JSON.parse(execFileSync('python3', ['-c', script], { cwd: ROOT, encoding: 'utf8' })) as Record<string, string>;
+    expect(Object.entries(FRAGMENT_TYPES)).toEqual(Object.entries(types));
   });
 
   it('normalizes as the script’s norm does', () => {
@@ -165,9 +188,10 @@ describe('a section’s text as blocks', () => {
     expect(notes.intro).toEqual([{ kind: 'para', text: 'New installs get a random PIN.' }]);
   });
 
-  it('parses every released section of CHANGELOG.md and Unreleased into at least one block', () => {
-    for (const v of releaseVersions(CHANGELOG)) {
-      const n = parseNotes(releaseSection(CHANGELOG, v)!.body);
+  it('parses every released section of CHANGELOG.md and the fragments in changes/ into at least one block', () => {
+    const unreleased = unreleasedSection(FRAGMENTS);
+    for (const [v, body] of [...releaseVersions(CHANGELOG).map((v) => [v, releaseSection(CHANGELOG, v)!.body]), ...(unreleased ? [['Unreleased', unreleased.body]] : [])]) {
+      const n = parseNotes(body);
       expect(n.intro.length + n.sections.length + n.outro.length, v).toBeGreaterThan(0);
     }
   });

@@ -4,7 +4,7 @@
 // from useStickyValue, a fresh `key` per opening) so it animates out. Not in the barrel (API code): import from
 // '../ui/BulkModals'.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
@@ -32,6 +32,7 @@ import {
   configuredKioskSummary,
   EXIT_PIN_HELP,
   EXIT_PIN_PLACEHOLDER,
+  kioskBlocker,
   kioskTheme,
   type ConfiguredKiosk,
   type KioskChoice,
@@ -438,7 +439,7 @@ export function RunActionModal({
     );
   } else if (step.kind === 'params') {
     const t = step.t;
-    const canSend = !t.params?.some((p) => p.required && !values[p.key]);
+    const missing = t.params?.find((p) => p.required && !values[p.key]);
     title = t.title ?? t.label;
     description = t.description;
     body = (
@@ -475,12 +476,19 @@ export function RunActionModal({
         <Button
           size="lg"
           variant={t.group === 'destructive' ? 'danger-primary' : 'primary'}
-          disabled={busy || !canSend}
+          disabled={!!missing}
+          disabledReason={
+            missing ? (
+              <FormattedMessage id="devices.bulk.blocked.param" defaultMessage="Fill in {field}." values={{ field: missing.label }} />
+            ) : undefined
+          }
+          pending={busy}
+          pendingLabel="Queueing…"
           onClick={() => {
             void run(t, values);
           }}
         >
-          {busy ? 'Queueing…' : t.danger ? `${t.label} ${plural(n)}` : `Send to ${plural(n)}`}
+          {t.danger ? `${t.label} ${plural(n)}` : `Send to ${plural(n)}`}
         </Button>
       </>
     );
@@ -513,6 +521,8 @@ export function RunActionModal({
   } else if (step.kind === 'configured') {
     const ready = groups?.filter((g) => g.kiosk) ?? [];
     const readyCount = ready.reduce((k, g) => k + g.ids.length, 0);
+    // Until the configurations answer, the count is unknown: no "0 devices", and no "none has a kiosk"
+    const known = groups !== null && !groupsErr;
     title = 'Return to configured kiosk?';
     description = 'Each device goes back into the kiosk its configuration defines. Devices without one are skipped.';
     body = (
@@ -551,19 +561,41 @@ export function RunActionModal({
         <Button
           size="lg"
           variant="primary"
-          disabled={busy || readyCount === 0}
+          disabled={readyCount === 0}
+          disabledReason={
+            groupsErr ? (
+              <FormattedMessage
+                id="devices.bulk.blocked.kiosksFailed"
+                defaultMessage="The configurations’ kiosks couldn’t be loaded."
+              />
+            ) : !groups ? (
+              <FormattedMessage id="devices.bulk.blocked.kiosksLoading" defaultMessage="Loading the configurations’ kiosks." />
+            ) : (
+              <FormattedMessage
+                id="devices.bulk.blocked.noKiosk"
+                defaultMessage="None of these devices has a kiosk in its configuration."
+              />
+            )
+          }
+          pending={busy}
+          pendingLabel="Queueing…"
           onClick={() => {
             void returnToConfiguredKiosk();
           }}
         >
-          {busy ? 'Queueing…' : `Return ${plural(readyCount)} to configured kiosk`}
+          {known ? (
+            `Return ${plural(readyCount)} to configured kiosk`
+          ) : (
+            <FormattedMessage id="devices.bulk.returnKiosk" defaultMessage="Return to configured kiosk" />
+          )}
         </Button>
       </>
     );
   } else {
     // A custom kiosk's PIN is new: it follows the configurations' rule.
     const pinError = exitPinValid(password) ? undefined : EXIT_PIN_RULE;
-    const canApply = pkgs.size > 0 && (mode === 'launcher' || pkgs.size === 1) && pinError == null;
+    const blockedBy = kioskBlocker(pkgs.size, mode, pinError);
+    const blocker = blockedBy ? <FormattedMessage {...blockedBy} /> : undefined;
     title = `Custom kiosk on ${plural(n)}`;
     description = 'A one-time kiosk with apps you pick now. The devices’ configurations don’t define it.';
     body = (
@@ -628,12 +660,15 @@ export function RunActionModal({
         <Button
           size="lg"
           variant="primary"
-          disabled={busy || !canApply}
+          disabled={!!blocker}
+          disabledReason={blocker}
+          pending={busy}
+          pendingLabel="Queueing…"
           onClick={() => {
             void enterKiosk();
           }}
         >
-          {busy ? 'Queueing…' : `Enter kiosk on ${plural(n)}`}
+          {`Enter kiosk on ${plural(n)}`}
         </Button>
       </>
     );
@@ -646,6 +681,8 @@ export function RunActionModal({
       title={title}
       description={description}
       dismissOnBackdrop={step.kind === 'catalog'}
+      // A kiosk's picks and PIN stay across Back (an action's inputs don't: picking it again clears them).
+      dirty={!busy && ((step.kind === 'params' && Object.values(values).some(Boolean)) || pkgs.size > 0 || password !== '')}
       footer={footer}
     >
       {body}
@@ -734,12 +771,17 @@ export function ChangeConfigurationModal({
           <Button
             size="lg"
             variant="primary"
-            disabled={busy || !target}
+            disabled={!target}
+            disabledReason={
+              <FormattedMessage id="devices.bulk.blocked.configuration" defaultMessage="Pick a configuration." />
+            }
+            pending={busy}
+            pendingLabel="Moving…"
             onClick={() => {
               void apply();
             }}
           >
-            {busy ? 'Moving…' : 'Move'}
+            Move
           </Button>
         </>
       }
@@ -835,12 +877,13 @@ export function DeleteDevicesModal({
           <Button
             size="lg"
             variant="danger-primary"
-            disabled={busy}
+            pending={busy}
+            pendingLabel="Deleting…"
             onClick={() => {
               void apply();
             }}
           >
-            {busy ? 'Deleting…' : `Delete ${label && n === 1 ? label : plural(n)}`}
+            {`Delete ${label && n === 1 ? label : plural(n)}`}
           </Button>
         </>
       }

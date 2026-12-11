@@ -35,6 +35,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [missing, setMissing] = useState<{ user?: boolean; pw?: boolean }>({});
   const [error, setError] = useState<string | null>(null);
+  const [recheck, setRecheck] = useState(0);
   const [busy, setBusy] = useState(false);
   const userRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
@@ -55,7 +56,13 @@ export function LoginPage() {
     try {
       u = await signIn(username, password);
     } catch (err) {
-      setError(isUnreachable(err) ? UNREACHABLE : isTooManyAttempts(err) ? TOO_MANY : 'Wrong username or password.');
+      const unreachable = isUnreachable(err);
+      setError(unreachable ? UNREACHABLE : isTooManyAttempts(err) ? TOO_MANY : 'Wrong username or password.');
+      // The footer's "Connected" was checked when the page opened: check again.
+      if (unreachable) setRecheck((n) => n + 1);
+      // Back to the password, selected, to type it again.
+      pwRef.current?.focus();
+      pwRef.current?.select();
       return;
     } finally {
       setBusy(false);
@@ -89,7 +96,7 @@ export function LoginPage() {
           : null;
 
   return (
-    <AuthLayout title="Sign in" onSubmit={onSubmit} footer={<AuthFooter showVersion />}>
+    <AuthLayout title="Sign in" onSubmit={onSubmit} footer={<AuthFooter showVersion recheck={recheck} />}>
       {notice ? (
         <Callout tone={notice.tone} icon={notice.icon} role="status">
           {notice.text}
@@ -135,8 +142,8 @@ export function LoginPage() {
         </Callout>
       ) : null}
 
-      <Button type="submit" variant="primary" size="lg" disabled={busy}>
-        {busy ? 'Signing in…' : 'Sign in'}
+      <Button type="submit" variant="primary" size="lg" pending={busy} pendingLabel="Signing in…">
+        Sign in
       </Button>
     </AuthLayout>
   );

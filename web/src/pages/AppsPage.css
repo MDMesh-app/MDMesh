@@ -28,15 +28,20 @@
   color: var(--text-2);
 }
 
-/* ---- library table: one-line identity (tile, name, package), one-line source ---- */
+/* ---- library table: the package under the name and the source's note under the source, so the table fits a 1280
+   window with its actions in view; "Used in" wraps before it widens the table ---- */
 .v2 .v2-apps-lib__app {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
 }
+.v2 .v2-apps-lib__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .v2 .v2-apps-lib__name {
-  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -44,7 +49,6 @@
   font-weight: var(--weight-medium);
 }
 .v2 .v2-apps-lib__pkg {
-  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -54,13 +58,13 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-apps-lib__table .v2-apps-lib__colapp {
-  max-width: 420px;
+/* A long name or package ends in an ellipsis (the full one is its tooltip) before it widens the table. */
+.v2 .v2-apps-lib__table .v2-apps-lib__text {
+  max-width: 280px;
 }
 .v2 .v2-apps-lib__src {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  flex-direction: column;
   min-width: 0;
   white-space: nowrap;
 }
@@ -75,9 +79,6 @@
 }
 .v2 .v2-apps-lib__badge {
   display: inline-flex;
-  white-space: nowrap;
-}
-.v2 .v2-apps-lib__used {
   white-space: nowrap;
 }
 .v2 .v2-apps-lib__muted {
@@ -109,10 +110,6 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--card-pad);
-}
-.v2 .v2-apps-libcard__top .v2-apps-lib__app {
-  flex-wrap: wrap;
-  row-gap: 0;
 }
 .v2 .v2-apps-libcard__facts {
   margin: 0;
@@ -146,7 +143,6 @@
 }
 /* A card's cell is narrow: its Used in list wraps between names instead of running past the card. */
 .v2 .v2-apps-libcard__facts .v2-apps-lib__used {
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 

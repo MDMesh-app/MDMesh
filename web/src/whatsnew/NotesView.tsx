@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LinkButton } from '../ui/Button';
 import { IconChevronDown } from '../ui/icons';
-import { parseInline, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { parseInline, sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
 
 /**
  * Which links render as links. `bundled`: the CHANGELOG built into this console (trusted): http(s) and paths in the
@@ -94,7 +94,7 @@ export function NotesList({
   );
 }
 
-function Blocks({ blocks, onNavigate }: { blocks: Block[]; onNavigate: () => void }) {
+export function Blocks({ blocks, onNavigate }: { blocks: Block[]; onNavigate: () => void }) {
   return (
     <>
       {blocks.map((b, i) =>
@@ -110,13 +110,30 @@ function Blocks({ blocks, onNavigate }: { blocks: Block[]; onNavigate: () => voi
   );
 }
 
-const size = (s: NotesSection) => s.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
+/** A toggle and what it shows: one label either way, aria-expanded says whether it is open (the chevron, to the eye). */
+export function Fold({ label, children }: { label: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="v2-whatsnew__fold">
+      <LinkButton className="v2-whatsnew__toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+        {label}
+        <IconChevronDown className={open ? 'v2-whatsnew__chev is-open' : 'v2-whatsnew__chev'} />
+      </LinkButton>
+      <div id={id} hidden={!open} className="v2-whatsnew__folded">
+        {open ? children : null}
+      </div>
+    </div>
+  );
+}
 
-function Section({ section, onNavigate }: { section: NotesSection; onNavigate: () => void }) {
+/** A section under its heading; `sub` when it sits under a release's own heading (h4, not h3). */
+export function Section({ section, onNavigate, sub = false }: { section: NotesSection; onNavigate: () => void; sub?: boolean }) {
+  const H = sub ? 'h4' : 'h3';
   // A plain block under its heading, not a landmark: a dialog full of regions is noise to a screen reader.
   return (
     <div className="v2-whatsnew__section">
-      <h3 className="v2-whatsnew__h">{section.title}</h3>
+      <H className="v2-whatsnew__h">{section.title}</H>
       <Blocks blocks={section.blocks} onNavigate={onNavigate} />
     </div>
   );
@@ -125,40 +142,19 @@ function Section({ section, onNavigate }: { section: NotesSection; onNavigate: (
 /**
  * A release's notes: its opening lines, its sections in the dialog's order (changelog.ts), then its closing lines.
  * Under the hood is behind a toggle when there is anything else to read. `onNavigate` runs when a link into the
- * console is followed (the dialog closes).
+ * console is followed (the dialog closes); `sub` when the release has a heading of its own.
  */
-export function NotesView({ notes, onNavigate }: { notes: Notes; onNavigate: () => void }) {
-  const [more, setMore] = useState(false);
-  const moreId = useId();
+export function NotesView({ notes, onNavigate, sub = false }: { notes: Notes; onNavigate: () => void; sub?: boolean }) {
   const main = notes.sections.filter((s) => s.kind !== 'underTheHood');
   const hood = notes.sections.filter((s) => s.kind === 'underTheHood');
   const fold = hood.length > 0 && (main.length > 0 || notes.intro.length > 0);
-  const hoodCount = hood.reduce((n, s) => n + size(s), 0);
+  const hoodCount = hood.reduce((n, s) => n + sectionSize(s), 0);
+  const sections = (list: NotesSection[]) => list.map((s, i) => <Section key={i} section={s} onNavigate={onNavigate} sub={sub} />);
   return (
     <div className="v2-whatsnew">
       <Blocks blocks={notes.intro} onNavigate={onNavigate} />
-      {main.map((s, i) => (
-        <Section key={i} section={s} onNavigate={onNavigate} />
-      ))}
-      {fold ? (
-        <div className="v2-whatsnew__fold">
-          {/* One label either way: whether it is open is aria-expanded's to say (and the chevron's, to the eye). */}
-          <LinkButton
-            className="v2-whatsnew__toggle"
-            aria-expanded={more}
-            aria-controls={moreId}
-            onClick={() => setMore((v) => !v)}
-          >
-            Under the hood ({hoodCount})
-            <IconChevronDown className={more ? 'v2-whatsnew__chev is-open' : 'v2-whatsnew__chev'} />
-          </LinkButton>
-          <div id={moreId} hidden={!more} className="v2-whatsnew__folded">
-            {more ? hood.map((s, i) => <Section key={i} section={s} onNavigate={onNavigate} />) : null}
-          </div>
-        </div>
-      ) : (
-        hood.map((s, i) => <Section key={i} section={s} onNavigate={onNavigate} />)
-      )}
+      {sections(main)}
+      {fold ? <Fold label={`Under the hood (${hoodCount})`}>{sections(hood)}</Fold> : sections(hood)}
       <Blocks blocks={notes.outro} onNavigate={onNavigate} />
     </div>
   );

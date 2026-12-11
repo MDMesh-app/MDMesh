@@ -1,14 +1,15 @@
 // The What's new dialog: a release's CHANGELOG.md section, once per version per browser after sign-in (seen.ts), and
 // again from Settings (useWhatsNew). Mounted by AppShell, so never over the sign-in or set-password page.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { defineMessages, useIntl } from 'react-intl';
 import { useAuth } from '../auth/AuthContext';
 import { applyRunning, useSupervisor } from '../data/useSupervisor';
 import { Button, ButtonAnchor } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { useStickyValue } from '../ui/useStickyValue';
-import { BUILD_VERSION, loadSection, releaseNotesUrl, whatsNewTarget, type WhatsNewTarget } from './bundle';
-import { parseNotes, type ChangelogSection } from './changelog';
-import { NotesView } from './NotesView';
+import { BUILD_VERSION, loadGap, releaseNotesUrl, whatsNewTarget, type ReleaseGap, type WhatsNewTarget } from './bundle';
+import { digest } from './digest';
+import { ReleaseView } from './ReleaseView';
 import { markSeen, markShownByItself, whatsNewOnSignIn } from './seen';
 import './WhatsNew.css';
 
@@ -28,8 +29,15 @@ export function useWhatsNew(): WhatsNewApi | null {
 interface Shown {
   target: WhatsNewTarget;
   /** Null when the notes couldn't be loaded. */
-  section: ChangelogSection | null;
+  gap: ReleaseGap | null;
 }
+
+const messages = defineMessages<{ since: { since: string; count: number } }>({
+  since: {
+    id: 'whatsNew.dialog.since',
+    defaultMessage: 'Since {since} in this browser: {count, plural, one {# release} other {# releases}}.',
+  },
+});
 
 export function WhatsNewProvider({ children }: { children: ReactNode }) {
   const { status, loaded } = useSupervisor();
@@ -39,6 +47,11 @@ export function WhatsNewProvider({ children }: { children: ReactNode }) {
     () => (loaded ? whatsNewTarget([serverVersion, BUILD_VERSION]) : whatsNewTarget([])),
     [loaded, serverVersion],
   );
+  // Releases the console knows of, whose notes it may not carry: the server's, and the one the last update came from.
+  // A Roll back's fromVersion is newer than the version it went back to, so not in its gap.
+  const apply = status?.apply;
+  const from = apply && apply.trigger !== 'rollback' ? apply.fromVersion : null;
+  const known = useMemo(() => [serverVersion, from], [serverVersion, from]);
   const [shown, setShown] = useState<Shown | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -49,14 +62,17 @@ export function WhatsNewProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** Whether it opened. */
-  const show = useCallback(async (t: WhatsNewTarget, auto: boolean) => {
-    const section = await loadSection(t);
-    if (!mounted.current || (auto && !section)) return false;
-    // Seen once it is on screen: notes that never load are not marked, and open on the next page load.
-    markSeen(t.id);
-    setShown({ target: t, section });
-    return true;
-  }, []);
+  const show = useCallback(
+    async (t: WhatsNewTarget, auto: boolean) => {
+      const gap = await loadGap(t, known);
+      if (!mounted.current || (auto && !gap)) return false;
+      // Seen once it is on screen: notes that never load are not marked, and open on the next page load.
+      markSeen(t.id);
+      setShown({ target: t, gap });
+      return true;
+    },
+    [known],
+  );
 
   // Once per version, after sign-in: once the server has accepted the session (a stored sign-in can be expired, and
   // the sign-in page would replace the dialog), and not while an update is still applying (the version is about to
@@ -102,21 +118,27 @@ function WhatsNewDialog({ shown: current, onClose }: { shown: Shown | null; onCl
   const shown = useStickyValue(current);
   // Focus starts at the top of the notes, so a long release opens at its title, not scrolled down to the buttons.
   const startRef = useRef<HTMLDivElement>(null);
-  const notes = useMemo(() => (shown?.section ? parseNotes(shown.section.body) : null), [shown]);
+  const intl = useIntl();
+  const gap = shown?.gap;
+  const d = useMemo(() => (gap ? digest(gap.sections) : null), [gap]);
   const t = shown?.target;
+  const releases = gap ? gap.sections.length + gap.missing.length : 0;
   const title = !t ? '' : t.version === null ? 'What’s new (unreleased)' : `What’s new in ${t.version}`;
   const description = !t
     ? undefined
     : t.version === null
       ? 'Not released yet: this dev build shows the Unreleased notes.'
-      : shown?.section?.date
-        ? `Released ${shown.section.date}.`
-        : undefined;
+      : gap?.since && releases > 1
+        ? intl.formatMessage(messages.since, { since: gap.since, count: releases })
+        : gap?.sections[0].date
+          ? `Released ${gap.sections[0].date}.`
+          : undefined;
   return (
     <Modal
       open={current !== null}
       onClose={onClose}
-      size="md"
+      // Tabs need the width; a short run reads at the notes' measure (md: about 75 characters a line).
+      size={d && !d.flat ? 'lg' : 'md'}
       title={title}
       description={description}
       initialFocus={startRef}
@@ -135,8 +157,8 @@ function WhatsNewDialog({ shown: current, onClose }: { shown: Shown | null; onCl
       }
     >
       <div ref={startRef} tabIndex={-1} className="v2-whatsnew__start">
-        {notes ? (
-          <NotesView notes={notes} onNavigate={onClose} />
+        {gap && d ? (
+          <ReleaseView gap={gap} digest={d} onNavigate={onClose} />
         ) : (
           <p className="v2-whatsnew__p">Couldn’t load the release notes. Read them on GitHub.</p>
         )}

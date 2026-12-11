@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { defineMessages, FormattedMessage } from 'react-intl';
 import { fetchCurrentUser } from '../../api/auth';
 import {
   getUser,
@@ -19,6 +20,7 @@ import {
   Modal,
   PasswordInput,
   RuleList,
+  useRuleMarks,
   Select,
   Skeleton,
   type Rule,
@@ -101,6 +103,14 @@ function FormSkeleton({ fields }: { fields: number }) {
   );
 }
 
+/** Why Save user is greyed out. */
+const userEditorBlockers = defineMessages({
+  loading: { id: 'users.editor.blocked.loading', defaultMessage: 'The account is still loading.' },
+  role: { id: 'users.editor.blocked.role', defaultMessage: 'Pick a role.' },
+  password: { id: 'users.editor.blocked.password', defaultMessage: 'The password doesn’t meet the rules yet.' },
+  currentPassword: { id: 'users.editor.blocked.currentPassword', defaultMessage: 'Enter your current password.' },
+});
+
 export function UserEditor({
   open = true,
   target,
@@ -130,6 +140,8 @@ export function UserEditor({
         }
       : null,
   );
+  // The draft as opened or loaded: any edit replaces it, so a draft that isn't this one is unsaved input.
+  const [opened, setOpened] = useState(draft);
   const [groups, setGroups] = useState<AccessItem[]>([]);
   const [configs, setConfigs] = useState<AccessItem[]>([]);
   const [ready, setReady] = useState(false);
@@ -137,6 +149,7 @@ export function UserEditor({
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const marks = useRuleMarks();
   // The caller's own password, for the changes the server asks it for (see needsCurrentPassword)
   const [currentPassword, setCurrentPassword] = useState('');
   const [askCurrent, setAskCurrent] = useState(false);
@@ -162,7 +175,9 @@ export function UserEditor({
           configs: !unlimited && caller?.allConfigAvailable === false,
         });
         if (user) {
-          setDraft({ ...user, groups: user.groups ?? [], configurations: user.configurations ?? [] });
+          const loaded = { ...user, groups: user.groups ?? [], configurations: user.configurations ?? [] };
+          setOpened(loaded);
+          setDraft(loaded);
           setStoredEmail(user.email ?? '');
           setStoredAll({ devices: !!user.allDevicesAvailable, configs: !!user.allConfigAvailable });
         }
@@ -187,9 +202,19 @@ export function UserEditor({
   const needsCurrentPassword =
     target === 'new' || typed || askCurrent || (draft?.email ?? '').trim() !== storedEmail.trim();
   const rules: Rule[] = [
-    { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: password ? longEnough : null },
-    { key: 'match', label: 'Both passwords match', met: confirmation ? matches : null },
+    { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: marks.mark('password', !!password, longEnough) },
+    { key: 'match', label: 'Both passwords match', met: marks.mark('confirmation', !!confirmation, matches) },
   ];
+  const blockedBy = !ready
+    ? userEditorBlockers.loading
+    : !draft?.userRole?.id
+      ? userEditorBlockers.role
+      : !passwordValid
+        ? userEditorBlockers.password
+        : needsCurrentPassword && !currentPassword
+          ? userEditorBlockers.currentPassword
+          : undefined;
+  const saveBlocked = blockedBy ? <FormattedMessage {...blockedBy} /> : undefined;
   const submit = async () => {
     if (!draft || busy) return;
     setError('');
@@ -224,6 +249,7 @@ export function UserEditor({
         if (!busy) onClose();
       }}
       dismissOnBackdrop={false}
+      dirty={!busy && (draft !== opened || !!(password || confirmation || currentPassword))}
       description="Set the account’s role and the devices and configurations it can access."
       footer={
         <>
@@ -235,11 +261,12 @@ export function UserEditor({
             variant="primary"
             type="submit"
             form="user-form"
-            disabled={
-              !ready || !draft?.userRole?.id || !passwordValid || (needsCurrentPassword && !currentPassword) || busy
-            }
+            disabled={!!saveBlocked}
+            disabledReason={saveBlocked}
+            pending={busy}
+            pendingLabel="Saving…"
           >
-            {busy ? 'Saving…' : 'Save user'}
+            Save user
           </Button>
         </>
       }
@@ -255,6 +282,7 @@ export function UserEditor({
         <form
           id="user-form"
           className="v2-users-form"
+          onKeyDown={marks.onEnter}
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -310,6 +338,7 @@ export function UserEditor({
                 required={target === 'new'}
                 autoComplete="new-password"
                 onChange={(e) => setPassword(e.target.value)}
+                onBlur={() => marks.leave('password')}
               />
             </Field>
             <Field label="Confirm password">
@@ -320,6 +349,7 @@ export function UserEditor({
                 toggleLabel="Show password confirmation"
                 aria-describedby={showRules ? rulesId : undefined}
                 onChange={(e) => setConfirmation(e.target.value)}
+                onBlur={() => marks.leave('confirmation')}
               />
             </Field>
             {showRules && <RuleList id={rulesId} rules={rules} />}

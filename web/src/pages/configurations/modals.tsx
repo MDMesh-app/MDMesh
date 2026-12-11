@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { defineMessages, useIntl, type IntlShape } from 'react-intl';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
 import {
   copyConfiguration,
   deleteConfiguration,
@@ -71,16 +71,40 @@ export function CopyConfigModal({
   onDone: (name: string, id: number | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  // A name other than the one offered: Escape asks before it is lost.
+  const [dirty, setDirty] = useState(false);
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
   const shown = useStickyValue(source);
   // Escape and the close button wait for a running copy (closing would hide its outcome).
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    setDirty(false);
+    onClose();
+  };
+  const done = (name: string, id: number | null) => {
+    setDirty(false);
+    onDone(name, id);
   };
   return (
-    <Modal open={source != null} onClose={close} title="Duplicate configuration" size="sm" dismissOnBackdrop={false}>
+    <Modal
+      open={source != null}
+      onClose={close}
+      title="Duplicate configuration"
+      size="sm"
+      dismissOnBackdrop={false}
+      dirty={dirty && !busy}
+    >
       {shown ? (
-        <CopyForm key={shown.id} source={shown} note={note} busy={busy} setBusy={setBusy} onClose={close} onDone={onDone} />
+        <CopyForm
+          key={shown.id}
+          source={shown}
+          note={note}
+          busy={busy}
+          setBusy={setBusy}
+          onDirty={setDirty}
+          onClose={close}
+          onDone={done}
+        />
       ) : null}
     </Modal>
   );
@@ -91,6 +115,7 @@ function CopyForm({
   note,
   busy,
   setBusy,
+  onDirty,
   onClose,
   onDone,
 }: {
@@ -98,12 +123,14 @@ function CopyForm({
   note?: string;
   busy: boolean;
   setBusy: (b: boolean) => void;
+  onDirty: (dirty: boolean) => void;
   onClose: () => void;
   onDone: (name: string, id: number | null) => void;
 }) {
   const toast = useToast();
   const intl = useIntl();
-  const [name, setName] = useState(`${source.name} copy`);
+  const offered = `${source.name} copy`;
+  const [name, setName] = useState(offered);
   const [error, setError] = useState<string | null>(null);
 
   async function go(e: FormEvent) {
@@ -138,14 +165,29 @@ function CopyForm({
       </p>
       {note ? <p className="v2-configs-modalform__lead">{note}</p> : null}
       <Field label="New name" error={error}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <Input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            onDirty(e.target.value !== offered);
+          }}
+          autoFocus
+        />
       </Field>
       <div className="v2-configs-modalform__actions">
         <Button size="lg" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" type="submit" disabled={busy || !trimName(name)}>
-          {busy ? 'Duplicating…' : 'Duplicate'}
+        <Button
+          size="lg"
+          variant="primary"
+          type="submit"
+          disabled={!trimName(name)}
+          disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
+          pending={busy}
+          pendingLabel="Duplicating…"
+        >
+          Duplicate
         </Button>
       </div>
     </form>
@@ -202,8 +244,8 @@ export function DeleteConfigModal({
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button size="lg" variant="danger-primary" onClick={() => void go()} disabled={busy}>
-            {busy ? 'Deleting…' : 'Delete configuration'}
+          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting…">
+            Delete configuration
           </Button>
         </>
       }
@@ -307,12 +349,14 @@ export function KioskConfirmModal({
   keys,
   count,
   saveDisabled = false,
+  saveDisabledReason,
   onCancel,
   onConfirm,
 }: {
   keys: string[] | null;
   count: number | null;
   saveDisabled?: boolean;
+  saveDisabledReason?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -327,7 +371,7 @@ export function KioskConfirmModal({
           <Button size="lg" onClick={onCancel}>
             Keep editing
           </Button>
-          <Button size="lg" variant="primary" onClick={onConfirm} disabled={saveDisabled}>
+          <Button size="lg" variant="primary" onClick={onConfirm} disabled={saveDisabled} disabledReason={saveDisabledReason}>
             Save and apply
           </Button>
         </>
@@ -460,6 +504,7 @@ function PickerBody({
           size="lg"
           variant="primary"
           disabled={picked.size === 0}
+          disabledReason={<FormattedMessage id="configs.appPicker.blocked.noApp" defaultMessage="Pick at least one app." />}
           onClick={() => {
             const chosen = apps.filter((a) => picked.has(a.id));
             if (chosen.length) onAdd(chosen);

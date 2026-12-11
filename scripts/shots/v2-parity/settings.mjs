@@ -140,11 +140,11 @@ try {
     const opts = await p.getByRole('listbox').getByRole('option').allTextContents();
     await p.keyboard.press('Escape');
     await p.getByRole('listbox').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
-    check('default configuration lists No default + sorted configurations', opts.join('|') === 'No default|Background (Agent) Mode|Default|Field Ops|Managed Launcher|MIUI (Xiaomi Redmi)|Retail Kiosk', opts.join('|'));
+    check('the Enroll pick lists None + sorted configurations', opts.join('|') === 'None|Background (Agent) Mode|Default|Field Ops|Managed Launcher|MIUI (Xiaomi Redmi)|Retail Kiosk', opts.join('|'));
     await pickOption(p, defSel, 'Retail Kiosk');
     check('choosing a default stores it per browser', (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === '5');
-    await pickOption(p, defSel, 'No default');
-    check('No default clears it', (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === null);
+    await pickOption(p, defSel, 'None');
+    check('None clears it', (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === null);
     await p.click('#enrollment a:has-text("Enroll a device")');
     await p.waitForTimeout(300);
     check('Enroll a device goes to /enroll', p.url().endsWith('/enroll'), p.url());
@@ -507,6 +507,53 @@ try {
     await p.waitForTimeout(800);
     check("…and not on the next page load", (await p.locator(DIALOG).count()) === 0);
     await ctx.close();
+  }
+
+  // ---- What's new for a run of releases: 0.6.2 on a browser that last saw 0.5.1, updated from 0.5.2 (a patch this
+  // build has no notes for). Long enough for tabs. ----
+  {
+    const apply = { phase: 'done', fromVersion: '0.5.2', toVersion: '0.6.2', trigger: 'manual', startedAt: 0, finishedAt: 1, error: null };
+    const updateStatus = { ...fx.updateStatus, current: '0.6.2', latest: '0.6.2', updateAvailable: false, apply };
+    for (const [label, opts] of [['1280 light', { viewport: { width: 1280, height: 800 } }], ['390 dark', { theme: 'dark', viewport: { width: 390, height: 844 } }]]) {
+      const { ctx, p } = await page({ whatsNewSeen: ['0.5.1'], updateStatus, ...opts });
+      const before = errors.length;
+      await p.goto(`${base}/`);
+      const dlg = p.getByRole('dialog', { name: 'What’s new in 0.6.2' });
+      // It opens once the status, the sign-in check and four releases' notes have loaded.
+      await dlg.waitFor({ timeout: 8000 }).catch(() => {});
+      check(`${label}: What's new opens by itself with every release since the one this browser saw`, await dlg.isVisible());
+      check(`${label}: it says since when`, (await dlg.locator('text=Since 0.5.1 in this browser: 4 releases.').count()) === 1);
+      check(`${label}: it lists the release this build has no notes for`, (await dlg.locator('text=Notes for 0.5.2 aren’t in this console.').count()) === 1);
+      const tabs = dlg.getByRole('tablist', { name: 'Release notes by section' });
+      check(`${label}: a tab per section`, (await tabs.getByRole('tab').count()) >= 4);
+      await tabs.getByRole('tab', { name: /^Overview/ }).focus();
+      await p.keyboard.press('ArrowRight');
+      const second = tabs.getByRole('tab').nth(1);
+      check(`${label}: the arrow keys move to the next tab and show it`, (await second.getAttribute('aria-selected')) === 'true' && (await second.evaluate((el) => el === document.activeElement)));
+      const ring = await second.evaluate((el) => getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el).boxShadow !== 'none');
+      check(`${label}: the focused tab shows its focus`, ring);
+      // The tab row stays at the top of the body as the notes scroll.
+      const sticky = await p.evaluate(() => {
+        const body = document.querySelector('[role="dialog"] .v2-modal__body');
+        const row = body.querySelector('.v2-whatsnew__tabs');
+        body.scrollTop = body.scrollHeight;
+        const ok = body.scrollTop === 0 || Math.abs(row.getBoundingClientRect().top - body.getBoundingClientRect().top) <= 1;
+        body.scrollTop = 0;
+        return ok;
+      });
+      check(`${label}: the tab row stays in view as the notes scroll`, sticky);
+      const fits = await p.evaluate(() => {
+        const d = document.querySelector('[role="dialog"]').getBoundingClientRect();
+        const body = document.querySelector('[role="dialog"] .v2-modal__body');
+        return d.left >= 0 && d.right <= window.innerWidth && body.scrollWidth <= body.clientWidth && document.documentElement.scrollWidth <= window.innerWidth;
+      });
+      check(`${label}: the dialog fits the window, nothing wider than it`, fits);
+      await p.keyboard.press('Escape');
+      await p.waitForTimeout(200);
+      check(`${label}: Escape closes it`, (await p.locator(DIALOG).count()) === 0);
+      check(`${label}: no page errors`, errors.length === before, errors.slice(before).join(' | '));
+      await ctx.close();
+    }
   }
 } catch (e) {
   results.push(`FAIL  exception: ${e.stack || e}`);

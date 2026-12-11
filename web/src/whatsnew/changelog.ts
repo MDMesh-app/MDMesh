@@ -66,12 +66,41 @@ export function releaseSection(changelog: string, version: string): ChangelogSec
   return { version: v, date: dateOf(found.head), body: found.body };
 }
 
-/** The Unreleased section, its HTML comments (the pending markers of PRs not merged yet) left out; null when empty. */
-export function unreleasedSection(changelog: string): ChangelogSection | null {
-  const found = cut(changelog, /^## Unreleased(\s|$)/);
-  if (!found) return null;
-  const body = normalize(found.body.replace(/<!--[\s\S]*?-->/g, ''));
-  return body ? { version: null, date: null, body } : null;
+/** The fragment types of changes/ (pyproject.toml's [tool.towncrier]), in their order, with their headings. */
+export const FRAGMENT_TYPES: Readonly<Record<string, string>> = {
+  upgrading: 'Upgrading',
+  'heads-up': 'Heads-up',
+  security: 'Security',
+  new: 'New',
+  fixes: 'Fixes',
+  'under-the-hood': 'Under the hood',
+};
+
+/**
+ * The fragments in changes/ (file name and text) as the section towncrier would render from them
+ * (release/changelog-template.md): a heading per type, a "- " bullet per fragment, continuation lines indented by 2.
+ * Within a type, names of only digits (PR numbers) come last, by number, as towncrier sorts them; fragments of one name
+ * (`380.fixes.md`, `380.fixes.1.md`) by their counter here, in directory order in towncrier. A name that isn't
+ * `<name>.<type>[.<n>].md` is skipped (t0-fast's changelog job refuses it). Null when there are none.
+ */
+export function unreleasedSection(fragments: readonly { name: string; text: string }[]): ChangelogSection | null {
+  type Entry = { name: string; counter: number; text: string };
+  const byType = new Map<string, Entry[]>();
+  for (const f of fragments) {
+    const m = /^(.+)\.([a-z-]+)(?:\.(\d+))?\.md$/.exec(f.name);
+    if (!m || !(m[2] in FRAGMENT_TYPES) || !f.text.trim()) continue;
+    byType.set(m[2], [...(byType.get(m[2]) ?? []), { name: m[1], counter: Number(m[3] ?? 0), text: f.text }]);
+  }
+  const digits = (n: string) => Number(/^\d+$/.test(n));
+  const order = (a: Entry, b: Entry) =>
+    digits(a.name) - digits(b.name) || a.name.localeCompare(b.name, 'en', { numeric: true }) || a.counter - b.counter;
+  const groups = Object.keys(FRAGMENT_TYPES).flatMap((type) => {
+    const items = (byType.get(type) ?? []).sort(order);
+    if (!items.length) return [];
+    const bullets = items.map((f) => `- ${f.text.trim().replace(/\n(?=[^\n]*\S)/g, '\n  ')}`);
+    return [[FRAGMENT_TYPES[type], ...bullets].join('\n')];
+  });
+  return groups.length ? { version: null, date: null, body: normalize(groups.join('\n\n')) } : null;
 }
 
 /** Every version with a section releaseSection accepts, in the file's order (newest first). */
@@ -116,14 +145,24 @@ export interface Notes {
   outro: Block[];
 }
 
+/**
+ * A Security section ("Security", "Security (agent 0.5.0)"), which every release with a security fix carries. Keyed on
+ * the label, not the kind: parseNotes files Security and "CI / release" alike as `other`.
+ */
+export const isSecurityGroup = (s: NotesSection): boolean => /^Security\b/.test(s.title);
+
+/** A section's top-level items and paragraphs: what its count says. */
+export const sectionSize = (s: NotesSection): number =>
+  s.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
+
 /** The section headings CHANGELOG.md uses, each alone on its line, with an optional "(…)" or ": text" after it. */
 const LABEL = /^(Upgrading|Heads-up|New|Fixes|Security|Under the hood|CI \/ release)( \([^)]*\))?(?::\s*(.*))?$/;
 const KIND: Readonly<Record<string, SectionKind>> = {
-  New: 'new',
-  'Heads-up': 'headsUp',
-  Upgrading: 'upgrading',
-  Fixes: 'fixes',
-  'Under the hood': 'underTheHood',
+  [FRAGMENT_TYPES.new]: 'new',
+  [FRAGMENT_TYPES['heads-up']]: 'headsUp',
+  [FRAGMENT_TYPES.upgrading]: 'upgrading',
+  [FRAGMENT_TYPES.fixes]: 'fixes',
+  [FRAGMENT_TYPES['under-the-hood']]: 'underTheHood',
 };
 const RANK: Readonly<Record<SectionKind, number>> = { new: 0, headsUp: 1, upgrading: 2, fixes: 3, other: 4, underTheHood: 5 };
 const BULLET = /^[-*] +/;
@@ -245,6 +284,44 @@ export function parseNotes(body: string): Notes {
     .sort((a, b) => RANK[a.s.kind] - RANK[b.s.kind] || a.i - b.i)
     .map(({ s }) => s);
   return { intro, sections: ordered, outro };
+}
+
+/**
+ * What in a release's notes the dialog would show wrong, most likely a mistyped label (any line the parser doesn't
+ * know as a label is text): a label with nothing under it, a label twice ("New (agent …)" is "New"), a paragraph inside
+ * a section or a list after the closing lines, and a paragraph of 1-3 words with no end punctuation. Run by the tests
+ * over every release since 0.4.0 and the fragments (changelog.test.ts), never in the UI.
+ */
+export function lintNotes(body: string): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  /** Sections whose label line carries their first paragraph ("Fixes: one thing"). */
+  const inline = new Set<string>();
+  let open: { line: string; filled: boolean } | null = null;
+  const close = () => open && !open.filled && problems.push(`"${open.line}" has nothing under it`);
+  for (const line of body.split('\n')) {
+    const label = LABEL.exec(line);
+    if (!label) {
+      if (open && line.trim()) open.filled = true;
+      continue;
+    }
+    close();
+    if (seen.has(label[1])) problems.push(`"${label[1]}" is there twice`);
+    seen.add(label[1]);
+    if (label[3]) inline.add(label[1] + (label[2] ?? ''));
+    open = { line, filled: !!label[3] };
+  }
+  close();
+  const notes = parseNotes(body);
+  const paras = (blocks: Block[]) => blocks.flatMap((b) => (b.kind === 'para' ? [b.text] : []));
+  for (const s of notes.sections) {
+    for (const t of paras(s.blocks).slice(inline.has(s.title) ? 1 : 0)) problems.push(`"${t}" is a paragraph in ${s.title}`);
+  }
+  if (notes.outro.some((b) => b.kind === 'list')) problems.push('a list comes after the closing lines');
+  for (const t of [...paras(notes.intro), ...notes.sections.flatMap((s) => paras(s.blocks)), ...paras(notes.outro)]) {
+    if (t.split(/\s+/).length <= 3 && !/[.!?:…]$/.test(t)) problems.push(`"${t}" reads as a label`);
+  }
+  return problems;
 }
 
 /**

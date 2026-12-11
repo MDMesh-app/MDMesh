@@ -59,7 +59,7 @@ export { Stepper, RolloutSteps, NumberedSteps, StepNumber } from './Steps';
 export type { RolloutStep } from './Steps';
 export { FileDropZone, FileReadPanel } from './Files';
 export { ColourInput } from './ColourInput';
-export { PasswordInput, RuleList } from './Password';
+export { PasswordInput, RuleList, useRuleMarks } from './Password';
 export type { Rule } from './Password';
 export { AppTile } from './AppTile';
 export { RelativeTime, formatRelative } from './RelativeTime';

@@ -531,8 +531,13 @@
 .v2 .v2-device-kiosk__app:first-child {
   border-top: 0;
 }
-.v2 .v2-device-kiosk__app:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-device-kiosk__app:hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-device-kiosk__app:active {
+  background: var(--pressed);
 }
 .v2 .v2-device-kiosk__app.is-on {
   background: var(--row-selected);

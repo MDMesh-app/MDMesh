@@ -40,8 +40,9 @@ jobs:
         uses: ./.github/actions/ci-kit/changed-paths
         with:
           filters: |
-            # CHANGELOG.md and proto/VERSIONING.md are read by AgentProtocolVersionTest: the advertised protocol version is
-            # VERSIONING.md's highest row, and a held bump must still be under Unreleased (so a release PR runs it).
+            # CHANGELOG.md and proto/VERSIONING.md for AgentProtocolVersionTest: the advertised protocol version is
+            # VERSIONING.md's highest row, and a held bump needs its fragment in changes/ (a release PR renders the
+            # fragments into CHANGELOG.md, so it runs; changes/** alone doesn't, to keep fragment-only PRs cheap).
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
             server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
@@ -73,8 +74,8 @@ jobs:
             native: tests/native/**
             # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).
             canary: scripts/secret-canary.sh, tests/secret-canary/**
-            # The changelog job: released sections stay as they were.
-            changelog: CHANGELOG.md, release/changelog-section.sh, tests/changelog/**
+            # The changelog job: released sections stay as they were, and the fragments in changes/ render.
+            changelog: CHANGELOG.md, release/changelog-section.sh, tests/changelog/**, changes/**, pyproject.toml, uv.lock, release/changelog-template.md
 
   build:
     name: ${{ matrix.name }}
@@ -370,9 +371,10 @@ jobs:
         run: docker rmi -f "$WEB_IMG" >/dev/null 2>&1 || true
 
   # A released CHANGELOG.md section is its tag's notes: a PR may add one (a release, a patch merged forward) but not
-  # change one, so a line that a merge put under a released version instead of Unreleased fails here. A release PR
-  # (release/v* in this repository; a fork's branch name proves nothing) may fix earlier notes. Plus the script's own
-  # fixture test.
+  # change one, so a line that a merge put under a released version fails here, as does a line under Unreleased (it
+  # belongs in changes/). A release PR (release/v* in this repository; a fork's branch name proves nothing) may fix
+  # earlier notes. Every file in changes/ must be a fragment towncrier renders as one line: a stray file (a merge's
+  # .orig) or an empty one would reach the notes. Plus the script's own fixture test.
   changelog:
     needs: paths
     if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'release/v') && github.event.pull_request.head.repo.full_name == github.repository) && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).changelog)
@@ -390,6 +392,11 @@ jobs:
           release/changelog-section.sh --unchanged "$BASE"
       - name: changelog-section.sh's fixture test
         run: tests/changelog/section-test.sh
+      - name: Every file in changes/ is a fragment
+        run: release/changelog-section.sh --fragments
+      - uses: ./.github/actions/ci-kit/setup-uv
+      - name: The fragments in changes/ render
+        run: uv run --locked towncrier build --draft --version 0.0.0
 
   # The release images on Arm64, built on GitHub's Arm runner as release.yml builds them: a base image, Alpine package
   # or npm binary without an arm64 build would otherwise first fail in a release. The supervisor also runs its unit

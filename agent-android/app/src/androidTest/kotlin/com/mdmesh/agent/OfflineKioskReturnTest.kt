@@ -29,6 +29,7 @@ import com.mdmesh.core.store.KioskStateStore
 import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.core.sync.ConfigReapplyWorker
+import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.LockTaskKioskController
@@ -88,9 +89,11 @@ class OfflineKioskReturnTest {
         assumeTrue("Disable emulator Wi-Fi and mobile data before this test", network.activeNetwork == null)
         val home = ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
         val controller = LockTaskKioskController(dpm, AdminReceiver.componentName(context))
-        applier = KioskApplier(controller, store, AndroidKioskHomeSwitch(context, home), home) {
-            controller.isLocked(context)
-        }
+        // Queues the net as the app's applier does: an entry replaces a net an earlier one left queued.
+        applier = KioskApplier(
+            controller, store, AndroidKioskHomeSwitch(context, home), home,
+            queueNet = { KioskGuardWorker.queueNet(context) },
+        ) { controller.isLocked(context) }
         configApplier = ConfigApplier({ ResolvedToggles(emptyMap()) }, applier, config, emptyList())
     }
 

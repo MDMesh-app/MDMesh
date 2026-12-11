@@ -9,7 +9,12 @@
 #       in CHANGELOG.md: a patch tagged from maint/vX.Y is merged forward before the next release. release.yml's gate.
 #   release/changelog-section.sh --unchanged BASE
 #       fail unless every '## v' section of BASE's CHANGELOG.md, heading and body, is still in CHANGELOG.md as it was.
-#       A PR may add a released section (a release, a patch merged forward) but not change one. t0-fast's changelog job.
+#       A PR may add a released section (a release, a patch merged forward) but not change one, and Unreleased stays
+#       empty: a PR's line is a file in changes/ (changes/README.md). t0-fast's changelog job.
+#   release/changelog-section.sh --fragments [DIR]
+#       fail unless every file in DIR (default changes/) but README.md is a fragment named <name>.<type>[.<n>].md with
+#       some text in it. towncrier renders x.fixes, x.fixes.txt or a merge's x.fixes.md.orig too, and an empty file
+#       as a bare "-"; it refuses an unknown type itself. t0-fast's changelog job.
 # Tag with (RELEASING.md): n=$(release/changelog-section.sh 1.2.3) && git tag -a v1.2.3 --cleanup=whitespace -m "$n" SHA
 # A released section may not contain HTML comments, so a leftover <!-- pending … --> marker fails here.
 # Printing a section warns on stderr when it runs past 120 lines (RELEASING.md, Writing the notes).
@@ -78,12 +83,34 @@ if [ "${1:-}" = "--unchanged" ]; then
     if ! b=$(printf '%s\n' "$new" | section "$v"); then bad=1; continue; fi
     b="$(printf '%s\n' "$new" | heading "$v")"$'\n'"$b"
     [ "$a" = "$b" ] && continue
-    echo "changelog-section: the released v$v section changed (- $base, + now). New lines go under Unreleased:" >&2
+    echo "changelog-section: the released v$v section changed (- $base, + now). New lines go in changes/:" >&2
     diff -u <(printf '%s\n' "$a") <(printf '%s\n' "$b") | tail -n +3 >&2 || true
     bad=1
   done
+  if printf '%s\n' "$new" | awk '/^## Unreleased/ { u = 1; next } /^## / { u = 0 } u && /[^ \t\r]/ { f = 1 } END { exit !f }'; then
+    echo "changelog-section: CHANGELOG.md has lines under Unreleased. A PR's line is a file in changes/ (changes/README.md)." >&2
+    bad=1
+  fi
   [ "$bad" = 0 ] || exit 1
-  echo "every released section of $base's CHANGELOG.md is unchanged"
+  echo "every released section of $base's CHANGELOG.md is unchanged, and Unreleased is empty"
+  exit 0
+fi
+
+if [ "${1:-}" = "--fragments" ]; then
+  dir="${2:-$root/changes}"
+  bad=0
+  for f in "$dir"/* "$dir"/.[!.]*; do
+    [ -e "$f" ] || continue
+    n=${f##*/}
+    [ "$n" = README.md ] && continue
+    if [ ! -f "$f" ] || ! printf '%s\n' "$n" | grep -Eqx '[^.].*\.[a-z-]+(\.[0-9]+)?\.md'; then
+      echo "changelog-section: changes/$n is not a fragment: name it <name>.<type>.md (changes/README.md)" >&2; bad=1
+    elif ! grep -q '[^[:space:]]' "$f"; then
+      echo "changelog-section: changes/$n is empty: write the line in it, or delete it" >&2; bad=1
+    fi
+  done
+  [ "$bad" = 0 ] || exit 1
+  echo "every file in changes/ is a fragment"
   exit 0
 fi
 
@@ -110,7 +137,7 @@ if [ "${1:-}" = "--check" ]; then
   exit 0
 fi
 
-v="${1:?usage: changelog-section.sh X.Y.Z | --check vX.Y.Z | --history vX.Y.Z | --unchanged BASE}"
+v="${1:?usage: changelog-section.sh X.Y.Z | --check vX.Y.Z | --history vX.Y.Z | --unchanged BASE | --fragments [DIR]}"
 v="${v#v}"; valid "$v"
 out=$(section "$v" < "$file")
 printf '%s\n' "$out"

@@ -1,7 +1,10 @@
 package com.hmdm.rest.json.agent;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +16,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -81,48 +86,56 @@ public class AgentProtocolVersionTest {
         if (highestPending != null) assertTrue(compare(highestPending, highest) > 0);
     }
 
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
     /**
-     * A release never ships with a bump held: the CHANGELOG line announcing a held version must still be under
-     * Unreleased. The release PR moves Unreleased into its version's section (RELEASING.md, step 2), so this fails on
-     * that PR, before anything is tagged, until the hold is cleared.
+     * A release never ships with a bump held: a fragment in changes/ (changes/README.md) must still announce a held
+     * version. The release PR renders the fragments into its version's section and deletes them (RELEASING.md, step
+     * 2), so this fails on that PR, before anything is tagged, until the hold is cleared.
      */
     @Test
     public void aHeldBumpIsStillUnreleased() throws Exception {
-        Path changelog = Paths.get("..", "CHANGELOG.md");
-        if (!Files.exists(changelog)) changelog = Paths.get("CHANGELOG.md");
-        String text = new String(Files.readAllBytes(changelog), StandardCharsets.UTF_8);
+        Path changes = Paths.get("..", "changes");
+        if (!Files.isDirectory(changes)) changes = Paths.get("changes");
+        String fragments = fragments(changes);
         for (String held : BUMP_HELD.keySet()) {
-            String problem = heldBumpProblem(text, held);
+            String problem = heldBumpProblem(fragments, held);
             assertNull(problem, problem);
         }
     }
 
     @Test
-    public void aHeldBumpInAReleasedSectionIsCaught() {
-        String unreleased = "# Changelog\n\n## Unreleased\n\nUnder the hood\n- Protocol 1.10: `fit` (additive).\n\n"
-                + "## v0.4.0 — 2026-11-03\n\n- Agent protocol 1.8\n";
-        assertNull(heldBumpProblem(unreleased, "1.10"));
-        // The release PR: Unreleased moved to ## v0.5.0, with the hold still there.
-        String releasing = "# Changelog\n\n## Unreleased\n\n## v0.5.0 — 2026-11-24\n\nUnder the hood\n"
-                + "- Protocol 1.10: `fit` (additive).\n\n## v0.4.0 — 2026-11-03\n";
-        assertNotNull(heldBumpProblem(releasing, "1.10"));
-        assertNotNull("no Unreleased section", heldBumpProblem("# Changelog\n\n## v0.5.0\n- Protocol 1.10\n", "1.10"));
-        assertNotNull("another version is not this one",
-                heldBumpProblem("## Unreleased\n- Protocol 1.100 and protocol 11.10\n", "1.10"));
-        assertNull("agent protocol 1.10 counts", heldBumpProblem("## Unreleased\n- Agent protocol 1.10 (additive)\n", "1.10"));
+    public void aHeldBumpNoFragmentAnnouncesIsCaught() throws Exception {
+        Path dir = tmp.newFolder("changes").toPath();
+        Files.write(dir.resolve("README.md"), "Protocol 1.10, in the example.\n".getBytes(StandardCharsets.UTF_8));
+        // The release PR: the fragments rendered and deleted, the hold still there.
+        assertNotNull(heldBumpProblem(fragments(dir), "1.10"));
+        assertNotNull("no changes/", heldBumpProblem(fragments(dir.resolve("missing")), "1.10"));
+        Files.write(dir.resolve("401.under-the-hood.md"), "Protocol 1.100 and protocol 11.10.\n".getBytes(StandardCharsets.UTF_8));
+        assertNotNull("another version is not this one", heldBumpProblem(fragments(dir), "1.10"));
+        Files.write(dir.resolve("fit.under-the-hood.md"), "Agent protocol 1.10: `fit` (additive).\n".getBytes(StandardCharsets.UTF_8));
+        assertNull(heldBumpProblem(fragments(dir), "1.10"));
     }
 
-    /** Why a held version isn't announced under Unreleased in {@code changelog}; null when it is. */
-    static String heldBumpProblem(String changelog, String version) {
-        Matcher unreleased = Pattern.compile("(?m)^## Unreleased\\s*$").matcher(changelog);
-        if (!unreleased.find()) return "CHANGELOG.md has no \"## Unreleased\" section to announce held protocol " + version;
-        Matcher next = Pattern.compile("(?m)^## ").matcher(changelog);
-        int end = next.find(unreleased.end()) ? next.start() : changelog.length();
-        String section = changelog.substring(unreleased.end(), end);
-        boolean announced = Pattern.compile("(?i)\\bprotocol " + Pattern.quote(version) + "(?![0-9])").matcher(section).find();
-        return announced ? null : "Agent protocol " + version + " is held (BUMP_HELD) but not announced under ## Unreleased "
-                + "in CHANGELOG.md: a release section has it, so clear the hold first (RELEASING.md, step 2: empty "
-                + "AWAITING_BUMP and BUMP_HELD, set AgentProtocol.VERSION), or announce it under Unreleased";
+    /** The text of the changelog fragments in {@code dir} (changes/), README.md left out; empty when there are none. */
+    static String fragments(Path dir) throws IOException {
+        if (!Files.isDirectory(dir)) return "";
+        try (Stream<Path> files = Files.list(dir)) {
+            List<Path> md = files.filter(f -> f.getFileName().toString().endsWith(".md")
+                    && !f.getFileName().toString().equals("README.md")).sorted().collect(Collectors.toList());
+            StringBuilder out = new StringBuilder();
+            for (Path f : md) out.append(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).append('\n');
+            return out.toString();
+        }
+    }
+
+    /** Why a held version isn't announced by any of the {@code fragments}; null when it is. */
+    static String heldBumpProblem(String fragments, String version) {
+        boolean announced = Pattern.compile("(?i)\\bprotocol " + Pattern.quote(version) + "(?![0-9])").matcher(fragments).find();
+        return announced ? null : "Agent protocol " + version + " is held (BUMP_HELD) but no fragment in changes/ announces "
+                + "it: a release section has it, so clear the hold first (RELEASING.md, step 2: empty AWAITING_BUMP and "
+                + "BUMP_HELD, set AgentProtocol.VERSION), or announce it in changes/";
     }
 
     private static int compare(int[] a, int[] b) {

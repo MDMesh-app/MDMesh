@@ -224,6 +224,23 @@ describe('Users & roles administration', () => {
     await settled();
   });
 
+  it('closes an untouched account on Escape, and asks first once a field is edited', async () => {
+    open();
+    await rowAction('operator', 'Edit');
+    let dialog = await screen.findByRole('dialog');
+    await within(dialog).findByLabelText('Name');
+    await settled();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await rowAction('operator', 'Edit');
+    dialog = await screen.findByRole('dialog');
+    fireEvent.change(await within(dialog).findByLabelText('Name'), { target: { value: 'Updated operator' } });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
+    await settled();
+  });
+
   it('refuses mismatching passwords without sending a write', async () => {
     const fetch = open();
     fireEvent.click(await screen.findByRole('button', { name: 'New user' }));

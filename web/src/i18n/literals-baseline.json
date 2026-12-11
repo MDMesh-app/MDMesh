@@ -100,7 +100,7 @@
   "src/ui/StickySaveBar.tsx": 4,
   "src/ui/Table.tsx": 3,
   "src/ui/toast.tsx": 5,
-  "src/ui/useLeaveGuard.tsx": 5,
+  "src/ui/useLeaveGuard.tsx": 4,
   "src/whatsnew/NotesView.tsx": 1,
   "src/whatsnew/WhatsNew.tsx": 8,
   "src/whatsnew/changelog.ts": 1

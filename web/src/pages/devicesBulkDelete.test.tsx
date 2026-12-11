@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole } from '../test/console';
+import { chooseOption } from '../test/select';
 
 const LOAD = { timeout: 10_000 };
 const NOW = Date.now();
@@ -31,8 +32,10 @@ function stub(deleteAnswer: Envelope) {
           devices: { items: DEVICES, totalItemsCount: DEVICES.length },
           configurations: { 3: { id: 3, name: 'Warehouse' } },
         };
-      } else if (p === '/configurations/search') {
+      } else if (p === '/configurations/search' || p === '/configurations/list') {
         body.data = [{ id: 3, name: 'Warehouse' }];
+      } else if (p === '/devices' && init?.method === 'PUT') {
+        // A bulk Change configuration: answered OK.
       } else if (p === '/devices/deleteBulk') {
         deletes.push((JSON.parse(String(init?.body)) as { ids: number[] }).ids);
         body = deleteAnswer;
@@ -54,7 +57,9 @@ async function deleteFirstThree() {
   renderInConsole(<AppRoutes />, { path: '/devices' });
   await main().findByText('Charlie', {}, LOAD);
   for (const n of [1, 2, 3]) fireEvent.click(box(n));
-  fireEvent.click(await screen.findByRole('button', { name: /^Delete/ }));
+  const opener = await screen.findByRole('button', { name: /^Delete/ });
+  opener.focus(); // as a click does in a browser
+  fireEvent.click(opener);
   const dialog = await screen.findByRole('alertdialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 3 devices' }));
   return dialog;
@@ -102,5 +107,34 @@ describe('bulk delete that the server could not finish', () => {
     ).toBeTruthy();
     expect(screen.queryByText('error.permission.denied')).toBeNull();
     expect(screen.getByRole('alertdialog')).toBeTruthy();
+  });
+});
+
+describe('a bulk action that clears the selection', () => {
+  const OK: Envelope = { status: 'OK', message: null, data: null };
+
+  // The bulk bar that opened the dialog goes with the selection: focus goes to the page, not to the page body.
+  it('Change configuration leaves focus on the page', async () => {
+    stub(OK);
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    await main().findByText('Charlie', {}, LOAD);
+    for (const n of [1, 2]) fireEvent.click(box(n));
+    const opener = await screen.findByRole('button', { name: 'Change configuration' });
+    opener.focus(); // as a click does in a browser
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'Change configuration' });
+    chooseOption(within(dialog).getByRole('combobox', { name: 'Configuration' }), 'Warehouse');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), LOAD);
+    await waitFor(() => expect(checked()).toEqual([]));
+    await waitFor(() => expect(document.activeElement?.id).toBe('v2-main'));
+  });
+
+  it('Delete leaves focus on the page', async () => {
+    stub(OK);
+    await deleteFirstThree();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), LOAD);
+    await waitFor(() => expect(document.activeElement?.id).toBe('v2-main'));
   });
 });

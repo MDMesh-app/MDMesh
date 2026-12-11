@@ -681,6 +681,8 @@ export function RunActionModal({
       title={title}
       description={description}
       dismissOnBackdrop={step.kind === 'catalog'}
+      // A kiosk's picks and PIN stay across Back (an action's inputs don't: picking it again clears them).
+      dirty={!busy && ((step.kind === 'params' && Object.values(values).some(Boolean)) || pkgs.size > 0 || password !== '')}
       footer={footer}
     >
       {body}

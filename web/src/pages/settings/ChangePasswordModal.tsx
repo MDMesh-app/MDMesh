@@ -84,6 +84,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
       open={open}
       onClose={() => !busy && onClose()}
       dismissOnBackdrop={false}
+      dirty={!busy && !!(current || next || again)}
       size="sm"
       title="Change password"
       description={user?.login ? `For ${user.login}.` : undefined}

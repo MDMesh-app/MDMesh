@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
-import { renderInConsole } from '../test/console';
+import { renderInConsole, settled } from '../test/console';
+import { UNREACHABLE } from './authCommon';
 import { LoginPage } from './LoginPage';
 import { SetPasswordPage } from './SetPasswordPage';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
@@ -92,6 +93,45 @@ describe('Sign in', () => {
     answer(new Response(JSON.stringify({ status: 'ERROR', message: null }), { status: 200 }));
     expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password.');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBe(button);
+  });
+});
+
+/** The footer's connection line: `host · Connected`. */
+const connection = () => document.querySelector('.v2-auth-conn')?.textContent;
+const LOAD = { timeout: 10_000 };
+
+describe('Sign in: after a failure', () => {
+  it('puts focus back in the password, selected, to type it again', async () => {
+    stubServer((p) => (p.includes('/public/auth/login') ? { status: 'ERROR', message: null as unknown as string } : {}));
+    renderInConsole(<LoginPage />, { user: null, path: '/login' });
+
+    signInWith('admin', 'wrong');
+
+    await screen.findByRole('alert');
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(document.activeElement).toBe(password);
+    expect([password.selectionStart, password.selectionEnd]).toEqual([0, 'wrong'.length]);
+  });
+
+  it('checks the connection again when the server could not be reached', async () => {
+    let up = true;
+    const fetch = stubServer(() => ({}));
+    fetch.mockImplementation(async () => {
+      if (!up) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    renderInConsole(<LoginPage />, { user: null, path: '/login' });
+    await waitFor(() => expect(connection()).toMatch(/ · Connected$/), LOAD);
+
+    up = false;
+    signInWith('admin', 'secret');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(UNREACHABLE);
+    await waitFor(() => expect(connection()).toMatch(/ · Can’t reach the server$/));
+    await settled();
   });
 });
 
@@ -188,6 +228,39 @@ describe('Change password (Settings)', () => {
     await waitFor(() =>
       expect(screen.getByText('Too many failed sign-ins. Wait a few minutes, then try again.')).toBeTruthy(),
     );
+  });
+
+  it('asks before Escape throws away a password typed in', async () => {
+    stubServer(() => ({}));
+    const onClose = vi.fn();
+    renderInConsole(<ChangePasswordModal open user={{ id: 12, login: 'admin' }} onClose={onClose} />, { path: '/settings' });
+
+    const current = await screen.findByLabelText('Current password');
+    fireEvent.change(current, { target: { value: 'guess-one' } });
+    fireEvent.keyDown(current, { key: 'Escape' });
+
+    expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers no Discard while the change is being saved (it couldn’t be stopped)', async () => {
+    const fetch = stubServer(() => ({}));
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input) =>
+      String(input).includes('/private/users/current') ? new Promise<Response>(() => {}) : base(input),
+    );
+    renderInConsole(<ChangePasswordModal open user={{ id: 12, login: 'admin' }} onClose={() => {}} />, { path: '/settings' });
+
+    fireEvent.change(await screen.findByLabelText('Current password'), { target: { value: 'guess-one' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'long-enough-1' } });
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'long-enough-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/private/users/current'))).toBe(true));
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Change password' })).toBeTruthy();
   });
 
   /** The dialog behind an Open button, closed by its own Cancel, as Settings uses it. */

@@ -35,8 +35,8 @@ Constructed directly with `(dpm: DevicePolicyManager, admin: ComponentName)` —
   `lockTaskFeatures(KioskToggles)`).
 - **`claimHome(homeComponent: ComponentName)`** — `addPersistentPreferredActivity` for
   `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME. Separate from `enter`, because
-  every claim announces a HOME change to the device: `KioskApplier` claims once the kiosk has locked, or after
-  waiting a second for a lock that doesn't come.
+  every claim announces a HOME change to the device: `KioskApplier` claims once the kiosk has locked, from the run
+  each lock-task change queues.
 - **`exit()`** — clears the allowlist, `clearPackagePersistentPreferredActivities`,
   sets lock-task features to `LOCK_TASK_FEATURE_NONE` (API 28+).
 - **`isLocked(context)`** — `ActivityManager.lockTaskModeState == LOCK_TASK_MODE_LOCKED`.
@@ -53,9 +53,10 @@ loop. `:app` is responsible for (done there, not here):
 
 1. **Manifest** — the kiosk launcher is `com.mdmesh.agent.KioskLauncherActivity`, declared
    `android:lockTaskMode="if_whitelisted"`. The HOME intent filter sits on a disabled
-   `activity-alias`, `.KioskHomeAlias`, that targets it. To enter a kiosk, `KioskApplier` starts the launcher, waits up
-   to a second for it to lock, then enables the alias (which also announces a HOME change) and claims it as
-   `homeComponent`. Leaving the kiosk disables it so HOME falls back to the OEM launcher:
+   `activity-alias`, `.KioskHomeAlias`, that targets it. To enter a kiosk, `KioskApplier` saves it and starts the
+   launcher. Once the launcher has locked, the run that lock-task change queues (`KioskGuardWorker`) enables the alias
+   (which also announces a HOME change) and claims it as `homeComponent`. A launcher that never locks gets them after
+   30 s of the screen on and unlocked. Leaving the kiosk disables it so HOME falls back to the OEM launcher:
 
    ```xml
    <activity

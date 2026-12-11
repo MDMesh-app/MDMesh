@@ -207,11 +207,13 @@ class KioskApplier(
         // Saved only after the wait for the lock, the enable and the claim: a death before that leaves no kiosk saved,
         // so the restarted launcher goes idle and the configuration's re-apply enters again. Drawn first ([shown]),
         // from [lockTo].
+        val before = written.value
         var settled = false
         val r = try {
             lockTo(p, launch = true).also { if (it == KioskResult.Ok) saveEntered(p, pending); settled = true }
         } finally {
-            if (!settled) written.value = null // cut off mid-entry: the store is drawn
+            // Cut off before the save: what was drawn before. Not the store, which may not have heard it yet.
+            if (!settled && written.value?.saved == false) written.value = before
         }
         if (r == KioskResult.Ok) {
             guardResult = firstFailure(armed, guarded { commit(targetOf(p)) })

@@ -669,6 +669,23 @@ class KioskApplierTest {
         }
     }
 
+    @Test fun `an entry cut off before its save draws the kiosk before it, not what its store last heard`() = runTest {
+        fun kiosk(app: String) = KioskApplyPayload(mode = "single", pinPackage = app, allowedPackages = listOf(app))
+        val (old, kA, kB) = listOf(kiosk("com.o"), kiosk("com.a"), kiosk("com.b"))
+        val store = LateStore(InMemoryKioskStateStore(old)).apply { hear() }
+        val c = FakeController(KioskResult.Ok)
+        val a = KioskApplier(c, store, FakeHome(), home) { true }
+        val drawn = java.util.Collections.synchronizedList(mutableListOf<KioskApplyPayload?>())
+        val launcher = launch(UnconfinedTestDispatcher(testScheduler)) { a.shown().collect { drawn += it } }
+        assertEquals(KioskResult.Ok, a.enter(kA)) // saved, not heard yet
+        c.onClaim = { throw IllegalStateException("cut off") }
+        assertEquals("cut off", runCatching { a.enter(kB) }.exceptionOrNull()?.message)
+        runCurrent()
+        val changes = drawn.filterIndexed { i, k -> i == 0 || k != drawn[i - 1] }
+        assertEquals(listOf(old, kA, kB, kA), changes)
+        launcher.cancel()
+    }
+
     @Test fun `before its first write in this process, the launcher draws the store`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.p", allowedPackages = listOf("com.p"))
         val store = InMemoryKioskStateStore(p)

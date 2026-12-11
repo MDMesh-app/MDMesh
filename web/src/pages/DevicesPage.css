@@ -18,8 +18,9 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* The search takes most of the toolbar's spare room (up to 320px), so its placeholder shows whole. */
 .v2 .v2-devices-search {
-  flex: 1 1 200px;
+  flex: 3 1 200px;
   max-width: 320px;
 }
 .v2 .v2-devices-toolbar__spacer {

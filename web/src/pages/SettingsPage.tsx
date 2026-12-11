@@ -39,7 +39,10 @@ import './SettingsPage.css';
 /** Section ids, also the anchors other pages link to (ext/core/settings.tsx). */
 const S = CORE_SETTINGS;
 
-/** Per-browser default enrollment configuration (read by Enroll). The server keeps no default. */
+/**
+ * This browser's pick for Enroll's configuration (read by Enroll). A code made without one lands the device in the
+ * customer settings' default configuration, which the server keeps and this console doesn't set.
+ */
 const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 /** Build-time console version (Docker images set it; source and dev builds don't). */
 const CONSOLE_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) || null;
@@ -198,7 +201,7 @@ export function SettingsPage() {
   );
   const sideNav = <SectionNav items={nav} aria-label="Settings sections" />;
 
-  // A stored default whose configuration is gone shows as "No default".
+  // A stored pick whose configuration is gone shows as "None".
   const known = configs === null || configs.some((c) => String(c.id) === defaultConfig);
   const version = versionLine(s);
   // What's new again, beside the version, when this console has notes for it.
@@ -305,7 +308,7 @@ export function SettingsPage() {
         <div className="v2-settings-pref">
           <div className="v2-settings-pref__text">
             <span id="v2-settings-default-config" className="v2-settings-pref__label">
-              Default configuration
+              Pre-selected on Enroll
             </span>
             <span id="v2-settings-default-config-help" className="v2-settings-pref__help">
               {configsErr ? (
@@ -316,9 +319,9 @@ export function SettingsPage() {
                   </LinkButton>
                 </>
               ) : configs && configs.length === 0 ? (
-                'No configurations yet. Once you create one, it can be the default here.'
+                'No configurations yet. Once you create one, Enroll can start with it.'
               ) : (
-                'Pre-selected when you open Enroll. Saved in this browser only.'
+                'This browser’s pick when you open Enroll. A code made without one uses the server default.'
               )}
             </span>
           </div>
@@ -330,7 +333,7 @@ export function SettingsPage() {
             onChange={(e) => chooseDefault(e.target.value)}
             disabled={configs === null || configsErr}
           >
-            <option value="">No default</option>
+            <option value="">None</option>
             {(configs ?? []).map((c) => (
               <option key={c.id} value={String(c.id)}>
                 {c.name}

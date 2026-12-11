@@ -5,6 +5,8 @@ import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.KioskStateStore
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.proto.KioskApplyPayload
+import com.mdmesh.proto.KioskBackgroundImageDto
+import com.mdmesh.proto.KioskThemeDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -108,6 +110,45 @@ class KioskApplierHomeTest {
         val changes = drawn.filterIndexed { i, k -> i == 0 || k != drawn[i - 1] }
         assertEquals(listOf(old, kA, kB, kA), changes)
         launcher.cancel()
+    }
+
+    // #417 review: a payload's equality leaves out its image's URL, so a write equal to the last wasn't published.
+    @Test fun `the kiosk drawn gets its image's new URL`() = runTest {
+        fun at(url: String) = KioskApplyPayload(
+            mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"),
+            theme = KioskThemeDto(backgroundImage = KioskBackgroundImageDto(url, "a".repeat(64))),
+        )
+        var locked = false
+        val a = KioskApplier(FakeController(KioskResult.Ok), InMemoryKioskStateStore(), FakeHome(), home) { locked }
+        assertEquals(KioskResult.Ok, a.enter(at("https://old.example/1.png")))
+        locked = true
+        assertEquals(KioskResult.Ok, a.enter(at("https://new.example/1.png")))
+        assertEquals("https://new.example/1.png", a.drawn()?.theme?.backgroundImage?.url)
+    }
+
+    /** Saves, then is cut off once while waiting for the save to be acknowledged, when [cut] is set. */
+    private class CutAfterSave(private val saved: InMemoryKioskStateStore) : KioskStateStore by saved {
+        var cut = false
+        override suspend fun save(payload: KioskApplyPayload?) {
+            saved.save(payload)
+            if (cut) { cut = false; throw IllegalStateException("cut off") }
+        }
+    }
+
+    // #417 review: the cut-off entry put back the kiosk before it, though its save had landed; the same kiosk applied
+    // again is kept, so it was never drawn.
+    @Test fun `a kiosk saved by a cut-off entry is drawn when it is applied again`() = runTest {
+        fun kiosk(app: String) = KioskApplyPayload(mode = "single", pinPackage = app, allowedPackages = listOf(app))
+        val store = CutAfterSave(InMemoryKioskStateStore())
+        var locked = false
+        val a = KioskApplier(FakeController(KioskResult.Ok), store, FakeHome(), home) { locked }
+        assertEquals(KioskResult.Ok, a.enter(kiosk("com.a")))
+        locked = true
+        store.cut = true
+        assertEquals("cut off", runCatching { a.enter(kiosk("com.b")) }.exceptionOrNull()?.message)
+        assertEquals("what was drawn before", "com.a", a.drawn()?.pinPackage)
+        assertEquals(KioskResult.Ok, a.enter(kiosk("com.b")))
+        assertEquals("com.b", a.drawn()?.pinPackage)
     }
 
     @Test fun `before its first write in this process, the launcher draws the store`() = runTest {

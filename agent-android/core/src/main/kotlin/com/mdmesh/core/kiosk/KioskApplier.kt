@@ -91,8 +91,11 @@ class KioskApplier(
 ) {
     private val mutex = Mutex()
 
-    /** The kiosk this applier wrote last, or is entering ([saved] false: its allowlist is set, its save not done). */
-    private data class Written(val kiosk: KioskApplyPayload?, val saved: Boolean = true)
+    /**
+     * The kiosk this applier wrote last, or is entering ([saved] false: its allowlist is set, its save not done). Not a
+     * data class: each write is published, also a new image URL, which a payload's equality leaves out.
+     */
+    private class Written(val kiosk: KioskApplyPayload?, val saved: Boolean = true)
 
     private val written = MutableStateFlow<Written?>(null)
 
@@ -145,13 +148,18 @@ class KioskApplier(
         val locked = if (pending != null) settleUnderSameKiosk(p, pending) else KioskResult.Ok
         // The same kiosk, perhaps with a new look (colours, image, fit, focal point, or the image at a new URL): saved
         // in place, the launcher redraws it; nothing is entered or relaunched.
-        if (current != p || current?.theme?.backgroundImage?.url != p.theme.backgroundImage?.url) {
+        if (!sameLook(current, p)) {
             store.save(p)
             written.value = Written(p)
             entered(p)
+        } else if (written.value?.let { !sameLook(it.kiosk, p) } == true) {
+            written.value = Written(p) // saved by an entry cut off just after its save, which put back what was drawn
         }
         return applySafeMode(applyVolume(p, locked))
     }
+
+    private fun sameLook(a: KioskApplyPayload?, b: KioskApplyPayload): Boolean =
+        a == b && a?.theme?.backgroundImage?.url == b.theme.backgroundImage?.url
 
     /**
      * Lock task is on in this very kiosk, but an exit was cut off, or a relock failed partway (lock task back on, the

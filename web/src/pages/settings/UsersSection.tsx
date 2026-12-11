@@ -61,7 +61,7 @@ function Clip({ text, sub }: { text: string; sub?: boolean }) {
   );
 }
 
-/** Row actions, shown on row hover or focus: a "…" menu, or its one safe action as a visible button (loneButtonItem). */
+/** Row actions, shown at rest on every row: a "…" menu, or its one safe action as a visible button (loneButtonItem). */
 function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
   if (items.length === 0) return null;
   const only = loneButtonItem(items);
@@ -425,10 +425,12 @@ export function UsersSection({
             <Button
               variant="danger-primary"
               size="lg"
-              disabled={busy || (shownDelete?.kind === 'user' && !deletePassword)}
+              disabled={shownDelete?.kind === 'user' && !deletePassword}
+              pending={busy}
+              pendingLabel="Deleting…"
               onClick={() => void confirmDelete()}
             >
-              {busy ? 'Deleting…' : shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
+              {shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
             </Button>
           </>
         }

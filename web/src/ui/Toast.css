@@ -132,9 +132,14 @@
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
-.v2 .toast .t-close:hover {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .v2 .toast .t-close:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.v2 .toast .t-close:active {
+  background: var(--pressed);
 }
 @media (max-width: 860px) {
   /* The phone layout has no sidebar column: the content runs --page-gutter from each edge. */

@@ -142,8 +142,8 @@ export function LoginPage() {
         </Callout>
       ) : null}
 
-      <Button type="submit" variant="primary" size="lg" disabled={busy}>
-        {busy ? 'Signing in…' : 'Sign in'}
+      <Button type="submit" variant="primary" size="lg" pending={busy} pendingLabel="Signing in…">
+        Sign in
       </Button>
     </AuthLayout>
   );

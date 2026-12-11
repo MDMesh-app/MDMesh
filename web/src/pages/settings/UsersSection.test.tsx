@@ -255,6 +255,36 @@ describe('Users & roles administration', () => {
     expect(body(fetch, '/private/users')).toBeUndefined();
   });
 
+  it('marks a new account’s too-short password once the field is left or Enter is pressed', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const password = await dialog.findByLabelText('Password');
+    const rule = () => dialog.getByText('At least 8 characters').closest('li')?.className;
+    fireEvent.change(password, { target: { value: 'short' } });
+    expect(rule()).toBe('is-idle');
+    fireEvent.blur(password);
+    expect(rule()).toBe('is-alert');
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    const again = within(await screen.findByRole('dialog'));
+    const fresh = await again.findByLabelText('Password');
+    fireEvent.change(fresh, { target: { value: 'short' } });
+    expect(again.getByText('At least 8 characters').closest('li')?.className).toBe('is-idle');
+    fireEvent.keyDown(fresh, { key: 'Enter' });
+    expect(again.getByText('At least 8 characters').closest('li')?.className).toBe('is-alert');
+    await settled();
+  });
+
+  it('names the Enrollment choice as this browser’s pick on Enroll', async () => {
+    open();
+    const select = await screen.findByRole('combobox', { name: 'Pre-selected on Enroll' });
+    expect(select.getAttribute('aria-describedby')).toBe('v2-settings-default-config-help');
+    expect(await screen.findByText(/This browser’s pick when you open Enroll/)).toBeTruthy();
+    await settled();
+  });
+
   it('applies Change password’s minimum length to a new account’s password', async () => {
     const fetch = open();
     fireEvent.click(await screen.findByRole('button', { name: 'New user' }));

@@ -92,10 +92,9 @@ function countOf(entry: SlotEntry<DeviceTabContribution>, device: DeviceContextV
   return typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
 }
 
-/** The tab strip and the open tab's body, in its own error boundary (reset per device and per tab). */
-export function DeviceTabs({ tabs, active, select, idBase }: DeviceTabsState & { idBase: string }) {
-  const device = useDevice();
-  const items = tabs.map((entry) => {
+/** The strip's items; counts come with the device. */
+function tabItems(tabs: DeviceTabsState['tabs'], device?: DeviceContextValue) {
+  return tabs.map((entry) => {
     const { id, label, icon: Icon } = entry.contribution;
     // The icon renders in the core tab strip: in its own boundary, so a bad one costs only the icon.
     const icon = Icon ? (
@@ -103,8 +102,28 @@ export function DeviceTabs({ tabs, active, select, idBase }: DeviceTabsState & {
         <Icon />
       </ExtensionBoundary>
     ) : undefined;
-    return { key: id, label, icon, count: countOf(entry, device) };
+    return { key: id, label, icon, count: device ? countOf(entry, device) : undefined };
   });
+}
+
+const TABS_LABEL = 'Device sections';
+
+/**
+ * The tab strip while the device loads: in place, so the tabs don't pop in. Inert and hidden from assistive technology
+ * until there is a panel (the page's loading status speaks for it).
+ */
+export function DeviceTabsLoading({ tabs, active, idBase }: DeviceTabsState & { idBase: string }) {
+  return (
+    <div inert aria-hidden="true">
+      <Tabs items={tabItems(tabs)} value={active ?? ''} onChange={() => {}} aria-label={TABS_LABEL} idBase={idBase} />
+    </div>
+  );
+}
+
+/** The tab strip and the open tab's body, in its own error boundary (reset per device and per tab). */
+export function DeviceTabs({ tabs, active, select, idBase }: DeviceTabsState & { idBase: string }) {
+  const device = useDevice();
+  const items = tabItems(tabs, device);
   const open = tabs.find((e) => e.contribution.id === active);
   return (
     <>
@@ -112,7 +131,7 @@ export function DeviceTabs({ tabs, active, select, idBase }: DeviceTabsState & {
         items={items}
         value={active ?? ''}
         onChange={(id, via) => select(id, { replace: via === 'keyboard' })}
-        aria-label="Device sections"
+        aria-label={TABS_LABEL}
         idBase={idBase}
       />
       {open ? (

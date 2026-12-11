@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { defineMessages, useIntl, type IntlShape } from 'react-intl';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
 import {
   copyConfiguration,
   deleteConfiguration,
@@ -178,8 +178,16 @@ function CopyForm({
         <Button size="lg" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" type="submit" disabled={busy || !trimName(name)}>
-          {busy ? 'Duplicating…' : 'Duplicate'}
+        <Button
+          size="lg"
+          variant="primary"
+          type="submit"
+          disabled={!trimName(name)}
+          disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
+          pending={busy}
+          pendingLabel="Duplicating…"
+        >
+          Duplicate
         </Button>
       </div>
     </form>
@@ -236,8 +244,8 @@ export function DeleteConfigModal({
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button size="lg" variant="danger-primary" onClick={() => void go()} disabled={busy}>
-            {busy ? 'Deleting…' : 'Delete configuration'}
+          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting…">
+            Delete configuration
           </Button>
         </>
       }
@@ -341,12 +349,14 @@ export function KioskConfirmModal({
   keys,
   count,
   saveDisabled = false,
+  saveDisabledReason,
   onCancel,
   onConfirm,
 }: {
   keys: string[] | null;
   count: number | null;
   saveDisabled?: boolean;
+  saveDisabledReason?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -361,7 +371,7 @@ export function KioskConfirmModal({
           <Button size="lg" onClick={onCancel}>
             Keep editing
           </Button>
-          <Button size="lg" variant="primary" onClick={onConfirm} disabled={saveDisabled}>
+          <Button size="lg" variant="primary" onClick={onConfirm} disabled={saveDisabled} disabledReason={saveDisabledReason}>
             Save and apply
           </Button>
         </>
@@ -494,6 +504,7 @@ function PickerBody({
           size="lg"
           variant="primary"
           disabled={picked.size === 0}
+          disabledReason={<FormattedMessage id="configs.appPicker.blocked.noApp" defaultMessage="Pick at least one app." />}
           onClick={() => {
             const chosen = apps.filter((a) => picked.has(a.id));
             if (chosen.length) onAdd(chosen);

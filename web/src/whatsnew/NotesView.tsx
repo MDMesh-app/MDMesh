@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LinkButton } from '../ui/Button';
 import { IconChevronDown } from '../ui/icons';
-import { parseInline, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { parseInline, sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
 
 /**
  * Which links render as links. `bundled`: the CHANGELOG built into this console (trusted): http(s) and paths in the
@@ -110,8 +110,6 @@ function Blocks({ blocks, onNavigate }: { blocks: Block[]; onNavigate: () => voi
   );
 }
 
-const size = (s: NotesSection) => s.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
-
 function Section({ section, onNavigate }: { section: NotesSection; onNavigate: () => void }) {
   // A plain block under its heading, not a landmark: a dialog full of regions is noise to a screen reader.
   return (
@@ -133,7 +131,7 @@ export function NotesView({ notes, onNavigate }: { notes: Notes; onNavigate: () 
   const main = notes.sections.filter((s) => s.kind !== 'underTheHood');
   const hood = notes.sections.filter((s) => s.kind === 'underTheHood');
   const fold = hood.length > 0 && (main.length > 0 || notes.intro.length > 0);
-  const hoodCount = hood.reduce((n, s) => n + size(s), 0);
+  const hoodCount = hood.reduce((n, s) => n + sectionSize(s), 0);
   return (
     <div className="v2-whatsnew">
       <Blocks blocks={notes.intro} onNavigate={onNavigate} />

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { listConfigurationNames, type ConfigurationSummary } from '../api/configurations';
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
@@ -174,9 +175,8 @@ export function DeployModal({
   }
 
   const canSubmit = mode === 'device' ? picked.size > 0 : !!config;
-  const submitLabel = busy
-    ? 'Deploying…'
-    : mode === 'device'
+  const submitLabel =
+    mode === 'device'
       ? picked.size > 0
         ? `Deploy to ${picked.size} device${picked.size === 1 ? '' : 's'}`
         : 'Deploy'
@@ -203,7 +203,16 @@ export function DeployModal({
           <Button
             size="lg"
             variant="primary"
-            disabled={busy || !canSubmit}
+            disabled={!canSubmit}
+            disabledReason={
+              mode === 'device' ? (
+                <FormattedMessage id="apps.deploy.blocked.device" defaultMessage="Pick at least one device." />
+              ) : (
+                <FormattedMessage id="apps.deploy.blocked.configuration" defaultMessage="Pick a configuration." />
+              )
+            }
+            pending={busy}
+            pendingLabel={<FormattedMessage id="apps.deploy.pending" defaultMessage="Deploying…" />}
             onClick={() => void (mode === 'device' ? pushNow() : assignConfig())}
           >
             {submitLabel}

@@ -30,9 +30,11 @@
   color: var(--text-2);
   text-decoration: none;
 }
-.v2 .v2-configs-toolbar__unassigned:hover {
-  border-color: var(--ink);
-  color: var(--ink);
+@media (hover: hover) {
+  .v2 .v2-configs-toolbar__unassigned:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
 }
 .v2 .v2-configs-toolbar__ring {
   flex: 0 0 auto;
@@ -106,8 +108,7 @@
 .v2 .v2-configs-id__line .v2-badge {
   flex: none;
 }
-.v2 .v2-configs-id__desc,
-.v2 .v2-configs-main {
+.v2 .v2-configs-id__desc {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -118,7 +119,11 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
+/* The main app's name and version wrap rather than being cut ("Signage Playe…"). */
 .v2 .v2-configs-main {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--text-2);
 }
 .v2 .v2-configs-sync {

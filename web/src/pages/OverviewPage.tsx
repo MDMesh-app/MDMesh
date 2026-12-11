@@ -37,7 +37,7 @@ import {
   StatCell,
   StatGrid,
   StatusDot,
-  SkeletonFacts,
+  Skeleton,
   SkeletonRows,
   deriveDeviceKind,
   useToast,
@@ -412,8 +412,14 @@ function NeedsAttention({
     let action: ReactNode;
     if (r.action === 'sync' && canEdit) {
       action = (
-        <Button size="sm" disabled={!!busy[d.number]} aria-label={`Sync now: ${name}`} onClick={() => void syncNow(d)}>
-          {busy[d.number] ? 'Syncing…' : 'Sync now'}
+        <Button
+          size="sm"
+          pending={!!busy[d.number]}
+          pendingLabel="Syncing…"
+          aria-label={`Sync now: ${name}`}
+          onClick={() => void syncNow(d)}
+        >
+          Sync now
         </Button>
       );
     } else if (r.action === 'agent' && canEdit) {
@@ -585,7 +591,22 @@ function ByConfiguration({
         actions={<Link to={paths.configurations}>Manage</Link>}
       />
       {loading ? (
-        <SkeletonFacts count={3} label="Loading configurations…" />
+        // The rows' own shape (name and count, bar, note), so the card keeps its height when they arrive.
+        <div role="status">
+          <span className="v2-visually-hidden">Loading configurations…</span>
+          <ul className="v2-ov-cfgs" aria-hidden="true">
+            {[44, 56, 36].map((w) => (
+              <li key={w} className="v2-ov-cfg">
+                <div className="v2-ov-cfg__head">
+                  <Skeleton width={`${w}%`} />
+                  <Skeleton width="2ch" />
+                </div>
+                <Skeleton height="6px" radius="full" />
+                <Skeleton width={`${w + 20}%`} />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : unknown ? (
         <EmptyState bare title="Not known">
           The devices couldn’t be loaded.

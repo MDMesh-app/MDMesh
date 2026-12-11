@@ -534,8 +534,16 @@ interface CommonProps {
     strong?: boolean;
     block?: boolean;
 }
-export type ButtonProps = CommonProps & ButtonHTMLAttributes<HTMLButtonElement>;
-export declare const Button: import("react").ForwardRefExoticComponent<CommonProps & ButtonHTMLAttributes<HTMLButtonElement> & import("react").RefAttributes<HTMLButtonElement>>;
+export type ButtonProps = CommonProps & ButtonHTMLAttributes<HTMLButtonElement> & {
+    pending?: boolean;
+    pendingLabel?: ReactNode;
+    disabledReason?: ReactNode;
+};
+export declare const Button: import("react").ForwardRefExoticComponent<CommonProps & ButtonHTMLAttributes<HTMLButtonElement> & {
+    pending?: boolean;
+    pendingLabel?: ReactNode;
+    disabledReason?: ReactNode;
+} & import("react").RefAttributes<HTMLButtonElement>>;
 export type ButtonLinkProps = CommonProps & LinkProps;
 export declare function ButtonLink({ variant, size, icon, iconEnd, strong, block, className, children, ...rest }: ButtonLinkProps): import("react").JSX.Element;
 export type ButtonAnchorProps = CommonProps & AnchorHTMLAttributes<HTMLAnchorElement>;

@@ -27,6 +27,30 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.deploy.blocked.configuration": {
+    "defaultMessage": "Pick a configuration."
+  },
+  "apps.deploy.blocked.device": {
+    "defaultMessage": "Pick at least one device."
+  },
+  "apps.deploy.pending": {
+    "defaultMessage": "Deploying…"
+  },
+  "apps.library.sha.invalid": {
+    "defaultMessage": "Enter the 64-character hexadecimal checksum."
+  },
+  "configs.appPicker.blocked.noApp": {
+    "defaultMessage": "Pick at least one app."
+  },
+  "configs.duplicate.blocked.name": {
+    "defaultMessage": "Enter a name."
+  },
+  "configs.editor.blocked.appsLoading": {
+    "defaultMessage": "The assigned apps haven’t loaded."
+  },
+  "configs.editor.blocked.uploading": {
+    "defaultMessage": "The background image is still uploading."
+  },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
@@ -69,6 +93,9 @@
   "device.configApps.someNotQueued": {
     "defaultMessage": "Some configuration apps weren’t queued"
   },
+  "device.kiosk.blocked.themeLoading": {
+    "defaultMessage": "The configuration’s kiosk look is still loading."
+  },
   "device.kiosk.setupWait.enterCovers": {
     "defaultMessage": "Setup isn’t finished; entering now covers it."
   },
@@ -85,6 +112,21 @@
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
   },
+  "devices.bulk.blocked.configuration": {
+    "defaultMessage": "Pick a configuration."
+  },
+  "devices.bulk.blocked.kiosksFailed": {
+    "defaultMessage": "The configurations’ kiosks couldn’t be loaded."
+  },
+  "devices.bulk.blocked.kiosksLoading": {
+    "defaultMessage": "Loading the configurations’ kiosks."
+  },
+  "devices.bulk.blocked.noKiosk": {
+    "defaultMessage": "None of these devices has a kiosk in its configuration."
+  },
+  "devices.bulk.blocked.param": {
+    "defaultMessage": "Fill in {field}."
+  },
   "devices.bulk.nothingQueued": {
     "defaultMessage": "{action}: nothing queued"
   },
@@ -95,6 +137,18 @@
   "devices.bulk.partlyUnconfirmed": {
     "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}",
     "description": "A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer"
+  },
+  "devices.bulk.returnKiosk": {
+    "defaultMessage": "Return to configured kiosk"
+  },
+  "kiosk.custom.blocked.noApp": {
+    "defaultMessage": "Pick at least one app."
+  },
+  "kiosk.custom.blocked.oneApp": {
+    "defaultMessage": "A single-app kiosk takes one app."
+  },
+  "kiosk.custom.blocked.pin": {
+    "defaultMessage": "Fix the exit PIN."
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
@@ -137,5 +191,17 @@
   },
   "updates.card.rollbackRunning": {
     "defaultMessage": "Roll back from {version}"
+  },
+  "users.editor.blocked.currentPassword": {
+    "defaultMessage": "Enter your current password."
+  },
+  "users.editor.blocked.loading": {
+    "defaultMessage": "The account is still loading."
+  },
+  "users.editor.blocked.password": {
+    "defaultMessage": "The password doesn’t meet the rules yet."
+  },
+  "users.editor.blocked.role": {
+    "defaultMessage": "Pick a role."
   }
 }

@@ -17,8 +17,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,18 +91,19 @@ class KioskApplier(
 ) {
     private val mutex = Mutex()
 
-    private val bringingUp = MutableStateFlow<KioskApplyPayload?>(null)
+    /** The kiosk this applier wrote last, or is entering ([saved] false: its allowlist is set, its save not done). */
+    private data class Written(val kiosk: KioskApplyPayload?, val saved: Boolean = true)
 
-    /** The kiosk being entered, not yet saved (that waits for the lock and HOME): the launcher draws this one first. */
-    val entering: StateFlow<KioskApplyPayload?> = bringingUp.asStateFlow()
+    private val written = MutableStateFlow<Written?>(null)
 
     /**
-     * The kiosk the launcher draws: the one being entered, else the saved one. The save completes before [entering]
-     * clears, but reaches a [KioskStateStore.flow] collector later, so a null is read again from the store: a kiosk
-     * just entered is never drawn as none, which would end its lock.
+     * The kiosk the launcher draws. Only this applier writes the kiosk store, and it publishes each write once done, so
+     * from its first write in this process the last one is drawn; before that, the store. Not the store throughout: a
+     * [KioskStateStore.flow] collector hears a save a moment late, and would apply the kiosk before it (or none, which
+     * ends the lock) again meanwhile.
      */
     fun shown(): Flow<KioskApplyPayload?> =
-        combine(bringingUp, store.flow()) { entering, saved -> entering ?: saved ?: store.load() }
+        combine(written, store.flow()) { w, saved -> if (w == null) saved else w.kiosk }
 
     /** See [lastGuardResult]. */
     @Volatile
@@ -148,6 +147,7 @@ class KioskApplier(
         // in place, the launcher redraws it; nothing is entered or relaunched.
         if (current != p || current?.theme?.backgroundImage?.url != p.theme.backgroundImage?.url) {
             store.save(p)
+            written.value = Written(p)
             entered(p)
         }
         return applySafeMode(applyVolume(p, locked))
@@ -207,10 +207,11 @@ class KioskApplier(
         // Saved only after the wait for the lock, the enable and the claim: a death before that leaves no kiosk saved,
         // so the restarted launcher goes idle and the configuration's re-apply enters again. Drawn first ([shown]),
         // from [lockTo].
+        var settled = false
         val r = try {
-            lockTo(p, launch = true).also { if (it == KioskResult.Ok) saveEntered(p, pending) }
+            lockTo(p, launch = true).also { if (it == KioskResult.Ok) saveEntered(p, pending); settled = true }
         } finally {
-            bringingUp.value = null
+            if (!settled) written.value = null // cut off mid-entry: the store is drawn
         }
         if (r == KioskResult.Ok) {
             guardResult = firstFailure(armed, guarded { commit(targetOf(p)) })
@@ -224,12 +225,15 @@ class KioskApplier(
             // Nor with the allowlist the failed entry may have set: lock task's allowlist is the evidence that a kiosk
             // is active when its saved state is lost (AgentDataStores), so a half entry must not leave one behind.
             kiosk.exit()
+            written.value = Written(null) // drawn as none only once no allowlist is left to lock it
             disarmOnceUnlocked(targetOf(p))
         } else {
             // A device in kiosk stays in it: the failed entry may already have replaced the allowlist, so put back the
             // kiosk it had, and keep HOME, or a restart would boot to the phone's own launcher.
             // Only once it is back does the guard stop protecting the failed entry's apps.
-            if (lockTo(current) == KioskResult.Ok) guarded { commit(targetOf(current)) }
+            val back = lockTo(current) == KioskResult.Ok
+            written.value = Written(current) // drawn again only once its allowlist is back
+            if (back) guarded { commit(targetOf(current)) }
             applySafeMode(r) // its result is r again, already Failed: the device keeps its kiosk and the block
         }
         return r
@@ -242,6 +246,7 @@ class KioskApplier(
     private suspend fun saveEntered(p: KioskApplyPayload, pending: ExitJournal.Pending?) {
         markEntered()
         store.save(p)
+        written.value = Written(p)
         // Locked, HOME claimed and saved: nothing is left to settle. Not before: see [supersede].
         if (pending != null) clearJournal("kiosk locked")
     }
@@ -277,7 +282,7 @@ class KioskApplier(
         val r = kiosk.enter(homeComponent, allowed, features)
         if (r != KioskResult.Ok) return r
         // Only now may its apps run locked: drawn before, a single-app kiosk's app could be refused its start.
-        if (launch) bringingUp.value = p
+        if (launch) written.value = Written(p, saved = false)
         enableHome(launch)
         return kiosk.claimHome(homeComponent)
     }
@@ -391,6 +396,7 @@ class KioskApplier(
         kiosk.setVolumeLocked(false) // best effort: lift the kiosk's volume lock (and its mute)
         val exiting = store.load()
         store.save(null)
+        written.value = Written(null)
         // After the state is cleared, so a death from here on is finished by the next start's reconcile (no kiosk
         // saved, the record still there), never re-armed as a new kiosk that would take the auto-grant as the prior
         // policy. Only once lock task has ended, even when forced.
@@ -465,7 +471,7 @@ class KioskApplier(
      */
     suspend fun armSetupWait(unlock: suspend () -> Unit = {}): Boolean = withContext(io) {
         // An entry under way locks on purpose, and holds the lock until it is saved.
-        if (enteredThisRun() || entering.value != null) return@withContext false
+        if (enteredThisRun() || written.value?.saved == false) return@withContext false
         mutex.withLock {
             waitsForSetup().also { waits ->
                 if (waits) {

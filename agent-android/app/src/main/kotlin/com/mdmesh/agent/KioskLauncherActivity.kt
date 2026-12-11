@@ -182,7 +182,7 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                // A kiosk being entered comes first: it locks here before it is saved (KioskApplier.shown).
+                // The kiosk last written, or being entered (it locks here before it is saved): see KioskApplier.shown.
                 applier.shown()
                     .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
                     .collect { p -> if (p == null || !leftForSetup()) applyState(p) }

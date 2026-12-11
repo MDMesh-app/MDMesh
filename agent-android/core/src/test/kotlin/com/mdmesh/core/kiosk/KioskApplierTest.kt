@@ -12,7 +12,9 @@ import com.mdmesh.proto.KioskFeaturesDto
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -21,6 +23,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KioskApplierTest {
+    /** What a launcher started now draws. */
+    private fun KioskApplier.drawn() = runBlocking { shown().first() }
+
     private val home = ComponentName("com.mdmesh.agent", "com.mdmesh.agent.KioskHomeAlias")
     private fun setting(value: Boolean?) = object : SafeModeSetting { override fun current() = value }
 
@@ -603,40 +608,74 @@ class KioskApplierTest {
         var locked = false
         val a = KioskApplier(c, store, h, home) { locked }
         val order = mutableListOf<String>()
-        // Not drawn before Android allows its apps: a single-app kiosk's app could be refused to start.
-        c.beforeEnter = { order += "allowlist drawn=${a.entering.value}" }
+        c.beforeEnter = { order += "allowlist" }
         h.onLauncher = {
             order += "launcher"
-            assertEquals("the launcher draws the entry", p, a.entering.value)
+            assertEquals("the launcher draws the entry", p, a.drawn())
             locked = true
         }
-        c.onClaim = { order += "claim locked=$locked saved=${kotlinx.coroutines.runBlocking { store.load() }}" }
+        c.onClaim = { order += "claim locked=$locked saved=${runBlocking { store.load() }}" }
         assertEquals(KioskResult.Ok, a.enter(p))
-        assertEquals(listOf("allowlist drawn=null", "launcher", "claim locked=true saved=null"), order)
+        assertEquals(listOf("allowlist", "launcher", "claim locked=true saved=null"), order)
         assertEquals(p, store.load())
-        assertNull("the entry is over", a.entering.value)
     }
 
-    /** A store whose collectors hear a save late, as DataStore's do; [publish] catches them up. */
-    private class LateStore(private val saved: InMemoryKioskStateStore = InMemoryKioskStateStore()) :
-        KioskStateStore by saved {
+    // Drawn before Android allows its apps, a single-app kiosk's app is refused its start, and stays closed.
+    @Test fun `a kiosk is drawn only while its allowlist is set, also when its entry fails`() = runTest {
+        fun kiosk(app: String) = KioskApplyPayload(mode = "single", pinPackage = app, allowedPackages = listOf(app))
+        val c = FakeController(KioskResult.Ok)
+        val a = KioskApplier(c, InMemoryKioskStateStore(kiosk("com.a")), FakeHome(), home) { true }
+        val drawn = mutableListOf<String>()
+        c.beforeEnter = { apps -> drawn += "allowlist $apps, drawn ${a.drawn()?.pinPackage}" }
+        assertEquals(KioskResult.Ok, a.enter(kiosk("com.b")))
+        c.claimResult = KioskResult.Failed("dpm")
+        assertEquals(KioskResult.Failed("dpm"), a.enter(kiosk("com.c")))
+        val expected = listOf(
+            "allowlist [com.b], drawn com.a", "allowlist [com.c], drawn com.b", "allowlist [com.b], drawn com.c",
+        )
+        assertEquals(expected, drawn)
+        assertEquals("the kiosk before, once its allowlist is back", "com.b", a.drawn()?.pinPackage)
+    }
+
+    /** A store whose collectors hear a save late, as DataStore's do: only when told ([hear]). */
+    private class LateStore(private val saved: InMemoryKioskStateStore) : KioskStateStore by saved {
         private val heard = MutableStateFlow<KioskApplyPayload?>(null)
         override fun flow(): Flow<KioskApplyPayload?> = heard
-        suspend fun publish() { heard.value = saved.load() }
+        fun hear(k: KioskApplyPayload?) { heard.value = k }
+        suspend fun hear() = hear(saved.load())
     }
 
-    @Test fun `the launcher is never handed no kiosk between an entry and its save reaching it`() = runTest {
-        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
-        val store = LateStore()
+    // #417 review: drawn as the store last heard, a running launcher applied the kiosk before (or none, ending the
+    // lock) again after an entry; matched against what it heard, a late save of an earlier kiosk was drawn again.
+    @Test fun `a running launcher draws each kiosk as written, never what its store heard late`() = runTest {
+        fun kiosk(app: String) = KioskApplyPayload(mode = "single", pinPackage = app, allowedPackages = listOf(app))
+        val (a1, b, a2) = listOf(kiosk("com.a"), kiosk("com.b"), kiosk("com.a"))
+        for (before in listOf(null, kiosk("com.o"))) {
+            val store = LateStore(InMemoryKioskStateStore(before)).apply { hear() }
+            val a = KioskApplier(FakeController(KioskResult.Ok), store, FakeHome(), home) { true }
+            val drawn = java.util.Collections.synchronizedList(mutableListOf<KioskApplyPayload?>())
+            val launcher = launch(UnconfinedTestDispatcher(testScheduler)) { a.shown().collect { drawn += it } }
+            assertEquals(KioskResult.Ok, a.enter(a1))
+            assertEquals("from $before, its save not heard yet", a1, drawn.last())
+            assertEquals(KioskResult.Ok, a.enter(b))
+            assertEquals(KioskResult.Ok, a.enter(a2))
+            store.hear(a1); store.hear(b) // heard late, in order: the first A, then B, after A was entered again
+            assertEquals(KioskResult.Ok, a.exit(force = true))
+            store.hear(a2)
+            runCurrent()
+            val changes = drawn.filterIndexed { i, k -> i == 0 || k != drawn[i - 1] }
+            assertEquals("from $before", listOf(before, a1, b, a2, null), changes)
+            launcher.cancel()
+        }
+    }
+
+    @Test fun `before its first write in this process, the launcher draws the store`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.p", allowedPackages = listOf("com.p"))
+        val store = InMemoryKioskStateStore(p)
         val a = KioskApplier(FakeController(KioskResult.Ok), store, FakeHome(), home) { true }
-        val drawn = java.util.Collections.synchronizedList(mutableListOf<KioskApplyPayload?>())
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { a.shown().collect { drawn += it } }
-        assertEquals(KioskResult.Ok, a.enter(p))
-        store.publish()
-        runCurrent()
-        assertEquals("drawn: $drawn", p, drawn.last())
-        val after = drawn.dropWhile { it == null }
-        assertFalse("handed no kiosk after the entry, which ends its lock: $drawn", null in after)
+        assertEquals("a restart in kiosk", p, a.drawn())
+        store.save(null)
+        assertNull(a.drawn())
     }
 
     @Test fun `a lock that never comes still claims HOME and saves the kiosk (fail closed)`() = runTest {
@@ -655,7 +694,7 @@ class KioskApplierTest {
         val a = KioskApplier(c, store, h, home) { false }
         assertEquals(KioskResult.Failed("dpm"), a.enter(p))
         assertNull(store.load())
-        assertNull(a.entering.value)
+        assertNull(a.drawn())
         assertEquals("enabled, then released with nothing saved",
             listOf("launcher", "claim:true", "claim:false"), h.log)
     }

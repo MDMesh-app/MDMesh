@@ -32,11 +32,7 @@ class KioskApplierCrashSafetyTest {
         h: FakeHome = FakeHome(),
         j: ExitJournal,
         configuredOn: Boolean,
-        net: suspend () -> Unit = {},
-        locked: () -> Boolean = { false },
-    ) = KioskApplier(
-        c, store, h, home, journal = j, desiredKioskOn = { configuredOn }, queueNet = net, isLockTaskActive = locked,
-    )
+    ) = KioskApplier(c, store, h, home, journal = j, desiredKioskOn = { configuredOn }) { false }
 
     /** The process is killed here: nothing after it runs, not even a `finally`, so the test reads the disk at once. */
     private class ProcessDeath : RuntimeException("process death")
@@ -66,7 +62,7 @@ class KioskApplierCrashSafetyTest {
         val j = MemJournal().apply { this.saved = onDisk }
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
         var locked = false
-        val a = applier(c, store, h, j, configuredOn) { locked }
+        val a = KioskApplier(c, store, h, home, journal = j, desiredKioskOn = { configuredOn }) { locked }
         assertFalse("never finished as an exit", a.resumeInterruptedExit())
         assertFalse(c.exited)
         assertEquals("allowlist restored", listOf(saved.allowedPackages), c.enters)
@@ -122,7 +118,9 @@ class KioskApplierCrashSafetyTest {
             }
             val c = FakeController(KioskResult.Ok)
             var net: () -> Unit = {}
-            val a = applier(c, store, j = j, configuredOn = false, net = { net() })
+            val a = KioskApplier(
+                c, store, FakeHome(), home, journal = j, desiredKioskOn = { false }, queueNet = { net() },
+            ) { false }
             val onDisk = journalAtDeath(j, { die ->
                 when (dieAt) {
                     "lock" -> c.beforeEnter = { die() }
@@ -318,8 +316,11 @@ class KioskApplierCrashSafetyTest {
             val h = FakeHome().apply { onLauncher = { throw ProcessDeath() } }
             val a = applier(store = store, h = h, j = MemJournal(), configuredOn = true)
             assertTrue(runCatching { a.enter(kioskA) }.exceptionOrNull() is ProcessDeath)
-            val next = applier(store = store, j = MemJournal(), configuredOn = true) { true }
+            val after = FakeHome()
+            val next = KioskApplier(FakeController(KioskResult.Ok), store, after, home, journal = MemJournal()) { true }
             assertEquals("drawn by the restarted launcher", kioskA, next.shown().first())
+            next.homeOnceLocked() // the run its lock queues
+            assertEquals("and HOME claimed once locked", listOf("claim:true"), after.log)
         }
 
     /** #344 review R1: a lock-change run while a cut-off remote exit is pending leaves the exit to its resume. */
@@ -327,7 +328,7 @@ class KioskApplierCrashSafetyTest {
         val j = MemJournal().apply { saved = ExitJournal.Pending(true, false, ExitJournal.fingerprint(kioskA)) }
         val store = InMemoryKioskStateStore(); store.save(kioskA)
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
-        val a = applier(c, store, h, j, configuredOn = false) { true }
+        val a = KioskApplier(c, store, h, home, journal = j, desiredKioskOn = { false }) { true }
         a.homeOnceLocked() // the restarted launcher locked (its allowlist was still set) before the resume ran
         assertNotNull("the entry survives the run", j.saved)
         assertTrue(a.resumeInterruptedExit())

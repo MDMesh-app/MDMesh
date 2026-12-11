@@ -316,14 +316,15 @@ class KioskApplier(
     }
 
     /**
-     * HOME for the saved kiosk once lock task is on: the alias enabled and HOME claimed. Run after every lock change
-     * and by the net ([KioskGuardWorker]), and at once by a path that finds the kiosk locked. Nothing while unlocked, with
+     * HOME for the saved kiosk once lock task is on: the alias enabled and HOME claimed. Run after every lock change,
+     * by the net ([KioskGuardWorker]), and at once by a path that finds the kiosk locked. Nothing while unlocked, with
      * no kiosk saved, while the kiosk waits for the setup wizard, or with an exit pending (its resume finishes it).
      */
     suspend fun homeOnceLocked(): Unit = withContext(io) { mutex.withLock { homeOnceLockedLocked() } }
 
     private suspend fun homeOnceLockedLocked() {
-        if (isLockTaskActive() && store.load() != null && !setupHolds() && !exitPending()) claimHome()
+        if (!isLockTaskActive() || store.load() == null) return
+        if (!setupHolds() && !exitPending()) claimHome()
     }
 
     /**

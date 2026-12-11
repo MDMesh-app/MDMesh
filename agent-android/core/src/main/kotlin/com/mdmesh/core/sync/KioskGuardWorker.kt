@@ -1,6 +1,8 @@
 package com.mdmesh.core.sync
 
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.PowerManager
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -8,10 +10,13 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
+import androidx.work.workDataOf
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.kiosk.KioskResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import java.util.concurrent.TimeUnit
 
 /**
  * Makes the kiosk guard match the device ([KioskApplier.reconcileGuard]) after lock task was entered or left, whatever
@@ -20,6 +25,9 @@ import dagger.assisted.AssistedInject
  * not retried here: a retry with backoff would hold back the run queued after it (a later lock-task change), so the
  * guard could stay on for minutes after a kiosk ends. Boot, an agent update, `config.apply` and every lock-task change
  * run it again.
+ *
+ * Each run then claims the kiosk's HOME once lock task is on ([KioskApplier.homeOnceLocked]). Queued with a delay under
+ * its own name, the same worker is the net ([KioskApplier.homeNet]) for a kiosk whose launcher never locks.
  */
 @HiltWorker
 class KioskGuardWorker @AssistedInject constructor(
@@ -31,12 +39,28 @@ class KioskGuardWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val r = kiosk.reconcileGuard()
         if (r is KioskResult.Failed) runCatching { Log.w(TAG, "kiosk guard not settled: ${r.reason}") }
+        val delay = inputData.getLong(NET_DELAY, 0L)
+        if (delay == 0L) {
+            kiosk.homeOnceLocked()
+            return Result.success()
+        }
+        // Fails closed only after a whole delay of usable screen; while the screen is off or locked, looks again later.
+        val usable = applicationContext.getSystemService(PowerManager::class.java).isInteractive &&
+            !applicationContext.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (kiosk.homeNet(failClosed = usable && delay <= NET_FIRST_MS)) {
+            val next = if (usable) NET_FIRST_MS else (delay * 2).coerceAtMost(NET_MAX_MS)
+            queueNet(applicationContext, next, again = true)
+        }
         return Result.success()
     }
 
     companion object {
         private const val TAG = "KioskGuardWorker"
         const val NAME = "kiosk-guard"
+        const val NET_NAME = "kiosk-home-net"
+        internal const val NET_DELAY = "delayMs"
+        const val NET_FIRST_MS = 30_000L
+        const val NET_MAX_MS = 15 * 60_000L
 
         /**
          * After a lock-task change. Appended to a run in progress, never replacing it: that one may have read the
@@ -46,6 +70,17 @@ class KioskGuardWorker @AssistedInject constructor(
             WorkManager.getInstance(context).enqueueUniqueWork(
                 NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<KioskGuardWorker>().build(),
             )
+        }
+
+        /**
+         * The net, [delayMs] from now, replacing one queued before, or after this one when it runs [again] (replaced,
+         * the running one would be cancelled). Returns once the queue is durable.
+         */
+        suspend fun queueNet(context: Context, delayMs: Long = NET_FIRST_MS, again: Boolean = false) {
+            val run = OneTimeWorkRequestBuilder<KioskGuardWorker>().setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf(NET_DELAY to delayMs)).build()
+            val policy = if (again) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+            WorkManager.getInstance(context).enqueueUniqueWork(NET_NAME, policy, run).await()
         }
     }
 }

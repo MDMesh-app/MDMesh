@@ -70,6 +70,9 @@ internal class FakeHome : KioskHomeSwitch {
     override fun showLauncher() { log += "launcher"; onLauncher() }
     override fun showOemHome() { log += "oem" }
     override fun relaunchCleared(pkg: String) { log += "cleared:$pkg" }
+    /** Whether HOME is ours (enabled and claimed): a test sets it, as a device would answer. */
+    var owns = false
+    override fun ownsHome() = owns
 }
 
 internal class MemJournal : ExitJournal {

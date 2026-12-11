@@ -27,7 +27,7 @@ class KioskApplierTest {
         assertEquals(KioskResult.Ok, r)
         assertEquals(listOf("com.a"), c.entered)
         assertEquals("com.a", store.load()?.pinPackage)
-        assertEquals("HOME enabled once the launcher is shown", listOf("launcher", "claim:true"), h.log)
+        assertEquals("shown; HOME waits for the lock", listOf("launcher"), h.log)
     }
     @Test fun `a new kiosk is handed on (background prefetch), a repeated or failed entry is not`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
@@ -451,7 +451,7 @@ class KioskApplierTest {
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
         assertFalse(applier(c, store, h, j, configuredOn = false).resumeInterruptedExit())
         assertEquals(listOf(listOf("com.a")), c.enters)
-        assertTrue("HOME claimed again", "claim:true" in h.log)
+        assertEquals("shown again; HOME follows the lock", listOf("launcher"), h.log)
         assertEquals(kioskA, store.load())
         assertNull(j.saved)
     }

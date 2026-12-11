@@ -9,6 +9,60 @@ file in `changes/`, and the release renders them here (changes/README.md).
 
 ## Unreleased
 
+## v0.6.4 — 2026-12-09
+
+Upgrading
+- Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+  **Settings → Agent rollout** is optional. This patch doesn't wait for 0.7.0, because a Roll back that worked
+  showed as a failed update.
+- On a quick start, run `docker compose pull && docker compose up -d` after the update. It starts the 0.6.4
+  supervisor, which /recovery's fix needs, and a one-click update doesn't restart the supervisor. From source,
+  `./setup.sh --update` starts it ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v064)).
+
+Fixes
+- A Roll back on /recovery that worked now says so: on /recovery, in Settings → Updates, on the sidebar's update card
+  and on the Overview's Server card. They showed it as a failed update that points to recovery, and Settings →
+  Updates swapped the two versions. A Roll back that fails says the Roll back failed, not an update.
+- After a Roll back to 0.6.3 or earlier, the console comes back as that release's and reads the Roll back the old way.
+  Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's Server
+  card show "Update rolled back" with **Open recovery**.
+
+## v0.6.3 — 2026-12-07
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**. The Security fix below needs it, and
+  older agents keep working. This is a security release, so it doesn't wait for 0.7.0.
+- Agent: apps that need background location or background body sensors need a Grant rule for it in their
+  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+- Roll back's fix comes with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3
+  works before you run it. Until then, Roll back undoes the update as in 0.6.2
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
+Security
+- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
+  default ([GHSA-8gh6-78f3-xjg9](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-8gh6-78f3-xjg9)). Apps
+  MDMesh installs are still granted what they declare, except background location and background body sensors (add
+  a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already have stay
+  granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments need the
+  updated server, so they get the new agent.
+
+Fixes
+- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
+  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
+  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
+  backup was taken. A Roll back it refuses shows as not started, with the reason, not as a failed update. When a
+  rollback restored the database but the old server did not start or stayed unhealthy, the message says to start it,
+  not to restore a backup. A failed update that changed nothing says so, instead of offering Roll back.
+- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
+  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
+  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
+  the last one, as Docker Compose does.
+- A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
+  download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
+  an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
+  start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
+  manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
+
 ## v0.6.2 — 2026-12-01
 
 Upgrading

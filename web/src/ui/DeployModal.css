@@ -48,8 +48,13 @@
   min-width: 0;
   transition: background-color var(--dur-micro) var(--ease);
 }
-.v2 .v2-deploy__row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-deploy__row:hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-deploy__row:active {
+  background: var(--pressed);
 }
 .v2 .v2-deploy__num {
   font-family: var(--font-mono);

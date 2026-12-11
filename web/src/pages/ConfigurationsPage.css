@@ -30,9 +30,11 @@
   color: var(--text-2);
   text-decoration: none;
 }
-.v2 .v2-configs-toolbar__unassigned:hover {
-  border-color: var(--ink);
-  color: var(--ink);
+@media (hover: hover) {
+  .v2 .v2-configs-toolbar__unassigned:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
 }
 .v2 .v2-configs-toolbar__ring {
   flex: 0 0 auto;

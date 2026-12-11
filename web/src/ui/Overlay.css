@@ -1,6 +1,6 @@
 /* Floating layers that aren't menus or dialogs: tooltips and popovers. One surface (--elev-2), one motion. */
 .v2 .v2-tooltip {
-  z-index: var(--z-toast);
+  z-index: var(--z-tooltip);
   max-width: 280px;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-chip);

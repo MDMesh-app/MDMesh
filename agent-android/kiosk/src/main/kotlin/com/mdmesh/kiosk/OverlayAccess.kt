@@ -54,11 +54,42 @@ class OverlayAccess(private val context: Context) : OverlayReads {
             .unsafeCheckOpRawNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, pkg)
     }.getOrNull()
 
-    /** Calls [onChange] with the app each change of overlay access names; a restriction's change names none (null). */
-    fun watch(onChange: (String?) -> Unit) {
-        runCatching {
-            context.getSystemService(AppOpsManager::class.java)
-                .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, null) { _, pkg -> onChange(pkg) }
-        }
+    /**
+     * Calls [onChange] with the app each change of overlay access names, on a binder thread, until closed; a
+     * restriction's change names none (null).
+     */
+    fun watch(onChange: (String?) -> Unit): AutoCloseable {
+        val ops = context.getSystemService(AppOpsManager::class.java)
+        val listener = AppOpsManager.OnOpChangedListener { _, pkg -> onChange(pkg) }
+        runCatching { ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, null, listener) }
+        return AutoCloseable { runCatching { ops.stopWatchingMode(listener) } }
+    }
+}
+
+/**
+ * Keeps a window's hide-overlays flag in step with the kiosk apps' overlay access: [hide] when there is a kiosk and
+ * none of its apps has the access. While [start]ed it is set again on each change, the guard's lift and re-set of
+ * its restriction included: a read is blind under the restriction, so the flag set before a lift is stale after it.
+ */
+class OverlayHide(
+    private val reads: OverlayReads,
+    /** [OverlayAccess.watch], each change delivered on the thread [hide] runs on. */
+    private val watch: ((String?) -> Unit) -> AutoCloseable,
+    private val hide: (Boolean) -> Unit,
+) {
+    private var watching: AutoCloseable? = null
+
+    /** Sets the flag for the kiosk's apps (null: no kiosk), now and on each change until [stop]. */
+    fun start(apps: () -> Collection<String>?) {
+        stop()
+        update(apps())
+        watching = watch { update(apps()) }
+    }
+
+    fun update(apps: Collection<String>?) = hide(apps != null && !reads.grantedToAny(apps))
+
+    fun stop() {
+        watching?.close()
+        watching = null
     }
 }

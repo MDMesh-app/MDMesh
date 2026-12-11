@@ -18,7 +18,6 @@ import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Answers a kiosk's permission requests itself and protects its kiosk apps. While lock task is (or may be) active:
@@ -67,8 +66,8 @@ class KioskGuard(
     private val wiping: () -> Boolean = { false },
     /** Shared with the configuration's rules, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
-    /** The kiosk apps' overlay access ([com.mdmesh.kiosk.OverlayAccess]). */
-    private val overlays: OverlayReads = OverlayReads.None,
+    /** The kiosk apps' overlay access ([com.mdmesh.kiosk.OverlayAccess]). No default: without it no app could draw. */
+    private val overlays: OverlayReads,
     /** Keeps the baseline's choice of MDMesh's apps ([settleBaseline]); the default is for tests. */
     private val managed: ConfigStateStore = InMemoryConfigStateStore(),
     /**
@@ -106,11 +105,11 @@ class KioskGuard(
     /** Set while an arm runs over an unreadable record: nothing is saved (an older record must not be overwritten). */
     private var transientArm = false
 
-    /** Kiosk apps whose overlay access changed since the last arm ([overlayAccessChanged]). */
-    private val accessChanged: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
-    /** The process's first look at overlay access, which may have changed while no process watched. */
-    private val firstLook = AtomicBoolean(true)
+    /**
+     * Apps whose overlay access this process has read, and not heard change since ([overlayAccessChanged]). Any other
+     * app's may have changed unseen: before this process, or while it wasn't a kiosk app.
+     */
+    private val accessRead: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Grants Android refused this process: left to Android, not tried again ([grantApp]). */
     private val refused = mutableSetOf<String>()
@@ -188,15 +187,17 @@ class KioskGuard(
         restriction != CREATE_WINDOWS || !overlaysAllowed(apps)
 
     /**
-     * Whether a kiosk app has overlay access. The restriction blinds the read, so when access may have changed unseen
-     * (the first look in this process, or a change naming a kiosk app) and the guard holds it, it is lifted for one
-     * read. The caller sets it back unless access is granted: a lift app ops hasn't applied in time reads "denied".
+     * Whether a kiosk app has overlay access. The restriction blinds the read, so when an app's access may have changed
+     * unseen (not read in this process since its last change: also an app that joins the kiosk) and the guard holds it,
+     * it is lifted for one read. The caller sets it back unless access is granted: a lift app ops hasn't applied in
+     * time reads "denied".
      */
     private fun overlaysAllowed(apps: Set<String>): Boolean {
         if (overlays.grantedToAny(apps)) return true
-        val due = firstLook.getAndSet(false) or accessChanged.removeAll(apps)
-        return due && control.holdsRestriction(CREATE_WINDOWS) == true && overlays.requestedByAny(apps) &&
-            control.setRestriction(CREATE_WINDOWS, false) && liftApplied() && overlays.grantedToAny(apps)
+        val unread = apps.filter(accessRead::add)
+        return unread.isNotEmpty() && control.holdsRestriction(CREATE_WINDOWS) == true &&
+            overlays.requestedByAny(unread) && control.setRestriction(CREATE_WINDOWS, false) && liftApplied() &&
+            overlays.grantedToAny(apps)
     }
 
     /** App ops applies a restriction's change after the call returns: waits for it, at most [LIFT_WAIT_MS]. */
@@ -207,11 +208,13 @@ class KioskGuard(
     }
 
     /**
-     * [pkg]'s overlay access changed: true when it is a kiosk app, read again at the next arm. A change naming no app
-     * (null: the guard's own lift, or any restriction moving) is not one.
+     * [pkg]'s overlay access changed: read again when it is next a kiosk app's. True when it is one now, for a run to
+     * read it. A change naming no app (null: the guard's own lift, or any restriction moving) is not one.
      */
-    fun overlayAccessChanged(pkg: String?): Boolean =
-        pkg != null && protects(pkg) && run { accessChanged += pkg; true }
+    fun overlayAccessChanged(pkg: String?): Boolean = pkg != null && run {
+        accessRead -= pkg
+        protects(pkg)
+    }
 
     /**
      * Kiosk has ended: put back what the guard changed, then forget it. Call only once lock task is known to have
@@ -594,6 +597,8 @@ class KioskGuard(
         private fun pairPackage(pair: String) = pair.substringBefore(SEPARATOR)
 
         /** No guard: for tests and wiring that have none (not the Device Owner, nothing is done). */
-        fun none() = KioskGuard(KioskGuardControl.None, InMemoryGuardRecordStore(), ownPackage = "") { false }
+        fun none() = KioskGuard(
+            KioskGuardControl.None, InMemoryGuardRecordStore(), ownPackage = "", overlays = OverlayReads.None,
+        ) { false }
     }
 }

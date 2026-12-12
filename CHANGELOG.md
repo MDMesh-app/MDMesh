@@ -9,6 +9,11 @@ Unreleased.
 
 ## Unreleased
 
+- Home shows the enabled-rule count; the Actions editor separates settings, tests, and system-channel controls and labels the selected sound for screen readers.
+- Notify Rules rules can optionally match notifications from a selected app or the Android system package; the source filter is preserved in version 2 backups.
+- Tapping a Notify Rules alert stops its signal, keeps the alert in the notification shade, and opens the matching rule.
+- Notify Rules requires unique rule IDs in stored rules and backups, and caps notification text recorded in diagnostics.
+- Notify Rules sizes the independently scrolling history and diagnostics sections from the available window height.
 - Notify Rules keeps history and diagnostic controls separate from independently scrollable result lists.
 - Notify Rules can toggle a rule from its card and offers confirmed deletion in the card menu.
 - Notify Rules uses compact rounded action buttons with contextual icons and places Back beside screen titles.

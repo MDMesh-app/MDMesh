@@ -30,7 +30,7 @@ final class ActiveSignalController {
 
     synchronized void apply(JSONObject rule, boolean soundAllowed, Integer notificationId, java.util.function.Consumer<String> result) {
         stop();
-        notificationOwner.set(notificationId);
+        notificationOwner.set(notificationId, rule.optString("id", null));
         int duration = SignalDuration.clamp(rule.optInt("soundDuration", SignalDuration.DEFAULT_SECONDS));
         handler.postDelayed(timeout, duration * 1000L);
         if (rule.optBoolean("vibrate", true)) result.accept(VibrationAction.play(context, duration));
@@ -49,6 +49,10 @@ final class ActiveSignalController {
 
     synchronized void stopIfNotification(String tag, int id) {
         if (notificationOwner.matches(tag, id)) stop();
+    }
+
+    synchronized void stopIfRule(String ruleId) {
+        if (notificationOwner.matchesRule(ruleId)) stop();
     }
 
     static void stop(Context context) { get(context).stop(); }

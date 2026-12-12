@@ -4,6 +4,7 @@
     <string name="home_monitoring_on">Мониторинг включён</string>
     <string name="home_setup_required">Требуется настройка</string>
     <string name="home_status">Доступ к уведомлениям: %1$s\nСлужба: %2$s\nСобственные уведомления: %3$s</string>
+    <string name="home_enabled_rules">Включённых правил: %1$d</string>
     <string name="status_granted">разрешён</string>
     <string name="status_not_granted">не предоставлен</string>
     <string name="status_connected">подключена</string>
@@ -96,6 +97,10 @@
     <string name="enter_search_text">Укажите текст для поиска</string>
     <string name="cooldown_range">Интервал должен быть от 0 до 86400 секунд</string>
     <string name="actions_title">Действия</string>
+    <string name="actions_settings_section">Настройки действий</string>
+    <string name="actions_tests_section">Проверка действий</string>
+    <string name="actions_system_section">Системные настройки уведомлений</string>
+    <string name="selected_sound_accessibility">Выбранный звук: %1$s</string>
     <string name="play_sound">Воспроизводить звук</string>
     <string name="vibrate">Вибрация</string>
     <string name="show_notification">Уведомление</string>
@@ -156,4 +161,10 @@
     <string name="export_done">Правила экспортированы.</string>
     <string name="import_done">Правила импортированы. Включите нужные правила.</string>
     <string name="import_confirm">Импортировать правил: %1$d? Они будут выключены, а мелодии заменены системной. Существующие правила не заменяются.</string>
+    <string name="source_app">Приложение-источник</string>
+    <string name="source_app_all">Все приложения</string>
+    <string name="source_app_android">Система Android (android)</string>
+    <string name="source_app_help">В списке приложения со значком запуска и система Android.</string>
+    <string name="source_app_unavailable">Нет в списке приложений: %1$s</string>
+    <string name="rule_source_app_summary">Источник: %1$s</string>
 </resources>

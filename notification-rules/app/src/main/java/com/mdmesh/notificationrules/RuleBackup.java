@@ -4,7 +4,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -12,30 +14,44 @@ import java.util.UUID;
 final class RuleBackup {
     static final int MAX_BYTES = 1024 * 1024;
     private static final int MAX_RULES = 1000;
-    private static final String[] TEXT = {"name", "keyword", "message", "soundUri"};
+    private static final int FORMAT_VERSION = 2;
+    private static final String[] TEXT = {"name", "keyword", "message", "soundUri", "sourcePackage"};
     private static final String[] BOOLEAN = {"enabled", "sound", "vibrate", "show"};
 
-    static String export(JSONArray rules) throws JSONException {
-        return new JSONObject().put("format", "notify-rules").put("version", 1).put("rules", rules).toString();
+    static String export(List<Rule> rules) throws JSONException {
+        if (rules == null || rules.size() > MAX_RULES) throw new JSONException("Invalid rules");
+        JSONArray exported = new JSONArray();
+        Set<String> ids = new HashSet<>(), keywords = new HashSet<>();
+        for (Rule rule : rules) {
+            if (rule == null) throw new JSONException("Invalid rule");
+            String id = rule.id(), keyword = normalizeKeyword(rule.keyword());
+            if (!ids.add(id) || !keywords.add(keyword))
+                throw new JSONException("Rules must have unique IDs and search text");
+            exported.put(rule.toJson());
+        }
+        return new JSONObject().put("format", "notify-rules").put("version", FORMAT_VERSION).put("rules", exported).toString();
     }
 
-    static JSONArray parse(String data) throws JSONException {
+    static List<Rule> parse(String data) throws JSONException {
         JSONTokener tokenizer = new JSONTokener(data);
         Object parsed = tokenizer.nextValue();
         if (!(parsed instanceof JSONObject) || tokenizer.nextClean() != 0) throw new JSONException("Invalid backup format");
         JSONObject root = (JSONObject) parsed;
         if (!"notify-rules".equals(root.optString("format")) || !(root.opt("version") instanceof Number)
-                || ((Number) root.opt("version")).doubleValue() != 1.0 || !(root.opt("rules") instanceof JSONArray))
+                || ((Number) root.opt("version")).doubleValue() != FORMAT_VERSION || !(root.opt("rules") instanceof JSONArray))
             throw new JSONException("Invalid backup format");
-        JSONArray source = root.getJSONArray("rules"), result = new JSONArray();
+        JSONArray source = root.getJSONArray("rules");
+        List<Rule> result = new ArrayList<>(source.length());
         if (source.length() > MAX_RULES) throw new JSONException("Too many rules");
         Set<String> ids = new HashSet<>(), keywords = new HashSet<>();
         for (int i = 0; i < source.length(); i++) {
             if (!(source.opt(i) instanceof JSONObject)) throw new JSONException("Invalid rule");
             JSONObject rule = source.getJSONObject(i), next = new JSONObject();
             String id = requiredText(rule, "id"), keyword = requiredText(rule, "keyword");
+            String sourcePackage = optionalText(rule, "sourcePackage", "");
             requiredText(rule, "name");
-            if (!ids.add(id) || !keywords.add(keyword.toLowerCase(Locale.ROOT))) throw new JSONException("Duplicate rule");
+            if (!id.equals(rule.getString("id"))) throw new JSONException("Rule ID must be trimmed");
+            if (!ids.add(id) || !keywords.add(normalizeKeyword(keyword))) throw new JSONException("Duplicate rule");
             for (String key : TEXT) if (rule.has(key)) {
                 if (!(rule.opt(key) instanceof String) || rule.getString(key).length() > 8192) throw new JSONException("Invalid text");
                 if (!key.equals("soundUri")) next.put(key, rule.getString(key));
@@ -49,8 +65,9 @@ final class RuleBackup {
             number(rule, next, "cooldown", 0, 86400);
             number(rule, next, "soundDuration", 1, 120);
             number(rule, next, "revision", 1, Integer.MAX_VALUE);
+            if (!sourcePackage.isEmpty()) next.put("sourcePackage", sourcePackage);
             next.put("id", UUID.randomUUID().toString()).put("revision", 1).put("enabled", false).put("soundUri", "");
-            result.put(next);
+            result.add(Rule.fromJson(next));
         }
         return result;
     }
@@ -60,6 +77,16 @@ final class RuleBackup {
         String value = rule.getString(key).trim();
         if (value.isEmpty() || value.length() > 8192) throw new JSONException("Invalid text");
         return value;
+    }
+    private static String optionalText(JSONObject rule, String key, String fallback) throws JSONException {
+        if (!rule.has(key)) return fallback;
+        if (!(rule.opt(key) instanceof String)) throw new JSONException("Invalid text");
+        String value = rule.getString(key);
+        if (value.length() > 8192) throw new JSONException("Invalid text");
+        return value;
+    }
+    private static String normalizeKeyword(String keyword) {
+        return keyword.trim().toLowerCase(Locale.ROOT);
     }
     private static void choice(JSONObject rule, JSONObject next, String key, String... allowed) throws JSONException {
         if (!rule.has(key)) return;

@@ -6,84 +6,138 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
 final class Store {
     private static final Object LOCK = new Object();
     private final SharedPreferences prefs;
+
     Store(Context context) { this(context.getSharedPreferences("rules", Context.MODE_PRIVATE)); }
     Store(SharedPreferences prefs) { this.prefs = prefs; }
-    JSONArray read(String key) {
+
+    List<Rule> readRules() {
         synchronized (LOCK) {
-            if (key.equals("rules") && !rulesReadable()) return new JSONArray();
+            try { return parseRules(prefs.getString("rules", "[]")); }
+            catch (JSONException | ClassCastException | IllegalArgumentException e) { return Collections.emptyList(); }
+        }
+    }
+
+    boolean rulesReadable() {
+        synchronized (LOCK) {
+            try { parseRules(prefs.getString("rules", "[]")); return true; }
+            catch (JSONException | ClassCastException | IllegalArgumentException e) { return false; }
+        }
+    }
+
+    void writeRules(List<Rule> rules) {
+        synchronized (LOCK) {
+            if (!rulesReadable()) throw new IllegalStateException("Stored rules are unreadable");
+            JSONArray json = toJson(rules);
+            try { parseRules(json.toString()); }
+            catch (JSONException e) { throw new IllegalArgumentException("Invalid rules", e); }
+            prefs.edit().putString("rules", json.toString()).apply();
+        }
+    }
+
+    private List<Rule> parseRules(String data) throws JSONException {
+        JSONArray source = new JSONArray(data);
+        List<Rule> rules = new ArrayList<>(source.length());
+        Set<String> ids = new HashSet<>();
+        Set<String> keywords = new HashSet<>();
+        for (int i = 0; i < source.length(); i++) {
+            if (!(source.opt(i) instanceof JSONObject)) throw new JSONException("Invalid rule");
+            Rule rule = Rule.fromJson(source.getJSONObject(i));
+            if (!ids.add(rule.id()) || !keywords.add(normalizedKeyword(rule.keyword())))
+                throw new JSONException("Duplicate rule identity or search text");
+            rules.add(rule);
+        }
+        return rules;
+    }
+
+    private JSONArray toJson(List<Rule> rules) {
+        if (rules == null) throw new IllegalArgumentException("Rules are required");
+        JSONArray result = new JSONArray();
+        Set<String> ids = new HashSet<>();
+        Set<String> keywords = new HashSet<>();
+        for (Rule rule : rules) {
+            if (rule == null || !ids.add(rule.id())
+                    || !keywords.add(normalizedKeyword(rule.keyword())))
+                throw new IllegalArgumentException("Rules must have unique IDs and search text");
+            try { result.put(rule.toJson()); }
+            catch (JSONException e) { throw new IllegalArgumentException("Invalid rule", e); }
+        }
+        return result;
+    }
+
+    private String normalizedKeyword(String keyword) {
+        return keyword.trim().toLowerCase(Locale.ROOT);
+    }
+
+    JSONArray read(String key) {
+        if ("rules".equals(key)) throw new IllegalArgumentException("Use readRules for rule data");
+        synchronized (LOCK) {
             try { return new JSONArray(prefs.getString(key, "[]")); }
             catch (JSONException | ClassCastException e) { return new JSONArray(); }
         }
     }
-    boolean rulesReadable() {
-        synchronized (LOCK) {
-            try {
-                JSONArray rules = new JSONArray(prefs.getString("rules", "[]"));
-                for (int i = 0; i < rules.length(); i++) if (!(rules.opt(i) instanceof JSONObject)) return false;
-                return true;
-            }
-            catch (JSONException | ClassCastException e) { return false; }
-        }
-    }
+
     void write(String key, JSONArray value) {
-        synchronized (LOCK) {
-            if (key.equals("rules") && !rulesReadable()) throw new IllegalStateException("Stored rules are unreadable");
-            prefs.edit().putString(key, value.toString()).apply();
-        }
+        if ("rules".equals(key)) throw new IllegalArgumentException("Use writeRules for rule data");
+        synchronized (LOCK) { prefs.edit().putString(key, value.toString()).apply(); }
     }
-    boolean setRuleEnabled(String id, int fallbackIndex, String name, String keyword, boolean enabled) {
-        synchronized (LOCK) {
-            if (!rulesReadable()) throw new IllegalStateException("Stored rules are unreadable");
-            JSONArray rules = read("rules");
-            int index = findRule(rules, id, fallbackIndex, name, keyword);
-            if (index < 0) return false;
-            JSONObject rule = rules.optJSONObject(index);
-            if (rule.optBoolean("enabled", true) == enabled) return true;
-            try { rule.put("enabled", enabled); }
-            catch (JSONException e) { throw new IllegalStateException(e); }
-            write("rules", rules);
-            return true;
-        }
-    }
-    boolean deleteRule(String id, int fallbackIndex, String name, String keyword) {
+
+    boolean setRuleEnabled(String id, String name, String keyword, boolean enabled) {
         synchronized (LOCK) {
             if (!rulesReadable()) throw new IllegalStateException("Stored rules are unreadable");
-            JSONArray rules = read("rules");
-            int index = findRule(rules, id, fallbackIndex, name, keyword);
-            if (index < 0) return false;
-            JSONArray remaining = new JSONArray();
-            for (int i = 0; i < rules.length(); i++) if (i != index) remaining.put(rules.opt(i));
-            write("rules", remaining);
-            return true;
-        }
-    }
-    private int findRule(JSONArray rules, String id, int fallbackIndex, String name, String keyword) {
-        if (id != null && !id.isEmpty()) {
-            for (int i = 0; i < rules.length(); i++) {
-                JSONObject rule = rules.optJSONObject(i);
-                if (rule != null && id.equals(rule.optString("id")))
-                    return sameText(name, rule.optString("name")) && sameText(keyword, rule.optString("keyword")) ? i : -1;
+            List<Rule> rules = readRules();
+            for (int i = 0; i < rules.size(); i++) {
+                Rule rule = rules.get(i);
+                if (rule.id().equals(id)) {
+                    if (!sameText(name, rule.name()) || !sameText(keyword, rule.keyword())) return false;
+                    if (rule.enabled() != enabled) {
+                        rules.set(i, rule.withEnabled(enabled));
+                        writeRules(rules);
+                    }
+                    return true;
+                }
             }
-            return -1;
+            return false;
         }
-        if (fallbackIndex < 0 || fallbackIndex >= rules.length()) return -1;
-        JSONObject rule = rules.optJSONObject(fallbackIndex);
-        return rule != null && rule.optString("id").isEmpty()
-                && sameText(name, rule.optString("name")) && sameText(keyword, rule.optString("keyword"))
-                ? fallbackIndex : -1;
     }
+
+    boolean deleteRule(String id, String name, String keyword) {
+        synchronized (LOCK) {
+            if (!rulesReadable()) throw new IllegalStateException("Stored rules are unreadable");
+            List<Rule> rules = readRules();
+            for (int i = 0; i < rules.size(); i++) {
+                Rule rule = rules.get(i);
+                if (rule.id().equals(id)) {
+                    if (!sameText(name, rule.name()) || !sameText(keyword, rule.keyword())) return false;
+                    rules.remove(i);
+                    writeRules(rules);
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
     private boolean sameText(String expected, String actual) {
         return expected == null ? actual.isEmpty() : expected.equals(actual);
     }
-    void importRulesIntoEmpty(JSONArray value) {
+
+    void importRulesIntoEmpty(List<Rule> rules) {
         synchronized (LOCK) {
-            if (!rulesReadable() || read("rules").length() != 0) throw new IllegalStateException("Rules are not empty or unreadable");
-            write("rules", value);
+            if (!rulesReadable() || !readRules().isEmpty()) throw new IllegalStateException("Rules are not empty or unreadable");
+            writeRules(rules);
         }
     }
+
     void addEvent(String key, JSONObject event, int limit) {
         synchronized (LOCK) {
             if (key.equals("events") && !diagnostic()) return;
@@ -93,7 +147,9 @@ final class Store {
             write(key, next);
         }
     }
+
     boolean diagnostic() { return prefs.getBoolean("diagnostic", false); }
+
     void diagnostic(boolean enabled) {
         synchronized (LOCK) {
             SharedPreferences.Editor editor = prefs.edit().putBoolean("diagnostic", enabled);

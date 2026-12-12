@@ -4,6 +4,7 @@
     <string name="home_monitoring_on">Monitoring is enabled</string>
     <string name="home_setup_required">Setup required</string>
     <string name="home_status">Notification access: %1$s\nListener: %2$s\nApp notifications: %3$s</string>
+    <string name="home_enabled_rules">Enabled rules: %1$d</string>
     <string name="status_granted">allowed</string>
     <string name="status_not_granted">not allowed</string>
     <string name="status_connected">connected</string>
@@ -96,6 +97,10 @@
     <string name="enter_search_text">Enter text to search for</string>
     <string name="cooldown_range">Interval must be from 0 to 86400 seconds</string>
     <string name="actions_title">Actions</string>
+    <string name="actions_settings_section">Action settings</string>
+    <string name="actions_tests_section">Test actions</string>
+    <string name="actions_system_section">System notification settings</string>
+    <string name="selected_sound_accessibility">Selected sound: %1$s</string>
     <string name="play_sound">Play sound</string>
     <string name="vibrate">Vibrate</string>
     <string name="show_notification">Show notification</string>
@@ -156,4 +161,10 @@
     <string name="export_done">Rules exported.</string>
     <string name="import_done">Rules imported. Enable the rules you need.</string>
     <string name="import_confirm">Import %1$d rules? They will be disabled and their sounds reset to the system default. Existing rules will not be replaced.</string>
+    <string name="source_app">Source app</string>
+    <string name="source_app_all">All apps</string>
+    <string name="source_app_android">Android system (android)</string>
+    <string name="source_app_help">Apps with a launcher icon are listed, plus Android system.</string>
+    <string name="source_app_unavailable">Not in app list: %1$s</string>
+    <string name="rule_source_app_summary">Source: %1$s</string>
 </resources>

@@ -6,22 +6,25 @@ import android.test.AndroidTestCase;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.List;
 
 public final class RuleBackupTest extends AndroidTestCase {
     private JSONObject rule(String id, String keyword) throws JSONException {
         return new JSONObject().put("id", id).put("name", "Example").put("keyword", keyword)
                 .put("soundUri", "content://other/sound").put("enabled", true);
     }
-    private String backup(JSONArray rules) throws JSONException { return RuleBackup.export(rules); }
+    private String backup(JSONArray rules) throws JSONException {
+        return new JSONObject().put("format", "notify-rules").put("version", 2).put("rules", rules).toString();
+    }
     private void rejects(String data) throws Exception {
         try { RuleBackup.parse(data); fail("Expected invalid backup to be rejected"); }
         catch (JSONException expected) { }
     }
     public void testRestoredRulesAreDisabledAndHaveIndependentIdsAndSystemSound() throws Exception {
-        JSONObject restored = RuleBackup.parse(backup(new JSONArray().put(rule("old", "Text")))).getJSONObject(0);
-        assertFalse(restored.getBoolean("enabled"));
-        assertFalse("old".equals(restored.getString("id")));
-        assertEquals("", restored.getString("soundUri"));
+        Rule restored = RuleBackup.parse(backup(new JSONArray().put(rule("old", "Text")))).get(0);
+        assertFalse(restored.enabled());
+        assertFalse("old".equals(restored.id()));
+        assertEquals("", restored.soundUri());
     }
     public void testRejectsDuplicateIdsAndSearchText() throws Exception {
         rejects(backup(new JSONArray().put(rule("one", "text")).put(rule("one", "other"))));
@@ -38,7 +41,7 @@ public final class RuleBackupTest extends AndroidTestCase {
         SharedPreferences prefs = getContext().getSharedPreferences("backup_test", Context.MODE_PRIVATE);
         try {
             Store store = new Store(prefs);
-            JSONArray imported = RuleBackup.parse(backup(new JSONArray().put(rule("one", "text"))));
+            List<Rule> imported = RuleBackup.parse(backup(new JSONArray().put(rule("one", "text"))));
             prefs.edit().putString("rules", "bad-json").commit();
             try { store.importRulesIntoEmpty(imported); fail(); } catch (IllegalStateException expected) { }
             assertEquals("bad-json", prefs.getString("rules", null));
@@ -48,7 +51,7 @@ public final class RuleBackupTest extends AndroidTestCase {
             assertEquals(existing, prefs.getString("rules", null));
             prefs.edit().remove("rules").commit();
             store.importRulesIntoEmpty(imported);
-            assertEquals(1, store.read("rules").length());
+            assertEquals(1, store.readRules().size());
         } finally { prefs.edit().clear().commit(); }
     }
 }

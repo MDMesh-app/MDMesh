@@ -19,9 +19,9 @@ public final class StoreTest extends AndroidTestCase {
             prefs.edit().putString("rules", "not json").commit();
             Store store = new Store(prefs);
             assertFalse(store.rulesReadable());
-            assertEquals(0, store.read("rules").length());
+            assertTrue(store.readRules().isEmpty());
             try {
-                store.write("rules", new JSONArray());
+                store.writeRules(new java.util.ArrayList<>());
                 fail("Corrupt rules must not be replaced");
             } catch (IllegalStateException expected) { }
             assertEquals("not json", prefs.getString("rules", null));
@@ -38,7 +38,7 @@ public final class StoreTest extends AndroidTestCase {
             Store store = new Store(prefs);
             assertFalse(store.rulesReadable());
             try {
-                store.write("rules", new JSONArray());
+                store.writeRules(new java.util.ArrayList<>());
                 fail("Invalid rule list must not be replaced");
             } catch (IllegalStateException expected) { }
             assertEquals(original, prefs.getString("rules", null));
@@ -97,16 +97,15 @@ public final class StoreTest extends AndroidTestCase {
         try {
             prefs.edit().clear().commit();
             Store store = new Store(prefs);
-            store.write("rules", new JSONArray()
-                    .put(new JSONObject().put("id", "first").put("name", "First").put("keyword", "one").put("enabled", true))
-                    .put(new JSONObject().put("id", "second").put("name", "Second").put("keyword", "two").put("enabled", true).put("sound", false)));
+            store.writeRules(java.util.Arrays.asList(rule("first", "First", "one", true),
+                    rule("second", "Second", "two", true, false)));
 
-            assertTrue(store.setRuleEnabled("second", 0, "Second", "two", false));
+            assertTrue(store.setRuleEnabled("second", "Second", "two", false));
 
-            JSONArray rules = store.read("rules");
-            assertTrue(rules.getJSONObject(0).getBoolean("enabled"));
-            assertFalse(rules.getJSONObject(1).getBoolean("enabled"));
-            assertFalse(rules.getJSONObject(1).getBoolean("sound"));
+            java.util.List<Rule> rules = store.readRules();
+            assertTrue(rules.get(0).enabled());
+            assertFalse(rules.get(1).enabled());
+            assertFalse(rules.get(1).sound());
         } finally { prefs.edit().clear().commit(); }
     }
 
@@ -115,27 +114,23 @@ public final class StoreTest extends AndroidTestCase {
         try {
             prefs.edit().clear().commit();
             Store store = new Store(prefs);
-            store.write("rules", new JSONArray().put(new JSONObject()
-                    .put("id", "replacement").put("name", "New rule").put("keyword", "new").put("enabled", true)));
+            store.writeRules(java.util.Collections.singletonList(rule("replacement", "New rule", "new", true)));
 
-            assertFalse(store.setRuleEnabled("removed", 0, "Old rule", "old", false));
-            assertFalse(store.setRuleEnabled("replacement", 0, "Old rule", "old", false));
-            assertTrue(store.read("rules").getJSONObject(0).getBoolean("enabled"));
+            assertFalse(store.setRuleEnabled("removed", "Old rule", "old", false));
+            assertFalse(store.setRuleEnabled("replacement", "Old rule", "old", false));
+            assertTrue(store.readRules().get(0).enabled());
         } finally { prefs.edit().clear().commit(); }
     }
 
-    public void testLegacyRuleFallbackRequiresMatchingIdentity() throws Exception {
+    public void testRulesWithoutStableIdAreRejected() throws Exception {
         SharedPreferences prefs = getContext().getSharedPreferences("store_legacy_toggle_test", Context.MODE_PRIVATE);
         try {
             prefs.edit().clear().commit();
+            prefs.edit().putString("rules", new JSONArray().put(new JSONObject()
+                    .put("name", "Legacy").put("keyword", "old").put("enabled", true)).toString()).commit();
             Store store = new Store(prefs);
-            store.write("rules", new JSONArray().put(new JSONObject()
-                    .put("name", "Legacy").put("keyword", "old").put("enabled", true)));
-
-            assertFalse(store.setRuleEnabled("", 0, "Different", "old", false));
-            assertTrue(store.read("rules").getJSONObject(0).getBoolean("enabled"));
-            assertTrue(store.setRuleEnabled("", 0, "Legacy", "old", false));
-            assertFalse(store.read("rules").getJSONObject(0).getBoolean("enabled"));
+            assertFalse(store.rulesReadable());
+            assertTrue(store.readRules().isEmpty());
         } finally { prefs.edit().clear().commit(); }
     }
 
@@ -144,15 +139,14 @@ public final class StoreTest extends AndroidTestCase {
         try {
             prefs.edit().clear().commit();
             Store store = new Store(prefs);
-            store.write("rules", new JSONArray()
-                    .put(new JSONObject().put("id", "first").put("name", "First").put("keyword", "one"))
-                    .put(new JSONObject().put("id", "second").put("name", "Second").put("keyword", "two")));
+            store.writeRules(java.util.Arrays.asList(rule("first", "First", "one", true),
+                    rule("second", "Second", "two", true)));
 
-            assertTrue(store.deleteRule("second", 0, "Second", "two"));
+            assertTrue(store.deleteRule("second", "Second", "two"));
 
-            JSONArray rules = store.read("rules");
-            assertEquals(1, rules.length());
-            assertEquals("first", rules.getJSONObject(0).getString("id"));
+            java.util.List<Rule> rules = store.readRules();
+            assertEquals(1, rules.size());
+            assertEquals("first", rules.get(0).id());
         } finally { prefs.edit().clear().commit(); }
     }
 
@@ -162,11 +156,21 @@ public final class StoreTest extends AndroidTestCase {
         try {
             prefs.edit().putString("rules", original).commit();
             Store store = new Store(prefs);
-            try { store.setRuleEnabled("id", 0, "Name", "keyword", false); fail("Unreadable rules must not be changed"); }
+            try { store.setRuleEnabled("id", "Name", "keyword", false); fail("Unreadable rules must not be changed"); }
             catch (IllegalStateException expected) { }
-            try { store.deleteRule("id", 0, "Name", "keyword"); fail("Unreadable rules must not be changed"); }
+            try { store.deleteRule("id", "Name", "keyword"); fail("Unreadable rules must not be changed"); }
             catch (IllegalStateException expected) { }
             assertEquals(original, prefs.getString("rules", null));
         } finally { prefs.edit().clear().commit(); }
+    }
+
+    private Rule rule(String id, String name, String keyword, boolean enabled) throws Exception {
+        return Rule.fromJson(new JSONObject().put("id", id).put("name", name).put("keyword", keyword)
+                .put("enabled", enabled));
+    }
+
+    private Rule rule(String id, String name, String keyword, boolean enabled, boolean sound) throws Exception {
+        return Rule.fromJson(new JSONObject().put("id", id).put("name", name).put("keyword", keyword)
+                .put("enabled", enabled).put("sound", sound));
     }
 }

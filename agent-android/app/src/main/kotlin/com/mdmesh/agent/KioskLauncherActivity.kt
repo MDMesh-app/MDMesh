@@ -1,6 +1,5 @@
 package com.mdmesh.agent
 
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -17,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
@@ -46,6 +46,9 @@ import com.mdmesh.kiosk.HoldStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.KioskReturnPolicy
+import com.mdmesh.kiosk.LockTask
+import com.mdmesh.kiosk.OverlayAccess
+import com.mdmesh.kiosk.OverlayHide
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,7 +59,7 @@ import javax.inject.Inject
 
 /**
  * MDMesh kiosk HOME. This is the device's persistent launcher (`CATEGORY_HOME`), repointed to
- * by [KioskController.enter] via `addPersistentPreferredActivity`. It renders the last-applied
+ * by [KioskController.claimHome] via `addPersistentPreferredActivity`. It renders the last-applied
  * [KioskApplyPayload] persisted in [KioskStateStore]:
  *
  *  - `mode == "single"` → launch + pin the single allowed app ([KioskApplyPayload.pinPackage]).
@@ -75,7 +78,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class KioskLauncherActivity : ComponentActivity() {
 
-    @Inject lateinit var store: KioskStateStore
     /** Every on-device exit goes through [KioskApplier.exit], which also releases the kiosk's volume lock. */
     @Inject lateinit var applier: KioskApplier
     @Inject lateinit var events: EventSink
@@ -86,6 +88,18 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /** Last applied non-null kiosk state, so [onResume] can recover a bounced single-app pin. */
     private var active: KioskApplyPayload? = null
+
+    /**
+     * In kiosk, hides other apps' overlays over this HOME (Android 12+), unless a kiosk app needs them. Followed while
+     * started: the guard may lift its restriction after this read, which it blinds.
+     */
+    private val overlayHide by lazy {
+        val access = OverlayAccess(this)
+        OverlayHide(access, { onChange -> access.watch { pkg -> runOnUiThread { onChange(pkg) } } }) { hide ->
+            // Never a reason to stop the kiosk HOME: the guard's restriction still holds if this is refused.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { window.setHideOverlayWindows(hide) }
+        }
+    }
 
     /** The crash-loop hold is saved ([holdStore]), so it outlives this activity; it belongs to this boot. */
     private val returns by lazy {
@@ -182,9 +196,25 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
+                // The kiosk last written, or being entered (it locks here before it is saved): see KioskApplier.shown.
+                applier.shown()
+                    .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
+                    .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }
         }
+    }
+
+    /**
+     * The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. Guarded
+     * like the steps before it: on a storage error the kiosk locks as before, rather than HOME crash at every start.
+     */
+    private suspend fun leftForSetup(): Boolean = runCatching {
+        applier.armSetupWait(unlock = { withContext(Dispatchers.Main) { stopLockTaskSafely() } })
+            .also { if (it) finish() }
+    }.getOrElse {
+        if (it is CancellationException) throw it
+        Log.w(TAG, "the setup wizard check failed: the kiosk locks", it)
+        false
     }
 
     /**
@@ -212,6 +242,7 @@ class KioskLauncherActivity : ComponentActivity() {
         // Before super: the collector restarts in super.onStart() and may deliver at once.
         resumeGate.onStart()
         super.onStart()
+        overlayHide.start { overlayApps(active) }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -235,6 +266,7 @@ class KioskLauncherActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) dialogs.dismiss(KioskExitDialogs.PIN)
         unregisterReceiver(packageChanges)
+        overlayHide.stop()
         super.onStop()
     }
 
@@ -299,6 +331,7 @@ class KioskLauncherActivity : ComponentActivity() {
         val restored = dialogs.takeRestored()
         val previous = active
         active = p
+        overlayHide.update(overlayApps(p))
         // Compared as drawn: a change that only adds or drops the agent's own app changes nothing on screen.
         val was = previous?.let(::drawn)
         val now = p?.let(::drawn)
@@ -464,8 +497,7 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
+            if (!LockTask.on(this)) {
                 startLockTask()
                 lockedHere = true
             }
@@ -476,12 +508,12 @@ class KioskLauncherActivity : ComponentActivity() {
         if (lockedHere && StatusActivity.inKiosk(this)) StatusActivity.removeTasks(this)
     }
 
+    /** The apps of [p] that may need overlays: all a kiosk lets run. */
+    private fun overlayApps(p: KioskApplyPayload?) = p?.let { it.allowedPackages + listOfNotNull(it.pinPackage) }
+
     private fun stopLockTaskSafely() {
         lockedHere = false
-        runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
-        }
+        runCatching { if (LockTask.on(this)) stopLockTask() }
     }
 
     // --- Exit flow ---------------------------------------------------------------------------

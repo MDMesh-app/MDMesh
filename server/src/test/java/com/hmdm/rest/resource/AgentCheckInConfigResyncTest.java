@@ -36,6 +36,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 
 /**
@@ -61,8 +62,37 @@ public class AgentCheckInConfigResyncTest {
         }
 
         @Override public Device getDeviceByNumber(String number) { return NUMBER.equals(number) ? device : null; }
-        @Override public Configuration getConfigurationById(Integer id) { return configuration; }
+        /** Set to make reading the configuration fail like a lost database connection. */
+        boolean configurationReadFails;
+        int configurationReads;
+        @Override public Configuration getConfigurationById(Integer id) {
+            configurationReads++;
+            if (configurationReadFails) throw new org.apache.ibatis.exceptions.PersistenceException("connection lost");
+            return configuration;
+        }
+        /** Runs once before the next app read: a save committing between the reads of one document. */
+        Runnable beforeAppsRead;
+        /** A save that commits during {@link #inOneSnapshot}: its reads don't see it, later ones do. */
+        private Runnable committedDuringSnapshot;
+        private boolean inSnapshot;
+
+        @Override public <T> T inOneSnapshot(java.util.function.Supplier<T> reads) {
+            inSnapshot = true;
+            try {
+                return reads.get();
+            } finally {
+                inSnapshot = false;
+                Runnable r = committedDuringSnapshot;
+                committedDuringSnapshot = null;
+                if (r != null) r.run();
+            }
+        }
+
         @Override public List<Application> getPlainConfigurationAppsOptimized(Integer configurationId) {
+            Runnable r = beforeAppsRead;
+            beforeAppsRead = null;
+            if (r != null && inSnapshot) committedDuringSnapshot = r;
+            else if (r != null) r.run();
             return apps;
         }
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer configurationId) {
@@ -89,12 +119,16 @@ public class AgentCheckInConfigResyncTest {
 
         /** device_state {kioskGeneration, kioskReturnGeneration (-1 = NULL)}, moved by the production DAO methods. */
         final long[] kiosk;
+        /** agentCommand.deliveredKioskGeneration by command id, stamped by the generation advance. */
+        final java.util.Map<Integer, Long> delivered;
 
-        FakeCommandDAO() { this(new long[]{0L, -1L}); }
+        FakeCommandDAO() { this(new long[]{0L, -1L}, new java.util.HashMap<>()); }
 
-        private FakeCommandDAO(long[] kiosk) {
-            super(insertOnlyCommandMapper(), presentDevices(), kioskStateMapper(kiosk), eventsDiscardedMapper());
+        private FakeCommandDAO(long[] kiosk, java.util.Map<Integer, Long> delivered) {
+            super(insertOnlyCommandMapper(), presentDevices(), kioskStateMapper(kiosk, delivered),
+                    eventsDiscardedMapper());
             this.kiosk = kiosk;
+            this.delivered = delivered;
         }
 
         /** The row is stored by {@link #insert}; the production insert runs on top for what it does besides. */
@@ -132,13 +166,15 @@ public class AgentCheckInConfigResyncTest {
         }
 
         /** The two kiosk-generation statements with their SQL semantics; the other state calls are overridden. */
-        private static com.hmdm.persistence.mapper.DeviceStateMapper kioskStateMapper(final long[] kiosk) {
+        private static com.hmdm.persistence.mapper.DeviceStateMapper kioskStateMapper(final long[] kiosk,
+                final java.util.Map<Integer, Long> delivered) {
             return (com.hmdm.persistence.mapper.DeviceStateMapper) java.lang.reflect.Proxy.newProxyInstance(
                     com.hmdm.persistence.mapper.DeviceStateMapper.class.getClassLoader(),
                     new Class[]{com.hmdm.persistence.mapper.DeviceStateMapper.class}, (p, m, a) -> {
                         if ("advanceKioskGeneration".equals(m.getName())) {
                             kiosk[0]++;          // kioskGeneration + 1
                             kiosk[1] = -1L;      // kioskReturnGeneration = NULL
+                            delivered.put((Integer) a[2], kiosk[0]); // the command's deliveredKioskGeneration
                         } else if ("recordKioskReturn".equals(m.getName())) {
                             kiosk[1] = kiosk[0]; // kioskReturnGeneration = kioskGeneration
                         } else {
@@ -155,7 +191,7 @@ public class AgentCheckInConfigResyncTest {
         @Override public String getDeviceCapabilities(String n) { return caps; }
         @Override public void updateAndroidVersion(String n, String v) { }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { }
-        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl) { }
+        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
 
         @Override public void upsertState(DeviceState row) {
             if (state != null) {
@@ -169,7 +205,7 @@ public class AgentCheckInConfigResyncTest {
         @Override public void updateConfigAgentVersion(String n, String version) {
             if (state != null) state.setConfigAgentVersion(version);
         }
-        @Override public void recordConfigApplyDone(String n, Integer id) {
+        @Override public void recordDone(String n, Integer id) {
             // SET configAgentVersion = COALESCE(<the command's agentVersion>, agentVersion)
             // WHERE that IS NOT NULL AND <id is a config.apply>
             AgentCommand c = commands.get(id - 1);
@@ -178,7 +214,14 @@ public class AgentCheckInConfigResyncTest {
             if (state != null && version != null && DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType())) {
                 state.setConfigAgentVersion(version);
             }
+            // SET kioskReturnGeneration = kioskGeneration WHERE c.configured AND c.status = 'done'
+            // AND kioskGeneration = c.deliveredKioskGeneration
+            if (c.isConfigured() && "done".equals(c.getStatus()) && Long.valueOf(kiosk[0]).equals(delivered.get(id))) {
+                kiosk[1] = kiosk[0];
+            }
         }
+        final List<String> wipes = new ArrayList<>();
+        @Override public void markWiped(String n, long at) { wipes.add(n); }
 
         final List<com.hmdm.persistence.domain.DeviceLocation> locations = new ArrayList<>();
         @Override public void recordLocation(com.hmdm.persistence.domain.DeviceLocation l) { locations.add(l); }
@@ -195,17 +238,39 @@ public class AgentCheckInConfigResyncTest {
             commands.add(c);
             super.insert(c);
         }
+        /** Rows as a SELECT reads them: copies, so a later change to the stored row doesn't show in them. */
         @Override public List<AgentCommand> listPending(String n) {
             List<AgentCommand> out = new ArrayList<>();
-            for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(c);
+            for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(copy(c));
             return out;
         }
-        @Override public boolean claimForDelivery(Integer id, Long at) {
+        private static AgentCommand copy(AgentCommand c) {
+            AgentCommand k = new AgentCommand();
+            k.setId(c.getId());
+            k.setDeviceNumber(c.getDeviceNumber());
+            k.setType(c.getType());
+            k.setPayload(c.getPayload());
+            k.setRequiresCapability(c.getRequiresCapability());
+            k.setStatus(c.getStatus());
+            k.setCreatedAt(c.getCreatedAt());
+            k.setDeliveredAt(c.getDeliveredAt());
+            k.setCompletedAt(c.getCompletedAt());
+            k.setDetail(c.getDetail());
+            k.setAgentVersion(c.getAgentVersion());
+            k.setConfigured(c.isConfigured());
+            return k;
+        }
+        /** Runs once, just before the next claim: what another request does between a check-in's read and claim. */
+        Runnable beforeClaim;
+        @Override public AgentCommand claimForDelivery(Integer id, Long at) {
+            Runnable hook = beforeClaim;
+            beforeClaim = null;
+            if (hook != null) hook.run();
             AgentCommand c = commands.get(id - 1);
-            if (!"pending".equals(c.getStatus())) return false;
+            if (!"pending".equals(c.getStatus())) return null;
             c.setStatus("delivered");
             c.setDeliveredAt(at);
-            return true;
+            return copy(c);
         }
         @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
             AgentCommand c = commands.get(id - 1);
@@ -216,6 +281,14 @@ public class AgentCheckInConfigResyncTest {
             c.setStatus(status);
             c.setDetail(detail);
             c.setCompletedAt(at);
+        }
+        @Override public boolean failPending(String n, Integer id, String reason, Long at) {
+            AgentCommand c = commands.get(id - 1);
+            if (!"pending".equals(c.getStatus())) return false;
+            c.setStatus("failed");
+            c.setDetail(reason);
+            c.setCompletedAt(at);
+            return true;
         }
         @Override public int abandonDelivered(String n, String type, long deliveredBefore, long now, String detail) {
             int ended = 0;
@@ -236,6 +309,16 @@ public class AgentCheckInConfigResyncTest {
                 if (type.equals(commands.get(i).getType())) out.add(commands.get(i));
             }
             return out;
+        }
+        @Override public boolean refreshPending(String n, String type, String payload) {
+            boolean changed = false;
+            for (AgentCommand c : commands) {
+                if (type.equals(c.getType()) && "pending".equals(c.getStatus()) && !payload.equals(c.getPayload())) {
+                    c.setPayload(payload);
+                    changed = true;
+                }
+            }
+            return changed;
         }
         @Override public boolean hasOpenOfType(String n, String type) {
             for (AgentCommand c : commands) {
@@ -826,5 +909,319 @@ public class AgentCheckInConfigResyncTest {
         queue("kiosk.exit");
         checkIn("0.5.0", revision);
         assertEquals(false, returnIsCurrent());
+    }
+
+    /** Turns kiosk mode on with exit PIN {@code pin}; returns the revision the device then reports once applied. */
+    private String kioskConfiguration(String pin) {
+        unsecureDAO.configuration.setKioskMode(true);
+        unsecureDAO.configuration.setPassword(pin);
+        return DesiredConfigBuilder.build(unsecureDAO.configuration, unsecureDAO.apps, NO_CONTRIBUTORS).getRevision();
+    }
+
+    /** The kiosk the device's configuration defines now, as config.apply carries it. */
+    private com.fasterxml.jackson.databind.JsonNode configuredKiosk() throws Exception {
+        return new ObjectMapper().readTree(
+                DesiredConfigBuilder.toPayloadJson(reconciler.currentDocument(unsecureDAO.device).getKiosk()));
+    }
+
+    /** Return to configured kiosk as the console queues it: the kiosk of the configuration at that moment. */
+    private AgentCommand queueConfiguredKiosk() throws Exception {
+        AgentCommand c = queue("kiosk.enter");
+        c.setConfigured(true);
+        c.setPayload(configuredKiosk().toString());
+        return c;
+    }
+
+    private com.hmdm.rest.json.agent.AgentCommand ofType(List<com.hmdm.rest.json.agent.AgentCommand> got, String type) {
+        for (com.hmdm.rest.json.agent.AgentCommand c : got) if (type.equals(c.getType())) return c;
+        throw new AssertionError("no " + type + " in " + got.size() + " command(s)");
+    }
+
+    @Test
+    public void return_to_configured_kiosk_sends_the_kiosk_of_the_configuration_at_delivery() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        queueConfiguredKiosk();                 // queued under X, while the device is offline
+        kioskConfiguration("222222");           // then the configuration is saved as Y
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", x);
+        assertEquals(2, got.size());
+        assertEquals("222222", ofType(got, "kiosk.enter").getPayload().path("password").asText());
+        assertEquals("the same kiosk as config.apply, which may reach the device first",
+                ofType(got, DesiredConfigBuilder.COMMAND_TYPE).getPayload().get("kiosk"),
+                ofType(got, "kiosk.enter").getPayload());
+    }
+
+    @Test
+    public void a_config_apply_queued_before_the_return_carries_the_same_kiosk() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        outbox.clear();
+        kioskConfiguration("222222");
+        assertEquals(ConfigReconciler.Retry.QUEUED, reconciler.retryNow(unsecureDAO.device, System.currentTimeMillis()));
+        queueConfiguredKiosk();
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", x);
+        assertEquals(DesiredConfigBuilder.COMMAND_TYPE, got.get(0).getType());
+        assertEquals(got.get(0).getPayload().get("kiosk"), ofType(got, "kiosk.enter").getPayload());
+    }
+
+    @Test
+    public void return_to_configured_kiosk_fails_with_the_reason_when_the_configuration_has_none() throws Exception {
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", revision);
+        AgentCommand enter = queue("kiosk.enter");
+        enter.setConfigured(true);              // queued while kiosk was on; the configuration has it off now
+        long generation = commandDAO.kiosk[0];
+
+        assertEquals(0, checkIn("0.5.0", revision).size());
+        assertEquals("failed", enter.getStatus());
+        assertEquals(ConfigReconciler.NO_CONFIGURED_KIOSK, enter.getDetail());
+        assertEquals("never delivered", generation, commandDAO.kiosk[0]);
+    }
+
+    @Test
+    public void return_to_configured_kiosk_on_a_device_without_a_configuration_fails_as_the_queue_refuses_it()
+            throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        AgentCommand enter = queueConfiguredKiosk();
+        unsecureDAO.device.setConfigurationId(null);
+
+        assertEquals(0, checkIn("0.5.0", x).size());
+        assertEquals("failed", enter.getStatus());
+        assertEquals("the same refusal AgentDeviceAccessTest pins for the queue",
+                ConfigReconciler.NO_CONFIGURATION, enter.getDetail());
+    }
+
+    @Test
+    public void the_configured_kiosk_is_built_only_when_a_return_is_pending() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        queue("ring");
+        unsecureDAO.configurationReads = 0;
+        checkIn("0.5.0", x);
+        int withoutReturn = unsecureDAO.configurationReads;
+
+        queueConfiguredKiosk();
+        unsecureDAO.configurationReads = 0;
+        assertEquals(1, checkIn("0.5.0", x).size());
+        assertEquals(withoutReturn + 1, unsecureDAO.configurationReads);
+    }
+
+    @Test
+    public void return_to_configured_kiosk_is_delivered_when_a_plugin_cannot_build_the_configuration() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        AgentCommand enter = queueConfiguredKiosk();
+        com.fasterxml.jackson.databind.JsonNode kiosk = configuredKiosk();
+        DesiredConfigContributor broken = new DesiredConfigContributor() {
+            @Override public String pluginId() { return "fixture-broken"; }
+            @Override public java.util.Map<String, Boolean> policies(Configuration c, List<Application> a) {
+                throw new RuntimeException("plugin bug");
+            }
+        };
+        reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.extensionPoints(
+                Collections.<com.hmdm.extension.ConfigurationExtensionValidator>emptySet(), Collections.singleton(broken)));
+        resource = checkInResource(new AppReconciler(null, null, null, null), new InstallHashes(null, unsecureDAO));
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", x);
+        assertEquals("the kiosk doesn't depend on plugins", kiosk, ofType(got, "kiosk.enter").getPayload());
+        assertEquals("delivered", enter.getStatus());
+    }
+
+    @Test
+    public void a_database_error_building_the_kiosk_holds_the_return_and_delivers_the_rest() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        outbox.clear();
+        queue("ring");
+        AgentCommand enter = queueConfiguredKiosk();
+        queue("device.wipe");
+        unsecureDAO.configurationReadFails = true;
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", x);
+        assertEquals(2, got.size());
+        assertEquals("ring", got.get(0).getType());
+        assertEquals("device.wipe", got.get(1).getType());
+        assertEquals(Collections.singletonList(NUMBER), commandDAO.wipes);
+        assertEquals("held for the next check-in", "pending", enter.getStatus());
+
+        unsecureDAO.configurationReadFails = false;
+        outbox.clear();
+        assertEquals("kiosk.enter", checkIn("0.5.0", x).get(0).getType());
+    }
+
+    @Test
+    public void a_done_return_to_configured_kiosk_marks_the_device_returned() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+        AgentCommand enter = queueConfiguredKiosk();
+        assertEquals(1, checkIn("0.5.0", x).size());
+        assertEquals("delivered, not yet done", false, returnIsCurrent());
+        checkIn("0.5.0", x);
+        assertEquals("done", enter.getStatus());
+        assertEquals(true, returnIsCurrent());
+
+        // A done the agent sends again (its check-in failed after the server stored it) still marks it, once.
+        AgentCommandResult again = new AgentCommandResult();
+        again.setCommandId(String.valueOf(enter.getId()));
+        again.setStatus("done");
+        outbox.add(again);
+        checkIn("0.5.0", x);
+        assertEquals(true, returnIsCurrent());
+        assertEquals(Long.valueOf(commandDAO.kiosk[0]), commandDAO.delivered.get(enter.getId()));
+    }
+
+    @Test
+    public void only_the_last_kiosk_command_delivered_decides_the_mark() throws Exception {
+        String x = kioskConfiguration("111111");
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", x);
+
+        queue("kiosk.exit");
+        queueConfiguredKiosk();
+        assertEquals(2, checkIn("0.5.0", x).size());
+        checkIn("0.5.0", x);
+        assertEquals("exit, then the return: in the configured kiosk", true, returnIsCurrent());
+
+        queueConfiguredKiosk();
+        queue("kiosk.exit");
+        assertEquals(2, checkIn("0.5.0", x).size());
+        checkIn("0.5.0", x);
+        assertEquals("the return, then exit: out of kiosk", false, returnIsCurrent());
+
+        queue("kiosk.enter");
+        assertEquals(1, checkIn("0.5.0", x).size());
+        checkIn("0.5.0", x);
+        assertEquals("a custom kiosk is not the configured one", false, returnIsCurrent());
+    }
+
+    @Test
+    public void a_configuration_saved_during_a_check_in_never_sends_a_mixed_document() throws Exception {
+        // A kiosk on app A (version 10), applied.
+        Configuration before = unsecureDAO.configuration;
+        before.setKioskMode(true);
+        before.setMainAppId(10);
+        Application a = installed("com.example.a");
+        a.setUsedVersionId(10);
+        unsecureDAO.apps.add(a);
+        String oldRevision = DesiredConfigBuilder.build(before, unsecureDAO.apps, NO_CONTRIBUTORS).getRevision();
+        checkIn("0.5.0", null);
+        assertEquals(0, checkIn("0.5.0", oldRevision).size());
+
+        // The admin switches the kiosk to app B in one save (one transaction: ConfigurationDAO.updateConfiguration).
+        // The device checks in (the periodic check-in, or another device of the fleet) while that save commits:
+        // the commit lands between the reconciler's configuration read and its app read.
+        Configuration after = new Configuration();
+        after.setId(3);
+        after.setDisableSafeBoot(true);
+        after.setManagedAppPermissions(Collections.<ManagedAppPermission>emptyList());
+        after.setKioskMode(true);
+        after.setMainAppId(20);
+        Application b = installed("com.example.b");
+        b.setUsedVersionId(20);
+        List<Application> appsAfter = new ArrayList<>(Collections.singletonList(b));
+        String newRevision = DesiredConfigBuilder.build(after, appsAfter, NO_CONTRIBUTORS).getRevision();
+        unsecureDAO.beforeAppsRead = () -> {
+            unsecureDAO.configuration = after;
+            unsecureDAO.apps = appsAfter;
+        };
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", oldRevision);
+        assertEquals("read as it was before the save, which the device has: nothing to send, never a mix of both"
+                + (got.isEmpty() ? "" : ": kiosk " + got.get(0).getPayload().path("kiosk")), 0, got.size());
+        got = checkIn("0.5.0", oldRevision);
+        assertEquals(1, got.size());
+        assertEquals("the next check-in sends the saved configuration whole", newRevision, revisionOf(got.get(0)));
+    }
+
+    @Test
+    public void a_queued_config_apply_carries_the_configuration_as_it_is_when_delivered() throws Exception {
+        checkIn("0.5.0", null);
+        assertEquals(0, checkIn("0.5.0", revision).size()); // applied, in sync
+
+        // The device is offline. The admin changes the configuration, sees the device out of sync and presses Retry
+        // apply: a config.apply is queued, pending until the device checks in.
+        changeConfiguration();
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry());
+
+        // Still offline, the admin changes the configuration again (or moves the device to another configuration).
+        unsecureDAO.configuration.setCamera(false);
+        String latest = DesiredConfigBuilder.build(unsecureDAO.configuration, Collections.<Application>emptyList(),
+                NO_CONTRIBUTORS).getRevision();
+
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", revision);
+        assertEquals(1, got.size());
+        assertEquals("the device is sent the configuration it has now, not the one from when Retry was pressed",
+                latest, revisionOf(got.get(0)));
+    }
+
+    @Test
+    public void a_delivered_config_apply_is_left_as_the_device_got_it() throws Exception {
+        checkIn("0.5.0", null);
+        checkIn("0.5.0", revision);
+        String sent = changeConfiguration();
+        assertEquals(1, checkIn("0.5.0", revision).size()); // delivered: the device may be applying it now
+
+        unsecureDAO.configuration.setCamera(false);
+        assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
+        assertEquals(sent, ConfigReconcileDecision.revisionOf(commandDAO.commands.get(1)));
+    }
+
+    @Test
+    public void a_config_apply_brought_up_to_date_between_the_read_and_the_claim_is_sent_as_claimed() throws Exception {
+        checkIn("0.5.0", null);
+        assertEquals(0, checkIn("0.5.0", revision).size()); // applied, in sync
+        String queued = changeConfiguration();
+        assertEquals(ConfigReconciler.Retry.QUEUED, retry()); // offline: a config.apply is pending
+
+        // The admin changes the configuration again and presses Retry apply while the device's check-in is between
+        // reading its pending commands and claiming them.
+        commandDAO.beforeClaim = () -> {
+            unsecureDAO.configuration.setCamera(false);
+            assertEquals(ConfigReconciler.Retry.ALREADY_QUEUED, retry());
+        };
+        List<com.hmdm.rest.json.agent.AgentCommand> got = checkIn("0.5.0", revision);
+        String latest = DesiredConfigBuilder.build(unsecureDAO.configuration, Collections.<Application>emptyList(),
+                NO_CONTRIBUTORS).getRevision();
+        assertNotEquals(queued, latest);
+        assertEquals(1, got.size());
+        assertEquals("the device gets the payload the claim took, the one the command history shows",
+                latest, revisionOf(got.get(0)));
+        AgentCommand row = commandDAO.commands.get(commandDAO.commands.size() - 1);
+        assertEquals(latest, ConfigReconcileDecision.revisionOf(row));
+        assertEquals("applied, the device is in sync", 0, checkIn("0.5.0", latest).size());
+    }
+
+    @Test
+    public void retry_apply_on_a_configuration_a_plugin_breaks_says_it_cannot_be_built() throws Exception {
+        // A server plugin's contributor fails on this configuration (a plugin bug, or bad data it reads).
+        DesiredConfigContributor broken = new DesiredConfigContributor() {
+            @Override public String pluginId() { return "fixture-broken"; }
+            @Override public java.util.Map<String, Boolean> policies(Configuration c, List<Application> apps) {
+                throw new IllegalArgumentException("plugin bug");
+            }
+        };
+        reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.extensionPoints(
+                Collections.<com.hmdm.extension.ConfigurationExtensionValidator>emptySet(),
+                Collections.singleton(broken)));
+        resource = checkInResource(new AppReconciler(null, null, null, null), new InstallHashes(null, unsecureDAO));
+
+        // Every check-in of every device on it: nothing queued, nothing in the answer, one WARN a minute in the log.
+        assertEquals(0, checkIn("0.5.0", null).size());
+        assertEquals(0, configApplies());
+
+        // The admin sees "Out of sync" and presses Retry apply: told why nothing was sent, not an HTTP 500.
+        assertEquals(ConfigReconciler.Retry.BUILD_FAILED, retry());
+        assertEquals("buildFailed", AgentAdminResource.retryResultName(ConfigReconciler.Retry.BUILD_FAILED));
+        assertEquals(0, configApplies());
     }
 }

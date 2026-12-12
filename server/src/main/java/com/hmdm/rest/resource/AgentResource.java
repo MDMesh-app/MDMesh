@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -498,7 +499,7 @@ public class AgentResource {
                         detail, System.currentTimeMillis());
                 if ("done".equals(status)) {
                     // A completed config.apply records which agent version applied it (config resync baseline).
-                    commandDAO.recordConfigApplyDone(deviceNumber, commandId);
+                    commandDAO.recordDone(deviceNumber, commandId);
                 } else if (device.getWipedAt() != null && ("failed".equals(status) || "unsupported".equals(status))
                         && commandDAO.clearWipedForCommand(deviceNumber, commandId)) {
                     logger.info("Device {} reported its wipe (command {}) {}: no longer marked wiped",
@@ -512,12 +513,12 @@ public class AgentResource {
         // device well before that). DELIVERED commands age by delivery time with a much longer
         // leash (6 h): the device HAS them — a slow install on metered network must not be
         // expired out from under its own genuine result.
-        commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L);
-
-        // Gate pending commands by capability-token set membership, reusing the matrix this very
-        // request carried (fall back to the stored copy only when the agent omitted it).
+        // Pending commands are gated by capability-token set membership, reusing the matrix this very
+        // request carried (fall back to the stored copy only when the agent omitted it). One that
+        // expires held back by the gate says which capability it waited for.
         Set<String> deviceTokens = AgentCapabilityTokens.flatten(
                 capsJson != null ? capsJson : commandDAO.getDeviceCapabilities(deviceNumber));
+        commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L, deviceTokens);
         long now = System.currentTimeMillis();
 
         String configAgentVersion = null;
@@ -554,11 +555,25 @@ public class AgentResource {
         commandDAO.touchLastUpdate(deviceNumber);
 
         List<AgentCommand> pending = commandDAO.listPending(deviceNumber);
+        // Return to configured kiosk: the kiosk the configuration defines now, built once before any claim. A refusal
+        // fails those rows with the reason; any other error (the database) holds them.
+        String configuredKiosk = null;
+        String configuredRefusal = null;
+        if (pending.stream().anyMatch(AgentCommand::isConfigured)) {
+            try {
+                configuredKiosk = configReconciler.configuredKiosk(device);
+            } catch (com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailable e) {
+                configuredRefusal = e.getMessage();
+            } catch (RuntimeException e) {
+                logger.warn("Configured kiosk for device {} held back: {}", deviceNumber, e.toString());
+            }
+        }
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
                 continue;
             }
+            String read = stored.getPayload();
             // An app.install queued before hashes were required has none: give it one now (this response tells the
             // agent to refuse an install without), or end it with the reason when there is definitely none. A lookup
             // that failed (the database, say) leaves it pending for the next check-in.
@@ -568,11 +583,25 @@ public class AgentResource {
                 logger.warn("Command {} for device {} held back: {}", stored.getId(), deviceNumber, e.toString());
                 continue;
             } catch (IllegalArgumentException e) {
-                commandDAO.markResultWithTime(deviceNumber, stored.getId(), "failed", e.getMessage(), now);
+                refuse(deviceNumber, stored, e.getMessage(), now);
                 continue;
             }
-            // Atomically claim it so a concurrent check-in can't deliver the same command twice.
-            if (commandDAO.claimForDelivery(stored, now)) {
+            if (stored.isConfigured()) {
+                if (configuredRefusal != null) {
+                    refuse(deviceNumber, stored, configuredRefusal, now);
+                    continue;
+                }
+                if (configuredKiosk == null) continue;
+                stored.setPayload(configuredKiosk);
+            }
+            // Atomically claim it so a concurrent check-in can't deliver the same command twice. A payload sent as
+            // stored is sent as claimed: a queued config.apply brought up to date since the read above
+            // (ConfigReconciler.refreshQueued) goes out as the row now holds it.
+            AgentCommand claimed = commandDAO.claimForDelivery(stored, now);
+            if (claimed != null) {
+                if (Objects.equals(stored.getPayload(), read)) {
+                    stored.setPayload(claimed.getPayload());
+                }
                 commands.add(toWire(stored));
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);
@@ -585,6 +614,17 @@ public class AgentResource {
         response.setResultsAccepted(resultsAccepted);
         response.setEventsAccepted(eventsAccepted);
         return Response.OK(response);
+    }
+
+    /**
+     * Ends a pending command this check-in won't send, with the reason. Only a pending one: another check-in may have
+     * delivered it since this one read it, and then the device's result is what counts.
+     */
+    private void refuse(String deviceNumber, AgentCommand stored, String reason, long now) {
+        if (!commandDAO.failPending(deviceNumber, stored.getId(), reason, now)) {
+            logger.info("Command {} for device {} not refused ({}): another check-in delivered or ended it first",
+                    stored.getId(), deviceNumber, reason);
+        }
     }
 
     /**

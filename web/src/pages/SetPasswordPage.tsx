@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { submitForcedPasswordReset } from '../api/auth';
 import { ApiError } from '../api/client';
 import { paths } from '../routes';
-import { AuthFooter, AuthLayout, Button, Callout, Field, IconAlert, PasswordInput, RuleList, type Rule } from '../ui';
+import { AuthFooter, AuthLayout, Button, Callout, Field, IconAlert, PasswordInput, RuleList, useRuleMarks, type Rule } from '../ui';
 import { safeReturnPath } from '../auth/safeReturnPath';
 import { isUnreachable, UNREACHABLE } from './authCommon';
 
@@ -29,6 +29,7 @@ export function SetPasswordPage() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const marks = useRuleMarks();
   // Set while this page signs the flagged session out on purpose: the guard below must not redirect then, or its
   // state-less <Navigate> replaces ours and the "Password updated" notice is lost (the classic page has that bug).
   const leaving = useRef(false);
@@ -43,8 +44,8 @@ export function SetPasswordPage() {
   const matches = pw === confirm;
   const valid = longEnough && matches;
   const rules: Rule[] = [
-    { key: 'length', label: `At least ${MIN_LENGTH} characters`, met: pw === '' ? null : longEnough },
-    { key: 'match', label: 'Both passwords match', met: confirm === '' ? null : matches },
+    { key: 'length', label: `At least ${MIN_LENGTH} characters`, met: marks.mark('pw', pw !== '', longEnough) },
+    { key: 'match', label: 'Both passwords match', met: marks.mark('confirm', confirm !== '', matches) },
   ];
 
   async function onSubmit(e: FormEvent) {
@@ -116,6 +117,8 @@ export function SetPasswordPage() {
           aria-describedby={RULES_ID}
           value={pw}
           onChange={(e) => setPw(e.target.value)}
+          onBlur={() => marks.leave('pw')}
+          onKeyDown={marks.onEnter}
         />
       </Field>
 
@@ -126,9 +129,11 @@ export function SetPasswordPage() {
           autoComplete="new-password"
           required
           aria-describedby={RULES_ID}
-          tone={confirm !== '' && !matches ? 'invalid' : 'default'}
+          tone={confirm !== '' && !matches && marks.left('confirm') ? 'invalid' : 'default'}
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
+          onBlur={() => marks.leave('confirm')}
+          onKeyDown={marks.onEnter}
         />
       </Field>
 
@@ -141,8 +146,8 @@ export function SetPasswordPage() {
       ) : null}
 
       <div className="v2-login-submit">
-        <Button type="submit" variant="primary" size="lg" disabled={busy || !valid}>
-          {busy ? 'Saving…' : 'Set password'}
+        <Button type="submit" variant="primary" size="lg" disabled={!valid} pending={busy} pendingLabel="Saving…">
+          Set password
         </Button>
         <p className="v2-login-submit__note">You’ll sign in once more with the new password.</p>
       </div>

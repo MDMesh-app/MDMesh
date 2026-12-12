@@ -8,6 +8,8 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.core.command.handlers.PolicyApplyHandler
+import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
@@ -16,7 +18,10 @@ import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
+import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.TogglePolicy
+import com.mdmesh.policy.UserRestrictionToggle
+import com.mdmesh.policy.UserRestrictions
 import com.mdmesh.policy.wifi.InMemoryWifiRadioOffState
 import com.mdmesh.policy.wifi.WifiRadio
 import com.mdmesh.policy.wifi.WifiRadioPolicy
@@ -26,6 +31,12 @@ import com.mdmesh.proto.ConfigLocation
 import com.mdmesh.proto.ConfigAppPermissions
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
+import com.mdmesh.proto.CommandEnvelope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,6 +50,7 @@ class ConfigApplierTest {
     private class FakeController(private val enterResult: KioskResult = KioskResult.Ok) : KioskController {
         var enters = 0; var exits = 0
         var exitResult: KioskResult = KioskResult.Ok
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult { enters++; return enterResult }
         override fun exit(): KioskResult { exits++; return exitResult }
         override fun isLocked(context: android.content.Context) = false
@@ -47,6 +59,7 @@ class ConfigApplierTest {
     /** Records Safe Mode blocks; [safeModeResult] is what each call returns. */
     private class SafeModeController(var safeModeResult: KioskResult = KioskResult.Ok) : KioskController {
         val safeMode = mutableListOf<Boolean>()
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int) = KioskResult.Ok
         override fun exit() = KioskResult.Ok
         override fun setSafeModeBlocked(blocked: Boolean): KioskResult { safeMode += blocked; return safeModeResult }
@@ -387,6 +400,48 @@ class ConfigApplierTest {
         // B failed again, but it was never saved: the saved revision stays and the check-in reports stale.
         assertEquals("A", store.revision())
         assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+    }
+
+    /** A 0.6 agent left Bluetooth blocked and never saved the document that dropped it; the 0.7 re-apply lifts it. */
+    @Test fun `the boot re-apply lifts a Bluetooth block only the saved document managed`() = runTest {
+        val access = FakeRestrictionAccess(held = mutableSetOf(UserRestrictions.DISALLOW_BLUETOOTH))
+        val bluetooth = requireNotNull(UserRestrictionToggle.create("bluetooth", access, sdkInt = 34))
+        val store = InMemoryConfigStateStore()
+        store.save(ConfigApplyPayload(revision = "A", policies = mapOf("bluetooth" to false)))
+        store.delivered = ConfigApplyPayload(revision = "B", location = ConfigLocation(FAIL))
+
+        applier(fixedToggles("bluetooth" to bluetooth), kiosk(FakeController()), failLocation, store).reapplyPersisted()
+
+        assertEquals(emptySet<String>(), access.held)
+        assertEquals("A", store.revision())
+    }
+
+    /** A re-apply that releases the key starts while a policy.apply Block is between its add and its readback. */
+    @Test fun `a policy_apply Block and a boot re-apply's release take turns`() = runTest {
+        val device = FakeRestrictionAccess(); val store = InMemoryConfigStateStore()
+        store.save(ConfigApplyPayload(revision = "A", policies = mapOf("bluetooth" to false)))
+        store.delivered = ConfigApplyPayload(revision = "B", location = ConfigLocation(FAIL))
+        lateinit var a: ConfigApplier
+        var reapply: Job? = null
+        val access = object : RestrictionAccess by device {
+            override fun hasRestriction(key: String): Boolean {
+                if (reapply == null) reapply = launch(UnconfinedTestDispatcher(testScheduler)) { a.reapplyPersisted() }
+                return device.hasRestriction(key)
+            }
+        }
+        val bluetooth = requireNotNull(UserRestrictionToggle.create("bluetooth", access, sdkInt = 34))
+        a = applier(fixedToggles("bluetooth" to bluetooth), kiosk(FakeController()), failLocation, store)
+        val block = CommandEnvelope(
+            commandId = "c1", issuedAt = "2026-01-01T00:00:00Z", type = "policy.apply",
+            payload = buildJsonObject { put("policy", "bluetooth"); put("value", false) },
+        )
+
+        val result = PolicyApplyHandler(fixedToggles("bluetooth" to bluetooth)) { a.exclusive(it) }
+            .handle(block)
+        reapply!!.join()
+
+        assertNull("blocked and read back before the release ran", result.detail)
+        assertEquals("then the re-apply released it", emptySet<String>(), device.held)
     }
 
     /** A stale report makes the server re-send the document, which enters its kiosk: an exit must not cause one. */

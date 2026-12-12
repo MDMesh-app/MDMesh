@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { listConfigurationNames, type ConfigurationSummary } from '../api/configurations';
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
-import { installApp } from '../api/commands';
+import { commandErrorText, installApp } from '../api/commands';
 import type { DeployModes, DeploySubject } from '../data/apps';
 import { presenceOf } from '../data/fleetHealth';
 import { useNow } from '../data/useNow';
@@ -16,6 +17,7 @@ import { SkeletonRows } from './Skeleton';
 import { STATUS_META, StatusDot } from './Status';
 import { TabPanel, Tabs } from './Tabs';
 import './DeployModal.css';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type Mode = 'device' | 'config';
 
@@ -109,6 +111,7 @@ export function DeployModal({
     setBusy(true);
     let ok = 0;
     let fail = 0;
+    const reasons = new Set<string>();
     for (const num of picked) {
       try {
         await installApp(num, {
@@ -120,15 +123,19 @@ export function DeployModal({
           parts: subject.parts,
         });
         ok++;
-      } catch {
+      } catch (e) {
         fail++;
+        const reason = commandErrorText(e).trim();
+        // Each its own sentence: not every server text ends with a full stop.
+        if (reason) reasons.add(asSentence(reason));
       }
     }
     setBusy(false);
+    // Each different reason once: the same refusal for every device reads as one.
     toast.push(
-      fail ? 'err' : 'ok',
+      fail === 0 ? 'ok' : ok === 0 ? 'err' : 'warn',
       `Deploy ${subject.label}`,
-      `${ok} device${ok === 1 ? '' : 's'} queued${fail ? `, ${fail} failed` : ''}.`,
+      `${ok} device${ok === 1 ? '' : 's'} queued${fail ? `, ${fail} failed` : ''}.` + [...reasons].map((r) => ` ${r}`).join(''),
     );
     onClose();
   }
@@ -161,16 +168,15 @@ export function DeployModal({
       onAssigned?.(subject.applicationId);
       onClose();
     } catch (e) {
-      toast.push('err', 'Assign failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Assign failed', apiErrorText(e));
     } finally {
       setBusy(false);
     }
   }
 
   const canSubmit = mode === 'device' ? picked.size > 0 : !!config;
-  const submitLabel = busy
-    ? 'Deploying…'
-    : mode === 'device'
+  const submitLabel =
+    mode === 'device'
       ? picked.size > 0
         ? `Deploy to ${picked.size} device${picked.size === 1 ? '' : 's'}`
         : 'Deploy'
@@ -197,7 +203,16 @@ export function DeployModal({
           <Button
             size="lg"
             variant="primary"
-            disabled={busy || !canSubmit}
+            disabled={!canSubmit}
+            disabledReason={
+              mode === 'device' ? (
+                <FormattedMessage id="apps.deploy.blocked.device" defaultMessage="Pick at least one device." />
+              ) : (
+                <FormattedMessage id="apps.deploy.blocked.configuration" defaultMessage="Pick a configuration." />
+              )
+            }
+            pending={busy}
+            pendingLabel={<FormattedMessage id="apps.deploy.pending" defaultMessage="Deploying…" />}
             onClick={() => void (mode === 'device' ? pushNow() : assignConfig())}
           >
             {submitLabel}

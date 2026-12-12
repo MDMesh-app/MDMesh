@@ -28,8 +28,10 @@
   font-family: var(--font-mono);
   font-size: var(--text-ui);
 }
-.v2 .v2-input:hover:not(:disabled, [readonly]) {
-  border-color: var(--secondary);
+@media (hover: hover) {
+  .v2 .v2-input:hover:not(:disabled, [readonly]) {
+    border-color: var(--secondary);
+  }
 }
 .v2 .v2-input:focus-visible,
 .v2 .v2-search:focus-within {
@@ -43,9 +45,9 @@
 }
 .v2 .v2-input:disabled,
 .v2 .v2-input[data-disabled] {
-  background: var(--app);
+  background: var(--disabled-bg);
   border-color: var(--border);
-  color: var(--secondary);
+  color: var(--disabled-ink);
   cursor: default;
 }
 .v2 .v2-input.is-invalid {
@@ -170,11 +172,16 @@
 .v2 .v2-listbox__item[data-highlighted] {
   background: var(--hover);
 }
+/* The keyboard's place in the list: the focus ring, inset (the soft fill alone is too faint to follow). */
+.v2 .v2-listbox__item:focus-visible {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: calc(var(--indicator) * -1);
+}
 .v2 .v2-listbox__item[data-state='checked'] {
   font-weight: var(--weight-medium);
 }
 .v2 .v2-listbox__item[data-disabled] {
-  color: var(--faint);
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .v2 .v2-listbox__check {
@@ -198,8 +205,10 @@
   color: var(--secondary);
   transition: border-color var(--dur-micro) var(--ease);
 }
-.v2 .v2-search:hover {
-  border-color: var(--secondary);
+@media (hover: hover) {
+  .v2 .v2-search:hover {
+    border-color: var(--secondary);
+  }
 }
 .v2 .v2-search > svg {
   flex: 0 0 auto;
@@ -239,8 +248,10 @@
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
-.v2 .v2-check:hover:not(:disabled) {
-  border-color: var(--secondary);
+@media (hover: hover) {
+  .v2 .v2-check:hover:not(:disabled) {
+    border-color: var(--secondary);
+  }
 }
 .v2 .v2-check:checked,
 .v2 .v2-check:indeterminate {
@@ -275,8 +286,11 @@
   cursor: pointer;
 }
 .v2 .v2-checklabel.is-disabled {
-  color: var(--faint);
+  opacity: var(--disabled-opacity);
   cursor: default;
+}
+.v2 .v2-checklabel.is-disabled .v2-check:disabled {
+  opacity: 1;
 }
 
 @media (max-width: 860px) {

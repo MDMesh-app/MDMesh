@@ -15,6 +15,7 @@ import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.reportedRevision
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.ProbeError
 import com.mdmesh.policy.ResolvedToggles
@@ -59,6 +60,7 @@ class ConfigApplierKioskExitTest {
         private val guard = KioskGuard(
             on.d, on.records, "com.mdmesh.agent",
             factoryResetSetting = { (config.delivered ?: config.load())?.policies?.get(FACTORY_RESET) },
+            overlays = OverlayReads.None,
         ) { on.locked }
         val kiosk = KioskApplier(
             on.controller, on.saved, on.home, ComponentName("com.mdmesh.agent", "b"), io = io, guard = guard,

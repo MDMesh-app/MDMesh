@@ -1,6 +1,5 @@
 package com.mdmesh.kiosk
 
-import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -41,8 +40,12 @@ class LockTaskKioskController(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 dpm.setLockTaskFeatures(admin, features)
             }
+        }
+    }
 
-            // Claim HOME so pressing home returns to the kiosk launcher.
+    override fun claimHome(homeComponent: ComponentName): KioskResult {
+        if (!dpm.isDeviceOwnerApp(homeComponent.packageName)) return KioskResult.Unsupported
+        return runGuarded {
             val homeFilter = IntentFilter(android.content.Intent.ACTION_MAIN).apply {
                 addCategory(android.content.Intent.CATEGORY_HOME)
                 addCategory(android.content.Intent.CATEGORY_DEFAULT)
@@ -90,11 +93,7 @@ class LockTaskKioskController(
         }
     }
 
-    override fun isLocked(context: Context): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return false
-        return am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
-    }
+    override fun isLocked(context: Context): Boolean = LockTask.locked(context)
 
     // Any failure, the Device Owner check's included, is unknown (null), never "nothing allowed".
     override fun allowedPackages(): List<String>? = runCatching {

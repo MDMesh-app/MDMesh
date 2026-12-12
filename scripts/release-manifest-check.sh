@@ -383,7 +383,8 @@ grep -q '^      MDM_MINISIGN=mdm_container_minisign$' "$S/co/qr.sh" && grep -q '
   || fail "setup.sh's release check (from 'Checking GitHub Releases' to 'export VITE_AGENT_PACKAGE') was not found"
 cp -- "$T/k.pub" "$S/co/release/minisign.pub"
 CK=$(printf 'A%.0s' $(seq 43))
-ck_manifest() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["components"]["apk"]["signatureChecksum"]=sys.argv[2]; print(json.dumps(m, indent=2))' "$T/manifest.json" "$1"; }
+ck_manifest() {  # ck_manifest CK [VERSION]: the release's manifest with that APK signing checksum (and version, else 9.8.7)
+  python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["components"]["apk"]["signatureChecksum"]=sys.argv[2]; m["version"]=sys.argv[3]; print(json.dumps(m, indent=2))' "$T/manifest.json" "$1" "${2:-9.8.7}"; }
 ck_manifest "$CK" > "$S/m.json"; ck_manifest "$(printf 'B%.0s' $(seq 43))" > "$S/changed.json"
 minisign -S -s "$T/k.key" -m "$S/m.json" -x "$S/k.sig" >/dev/null
 minisign -S -s "$T/x.key" -m "$S/m.json" -x "$S/x.sig" >/dev/null
@@ -398,10 +399,10 @@ rel_fixture changed "$S/changed.json" "$S/k.sig"; rel_fixture unsigned "$S/m.jso
 # calls in $S/calls, the checksum it bakes into the console's QR (empty: the debug defaults) from qr_ck.
 qr() {
   local r=$1 p=$2; shift 2
-  : > "$S/calls"; : > "$S/co/setenv.out"
+  : > "$S/calls"; : > "$S/co/setenv.out"; : > "$S/rel/$r/fetch.5xx"
   ( cd "$S/co" && env -i HOME="$S" PATH="$p" FAKE_T="$S/rel/$r" STUB_LOG="$S/calls" STUB_OPENSSL="$STUB_OPENSSL" GITHUB_REPO=o/r "$@" \
       bash -c 'set -euo pipefail
-        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { echo "$1=$2" >> setenv.out; }; COMPOSE_ARGS=()
+        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { while [ $# -ge 2 ]; do echo "$1=$2" >> setenv.out; shift 2; done; }; COMPOSE_ARGS=()
         . "$1/install/lib/apt.sh"; . "$1/install/lib/release.sh"; . ./qr.sh' _ "$ROOT" ) > "$S/out" 2>&1 \
     || { cat "$S/out" >&2; fail "setup.sh's release check stopped setup.sh ($r)"; }
 }
@@ -434,19 +435,42 @@ qr good "$O111" STUB_MINISIGN="$MS" STUB_UID=0
 # ... and when the image has no usable minisign either: the debug QR, saying how to get minisign.
 qr good "$O111"
 debug_qr "no minisign anywhere" "minisign is unavailable (not on this host, and the supervisor image's could not be used)"
+# A re-run (PREV_AGENT_CK: the checksum an earlier run wrote to .env) whose check fails keeps that checksum, saying so:
+# GitHub unreachable, a rate limit, a failed APK download, a refused manifest, no minisign, no repo. A passing check
+# bakes the release's; a malformed earlier value is never written back.
+PREV=$(printf 'P%.0s' $(seq 43))
+kept_qr() {  # kept_qr WHY TEXT: the last qr kept PREV, all three keys written in one call, saying TEXT
+  { [ "$(tr '\n' ' ' < "$S/co/setenv.out")" = "VITE_AGENT_PACKAGE=com.mdmesh.agent VITE_AGENT_CHECKSUM=$PREV VITE_AGENT_APK_URL=/files/agent.apk " ] \
+    && grep -qF -- "$2" "$S/out" && grep -qF "the console keeps the agent an earlier run verified (signing checksum $PREV)" "$S/out"; } \
+    || { cat "$S/out" "$S/co/setenv.out" >&2; fail "setup.sh's release check: $1 does not keep the earlier verified agent saying \"$2\""; }
+}
+qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" FAKE_5XX=99 FAKE_CODE=000; kept_qr "GitHub unreachable" "Could not reach GitHub"
+qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" FAKE_5XX=99 FAKE_CODE=403; kept_qr "a rate limit" "(HTTP 403: a rate limit"
+qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" FAKE_5XX=99 FAKE_5XX_ON=https://dl/agent.apk
+kept_qr "a failed APK download" "Could not download the release APK"
+qr otherkey "$S/stubs:$PATH" PREV_AGENT_CK="$PREV"; kept_qr "another key's signature" "$INVALID"
+qr unsigned "$S/stubs:$PATH" PREV_AGENT_CK="$PREV"; kept_qr "a release without a signature" "has no manifest signature"
+qr good "$O111" PREV_AGENT_CK="$PREV"; kept_qr "no minisign anywhere" "minisign is unavailable"
+qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV" GITHUB_REPO=; kept_qr "no repo" "No GitHub repo detected"
+qr good "$S/stubs:$PATH" PREV_AGENT_CK="$PREV"
+[ "$(qr_ck)" = "$CK" ] || { cat "$S/out" >&2; fail "setup.sh kept an earlier checksum over the release it verified"; }
+qr otherkey "$S/stubs:$PATH" PREV_AGENT_CK="${PREV}x"; debug_qr "a malformed earlier checksum" "$INVALID"
 
 # install/install-native.sh's release check (its fetch_agent_apk, as the script has it), in the same checkout: with
 # minisign, the good release is fetched and another key's refused; with OpenSSL 3 but no minisign (it checks with
 # minisign only, and has no image to fall back on), the APK is not trusted. Either way the install goes on, saying why.
-sed -n '/^  fetch_agent_apk() {$/,/^  }$/p' "$ROOT/install/install-native.sh" > "$S/co/native.sh"
+sed -n '/^fetch_agent_apk() {$/,/^}$/p' "$ROOT/install/install-native.sh" > "$S/co/native.sh"
 grep -q 'mdm_fetch_release_apk ' "$S/co/native.sh" || fail "install-native.sh's fetch_agent_apk was not found"
 mkdir -p "$S/curl" "$S/tmp"; cp -- "$T/bin/curl" "$S/curl/curl"
 # native RELEASE PATH [NAME=VALUE...]: fetch_agent_apk, run as install-native.sh runs it; its output in $S/out.
 native() {
   local r=$1 p=$2; shift 2
+  : > "$S/rel/$r/fetch.5xx"; : > "$S/co/svc_cat.log"
   ( cd "$S/co" && env -i HOME="$S" TMPDIR="$S/tmp" PATH="$p" FAKE_T="$S/rel/$r" "$@" \
       bash -c 'set -euo pipefail
-        info() { echo "$*"; }; c_yel=""; c_reset=""; GITHUB_REPO=o/r REPO=$PWD LOGFILE=$PWD/native.log AGENT_APK="" AGENT_FETCH_DIR=""
+        info() { echo "$*"; }; c_yel=""; c_reset=""; GITHUB_REPO=${GITHUB_REPO-o/r} REPO=$PWD LOGFILE=$PWD/native.log AGENT_APK="" AGENT_FETCH_DIR=""
+        BASE_DIR=$PWD/../base CLONE_VERSION=${CLONE_VERSION-} INSTALLED_VERSION=${INSTALLED_VERSION-}
+        svc_cat() { echo "svc_cat $1" >> svc_cat.log; [ -f "$1" ] && head -c 65536 -- "$1"; }  # as the installer has it, no account
         . "$1/install/lib/version.sh"; . "$1/install/lib/release.sh"; . ./native.sh; fetch_agent_apk
         echo "AGENT_CK=$AGENT_CK AGENT_APK=${AGENT_APK:+set}"' _ "$ROOT" ) > "$S/out" 2>&1 \
     || { cat "$S/out" >&2; fail "install-native.sh's release check stopped the install ($r)"; }
@@ -460,6 +484,35 @@ grep -qx "AGENT_CK=$CK AGENT_APK=set" "$S/out" || { cat "$S/out" >&2; fail "inst
 native otherkey "$S/curl:$PATH"; native_refused "another key's signature" "signature is invalid (it does not verify with $S/co/release/minisign.pub)"
 native good "$S/curl:$S/nominisign"
 native_refused "OpenSSL 3 without minisign" "minisign is unavailable, so the release manifest cannot be verified and its APK is not trusted"
+# A re-run whose check fails keeps the agent of the release the install runs (INSTALLED_VERSION), from the supervisor's
+# kept manifest of it, verified again: here 9.8.7's. Not used: 9.8.5's, signed by another key; a kept manifest of another
+# version than its name says (9.8.6); 9.8.4's, signed but with a malformed checksum; any kept one without minisign.
+K=$S/base/supervisor/apk; mkdir -p "$K"
+cp -- "$S/m.json" "$K/v9.8.7.manifest.json"; cp -- "$S/k.sig" "$K/v9.8.7.manifest.json.minisig"
+ck_manifest "$CK" 9.8.5 > "$K/v9.8.5.manifest.json"; minisign -S -s "$T/x.key" -m "$K/v9.8.5.manifest.json" >/dev/null
+cp -- "$S/m.json" "$K/v9.8.6.manifest.json"; cp -- "$S/k.sig" "$K/v9.8.6.manifest.json.minisig"
+ck_manifest "${CK%A}\"" 9.8.4 > "$K/v9.8.4.manifest.json"; minisign -S -s "$T/k.key" -m "$K/v9.8.4.manifest.json" >/dev/null
+kept_native() {  # kept_native WHY TEXT: the last native kept the supervisor's kept agent, saying TEXT
+  { grep -qx "AGENT_CK=$CK AGENT_APK=" "$S/out" && grep -qF -- "$2" "$S/out" \
+    && grep -qF "the console keeps the agent an earlier run verified (signing checksum $CK)" "$S/out" \
+    && grep -qE "^svc_cat .*/base/supervisor/apk/v[0-9.]+\.manifest\.json\.minisig$" "$S/co/svc_cat.log"; } \
+    || { cat "$S/out" >&2; fail "install-native.sh's release check: $1 does not keep the agent the supervisor kept"; }
+}
+native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.7; kept_native "another key's signature" "signature is invalid"
+native good "$S/curl:$PATH" INSTALLED_VERSION=9.8.7 FAKE_5XX=99 FAKE_CODE=000; kept_native "GitHub unreachable" "Could not reach GitHub"
+native good "$S/curl:$PATH" INSTALLED_VERSION=9.8.7 FAKE_5XX=99 FAKE_5XX_ON=https://dl/agent.apk
+kept_native "a failed APK download" "Could not download the release APK"
+native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.5; native_refused "a kept manifest by another key" "signature is invalid"
+native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.6; native_refused "a kept manifest of another version" "signature is invalid"
+native otherkey "$S/curl:$PATH" INSTALLED_VERSION=9.8.4; native_refused "a kept manifest with a malformed checksum" "signature is invalid"
+native otherkey "$S/curl:$S/nominisign" INSTALLED_VERSION=9.8.7
+native_refused "a kept manifest without minisign" "minisign is unavailable"
+# The checkout's release (CLONE_VERSION) is looked for too, and the installed one when that has none that passes. With
+# no GitHub repo, the kept agent is kept as well.
+native otherkey "$S/curl:$PATH" CLONE_VERSION=9.8.7 INSTALLED_VERSION=9.8.5; kept_native "the checkout's release kept" "signature is invalid"
+native otherkey "$S/curl:$PATH" CLONE_VERSION=9.8.6 INSTALLED_VERSION=9.8.7; kept_native "the installed release kept" "signature is invalid"
+native good "$S/curl:$PATH" GITHUB_REPO= INSTALLED_VERSION=9.8.7; kept_native "no GitHub repo" "No GitHub repo detected"
+native good "$S/curl:$PATH" GITHUB_REPO=; native_refused "no GitHub repo, nothing kept" "No GitHub repo detected"
 
 # docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
 # runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't

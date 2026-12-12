@@ -84,8 +84,8 @@ public class AgentCheckInAppReconcileTest {
             @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
             @Override public void touchLastUpdate(String n) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
-            @Override public void expireStale(String n, long pendingTtl, long deliveredTtl) { }
-            @Override public void recordConfigApplyDone(String n, Integer id) { }
+            @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
+            @Override public void recordDone(String n, Integer id) { }
             @Override public void upsertState(DeviceState row) {
                 if (state != null) row.setAppsRevision(state.getAppsRevision());   // the upsert never writes it
                 state = row;
@@ -109,14 +109,14 @@ public class AgentCheckInAppReconcileTest {
                 return out;
             }
             /** The kiosk-generation step a config.apply takes is AgentCheckInConfigResyncTest's subject, not this one's. */
-            @Override public boolean claimForDelivery(AgentCommand c, Long at) {
+            @Override public AgentCommand claimForDelivery(AgentCommand c, Long at) {
                 return claimForDelivery(c.getId(), at);
             }
-            @Override public boolean claimForDelivery(Integer id, Long at) {
+            @Override public AgentCommand claimForDelivery(Integer id, Long at) {
                 AgentCommand c = commands.get(id - 1);
                 c.setStatus("delivered");
                 c.setDeliveredAt(at);
-                return true;
+                return c;
             }
             @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
                 AgentCommand c = commands.get(id - 1);

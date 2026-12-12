@@ -133,6 +133,14 @@ public class SeedDefaultsTest {
         assertTrue("post_seed.sql", update.matcher(read("install/sql/post_seed.sql")).find());
     }
 
+    /** post_seed.sql runs on every update too, so it must leave the settings for new devices as the operator set them. */
+    @Test
+    public void onlyTheSeedChoosesTheSettingsForNewDevices() throws Exception {
+        Pattern newDevices = Pattern.compile("createnewdevices|newdeviceconfigurationid", Pattern.CASE_INSENSITIVE);
+        assertFalse("post_seed.sql", newDevices.matcher(read("install/sql/post_seed.sql").replaceAll("(?m)--.*$", "")).find());
+        assertTrue("the seed", newDevices.matcher(read("install/sql/hmdm_init.en.sql").replaceAll("(?m)--.*$", "")).find());
+    }
+
     private static String read(String path) throws Exception {
         return new String(Files.readAllBytes(new File(repoRoot(), path).toPath()), StandardCharsets.UTF_8);
     }

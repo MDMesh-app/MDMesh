@@ -482,7 +482,7 @@ jobs:
           want=$(python3 -c 'import json; print(json.load(open("manifest.json"))["files"]["quickstart.sh"])')
           got=$(sha256sum quickstart.sh | cut -d' ' -f1)
           [ "$want" = "$got" ] || { echo "::error::quickstart.sh is ${got}, but the signed manifest has ${want}"; exit 1; }
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           body_path: release-notes.md
           generate_release_notes: false
@@ -571,7 +571,7 @@ jobs:
           persist-credentials: false
       - id: main   # the PR branches from the commit the images were made from, even if main moves meanwhile
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version-file: web/package.json
           cache: npm

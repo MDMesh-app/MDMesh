@@ -11,6 +11,7 @@ import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
 import android.util.Log
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -182,7 +183,7 @@ class KioskApplier(
     }
 
     /**
-     * Entering supersedes an exit a process death cut off, but the entry is cleared only once this kiosk is locked and
+     * Entering supersedes an exit a process death cut off, but the entry is cleared only once this kiosk is allowed and
      * saved ([lockIn]): until then a death must leave something for the next start to settle. So it is first marked
      * "settle in kiosk" (never finish: the device is being put in a kiosk, not taken out), which relocks whichever
      * kiosk is saved when the process died. False when the mark can't be made durable for a new kiosk, which is then
@@ -221,17 +222,18 @@ class KioskApplier(
         val before = written.value
         var settled = false
         val r = try {
-            lockTo(p).also {
-                if (it == KioskResult.Ok) {
-                    // Only now may its apps run locked: drawn before, a single-app kiosk's app could be refused its
-                    // start.
-                    written.value = Written(p, saved = false)
-                    queueNet()
-                    saveEntered(p, pending)
-                    showAndClaim(show = true)
+            lockTo(p).let { locked ->
+                if (locked != KioskResult.Ok) return@let locked
+                // Only now may its apps run locked: drawn before, a single-app kiosk's app could be refused its
+                // start.
+                written.value = Written(p, saved = false)
+                netQueued().also {
+                    if (it == KioskResult.Ok) {
+                        saveEntered(p, pending)
+                        showAndClaim(show = true)
+                    }
                 }
-                settled = true
-            }
+            }.also { settled = true }
         } finally {
             // Cut off before the save: what was drawn before. Not the store, which may not have heard it yet.
             if (!settled && written.value?.saved == false) written.value = before
@@ -329,16 +331,16 @@ class KioskApplier(
 
     /**
      * The net, run a while after an entry or a return showed the launcher. Locked: [homeOnceLocked]. Still unlocked
-     * with [failClosed] (the screen was usable all along): the launcher is shown and HOME claimed anyway, since a
-     * claimed HOME opens the kiosk, which locks at its start. True when it should look again later.
+     * with the screen [usable]: shown again, and with [failClosed] (usable at the run before too) HOME is claimed
+     * anyway, since a claimed HOME opens the kiosk, which locks at its start. True when it should look again later.
      */
-    suspend fun homeNet(failClosed: Boolean): Boolean = withContext(io) {
+    suspend fun homeNet(usable: Boolean, failClosed: Boolean): Boolean = withContext(io) {
         mutex.withLock {
             when {
                 isLockTaskActive() -> false.also { homeOnceLockedLocked() }
                 store.load() == null || exitPending() -> false
                 setupHolds() -> false.also { holdForSetupLocked() } // #295: no HOME over the setup wizard
-                !failClosed -> true
+                !failClosed -> true.also { if (usable) home.showLauncher() }
                 else -> false.also {
                     warn("kiosk saved but lock task still off: HOME claimed unlocked (fail closed)")
                     home.showLauncher()
@@ -346,6 +348,17 @@ class KioskApplier(
                 }
             }
         }
+    }
+
+    /** The net queued, or a failure: an entry without it stays unhealed if it never locks ([lockIn] backs out). */
+    @Suppress("TooGenericExceptionCaught") // WorkManager's database may refuse the write
+    private suspend fun netQueued(): KioskResult = try {
+        queueNet()
+        KioskResult.Ok
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        KioskResult.Failed("kiosk HOME net not queued: ${e.message ?: e.javaClass.simpleName}")
     }
 
     /** Silent when HOME is ours already (an owned HOME is enabled and claimed): a repeat makes no system call. */

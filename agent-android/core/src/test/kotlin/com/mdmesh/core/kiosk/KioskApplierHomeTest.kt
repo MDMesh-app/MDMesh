@@ -7,6 +7,7 @@ import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.KioskBackgroundImageDto
 import com.mdmesh.proto.KioskThemeDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -36,8 +37,8 @@ class KioskApplierHomeTest {
     }
 
     // #344: each HOME enable and claim announces a HOME change, and an app may show its own UI on it while unlocked.
-    // A fixed wait for the lock (#417) ran out under load. The spike: a death after the launcher was shown, with
-    // nothing saved yet, left a restarted launcher that found no kiosk and stopped the lock.
+    // A fixed wait for the lock (#417) ran out under load. A death after the launcher was shown, with nothing saved
+    // yet, left a restarted launcher that found no kiosk and stopped the lock.
     @Test fun `HOME is claimed only by a run after the lock, and the kiosk is saved before the launcher shows`() =
         runTest {
             val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
@@ -61,7 +62,7 @@ class KioskApplierHomeTest {
             assertEquals(1, c.claims.size)
         }
 
-    // Spike: the run the lock queues and the net both run when the lock-change run starts late.
+    // The run the lock queues and the net both run when the lock-change run starts late.
     @Test fun `a run, net or re-apply that finds HOME ours makes no call`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
@@ -69,7 +70,7 @@ class KioskApplierHomeTest {
         a.homeOnceLocked()
         h.owns = true
         a.homeOnceLocked()
-        assertFalse(a.homeNet(failClosed = true))
+        assertFalse(a.homeNet(usable = true, failClosed = true))
         assertEquals(KioskResult.Ok, a.enter(p))
         assertEquals("only the first run", listOf("claim:true"), h.log)
         assertEquals(1, c.claims.size)
@@ -88,19 +89,24 @@ class KioskApplierHomeTest {
         assertNotNull("left for the exit's resume", j.saved)
     }
 
-    @Test fun `the net claims HOME unlocked only once the screen was usable for its whole delay`() = runTest {
+    // A lock that is only slow mustn't get HOME announced unlocked: the first usable run shows the kiosk again.
+    @Test fun `the net shows the kiosk again at a usable run, and claims HOME unlocked only at the next`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
-        assertFalse("no kiosk", KioskApplier(c, InMemoryKioskStateStore(), h, home) { false }.homeNet(true))
+        val none = KioskApplier(c, InMemoryKioskStateStore(), h, home) { false }
+        assertFalse("no kiosk", none.homeNet(usable = true, failClosed = true))
         val held = KioskApplier(c, InMemoryKioskStateStore(p), h, home, userSetup = waits) { false }
-        assertFalse(held.homeNet(failClosed = true))
+        assertFalse(held.homeNet(usable = true, failClosed = true))
         assertEquals("#295: released over the setup wizard", listOf("claim:false"), h.log)
         h.log.clear()
         val a = KioskApplier(c, InMemoryKioskStateStore(p), h, home) { false }
-        assertTrue("looks again later", a.homeNet(failClosed = false))
+        assertTrue("screen off: looks again later", a.homeNet(usable = false, failClosed = false))
         assertTrue(h.log.isEmpty())
-        assertFalse(a.homeNet(failClosed = true))
-        assertEquals(listOf("launcher", "claim:true"), h.log)
+        assertTrue("usable once: shown again", a.homeNet(usable = true, failClosed = false))
+        assertEquals(listOf("launcher"), h.log)
+        assertTrue(c.claims.isEmpty())
+        assertFalse(a.homeNet(usable = true, failClosed = true))
+        assertEquals(listOf("launcher", "launcher", "claim:true"), h.log)
         assertEquals(1, c.claims.size)
     }
 
@@ -153,21 +159,27 @@ class KioskApplierHomeTest {
         }
     }
 
-    @Test fun `an entry cut off before its save draws the kiosk before it, not what its store last heard`() = runTest {
+    @Test fun `an entry cut off or refused its net draws the kiosk before it, not what its store heard`() = runTest {
         fun kiosk(app: String) = KioskApplyPayload(mode = "single", pinPackage = app, allowedPackages = listOf(app))
         val (old, kA, kB) = listOf(kiosk("com.o"), kiosk("com.a"), kiosk("com.b"))
         val store = LateStore(InMemoryKioskStateStore(old)).apply { hear() }
         val c = FakeController(KioskResult.Ok)
-        var cut = false
-        val a = KioskApplier(c, store, FakeHome(), home, queueNet = { if (cut) error("cut off") }) { true }
+        var net: () -> Unit = {}
+        val a = KioskApplier(c, store, FakeHome(), home, queueNet = { net() }) { true }
         val drawn = java.util.Collections.synchronizedList(mutableListOf<KioskApplyPayload?>())
         val launcher = launch(UnconfinedTestDispatcher(testScheduler)) { a.shown().collect { drawn += it } }
         assertEquals(KioskResult.Ok, a.enter(kA)) // saved, not heard yet
-        cut = true
+        net = { throw CancellationException("cut off") }
         assertEquals("cut off", runCatching { a.enter(kB) }.exceptionOrNull()?.message)
         runCurrent()
+        // A net that can't be queued fails the entry: the kiosk before is put back, its allowlist too.
+        net = { error("WorkManager's database refused the write") }
+        assertTrue(a.enter(kB) is KioskResult.Failed)
+        runCurrent()
+        assertEquals("com.a's allowlist back", listOf("com.a", "com.mdmesh.agent"), c.allowlist)
+        assertEquals(kA, store.load())
         val changes = drawn.filterIndexed { i, k -> i == 0 || k != drawn[i - 1] }
-        assertEquals(listOf(old, kA, kB, kA), changes)
+        assertEquals(listOf(old, kA, kB, kA, kB, kA), changes)
         launcher.cancel()
     }
 
@@ -219,7 +231,7 @@ class KioskApplierHomeTest {
         assertNull(a.drawn())
     }
 
-    // #344 review R7: the claim is no longer the entry's; a failed one is claimed again by the next run.
+    // #344: the claim is no longer the entry's; a failed one is claimed again by the next run.
     @Test fun `a failed HOME claim keeps the kiosk saved, and the next run claims it`() = runTest {
         val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val c = FakeController(KioskResult.Ok).apply { claimResult = KioskResult.Failed("dpm") }
@@ -228,7 +240,7 @@ class KioskApplierHomeTest {
         assertEquals(KioskResult.Ok, a.enter(p))
         assertEquals(p, store.load())
         c.claimResult = KioskResult.Ok
-        assertFalse(a.homeNet(failClosed = false))
+        assertFalse(a.homeNet(usable = true, failClosed = false))
         assertEquals("claimed again", 2, c.claims.size)
     }
 

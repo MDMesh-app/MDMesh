@@ -44,12 +44,12 @@ class KioskGuardWorker @AssistedInject constructor(
             kiosk.homeOnceLocked()
             return Result.success()
         }
-        // Fails closed only after a whole delay of usable screen; while the screen is off or locked, looks again later.
+        // Fails closed at the second usable run in a row (the first shows the kiosk again); off or locked: later.
         val usable = applicationContext.getSystemService(PowerManager::class.java).isInteractive &&
             !applicationContext.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (kiosk.homeNet(failClosed = usable && delay <= NET_FIRST_MS)) {
+        if (kiosk.homeNet(usable, failClosed = usable && inputData.getBoolean(NET_USABLE, false))) {
             val next = if (usable) NET_FIRST_MS else (delay * 2).coerceAtMost(NET_MAX_MS)
-            queueNet(applicationContext, next, again = true)
+            queueNet(applicationContext, next, again = true, usable = usable)
         }
         return Result.success()
     }
@@ -59,6 +59,7 @@ class KioskGuardWorker @AssistedInject constructor(
         const val NAME = "kiosk-guard"
         const val NET_NAME = "kiosk-home-net"
         internal const val NET_DELAY = "delayMs"
+        internal const val NET_USABLE = "usableBefore"
         const val NET_FIRST_MS = 30_000L
         const val NET_MAX_MS = 15 * 60_000L
 
@@ -74,11 +75,13 @@ class KioskGuardWorker @AssistedInject constructor(
 
         /**
          * The net, [delayMs] from now, replacing one queued before, or after this one when it runs [again] (replaced,
-         * the running one would be cancelled). Returns once the queue is durable.
+         * the running one would be cancelled), told whether this run found the screen [usable]. Returns once the queue
+         * is durable.
          */
-        suspend fun queueNet(context: Context, delayMs: Long = NET_FIRST_MS, again: Boolean = false) {
+        suspend fun queueNet(context: Context, delayMs: Long = NET_FIRST_MS, again: Boolean = false,
+            usable: Boolean = false) {
             val run = OneTimeWorkRequestBuilder<KioskGuardWorker>().setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-                .setInputData(workDataOf(NET_DELAY to delayMs)).build()
+                .setInputData(workDataOf(NET_DELAY to delayMs, NET_USABLE to usable)).build()
             val policy = if (again) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
             WorkManager.getInstance(context).enqueueUniqueWork(NET_NAME, policy, run).await()
         }

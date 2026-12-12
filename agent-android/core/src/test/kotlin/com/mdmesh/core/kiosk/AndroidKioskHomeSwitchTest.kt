@@ -21,8 +21,8 @@ class AndroidKioskHomeSwitchTest {
     private val alias = ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
     private val home = AndroidKioskHomeSwitch(context, alias)
 
-    // #344: each write of the alias's state announces a HOME change. The spike: the run the lock queues and the net
-    // can both run, and the second must make no call.
+    // #344: each write of the alias's state announces a HOME change. The run the lock queues and the net can both
+    // run, and the second must make no call.
     @Test fun `setting the alias to the state it has writes nothing`() {
         home.setClaimEnabled(true)
         assertEquals(PackageManager.DONT_KILL_APP, shadowOf(pm).getComponentEnabledSettingFlags(alias))

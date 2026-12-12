@@ -307,8 +307,8 @@ class KioskApplierCrashSafetyTest {
     }
 
     /**
-     * Spike (2026-12): saved only after the launcher was shown, a death there left no kiosk saved, so the restarted
-     * launcher drew none and stopped the lock (13 s and 22 s unlocked). Saved first, it draws the kiosk and keeps it.
+     * Saved only after the launcher was shown, a death there left no kiosk saved, so the restarted launcher drew none
+     * and stopped the lock (13 s and 22 s unlocked on an emulator). Saved first, it draws the kiosk and keeps it.
      */
     @Test fun `a death after the launcher is shown leaves the kiosk saved, so the restarted launcher keeps it`() =
         runTest {
@@ -323,7 +323,7 @@ class KioskApplierCrashSafetyTest {
             assertEquals("and HOME claimed once locked", listOf("claim:true"), after.log)
         }
 
-    /** #344 review R1: a lock-change run while a cut-off remote exit is pending leaves the exit to its resume. */
+    /** #344: a lock-change run while a cut-off remote exit is pending leaves the exit to its resume. */
     @Test fun `a cut-off exit and the run its relock queues still finish the exit`() = runTest {
         val j = MemJournal().apply { saved = ExitJournal.Pending(true, false, ExitJournal.fingerprint(kioskA)) }
         val store = InMemoryKioskStateStore(); store.save(kioskA)

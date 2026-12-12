@@ -4,11 +4,6 @@
 -- matches nothing until the seed/migrations have created rows. Requires the schema to exist
 -- (run it after Liquibase has finished first boot).
 
--- QR/token enrollment creates the device row on demand — that needs the settings flag ON and a
--- default configuration (devices.configurationid is NOT NULL; the init seed sets neither, and
--- without them every /agent/v1/enroll fails). COALESCE keeps a previously chosen default config.
-UPDATE settings SET createnewdevices=true, newdeviceconfigurationid=COALESCE(newdeviceconfigurationid, (SELECT MIN(id) FROM configurations));
-
 -- Older seeds gave the three demo configurations the same QR keys on every install; replace any of those still in
 -- place with a random key (Liquibase changeset 26.10.13-configurations-new-qrCodeKeys does the same at server start).
 -- Matches nothing once they are gone, so re-running is a no-op. gen_random_uuid() needs PostgreSQL 13+.

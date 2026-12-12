@@ -90,12 +90,12 @@ public class AgentCheckInLimitsTest {
             statuses.add(status);
         }
         boolean expireFails;
-        @Override public void expireStale(String n, long a, long b) {
+        @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) {
             if (expireFails) {
                 throw new PersistenceException(new SQLException("failed", "08006"));
             }
         }
-        @Override public void recordConfigApplyDone(String n, Integer id) { }
+        @Override public void recordDone(String n, Integer id) { }
         @Override public void updateDeviceCapabilities(String n, String json) { storedCaps.add(json); }
         @Override public String getDeviceCapabilities(String n) {
             capabilityReads++;

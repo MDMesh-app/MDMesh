@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { OUT, PARTS, SHOTS, THEMES, T, closeBrowser, fontCSS, openPage, readJSON, shot } from './common.mjs';
-import { AGENT as AGENT_VERSION, RUNNING } from './versions.mjs';
+import { AGENT as AGENT_VERSION, NEWEST } from './versions.mjs';
 
 const CARDS = readJSON(path.join(SHOTS, 'cards.json'));
 
@@ -70,11 +70,11 @@ function heroHTML(theme) {
 .shot .frame{position:absolute;inset:0;border-top-left-radius:${12 * zoom}px;box-shadow:inset 1px 1px 0 ${dark ? 'rgba(255,255,255,.09)' : 'rgba(21,24,29,.10)'}}
 .under{position:absolute;left:${ox}px;top:${oy}px;right:0;bottom:0;border-top-left-radius:${12 * zoom}px;box-shadow:-10px -6px 60px -10px rgba(${c.shadow},${dark ? '.6' : '.12'});
   -webkit-mask-image:linear-gradient(90deg,#000 50%,transparent),linear-gradient(180deg,#000 50%,transparent);-webkit-mask-composite:source-in}`;
-  // The floating cards repeat what the screen says (2 devices need attention) and the running release, verified.
+  // The floating cards repeat what the screen says (2 devices need attention) and show the newest release, verified.
   const body = `<div class="card"><div class="sg"></div><div class="sgv"></div><div class="under"></div>
   <div class="shot"><img src="${shot('screen-overview', theme)}"><div class="frame"></div></div>
   <div class="scard" style="left:1340px;top:396px"><span class="lab"><span class="sdot"></span>Needs attention</span><span class="val">2</span></div>
-  <div class="scard" style="left:1870px;top:1150px"><span class="okb">${check}Signature verified</span><span class="sub">${RUNNING}</span></div></div>`;
+  <div class="scard" style="left:1870px;top:1150px"><span class="okb">${check}Signature verified</span><span class="sub">${NEWEST}</span></div></div>`;
   return page(theme, W, H, css, body);
 }
 

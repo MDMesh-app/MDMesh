@@ -33,6 +33,7 @@ import { EXT_SOURCES, SHA256_HEX, isBundleName, isHostedHere, type DeploySubject
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes } from './appsModel';
+import { apiErrorText } from '../api/errorText';
 
 type Mode = 'upload' | 'link';
 
@@ -153,7 +154,6 @@ export function AppsCustom({
       return;
     }
     if (!f.name.toLowerCase().endsWith('.apk')) {
-      toast.push('err', 'Not an APK', 'Drop an .apk, .xapk, .apks, .apkm or .zip file.');
       setBundle(null);
       setFile({ name: f.name, size: f.size, read: false, error: 'Not an Android app. Choose an .apk or a split bundle.' });
       return;
@@ -207,10 +207,10 @@ export function AppsCustom({
             toast.push('ok', 'APK ready', 'Details filled in — review and deploy.');
           }
         } else {
-          toast.push('ok', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
+          toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
         }
       } catch {
-        toast.push('ok', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
+        toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
       }
     } catch (e) {
       toast.push('err', 'Upload failed', errorText(e));
@@ -354,7 +354,7 @@ export function AppsCustom({
         toast.push('ok', 'Already in Library', 'This app is already in your Library — you can assign it to a configuration.');
         return existing.id;
       }
-      toast.push('err', 'Could not add to Library', e instanceof Error ? e.message : 'The server rejected the save.');
+      toast.push('err', 'Could not add to Library', apiErrorText(e) || 'The server rejected the save.');
       return undefined;
     } finally {
       setSavingToLibrary(false);
@@ -387,7 +387,7 @@ export function AppsCustom({
 
   const versionText = [version, vc ? `(code ${vc})` : ''].filter(Boolean).join(' ') || '—';
   const saved = !!savedAppId;
-  const addDisabled = uploading || savingToLibrary || saved || !pkg.trim() || !hasInstallable;
+  const addDisabled = uploading || saved || !pkg.trim() || !hasInstallable;
   const deployDisabled = uploading || savingToLibrary || !hasSource;
 
   return (
@@ -544,9 +544,11 @@ export function AppsCustom({
                   variant="primary"
                   icon={saved ? <IconCheck size={16} /> : <IconPlus size={16} />}
                   disabled={addDisabled}
+                  pending={savingToLibrary}
+                  pendingLabel="Adding…"
                   onClick={() => void saveToLibrary()}
                 >
-                  {saved ? 'In library' : savingToLibrary ? 'Adding…' : 'Add to library'}
+                  {saved ? 'In library' : 'Add to library'}
                 </Button>
               ) : null}
               {onDeploy ? (

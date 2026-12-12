@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { apiErrorText } from './errorText';
 
 // Applications library — see com.hmdm.rest.resource.ApplicationResource (@Path /private/applications).
 // All responses use the {status,data} envelope (apiClient unwraps to data).
@@ -175,7 +176,7 @@ const bundleMessages: Record<string, string> = {
 /** What a failed bundle upload says, by the server's error key. */
 export function bundleErrorText(e: unknown): string {
   const message = e instanceof Error ? e.message : '';
-  return bundleMessages[message] ?? message;
+  return bundleMessages[message] ?? apiErrorText(e);
 }
 
 /** Upload a split-APK bundle; the server unpacks it and returns the hosted parts. */

@@ -8,12 +8,14 @@ import com.hmdm.persistence.domain.UserRolePermission;
 import com.hmdm.plugin.persistence.mapper.PluginMapper;
 import com.hmdm.plugin.service.PluginStatusCache;
 import com.hmdm.rest.json.LookupItem;
+import com.hmdm.rest.json.Response;
 import com.hmdm.rest.resource.support.ExtensionPoints;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import javax.ws.rs.BadRequestException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -184,6 +186,18 @@ public final class Fakes {
         for (int id : configurationIds) items.add(new LookupItem(id, "c" + id));
         u.setConfigurations(items);
         return u;
+    }
+
+    /** The message a refusal's 400 carries in its ERROR envelope; fails when {@code call} isn't refused with one. */
+    public static String badRequestMessage(Runnable call) {
+        try {
+            call.run();
+        } catch (BadRequestException e) {
+            Object body = e.getResponse().getEntity();
+            if (!(body instanceof Response)) throw new AssertionError("a 400 without the ERROR envelope: " + body);
+            return ((Response) body).getMessage();
+        }
+        throw new AssertionError("not refused");
     }
 
     public static <E> List<E> list(E... items) {

@@ -12,6 +12,8 @@ export interface DevicesState {
   configurations: Record<string, ConfigurationLookup>;
   loading: boolean;
   error: string | null;
+  /** The list is a server's answer: false before the first one, after a failure, and while a retry of it runs. */
+  known: boolean;
   /** The search value the shown list answers (the latest request's, once its answer is in). */
   query: string;
   /** Loads the list for `value`; an answer that arrives after a newer request's is dropped. */
@@ -41,6 +43,7 @@ export function useDevices(
   >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [known, setKnown] = useState(false);
   const [query, setQuery] = useState(initialValue);
   // Every request takes the next number; only the latest one's answer is applied, so a slow earlier search can
   // never overwrite a newer one (or a list loaded after unmount, which bumps it too).
@@ -59,9 +62,11 @@ export function useDevices(
         setTotal(res.devices?.totalItemsCount ?? 0);
         setConfigurations(res.configurations ?? {});
         setQuery(value);
+        setKnown(true);
       } catch (err) {
         if (mine !== seq.current) return;
         setError(messageFor(err));
+        setKnown(false);
         setDevices([]);
         setTotal(0);
         setQuery(value);
@@ -77,5 +82,5 @@ export function useDevices(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reload]);
 
-  return { devices, total, configurations, loading, error, query, reload };
+  return { devices, total, configurations, loading, error, known, query, reload };
 }

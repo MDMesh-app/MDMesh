@@ -40,8 +40,13 @@
   cursor: pointer;
   transition: background-color var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease);
 }
-.v2 .v2-configs-chooser__opt:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-configs-chooser__opt:hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-configs-chooser__opt:active {
+  background: var(--pressed);
 }
 .v2 .v2-configs-chooser__opt.is-on {
   background: var(--row-selected);

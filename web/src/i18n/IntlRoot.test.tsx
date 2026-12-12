@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { FormattedMessage } from 'react-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
+import { apiErrorText, setErrorTextLocale } from '../api/errorText';
 import { IntlRoot } from './IntlRoot';
 import { LOCALE_KEY, resolveLocale } from './locales';
 
@@ -19,6 +21,7 @@ const Hello = () => <FormattedMessage id="test.hello" defaultMessage="Hello" />;
 // Not set, so a test sees only what IntlRoot sets.
 afterEach(() => {
   document.documentElement.lang = '';
+  setErrorTextLocale('en');
 });
 
 describe('resolveLocale', () => {
@@ -47,6 +50,14 @@ describe('IntlRoot', () => {
     expect(await screen.findByText('Hallo')).toBeTruthy();
     expect(screen.queryByText('Hello')).toBeNull();
     expect(document.documentElement.lang).toBe('xx');
+  });
+
+  it('gives the console’s locale to the server error text', async () => {
+    localStorage.setItem(LOCALE_KEY, 'xx');
+    render(<IntlRoot><Hello /></IntlRoot>);
+    release({ 'test.hello': 'Hallo', 'api.error.permissionDenied': 'Nicht erlaubt.' });
+    await screen.findByText('Hallo');
+    expect(apiErrorText(new ApiError('error.permission.denied', 'ERROR', 200))).toBe('Nicht erlaubt.');
   });
 
   it('stays in English when the catalog fails to load', async () => {

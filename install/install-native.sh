@@ -551,6 +551,9 @@ if [ -z "$BASE_URL" ]; then
 fi
 # install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
 [ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before
+# the running server stops.
+mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1
 
 # HTTP port Tomcat listens on. HTTP_PORT=9090 sets it. Otherwise a re-run keeps the port the install already serves on (the
 # HTTP/1.1 connector in its server.xml, read as $SVC_USER), and a fresh install takes 8080: -y takes that default, an
@@ -872,6 +875,20 @@ if [ "$DB_STATE" = seeded ]; then
   else
     SEED=no
     ok "Keeping existing data — $dc device(s), $uc user(s) preserved (code + migrations only)"
+    # Configuration names must keep the rule this release's migration enforces: checked before the server stops.
+    names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
+      1) printf '  %s✗ %s%s\n' "$c_red" "$names" "$c_reset"
+         # The Database step gave the role a new password: give back the one the running server has in ROOT.xml.
+         _old_pw=$(old_root_param JDBC.password)
+         if [ -n "$_old_pw" ] && DB_PASSWORD=$_old_pw role_password_sql ALTER | as_postgres psql -X -q -v ON_ERROR_STOP=1 >> "$LOGFILE" 2>&1; then
+           printf '  %sThe server was not stopped or changed: rename them on Configurations, then re-run.%s\n' "$c_yel" "$c_reset"
+         else
+           printf '  %sRename them with SQL (docs/UPGRADING.md), then re-run: the running server may not reach its database.%s\n' "$c_yel" "$c_reset"
+         fi
+         exit 1 ;;
+      *) printf '  %s⚠ Couldn'\''t check configuration names (%s). The server checks them when it starts.%s\n' \
+           "$c_yel" "${names:-no answer}" "$c_reset" ;;
+    esac
   fi
 fi
 
@@ -884,8 +901,8 @@ step "Fetching the agent APK from GitHub Releases"
 # The agent APK is a release artifact, not a repo file. Pull the latest release's signed APK (+ manifest)
 # and host it at /files/agent.apk, and bake its signing checksum + package into the console build so the
 # provisioning QR matches the hosted APK. Anonymous once the repo is public; honours GITHUB_TOKEN if set.
-# Graceful: if there's no release yet (or it's still private/unreachable), the install continues with
-# debug defaults and you host an APK manually — enrollment just needs a matching APK at /files/agent.apk.
+# Graceful: if the check fails (no release yet, private, unreachable), the install continues with the agent an earlier
+# run verified (the supervisor keeps serving it), or on a first run with the console's debug defaults.
 # The APK is trusted only through the release's signed manifest, as the supervisor does: manifest.json must verify with
 # minisign against release/minisign.pub before its checksum and sha256 are read, and the APK must match that sha256.
 # Anything less (no signature, a bad one, no minisign, a failed download, a mismatch) is refused, with its own message.
@@ -948,50 +965,63 @@ if [ "$_sup_old_deferred" = 1 ] && { [ -z "$_repo_in_env" ] || [ -z "$_token_in_
   info "The existing $SUP_ENV_LEGACY (v0.3.1 or older) is root-owned: its GITHUB_REPO and GITHUB_TOKEN are kept, but read"
   info "  only once this run has handed the tree back, so this release fetch goes without them (pass them once more if needed)"
 fi
-AGENT_APK=""
+AGENT_APK=""; AGENT_CK=""
 # The manifest, its signature and the APK are fetched into one private directory (mktemp -d). The deploy step removes it
 # once the APK is hosted; this EXIT trap removes it on every other way the run ends (_fail, an error under set -e, a
 # signal). It adds an EXIT trap only: the ERR trap above is unchanged and still reports an abort first.
 AGENT_FETCH_DIR=""
 agent_fetch_cleanup() { if [ -n "$AGENT_FETCH_DIR" ]; then rm -rf -- "$AGENT_FETCH_DIR"; AGENT_FETCH_DIR=""; fi; }
 trap agent_fetch_cleanup EXIT
-if [ -n "$GITHUB_REPO" ]; then
-  # fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the APK of the checkout's release (the latest's when that isn't
-  # published) verifies (install/lib/release.sh);
-  # otherwise says why in one line and leaves AGENT_APK empty. Always returns 0, so set -e still stops the run on
-  # anything else.
-  fetch_agent_apk() {
-    local soft=" — console uses debug defaults; host /files/agent.apk manually"
-    AGENT_CK=""
-    # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
-    # would end without a word.
-    AGENT_FETCH_DIR=$(mktemp -d) || { AGENT_FETCH_DIR=""; info "Could not create a temporary directory for the release files${soft}"; return 0; }
-    if mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
-      AGENT_CK=$MDM_AGENT_CK; AGENT_APK="$AGENT_FETCH_DIR/agent.apk"
-    else
-      info "${MDM_RELEASE_PROBLEM}${soft}"
-    fi
-    if [ -n "$MDM_RELEASE_NOTE" ]; then
-      printf '  %s!%s %s. The updater uses it too: re-run with GITHUB_TOKEN=<new token>, or GITHUB_TOKEN= to remove it\n' \
-        "$c_yel" "$c_reset" "$MDM_RELEASE_NOTE"
-    fi
-    return 0
-  }
-  fetch_agent_apk
-  if [ -n "$AGENT_APK" ]; then
-    export VITE_AGENT_PACKAGE="com.mdmesh.agent" VITE_AGENT_CHECKSUM="$AGENT_CK" VITE_AGENT_APK_URL="/files/agent.apk"
-    ok "release agent APK fetched: manifest signature verified, sha256 matches (checksum ${AGENT_CK})"
+# fetch_agent_apk: sets AGENT_APK (and AGENT_CK) when the APK of the checkout's release (the latest's when that isn't
+# published) verifies (install/lib/release.sh). Otherwise, no GITHUB_REPO included, it says why in one line, leaves
+# AGENT_APK empty, and sets AGENT_CK to the agent an earlier run verified when the supervisor kept that release's signed
+# manifest (the checkout's release, else the installed one; checked again, and read as $SVC_USER with svc_cat): a failed
+# check doesn't make it wrong, and the supervisor keeps serving that agent at /files/agent.apk. Always returns 0, so
+# set -e still stops the run on anything else.
+fetch_agent_apk() {
+  local problem="" v
+  AGENT_CK=""; MDM_RELEASE_NOTE=""
+  # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
+  # would end without a word.
+  if [ -z "$GITHUB_REPO" ]; then
+    problem="No GitHub repo detected (set GITHUB_REPO=owner/name), so the release fetch was skipped"
+  elif ! AGENT_FETCH_DIR=$(mktemp -d); then
+    AGENT_FETCH_DIR=""; problem="Could not create a temporary directory for the release files"
+  elif mdm_fetch_release_apk "$GITHUB_REPO" "$REPO/release/minisign.pub" "$AGENT_FETCH_DIR" "$LOGFILE" "$(mdm_repo_version "$REPO")"; then
+    AGENT_CK=$MDM_AGENT_CK; AGENT_APK="$AGENT_FETCH_DIR/agent.apk"
   else
-    agent_fetch_cleanup
+    problem=$MDM_RELEASE_PROBLEM
   fi
+  if [ -n "$problem" ]; then
+    for v in "$CLONE_VERSION" "$INSTALLED_VERSION"; do
+      AGENT_CK=$(mdm_kept_agent_ck "$BASE_DIR/supervisor/apk" "$v" "$REPO/release/minisign.pub" svc_cat) && break
+    done
+    if [ -n "$AGENT_CK" ]; then info "${problem} — the console keeps the agent an earlier run verified (signing checksum ${AGENT_CK})"
+    else info "${problem} — console uses debug defaults: re-run the installer once the release check passes"; fi
+  fi
+  if [ -n "$MDM_RELEASE_NOTE" ]; then
+    printf '  %s!%s %s. The updater uses it too: re-run with GITHUB_TOKEN=<new token>, or GITHUB_TOKEN= to remove it\n' \
+      "$c_yel" "$c_reset" "$MDM_RELEASE_NOTE"
+  fi
+  return 0
+}
+fetch_agent_apk
+if [ -n "$AGENT_APK" ]; then
+  ok "release agent APK fetched: manifest signature verified, sha256 matches (checksum ${AGENT_CK})"
 else
-  info "No GitHub repo detected — skipping release fetch; host /files/agent.apk manually"
+  agent_fetch_cleanup
+fi
+# The QR follows this install's own records only, never VITE_AGENT_* from the caller's environment.
+if [ -n "${AGENT_CK:-}" ]; then
+  export VITE_AGENT_PACKAGE="com.mdmesh.agent" VITE_AGENT_CHECKSUM="$AGENT_CK" VITE_AGENT_APK_URL="/files/agent.apk"
+else
+  unset VITE_AGENT_PACKAGE VITE_AGENT_CHECKSUM VITE_AGENT_APK_URL
 fi
 
 step "Building the admin console"
 # The React console (web/) calls the API at the same origin (/rest), so once it's served from the same
 # Tomcat as the server there's no proxy to configure. Build it to web/dist here; deploy overlays it below.
-# VITE_AGENT_* (exported above from the release, if any) bake the QR's package/checksum/APK URL.
+# VITE_AGENT_* (set above: the release's agent, or the one an earlier run verified) bake the QR's package/checksum/APK URL.
 run "npm ci + vite build (web/)" bash -c 'cd web && npm ci --no-audit --no-fund && npm run build'
 
 step "Tomcat 9 + app deploy"
@@ -1015,6 +1045,10 @@ if [ "$_url_deferred" = 1 ]; then
     || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL=https://mdm.example.com (your public address) set."
   info "Keeping the base URL ${BASE_URL} (read from ROOT.xml after handing the tree back)"
 fi
+# The kept AGENT_ADDRESSES list could not be checked before the stop either; ROOT.xml isn't rewritten until it passes.
+[ "$_old_root_deferred" = 0 ] \
+  || mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" \
+  || _fail "The server stays down until you re-run with AGENT_ADDRESSES set to a valid list (empty for none)."
 if [ "$_sup_old_deferred" = 1 ]; then
   _sup_old=$(svc_cat "$SUP_ENV_LEGACY" 2>>"$LOGFILE") \
     || { _sup_old=; info "Could not read $SUP_ENV_LEGACY as $SVC_USER: the updater settings start from their defaults"; }
@@ -1121,6 +1155,8 @@ X_SMTP_FROM=$(root_param SMTP_FROM smtp.from "mdm@localhost")
 # audit log), comma-separated: env PROXY_ADDRESSES, else what ROOT.xml has (an admin may have added it by hand). A proxy
 # on this host needs no entry. Unlisted, a proxy on another host is limited as one client at sign-in.
 X_PROXY_ADDRESSES=$(root_param PROXY_ADDRESSES proxy.addresses "")
+# The addresses devices may use besides BASE_URL (AGENT_ADDRESSES), comma-separated; empty: BASE_URL only.
+X_AGENT_ADDRESSES=$(root_param AGENT_ADDRESSES agent.addresses "")
 # ROOT.xml carries the DB password, hash.secret and jwt.secretkey: tc_write makes it mode 600.
 tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1140,6 +1176,7 @@ tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
     <Parameter name="usage.scenario"    value="private"/>
     <Parameter name="secure.enrollment" value="0"/>
     <Parameter name="legacy.device.api" value="${X_LEGACY_DEVICE_API}"/>
+    <Parameter name="agent.addresses"   value="${X_AGENT_ADDRESSES}"/>
     <Parameter name="hash.secret"       value="${HASH_SECRET}"/>
     <Parameter name="jwt.secretkey"     value="${JWT_SECRET}"/>
     <Parameter name="plugins.files.directory" value="${BASE_DIR}/plugins"/>
@@ -1341,7 +1378,9 @@ UNIT
   ok "Tomcat started as $SVC_USER (systemd unit ${SVC_UNIT}; enabled at boot)"
 else
   # No systemd (container/chroot): fall back to catalina.sh under the service user.
-  as_svc_user "$CATALINA/bin/catalina.sh" start >> "$LOGFILE" 2>&1
+  # Without fd 9: a ./setup.sh that ran this holds the install's update lock on it, and Tomcat, a daemon, would keep
+  # it for as long as it runs.
+  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- >> "$LOGFILE" 2>&1
   ok "Tomcat started as $SVC_USER (no systemd — not supervised)"
 fi
 
@@ -1414,12 +1453,11 @@ fi
 
 # Shared post-seed repairs (install/sql/post_seed.sql, same file setup.sh pipes in Docker) — run on
 # EVERY install/upgrade, deliberately OUTSIDE the seed gate so upgrades of older installs get them
-# too: the enrollment-settings fix (createnewdevices + a default configuration, without which every
-# /agent/v1/enroll fails) and the legacy seed-app scrub. Idempotent; no-op on an empty database.
+# too (each repair is in that file). Idempotent; no-op on an empty database.
 if mdm_post_seed install/sql/post_seed.sql 2>>"$LOGFILE"; then
-  ok "post-seed repairs applied (enrollment settings + aux-app scrub)"
+  ok "post-seed repairs applied"
 else
-  printf '  %s✗ post-seed repairs failed — device enrollment would not work. Details: %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
+  printf '  %s✗ post-seed repairs failed. Details: %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
   tail -n 15 "$LOGFILE" | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; exit 1
 fi
 

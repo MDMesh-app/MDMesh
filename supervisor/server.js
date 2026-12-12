@@ -642,6 +642,8 @@ function startApply(trigger) {
 function startRollback() {
   if (apply && !isTerminal(apply.phase)) return { ok: false, code: 409, msg: 'an apply/rollback is already in progress' };
   const before = apply;
+  // rollback.sh undoes what .env names now, which an update run outside this supervisor (apply.sh by hand) changed.
+  currentVersion = readCurrentVersion(currentVersion);
   apply = { phase: 'rollback', fromVersion: currentVersion, toVersion: null, trigger: 'rollback', startedAt: Date.now(), finishedAt: null, error: null };
   state.apply = apply; state.refused = refused = null;
   spawnPhases([ROLLBACK_SCRIPT], (code) => {

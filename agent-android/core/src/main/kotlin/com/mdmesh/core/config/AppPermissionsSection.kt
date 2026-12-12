@@ -22,7 +22,7 @@ class AppPermissionsSection(
     private val appPermissions: AppRuntimePermissions,
     private val grantLock: PermissionGrantLock,
     private val installs: PendingInstalls,
-) : KeyedSection<AppPermissionsSection.Rule>("appPermissions") {
+) : KeyedSection<AppPermissionsSection.Rule>(NAME) {
     data class Rule(val packageName: String, val permission: String, val state: String)
 
     override fun entries(doc: ConfigApplyPayload): Map<String, Rule>? = doc.appPermissions?.let(::rulesOf)
@@ -76,6 +76,8 @@ class AppPermissionsSection(
     }
 
     companion object {
+        const val NAME = "appPermissions"
+
         /**
          * The document is reported stale until applied again: at the end of the batch (CheckInCoordinator), or else by
          * the server's re-send.

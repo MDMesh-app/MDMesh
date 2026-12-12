@@ -361,6 +361,17 @@ phase_first() {
     case "$st" in *rolled_back*|*failed*) break ;; esac
   done
   check "Roll back finished: $st" test "$st" = '"phase":"rolled_back"'
+  # The record every reader keys on, and /recovery (this branch's supervisor serves it) rendered from it.
+  dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/update/status > "$WORK/first-rb-status.json" 2>>"$LOG"
+  dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/recovery > "$WORK/first-rb-recovery.html" 2>>"$LOG"
+  check "the Roll back's record: trigger rollback, from 0.5.1 to 0.4.0, the version now current ($(grep -o '"apply":{[^}]*}' "$WORK/first-rb-status.json"))" \
+    node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), a = s.apply;
+      process.exit(a.trigger === "rollback" && a.fromVersion === "0.5.1" && a.toVersion === "0.4.0" && s.current === "0.4.0" ? 0 : 1)' \
+    "$WORK/first-rb-status.json"
+  node "$ROOT/supervisor/recovery-vm.js" "$WORK/first-rb-recovery.html" "$WORK/first-rb-status.json" > "$WORK/first-rb-recovery.out" 2>>"$LOG"
+  check "/recovery titles it: $(head -1 "$WORK/first-rb-recovery.out")" test "$(head -1 "$WORK/first-rb-recovery.out")" = 'Last Roll back'
+  check "/recovery reads it as a Roll back that worked: $(sed -n 2p "$WORK/first-rb-recovery.out" | cut -c1-160)" \
+    grep -qF '<span class="ok">Rolled back</span><span class="mono">0.5.1 → 0.4.0</span>' "$WORK/first-rb-recovery.out"
   check "after Roll back: the server image is 0.4.0 ($(server_image "$d"))" test "$(server_image "$d")" = "ghcr.io/$OWNER/mdmesh-server:0.4.0"
   assert_old_works "$d" "after Roll back:" "$d1" "$d2" "$n0"
   r="$(enroll "$d" "$t2")"

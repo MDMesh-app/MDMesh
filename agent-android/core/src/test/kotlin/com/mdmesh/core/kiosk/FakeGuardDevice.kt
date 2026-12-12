@@ -34,6 +34,10 @@ internal class FakeGuardDevice(
     var installedListings = 0
     /** Called with every policy actually set: a test checks it against lock task's state. */
     var onPolicy: (Int) -> Unit = {}
+    /** Each app's installer of record; absent: none (adb). */
+    val installers = mutableMapOf<String, String>()
+    /** Pairs Android refuses to grant: the call fails and leaves them fixed denied (the worst an OEM does). */
+    val refuseGrant = mutableSetOf<String>()
 
     private fun change(what: String) { beforeChange(what); log += what }
 
@@ -55,6 +59,10 @@ internal class FakeGuardDevice(
     override fun setGrantState(pkg: String, permission: String, state: Int): Boolean {
         val pair = KioskGuard.pair(pkg, permission)
         change("grant:$pair:$state")
+        if (state == PERMISSION_GRANT_STATE_GRANTED && pair in refuseGrant) {
+            fixed[pair] = PERMISSION_GRANT_STATE_DENIED
+            return false
+        }
         when (state) {
             PERMISSION_GRANT_STATE_DEFAULT -> fixed -= pair // the grant itself stays, as on a device
             PERMISSION_GRANT_STATE_GRANTED -> { fixed[pair] = state; granted += pair }
@@ -65,6 +73,7 @@ internal class FakeGuardDevice(
     override fun isGranted(pkg: String, permission: String) = KioskGuard.pair(pkg, permission) in granted
     override fun canAdminGrantSensors() = sensorsGrantable
     override fun requestedRuntimePermissions(pkg: String): List<String>? = apps[pkg]
+    override fun installerOf(pkg: String): String? = installers[pkg]
     /** The apps can't be listed now. */
     var unlistable = false
     /** These pairs' grant states can't be read now. */

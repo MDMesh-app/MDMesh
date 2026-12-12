@@ -53,6 +53,7 @@ import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
 import com.mdmesh.core.sync.HardwareIdSource
+import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.sync.LastCheckIn
 import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
@@ -85,6 +86,7 @@ import com.mdmesh.kiosk.FaultStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.DpmKioskGuardControl
 import com.mdmesh.kiosk.LockTaskKioskController
+import com.mdmesh.kiosk.OverlayAccess
 import com.mdmesh.kiosk.PinAttemptStore
 import com.mdmesh.kiosk.SharedPrefsFaultStore
 import com.mdmesh.kiosk.SharedPrefsPinAttemptStore
@@ -182,6 +184,8 @@ object AgentModule {
             },
             wiping = { wipeHold.held },
             grantLock = grantLock,
+            overlays = OverlayAccess(context),
+            managed = configStore,
             isLockTaskActive = { controller.isLocked(context) },
         )
     }
@@ -345,10 +349,11 @@ object AgentModule {
         installManager: InstallManager,
         applier: ConfigApplier,
         kiosk: KioskApplier,
+        configStore: ConfigStateStore,
     ): CommandHandler =
         AppInstallHandler(
-            installManager,
-            AppInstallHandler.afterInstall({ pkg -> applier.applyAfterInstall(pkg) }, kiosk),
+            installManager::install, installManager::launch,
+            AppInstallHandler.afterInstall(configStore, { pkg -> applier.applyAfterInstall(pkg) }, kiosk),
         )
 
     @Provides
@@ -412,6 +417,7 @@ object AgentModule {
             bootId = { Boot.count(context) },
             userSetup = userSetup,
             guard = guard,
+            queueNet = { KioskGuardWorker.queueNet(context) },
             isLockTaskActive = { kiosk.isLocked(context) },
         )
     }

@@ -137,12 +137,46 @@ public class ConfigReconciler {
      * same document again and again for reporting a revision it never had.
      */
     DesiredConfig currentDocument(Device device, Set<String> deviceTokens) {
-        DesiredConfig doc = currentDocument(device);
+        return forAgent(currentDocument(device), deviceTokens);
+    }
+
+    /** {@code doc} as an agent with {@code deviceTokens} receives it ({@link #currentDocument(Device, Set)}). */
+    private static DesiredConfig forAgent(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
             doc.setAppPermissions(null);
             doc.setRevision(DesiredConfigBuilder.revision(doc));
         }
         return doc;
+    }
+
+    /**
+     * Whether the device applied all of {@code doc} but its app permission rules, which its agent can't apply: the
+     * document has rules, the agent lacks {@code app.runtimePermissions}, and {@code appliedRevision} is the revision
+     * of the document it gets without them. Such a device stays out of sync ({@link #statusRevision}), and nothing the
+     * server sends changes that: only an agent that can apply the rules does.
+     *
+     * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives false
+     */
+    public static boolean appPermissionsUnsupported(DesiredConfig doc, Set<String> deviceTokens,
+                                                    String appliedRevision) {
+        if (doc == null || appliedRevision == null || !hasRulesItCantApply(doc, deviceTokens)) return false;
+        return appliedRevision.equals(revisionWithout(doc));
+    }
+
+    private static boolean hasRulesItCantApply(DesiredConfig doc, Set<String> deviceTokens) {
+        return doc.getAppPermissions() != null && !doc.getAppPermissions().isEmpty()
+                && !managesAppPermissions(deviceTokens);
+    }
+
+    /** The revision of {@code doc} without its app permission section; {@code doc} is left as it was. */
+    private static String revisionWithout(DesiredConfig doc) {
+        List<DesiredAppPermissions> rules = doc.getAppPermissions();
+        doc.setAppPermissions(null);
+        try {
+            return DesiredConfigBuilder.revision(doc);
+        } finally {
+            doc.setAppPermissions(rules);
+        }
     }
 
     private static boolean managesAppPermissions(Set<String> deviceTokens) {
@@ -161,12 +195,7 @@ public class ConfigReconciler {
         if (doc == null) return null;
         List<DesiredAppPermissions> rules = doc.getAppPermissions();
         if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        doc.setAppPermissions(null);
-        try {
-            return DesiredConfigBuilder.revision(doc);
-        } finally {
-            doc.setAppPermissions(rules);
-        }
+        return revisionWithout(doc);
     }
 
     /**
@@ -271,6 +300,11 @@ public class ConfigReconciler {
         ALREADY_QUEUED,
         /** The device already applied the current configuration. */
         IN_SYNC,
+        /**
+         * The device applied all of the configuration but its app permission rules, which its agent can't apply
+         * ({@link #appPermissionsUnsupported}): sending it again changes nothing.
+         */
+        APP_PERMISSIONS_UNSUPPORTED,
         /** The device's agent can't apply configurations. */
         UNSUPPORTED,
         /** The device has no configuration. */
@@ -289,16 +323,18 @@ public class ConfigReconciler {
         String number = device.getNumber();
         Set<String> tokens = AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(number));
         if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens)) return Retry.UNSUPPORTED;
-        DesiredConfig doc;
+        DesiredConfig full;
         try {
-            doc = currentDocument(device, tokens);
+            full = currentDocument(device);
         } catch (IllegalStateException e) {
             logBuildFailed(device, e);
             return Retry.BUILD_FAILED;
         }
-        if (doc == null) return Retry.NO_CONFIGURATION;
+        if (full == null) return Retry.NO_CONFIGURATION;
         com.hmdm.persistence.domain.DeviceState state = commandDAO.getState(number);
         String applied = state == null ? null : state.getAppliedConfigRevision();
+        boolean rulesUnsupported = appPermissionsUnsupported(full, tokens, applied);
+        DesiredConfig doc = forAgent(full, tokens);
         String agentVersion = state == null ? null : state.getAgentVersion();
         boolean agentChanged = state != null
                 && ConfigReconcileDecision.agentChanged(agentVersion, state.getConfigAgentVersion());
@@ -306,7 +342,7 @@ public class ConfigReconciler {
         boolean open = commandDAO.hasOpenOfType(number, DesiredConfigBuilder.COMMAND_TYPE);
         if (ConfigReconcileDecision.decideRetry(tokens, doc.getRevision(), applied, open, agentChanged)
                 != ConfigReconcileDecision.Action.ENQUEUE) {
-            return open ? Retry.ALREADY_QUEUED : Retry.IN_SYNC;
+            return open ? Retry.ALREADY_QUEUED : rulesUnsupported ? Retry.APP_PERMISSIONS_UNSUPPORTED : Retry.IN_SYNC;
         }
         if (!enqueue(number, doc, agentVersion, now)) return Retry.ALREADY_QUEUED;
         logger.info("config.apply queued for {} by Retry apply (revision {} -> {})", number, applied, doc.getRevision());

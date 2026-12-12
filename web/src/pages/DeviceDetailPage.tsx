@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   getDeviceByNumber,
@@ -15,6 +15,7 @@ import {
   forceSync,
   retryConfigApply,
   getDeviceState,
+  capabilityWaitText,
   listCommandHistory,
   queueCommand,
   syncConfigApps,
@@ -40,6 +41,7 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
+  useMediaQuery,
   IconControl,
   IconLock,
   IconPencil,
@@ -77,7 +79,7 @@ import { withCoreParts } from '../ext/core/device';
 import { usePermission } from '../ext/permissions';
 import { commandRequest, type DeviceCommand } from '../ext/types';
 import { DeviceRailGroups } from '../ext/hosts/DeviceRail';
-import { DeviceTabs, useDeviceTabs } from '../ext/hosts/DeviceTabs';
+import { DeviceTabs, DeviceTabsLoading, useDeviceTabs } from '../ext/hosts/DeviceTabs';
 import { DeviceProvider } from '../ext/useDevice';
 import {
   configuredKiosk,
@@ -106,8 +108,11 @@ import {
   validTime,
 } from './deviceDetailFormat';
 import './DeviceDetailPage.css';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
+/** The page stacks into one column at this width (DeviceDetailPage.css). */
+const DEVICE_ONE_COLUMN = '(max-width: 960px)';
 const DAY = 24 * 3600 * 1000;
 
 /* ===============================================================================================================
@@ -160,7 +165,7 @@ function DeviceName({
       setEditing(false);
       toast.push('ok', 'Name saved', next || 'Name cleared.');
     } catch (e) {
-      toast.push('err', 'Rename failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Rename failed', apiErrorText(e));
     } finally {
       setSaving(false);
     }
@@ -237,6 +242,20 @@ const retryMessages = defineMessages({
     defaultMessage: 'The configuration can’t be built. See the server log.',
     description: 'Retry apply: the server could not build the configuration, a server plugin failing on it for example',
   },
+  appPermissionsUnsupported: {
+    id: 'device.retryApply.appPermissionsUnsupported',
+    defaultMessage: 'The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing.',
+  },
+});
+
+const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQueued: { failed: number } }>({
+  someNotQueued: { id: 'device.configApps.someNotQueued', defaultMessage: 'Some configuration apps weren’t queued' },
+  notQueued: {
+    id: 'device.configApps.notQueued',
+    defaultMessage:
+      '{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.',
+    description: 'Install configuration apps: apps that got no install command (no SHA-256, or a server error)',
+  },
 });
 
 /**
@@ -267,6 +286,9 @@ export function DeviceDetailPage() {
   const [dsLoaded, setDsLoaded] = useState(false);
   const [cfgStatus, setCfgStatus] = useState<ConfigStatus | null>(null);
   const [cfgLoaded, setCfgLoaded] = useState(false);
+  // Until the first polling round has settled (answered or failed), "none" can't be told from "not loaded yet": the
+  // status, location, PIN and power facts show placeholders rather than a "none" answer that flips a moment later.
+  const [firstRound, setFirstRound] = useState(true);
   const [history, setHistory] = useState<CommandHistoryItem[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [events, setEvents] = useState<DeviceEvent[]>([]);
@@ -413,6 +435,7 @@ export function DeviceDetailPage() {
     setDsLoaded(false);
     setCfgStatus(null);
     setCfgLoaded(false);
+    setFirstRound(true);
     setHistory([]);
     setHistoryLoaded(false);
     setEvents([]);
@@ -482,6 +505,7 @@ export function DeviceDetailPage() {
       ]);
       running = false;
       if (!on) return;
+      setFirstRound(false);
       if (again) {
         again = false;
         void run();
@@ -526,7 +550,7 @@ export function DeviceDetailPage() {
       // A range runs up to now, so a non-empty answer starts with the device's newest fix.
       if (list[0]) setLatestFix(list[0]);
     } catch (e) {
-      if (current()) setFixesError(e instanceof Error ? e.message : 'Failed to load locations');
+      if (current()) setFixesError(apiErrorText(e) || 'Failed to load locations');
     } finally {
       if (current()) setFixesLoading(false);
     }
@@ -534,7 +558,17 @@ export function DeviceDetailPage() {
 
   useEffect(() => {
     void loadFixes();
-  }, [loadFixes, ds?.updatedAt]);
+  }, [loadFixes]);
+  // A new state report may bring new fixes. The first state answer is covered by the load above, which starts with
+  // it, so only a later report loads them again: a newer one, or the first one from a device that had none.
+  const seenReport = useRef<{ number?: string; at?: number | null }>({});
+  const reportAt = ds?.updatedAt ?? null;
+  useEffect(() => {
+    if (!dsLoaded) return;
+    const seen = seenReport.current;
+    seenReport.current = { number, at: reportAt };
+    if (seen.number === number && reportAt != null && seen.at !== reportAt) void loadFixes();
+  }, [dsLoaded, reportAt, number, loadFixes]);
 
   // Another range: say it is loading rather than show the last range's fixes under the new one's name.
   const changeFixesRange = (hours: number) => {
@@ -561,7 +595,7 @@ export function DeviceDetailPage() {
         })
         .catch((e: unknown) => {
           if (!active) return;
-          setConfigurationError(e instanceof Error && e.message ? e.message : 'request failed');
+          setConfigurationError(apiErrorText(e) || 'request failed');
           t = setTimeout(fetchConfiguration, 15_000);
         });
     void fetchConfiguration();
@@ -582,7 +616,7 @@ export function DeviceDetailPage() {
         if (active) setCfgApps(Array.isArray(apps) ? apps : []);
       })
       .catch((e: unknown) => {
-        if (active) setCfgAppsError(e instanceof Error && e.message ? e.message : 'request failed');
+        if (active) setCfgAppsError(apiErrorText(e) || 'request failed');
       });
     return () => {
       active = false;
@@ -640,7 +674,7 @@ export function DeviceDetailPage() {
       if (connected === false) toast.push('warn', ...notConnected(number, 'sync'));
       else toast.push('ok', 'Sync requested', '');
     } catch (e) {
-      toast.push('err', 'Sync failed', e instanceof Error ? e.message : '');
+      toast.push('err', 'Sync failed', apiErrorText(e));
     } finally {
       setBusy(false);
     }
@@ -660,6 +694,8 @@ export function DeviceDetailPage() {
       if (result === 'inSync') toast.push('ok', 'Already applied', 'The device has the current configuration.');
       else if (result === 'unsupported' || result === 'noConfiguration')
         toast.push('warn', 'Not sent', result === 'unsupported' ? 'The device’s agent is too old for configurations.' : 'The device has no configuration.');
+      else if (result === 'appPermissionsUnsupported')
+        toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.appPermissionsUnsupported));
       else if (result === 'buildFailed')
         toast.push('err', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.buildFailed));
       else if (connected === false) toast.push('warn', ...notConnected(number, 'command'));
@@ -676,7 +712,14 @@ export function DeviceDetailPage() {
     setBusy(true);
     try {
       const res = await syncConfigApps(number);
-      toast.push('ok', 'Install configuration apps queued', `${res.queued} install command${res.queued === 1 ? '' : 's'} queued.`);
+      const queued = `${res.queued} install command${res.queued === 1 ? '' : 's'} queued.`;
+      if (res.failed) {
+        toast.push(
+          'warn',
+          intl.formatMessage(configAppsMessages.someNotQueued),
+          `${queued} ${intl.formatMessage(configAppsMessages.notQueued, { failed: res.failed })}`,
+        );
+      } else toast.push('ok', 'Install configuration apps queued', queued);
       refresh();
     } catch (e) {
       toast.push('err', 'Install configuration apps failed', commandErrorText(e));
@@ -699,7 +742,8 @@ export function DeviceDetailPage() {
       try {
         const res = await queueCommand(number, request());
         const cmdId = (res?.id as number | string | undefined) ?? '';
-        toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
+        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+        else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
         if (nudge?.connected === false) toast.push('warn', ...notConnected(number, 'command'));
@@ -710,7 +754,7 @@ export function DeviceDetailPage() {
         return false;
       }
     },
-    [number, toast, refresh],
+    [number, toast, refresh, intl],
   );
 
   /**
@@ -766,6 +810,16 @@ export function DeviceDetailPage() {
   }
 
   /* ---- derived ---- */
+  // Activity owns the command history (I12); a quiet way there, under Control's actions. On one column (phones) it
+  // comes after the facts instead, rather than between Control and them.
+  const oneColumn = useMediaQuery(DEVICE_ONE_COLUMN);
+  const allActivity = (
+    <div className="v2-device-allact">
+      <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
+        View all activity
+      </LinkButton>
+    </div>
+  );
   const hw = teleObj(tele?.hardware);
   const idn = teleObj(tele?.identity);
   const sec = teleObj(tele?.security);
@@ -835,7 +889,7 @@ export function DeviceDetailPage() {
       offered: false,
       onReturn: openReturn,
       hint: configurationError
-        ? `Couldn’t load ${cfgMid}, so its kiosk isn’t available here: ${configurationError}. Trying again in 15 seconds.`
+        ? `Couldn’t load ${cfgMid}, so its kiosk isn’t available here: ${asSentence(configurationError)} Trying again in 15 seconds.`
         : undefined,
     };
   } else if (configuration.kioskMode !== true) {
@@ -847,7 +901,7 @@ export function DeviceDetailPage() {
       onReturn: openReturn,
       hint: (
         <>
-          Couldn’t load the apps of {cfgMid}, so its kiosk can’t be built: {cfgAppsError}.{' '}
+          Couldn’t load the apps of {cfgMid}, so its kiosk can’t be built: {asSentence(cfgAppsError)}{' '}
           <LinkButton onClick={() => setCfgAppsAttempt((n) => n + 1)}>Retry</LinkButton>
         </>
       ),
@@ -893,9 +947,12 @@ export function DeviceDetailPage() {
             <Skeleton width="50%" />
             <Skeleton height="control" />
           </Card>
-          <Card className="v2-device-main">
-            <SkeletonFacts count={8} />
-          </Card>
+          <div className="v2-device-main">
+            <DeviceTabsLoading {...deviceTabs} idBase={tabsId} />
+            <Card className="v2-device-panel">
+              <SkeletonFacts count={8} />
+            </Card>
+          </div>
           <Card className="v2-device-rail">
             <SkeletonFacts count={6} />
           </Card>
@@ -978,7 +1035,20 @@ export function DeviceDetailPage() {
             ),
         },
       ]
-    : [{ key: 'none', label: 'Location', value: doNotTrack ? 'Not tracked' : 'No fix reported yet' }];
+    : [
+        {
+          key: 'none',
+          label: 'Location',
+          // No fix yet is an answer only once the first round and the saved locations are both in.
+          value: doNotTrack ? (
+            'Not tracked'
+          ) : firstRound || (fixes === null && !fixesError) ? (
+            <Skeleton width="9em" />
+          ) : (
+            'No fix reported yet'
+          ),
+        },
+      ];
 
   const model = teleStr(hw.model);
   const hardwareItems: KeyValueItem[] = [
@@ -990,21 +1060,24 @@ export function DeviceDetailPage() {
     },
     // The Telemetry tab owns the full hardware and network facts; the rail keeps the identity ones, and the rest
     // only while there is no telemetry to show them.
-    ...(tele
+    ...(tele || firstRound
       ? []
       : [{ key: 'storage', label: 'Storage', value: fmtStorage(teleNum(hw.totalStorageBytes), teleNum(dyn.freeStorageBytes)) }]),
     { key: 'serial', label: 'Serial', value: teleStr(idn.serial) ?? device.serial ?? DASH, mono: true },
     { key: 'imei', label: 'IMEI', value: teleStr(idn.imei) ?? device.imei ?? DASH, mono: true },
   ];
   // With telemetry, the Telemetry tab shows the IPs; a public IP only the server knows (none in the report) stays here.
-  const networkItems: KeyValueItem[] = tele
-    ? !teleStr(topTele.publicIp) && device.publicIp
-      ? [{ key: 'public', label: 'Public IP', value: device.publicIp, mono: true }]
-      : []
-    : [
-        { key: 'local', label: 'Local IP', value: teleStr(dyn.ipAddress) ?? DASH, mono: true },
-        { key: 'public', label: 'Public IP', value: teleStr(topTele.publicIp) ?? device.publicIp ?? DASH, mono: true },
-      ];
+  // Until the first report has come (or failed), whether there is telemetry isn't known: no row yet.
+  const networkItems: KeyValueItem[] = firstRound
+    ? []
+    : tele
+      ? !teleStr(topTele.publicIp) && device.publicIp
+        ? [{ key: 'public', label: 'Public IP', value: device.publicIp, mono: true }]
+        : []
+      : [
+          { key: 'local', label: 'Local IP', value: teleStr(dyn.ipAddress) ?? DASH, mono: true },
+          { key: 'public', label: 'Public IP', value: teleStr(topTele.publicIp) ?? device.publicIp ?? DASH, mono: true },
+        ];
   const deviceOwner = typeof sec.isDeviceOwner === 'boolean' ? sec.isDeviceOwner : undefined;
   const ownerSource = deviceOwner ?? device.mdmMode;
   const managementItems: KeyValueItem[] = [
@@ -1071,17 +1144,13 @@ export function DeviceDetailPage() {
                 locationUnknown={!locationRequested && hasLocationCommand}
                 doNotTrack={doNotTrack}
                 agentVersion={ds?.agentVersion}
+                settling={firstRound}
               />
             ) : null}
-            {/* Activity owns the command history (I12); a quiet way there. */}
-            <div className="v2-device-allact">
-              <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
-                View all activity
-              </LinkButton>
-            </div>
+            {oneColumn ? null : allActivity}
           </>
         ),
-        telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.updatedAt} waitsForSetup={waitsForSetup} />,
+        telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
         apps: <AppsTab number={device.number} history={history} loaded={historyLoaded} scan={canEdit && !wiped ? appScan : undefined} />,
         activity: (
           <ActivityTab events={events} eventsLoaded={eventsLoaded} commands={history} commandsLoaded={historyLoaded} now={now} />
@@ -1129,7 +1198,7 @@ export function DeviceDetailPage() {
             <span className="v2-device-presence">
               <Tooltip content={reasonText}>
                 <span>
-                  <StatusText variant="meta" status={presence} />
+                  {firstRound && !wiped ? <Skeleton width="6em" /> : <StatusText variant="meta" status={presence} />}
                 </span>
               </Tooltip>
               {reasonText ? <span className="v2-visually-hidden">: {reasonText}</span> : null}
@@ -1237,6 +1306,7 @@ export function DeviceDetailPage() {
             </a>
           ) : null}
         </aside>
+        {oneColumn && deviceTabs.active === 'control' ? allActivity : null}
       </div>
 
       {shownDialog ? (

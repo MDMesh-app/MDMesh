@@ -7,7 +7,8 @@ import {
   TOO_MANY_MESSAGE,
   type AuthUser,
 } from '../../api/auth';
-import { Button, Callout, Field, IconAlert, Modal, PasswordInput, RuleList, useToast, type Rule } from '../../ui';
+import { Button, Callout, Field, IconAlert, Modal, PasswordInput, RuleList, useRuleMarks, useToast, type Rule } from '../../ui';
+import { apiErrorText } from '../../api/errorText';
 
 /** Also the account editor's minimum (Settings → Users & roles). */
 export const MIN_LENGTH = 8;
@@ -26,6 +27,8 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
   const [busy, setBusy] = useState(false);
   const [wrongCurrent, setWrongCurrent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const marks = useRuleMarks();
+  const { reset: resetMarks } = marks;
   // Typed passwords don't outlive the dialog: cleared once it has finished closing (not during its exit motion).
   useEffect(() => {
     if (open) return;
@@ -33,17 +36,18 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
       setCurrent('');
       setNext('');
       setAgain('');
+      resetMarks();
     }, 300);
     return () => window.clearTimeout(t);
-  }, [open]);
+  }, [open, resetMarks]);
   const rulesId = useId();
   const formId = useId();
 
   const typed = next.length > 0;
   const rules: Rule[] = [
-    { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: typed ? next.length >= MIN_LENGTH : null },
-    { key: 'diff', label: 'Different from your current password', met: typed && current ? next !== current : null },
-    { key: 'match', label: 'Both new passwords match', met: again ? next === again : null },
+    { key: 'len', label: `At least ${MIN_LENGTH} characters`, met: marks.mark('next', typed, next.length >= MIN_LENGTH) },
+    { key: 'diff', label: 'Different from your current password', met: marks.mark('next', typed && !!current, next !== current) },
+    { key: 'match', label: 'Both new passwords match', met: marks.mark('again', !!again, next === again) },
   ];
   const valid = current.length > 0 && next.length >= MIN_LENGTH && next !== current && next === again;
 
@@ -69,7 +73,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
       else if (m === 'error.password.empty') setErr('Enter a new password.');
       else if (m === IMPERSONATED) setErr(IMPERSONATED_MESSAGE);
       else if (m === 'error.permission.denied') setErr('The server refused the change. Sign out and in again, then retry.');
-      else setErr(m || 'The password was not changed.');
+      else setErr(apiErrorText(ex) || 'The password was not changed.');
     } finally {
       setBusy(false);
     }
@@ -80,6 +84,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
       open={open}
       onClose={() => !busy && onClose()}
       dismissOnBackdrop={false}
+      dirty={!busy && !!(current || next || again)}
       size="sm"
       title="Change password"
       description={user?.login ? `For ${user.login}.` : undefined}
@@ -88,13 +93,19 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" size="lg" disabled={!valid || busy}>
-            {busy ? 'Saving…' : 'Change password'}
+          <Button type="submit" form={formId} variant="primary" size="lg" disabled={!valid} pending={busy} pendingLabel="Saving…">
+            Change password
           </Button>
         </>
       }
     >
-      <form id={formId} className="v2-settings-pwform" onSubmit={(e) => void submit(e)} noValidate>
+      <form
+        id={formId}
+        className="v2-settings-pwform"
+        onSubmit={(e) => void submit(e)}
+        onKeyDown={marks.onEnter}
+        noValidate
+      >
         {err ? (
           <Callout tone="alert" role="alert" icon={<IconAlert />}>
             {err}
@@ -120,6 +131,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
             toggleLabel="Show new password"
             value={next}
             onChange={(e) => setNext(e.target.value)}
+            onBlur={() => marks.leave('next')}
             aria-describedby={rulesId}
             required
           />
@@ -131,6 +143,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
             toggleLabel="Show the password typed again"
             value={again}
             onChange={(e) => setAgain(e.target.value)}
+            onBlur={() => marks.leave('again')}
             aria-describedby={rulesId}
             required
           />

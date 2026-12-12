@@ -394,6 +394,7 @@
   margin-right: auto;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
+  font-variant-numeric: tabular-nums;
   color: var(--secondary);
 }
 

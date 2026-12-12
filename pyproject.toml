@@ -1,0 +1,54 @@
+# Release tooling only: MDMesh itself isn't a Python package. `uv run towncrier …` runs the locked towncrier (uv.lock)
+# that renders the changelog fragments in changes/ into CHANGELOG.md at release time (RELEASING.md, step 2).
+[project]
+name = "mdmesh-release-tools"
+version = "0"
+requires-python = ">=3.10"
+
+[dependency-groups]
+dev = ["towncrier==26.9.0"]
+
+[tool.uv]
+package = false
+
+# One fragment per changelog line: changes/<name>.<type>.md (changes/README.md). The types are CHANGELOG.md's section
+# headings, in its order; web/src/whatsnew/changelog.ts FRAGMENT_TYPES lists them too (its test checks they match).
+[tool.towncrier]
+filename = "CHANGELOG.md"
+directory = "changes"
+start_string = "## Unreleased\n"
+title_format = "## v{version} — {project_date}"
+template = "release/changelog-template.md"
+wrap = false
+# Set, even empty, so a file in changes/ whose name isn't <name>.<type>.md fails the build instead of being skipped.
+ignore = []
+
+[[tool.towncrier.type]]
+directory = "upgrading"
+name = "Upgrading"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "heads-up"
+name = "Heads-up"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "new"
+name = "New"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixes"
+name = "Fixes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "under-the-hood"
+name = "Under the hood"
+showcontent = true

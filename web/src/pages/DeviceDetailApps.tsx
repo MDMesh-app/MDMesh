@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { listApplications } from '../api/applications';
+import type { Application } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
 import {
@@ -115,23 +115,11 @@ function downloadCsv(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-/** The library's names for its uploaded apps, by package; empty until it answers, or when it can't be read. */
-function useLibraryNames(): ReadonlyMap<string, string> {
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  useEffect(() => {
-    let active = true;
-    listApplications()
-      .then((list) => {
-        if (!active || !Array.isArray(list)) return;
-        const named = list.filter((a) => !a.system && typeof a.pkg === 'string' && typeof a.name === 'string' && a.name.trim());
-        setNames(new Map(named.map((a) => [a.pkg, a.name.trim()])));
-      })
-      .catch(() => undefined); // a role without the library, or the server down: the device's labels
-    return () => {
-      active = false;
-    };
-  }, []);
-  return names;
+/** The library's names for its uploaded apps, by package; empty while it loads, or when it can't be read. */
+function libraryNames(library: readonly Application[] | null | undefined): ReadonlyMap<string, string> {
+  if (!Array.isArray(library)) return new Map();
+  const named = library.filter((a) => !a.system && typeof a.pkg === 'string' && typeof a.name === 'string' && a.name.trim());
+  return new Map(named.map((a) => [a.pkg, a.name.trim()]));
 }
 
 /**
@@ -144,17 +132,20 @@ export function AppsTab({
   history,
   loaded,
   scan,
+  library,
 }: {
   number: string;
   history: readonly CommandHistoryItem[];
   loaded: boolean;
   scan?: AppScanState;
+  /** The library, as the device page loads it; null while it loads, or when this role can't read it. */
+  library?: readonly Application[] | null;
 }) {
   const titleId = useId();
   const [query, setQuery] = useState('');
   const [showSystem, setShowSystem] = useState(false);
   const latest = useMemo(() => latestScan(history), [history]);
-  const names = useLibraryNames();
+  const names = useMemo(() => libraryNames(library), [library]);
   // An app in the library goes by the name the admin set there, as the library shows it, not the name the app gives
   // itself on the device. The library's system records (Settings, …) and unknown apps keep the device's label.
   const all = useMemo(

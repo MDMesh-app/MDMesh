@@ -13,8 +13,11 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.kiosk.KioskGuardControl
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * Answers a kiosk's permission requests itself and protects its kiosk apps. While lock task is (or may be) active:
@@ -31,7 +34,7 @@ import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
  * - `DISALLOW_APPS_CONTROL` and an uninstall block on every kiosk app;
  * - no installs from unknown sources ([KioskGuardControl.unknownSourcesRestriction]);
  * - `DISALLOW_FACTORY_RESET`, except while a wipe the admin asked for is under way ([wiping]);
- * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk).
+ * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk), unless a kiosk app has overlay access granted.
  *
  * When kiosk ends ([disarm]) the device asks again (or denies again, if it denied before), and the grants made in
  * kiosk are released to ordinary grants the user can revoke (not the rules', the agent's or MDMesh's apps'). Factory
@@ -63,6 +66,8 @@ class KioskGuard(
     private val wiping: () -> Boolean = { false },
     /** Shared with the configuration's rules, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
+    /** The kiosk apps' overlay access ([com.mdmesh.kiosk.OverlayAccess]). No default: without it no app could draw. */
+    private val overlays: OverlayReads,
     /** Keeps the baseline's choice of MDMesh's apps ([settleBaseline]); the default is for tests. */
     private val managed: ConfigStateStore = InMemoryConfigStateStore(),
     /**
@@ -99,6 +104,12 @@ class KioskGuard(
 
     /** Set while an arm runs over an unreadable record: nothing is saved (an older record must not be overwritten). */
     private var transientArm = false
+
+    /**
+     * Apps whose overlay access this process has read, and not heard change since ([overlayAccessChanged]). Any other
+     * app's may have changed unseen: before this process, or while it wasn't a kiosk app.
+     */
+    private val accessRead: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Grants Android refused this process: left to Android, not tried again ([grantApp]). */
     private val refused = mutableSetOf<String>()
@@ -146,7 +157,7 @@ class KioskGuard(
         setPolicy(PERMISSION_POLICY_AUTO_GRANT, failures)
         if (!control.canAdminGrantSensors()) rec = denyUnanswerable(rec, failures)
         setUninstallBlocked(rec.packages, true, failures)
-        kioskRestrictions.forEach { setRestriction(it, true, failures) }
+        kioskRestrictions.forEach { setRestriction(it, held(it, rec.packages), failures) }
         if (!wiping()) setRestriction(FACTORY_RESET, true, failures)
         return result(failures)
     }
@@ -157,7 +168,8 @@ class KioskGuard(
      */
     fun commit(apps: Set<String>): KioskResult {
         val rec = record()
-        val gone = rec?.packages.orEmpty() - (apps - ownPackage)
+        val kiosk = apps - ownPackage
+        val gone = rec?.packages.orEmpty() - kiosk
         if (rec == null || gone.isEmpty() || !control.isDeviceOwner()) return KioskResult.Ok
         val failures = mutableListOf<String>()
         val kept = gone.filterNot { pkg -> control.setUninstallBlocked(pkg, false) }.toSet()
@@ -165,10 +177,45 @@ class KioskGuard(
         val theirs = rec.denied.filter { pairPackage(it) in gone }
         val released = theirs.filter(::releaseDenial).toSet()
         (theirs - released).forEach { failures += "$it could not be released" }
-        if (!save(rec.copy(packages = rec.packages - gone + kept, denied = rec.denied - released))) {
-            failures += RECORD_NOT_SAVED
-        }
+        val packages = rec.packages - gone + kept
+        if (!save(rec.copy(packages = packages, denied = rec.denied - released))) failures += RECORD_NOT_SAVED
+        // The kiosk's own apps: an old app still protected (its block stuck) mustn't keep overlays open.
+        setRestriction(CREATE_WINDOWS, held(CREATE_WINDOWS, kiosk), failures)
         return result(failures)
+    }
+
+    /** Whether a kiosk restriction is held for the kiosk apps [apps]: all are, overlays only while none needs them. */
+    private fun held(restriction: String, apps: Set<String>): Boolean =
+        restriction != CREATE_WINDOWS || !overlaysAllowed(apps)
+
+    /**
+     * Whether a kiosk app has overlay access. The restriction blinds the read, so when an app's access may have changed
+     * unseen (not read in this process since its last change: also an app that joins the kiosk) and the guard holds it,
+     * it is lifted for one read. The caller sets it back unless access is granted: a lift app ops hasn't applied in
+     * time reads "denied".
+     */
+    private fun overlaysAllowed(apps: Set<String>): Boolean {
+        if (overlays.grantedToAny(apps)) return true
+        val unread = apps.filter(accessRead::add)
+        return unread.isNotEmpty() && control.holdsRestriction(CREATE_WINDOWS) == true &&
+            overlays.requestedByAny(unread) && control.setRestriction(CREATE_WINDOWS, false) && liftApplied() &&
+            overlays.grantedToAny(apps)
+    }
+
+    /** App ops applies a restriction's change after the call returns: waits for it, at most [LIFT_WAIT_MS]. */
+    private fun liftApplied(): Boolean {
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LIFT_WAIT_MS)
+        while (overlays.restricted() && System.nanoTime() < end) Thread.sleep(LIFT_POLL_MS)
+        return !overlays.restricted()
+    }
+
+    /**
+     * [pkg]'s overlay access changed: read again when it is next a kiosk app's. True when it is one now, for a run to
+     * read it. A change naming no app (null: the guard's own lift, or any restriction moving) is not one.
+     */
+    fun overlayAccessChanged(pkg: String?): Boolean = pkg != null && run {
+        accessRead -= pkg
+        protects(pkg)
     }
 
     /**
@@ -525,8 +572,14 @@ class KioskGuard(
         private const val SEPARATOR = "|"
         private const val FACTORY_RESET = UserManager.DISALLOW_FACTORY_RESET
 
-        /** Held while armed, lifted when kiosk ends (nothing else in the agent sets them). */
-        private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CREATE_WINDOWS)
+        private const val CREATE_WINDOWS = UserManager.DISALLOW_CREATE_WINDOWS
+
+        /** How long a lift may take to reach app ops (applied after the call returns), and how often it is read. */
+        internal const val LIFT_WAIT_MS = 500L
+        private const val LIFT_POLL_MS = 20L
+
+        /** Held while armed ([held]), lifted when kiosk ends (nothing else in the agent sets them). */
+        private val KIOSK_RESTRICTIONS = listOf(UserManager.DISALLOW_APPS_CONTROL, CREATE_WINDOWS)
 
         /** Sensors an auto-grant can't answer where the admin can't grant them: denied in kiosk, never auto-granted. */
         private val UNANSWERABLE = listOf(
@@ -546,6 +599,8 @@ class KioskGuard(
         private fun pairPackage(pair: String) = pair.substringBefore(SEPARATOR)
 
         /** No guard: for tests and wiring that have none (not the Device Owner, nothing is done). */
-        fun none() = KioskGuard(KioskGuardControl.None, InMemoryGuardRecordStore(), ownPackage = "") { false }
+        fun none() = KioskGuard(
+            KioskGuardControl.None, InMemoryGuardRecordStore(), ownPackage = "", overlays = OverlayReads.None,
+        ) { false }
     }
 }

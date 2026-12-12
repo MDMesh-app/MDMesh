@@ -24,6 +24,7 @@ import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.LoggedRecords
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -46,7 +47,7 @@ class KioskGuardWorkerTest {
     private val applier = KioskApplier(
         FakeController(KioskResult.Ok).apply { allowlist = listOf("com.a", "com.mdmesh.agent") },
         InMemoryKioskStateStore(), FakeHome(), ComponentName("com.mdmesh.agent", "b"),
-        guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent") { true },
+        guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", overlays = OverlayReads.None) { true },
     ) { true }
 
     private fun worker(attempt: Int, a: KioskApplier = applier, netDelay: Long = 0L, usableBefore: Boolean = false) =

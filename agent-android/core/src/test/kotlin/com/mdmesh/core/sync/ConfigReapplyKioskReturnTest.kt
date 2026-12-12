@@ -20,6 +20,7 @@ import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -54,7 +55,7 @@ class ConfigReapplyKioskReturnTest {
         runBlocking { store.save(saved) }
         val kiosk = KioskApplier(
             FakeController(KioskResult.Ok), store, home, ComponentName("com.mdmesh.agent", "b"),
-            guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent") { false },
+            guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", overlays = OverlayReads.None) { false },
         ) { false } // the update ended lock task
         val config = InMemoryConfigStateStore()
         val applier = ConfigApplier(fixedToggles(), kiosk, {}, config, setPowerMode = {})

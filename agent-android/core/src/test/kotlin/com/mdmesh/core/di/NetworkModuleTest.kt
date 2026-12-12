@@ -26,17 +26,12 @@ class NetworkModuleTest {
 
     private val provisioned = "https://mdm.provisioned.test"
 
-    /** A ServerConfigStore whose stored server URL is [url], with no Android runtime behind it. */
+    /** A ServerConfigStore whose files hold [url] as the saved address, with no Android runtime behind it. */
     private fun serverConfig(url: String): ServerConfigStore {
+        // The store reads each file in one getAll (one write's keys); it saves the address as base_url.
         val prefs = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences::class.java),
-        ) { _, method, args ->
-            when (method.name) {
-                "getString" -> url
-                "getInt" -> args?.get(1) // the default, as for a key that isn't there
-                else -> null
-            }
-        } as SharedPreferences
+        ) { _, method, _ -> if (method.name == "getAll") mapOf("base_url" to url) else null } as SharedPreferences
         val context = object : ContextWrapper(null) {
             override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
         }

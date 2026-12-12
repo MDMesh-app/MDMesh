@@ -37,6 +37,11 @@ describe('commandErrorText', () => {
     expect(text('error.agent.device.unknown')).toBe('The server has no device with this number. It may have been deleted.');
   });
 
+  it('shows a server sentence as it is', () => {
+    const noKiosk = 'The device\'s configuration doesn\'t use kiosk mode, so there is no configured kiosk to return to.';
+    expect(commandErrorText(new ApiError(noKiosk, 'ERROR', 200))).toBe(noKiosk);
+  });
+
   it('passes other messages through', () => {
     expect(commandErrorText(new Error('Network error'))).toBe('Network error');
     expect(commandErrorText('nope')).toBe('');

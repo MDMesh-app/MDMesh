@@ -13,6 +13,7 @@ import com.mdmesh.core.capability.CapabilityCollector
 import com.mdmesh.core.capability.CapabilitySource
 import com.mdmesh.core.command.CommandDispatcher
 import com.mdmesh.core.command.CommandHandler
+import com.mdmesh.core.command.DeviceReboot
 import com.mdmesh.core.action.AlertNotifier
 import com.mdmesh.core.action.ResetPasswordTokenStore
 import com.mdmesh.core.action.RingController
@@ -34,6 +35,7 @@ import com.mdmesh.core.command.handlers.DeviceRingStopHandler
 import com.mdmesh.core.command.handlers.DeviceWipeHandler
 import com.mdmesh.core.command.handlers.DpmWipeTarget
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.config.standardSections
 import com.mdmesh.core.location.LocationModeStore
 import com.mdmesh.core.power.PowerModeStore
 import com.mdmesh.core.command.handlers.KioskClearPinLockoutHandler
@@ -52,6 +54,7 @@ import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.LastCheckIn
+import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
@@ -81,6 +84,7 @@ import com.mdmesh.kiosk.FaultStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.DpmKioskGuardControl
 import com.mdmesh.kiosk.LockTaskKioskController
+import com.mdmesh.kiosk.OverlayAccess
 import com.mdmesh.kiosk.PinAttemptStore
 import com.mdmesh.kiosk.SharedPrefsFaultStore
 import com.mdmesh.kiosk.SharedPrefsPinAttemptStore
@@ -90,7 +94,9 @@ import com.mdmesh.oem.OemAdapter
 import com.mdmesh.policy.CapabilityRegistry
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
+import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
@@ -131,14 +137,21 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideRestrictionAccess(@ApplicationContext context: Context, handle: DpmHandle): RestrictionAccess =
+        DpmRestrictionAccess(handle, context.getSystemService(UserManager::class.java))
+
+    @Provides
+    @Singleton
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
         handle: DpmHandle,
+        restrictions: RestrictionAccess,
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
     ): CapabilityRegistry =
         CapabilityRegistry(
-            handle, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold, kioskHold = guard,
+            handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
+            kioskHold = guard,
         )
 
     /**
@@ -169,6 +182,8 @@ object AgentModule {
             },
             wiping = { wipeHold.held },
             grantLock = grantLock,
+            overlays = OverlayAccess(context),
+            managed = configStore,
             isLockTaskActive = { controller.isLocked(context) },
         )
     }
@@ -281,9 +296,9 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun providePolicyApplyHandler(registry: CapabilityRegistry): CommandHandler =
+    fun providePolicyApplyHandler(registry: CapabilityRegistry, applier: ConfigApplier): CommandHandler =
         // A function, not a map: the toggles are resolved per command (Device Owner arrives after process start, #76).
-        PolicyApplyHandler(registry::togglePolicies)
+        PolicyApplyHandler(registry::togglePolicies) { apply -> applier.exclusive(apply) }
 
     @Provides
     @Singleton
@@ -332,10 +347,11 @@ object AgentModule {
         installManager: InstallManager,
         applier: ConfigApplier,
         kiosk: KioskApplier,
+        configStore: ConfigStateStore,
     ): CommandHandler =
         AppInstallHandler(
-            installManager,
-            AppInstallHandler.afterInstall({ pkg -> applier.applyAfterInstall(pkg) }, kiosk),
+            installManager::install, installManager::launch,
+            AppInstallHandler.afterInstall(configStore, { pkg -> applier.applyAfterInstall(pkg) }, kiosk),
         )
 
     @Provides
@@ -414,8 +430,8 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideDeviceRebootHandler(handle: DpmHandle): CommandHandler =
-        DeviceRebootHandler(handle)
+    fun provideDeviceRebootHandler(handle: DpmHandle, pending: PendingResults): CommandHandler =
+        DeviceRebootHandler(DeviceReboot(handle), pending::addNow)
 
     @Provides
     @IntoSet
@@ -455,15 +471,15 @@ object AgentModule {
     @IntoSet
     @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideWipeHandler(
-        @ApplicationContext context: Context,
         handle: DpmHandle,
+        restrictions: RestrictionAccess,
         applier: ConfigApplier,
         wipeHold: FactoryResetWipeHold,
         configStore: ConfigStateStore,
         kiosk: KioskApplier,
     ): CommandHandler =
         DeviceWipeHandler(
-            DpmWipeTarget(handle, context.getSystemService(UserManager::class.java)),
+            DpmWipeTarget(handle, restrictions),
             wipeHold,
             markConfigStale = configStore::markStale,
             // No apply and no kiosk guard step (which sets Factory reset: Block in kiosk) between the lift and the wipe
@@ -503,8 +519,8 @@ object AgentModule {
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, location::set, store,
-        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup)
+    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
+        standardSections(location::set, power::set, store, appPermissions, grantLock), userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

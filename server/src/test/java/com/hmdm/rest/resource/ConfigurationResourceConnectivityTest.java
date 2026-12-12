@@ -11,6 +11,7 @@ import javax.ws.rs.BadRequestException;
 import java.util.ArrayList;
 import java.util.Arrays;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 /** PUT /configurations with a connectivityMode other than adaptive, alwaysOn or null is a 400, before anything is saved. */
@@ -35,10 +36,11 @@ public class ConfigurationResourceConnectivityTest {
         return c;
     }
 
-    @Test(expected = BadRequestException.class)
-    public void anUnknownModeIsABadRequest() {
+    @Test
+    public void anUnknownModeIsABadRequestThatSaysWhy() {
         // Case matters: "AlwaysOn" would have been stored and sent as not managed.
-        new ConfigurationResource().updateConfiguration(withMode("AlwaysOn"));
+        assertEquals("connectivityMode must be adaptive, alwaysOn or null",
+                Fakes.badRequestMessage(() -> new ConfigurationResource().updateConfiguration(withMode("AlwaysOn"))));
     }
 
     @Test(expected = BadRequestException.class)

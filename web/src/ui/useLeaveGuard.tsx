@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
-import { Button } from './Button';
-import { Modal } from './Modal';
+import { DiscardDialog } from './Modal';
 
 /**
  * Asks before unsaved edits are lost ("warn on route leave"): any in-app navigation to another page
@@ -46,30 +45,16 @@ export function useLeaveGuard(dirty: boolean, count: number) {
   );
 
   const dialog = (
-    <Modal
+    <DiscardDialog
       open={blocker.state === 'blocked'}
-      onClose={() => blocker.reset?.()}
-      role="alertdialog"
-      size="sm"
       title="Leave without saving?"
       description={count === 1 ? '1 unsaved change will be lost.' : `${count} unsaved changes will be lost.`}
-      footer={
-        <>
-          <Button size="lg" onClick={() => blocker.reset?.()}>
-            Keep editing
-          </Button>
-          <Button
-            size="lg"
-            variant="danger"
-            onClick={() => {
-              bypassed.current = true;
-              blocker.proceed?.();
-            }}
-          >
-            Leave without saving
-          </Button>
-        </>
-      }
+      leaveLabel="Leave without saving"
+      onKeep={() => blocker.reset?.()}
+      onLeave={() => {
+        bypassed.current = true;
+        blocker.proceed?.();
+      }}
     />
   );
 

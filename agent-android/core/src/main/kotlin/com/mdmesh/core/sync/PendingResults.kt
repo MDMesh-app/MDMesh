@@ -1,11 +1,13 @@
 package com.mdmesh.core.sync
 
 import android.content.Context
+import android.util.Log
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.CommandStatus
 import com.mdmesh.proto.ProtocolJson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.builtins.ListSerializer
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +28,8 @@ class PendingResults(private val backup: Backup = Backup.None) {
     interface Backup {
         fun read(): String?
         fun write(raw: String?)
+        /** Returns once every earlier [write] is on disk. */
+        fun flush() = Unit
 
         object None : Backup {
             override fun read(): String? = null
@@ -37,14 +41,27 @@ class PendingResults(private val backup: Backup = Backup.None) {
      * SharedPreferences: one small value, read once. Each write is committed to disk on one background thread, in
      * order, rather than blocking the caller (a check-in, or a command handler adding its result).
      */
-    private class PrefsBackup(private val context: Context) : Backup {
-        private val prefs by lazy { context.getSharedPreferences("mdm_pending_results", Context.MODE_PRIVATE) }
-        private val writer = Executors.newSingleThreadExecutor { r ->
+    internal class PrefsBackup(
+        private val context: Context,
+        private val writer: ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, "pending-results").apply { isDaemon = true }
-        }
+        },
+    ) : Backup {
+        private val prefs by lazy { context.getSharedPreferences("mdm_pending_results", Context.MODE_PRIVATE) }
         override fun read(): String? = prefs.getString(KEY, null)
         override fun write(raw: String?) {
-            writer.execute { prefs.edit().apply { if (raw == null) remove(KEY) else putString(KEY, raw) }.commit() }
+            writer.execute {
+                val saved = prefs.edit().apply { if (raw == null) remove(KEY) else putString(KEY, raw) }.commit()
+                if (!saved) Log.w(TAG, "pending results not saved")
+            }
+        }
+        /** Waits for [writer], where the writes commit (EventLog's empty `commit()` wouldn't). Never throws; an
+         *  interrupt doesn't end the wait and stays set. */
+        override fun flush() {
+            val written = runCatching { writer.submit {} }.getOrNull() ?: return
+            var interrupted = false
+            while (runCatching { written.get() }.exceptionOrNull() is InterruptedException) interrupted = true
+            if (interrupted) Thread.currentThread().interrupt()
         }
     }
 
@@ -55,6 +72,8 @@ class PendingResults(private val backup: Backup = Backup.None) {
     private val inFlight = mutableListOf<CommandResult>()
 
     private var loaded = false
+    /** Commands whose result [addNow] saved; [add] drops later ones for them (the server keeps the first). */
+    private val savedNow = mutableSetOf<String>()
 
     /** Whatever a dead process left (in flight or not) is due on the next check-in. Read on first use, not at
      *  injection. */
@@ -71,8 +90,21 @@ class PendingResults(private val backup: Backup = Backup.None) {
     fun add(results: List<CommandResult>) {
         load()
         if (results.isEmpty()) return
-        buffer.addAll(results.map(::bounded))
+        buffer.addAll(results.map(::bounded).filterNot { it.commandId in savedNow }) // addNow's result stands
         persist()
+    }
+
+    /** Saves [result] to disk before returning, in place of one buffered for its command, for a handler about to end
+     *  the process. Outside a check-in, a result already drained for that command stays. */
+    fun addNow(result: CommandResult) {
+        synchronized(this) {
+            load()
+            val index = buffer.indexOfFirst { it.commandId == result.commandId }
+            if (index < 0) buffer += bounded(result) else buffer[index] = bounded(result)
+            savedNow += result.commandId
+            persist()
+        }
+        backup.flush()
     }
 
     /**
@@ -133,6 +165,7 @@ class PendingResults(private val backup: Backup = Backup.None) {
         const val MAX_DETAIL_CHARS = 2 * 1024 * 1024
 
         private const val KEY = "results"
+        private const val TAG = "PendingResults"
         private val SERIALIZER = ListSerializer(CommandResult.serializer())
 
         private fun bounded(result: CommandResult): CommandResult {

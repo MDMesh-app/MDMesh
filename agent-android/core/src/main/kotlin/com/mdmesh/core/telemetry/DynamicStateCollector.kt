@@ -14,7 +14,9 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.telephony.TelephonyManager
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.location.LocationCollector
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.proto.DynamicState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -24,6 +26,7 @@ import javax.inject.Singleton
 class DynamicStateCollector @Inject constructor(
     @ApplicationContext private val context: Context,
     private val locationCollector: LocationCollector,
+    private val userSetup: AndroidUserSetup,
 ) {
     @Suppress("DEPRECATION")
     fun collect(): DynamicState {
@@ -40,7 +43,7 @@ class DynamicStateCollector @Inject constructor(
         val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val net = networkInfo()
-        val lockTask = am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        val lockTask = LockTask.on(context)
 
         return DynamicState(
             batteryPct = batteryPercent(level, scale),
@@ -66,6 +69,7 @@ class DynamicStateCollector @Inject constructor(
             uptimeMs = SystemClock.elapsedRealtime(),
             lastBootAt = System.currentTimeMillis() - SystemClock.elapsedRealtime(),
             location = runCatching { locationCollector.collect() }.getOrNull(),
+            kioskWaitsFor = kioskWaitsFor(lockTask, userSetup::waitsNow),
         )
     }
 
@@ -129,6 +133,10 @@ class DynamicStateCollector @Inject constructor(
     }
 
     companion object {
+        /** `"setupWizard"` while a configured kiosk waits for setup ([AndroidUserSetup.waitsNow]) and none runs. */
+        fun kioskWaitsFor(lockTask: Boolean, waits: () -> Boolean): String? =
+            "setupWizard".takeIf { !lockTask && runCatching(waits).getOrDefault(false) }
+
         fun batteryPercent(level: Int, scale: Int): Int =
             if (scale <= 0 || level < 0) -1 else (level * 100 / scale)
 

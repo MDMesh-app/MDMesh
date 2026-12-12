@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.os.UserManager
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -45,7 +46,7 @@ class KioskApplierGuardTest {
     private fun applier(c: FakeController, journal: ExitJournal = ExitJournal.None, kioskOn: Boolean = true) =
         KioskApplier(
             c, store, FakeHome(), home, journal = journal, desiredKioskOn = { kioskOn },
-            guard = KioskGuard(d, records, AGENT) { locked },
+            guard = KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked },
         ) { locked }
 
     private fun armed() =
@@ -76,18 +77,19 @@ class KioskApplierGuardTest {
         store.save(a) // in kiosk, from an agent without a guard
         locked = true
         val h = FakeHome()
-        val guard = KioskGuard(d, records, AGENT) { locked }
+        val guard = KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }
         val app = KioskApplier(controller(), store, h, home, guard = guard) { locked }
         app.reconcileGuard()
         assertEquals(listOf("cleared:com.a"), h.log)
         app.reconcileGuard()
         app.enter(a)
-        assertEquals("only at the first arm", listOf("cleared:com.a"), h.log)
+        assertEquals("only at the first arm (then HOME re-enabled)", listOf("cleared:com.a", "claim:true"), h.log)
     }
 
     @Test fun `a guard first armed before the lock starts nothing`() = runTest {
         val h = FakeHome()
-        KioskApplier(controller(), store, h, home, guard = KioskGuard(d, records, AGENT) { locked }) { locked }.enter(a)
+        val guard = KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }
+        KioskApplier(controller(), store, h, home, guard = guard) { locked }.enter(a)
         assertFalse(h.log.any { it.startsWith("cleared:") })
     }
 
@@ -216,7 +218,7 @@ class KioskApplierGuardTest {
     }
 
     @Test fun `a guard left armed with no kiosk and lock task off is disarmed at start`() = runTest {
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.a"))
         assertEquals(KioskResult.Ok, applier(controller()).reconcileGuard())
         assertFalse(armed())
         assertEquals(PERMISSION_POLICY_PROMPT, d.policy)
@@ -247,7 +249,8 @@ class KioskApplierGuardTest {
     @Test fun `a kiosk left unlocked without an exit is shown again, and only then`() = runTest {
         val h = FakeHome()
         fun app() = KioskApplier(
-            controller(), store, h, home, guard = KioskGuard(d, records, AGENT) { locked },
+            controller(), store, h, home,
+            guard = KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked },
         ) { locked }
         assertFalse("no kiosk saved", app().returnToKiosk())
         store.save(a)
@@ -256,11 +259,46 @@ class KioskApplierGuardTest {
         assertTrue(h.log.isEmpty())
         locked = false // an agent update ended lock task
         assertTrue(app().returnToKiosk())
-        assertEquals("the pinned app afresh, then HOME", listOf("claim:true", "cleared:com.a", "launcher"), h.log)
+        assertEquals("the pinned app afresh, then HOME, enabled after",
+            listOf("cleared:com.a", "launcher", "claim:true"), h.log)
+    }
+
+    @Test fun `a device that auto-granted asks after its kiosk, and what kiosk fixed is released`() = runTest {
+        d.policy = PERMISSION_POLICY_AUTO_GRANT
+        d.apps["com.other"] = listOf(CAMERA)
+        val app = applier(controller())
+        app.enter(a)
+        d.requestUnderPolicy("com.other", CAMERA)
+        locked = true
+        assertEquals(KioskResult.Ok, app.exitAfterUnlock())
+        assertEquals(PERMISSION_POLICY_PROMPT, d.policy)
+        assertEquals(null, d.fixed[KioskGuard.pair("com.other", CAMERA)])
+        assertEquals(0, askedWhileLocked)
+    }
+
+    @Test fun `a guard record that can't be read still has an auto-granting device ask, with no kiosk`() = runTest {
+        for (exit in listOf(false, true)) {
+            d.policy = PERMISSION_POLICY_AUTO_GRANT
+            records.unreadable = true
+            store.save(if (exit) a else null)
+            val app = applier(controller())
+            if (exit) app.exit() else app.reconcileGuard()
+            assertEquals("exit: $exit", PERMISSION_POLICY_PROMPT, d.policy)
+        }
+    }
+
+    @Test fun `the device is never made to ask while anything could lock it`() = runTest {
+        for (why in listOf("allowlist unreadable", "lock task on")) {
+            d.policy = PERMISSION_POLICY_AUTO_GRANT
+            val c = controller().apply { allowlistUnreadable = why == "allowlist unreadable" }
+            locked = why == "lock task on"
+            applier(c).reconcileGuard()
+            assertFalse(why, "policy:$PERMISSION_POLICY_PROMPT" in d.log)
+        }
     }
 
     @Test fun `an allowlist that can't be read keeps an armed guard armed`() = runTest {
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.a"))
         val c = controller().apply { allowlistUnreadable = true }
         assertEquals(KioskResult.Ok, applier(c).reconcileGuard())
         assertTrue(armed())
@@ -285,7 +323,7 @@ class KioskApplierGuardTest {
         }
 
     @Test fun `a saved kiosk is enough to settle on, the allowlist unreadable`() = runTest {
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a", "com.b"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.a", "com.b"))
         store.save(b)
         locked = true
         val c = controller().apply { allowlistUnreadable = true }
@@ -316,7 +354,7 @@ class KioskApplierGuardTest {
     }
 
     @Test fun `an allowlist that can't be read never finishes a disarm a past run left partway`() = runTest {
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.a"))
         records.record = records.record!!.copy(releasing = true)
         val c = controller().apply { allowlistUnreadable = true }
         assertEquals(KioskResult.Ok, applier(c).reconcileGuard())
@@ -325,7 +363,7 @@ class KioskApplierGuardTest {
     }
 
     @Test fun `a record that can't be read at first never starts the pinned app afresh`() = runTest {
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.a"))
         store.save(a)
         locked = true
         var faults = 1
@@ -333,7 +371,8 @@ class KioskApplierGuardTest {
             override fun load() = if (faults-- > 0) throw java.io.IOException("unreadable") else records.load()
         }
         val h = FakeHome()
-        val app = KioskApplier(controller(), store, h, home, guard = KioskGuard(d, flaky, AGENT) { locked }) { locked }
+        val guard = KioskGuard(d, flaky, AGENT, overlays = OverlayReads.None) { locked }
+        val app = KioskApplier(controller(), store, h, home, guard = guard) { locked }
         assertEquals(KioskResult.Ok, app.reconcileGuard())
         assertTrue(armed())
         assertEquals("already armed: nothing is relaunched", emptyList<String>(), h.log)
@@ -350,7 +389,7 @@ class KioskApplierGuardTest {
     }
 
     @Test fun `a record lost outside kiosk leaves no kiosk restriction on the device`() = runTest {
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.a"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.a"))
         records.record = null // storage lost
         assertEquals(KioskResult.Ok, applier(controller()).reconcileGuard())
         assertFalse(UserManager.DISALLOW_APPS_CONTROL in d.restrictions)

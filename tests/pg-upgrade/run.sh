@@ -317,7 +317,7 @@ phase_source() {
   # The clone: the installer and this checkout's compose files, at release tag v9.9.0; .env says the install runs 9.8.0.
   cp docker-compose.yml "$WORK/source-14.yml"
   cp -R -- "$ROOT/setup.sh" "$ROOT/install" "$ROOT/docker-compose.release.yml" "$ROOT/docker-compose.domain.yml" .
-  mkdir supervisor scripts; cp -- "$ROOT/supervisor/mode-guard.sh" supervisor/; cp -- "$SCRIPT" scripts/
+  mkdir supervisor scripts; cp -- "$ROOT/supervisor/mode-guard.sh" "$ROOT/supervisor/updater.sh" supervisor/; cp -- "$SCRIPT" scripts/
   { "${G[@]}" init -q && "${G[@]}" add setup.sh && "${G[@]}" commit -qm release && "${G[@]}" tag v9.9.0; } >>"$LOG" 2>&1
   cp -- "$ROOT/docker-compose.yml" docker-compose.yml
 

@@ -52,6 +52,9 @@ class ConfigApplier(
 ) {
     private val mutex = Mutex()
 
+    /** The last delivered document's result while some of its rules wait for an install ([applyWaitingRules]). */
+    private var waiting: ConfigApplyResult? = null
+
     /**
      * Staff can restore the assigned kiosk locally, including offline. Read the current document under the same
      * lock as config.apply so an older button click cannot restore a kiosk a newer configuration disabled.
@@ -67,7 +70,29 @@ class ConfigApplier(
         kiosk.enter(payload)
     }
 
-    suspend fun apply(doc: ConfigApplyPayload): ConfigApplyResult = locked { applyDeliveredLocked(doc) }
+    suspend fun apply(doc: ConfigApplyPayload): ConfigApplyResult = locked {
+        applyDeliveredLocked(doc).also { r ->
+            waiting = r.takeIf { AppPermissionsSection.INSTALL_PENDING in it.outcomes.values }
+        }
+    }
+
+    /**
+     * The end of the check-in batch that delivered [revision] (CheckInCoordinator): its rules that waited for the
+     * batch's installs are set again, and nothing else, so the commands after it in the batch (a kiosk exit, a policy
+     * change) stand. Returns its result with theirs in place of `install pending`, and reports the revision in sync
+     * again when nothing failed and nothing still waits. Null when none waited, or a newer document came since.
+     */
+    suspend fun applyWaitingRules(revision: String): ConfigApplyResult? = locked {
+        val first = waiting?.takeIf { it.revision == revision } ?: return@locked null
+        waiting = null
+        val doc = store.delivered?.takeIf { it.revision == revision } ?: return@locked null
+        val keys = first.outcomes.filterValues { it == AppPermissionsSection.INSTALL_PENDING }.keys
+        val result = ConfigApplyResult(revision, first.outcomes + sections.flatMap { it.applyKeys(doc, keys).toList() })
+        if (succeeded(result) && AppPermissionsSection.INSTALL_PENDING !in result.outcomes.values) {
+            store.load()?.takeIf { it.revision == revision }?.let(store::save)
+        }
+        result
+    }
 
     /**
      * Runs [block] with no apply in progress and none able to start. `device.wipe` lifts Factory reset: Block

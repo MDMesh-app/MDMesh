@@ -288,9 +288,10 @@ class CheckInCoordinator @Inject constructor(
                     waiting = command.takeIf { result.detail.orEmpty().contains(AppPermissionsSection.INSTALL_PENDING) }
                 }
             }
-            // Rules that waited for this batch's installs: applied now, and their result goes out in place of the
-            // first, so the next check-in reports the configuration applied rather than out of sync for the hour.
-            waiting?.let { pending.addNow(dispatcher.rerun(it)) }
+            // Rules that waited for this batch's installs: only they are set again, after the whole batch, so what the
+            // commands after the configuration changed stands. Their result goes out in place of the first, so the next
+            // check-in reports the configuration applied rather than out of sync for the hour.
+            waiting?.let { dispatcher.rerun(it) }?.let { pending.addNow(it) }
         } finally {
             pendingInstalls.remove(installPackages(data.commands))
         }

@@ -1,6 +1,31 @@
 package com.mdmesh.core.sync
 
 import com.mdmesh.core.command.CommandDispatcher
+import android.Manifest.permission.CAMERA
+import android.content.ComponentName
+import com.mdmesh.core.command.handlers.ConfigApplyHandler
+import com.mdmesh.core.command.handlers.KioskExitHandler
+import com.mdmesh.core.command.handlers.PolicyApplyHandler
+import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.kiosk.FakeController
+import com.mdmesh.core.kiosk.FakeHome
+import com.mdmesh.core.kiosk.KioskApplier
+import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.core.store.InMemoryKioskStateStore
+import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.policy.AppPermissionOutcome
+import com.mdmesh.policy.AppRuntimePermissions
+import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.ResolvedToggles
+import com.mdmesh.policy.TogglePolicy
+import com.mdmesh.proto.ConfigAppPermissions
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.ConfigApplyResult
+import com.mdmesh.proto.ConfigOutcome
+import com.mdmesh.proto.KioskApplyPayload
+import com.mdmesh.proto.ProtocolJson
+import kotlinx.serialization.json.jsonObject
 import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
 import com.mdmesh.core.command.DeviceReboot
@@ -972,6 +997,7 @@ class CheckInCoordinatorTest {
                 ran += command.commandId
                 return CommandResults.done(command, answers.removeFirst())
             }
+            override suspend fun rerun(command: CommandEnvelope): CommandResult = handle(command)
         }
         val installs = PendingInstalls()
         val batch = listOf(cmd("1", "config.apply"), cmd("2", "app.install", "com.a"))
@@ -999,5 +1025,126 @@ class CheckInCoordinatorTest {
         val (ran, reported) = applyThenInstall("applied")
         assertEquals(listOf("1", "2 [com.a]"), ran)
         assertEquals(listOf("1" to "applied", "2" to null), reported)
+    }
+
+    /**
+     * A device with the real applier, kiosk and handlers. The batch is `config.apply` [doc] (rules for `com.a`, which
+     * waits for its install), `app.install com.a`, then [after]; then the next check-in.
+     */
+    private inner class WaitingBatch(scope: TestScope, val doc: ConfigApplyPayload, after: List<CommandEnvelope>) {
+        val installs = PendingInstalls()
+        val controller = FakeController(KioskResult.Ok)
+        val savedKiosk = InMemoryKioskStateStore()
+        val config = InMemoryConfigStateStore()
+        val camera = Toggle("camera")
+        private val installed = mutableSetOf<String>()
+        private val kiosk = KioskApplier(
+            controller, savedKiosk, FakeHome(), ComponentName("com.mdmesh.agent", "b"),
+        ) { false }
+        private val permissions = object : AppRuntimePermissions {
+            override fun set(packageName: String, permission: String, state: String) =
+                if (packageName in installed) AppPermissionOutcome.Applied else AppPermissionOutcome.NotInstalled
+        }
+        private val applier = ConfigApplier(
+            { ResolvedToggles(mapOf(camera.capabilityKey to camera)) }, kiosk, {}, config,
+            appPermissions = permissions, installs = installs,
+        )
+        private val install = object : CommandHandler {
+            override val type = "app.install"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                installed += "com.a"
+                return CommandResults.done(command)
+            }
+        }
+        val api = FakeMdmApi().apply {
+            val apply = CommandEnvelope(
+                commandId = "1", issuedAt = "2026-01-01T00:00:00Z", type = "config.apply", payload = payloadOf(doc),
+            )
+            val batch = listOf(apply, cmd("2", "app.install", "com.a")) + after
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = batch))
+        }
+        private val coordinator = scope.coordinator(
+            api, PendingResults(), pendingInstalls = installs,
+            extraHandlers = listOf(
+                ConfigApplyHandler(applier), install, KioskExitHandler(kiosk),
+                PolicyApplyHandler({ ResolvedToggles(mapOf(camera.capabilityKey to camera)) }) { it() },
+            ),
+        )
+
+        /** The batch, then the next check-in. Returns the results that check-in reported, by command id. */
+        suspend fun run(): Map<String, CommandResult> {
+            coordinator.runOnce()
+            api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+            coordinator.runOnce()
+            return api.checkInRequests.flatMap { it.results }.associateBy { it.commandId }
+        }
+    }
+
+    private class Toggle(override val capabilityKey: String) : TogglePolicy {
+        var enabled: Boolean? = null
+        override fun isSupported() = true
+        override fun setEnabled(enabled: Boolean): PolicyOutcome {
+            this.enabled = enabled
+            return PolicyOutcome.Applied
+        }
+    }
+
+    private fun waitingDoc(revision: String = "r1", kiosk: Boolean = false, camera: Boolean? = null) =
+        ConfigApplyPayload(
+            revision = revision,
+            policies = listOfNotNull(camera?.let { "camera" to it }).toMap(),
+            kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+                .takeIf { kiosk },
+            appPermissions = listOf(ConfigAppPermissions("com.a", mapOf(CAMERA to "grant"))),
+        )
+
+    private fun payloadOf(doc: ConfigApplyPayload) =
+        ProtocolJson.json.encodeToJsonElement(ConfigApplyPayload.serializer(), doc).jsonObject
+
+    @Test fun `a configuration's waiting rules apply once the batch's install ends, and it reports in sync`() =
+        runTest {
+            val device = WaitingBatch(this, waitingDoc(kiosk = true), after = emptyList())
+            val reported = device.run()
+
+            val detail = checkNotNull(reported["1"]?.detail)
+            val outcomes = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), detail).outcomes
+            assertEquals(ConfigOutcome.APPLIED, outcomes["appPermissions.com.a.$CAMERA"])
+            assertEquals(CommandStatus.DONE, reported["1"]?.status)
+            assertEquals("r1", device.config.reportedRevision())
+            assertEquals("the kiosk entered once, by the config.apply", 1, device.controller.enters.size)
+        }
+
+    @Test fun `a kiosk exit after the install in the batch of a waiting configuration stays exited`() = runTest {
+        val device = WaitingBatch(this, waitingDoc(kiosk = true), after = listOf(cmd("3", "kiosk.exit")))
+        val reported = device.run()
+
+        assertEquals(CommandStatus.DONE, reported["3"]?.status)
+        assertTrue("kiosk.exit ran", device.controller.exited)
+        assertNull("the exit reported done stays done: no kiosk saved", device.savedKiosk.load())
+        assertEquals("entered once, by the batch's config.apply", 1, device.controller.enters.size)
+    }
+
+    @Test fun `a policy change after the install in the batch of a waiting configuration stands`() = runTest {
+        val off = CommandEnvelope(
+            commandId = "3", issuedAt = "2026-01-01T00:00:00Z", type = "policy.apply",
+            payload = buildJsonObject { put("policy", "camera"); put("value", false) },
+        )
+        val device = WaitingBatch(this, waitingDoc(camera = true), after = listOf(off))
+        val reported = device.run()
+
+        assertEquals(CommandStatus.DONE, reported["3"]?.status)
+        assertEquals(false, device.camera.enabled)
+    }
+
+    @Test fun `a newer configuration later in the batch is not undone by the waiting one`() = runTest {
+        val newer = CommandEnvelope(
+            commandId = "3", issuedAt = "2026-01-01T00:00:00Z", type = "config.apply",
+            payload = payloadOf(ConfigApplyPayload(revision = "r2", policies = mapOf("camera" to false))),
+        )
+        val device = WaitingBatch(this, waitingDoc(camera = true), after = listOf(newer))
+        device.run()
+
+        assertEquals(false, device.camera.enabled)
+        assertEquals("r2", device.config.reportedRevision())
     }
 }

@@ -54,16 +54,21 @@ class CommandDispatcher(
     }
 
     /**
-     * Runs [command] again, past the once-per-process guard: a `config.apply` whose rules waited for the installs after
-     * it in its batch (CheckInCoordinator). The TTL and wipe checks passed when it first ran.
+     * The [CommandHandler.rerun] of [command], past the once-per-process guard: a `config.apply` whose rules waited for
+     * the installs after it in its batch (CheckInCoordinator). The TTL and wipe checks passed when it first ran.
      */
-    suspend fun rerun(command: CommandEnvelope): CommandResult = run(command)
+    suspend fun rerun(command: CommandEnvelope): CommandResult? =
+        handlersByType[command.type]?.let { handler -> guarded(command) { handler.rerun(command) } }
 
     private suspend fun run(command: CommandEnvelope): CommandResult {
         val handler = handlersByType[command.type]
             ?: return CommandResults.unsupported(command, "unknown command type: ${command.type}")
 
-        return runCatching { handler.handle(command) }.getOrElse {
+        return checkNotNull(guarded(command) { handler.handle(command) })
+    }
+
+    private suspend fun guarded(command: CommandEnvelope, block: suspend () -> CommandResult?): CommandResult? =
+        runCatching { block() }.getOrElse {
             if (it is CancellationException) {
                 // Cut off (a stopped check-in): no result to report, and a re-fetch runs it rather than ignoring it.
                 executed.remove(command.commandId)
@@ -71,7 +76,6 @@ class CommandDispatcher(
             }
             CommandResults.failed(command, it.message ?: "handler threw")
         }
-    }
 
     private fun isExpired(command: CommandEnvelope): Boolean {
         val ttl = command.ttlSeconds ?: return false

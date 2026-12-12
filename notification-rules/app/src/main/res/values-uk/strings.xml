@@ -71,6 +71,7 @@
     <string name="choose_action">Виберіть принаймні одну дію</string>
     <string name="save">Зберегти</string>
     <string name="enter_rule_name">Укажіть назву правила</string>
+    <string name="rule_name_too_long">Не більше %1$d символів</string>
     <string name="enter_trigger_text">Укажіть текст у розділі «Тригер»</string>
     <string name="rule_save_channel_failed">Правило збережено, але не вдалося оновити канал сповіщень</string>
     <string name="rule_save_failed">Не вдалося зберегти правило</string>
@@ -86,6 +87,9 @@
     <string name="match_starts">Починається з</string>
     <string name="match_ends">Закінчується на</string>
     <string name="search_text_hint">Текст для пошуку (без урахування регістру)</string>
+    <string name="search_text_too_long">Не більше %1$d символів</string>
+    <string name="character_count">%1$d/%2$d символів</string>
+    <string name="input_limit_reached">Максимальна довжина — %1$d символів</string>
     <string name="search_fields_help">Пошук виконується окремо в заголовку, тексті та інших доступних полях сповіщення.</string>
     <string name="when_to_trigger">Коли спрацьовувати</string>
     <string name="trigger_appearance_changes">Поява та зміна тексту</string>
@@ -95,16 +99,21 @@
     <string name="cooldown_hint">Інтервал між спрацюваннями, секунд</string>
     <string name="done">Готово</string>
     <string name="enter_search_text">Укажіть текст для пошуку</string>
-    <string name="cooldown_range">Інтервал має бути від 0 до 86400 секунд</string>
+    <string name="cooldown_range">Виберіть інтервал від 0 до 120 секунд із кроком 5 секунд</string>
+    <string name="cooldown_zero_help">0 — без паузи між спрацьовуваннями. Крок — 5 секунд, максимум — 120 секунд.</string>
+    <string name="cooldown_no_delay">Без паузи (0 с)</string>
+    <string name="cooldown_value">%1$d с</string>
     <string name="actions_title">Дії</string>
     <string name="actions_settings_section">Налаштування дій</string>
     <string name="actions_tests_section">Перевірка дій</string>
+    <string name="actions_finish_section">Завершення налаштування</string>
     <string name="actions_system_section">Системні налаштування сповіщень</string>
     <string name="selected_sound_accessibility">Вибраний звук: %1$s</string>
     <string name="play_sound">Відтворювати звук</string>
     <string name="vibrate">Вібрація</string>
     <string name="show_notification">Сповіщення</string>
     <string name="notification_text_hint">Текст сповіщення</string>
+    <string name="notification_text_too_long">Не більше %1$d символів</string>
     <string name="default_match_message">Виявлено збіг</string>
     <string name="choose_sound">Вибрати звук</string>
     <string name="duration_hint">Тривалість звуку та вібрації, секунд (1–120)</string>
@@ -147,7 +156,7 @@
         <item>Містить</item><item>Повний збіг</item><item>Починається з</item><item>Закінчується на</item>
     </string-array>
     <string-array name="trigger_modes">
-        <item>Поява та зміна тексту</item><item>Лише поява</item><item>Кожна подія</item>
+        <item>Кожна подія</item><item>Поява та зміна тексту</item><item>Лише поява</item>
     </string-array>
     <string name="rules_unreadable">Не вдалося прочитати збережені правила, редагування вимкнено. Не видаляйте застосунок; зверніться до розробника по допомогу з відновленням даних.</string>
     <string name="duplicate_rule_text">Правило з таким текстом пошуку вже існує. Змініть текст пошуку, щоб зберегти правило.</string>

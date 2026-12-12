@@ -122,15 +122,25 @@ public final class StoreTest extends AndroidTestCase {
         } finally { prefs.edit().clear().commit(); }
     }
 
-    public void testRulesWithoutStableIdAreRejected() throws Exception {
+    public void testLegacyRulesAreMigratedWithoutLosingRuleSettings() throws Exception {
         SharedPreferences prefs = getContext().getSharedPreferences("store_legacy_toggle_test", Context.MODE_PRIVATE);
         try {
             prefs.edit().clear().commit();
-            prefs.edit().putString("rules", new JSONArray().put(new JSONObject()
-                    .put("name", "Legacy").put("keyword", "old").put("enabled", true)).toString()).commit();
+            JSONObject legacy = new JSONObject().put("name", "Legacy").put("keyword", "old")
+                    .put("enabled", true).put("soundDuration", 12).put("soundVolume", 40);
+            prefs.edit().putString("rules", new JSONArray().put(legacy).toString()).commit();
             Store store = new Store(prefs);
-            assertFalse(store.rulesReadable());
-            assertTrue(store.readRules().isEmpty());
+            assertTrue(store.rulesReadable());
+            java.util.List<Rule> rules = store.readRules();
+            assertEquals(1, rules.size());
+            assertFalse(rules.get(0).id().isEmpty());
+            assertEquals("Legacy", rules.get(0).name());
+            assertEquals("old", rules.get(0).keyword());
+            assertTrue(rules.get(0).enabled());
+            assertEquals(12, rules.get(0).soundDuration());
+            String migrated = prefs.getString("rules", "");
+            assertTrue(migrated.contains(rules.get(0).id()));
+            assertFalse(migrated.contains("soundVolume"));
         } finally { prefs.edit().clear().commit(); }
     }
 

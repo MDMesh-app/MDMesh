@@ -53,7 +53,9 @@ final class RuleBackup {
             if (!id.equals(rule.getString("id"))) throw new JSONException("Rule ID must be trimmed");
             if (!ids.add(id) || !keywords.add(normalizeKeyword(keyword))) throw new JSONException("Duplicate rule");
             for (String key : TEXT) if (rule.has(key)) {
-                if (!(rule.opt(key) instanceof String) || rule.getString(key).length() > 8192) throw new JSONException("Invalid text");
+                if (!(rule.opt(key) instanceof String)
+                        || RuleLimits.characterCount(rule.getString(key)) > RuleLimits.maxTextLength(key))
+                    throw new JSONException("Invalid text");
                 if (!key.equals("soundUri")) next.put(key, rule.getString(key));
             }
             for (String key : BOOLEAN) if (rule.has(key)) {
@@ -61,8 +63,10 @@ final class RuleBackup {
                 if (!key.equals("enabled")) next.put(key, rule.getBoolean(key));
             }
             choice(rule, next, "matchType", "contains", "exact", "starts", "ends");
-            choice(rule, next, "mode", "changed", "new", "all");
-            number(rule, next, "cooldown", 0, 86400);
+            choice(rule, next, "mode", Rule.MODE_CHANGED, Rule.MODE_NEW, Rule.MODE_ALL);
+            number(rule, next, "cooldown", 0, RuleLimits.MAX_COOLDOWN_SECONDS);
+            if (!RuleLimits.isValidCooldown(next.optInt("cooldown", 10)))
+                throw new JSONException("Invalid cooldown");
             number(rule, next, "soundDuration", 1, 120);
             number(rule, next, "revision", 1, Integer.MAX_VALUE);
             if (!sourcePackage.isEmpty()) next.put("sourcePackage", sourcePackage);
@@ -75,14 +79,16 @@ final class RuleBackup {
     private static String requiredText(JSONObject rule, String key) throws JSONException {
         if (!(rule.opt(key) instanceof String)) throw new JSONException("Missing text");
         String value = rule.getString(key).trim();
-        if (value.isEmpty() || value.length() > 8192) throw new JSONException("Invalid text");
+        if (value.isEmpty() || RuleLimits.characterCount(value) > RuleLimits.maxTextLength(key))
+            throw new JSONException("Invalid text");
         return value;
     }
     private static String optionalText(JSONObject rule, String key, String fallback) throws JSONException {
         if (!rule.has(key)) return fallback;
         if (!(rule.opt(key) instanceof String)) throw new JSONException("Invalid text");
         String value = rule.getString(key);
-        if (value.length() > 8192) throw new JSONException("Invalid text");
+        if (RuleLimits.characterCount(value) > RuleLimits.maxTextLength(key))
+            throw new JSONException("Invalid text");
         return value;
     }
     private static String normalizeKeyword(String keyword) {

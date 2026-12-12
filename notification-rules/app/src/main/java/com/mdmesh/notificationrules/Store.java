@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 final class Store {
     private static final Object LOCK = new Object();
@@ -47,14 +48,34 @@ final class Store {
     private List<Rule> parseRules(String data) throws JSONException {
         JSONArray source = new JSONArray(data);
         List<Rule> rules = new ArrayList<>(source.length());
+        JSONArray normalized = new JSONArray();
         Set<String> ids = new HashSet<>();
         Set<String> keywords = new HashSet<>();
+        boolean migrated = false;
         for (int i = 0; i < source.length(); i++) {
             if (!(source.opt(i) instanceof JSONObject)) throw new JSONException("Invalid rule");
-            Rule rule = Rule.fromJson(source.getJSONObject(i));
+            JSONObject stored = source.getJSONObject(i);
+            JSONObject candidate = new JSONObject(stored.toString());
+            Object storedId = candidate.opt("id");
+            if (storedId == null || storedId == JSONObject.NULL
+                    || storedId instanceof String && ((String) storedId).isEmpty()) {
+                candidate.put("id", UUID.randomUUID().toString());
+                migrated = true;
+            } else if (!(storedId instanceof String)) {
+                throw new JSONException("Invalid rule ID");
+            }
+            if (candidate.has("soundVolume")) {
+                candidate.remove("soundVolume");
+                migrated = true;
+            }
+            Rule rule = Rule.fromJson(candidate);
             if (!ids.add(rule.id()) || !keywords.add(normalizedKeyword(rule.keyword())))
                 throw new JSONException("Duplicate rule identity or search text");
             rules.add(rule);
+            normalized.put(candidate);
+        }
+        if (migrated && !prefs.edit().putString("rules", normalized.toString()).commit()) {
+            throw new JSONException("Could not migrate stored rules");
         }
         return rules;
     }

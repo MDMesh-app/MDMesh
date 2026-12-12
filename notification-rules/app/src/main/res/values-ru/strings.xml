@@ -71,6 +71,7 @@
     <string name="choose_action">Выберите хотя бы одно действие</string>
     <string name="save">Сохранить</string>
     <string name="enter_rule_name">Укажите название правила</string>
+    <string name="rule_name_too_long">Максимум %1$d символов</string>
     <string name="enter_trigger_text">Укажите текст в разделе «Триггер»</string>
     <string name="rule_save_channel_failed">Правило сохранено, но не удалось обновить канал уведомлений</string>
     <string name="rule_save_failed">Не удалось сохранить правило</string>
@@ -86,6 +87,9 @@
     <string name="match_starts">Начинается с</string>
     <string name="match_ends">Заканчивается на</string>
     <string name="search_text_hint">Текст для поиска (без учёта регистра)</string>
+    <string name="search_text_too_long">Максимум %1$d символов</string>
+    <string name="character_count">%1$d/%2$d символов</string>
+    <string name="input_limit_reached">Максимальная длина — %1$d символов</string>
     <string name="search_fields_help">Поиск выполняется отдельно в заголовке, тексте и других доступных строках уведомления.</string>
     <string name="when_to_trigger">Когда срабатывать</string>
     <string name="trigger_appearance_changes">Появление и изменение текста</string>
@@ -95,16 +99,21 @@
     <string name="cooldown_hint">Интервал между срабатываниями, секунд</string>
     <string name="done">Готово</string>
     <string name="enter_search_text">Укажите текст для поиска</string>
-    <string name="cooldown_range">Интервал должен быть от 0 до 86400 секунд</string>
+    <string name="cooldown_range">Выберите интервал от 0 до 120 секунд с шагом 5 секунд</string>
+    <string name="cooldown_zero_help">0 — без паузы между срабатываниями. Шаг — 5 секунд, максимум — 120 секунд.</string>
+    <string name="cooldown_no_delay">Без паузы (0 с)</string>
+    <string name="cooldown_value">%1$d с</string>
     <string name="actions_title">Действия</string>
     <string name="actions_settings_section">Настройки действий</string>
     <string name="actions_tests_section">Проверка действий</string>
+    <string name="actions_finish_section">Завершение настройки</string>
     <string name="actions_system_section">Системные настройки уведомлений</string>
     <string name="selected_sound_accessibility">Выбранный звук: %1$s</string>
     <string name="play_sound">Воспроизводить звук</string>
     <string name="vibrate">Вибрация</string>
     <string name="show_notification">Уведомление</string>
     <string name="notification_text_hint">Текст уведомления</string>
+    <string name="notification_text_too_long">Максимум %1$d символов</string>
     <string name="default_match_message">Обнаружено совпадение</string>
     <string name="choose_sound">Выбрать звук</string>
     <string name="duration_hint">Продолжительность звука и вибрации, секунд (1–120)</string>
@@ -147,7 +156,7 @@
         <item>Содержит</item><item>Полное совпадение</item><item>Начинается с</item><item>Заканчивается на</item>
     </string-array>
     <string-array name="trigger_modes">
-        <item>Появление и изменение текста</item><item>Только появление</item><item>Каждое событие</item>
+        <item>Каждое событие</item><item>Появление и изменение текста</item><item>Только появление</item>
     </string-array>
     <string name="rules_unreadable">Не удалось прочитать сохранённые правила, редактирование отключено. Не удаляйте приложение; обратитесь к разработчику за помощью в восстановлении данных.</string>
     <string name="duplicate_rule_text">Правило с таким текстом поиска уже существует. Измените текст поиска, чтобы сохранить правило.</string>

@@ -71,6 +71,7 @@
     <string name="choose_action">Choose at least one action</string>
     <string name="save">Save</string>
     <string name="enter_rule_name">Enter a rule name</string>
+    <string name="rule_name_too_long">Use no more than %1$d characters</string>
     <string name="enter_trigger_text">Enter text in the Trigger section</string>
     <string name="rule_save_channel_failed">Rule saved, but its notification channel could not be updated</string>
     <string name="rule_save_failed">Could not save the rule</string>
@@ -86,6 +87,9 @@
     <string name="match_starts">Starts with</string>
     <string name="match_ends">Ends with</string>
     <string name="search_text_hint">Text to search for (case-insensitive)</string>
+    <string name="search_text_too_long">Use no more than %1$d characters</string>
+    <string name="character_count">%1$d/%2$d characters</string>
+    <string name="input_limit_reached">Maximum length: %1$d characters</string>
     <string name="search_fields_help">The title, text, and other available notification fields are searched separately.</string>
     <string name="when_to_trigger">When to trigger</string>
     <string name="trigger_appearance_changes">On appearance and text changes</string>
@@ -95,16 +99,21 @@
     <string name="cooldown_hint">Minimum interval between triggers, seconds</string>
     <string name="done">Done</string>
     <string name="enter_search_text">Enter text to search for</string>
-    <string name="cooldown_range">Interval must be from 0 to 86400 seconds</string>
+    <string name="cooldown_range">Choose an interval from 0 to 120 seconds in 5-second steps</string>
+    <string name="cooldown_zero_help">0 means no delay between triggers. Values change in 5-second steps; maximum 120 seconds.</string>
+    <string name="cooldown_no_delay">No delay (0 s)</string>
+    <string name="cooldown_value">%1$d s</string>
     <string name="actions_title">Actions</string>
     <string name="actions_settings_section">Action settings</string>
     <string name="actions_tests_section">Test actions</string>
+    <string name="actions_finish_section">Finish setup</string>
     <string name="actions_system_section">System notification settings</string>
     <string name="selected_sound_accessibility">Selected sound: %1$s</string>
     <string name="play_sound">Play sound</string>
     <string name="vibrate">Vibrate</string>
     <string name="show_notification">Show notification</string>
     <string name="notification_text_hint">Notification text</string>
+    <string name="notification_text_too_long">Use no more than %1$d characters</string>
     <string name="default_match_message">A match was detected</string>
     <string name="choose_sound">Choose sound</string>
     <string name="duration_hint">Sound and vibration duration, seconds (1–120)</string>
@@ -147,7 +156,7 @@
         <item>Contains</item><item>Exact match</item><item>Starts with</item><item>Ends with</item>
     </string-array>
     <string-array name="trigger_modes">
-        <item>On appearance and text changes</item><item>On appearance only</item><item>On every event</item>
+        <item>On every event</item><item>On appearance and text changes</item><item>On appearance only</item>
     </string-array>
     <string name="rules_unreadable">Saved rules cannot be read and editing is disabled. Do not uninstall the app; contact the developer for help recovering the data.</string>
     <string name="duplicate_rule_text">A rule with this search text already exists. Change the search text to save this rule.</string>

@@ -9,6 +9,11 @@ Unreleased.
 
 ## Unreleased
 
+- Notify Rules defaults new rules to every event and places the confirmed clear action in the History and Diagnostics title bars.
+- Notify Rules offers repeat intervals from 0 to 120 seconds in 5-second steps, limits rule names to 100 characters and search and notification text to 200 characters, and validates the same limits in imports.
+- Notify Rules migrates saved rules that still contain the retired sound-volume setting, preserving their settings and restoring stable IDs when needed.
+- Notify Rules keeps the title and controls visible on the independently scrolling history and diagnostics screens.
+- Notify Rules provides a Back button on the trigger and action editor screens, labels the completion controls separately from action tests, and uses a checkmark for Done.
 - Home shows the enabled-rule count; the Actions editor separates settings, tests, and system-channel controls and labels the selected sound for screen readers.
 - Notify Rules rules can optionally match notifications from a selected app or the Android system package; the source filter is preserved in version 2 backups.
 - Tapping a Notify Rules alert stops its signal, keeps the alert in the notification shade, and opens the matching rule.

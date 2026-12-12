@@ -25,6 +25,7 @@ package com.hmdm.rest.resource;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import com.hmdm.persistence.CustomerDAO;
+import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.UserDAO;
 import com.hmdm.persistence.domain.Customer;
@@ -263,6 +264,10 @@ public class CustomerResource {
                 return Response.OK();
             }
         } catch (Exception e) {
+            // Two configurations copied into the new account whose names clash there
+            if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, ConfigurationResource.NAME_KEY)) {
+                return Response.DUPLICATE_ENTITY(ConfigurationResource.DUPLICATE_NAME);
+            }
             log.error("Unexpected error when saving customer account {}", customer, e);
             return Response.INTERNAL_ERROR();
         }

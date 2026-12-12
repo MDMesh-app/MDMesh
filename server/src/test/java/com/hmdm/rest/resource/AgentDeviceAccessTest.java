@@ -21,6 +21,7 @@ import com.hmdm.persistence.domain.DeviceSyncRow;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.persistence.domain.User;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
@@ -80,8 +81,19 @@ public class AgentDeviceAccessTest {
     private RolloutResource rollouts;
     private Map<Class<?>, Object> deps;
     private int configurationReads;
+    /** The configurations' kiosk mode, and the configuration a plugin's contributor fails on (null: none). */
+    private boolean kioskMode = true;
+    private Integer brokenConfiguration;
+    private String insertFailsFor;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
+    /** What Sync apps' installer answers, or throws when set. */
+    private ConfigAppInstaller.Queued installerResult = new ConfigAppInstaller.Queued(1, 0);
+    private RuntimeException installerFails;
+    /** The configuration's app permission rules, the capabilities the device reported, and what it applied. */
+    private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
+    private String deviceCapabilities;
+    private String stateApplied;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
 
@@ -107,8 +119,8 @@ public class AgentDeviceAccessTest {
                         a -> allDevices ? Fakes.list(VISIBLE, HIDDEN) : Fakes.list(VISIBLE));
         DeviceDAO deviceDAO = new DeviceDAO(deviceMapper.mapper, null, Guice.createInjector(), null, 3);
 
-        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, "files", 2, "launcher") {
+        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null,
+                null, null, null, null, null, null, null, null, null, "files", 2, "launcher") {
             @Override public Device getDeviceByNumber(String number) { return devices.get(number); }
             @Override public Device getDeviceById(Integer id) {
                 return devices.values().stream().filter(d -> d.getId().equals(id)).findFirst().orElse(null);
@@ -121,6 +133,7 @@ public class AgentDeviceAccessTest {
                 c.setCustomerId(CUSTOMER);
                 // Kiosk exit PINs saved before the 6-to-12-digit rule: the devices' own, and another configuration's.
                 c.setPassword(id == OWN_CONFIG ? "4931" : "7777");
+                c.setKioskMode(kioskMode);
                 return c;
             }
             @Override public List<com.hmdm.persistence.domain.ManagedAppPermission> getManagedAppPermissions(Integer id) {
@@ -130,15 +143,20 @@ public class AgentDeviceAccessTest {
         };
         AgentCommandDAO commandDAO = new AgentCommandDAO(null, null, null, null) {
             @Override public void insert(AgentCommand c) {
+                if (c.getDeviceNumber().equals(insertFailsFor)) throw new org.apache.ibatis.exceptions.PersistenceException("connection lost");
                 c.recordActor(Actor.current());             // as the real insert does
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
             }
-            @Override public DeviceState getState(String n) { return new DeviceState(); }
+            @Override public DeviceState getState(String n) {
+                DeviceState state = new DeviceState();
+                state.setAppliedConfigRevision(stateApplied);
+                return state;
+            }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
-            @Override public String getDeviceCapabilities(String n) { return null; }
+            @Override public String getDeviceCapabilities(String n) { return deviceCapabilities; }
             @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
                                                             int limit) {
@@ -173,13 +191,26 @@ public class AgentDeviceAccessTest {
             @Override public boolean isOnline(String n) { return socketOpen; }
         };
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, null) {
-            @Override public int enqueueConfigApps(Device d) { sideEffects.add("syncApps " + d.getNumber()); return 1; }
+            @Override public Queued enqueueConfigApps(Device d) {
+                sideEffects.add("syncApps " + d.getNumber());
+                if (installerFails != null) throw installerFails;
+                return installerResult;
+            }
         };
-        ConfigReconciler reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.noExtensionPoints()) {
+        DesiredConfigContributor plugin = new DesiredConfigContributor() {
+            @Override public String pluginId() { return "fixture-broken"; }
+            @Override public Map<String, Boolean> policies(Configuration c, List<Application> apps) {
+                if (c.getId().equals(brokenConfiguration)) throw new RuntimeException("plugin bug");
+                return null;
+            }
+        };
+        ConfigReconciler reconciler = new ConfigReconciler(unsecureDAO, commandDAO, Fakes.extensionPoints(
+                Collections.<ConfigurationExtensionValidator>emptySet(), Collections.singleton(plugin))) {
             @Override public com.hmdm.rest.json.agent.DesiredConfig statusDocument(Device d) {
                 revisionReads++;
                 com.hmdm.rest.json.agent.DesiredConfig doc = new com.hmdm.rest.json.agent.DesiredConfig();
                 doc.setRevision("rev");
+                doc.setAppPermissions(statusRules);
                 return doc;
             }
         };
@@ -421,6 +452,34 @@ public class AgentDeviceAccessTest {
         }
     }
 
+    private static AgentCommand gated(String type) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType(type);
+        cmd.setRequiresCapability(type);
+        return cmd;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aCommandTheDevicesAgentDoesNotReportYetIsQueuedAndTheAnswerSaysSo() {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        deviceCapabilities = "{\"device\":[\"lock\"]}";
+
+        Response one = resource.queueCommand(VISIBLE, gated("device.ring"));
+        assertEquals(Response.ResponseStatus.OK, one.getStatus());
+        assertEquals("device.ring", json.valueToTree(one.getData()).path("missingCapability").asText(null));
+        assertTrue(json.valueToTree(resource.queueCommand(VISIBLE, gated("device.lock")).getData())
+                .path("missingCapability").isMissingNode());
+        login(true);
+        Response many = bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Collections.emptyList(), skipped(many));
+        assertEquals(Arrays.asList(VISIBLE_ID, HIDDEN_ID),
+                ((Map<String, Object>) many.getData()).get("withoutCapability"));
+        assertEquals(Collections.emptyList(),
+                ((Map<String, Object>) bulk(gated("device.lock"), VISIBLE_ID).getData()).get("withoutCapability"));
+        assertEquals("all of them queued", 5, inserted.size());
+    }
+
     @Test
     public void returnToConfiguredKioskGetsEachDevicesOwnConfigurationPinFromTheServer() throws Exception {
         com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -436,6 +495,111 @@ public class AgentDeviceAccessTest {
             assertNull("the request key doesn't reach the agent", p.get("configuredPin"));
             assertEquals("launcher", p.get("mode").asText());
         }
+    }
+
+    /** The kiosk {@code number}'s configuration defines, as config.apply carries it. */
+    private String configuredKioskOf(String number) {
+        ConfigReconciler reconciler = (ConfigReconciler) deps.get(ConfigReconciler.class);
+        return com.hmdm.util.DesiredConfigBuilder.toPayloadJson(reconciler.currentDocument(devices.get(number)).getKiosk());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Integer> skipped(Response bulk) {
+        assertEquals(Response.ResponseStatus.OK, bulk.getStatus());
+        return (List<Integer>) ((Map<String, Object>) bulk.getData()).get("skipped");
+    }
+
+    @Test
+    public void returnToConfiguredKioskQueuesTheKioskTheDevicesConfigurationDefines() {
+        // Every other key is ignored: the configured PIN, and a PIN or mode a client puts in anyway.
+        AgentCommand cmd = kioskEnter("{\"configured\":true,\"configuredPin\":true,\"mode\":\"x\",\"password\":\"12\"}");
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
+        login(true);
+        devices.get(HIDDEN).setConfigurationId(OTHER_OWN_CONFIG);
+        assertEquals(Collections.emptyList(), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
+
+        assertEquals(3, inserted.size());
+        for (AgentCommand queued : inserted) {
+            assertTrue(queued.isConfigured());
+            assertEquals(configuredKioskOf(queued.getDeviceNumber()), queued.getPayload());
+        }
+        assertTrue(inserted.get(0).getPayload().contains("\"password\":\"4931\""));
+        assertTrue(inserted.get(2).getPayload().contains("\"password\":\"7777\""));
+    }
+
+    @Test
+    public void aBulkReturnToConfiguredKioskBuildsEachConfigurationOnce() {
+        login(true);
+        AgentCommand cmd = kioskEnter("{\"configured\":true}");
+        assertEquals(Collections.emptyList(), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
+        assertEquals("both devices are on one configuration", 1, configurationReads);
+
+        configurationReads = 0;
+        kioskMode = false;
+        assertEquals("a refusal is kept too", Fakes.list(VISIBLE_ID, HIDDEN_ID), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
+        assertEquals(1, configurationReads);
+    }
+
+    @Test
+    public void returnToConfiguredKioskIsRefusedWhenTheConfigurationHasNoKioskToGive() {
+        AgentCommand cmd = kioskEnter("{\"configured\":true}");
+        kioskMode = false;
+        assertEquals(ConfigReconciler.NO_CONFIGURED_KIOSK, resource.queueCommand(VISIBLE, cmd).getMessage());
+        kioskMode = true;
+        devices.get(VISIBLE).setConfigurationId(99); // its configuration row is gone
+        assertEquals(ConfigReconciler.NO_CONFIGURATION, resource.queueCommand(VISIBLE, cmd).getMessage());
+        devices.get(VISIBLE).setConfigurationId(null); // as delivery refuses it (AgentCheckInConfigResyncTest)
+        assertEquals(ConfigReconciler.NO_CONFIGURATION, resource.queueCommand(VISIBLE, cmd).getMessage());
+        assertEquals(Collections.emptyList(), inserted);
+
+        // In bulk only the devices on that configuration are skipped.
+        login(true);
+        devices.get(HIDDEN).setConfigurationId(OTHER_OWN_CONFIG);
+        assertEquals(Fakes.list(VISIBLE_ID), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
+        devices.get(VISIBLE).setConfigurationId(OWN_CONFIG);
+        kioskMode = false;
+        assertEquals(Fakes.list(VISIBLE_ID, HIDDEN_ID), skipped(bulk(cmd, VISIBLE_ID, HIDDEN_ID)));
+        assertEquals(Collections.singletonList(HIDDEN), inserted.stream().map(AgentCommand::getDeviceNumber)
+                .collect(java.util.stream.Collectors.toList()));
+    }
+
+    @Test
+    public void returnToConfiguredKioskIsQueuedWhenAPluginCannotBuildTheConfiguration() {
+        String kiosk = configuredKioskOf(VISIBLE);
+        brokenConfiguration = OWN_CONFIG; // its contributor throws: the kiosk doesn't depend on plugins
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, kioskEnter("{\"configured\":true}")).getStatus());
+        assertEquals(kiosk, inserted.get(0).getPayload());
+    }
+
+    @Test
+    public void aSingleCommandIsQueuedUnderItsTrimmedType() {
+        AgentCommand cmd = kioskEnter("{\"configured\":true}");
+        cmd.setType(" kiosk.enter ");
+        assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
+        assertEquals("as bulk stores it, so the delivery advances the kiosk generation", "kiosk.enter",
+                inserted.get(0).getType());
+        assertTrue(inserted.get(0).isConfigured());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aBulkCommandThatFailsForOneDeviceSkipsItAndQueuesTheRest() {
+        login(true);
+        insertFailsFor = VISIBLE;
+        Response r = bulk(kioskEnter("{\"configured\":true}"), VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Fakes.list(VISIBLE_ID), skipped(r));
+        assertEquals(1, ((Map<String, Object>) r.getData()).get("queued"));
+        assertEquals(Collections.singletonList(HIDDEN), inserted.stream().map(AgentCommand::getDeviceNumber)
+                .collect(java.util.stream.Collectors.toList()));
+    }
+
+    @Test
+    public void theConfiguredFlagIsNeitherReadFromNorWrittenToJson() throws Exception {
+        ObjectMapper m = new ObjectMapper();
+        AgentCommand body = m.readValue("{\"type\":\"kiosk.enter\",\"configured\":true}", AgentCommand.class);
+        assertFalse(body.isConfigured());
+        body.setConfigured(true);
+        assertFalse(m.writeValueAsString(body).contains("configured"));
     }
 
     @Test
@@ -911,5 +1075,65 @@ public class AgentDeviceAccessTest {
 
         login(true);
         assertEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void syncAppsAnswersHowManyAppsWereQueuedAndHowManyWereNot() {
+        login(true);
+        installerResult = new ConfigAppInstaller.Queued(2, 1);
+        Response r = resource.syncConfigApps(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        Map<String, Object> body = (Map<String, Object>) r.getData();
+        assertEquals(2, body.get("queued"));
+        assertEquals(1, body.get("failed"));
+    }
+
+    @Test
+    public void syncAppsThatCantReadTheConfigurationsAppsAnswersAServerError() {
+        login(true);
+        installerFails = new org.apache.ibatis.exceptions.PersistenceException("connection lost");
+        Response r = resource.syncConfigApps(VISIBLE);
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals("error.internal.server", r.getMessage());
+    }
+
+    /**
+     * A device whose agent applied all of its configuration but the app permission rules, which it can't apply: the
+     * status says so.
+     */
+    @Test
+    public void configStatusSaysTheAgentAppliedAllButTheAppPermissionRulesItCantApply() {
+        login(true);
+        com.hmdm.rest.json.agent.DesiredAppPermissions rule = new com.hmdm.rest.json.agent.DesiredAppPermissions();
+        rule.setPackageName("org.example.camera");
+        rule.setPermissions(Collections.singletonMap("android.permission.CAMERA", "deny"));
+        statusRules = Collections.singletonList(rule);
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";  // no app.runtimePermissions
+        com.hmdm.rest.json.agent.DesiredConfig withoutRules = new com.hmdm.rest.json.agent.DesiredConfig();
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(withoutRules);
+
+        com.hmdm.rest.json.agent.ConfigStatusView status = configStatus();
+        assertTrue(status.isSupported());
+        assertFalse(status.isInSync());
+        assertTrue(status.isAppPermissionsUnsupported());
+
+        stateApplied = "older";
+        assertFalse("out of sync for another reason", configStatus().isAppPermissionsUnsupported());
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(withoutRules);
+        deviceCapabilities = "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"]}";
+        assertFalse("an agent that can apply them", configStatus().isAppPermissionsUnsupported());
+    }
+
+    @Test
+    public void retryApplySaysTheAgentCantApplyTheAppPermissionRulesByName() {
+        assertEquals("appPermissionsUnsupported",
+                AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
+    }
+
+    private com.hmdm.rest.json.agent.ConfigStatusView configStatus() {
+        Response r = resource.getConfigStatus(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        return (com.hmdm.rest.json.agent.ConfigStatusView) r.getData();
     }
 }

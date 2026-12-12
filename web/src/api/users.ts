@@ -1,5 +1,6 @@
 import { hashPassword, IMPERSONATED_MESSAGE, isTooManyAttempts, TOO_MANY_MESSAGE } from './auth';
 import { apiClient, deleteWithBody } from './client';
+import { apiErrorText } from './errorText';
 
 export interface Permission {
   id: number;
@@ -97,6 +98,6 @@ const messages: Record<string, string> = {
 };
 export function managementError(error: unknown): string {
   if (isTooManyAttempts(error)) return TOO_MANY_MESSAGE;
-  const message = error instanceof Error ? error.message : 'Could not complete the operation.';
-  return messages[message] ?? message;
+  if (!(error instanceof Error)) return 'Could not complete the operation.';
+  return messages[error.message] ?? apiErrorText(error);
 }

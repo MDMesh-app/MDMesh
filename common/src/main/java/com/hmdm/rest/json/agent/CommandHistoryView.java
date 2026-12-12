@@ -35,6 +35,10 @@ public class CommandHistoryView {
     private String origin;
     private String createdByLogin;
     private String createdAs;
+    /** True for a Return to configured kiosk ({@code kiosk.enter} the server built); absent otherwise. */
+    private Boolean configured;
+    /** Only in the answer to queueing it: the requiresCapability the device's agent doesn't report yet. */
+    private String missingCapability;
 
     /** @param showLogins whether the viewer may see who by login ({@link Actor#loginsVisible}) */
     public static CommandHistoryView from(AgentCommand c, boolean showLogins) {
@@ -47,6 +51,7 @@ public class CommandHistoryView {
         v.setDeliveredAt(c.getDeliveredAt());
         v.setCompletedAt(c.getCompletedAt());
         v.setSubject(subjectOf(c.getType(), c.getPayload()));
+        if (c.isConfigured()) v.setConfigured(true);
         boolean support = Actor.SUPPORT.equals(c.getOrigin());
         v.setOrigin(support && !showLogins ? Actor.USER : c.getOrigin());
         if (showLogins) {

@@ -16,8 +16,13 @@
   color: var(--text);
   cursor: pointer;
 }
-.v2 .v2-colour__btn:not(:disabled):hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-colour__btn:not(:disabled):hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-colour__btn:not(:disabled):active {
+  background: var(--pressed);
 }
 .v2 .v2-colour__swatch {
   width: 24px;

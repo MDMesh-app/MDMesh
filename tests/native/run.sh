@@ -15,14 +15,19 @@
 #                      BASE_URL out)
 #             update   the code under test installed, then `sudo ./setup.sh --update --native` over it as a user runs
 #                      it, without -y (stdin closed: a question stops it): it must ask nothing, say it is an update and
-#                      keep the port, the base URL, the data and the updater settings. The release it finds is the code
-#                      under test as v99.0.0, from a local origin, signed with a throwaway key (guest.sh update-release)
+#                      keep the port, the base URL, the data, the settings for new devices and the updater settings.
+#                      The release it finds is the code under test as v99.0.0, from a local origin, signed with a
+#                      throwaway key (guest.sh update-release)
+#                      Before it, the same update while another updater holds the install's update lock must stop and
+#                      change nothing
 #             update-resumed  the same update after one that stopped halfway: the clone already on v99.0.0 (as an older
 #                      setup.sh's --update leaves it) and "no" answered to the installer's question, which must leave
 #                      the install as it was and say so. The update then names the release the install runs, not the
 #                      clone's ("A → 99.0.0", never "99.0.0 → 99.0.0"). Its v99.0.0 carries the rig's release key
 #                      (a clone on it verifies the release with its own key), so its agent APK is not verified
 #             rollback the code under test, then T2_FROM_REF's installer over it: it must keep data, settings, Tomcat
+#             nosystemd  the code under test on a host without systemd (PostgreSQL started first), then a re-run: the
+#                      installer starts Tomcat itself, and Tomcat must not keep the update lock the run holds
 #
 # Environment (optional unless said):
 #   T2_FROM_REF   the release to upgrade from (required by upgrade, killed and rollback). CI passes the latest release.
@@ -56,7 +61,7 @@ REPO=$(cd -P -- "$HERE/../.." && pwd)
 usage() { sed -n '/^# Usage:/,/^# Needs:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 DISTRO=${1:-}; SCENARIO=${2:-}
 if [ -z "$DISTRO" ] || [ -z "$SCENARIO" ]; then usage; fi
-case "$SCENARIO" in fresh|upgrade|killed|update|update-resumed|rollback) ;; *) usage ;; esac
+case "$SCENARIO" in fresh|upgrade|killed|update|update-resumed|rollback|nosystemd) ;; *) usage ;; esac
 
 T2_FROM_REF=${T2_FROM_REF:-}
 T2_TO_REF=${T2_TO_REF:-HEAD}
@@ -171,8 +176,25 @@ case "$SCENARIO" in
     start_container "$NAME" "$IMAGE"
     prepare_checkout "$TO_SHA"
     install_and_sign_in fresh "$TO_SHA"
+    check "a fresh install creates new devices, in its first configuration" "$(guest new-devices)" "true 1"
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "e2e ${E2E_RESULT}; $(minutes "$T0") min"
+    ;;
+
+  nosystemd)
+    # The installer starts Tomcat with catalina.sh, a daemon: one that kept the run's update lock (fd 9) would refuse
+    # every later ./setup.sh for as long as it runs. No admin sign-in or e2e here: check_install reads the units.
+    start_container "$NAME" "$IMAGE" nosystemd
+    guest pg-start > "$OUT/pg-start.out" 2>&1 || die "could not start PostgreSQL (see $OUT/pg-start.out)"
+    prepare_checkout "$TO_SHA"
+    for label in install rerun; do   # the re-run keeps the port and the base URL the install has
+      omit=$([ "$label" = rerun ] && echo 1 || echo 0)
+      rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit run_install "$label" || rc=$?
+      check "the $label exits 0" "$rc" 0
+      check "Tomcat answers after the $label" "$(wait_api 120 || true; http_code /rest/public/name)" 200
+      check_update_lock "after the $label"
+    done
+    result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "$(minutes "$T0") min"
     ;;
 
   upgrade)
@@ -193,10 +215,23 @@ case "$SCENARIO" in
         "$rc $(grep -c '▸ Database' "$OUT/offline.out") $(grep -c '✗ Downloading apache-tomcat-' "$OUT/offline.out")" "1 0 1"
       check "offline, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
     fi
+    # Two configurations whose names differ only in case and a space: the upgrade stops before it builds or stops
+    # anything, listing them, and the old release still answers; with one deleted, it goes on. A release that has the
+    # names' unique index refuses the second one: then the upgrade below goes on over the index, and checks it is there.
+    dup=$(guest dup-config)
+    if [ "$dup" != indexed ]; then
+      rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install names || rc=$?
+      check "duplicate configuration names stop the upgrade before the build, listing them" \
+        "$rc $(grep -c '▸ Building the server' "$OUT/names.out") $(grep -c "#$dup \"" "$OUT/names.out")" "1 0 1"
+      check "with duplicate names, the old release still answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+      check "with duplicate names, the old server's database password still works" "$(guest db-login)" "ok"
+      guest dup-config "$dup"
+    fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
     rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?
     check "the upgrade's installer exits 0" "$rc" 0
+    check "the upgraded database keeps configuration names unique (its index)" "$(guest dup-config)" indexed
     settings_kept upgrade
     continuity_after upgrade
     check_install upgrade "$TO_SHA"
@@ -242,8 +277,22 @@ case "$SCENARIO" in
         "$(grep -cF "The install is unchanged: this host still runs v${from}. This clone is on v99.0.0, newer than the install." "$OUT/decline.out" || true)" 1
       check "answering no leaves the record" "$(docker exec "$CTR" cat /etc/mdmesh/installed-version)" "$from"
     fi
+    # While another updater holds the install's update lock, the update stops at once (75), says so and changes nothing:
+    # the clone, the record and the running server stay as they are.
+    install_state() { docker exec "$CTR" sh -c 'cat /etc/mdmesh/installed-version; systemctl show -p MainPID --value mdmesh-server; \
+      runuser -u t2user -- git -C /home/t2user/MDMesh rev-parse HEAD' | paste -sd' '; }
+    was=$(install_state)
+    rc=0; run_update update-locked update-locked || rc=$?
+    check "an update while another updater holds the lock stops (75) and says so" \
+      "$rc $(grep -cF 'Another update, Roll back or ./setup.sh is running in this install; nothing was changed.' "$OUT/update-locked.out" || true)" "75 1"
+    check "an update while another updater holds the lock changes nothing (record, server, clone)" "$(install_state)" "$was"
+    # The update keeps the settings for new devices as the operator left them: only a fresh install chooses them.
+    new_devices=$(guest new-devices)
+    guest new-devices false NULL > /dev/null
     rc=0; run_update update || rc=$?
     check "the update exits 0" "$rc" 0
+    check "the update keeps new devices off, with no configuration for them" "$(guest new-devices)" "false none"
+    guest new-devices "${new_devices% *}" "${new_devices#* }" > /dev/null   # back, for the e2e suite's codes
     check "the update asks nothing" \
       "$(grep -cE 'Type "yes"|Public base URL|HTTP port \[|Choice \[|Type ERASE' "$OUT/update.out" || true)" 0
     check "the update says it is one, from ${from:-?} to 99.0.0" \

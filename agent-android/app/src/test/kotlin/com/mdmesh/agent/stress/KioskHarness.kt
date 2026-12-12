@@ -243,7 +243,7 @@ abstract class KioskHarness {
             override fun end() = true
         }
         activity.applier = com.mdmesh.core.kiosk.KioskApplier(
-            com.mdmesh.kiosk.LockTaskKioskController(dpm, admin), activity.store,
+            com.mdmesh.kiosk.LockTaskKioskController(dpm, admin), kioskStore(),
             com.mdmesh.core.kiosk.AndroidKioskHomeSwitch(app, homeAlias), homeAlias,
             journal = full, io = kotlinx.coroutines.Dispatchers.IO,
         ) { true }

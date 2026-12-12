@@ -238,6 +238,10 @@ INSERT INTO configurations (id, name, description, type, password, backgroundcol
 
 SELECT pg_catalog.setval('public.configurations_id_seq', 3, true);
 
+-- Enrollment creates devices on demand, in the customer's first configuration. Only a new install chooses this: an
+-- update keeps what the operator set.
+UPDATE settings s SET createnewdevices=true, newdeviceconfigurationid=(SELECT MIN(id) FROM configurations c WHERE c.customerid=s.customerid);
+
 -- A kiosk exit PIN (8 digits) and a QR key of this install's own for each configuration above, never a value
 -- shared with other installs. gen_random_uuid() (PostgreSQL 13+) supplies the randomness where it exists.
 -- The PIN and the QR key are two separate random draws and must never derive from each other: the QR key is not

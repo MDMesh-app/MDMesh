@@ -66,6 +66,8 @@ data class DynamicState(
     val lastBootAt: Long,
     /** Last-known (or freshly-fixed, in active mode) device location; null without permission/fix. */
     val location: LocationDto? = null,
+    /** What a configured kiosk that isn't running waits for: `"setupWizard"`, or absent (protocol 1.13). */
+    val kioskWaitsFor: String? = null,
 )
 
 /** A device location fix. [capturedAt] is the fix's own timestamp (epoch millis), not report time. */

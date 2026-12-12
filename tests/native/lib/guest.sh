@@ -14,6 +14,11 @@
 #                                  the manifest); with rig-key the release itself carries that key too
 #   update <out> <repo>            the documented update, as t2user: `sudo ./setup.sh --update --native`, without -y and
 #                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
+#   pg-start                       PostgreSQL installed and started with its init script, as on a host without systemd
+#                                  (where nothing else starts it)
+#   update-locked <out> <repo>     the same update while another updater holds the install's update lock
+#   update-lock                    the update lock (the checkout's .update.lock): its owner and mode, then "free" when no
+#                                  process has it open and it can be taken, else "held" and who has it open; or "missing"
 #   move-clone <version>           as t2user, with sudo: the checkout detached at origin's v<version>, as an update that stopped
 #                                  after moving it leaves it (an older setup.sh's --update, then "no" at its question)
 #   decline <out>                  as t2user: `sudo ./setup.sh --native`, answering "no" to its question; output to <out>
@@ -26,6 +31,13 @@
 #   set-token <token>              GITHUB_TOKEN=<token> in the current supervisor.env, as an admin would edit it
 #   set-proxy <addresses>          proxy.addresses=<addresses> added to ROOT.xml, as an admin would edit it (docs/OPERATIONS.md)
 #   counts                         configurations / devices / users counts (psql as postgres)
+#   dup-config [<id>]              add a configuration named as the first one, in upper case with a space after, and
+#                                  print its id; "indexed" instead when the names' unique index would refuse it; with
+#                                  an id, delete that configuration
+#   db-login                       "ok" when ROOT.xml's JDBC.password opens a new connection as the mdmesh role, as the
+#                                  server's next connection would; "refused" otherwise
+#   new-devices [<create> <id>]    the settings for new devices: createnewdevices and newdeviceconfigurationid ("true 1",
+#                                  "false none"); with arguments, set to them first (true|false, a configuration id, or NULL or none)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
@@ -261,6 +273,25 @@ cmd_update() {
   return "$rc"
 }
 
+cmd_pg_start() {
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql > /dev/null && service postgresql start
+}
+
+# cmd_update_locked OUT REPO: cmd_update while another updater (flock(1) here) holds the update lock, as a one-click
+# update, Roll back or another ./setup.sh would (supervisor/updater.sh). -o: the update itself gets no lock fd.
+cmd_update_locked() { flock -n -E 98 -o "$CHECKOUT/.update.lock" bash "$0" update "$@"; }
+
+# cmd_update_lock: see the header. A process that keeps the lock open (a daemon an installer run started, say) keeps
+# it held, and every later ./setup.sh stops.
+cmd_update_lock() {
+  local f=$CHECKOUT/.update.lock who
+  [ -e "$f" ] || { echo missing; return 0; }
+  who=$(find /proc/[0-9]*/fd -maxdepth 1 -lname "$f" 2>/dev/null | cut -d/ -f3 | sort -un \
+        | while read -r p; do printf ' %s(%s)' "$(cat "/proc/$p/comm" 2>/dev/null)" "$p"; done) || true
+  if [ -z "$who" ] && flock -n "$f" true; then echo "$(stat -c '%U:%G %a' "$f") free"
+  else echo "$(stat -c '%U:%G %a' "$f") held${who:- (no open fd found)}"; fi
+}
+
 # cmd_move_clone VERSION: as an older setup.sh's --update moves it, under sudo from t2user (so as root, with SUDO_UID
 # set, which is how git accepts t2user's checkout): fetch the tag from origin, then a detached checkout of it. Not as
 # t2user: origin (/t2/origin.git, made by update-release) is root's, and git refuses another user's repository
@@ -323,8 +354,25 @@ cmd_settings() {
 
 psql_pg() { (cd / && runuser -u postgres -- psql -X -d mdmesh -tAc "$1"); }
 
+cmd_dup_config() {
+  if [ "$#" = 1 ]; then psql_pg "DELETE FROM configurations WHERE id = $1" > /dev/null; return; fi
+  if [ -n "$(psql_pg "SELECT to_regclass('configurations_customer_name_key')")" ]; then echo indexed; return; fi
+  psql_pg "WITH n AS (INSERT INTO configurations (name, customerId) SELECT upper(name) || ' ', customerId
+    FROM configurations ORDER BY id LIMIT 1 RETURNING id) SELECT id FROM n"
+}
+
+cmd_db_login() {
+  if (cd / && PGPASSWORD=$(xml_param JDBC.password) psql -X -h 127.0.0.1 -U mdmesh -d mdmesh -tAc 'SELECT 1') > /dev/null 2>&1
+  then echo ok; else echo refused; fi
+}
+
 cmd_counts() {
   psql_pg "SELECT 'configurations='||(SELECT count(*) FROM configurations)||' devices='||(SELECT count(*) FROM devices)||' users='||(SELECT count(*) FROM users)"
+}
+
+cmd_new_devices() {
+  [ "$#" = 0 ] || psql_pg "UPDATE settings SET createnewdevices=$1, newdeviceconfigurationid=${2/#none/NULL}" > /dev/null
+  psql_pg "SELECT createnewdevices||' '||coalesce(newdeviceconfigurationid::text, 'none') FROM settings"
 }
 
 # What Tomcat serves is this checkout's build: the exploded webapp holds the checkout's server/target/launcher.war (files
@@ -441,7 +489,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

@@ -2,12 +2,14 @@
 // (handle /update/* → supervisor), independent of the Java server.
 
 /** Live state of an in-progress (or last) apply. Phases: authorizing→backup→pull→recreate→
- *  healthcheck→done; failures end at rollback→rolled_back or failed. */
+ *  healthcheck→done; failures end at rollback→rolled_back or failed. A Roll back (trigger 'rollback', pressed on
+ *  /recovery) runs rollback→rolled_back when it worked, or failed; its toVersion is null until it ends, then the
+ *  version the server runs. Read it through applyOutcome (data/updateStatus). */
 export interface ApplyState {
   phase: string;
   fromVersion: string;
-  toVersion: string;
-  trigger: 'manual' | 'auto';
+  toVersion: string | null;
+  trigger: 'manual' | 'auto' | 'rollback';
   startedAt: number;
   finishedAt: number | null;
   error: string | null;
@@ -31,6 +33,12 @@ export interface UpdateStatus {
   checkedAt: number | null;
   error: string | null;
   apply: ApplyState | null;
+  /** The last Update or Roll back the updater refused, and why: nothing was started or changed, and `apply` stays the
+   *  record before it. Cleared when the next one starts. Absent before 0.6.3. */
+  refused?: { reason: string; trigger: 'manual' | 'auto' | 'rollback'; at: number } | null;
+  /** What Roll back would restore: the version it goes back to, from which, and when its backup was taken (ms); null
+   *  when it would be refused (no backup left for it). Absent before 0.6.3. */
+  rollback?: { to: string; from: string; takenAt: number } | null;
   auto: boolean;
   /** The release automatic updates will not apply again (its update failed or was rolled back), from the
    *  supervisor's auto.json `skipVersion`. A manual Update still applies it; a newer release still auto-applies. */

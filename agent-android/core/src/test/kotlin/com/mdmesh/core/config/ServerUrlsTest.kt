@@ -1,7 +1,13 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.testing.protoVector
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerUrlsTest {
@@ -99,5 +105,17 @@ class ServerUrlsTest {
         // Not parseable then: requests went to the baked address, and still do (no move to another server).
         assertEquals("https://b.test", ServerUrls.effective("a.example.org", true, "https://b.test/"))
         assertEquals("https://b.test", ServerUrls.effective("mdm example", true, "https://b.test/"))
+    }
+
+    @Test
+    fun `origins match the server's (shared vectors)`() {
+        val vectors = protoVector("server-addresses.json")
+        val cases = vectors.getValue("origins").jsonArray + vectors.getValue("agentOnly").jsonArray
+        assertTrue(cases.size > 2)
+        for (case in cases.map { it.jsonObject }) {
+            val input = case.getValue("in").jsonPrimitive.content
+            val out = case.getValue("out").takeUnless { it is JsonNull }?.jsonPrimitive?.content
+            assertEquals(input, out, ServerUrls.normalize(input))
+        }
     }
 }

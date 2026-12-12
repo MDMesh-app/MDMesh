@@ -73,8 +73,6 @@ data class InstallRequest(
     val versionCode: Long? = null,
     /** Hex SHA-256 of the APK; verified after download, and required when [InstallIntegrityPolicy.required]. */
     val sha256: String? = null,
-    /** When true and the install succeeds, launch the app's main activity. */
-    val runAfterInstall: Boolean = false,
     /**
      * Split-APK bundle parts (base + config/feature splits). When non-empty this is a multi-APK
      * install and [url]/[localPath]/[sha256] are ignored; every part is written into ONE
@@ -220,17 +218,11 @@ class InstallManager @Inject constructor(
             // Downloaded bytes only (a caller-provided APK is already on the device); fetchMs leaves out the hashing.
             val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
             Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms, committing")
-            val outcome = runCatching { commitInstall(req.packageName, fetched) }
+            return runCatching { commitInstall(req.packageName, fetched) }
                 .getOrElse {
                     if (it is CancellationException) throw it
                     return InstallOutcome.Failure(null, "install session error: ${it.message}")
                 }
-
-            // 4. Optionally launch the app on success.
-            if (outcome is InstallOutcome.Success && req.runAfterInstall) {
-                launchApp(req.packageName)
-            }
-            return outcome
         } finally {
             synchronized(downloaded) { downloaded.forEach(downloads::release) }
         }
@@ -391,7 +383,8 @@ class InstallManager @Inject constructor(
         }
     }.getOrNull()
 
-    private fun launchApp(packageName: String) {
+    /** Starts [packageName]'s launcher activity, if it has one; best effort. */
+    fun launch(packageName: String) {
         context.packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }

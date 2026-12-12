@@ -21,9 +21,12 @@ import kotlinx.serialization.Serializable
  * per-policy `when` — adding a policy means registering its strategy, not editing here.
  * Unknown / unsupported keys degrade to `unsupported`, mirroring the open-registry contract;
  * a key whose support check threw fails the command instead.
+ *
+ * [exclusive] (`ConfigApplier.exclusive`, required) keeps a re-apply's release out of a change and its readback.
  */
 class PolicyApplyHandler(
     private val toggles: () -> ResolvedToggles,
+    private val exclusive: suspend (suspend () -> CommandResult) -> CommandResult,
 ) : CommandHandler {
 
     override val type: String = TYPE
@@ -42,13 +45,17 @@ class PolicyApplyHandler(
             ProtocolJson.json.decodeFromJsonElement(Payload.serializer(), payload)
         }.getOrElse { return CommandResults.failed(command, "bad payload: ${it.message}") }
 
+        return exclusive { apply(command, parsed) }
+    }
+
+    private fun apply(command: CommandEnvelope, parsed: Payload): CommandResult {
         val resolved = toggles()
         // Fail closed: a check that threw fails the command (retryable), it does not make the key unsupported.
-        resolved.errors[parsed.policy]?.let { return CommandResults.failed(command, it.reason) }
-        val toggle = resolved[parsed.policy]
+        val outcome = resolved.errors[parsed.policy]?.let { PolicyOutcome.Failed(it.reason) }
+            ?: resolved[parsed.policy]?.setEnabled(parsed.enabled)
             ?: return CommandResults.unsupported(command, "policy not supported: ${parsed.policy}")
 
-        return when (val outcome = toggle.setEnabled(parsed.enabled)) {
+        return when (outcome) {
             PolicyOutcome.Applied -> CommandResults.done(command)
             PolicyOutcome.Unsupported -> CommandResults.unsupported(command)
             is PolicyOutcome.Failed -> CommandResults.failed(command, outcome.reason)

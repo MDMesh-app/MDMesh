@@ -15,6 +15,9 @@
 // would on every page load); what is marked seen is also kept in memory for the page load. And it opens by itself at
 // most once per page load, whatever the server's version does after.
 
+import { compareVersions } from '../data/releaseNotes';
+import { RELEASE_VERSION } from './changelog';
+
 const PREFIX = 'mdmesh-whatsnew:';
 /** auth/AuthContext.tsx's stored sign-in. */
 const STORED_USER = 'hmdm.admin.user';
@@ -81,6 +84,30 @@ export function markSeen(id: string): void {
   }
 }
 
+/** The release versions this browser has seen (stored, or marked on this page load), Unreleased left out. */
+export function seenVersions(): string[] {
+  const out = new Set([...seenNow].filter((id) => RELEASE_VERSION.test(id)));
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      const id = key?.startsWith(PREFIX) ? key.slice(PREFIX.length) : '';
+      if (RELEASE_VERSION.test(id)) out.add(id);
+    }
+  } catch {
+    /* storage unavailable: this page load's marks only */
+  }
+  return [...out];
+}
+
+/**
+ * The version this browser saw before `current`: the newest seen one older than it, whether this console has its notes
+ * or not. Null when there is none (a new browser): What's new shows `current` alone.
+ */
+export function sinceVersion(current: string): string | null {
+  const older = seenVersions().filter((v) => compareVersions(v, current) < 0);
+  return older.sort(compareVersions).pop() ?? null;
+}
+
 /**
  * The dialog is opening by itself (WhatsNew.tsx): no other version opens it by itself on this page load. Marked as it
  * is decided, so two versions can't both open while their notes load; `false` takes it back when it didn't open.
@@ -92,9 +119,11 @@ export function markShownByItself(shown = true): void {
 /**
  * What to do with a version's What's new after sign-in: `seen` nothing; `fresh` (no history, or storage that can't
  * remember it) remember it, without opening; `show` open it and remember it. Once it has opened by itself on this
- * page load, every other version is `seen` until the next one.
+ * page load, every other version is `seen` until the next one. So is a version older than one this browser has seen
+ * (a Roll back): going back is no news.
  */
 export function whatsNewOnSignIn(id: string): 'seen' | 'fresh' | 'show' {
   if (isSeen(id) || shownNow) return 'seen';
+  if (RELEASE_VERSION.test(id) && seenVersions().some((v) => compareVersions(v, id) > 0)) return 'seen';
   return history && writable ? 'show' : 'fresh';
 }

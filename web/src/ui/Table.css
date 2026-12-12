@@ -1,5 +1,4 @@
-/* The one data table: a control-height head, --row rows (--row-compact compact), hairline rules, hover fill, hover-revealed
-   row actions. */
+/* The one data table: a control-height head, --row rows (--row-compact compact), hairline rules, hover fill, row actions. */
 .v2 .v2-tablewrap {
   position: relative; /* contain visually-hidden header text, which is absolutely positioned */
   overflow-x: auto;
@@ -33,8 +32,10 @@
 .v2 .v2-table--compact tbody tr {
   height: var(--row-compact);
 }
-.v2 .v2-table tbody tr:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-table tbody tr:hover {
+    background: var(--hover);
+  }
 }
 .v2 .v2-table tbody tr.is-selected {
   background: var(--row-selected);
@@ -94,18 +95,10 @@
   cursor: pointer;
 }
 
-/* Row actions: shown on row hover, focus inside the row, an open menu, or a selected row; always on touch screens. */
+/* Row actions: always shown, so a row says what it can do before the pointer finds it. */
 .v2 .v2-rowactions {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-1);
-}
-@media (hover: hover) and (pointer: fine) {
-  .v2 tr:not(:hover, :focus-within, .is-selected) .v2-rowactions:not(:has([aria-expanded='true'])) {
-    opacity: 0;
-  }
-}
-.v2 .v2-rowactions {
-  transition: opacity var(--dur-micro) var(--ease);
 }

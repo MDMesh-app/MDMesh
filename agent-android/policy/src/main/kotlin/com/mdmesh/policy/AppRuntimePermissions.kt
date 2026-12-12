@@ -11,7 +11,7 @@ import com.mdmesh.policy.wifi.DpmHandle
 interface AppRuntimePermissions {
     fun set(packageName: String, permission: String, state: String): AppPermissionOutcome
 
-    /** Remove MDMesh's explicit override; the device-wide runtime-permission policy then governs the result. */
+    /** Remove MDMesh's explicit override; the agent's baseline then governs it (granted for its apps, else asked). */
     fun release(packageName: String, permission: String): AppPermissionOutcome = set(packageName, permission, DEFAULT)
 
     companion object {

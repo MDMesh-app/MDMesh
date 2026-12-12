@@ -66,12 +66,14 @@ minisign -G -W -p "$WORK/k.pub" -s "$WORK/k.key" >/dev/null
 minisign -G -W -p "$WORK/x.pub" -s "$WORK/x.key" >/dev/null
 O="$WORK/origin"
 mkdir -p "$O/release"
-mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$O/supervisor/"
+mkdir -p "$O/supervisor"; cp -- "$REPO/supervisor/mode-guard.sh" "$REPO/supervisor/updater.sh" "$O/supervisor/"
 cp -R -- "$REPO/setup.sh" "$REPO/quickstart.sh" "$REPO/install" "$REPO/docker-compose.release.yml" \
   "$REPO/docker-compose.domain.yml" "$O/"
 # setup.sh asks it, over an install, whether the database still has to move to PostgreSQL 18 (it wants the clone's
 # docker-compose.yml there).
 mkdir -p "$O/scripts"; cp -- "$REPO/scripts/pg-upgrade-18.sh" "$O/scripts/"; cp -- "$REPO/docker-compose.yml" "$O/"
+# And whether its configuration names keep the rule this release's migration enforces.
+L=server/src/main/resources/liquibase; mkdir -p "$O/$L"; cp -- "$REPO/$L/configuration-names-check.sql" "$O/$L/"
 cp -- "$WORK/k.pub" "$O/release/minisign.pub"
 # The fixture's setup.sh looks for a native install in $WORK/native-tc instead of /opt/mdmesh-tc (the native tests
 # below create it). The shipped one must keep the real path: a typo there would hide every native install.
@@ -156,6 +158,30 @@ upd dry ok MDMESH_ANSWERS="$WORK/answers.env" --
 ok
 upd dry ok MDMESH_DRY_RUN=yes --
 { [ "$RC" != 0 ] && head_is dry "$cmain" && grep -q 'MDMESH_DRY_RUN must be 1 or 0' "$WORK/out"; } || { fail "an invalid MDMESH_DRY_RUN does not stop --update before it changes anything"; show; }
+ok
+# Another updater (a one-click update, Roll back, another setup.sh) holds the install: refused before anything moves,
+# exit 75. A dry run takes no lock and still says what it would do.
+clone locked
+exec 8<>"$WORK/locked/.update.lock"; flock -n 8
+upd locked ok MDMESH_DRY_RUN=1 --
+{ [ "$RC" = 0 ] && grep -q 'v9.1.0 verifies' "$WORK/out"; } || { fail "a dry run is stopped by the lock"; show; }
+ok
+upd locked ok
+{ [ "$RC" = 75 ] && head_is locked "$cmain" && grep -qF 'Another update, Roll back or ./setup.sh is running in this install' "$WORK/out"; } \
+  || { fail "--update runs while another updater holds the install"; show; }
+ok
+exec 8<&-
+# The native install runs under the lock too: a second ./setup.sh can't take it while the installer runs.
+clone natfd
+printf '#!/usr/bin/env bash\nexec 7<>.update.lock; if flock -n 7; then echo "lock free"; else echo "lock held"; fi\n' > "$WORK/natfd/install/install-native.sh"
+RC=0; (cd "$WORK/natfd" && env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" bash ./setup.sh --native < /dev/null > "$WORK/out" 2>&1) || RC=$?
+{ [ "$RC" = 0 ] && grep -qx 'lock held' "$WORK/out"; } || { fail "the native installer runs without the install lock"; show; }
+ok
+# But the Tomcat it starts without systemd (catalina.sh start, a daemon) gets no lock: it would hold it for as long as
+# it runs, refusing every later ./setup.sh.
+# shellcheck disable=SC2016  # the installer's own text, $CATALINA included
+grep -qE '^ *as_svc_user "\$CATALINA/bin/catalina\.sh" start 9<&- ' "$REPO/install/install-native.sh" \
+  || fail "install-native.sh starts Tomcat with the install lock (fd 9) open"
 ok
 # The tunnel token: no program --update runs (curl, and the docker the next setup.sh runs) has it in its environment.
 clone tok
@@ -583,6 +609,27 @@ bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
 { [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
   || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
 ok
+# Configuration names that break the rule (configuration-names-check.sql, psql exit 3): the run stops before the dump,
+# up or .env, showing psql's message without its prefixes, its CONTEXT line or control bytes. A check that can't run
+# (postgres doesn't answer) says so and goes on: the server's migration checks again.
+bk_clone bk-cfgnames 9.0.0; before=$(cat "$WORK/bk-cfgnames/.env")
+bk_upd bk-cfgnames PGDATA_VOL=mdmesh_pgdata STUB_NAMES=dup
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
+  && grep -qF 'Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "[2Jkiosk ".' "$WORK/out" \
+  && ! grep -qE 'CONTEXT|psql:' "$WORK/out" && ! grep -qF $'\033[2J' "$WORK/out" \
+  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && [ "$(cat "$WORK/bk-cfgnames/.env")" = "$before" ] && [ ! -e "$WORK/bk-cfgnames/backups" ]; } \
+  || { fail "--update over duplicate configuration names does not stop before the dump, up and .env, listing them"; show; }
+ok
+# More groups than the check lists, with long names: the stop still says how many more there are.
+bk_clone bk-cfgnames-many 9.0.0; bk_upd bk-cfgnames-many PGDATA_VOL=mdmesh_pgdata STUB_NAMES=many
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF '#120 "' "$WORK/out" && grep -qF '; and 3 more.' "$WORK/out"; } \
+  || { fail "--update over more duplicate names than the check lists does not say how many more"; show; }
+ok
+bk_clone bk-cfgnames-down 9.0.0; bk_upd bk-cfgnames-down PGDATA_VOL=mdmesh_pgdata STUB_NAMES=down
+{ [ "$(bk_steps)" = "dump up " ] && grep -qF "Couldn't check configuration names before the update" "$WORK/out"; } \
+  || { fail "--update with a names check that can't run does not say so and go on"; show; }
+ok
 # PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
 # check has nothing for the script, and the run goes on.
 bk_clone bk-pg18bind 9.0.0; bk_upd bk-pg18bind PGDATA_VOL=mdmesh_pgdata PG18_BIND=1
@@ -620,5 +667,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 82 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 82 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 86 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 86 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

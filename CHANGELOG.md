@@ -4,41 +4,64 @@ What changed in each MDMesh release, for the people running it, newest first. A 
 annotation and GitHub release notes, word for word ([RELEASING.md](RELEASING.md)). From v0.3.2 on, its sections come
 in this order, empty ones left out: Upgrading, Heads-up, Security, New, Fixes, Under the hood. A release that fixes a
 security issue has a Security section, and only such a release has one. Feature releases (0.x.0) ship every three
-weeks; patch releases (0.x.y) only for a security fix or something broken in the field. Each PR adds its line under
-Unreleased.
+weeks; patch releases (0.x.y) only for a security fix or something broken in the field. Each PR adds its line as a
+file in `changes/`, and the release renders them here (changes/README.md).
 
 ## Unreleased
 
-Upgrading
-- Docker installs: PostgreSQL 18 replaces PostgreSQL 14, which is end of life. New installs start on 18. An existing
-  install keeps running on 14 until you move its database once with `scripts/pg-upgrade-18.sh` (a few minutes
-  offline; the 14 volume is kept for going back). It needs about 2.5 times the 14 volume's size free on Docker's disk,
-  and checks that before it changes anything. A quick start downloads the script with a
-  block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
-  `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
+## v0.6.4 — 2026-12-09
 
-New
-- A device's command history says who sent each command: a person, Support, or the server on its own. Users with the
-  settings permission see the login, and the account it was sent as. Commands from before 0.7.0 say *sender not
-  recorded*. Enrollment codes record who made them too. Factory resets from the legacy launcher stay in the audit log
-  only.
+Upgrading
+- Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+  **Settings → Agent rollout** is optional. This patch doesn't wait for 0.7.0, because a Roll back that worked
+  showed as a failed update.
+- On a quick start, run `docker compose pull && docker compose up -d` after the update. It starts the 0.6.4
+  supervisor, which /recovery's fix needs, and a one-click update doesn't restart the supervisor. From source,
+  `./setup.sh --update` starts it ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v064)).
 
 Fixes
-- Console: on a device's page, **Lock** and the actions menu move under **Sync now** when longer labels don't fit on
-  one row (a translation, or the browser's translate), and a label wider than the card wraps inside its button,
-  instead of running out of the card.
-- Console on phones: a tab row or a choice that scrolls sideways scrolls its selected tab or option into view, clear
-  of the edge fades, when the page opens and when the window is resized, so a device page opened on its Location tab
-  shows that tab instead of hiding it past the edge.
-- Console: in the Devices table, long status words, reasons, device names and configuration names wrap inside their
-  columns instead of widening the table, so the row actions stay in view; a status reason sits beside or under its
-  status and is shown in full, on cards too.
-- Agent: if Android refuses to run the agent's background service in the foreground, the service stops and the
-  scheduled check-ins go on, instead of the whole agent closing. Needs this release's agent.
+- A Roll back on /recovery that worked now says so: on /recovery, in Settings → Updates, on the sidebar's update card
+  and on the Overview's Server card. They showed it as a failed update that points to recovery, and Settings →
+  Updates swapped the two versions. A Roll back that fails says the Roll back failed, not an update.
+- After a Roll back to 0.6.3 or earlier, the console comes back as that release's and reads the Roll back the old way.
+  Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's Server
+  card show "Update rolled back" with **Open recovery**.
 
-Under the hood
-- CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
-  used shows up in the server's or the database's logs.
+## v0.6.3 — 2026-12-07
+
+Upgrading
+- Update the server, then roll out its agent from **Settings → Agent rollout**. The Security fix below needs it, and
+  older agents keep working. This is a security release, so it doesn't wait for 0.7.0.
+- Agent: apps that need background location or background body sensors need a Grant rule for it in their
+  configuration ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+- Roll back's fix comes with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3
+  works before you run it. Until then, Roll back undoes the update as in 0.6.2
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v063)).
+
+Security
+- Agent: apps get permissions such as camera, location or contacts only when someone allows them, as Android does by
+  default ([GHSA-8gh6-78f3-xjg9](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-8gh6-78f3-xjg9)). Apps
+  MDMesh installs are still granted what they declare, except background location and background body sensors (add
+  a Grant rule for those). Kiosks still answer permission requests themselves. Permissions apps already have stay
+  granted, and people can turn them off in Android settings. Needs this release's agent. New enrollments need the
+  updated server, so they get the new agent.
+
+Fixes
+- Roll back now restores only the backup of the last one-click update, and only while that update is still in place.
+  Before, it could restore an older backup again (a second Roll back, after a failed update, or after ./setup.sh
+  --update) and lose everything written since. The recovery page shows the version it goes back to and when the
+  backup was taken. A Roll back it refuses shows as not started, with the reason, not as a failed update. When a
+  rollback restored the database but the old server did not start or stayed unhealthy, the message says to start it,
+  not to restore a backup. A failed update that changed nothing says so, instead of offering Roll back.
+- A one-click update, Roll back and ./setup.sh no longer run at the same time: the second stops and says so, instead
+  of losing the first one's .env changes. A full disk during an update or Roll back now ends as failed and says what
+  to fix, not as rolled back with the new versions still in .env. Where .env names a setting twice, the updater reads
+  the last one, as Docker Compose does.
+- A `./setup.sh` or native installer re-run whose release check fails (GitHub unreachable, a rate limit, a failed
+  download) no longer switches new enrollment QR codes to the debug agent, which no install serves. It keeps the agent
+  an earlier run verified and says so. setup.sh needs an earlier run that verified one (an install made by the quick
+  start has none yet). The native installer needs minisign and a release from 0.6.0 on, which keeps the agent's signed
+  manifest. It also ignores `VITE_AGENT_*` set in the environment it runs in.
 
 ## v0.6.2 — 2026-12-01
 

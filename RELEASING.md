@@ -8,9 +8,12 @@
 - **Patch releases (0.x.y) only for a security fix or something broken in the field.** The notes say why it
   couldn't wait. See [Patch releases](#patch-releases).
 - **Freeze about three days before a feature release.** Only fixes merge to `main` until the release PR lands.
-- **[CHANGELOG.md](CHANGELOG.md) is the release notes.** Each PR adds its line under Unreleased. A version's section
+- **[CHANGELOG.md](CHANGELOG.md) is the release notes.** Each PR adds its line as a file in
+  [changes/](changes/README.md), and the release PR renders them into CHANGELOG.md (step 2). A version's section
   is its tag annotation and its GitHub release notes, word for word; the workflow refuses a tag whose annotation
-  differs. Keep it short enough to read ([Writing the notes](#writing-the-notes)).
+  differs. Keep it short enough to read ([Writing the notes](#writing-the-notes)). A PR may not change a released
+  section (t0-fast's `changelog` job, `release/changelog-section.sh --unchanged`); only a release PR may fix earlier
+  notes.
 - **A release that fixes a security issue has a Security section in its notes**, however the fix arrived: a public PR,
   a private advisory fork or a hardening follow-up. Its fix lines go under that heading, never under Fixes, and a
   release without a security fix has no such section. The heading is the one record the tools read: it puts the
@@ -23,12 +26,24 @@
 
 1. **Freeze and release PR.** Branch `release/vX.Y.Z` from the release's branch (`main` or `maint/vX.Y`) and open a
    PR into it. Rebase it onto any fix that lands during the freeze.
-2. **Move Unreleased to `## vX.Y.Z — YYYY-MM-DD`** in CHANGELOG.md, with a new empty `## Unreleased` above it.
-   Remove every `<!-- pending … -->` marker, and the whole line if its PR didn't merge; the script refuses a released
-   section with any HTML comment left. Sum up the Dependabot bumps in Under the hood. Then trim it to
-   [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things new in this release,
-   and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`, which warns past
-   120 lines.
+2. **Render the fragments** in `changes/` into `## vX.Y.Z — YYYY-MM-DD` with
+   [towncrier](https://towncrier.readthedocs.io) (the version locked in `uv.lock`; needs
+   [uv](https://docs.astral.sh/uv/)). It writes the section under the empty `## Unreleased`, each line under its type's
+   heading, and deletes the fragments:
+
+   ```bash
+   uv run towncrier build --draft --version X.Y.Z     # preview
+   uv run towncrier build --version X.Y.Z --date YYYY-MM-DD --yes
+   ```
+
+   The release workflow refuses a tag whose commit still has fragments in `changes/`. A fragment that lands after the
+   render (a fix during the freeze, or a security fix merged once the release is ready) can't be rendered again:
+   towncrier refuses a version it already wrote. Move its line into the section by hand, under its heading, and delete
+   the fragment. A `maint/vX.Y` cut before `changes/` existed (`maint/v0.6`) has no towncrier: edit CHANGELOG.md there
+   by hand. The script refuses a released section with an HTML comment in it. Sum up the Dependabot bumps in Under the
+   hood. Then trim it to [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things
+   new in this release, and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`,
+   which warns past 120 lines.
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:
 
@@ -44,9 +59,10 @@
 
    Clear any agent protocol hold: in `server/src/test/java/com/hmdm/rest/json/agent/AgentProtocolVersionTest.java`
    empty `AWAITING_BUMP` and `BUMP_HELD`, and set `AgentProtocol.VERSION` to the highest row of
-   `proto/VERSIONING.md`. A release never ships with a protocol bump held: once Unreleased is moved, the server test
-   `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared (t0-fast's
-   server job runs on any change to CHANGELOG.md or proto/VERSIONING.md, so it runs on a changelog-only release PR).
+   `proto/VERSIONING.md`. A release never ships with a protocol bump held: once the fragments are rendered, the server
+   test `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared, since
+   no fragment announces the held version any more (t0-fast's server job runs on any change to CHANGELOG.md or
+   proto/VERSIONING.md, so it runs on a changelog-only release PR).
 3. **Review and CI.** The PR's code review, green CI, and the native install matrix on the release branch, every
    matrix job (T2; see "T2 native rig" in [docs/DEV.md](docs/DEV.md)). Pull requests run T2 only when the installers or
    a `pom.xml` change, so this is what catches a server change that breaks a native upgrade:
@@ -100,17 +116,19 @@ The notes are for the person running MDMesh. They read them to decide when to up
 
 Patches are tagged from `main`, like every release, unless an urgent fix has to skip unreleased work on it.
 
-- A patch from `main` ships all of `main`, so its section is all of Unreleased and it goes through the full checklist,
-  without the three-day freeze.
+- A patch from `main` ships all of `main`, so its section is every fragment in `changes/` and it goes through the full
+  checklist, without the three-day freeze.
 - If `main` already holds new features, the release is 0.(x+1).0 instead of a patch. An early 0.(x+1).0 restarts
   the three-week clock.
 - **An urgent fix that skips `main`'s unreleased work is tagged from `maint/vX.Y`**, cut from the last tag `vX.Y.Z`
-  and named for the tag's own version. The fix and its section are cherry-picked there (never a merge of `main`)
+  and named for the tag's own version. The fix and its notes are cherry-picked there (never a merge of `main`)
   through PRs with CI, and the release PR goes into that branch. After the tag, merge the tagged commit itself (not a
   later commit of the branch) into `main` with one merge commit: until then clones of `main` don't count the patch as
-  theirs, and the next patch is checked against what `main` and the branch share. Once `maint/vX.Y` exists, every
-  later vX.Y patch is tagged from it, never from `main`: a patch tagged from `main` isn't on the branch's first-parent
-  history, so the branch could never release again.
+  theirs, and the next patch is checked against what `main` and the branch share. Main's next release can't be tagged
+  before that merge: the `gate` job runs `release/changelog-section.sh --history vX.Y.Z`, which fails unless every
+  earlier tag has its one CHANGELOG.md section. Once `maint/vX.Y` exists, every later vX.Y patch is tagged from it,
+  never from `main`: a patch tagged from `main` isn't on the branch's first-parent history, so the branch could never
+  release again.
 
 The `gate` job accepts a tag on `maint/vX.Y` only for a patch (never `.0`), on the branch's first-parent history,
 descending from the previous patch on that same history, holding nothing from `main` after that patch (what `main`
@@ -147,7 +165,8 @@ patched version to this release, so `release/check-advisories.sh` checks it.
 
 The fix is public from the moment it merges, so keep that window short:
 
-- Merge it from the private fork only when the release is otherwise ready (reviewed, Unreleased final).
+- Merge it from the private fork only when the release is otherwise ready (reviewed, notes final). Its line is a
+  `changes/<name>.security.md` fragment.
 - Then rebase the release PR onto it, run T2 and the phone check, and tag the same day.
 - An advisory merge may skip `main`'s required checks, and whether CI runs in the temporary private fork depends on
   GitHub (check GitHub's docs). Treat CI on the release PR as the only CI the fix gets.
@@ -172,8 +191,8 @@ release workflow can't catch this, since it can only check the manifest against 
 The tag must point at a commit on `main` or its `maint/vX.Y` (first-parent history;
 [Patch releases](#patch-releases)), be newer than every earlier release, and carry
 the tagged commit's CHANGELOG.md section as its annotation (`release/changelog-section.sh --check vX.Y.Z`, which
-you can also run locally): the workflow's `gate` job checks that first. The `images` job then builds the **server**,
-**web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on its own GitHub runner (`ubuntu-24.04`
+you can also run locally), and that CHANGELOG.md must have a section for every earlier tag (`--history vX.Y.Z`): the
+workflow's `gate` job checks that first. The `images` job then builds the **server**, **web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on its own GitHub runner (`ubuntu-24.04`
 and `ubuntu-24.04-arm`, no emulation), pushes them by digest, untagged (nothing pulls them), and checks the pushed
 builds on both: the supervisor's smoke test, and the server's JVM (`scripts/server-jvm-check.sh`). It needs no secrets; the web image's enrollment QR gets the APK signing checksum recorded
 in `release/agent-signature-checksum`. The `release` job (the only one with the signing secrets) starts once those

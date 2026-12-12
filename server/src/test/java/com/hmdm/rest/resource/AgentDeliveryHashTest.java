@@ -65,22 +65,26 @@ public class AgentDeliveryHashTest {
         AgentCommandDAO commands = new AgentCommandDAO(null, null, null, null) {
             @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
             @Override public void touchLastUpdate(String n) { }
-            @Override public void expireStale(String n, long a, long b) { }
+            @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
             @Override public String getDeviceCapabilities(String n) { return null; }
-            @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
-                marked.add(id + ":" + status);
+            @Override public boolean failPending(String n, Integer id, String reason, Long at) {
+                marked.add(id + ":failed");
+                return true;
             }
             @Override public List<AgentCommand> listPending(String n) {
+                return Collections.singletonList(stored());
+            }
+            @Override public AgentCommand claimForDelivery(Integer id, Long at) { claimed.add(id); return stored(); }
+            private AgentCommand stored() {
                 AgentCommand c = new AgentCommand();
                 c.setId(7);
                 c.setDeviceNumber(DEVICE);
                 c.setType("app.install");
                 c.setPayload("{\"url\":\"" + EXTERNAL + "\",\"packageName\":\"com.example\"}");
                 c.setStatus("pending");
-                return Collections.singletonList(c);
+                return c;
             }
-            @Override public boolean claimForDelivery(Integer id, Long at) { claimed.add(id); return true; }
         };
         ConfigReconciler reconciler = new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
             @Override public boolean reconcile(Device d, Set<String> t, String rev, String agentVersion,

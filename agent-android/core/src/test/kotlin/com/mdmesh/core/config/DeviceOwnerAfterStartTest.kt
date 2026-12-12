@@ -56,6 +56,7 @@ class DeviceOwnerAfterStartTest {
     )
 
     private class NoKiosk : KioskController {
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int) =
             KioskResult.Ok
         override fun exit() = KioskResult.Ok
@@ -97,7 +98,7 @@ class DeviceOwnerAfterStartTest {
     fun `policy apply applies a Device Owner policy when Device Owner arrives after the handler was built`() =
         runTest {
             val dpm = FakeDpm()
-            val handler = PolicyApplyHandler(resolver(dpm)::current)
+            val handler = PolicyApplyHandler(resolver(dpm)::current) { it() }
 
             dpm.deviceOwner = true
             val result = handler.handle(
@@ -143,7 +144,7 @@ class DeviceOwnerAfterStartTest {
         val dpm = FakeDpm()
         val toggles = resolver(dpm)
         val applier = ConfigApplier(toggles::current, kiosk(), {}, InMemoryConfigStateStore(), setPowerMode = {})
-        val handler = PolicyApplyHandler(toggles::current)
+        val handler = PolicyApplyHandler(toggles::current) { it() }
         dpm.deviceOwner = true
 
         val policy = toggles.current().policies.getValue("screenshots")

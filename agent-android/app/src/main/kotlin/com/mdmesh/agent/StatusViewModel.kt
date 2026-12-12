@@ -1,6 +1,5 @@
 package com.mdmesh.agent
 
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -19,6 +18,7 @@ import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.SyncStatus
 import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.LockTask
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.proto.KioskApplyPayload
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -193,10 +193,9 @@ class StatusViewModel @Inject constructor(
     }
 
     private fun readFacts(): Facts {
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         return Facts(
             deviceOwner = dpmHandle.dpm.isDeviceOwnerApp(app.packageName),
-            locked = am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED,
+            locked = LockTask.locked(app),
             configured = configStore.configuredKiosk() != null,
         )
     }

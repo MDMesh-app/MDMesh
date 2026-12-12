@@ -511,5 +511,3 @@ agent-android/kiosk/src/main/kotlin/com/mdmesh/kiosk/CrashLoopGuard.kt	ported fr
 agent-android/kiosk/src/main/kotlin/com/mdmesh/kiosk/SharedPrefsFaultStore.kt	ported from hmdm-android	yes	
 agent-android/policy/src/main/kotlin/com/mdmesh/policy/PolicyManager.kt	ported from hmdm-android	yes	
 agent-android/policy/src/main/kotlin/com/mdmesh/policy/UserRestrictions.kt	ported from hmdm-android	yes	
-agent-android/policy/src/main/kotlin/com/mdmesh/policy/usb/UsbStoragePolicy.kt	ported from hmdm-android	yes	
-agent-android/policy/src/main/kotlin/com/mdmesh/policy/usb/UsbStorageRestrictionPolicy.kt	ported from hmdm-android	yes	

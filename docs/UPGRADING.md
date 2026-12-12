@@ -556,7 +556,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 - **In kiosk, the device protects its kiosk.** It answers app permission requests itself, and the kiosk apps can't be
   stopped, cleared or uninstalled, the device reset, or apps from unknown sources installed, from the device until
   kiosk mode ends ([what changes](KIOSK.md#while-a-device-is-in-kiosk)). Devices already in kiosk get this at the
-  update. On Android 12 or later devices set up without letting the admin grant sensor permissions, the agent leaves
+  update. On Android 12+ devices set up without letting the admin grant sensor permissions, the agent leaves
   requests for camera, microphone, location, physical activity and body sensors to Android, and denies the kiosk's apps
   the background ones (location and body sensors) they don't already have, unless an app permission rule covers them.
   This case is untested on hardware.

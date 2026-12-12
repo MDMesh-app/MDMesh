@@ -53,6 +53,7 @@ import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
 import com.mdmesh.core.sync.HardwareIdSource
+import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.sync.LastCheckIn
 import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
@@ -415,6 +416,7 @@ object AgentModule {
             bootId = { Boot.count(context) },
             userSetup = userSetup,
             guard = guard,
+            queueNet = { KioskGuardWorker.queueNet(context) },
             isLockTaskActive = { kiosk.isLocked(context) },
         )
     }

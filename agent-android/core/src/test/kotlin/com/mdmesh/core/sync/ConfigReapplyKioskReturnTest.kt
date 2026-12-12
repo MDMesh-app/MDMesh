@@ -68,6 +68,6 @@ class ConfigReapplyKioskReturnTest {
             .build()
         assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
         assertTrue("armed", kiosk.protectsApp("com.a"))
-        assertEquals(listOf("cleared:com.a", "launcher", "claim:true"), home.log)
+        assertEquals("HOME waits for the lock", listOf("cleared:com.a", "launcher"), home.log)
     }
 }

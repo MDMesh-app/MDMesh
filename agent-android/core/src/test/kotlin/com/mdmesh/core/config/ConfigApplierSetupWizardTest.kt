@@ -212,8 +212,9 @@ class ConfigApplierSetupWizardTest {
         setupComplete(true)
         assertEquals(1, followUps().size)
         assertEquals("the re-apply enters it", ConfigOutcome.APPLIED, a.reapplyPersisted()?.outcomes?.get("kiosk"))
-        assertEquals("HOME enabled again once the launcher shows", listOf("claim:false", "launcher", "claim:true"),
-            home.log)
+        locked = true
+        kiosk.homeOnceLocked()
+        assertEquals("HOME enabled again once locked", listOf("claim:false", "launcher", "claim:true"), home.log)
     }
 
     // #344 review: ConfigReapplyWorker's order once the wizard is done, "kiosk return" then "config re-apply". The

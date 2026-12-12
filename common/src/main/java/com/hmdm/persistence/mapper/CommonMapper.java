@@ -27,6 +27,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import com.hmdm.persistence.domain.Settings;
 import org.apache.ibatis.annotations.SelectProvider;
+import org.apache.ibatis.annotations.Update;
 
 public interface CommonMapper {
     @Select({"SELECT * " +
@@ -159,4 +160,11 @@ public interface CommonMapper {
 
     @Insert({"${query}"})
     void executeRawQuery(String query);
+
+    /**
+     * Makes the current transaction one read-only snapshot: every later statement in it sees the data committed when
+     * the first one ran. Must come first in the transaction, and lasts only for it.
+     */
+    @Update({"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"})
+    void snapshotTransaction();
 }

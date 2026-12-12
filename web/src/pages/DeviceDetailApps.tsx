@@ -179,8 +179,8 @@ export function AppsTab({
               </Tooltip>
             ) : null}
             {scan ? (
-              <Button size="sm" icon={<IconSync />} disabled={scan.scanning} onClick={scan.start}>
-                {scan.scanning ? 'Scanning…' : 'Scan now'}
+              <Button size="sm" icon={<IconSync />} pending={scan.scanning} pendingLabel="Scanning…" onClick={scan.start}>
+                Scan now
               </Button>
             ) : null}
           </>

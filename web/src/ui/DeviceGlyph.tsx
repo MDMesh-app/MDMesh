@@ -117,7 +117,7 @@ export function DeviceTile({
 export interface DeviceKindInput {
   /** An admin-set type, once that exists. Wins over everything. */
   override?: DeviceKind | null;
-  /** Kiosk mode in the device's configuration (DeviceView.kioskMode). */
+  /** Kiosk mode as the device last reported it, by the MDMesh agent or the legacy launcher (DeviceView.kioskMode). */
   kioskMode?: boolean | null;
   /** Kiosk actually running (agent state.kioskActive). */
   kioskActive?: boolean | null;

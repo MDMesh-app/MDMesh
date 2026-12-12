@@ -1,13 +1,19 @@
+/* The card hangs from a fixed height rather than being centred, so a callout appearing inside it (a wrong password)
+   grows it downwards instead of shifting the whole card up. */
 .v2 .v2-auth {
   min-height: 100vh;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-6);
   padding: var(--space-12) var(--space-4);
   background: var(--app);
+}
+.v2 .v2-auth::before {
+  content: '';
+  flex: 0 1 16vh;
 }
 .v2 .v2-auth__card {
   width: 100%;

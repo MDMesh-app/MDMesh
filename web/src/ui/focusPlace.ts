@@ -30,28 +30,36 @@ export function placeOf(el: HTMLElement): FocusPlace {
   };
 }
 
+/** On the page and able to take focus: not removed, and not in a region switched off with `inert` (a closed bulk bar). */
+const usable = (el: Element | null): el is Element => !!el?.isConnected && !el.closest('[inert]');
+
 /**
- * Focus back where `place` was: its element while it is still on the page. When that element is gone, and focus with
- * it, the nearest thing still there: the first control of its own list item (the item stayed, its control changed),
- * of the next item, or of the previous one (the item went: a Delete); else the dialog it was in (a control in its
- * body first, as when it opened); else the page's main region. So focus never falls to the page body, nor out of an
+ * Focus back where `place` was: its element while it is still usable. When that element is gone or switched off,
+ * and focus with it, the nearest thing still there: the first control of its own list item (the item stayed, its
+ * control changed), of the next item, or of the previous one (the item went: a Delete); else the dialog it was in (a
+ * control in its body first, as when it opened); else the page's main region. So focus never falls to the page body, nor out of an
  * open dialog. Focus that something else has taken by then (a page the action opened) stays where it is.
  */
 export function focusPlace(place: FocusPlace) {
-  if (place.el.isConnected) {
+  if (usable(place.el)) {
     place.el.focus();
     return;
   }
   const active = document.activeElement;
   if (active && active !== document.body) return;
-  const first = (x: Element | null) => (x?.isConnected ? x.querySelector<HTMLElement>(FOCUSABLE) : null);
+  const first = (x: Element | null) => (usable(x) ? x.querySelector<HTMLElement>(FOCUSABLE) : null);
   const near = first(place.item) ?? first(place.next) ?? first(place.prev);
   if (near) {
     near.focus();
-  } else if (place.dialog?.isConnected) {
+  } else if (place.dialog && usable(place.dialog)) {
     // As the dialog focuses when it opens (Modal): a control in its body before the header's Close button.
     (first(place.dialog.querySelector(DIALOG_BODY)) ?? first(place.dialog) ?? place.dialog).focus();
   } else {
-    document.getElementById('v2-main')?.focus({ preventScroll: true });
+    focusMain();
   }
+}
+
+/** The page's main region: where focus goes when nothing it stood on is left (and a dialog had no opener). */
+export function focusMain() {
+  document.getElementById('v2-main')?.focus({ preventScroll: true });
 }

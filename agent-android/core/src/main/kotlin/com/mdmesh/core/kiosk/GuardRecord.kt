@@ -26,8 +26,8 @@ import java.io.IOException
  * @property releasing a disarm has put factory reset back and stopped holding it; the record stays only for steps a
  *   later run still has to finish.
  *
- * An AUTO_DENY prior is put back as it was, without releasing grants fixed in kiosk (as with an AUTO_GRANT prior).
- * No 0.5.x path leaves a device on AUTO_DENY.
+ * An AUTO_DENY prior is put back as it was. Any other prior ends asking (PROMPT): an AUTO_GRANT one is never put
+ * back. No 0.5.x path leaves a device on AUTO_DENY.
  */
 data class GuardRecord(
     val priorPolicy: Int,
@@ -59,9 +59,9 @@ class InMemoryGuardRecordStore(@Volatile var record: GuardRecord? = null) : Guar
  * [GuardRecordStore] on the agent's mirrored store ([com.mdmesh.core.store.AgentDataStores.guard]), so storage damage
  * restores it from its mirror like the kiosk's own state. Each call waits for the store: callers run it off the main
  * thread ([KioskApplier] runs the guard on its IO dispatcher). A field that can't be read comes back as the cautious
- * value: the auto-grant policy as the prior one (the device is never put back to asking by mistake), factory reset
- * as blocked before, and no snapshot of fixed grants (none are released). A read or write that fails throws
- * [IOException], which [KioskGuard] takes as "unknown".
+ * value: the auto-grant policy as the prior one (after kiosk, every grant it fixed is released), factory reset as
+ * blocked before, and no snapshot of fixed grants. A read or write that fails throws [IOException], which
+ * [KioskGuard] takes as "unknown".
  */
 class DataStoreGuardRecordStore(private val store: DataStore<Preferences>) : GuardRecordStore {
 

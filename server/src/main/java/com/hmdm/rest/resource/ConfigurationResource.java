@@ -68,6 +68,9 @@ import java.util.stream.Collectors;
 public class ConfigurationResource {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigurationResource.class);
+    /** Names are unique within a customer, ignoring upper and lower case and spaces at either end. */
+    static final Set<String> NAME_KEY = java.util.Collections.singleton("configurations_customer_name_key");
+    static final String DUPLICATE_NAME = "error.duplicate.configuration";
 
     private ConfigurationDAO configurationDAO;
     private ApplicationDAO applicationDAO;
@@ -237,7 +240,10 @@ public class ConfigurationResource {
                     "ordinary saves preserve the stored Location-services policy. " +
                     "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
                     "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
-                    "is refused with HTTP 400."
+                    "is refused with HTTP 400. Spaces at either end of the name are removed; a blank name or one " +
+                    "over 100 characters is refused with HTTP 400, and one the customer's other configurations " +
+                    "use, ignoring case and spaces at either end, with error.duplicate.configuration (as on copy). " +
+                    "Every 400 carries an ERROR whose message says why."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -250,12 +256,13 @@ public class ConfigurationResource {
             return Response.PERMISSION_DENIED();
         }
         if (configuration == null) {
-            throw new BadRequestException("a configuration is required");
+            throw badRequest("a configuration is required");
         }
+        trimName(configuration);
         if (configuration.getConnectivityMode() != null
                 && DesiredConfigBuilder.connectivityMode(configuration.getConnectivityMode()) == null) {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
-            throw new BadRequestException("connectivityMode must be adaptive, alwaysOn or null");
+            throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
@@ -267,7 +274,7 @@ public class ConfigurationResource {
             Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
             final Integer id = configuration.getId();
             if (dbConfiguration != null && !dbConfiguration.getId().equals(id)) {
-                return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
+                return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
             } else {
                 if (id == null) {
                     if (!SecurityContext.get().hasPermission("add_config")) {
@@ -323,6 +330,7 @@ public class ConfigurationResource {
             throw e;
         } catch (Exception e) {
             undo(imageApplied);
+            if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
             log.error("Unexpected error when saving the configuration", e);
             e.printStackTrace();
             return Response.INTERNAL_ERROR();
@@ -330,6 +338,26 @@ public class ConfigurationResource {
             // Written (the configuration references the file) or failed: the save no longer holds it.
             if (imageHeld != null) imageHeld.release();
         }
+    }
+
+    /**
+     * Removes the spaces at either end of the name, and only spaces, as btrim(name) in the index
+     * configurations_customer_name_key does; refuses a name that is then empty or longer than the column. A longer name
+     * would fail in the database, as a server error that doesn't say why. PostgreSQL counts characters (code points): an
+     * emoji is one, where {@link String#length()} counts two. A scan from each end, as a regular expression would take
+     * time in the square of a long run of spaces, and a name's length is checked only after this.
+     */
+    private static void trimName(Configuration configuration) {
+        String raw = configuration.getName() == null ? "" : configuration.getName();
+        int start = 0, end = raw.length();
+        while (start < end && raw.charAt(start) == ' ') start++;
+        while (end > start && raw.charAt(end - 1) == ' ') end--;
+        String name = raw.substring(start, end);
+        if (name.isEmpty()) throw badRequest("name must not be blank");
+        if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
+            throw badRequest("name must be at most " + MAX_NAME_LENGTH + " characters");
+        }
+        configuration.setName(name);
     }
 
     /** The longest permission name a rule may carry (Android's are under 60 characters). */
@@ -359,7 +387,7 @@ public class ConfigurationResource {
                     || !("grant".equals(rule.getState()) || "deny".equals(rule.getState()))
                     || !seen.add(rule.getApplicationId() + " " + rule.getPermission())
                     || perApp.merge(rule.getApplicationId(), 1, Integer::sum) > MAX_RULES_PER_APP) {
-                throw new BadRequestException("managedAppPermissions must be unique android.permission.* names set to "
+                throw badRequest("managedAppPermissions must be unique android.permission.* names set to "
                         + "grant or deny, at most " + MAX_RULES_PER_APP + " per app");
             }
         }
@@ -379,11 +407,7 @@ public class ConfigurationResource {
         try {
             return backgroundImages.apply(configuration, stored);
         } catch (IllegalArgumentException e) {
-            // The usual ERROR envelope, so the console can show the message.
-            throw new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
-                    .type(MediaType.APPLICATION_JSON)
-                    .entity(Response.ERROR(e.getMessage()))
-                    .build());
+            throw badRequest(e.getMessage());
         }
     }
 
@@ -422,6 +446,10 @@ public class ConfigurationResource {
         if (c.getBackgroundImageFocalY() == null) c.setBackgroundImageFocalY(stored.getBackgroundImageFocalY());
     }
 
+    /** The longest name the configurations table stores (configurations.name), in characters. */
+    static final int MAX_NAME_LENGTH = 100;
+
+    /** A 400 with the usual ERROR envelope, so the console shows {@code message}. */
     private static BadRequestException badRequest(String message) {
         return new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
                 .type(MediaType.APPLICATION_JSON)
@@ -449,7 +477,7 @@ public class ConfigurationResource {
             configuration.setLocationServices(null);
             return;
         }
-        throw new BadRequestException("locationServicesAction must be keep, on, off, or notManaged");
+        throw badRequest("locationServicesAction must be keep, on, off, or notManaged");
     }
 
     /**
@@ -508,7 +536,9 @@ public class ConfigurationResource {
     // =================================================================================================================
     @ApiOperation(
             value = "Copy configuration",
-            notes = "Creates a new copy of configuration referenced by the id and names it with provided name."
+            notes = "Creates a new copy of configuration referenced by the id and names it with provided name. " +
+                    "Spaces at either end of the name are removed; a blank name or one over 100 characters is " +
+                    "refused with HTTP 400 and an ERROR that says why."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -520,9 +550,10 @@ public class ConfigurationResource {
             log.error("Unauthorized attempt to copy the configuration " + configuration.getId());
             return Response.PERMISSION_DENIED();
         }
+        trimName(configuration);
         Configuration dbConfiguration = this.configurationDAO.getConfigurationByName(configuration.getName());
         if (dbConfiguration != null) {
-            return Response.DUPLICATE_ENTITY("error.duplicate.configuration");
+            return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
         } else {
             dbConfiguration = this.getConfiguration(configuration.getId());
             List<Application> configurationApplications = this.configurationDAO.getPlainConfigurationApplications(configuration.getId());
@@ -543,6 +574,10 @@ public class ConfigurationResource {
             }
             try {
                 this.configurationDAO.insertConfiguration(copy);
+            } catch (RuntimeException e) {
+                if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
+                log.error("Unexpected error when copying the configuration " + configuration.getId(), e);
+                return Response.INTERNAL_ERROR();
             } finally {
                 if (held != null) held.release();
             }

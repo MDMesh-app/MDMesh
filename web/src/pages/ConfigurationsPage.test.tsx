@@ -35,6 +35,7 @@ function open(configs: Array<Record<string, unknown>>, listed: Promise<void> = P
     return base(input, init);
   });
   renderInConsole(<AppRoutes />, { path: '/configurations' });
+  return fetch;
 }
 
 /** The page has finished loading: every call answered, no placeholder left. */
@@ -103,6 +104,27 @@ describe('configurations list', () => {
     expect(builtIn.getByRole('button', { name: 'Duplicate to edit' })).toBeTruthy();
   });
 
+  it('a Duplicate under a name in use says what the rule is', async () => {
+    const fetch = open([WAREHOUSE, LOBBY]);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).includes('/configurations/copy')
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.duplicate.configuration', data: null }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : base(input, init),
+    );
+    const list = await screen.findByRole('list', { name: 'Configurations' });
+    await loaded();
+    fireEvent.click(within(within(list).getByRole('article', { name: 'Warehouse' })).getByRole('button', { name: 'Duplicate' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Duplicate configuration' }));
+    fireEvent.change(dialog.getByLabelText('New name'), { target: { value: 'lobby ' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Duplicate' }));
+    expect(await dialog.findByText('Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end.')).toBeTruthy();
+    await loaded();
+  });
+
   it('with no template, New configuration opens a blank one directly', async () => {
     open([WAREHOUSE]);
     await screen.findByRole('link', { name: 'Warehouse' });
@@ -159,5 +181,29 @@ describe('configurations list', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Lobby' })));
     expect(await screen.findByText('Configuration deleted')).toBeTruthy();
     await loaded();
+  });
+  it('says in words why a Duplicate failed when the server answers with a key', async () => {
+    const fetch = stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/configurations/search') return [WAREHOUSE];
+      if (p === '/private/agent/v1/configurations/syncSummary') return [];
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).includes('/configurations/copy')
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.internal.server', data: null }))
+        : base(input, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/configurations' });
+    const card = within(await screen.findByRole('article', { name: 'Warehouse' }));
+    fireEvent.click(card.getByRole('button', { name: /Duplicate/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Duplicate configuration' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Duplicate' }));
+    expect(
+      await screen.findByText('The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('error.internal.server')).toBeNull();
+    await settled();
   });
 });

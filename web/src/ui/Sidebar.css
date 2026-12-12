@@ -83,9 +83,14 @@
   height: var(--icon-nav);
   color: var(--secondary);
 }
-.v2 .v2-navitem:not(.is-active):hover {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .v2 .v2-navitem:not(.is-active):hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.v2 .v2-navitem:not(.is-active):active {
+  background: var(--pressed);
 }
 /* The current page: a fill, ink text and icon, and the medium weight (no outline). */
 .v2 .v2-navitem.is-active {
@@ -139,8 +144,10 @@
   color: var(--text);
   text-decoration: none;
 }
-.v2 .v2-updcard:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .v2 .v2-updcard:hover {
+    border-color: var(--border-strong);
+  }
 }
 .v2 .v2-updcard__title {
   display: flex;
@@ -185,8 +192,13 @@
   font-weight: var(--weight-medium);
   transition: background-color var(--dur-micro) var(--ease);
 }
-.v2 .v2-updcard:hover .v2-updcard__action {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-updcard:hover .v2-updcard__action {
+    background: var(--hover);
+  }
+}
+.v2 .v2-updcard:active .v2-updcard__action {
+  background: var(--pressed);
 }
 
 /* Account row: avatar initial, login, chevron; its menu holds the theme switch and Sign out. */
@@ -205,10 +217,18 @@
   cursor: pointer;
   transition: background-color var(--dur-micro) var(--ease);
 }
-.v2 .v2-account:hover,
 .v2 .v2-account[data-state='open'] {
   background: var(--hover);
   color: var(--ink);
+}
+@media (hover: hover) {
+  .v2 .v2-account:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.v2 .v2-account:active {
+  background: var(--pressed);
 }
 .v2 .v2-account__avatar {
   flex: 0 0 auto;

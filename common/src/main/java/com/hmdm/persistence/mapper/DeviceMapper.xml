@@ -101,6 +101,13 @@
         EXISTS (SELECT 1 FROM unnest(deviceState.reportedImeis) AS reportedImei WHERE reportedImei ILIKE #{value})
     </sql>
 
+    <!-- Whether the device is in kiosk mode, as it reports it: the MDMesh agent in device_state.kioskActive, the legacy
+         launcher in its info. The agent's report wins, so a device moved off the legacy launcher isn't read from its
+         last legacy report. Needs device_state joined as deviceState. -->
+    <sql id="kioskModeReported">
+        COALESCE(deviceState.kioskActive, (devices.infojson -&gt;&gt; 'kioskMode')::BOOLEAN)
+    </sql>
+
     <sql id="allowedDevicesSelect">
         SELECT DISTINCT deviceId AS deviceId, LOWER(deviceNumber) AS deviceNumber, searchPriority, sortingValue
         FROM
@@ -141,7 +148,7 @@
                 WHEN 'BATTERY_LEVEL' = #{sortBy} THEN LPAD(COALESCE(devices.infojson -&gt;&gt; 'batteryLevel', '0'), 3, '0')::VARCHAR(100)
                 WHEN 'DEFAULT_LAUNCHER' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'defaultLauncher', 'unknown')::VARCHAR(100)
                 WHEN 'MDM_MODE' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'mdmMode', '')::VARCHAR(100)
-                WHEN 'KIOSK_MODE' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'kioskMode', '')::VARCHAR(100)
+                WHEN 'KIOSK_MODE' = #{sortBy} THEN COALESCE((<include refid="kioskModeReported"/>)::VARCHAR, '')::VARCHAR(100)
                 WHEN 'ANDROID_VERSION' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'androidVersion', '')::VARCHAR(100)
                 WHEN 'ENROLLMENT_DATE' = #{sortBy} THEN COALESCE(devices.enrollTime, 0)::VARCHAR(100)
                 WHEN 'SERIAL' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'serial', '')::VARCHAR(100)
@@ -240,7 +247,7 @@
         </if>
         <if test="kioskMode != null">
             AND (
-            (devices.infojson -&gt;&gt; 'kioskMode')::BOOLEAN = #{kioskMode}
+            <include refid="kioskModeReported"/> = #{kioskMode}
             )
         </if>
         <if test="androidVersion != null">
@@ -270,7 +277,7 @@
                devices.configurationId, devices.info, devices.imei, devices.phone, devices.customerId,
                devices.enrollTime, devices.publicIp, devices.wipedAt,
                (devices.infojson ->> 'mdmMode')::BOOLEAN AS mdmMode,
-               (devices.infojson ->> 'kioskMode')::BOOLEAN AS kioskMode,
+               <include refid="kioskModeReported"/> AS kioskMode,
                devices.infojson ->> 'androidVersion' AS androidVersion,
                devices.infojson ->> 'serial' AS serial,
                devices.custom1, devices.custom2, devices.custom3, devices.oldNumber, devices.fastSearch,
@@ -386,7 +393,7 @@
         </if>
         <if test="kioskMode != null">
             AND (
-            (devices.infojson -&gt;&gt; 'kioskMode')::BOOLEAN = #{kioskMode}
+            <include refid="kioskModeReported"/> = #{kioskMode}
             )
         </if>
         <if test="androidVersion != null">

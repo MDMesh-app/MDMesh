@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { cx } from './cx';
 import { DASH, fmtDateTime } from './format';
 
 export type RelativeStyle = 'short' | 'long';
@@ -51,7 +52,7 @@ export interface RelativeTimeProps {
   className?: string;
 }
 
-/** A ticking <time> with the absolute date in its title. */
+/** A ticking <time> with the absolute date in its title. Its digits are tabular, so a tick never shifts the line. */
 export function RelativeTime({ value, style = 'short', seconds = false, prefix = '', className }: RelativeTimeProps) {
   const ms = typeof value === 'string' ? Date.parse(value) : value ?? NaN;
   // A finite number can still be out of Date's range (toISOString would throw).
@@ -64,7 +65,7 @@ export function RelativeTime({ value, style = 'short', seconds = false, prefix =
   }, [ms, now, seconds, valid]);
   if (!valid) return <span className={className}>{DASH}</span>;
   return (
-    <time dateTime={new Date(ms as number).toISOString()} title={fmtDateTime(ms as number)} className={className}>
+    <time dateTime={new Date(ms as number).toISOString()} title={fmtDateTime(ms as number)} className={cx('v2-num', className)}>
       {prefix}
       {formatRelative(ms as number, now, style, seconds)}
     </time>

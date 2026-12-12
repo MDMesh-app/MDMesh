@@ -29,8 +29,8 @@ export function devicesBlockingDelete(s: ConfigSyncSummary | undefined): number 
 
 /**
  * The sync bar and line under a configuration card. The summary's four counts are disjoint
- * (in sync + out of sync + agent too old + never reported = total), wiped devices aside. Out of sync reads "applying", as on the classic
- * SyncBar; a "failed" split needs data the server doesn't send.
+ * (in sync + out of sync + agent too old + never reported = total), wiped devices aside. Out of sync is not "applying":
+ * it counts devices whose apply failed, and ones that applied all their agent can (the device page says which).
  */
 export function syncLine(s: ConfigSyncSummary | undefined, unavailable: boolean): SyncLine {
   if (!s || s.total === 0) {
@@ -50,7 +50,7 @@ export function syncLine(s: ConfigSyncSummary | undefined, unavailable: boolean)
   }
   const parts = [
     `${s.inSync} of ${s.total} in sync`,
-    s.outOfSync > 0 ? `${s.outOfSync} applying` : null,
+    s.outOfSync > 0 ? `${s.outOfSync} out of sync` : null,
     s.unsupported > 0 ? `${plural(s.unsupported, 'agent')} too old` : null,
     s.neverSeen > 0 ? `${s.neverSeen} not reported yet` : null,
   ].filter(Boolean);

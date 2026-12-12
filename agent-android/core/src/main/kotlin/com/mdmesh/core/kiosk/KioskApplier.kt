@@ -532,7 +532,8 @@ class KioskApplier(
                 // The pinned app's task from before may hold a screen that isn't the kiosk's: started afresh, then
                 // HOME (which locks and brings it forward). The claim stays from the entry; the lock's run checks it.
                 store.load()?.pinPackage?.let(home::relaunchCleared)
-                queueNet()
+                // Shown even without its net: showing it is what locks.
+                (netQueued() as? KioskResult.Failed)?.let { warn(it.reason) }
                 home.showLauncher()
             }
             away

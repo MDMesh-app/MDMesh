@@ -56,8 +56,8 @@ loop. `:app` is responsible for (done there, not here):
    `activity-alias`, `.KioskHomeAlias`, that targets it. To enter a kiosk, `KioskApplier` saves it and starts the
    launcher. Once the launcher has locked, the run that lock-task change queues (`KioskGuardWorker`) enables the alias
    (which also announces a HOME change) and claims it as `homeComponent`. A launcher that never locks is shown again
-   at a run that finds the screen on and unlocked, and gets them at the next such run, 30 s later. Leaving the kiosk
-   disables it so HOME falls back to the OEM launcher:
+   at a run that finds the screen on and unlocked, and gets them if the next run, 30 s later, finds the same. Leaving
+   the kiosk disables it so HOME falls back to the OEM launcher:
 
    ```xml
    <activity

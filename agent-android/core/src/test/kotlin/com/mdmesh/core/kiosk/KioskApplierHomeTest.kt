@@ -183,6 +183,17 @@ class KioskApplierHomeTest {
         launcher.cancel()
     }
 
+    @Test fun `a kiosk left unlocked is shown again even when its net can't be queued`() = runTest {
+        val p = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        val h = FakeHome()
+        val a = KioskApplier(
+            FakeController(KioskResult.Ok), InMemoryKioskStateStore(p), h, home,
+            queueNet = { error("WorkManager's database refused the write") },
+        ) { false }
+        assertTrue(a.returnToKiosk())
+        assertEquals(listOf("cleared:com.a", "launcher"), h.log)
+    }
+
     // #417 review: a payload's equality leaves out its image's URL, so a write equal to the last wasn't published.
     @Test fun `the kiosk drawn gets its image's new URL`() = runTest {
         fun at(url: String) = KioskApplyPayload(

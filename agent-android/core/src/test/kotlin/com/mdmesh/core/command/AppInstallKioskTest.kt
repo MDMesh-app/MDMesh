@@ -11,6 +11,7 @@ import com.mdmesh.core.kiosk.LoggedRecords
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -24,7 +25,7 @@ class AppInstallKioskTest {
         val store = InMemoryKioskStateStore()
         val kiosk = KioskApplier(
             FakeController(KioskResult.Ok), store, FakeHome(), ComponentName("com.mdmesh.agent", "b"),
-            guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent") { true },
+            guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", overlays = OverlayReads.None) { true },
         ) { true }
         kiosk.enter(KioskApplyPayload(mode = "launcher", allowedPackages = listOf("com.a", "com.new")))
         assertEquals("not installed yet", setOf("com.a"), d.uninstallBlocked)

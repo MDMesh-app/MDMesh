@@ -84,6 +84,7 @@ import com.mdmesh.kiosk.FaultStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.DpmKioskGuardControl
 import com.mdmesh.kiosk.LockTaskKioskController
+import com.mdmesh.kiosk.OverlayAccess
 import com.mdmesh.kiosk.PinAttemptStore
 import com.mdmesh.kiosk.SharedPrefsFaultStore
 import com.mdmesh.kiosk.SharedPrefsPinAttemptStore
@@ -181,6 +182,7 @@ object AgentModule {
             },
             wiping = { wipeHold.held },
             grantLock = grantLock,
+            overlays = OverlayAccess(context),
             managed = configStore,
             isLockTaskActive = { controller.isLocked(context) },
         )

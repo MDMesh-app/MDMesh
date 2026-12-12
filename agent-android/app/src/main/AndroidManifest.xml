@@ -34,6 +34,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Report location while parked/backgrounded (Android 10+); the agent grants it itself at provisioning. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- The kiosk HOME hides other apps' overlays while it shows (Window.setHideOverlayWindows, Android 12+). -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
     <!--
         Package visibility. A Device-Owner fleet agent legitimately manages arbitrary

@@ -1,5 +1,6 @@
 package com.mdmesh.agent
 
+import android.Manifest
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
@@ -15,12 +16,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.os.UserManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mdmesh.agent.admin.AdminReceiver
+import com.mdmesh.agent.service.BootReceiver
 import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.kiosk.AndroidKioskHomeSwitch
 import com.mdmesh.core.kiosk.KioskApplier
@@ -36,6 +39,7 @@ import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.KioskFeaturesDto
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -222,6 +226,43 @@ class OfflineKioskReturnTest {
         }
     }
 
+    /**
+     * #344: in kiosk, other apps can't draw over it until a kiosk app is granted Display over other apps, and can't
+     * again once that is taken back, with no new configuration: the agent's own applier and guard, as on a device.
+     */
+    @Test
+    fun overlaysFollowAKioskAppsGrantInKiosk() = runBlocking {
+        val pm = context.packageManager
+        val app = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS).firstOrNull {
+            it.packageName != context.packageName && it.sharedUserId == null &&
+                it.requestedPermissions.orEmpty().contains(Manifest.permission.SYSTEM_ALERT_WINDOW) &&
+                pm.getLaunchIntentForPackage(it.packageName) != null
+        }?.packageName
+        assumeTrue("Needs an installed app that asks to draw over other apps", app != null)
+        val agent = EntryPointAccessors.fromApplication(context, BootReceiver.Kiosk::class.java).kioskApplier()
+        val users = context.getSystemService(UserManager::class.java)
+        fun blocked() = users.hasUserRestriction(UserManager.DISALLOW_CREATE_WINDOWS)
+        fun overlayAccess(mode: String) = ParcelFileDescriptor.AutoCloseInputStream(
+            ui.executeShellCommand("appops set $app SYSTEM_ALERT_WINDOW $mode"),
+        ).use { it.readBytes() }
+        overlayAccess("deny")
+        try {
+            openAgent()
+            assertEquals(KioskResult.Ok, agent.enter(payload.copy(allowedPackages = listOf(requireNotNull(app)))))
+            awaitCondition { locked() && blocked() }
+            repeat(GRANT_FLIPS) {
+                overlayAccess("allow")
+                awaitCondition { locked() && !blocked() }
+                overlayAccess("deny")
+                awaitCondition { locked() && blocked() }
+            }
+        } finally {
+            agent.exit(force = true)
+            overlayAccess("default")
+        }
+        awaitCondition { !locked() && !blocked() }
+    }
+
     @Test
     fun configurationDisablingKioskRemovesReturnButtonFromAnOpenAgentScreen() = runBlocking {
         openAgent()
@@ -337,6 +378,7 @@ class OfflineKioskReturnTest {
         const val POLL_MS = 100L
         const val SCREEN_IDLE_MS = 500L
         const val RE_ENTRIES = 5
+        const val GRANT_FLIPS = 3
         const val SETTLE_MS = 1_500L
         const val HISTORY_RECORDS = 40
         const val PREFERRED_ACTIVITY_CHANGED = "android.intent.action.ACTION_PREFERRED_ACTIVITY_CHANGED"

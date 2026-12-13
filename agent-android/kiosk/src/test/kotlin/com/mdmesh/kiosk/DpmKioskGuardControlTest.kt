@@ -46,12 +46,18 @@ class DpmKioskGuardControlTest {
 
         @Implementation
         override fun setUninstallBlocked(admin: ComponentName?, pkg: String?, blocked: Boolean) {
-            uninstallWrites++
+            writes += "uninstall"
             super.setUninstallBlocked(admin, pkg, blocked)
         }
 
+        @Implementation
+        override fun addUserRestriction(admin: ComponentName?, key: String?) {
+            writes += "restriction"
+            super.addUserRestriction(admin, key)
+        }
+
         companion object {
-            var uninstallWrites = 0
+            val writes = mutableListOf<String>()
             private val KEYS = listOf(
                 UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CREATE_WINDOWS,
                 UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADJUST_VOLUME,
@@ -68,7 +74,7 @@ class DpmKioskGuardControlTest {
 
     @Before fun owner() {
         shadowOf(dpm).setDeviceOwner(admin)
-        Restrictions.uninstallWrites = 0
+        Restrictions.writes.clear()
     }
 
     @Test fun `the permission policy is set and read back`() {
@@ -85,11 +91,14 @@ class DpmKioskGuardControlTest {
     }
 
     @Test fun `whether a value already set is written again is the gate's call alone`() {
-        repeat(2) { assertTrue(control.setUninstallBlocked("com.kiosk", true)) }
-        assertEquals(1, Restrictions.uninstallWrites)
-        val unverified = DpmKioskGuardControl(app, DpmWrites(dpm, admin, users, verifiedLevels = emptySet()))
-        assertTrue(unverified.setUninstallBlocked("com.kiosk", true))
-        assertEquals(2, Restrictions.uninstallWrites)
+        fun arm(control: DpmKioskGuardControl) {
+            assertTrue(control.setUninstallBlocked("com.kiosk", true))
+            assertTrue(control.setRestriction(UserManager.DISALLOW_APPS_CONTROL, true))
+        }
+        repeat(2) { arm(control) }
+        assertEquals(listOf("uninstall", "restriction"), Restrictions.writes)
+        arm(DpmKioskGuardControl(app, DpmWrites(dpm, admin, users, verifiedLevels = emptySet())))
+        assertEquals(listOf("uninstall", "restriction", "uninstall", "restriction"), Restrictions.writes)
     }
 
     @Test fun `a restriction is added, cleared and read back from this admin`() {

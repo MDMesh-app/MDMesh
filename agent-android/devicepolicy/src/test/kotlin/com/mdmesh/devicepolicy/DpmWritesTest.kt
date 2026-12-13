@@ -52,10 +52,10 @@ class DpmWritesTest {
             super.setCameraDisabled(admin, disabled)
         }
 
-        /** With [cameraElsewhere], another source disables the camera: the value in force, read with a null admin. */
+        /** With [elsewhere], another source disables the camera: the value in force, read with a null admin. */
         @Implementation
         override fun getCameraDisabled(admin: ComponentName?): Boolean =
-            (admin == null && cameraElsewhere) || super.getCameraDisabled(admin)
+            (admin == null && elsewhere) || super.getCameraDisabled(admin)
 
         @Implementation
         override fun getLockTaskFeatures(admin: ComponentName?): Int = featuresRead ?: super.getLockTaskFeatures(admin)
@@ -70,8 +70,8 @@ class DpmWritesTest {
 
         @Implementation
         @Suppress("ProtectedMemberInFinalClass")
-        protected fun getScreenCaptureDisabled(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): Boolean =
-            screenCapture
+        protected fun getScreenCaptureDisabled(admin: ComponentName?): Boolean =
+            (admin == null && elsewhere) || screenCapture
 
         @Implementation
         override fun setUninstallBlocked(admin: ComponentName?, pkg: String?, blocked: Boolean) {
@@ -106,7 +106,7 @@ class DpmWritesTest {
             val ours = mutableSetOf<String>()
             var failReads = false
             var screenCapture = false
-            var cameraElsewhere = false
+            var elsewhere = false
             var featuresRead: Int? = null
         }
     }
@@ -125,7 +125,7 @@ class DpmWritesTest {
         Recording.ours.clear()
         Recording.failReads = false
         Recording.screenCapture = false
-        Recording.cameraElsewhere = false
+        Recording.elsewhere = false
         Recording.featuresRead = null
     }
 
@@ -155,14 +155,18 @@ class DpmWritesTest {
         assertEquals(listOf("restriction", "camera", "screen", "uninstall", "packages", "features"), writes)
     }
 
-    /** Android 14 reads our own camera block as false while the value in force is true: both calls must write. */
-    @Test fun `the camera is written while ours and the value in force differ, either way`() {
-        Recording.cameraElsewhere = true
+    /**
+     * Another source disables both, so ours and the value in force differ until we block too (Android 14 also reads our
+     * own camera block as false): an allow and the first block must write.
+     */
+    @Test fun `camera and screen capture are written while ours and the value in force differ, either way`() {
+        Recording.elsewhere = true
         val gate = gate(setOf(SDK))
-        gate.cameraDisabled(false)
-        gate.cameraDisabled(true)
-        gate.cameraDisabled(true)
-        assertEquals(listOf("camera", "camera"), Recording.writes)
+        listOf(false, true, true).forEach {
+            gate.cameraDisabled(it)
+            gate.screenCaptureDisabled(it)
+        }
+        assertEquals(listOf("camera", "screen", "camera", "screen"), Recording.writes)
     }
 
     /** From Android 14, no lock-task policy reads GLOBAL_ACTIONS, which is what is enforced then. */

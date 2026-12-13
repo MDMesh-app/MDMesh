@@ -2,8 +2,9 @@
 // release URL next to them): http, paths in the console and anything else show as their label.
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { AppRoutes } from '../../App';
 import type { UpdateStatus } from '../../api/updates';
-import { renderInConsole, settled, stubApi } from '../../test/console';
+import { ROLES, renderInConsole, settled, stubApi } from '../../test/console';
 import { UpdatesSection } from './UpdatesSection';
 import { rollbackStatus } from '../../test/rollbackStatus';
 
@@ -257,5 +258,43 @@ describe('Settings → Updates: a Roll back (from /recovery)', () => {
     expect((await screen.findByText(/^The update to/)).textContent).toBe('The update to 0.3.8 was rolled back');
     expect(screen.getByText(/so the server went back to/).textContent).toMatch(/went back to 0\.3\.7 and its database backup/);
     expect(screen.queryByText(/^Rolled back from/)).toBeNull();
+  });
+});
+
+// APPLY_SUPPORTED=0 is set by source installs and the native installer, and by hand on a release Docker install, so it
+// says how the server is updated, not how it was installed.
+describe('Settings: a server without one-click update', () => {
+  it('Updates sends to the shell without naming how the server was installed', async () => {
+    await render({ applySupported: false });
+    await screen.findByText(/doesn’t update itself from the console/);
+    expect(screen.queryByText(/installed from source or with the native installer/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update server and console' })).toBeNull();
+  });
+
+  const serverCard = async (applySupported: boolean) => {
+    const fetch = stubApi();
+    const rest = fetch.getMockImplementation();
+    fetch.mockImplementation(async (input, init) =>
+      String(input).startsWith('/update/status')
+        ? new Response(JSON.stringify({ ...STATUS, applySupported }))
+        : rest!(input, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/settings', user: ROLES.admin });
+    const card = within(await screen.findByRole('region', { name: 'Server' }));
+    await card.findByText(applySupported ? 'From the console (Docker)' : 'From the server’s shell, not from the console');
+    await settled();
+    return card;
+  };
+
+  it('the Server card says it is updated from the shell, not what it was installed with', async () => {
+    const card = await serverCard(false);
+    expect(card.getByText('Updates')).toBeTruthy();
+    expect(card.queryByText('Installed with')).toBeNull();
+    expect(card.queryByText(/Source or native installer/)).toBeNull();
+  });
+
+  it('the Server card says Docker updates from the console when the updater can apply', async () => {
+    const card = await serverCard(true);
+    expect(card.getByText('Updates')).toBeTruthy();
   });
 });

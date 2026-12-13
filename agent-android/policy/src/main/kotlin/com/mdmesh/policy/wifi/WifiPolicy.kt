@@ -11,7 +11,7 @@ import com.mdmesh.policy.TogglePolicy
  * Two concrete strategies implement this, branching on `Build.VERSION.SDK_INT`:
  *  - [com.mdmesh.policy.wifi.ModernWifiPolicy] (API 30+) adds
  *    `DISALLOW_CONFIG_WIFI`. Its [setUserChangesBlocked] sets the configured-networks
- *    lockdown, but nothing calls it, so `wifi` never sets the lockdown.
+ *    lockdown, but nothing calls [setUserChangesBlocked], so `wifi` never sets the lockdown.
  *  - [com.mdmesh.policy.wifi.LegacyWifiPolicy] (API 24–29) falls back to the
  *    older user-restriction path.
  *

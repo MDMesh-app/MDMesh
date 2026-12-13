@@ -1,6 +1,7 @@
 package com.mdmesh.policy.wifi
 
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.TogglePolicy
 
 /**
@@ -16,9 +17,12 @@ import com.mdmesh.policy.TogglePolicy
  *
  * [WifiPolicyFactory] selects the right one once, when Wi-Fi control is first
  * supported (see [com.mdmesh.policy.TogglePolicyResolver]). Feature code only
- * ever sees this interface.
+ * ever sees this interface. A configuration that stops managing the key lifts
+ * the lock ([release] is an Allow).
  */
-interface WifiPolicy : TogglePolicy {
+interface WifiPolicy : TogglePolicy, ReleasablePolicy {
+
+    override fun release(): PolicyOutcome = setEnabled(true)
 
     /**
      * Allow (`true`) or lock (`false`) the Wi-Fi settings. Does not switch the radio: that is the separate

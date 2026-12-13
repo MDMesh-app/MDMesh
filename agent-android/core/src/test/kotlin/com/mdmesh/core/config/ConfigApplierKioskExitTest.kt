@@ -195,6 +195,43 @@ class ConfigApplierKioskExitTest {
         assertEquals("not saved", "s1", device.config.load()?.revision)
     }
 
+    @Test fun `a Block the kiosk-off document stops managing is lifted with the kiosk`() = runTest {
+        val device = inConfiguredKiosk(factoryReset = false)
+        device.agent.applier.apply(doc("d1"))
+        device.assertDisarmed("Block -> Not managed")
+    }
+
+    @Test fun `a Block dropped while kiosk stays is kept until kiosk ends`() = runTest {
+        val device = inConfiguredKiosk(factoryReset = false)
+        device.agent.applier.apply(doc("d1", kiosk = kiosk("a")))
+        assertTrue("kiosk still holds the block", UserManager.DISALLOW_FACTORY_RESET in device.d.restrictions)
+        device.agent.applier.apply(doc("d2"))
+        device.assertDisarmed("kiosk ended")
+    }
+
+    @Test fun `a Block dropped after a forced kiosk exit is lifted`() = runTest {
+        val device = inConfiguredKiosk(factoryReset = false)
+        device.agent.kiosk.exit(force = true, expected = kiosk("a"))
+        assertTrue("the configuration's Block stands", UserManager.DISALLOW_FACTORY_RESET in device.d.restrictions)
+        device.agent.applier.apply(doc("d1"))
+        assertTrue(device.d.restrictions.isEmpty())
+    }
+
+    @Test fun `a release in kiosk the guard can't save is retried, never applied`() = runTest {
+        val device = inConfiguredKiosk(factoryReset = false)
+        device.records.writable = false
+        val r = device.agent.applier.apply(doc("d1", kiosk = kiosk("a")))
+        assertTrue(ConfigOutcome.isFailed(r.outcomes["policies.$FACTORY_RESET"].orEmpty()))
+        assertEquals(setOf("policies.$FACTORY_RESET"), device.config.unreleased)
+        assertTrue(UserManager.DISALLOW_FACTORY_RESET in device.d.restrictions)
+        device.records.writable = true
+        device.agent.applier.apply(doc("d1", kiosk = kiosk("a")))
+        assertTrue(device.config.unreleased.isEmpty())
+        assertTrue("kiosk still holds the block", UserManager.DISALLOW_FACTORY_RESET in device.d.restrictions)
+        device.agent.applier.apply(doc("d2"))
+        device.assertDisarmed("kiosk ended")
+    }
+
     @Test fun `a kiosk-off document cancelled while the guard is disarmed still hands HOME back`() = runTest {
         val device = inConfiguredKiosk(io = StandardTestDispatcher(testScheduler))
         device.home.log.clear()

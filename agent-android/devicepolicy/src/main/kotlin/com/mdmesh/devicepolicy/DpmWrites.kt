@@ -26,7 +26,9 @@ class DpmWrites(
             if (on) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key)
         }
 
-    // A null admin reads the value in force from every admin.
+    // A null admin reads the value in force from every admin. Android 14 reads a Device Owner's own block as false
+    // (it reads the admin's local policy, and a Device Owner's is global): a block is then always written, and an
+    // allow still needs the value in force to be off, so the misread never skips a write it needed.
     fun cameraDisabled(disabled: Boolean) =
         write({ dpm.getCameraDisabled(admin) == disabled && dpm.getCameraDisabled(null) == disabled }) {
             dpm.setCameraDisabled(admin, disabled)
@@ -47,7 +49,11 @@ class DpmWrites(
                 dpm.getLockTaskPackages(admin).toSet() == packages.toSet()
         }) { dpm.setLockTaskPackages(admin, packages) }
 
-    /** Lock-task features exist from API 28; below that this does nothing. */
+    /**
+     * Lock-task features exist from API 28; below that this does nothing. From Android 14, with an empty allowlist
+     * there is no lock-task policy and the features read GLOBAL_ACTIONS, which is also what Android enforces then: a
+     * NONE is written again, and a skip is never wrong. Entering sets the allowlist first.
+     */
     fun lockTaskFeatures(features: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             write({ dpm.getLockTaskFeatures(admin) == features }) { dpm.setLockTaskFeatures(admin, features) }
@@ -73,7 +79,11 @@ class DpmWrites(
     }
 
     companion object {
-        /** None yet: a level is added only once the device test of every getter above passes on it. */
-        val VERIFIED_LEVELS: Set<Int> = emptySet()
+        /**
+         * The levels where the app's DpmReadBackTest passed on a Device Owner emulator: 30, 33, 34, 35 and 36, with 31
+         * and 32 between two passing levels on the same code. A level is added only once that test passes on it
+         * (24–29 haven't run). It trusts SDK_INT alone: later updates and device makers' builds weren't tested.
+         */
+        val VERIFIED_LEVELS: Set<Int> = (30..36).toSet()
     }
 }

@@ -52,6 +52,27 @@ class DpmWritesTest {
             super.setCameraDisabled(admin, disabled)
         }
 
+        /** With [cameraElsewhere], another source disables the camera: the value in force, read with a null admin. */
+        @Implementation
+        override fun getCameraDisabled(admin: ComponentName?): Boolean =
+            (admin == null && cameraElsewhere) || super.getCameraDisabled(admin)
+
+        @Implementation
+        override fun getLockTaskFeatures(admin: ComponentName?): Int = featuresRead ?: super.getLockTaskFeatures(admin)
+
+        // Robolectric doesn't shadow screen capture, so it is kept here.
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setScreenCaptureDisabled(@Suppress("UNUSED_PARAMETER") admin: ComponentName?, disabled: Boolean) {
+            record("screen")
+            screenCapture = disabled
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getScreenCaptureDisabled(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): Boolean =
+            screenCapture
+
         @Implementation
         override fun setUninstallBlocked(admin: ComponentName?, pkg: String?, blocked: Boolean) {
             record("uninstall")
@@ -84,6 +105,9 @@ class DpmWritesTest {
             val writes = mutableListOf<String>()
             val ours = mutableSetOf<String>()
             var failReads = false
+            var screenCapture = false
+            var cameraElsewhere = false
+            var featuresRead: Int? = null
         }
     }
 
@@ -100,6 +124,9 @@ class DpmWritesTest {
         Recording.writes.clear()
         Recording.ours.clear()
         Recording.failReads = false
+        Recording.screenCapture = false
+        Recording.cameraElsewhere = false
+        Recording.featuresRead = null
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -107,6 +134,7 @@ class DpmWritesTest {
         repeat(2) { round ->
             gate.restriction(key, true)
             gate.cameraDisabled(true)
+            gate.screenCaptureDisabled(true)
             gate.uninstallBlocked("com.kiosk", true)
             gate.lockTaskPackages(if (round == 0) arrayOf("a", "b") else arrayOf("b", "a"))
             gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_HOME)
@@ -115,12 +143,35 @@ class DpmWritesTest {
     }
 
     @Test fun `an unverified level writes every value, set or not`() {
-        assertEquals(10, twice(gate(emptySet())).size)
-        assertEquals(emptySet<Int>(), DpmWrites.VERIFIED_LEVELS)
+        assertEquals(12, twice(gate(emptySet())).size)
+    }
+
+    @Test fun `API 30 to 36 are verified`() {
+        assertEquals((30..36).toSet(), DpmWrites.VERIFIED_LEVELS)
     }
 
     @Test fun `a verified level skips a value already set`() {
-        assertEquals(listOf("restriction", "camera", "uninstall", "packages", "features"), twice(gate(setOf(SDK))))
+        val writes = twice(gate(setOf(SDK)))
+        assertEquals(listOf("restriction", "camera", "screen", "uninstall", "packages", "features"), writes)
+    }
+
+    /** Android 14 reads our own camera block as false while the value in force is true: both calls must write. */
+    @Test fun `the camera is written while ours and the value in force differ, either way`() {
+        Recording.cameraElsewhere = true
+        val gate = gate(setOf(SDK))
+        gate.cameraDisabled(false)
+        gate.cameraDisabled(true)
+        gate.cameraDisabled(true)
+        assertEquals(listOf("camera", "camera"), Recording.writes)
+    }
+
+    /** From Android 14, no lock-task policy reads GLOBAL_ACTIONS, which is what is enforced then. */
+    @Test fun `features NONE are written while they read as GLOBAL_ACTIONS`() {
+        Recording.featuresRead = DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+        val gate = gate(setOf(SDK))
+        gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+        gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)
+        assertEquals(listOf("features"), Recording.writes)
     }
 
     @Test fun `an allow is written while another source still blocks`() {

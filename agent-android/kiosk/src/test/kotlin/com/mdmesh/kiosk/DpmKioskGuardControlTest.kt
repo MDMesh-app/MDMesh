@@ -44,8 +44,15 @@ class DpmKioskGuardControlTest {
             }
         }
 
-        private companion object {
-            val KEYS = listOf(
+        @Implementation
+        override fun setUninstallBlocked(admin: ComponentName?, pkg: String?, blocked: Boolean) {
+            uninstallWrites++
+            super.setUninstallBlocked(admin, pkg, blocked)
+        }
+
+        companion object {
+            var uninstallWrites = 0
+            private val KEYS = listOf(
                 UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CREATE_WINDOWS,
                 UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADJUST_VOLUME,
                 UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
@@ -61,6 +68,7 @@ class DpmKioskGuardControlTest {
 
     @Before fun owner() {
         shadowOf(dpm).setDeviceOwner(admin)
+        Restrictions.uninstallWrites = 0
     }
 
     @Test fun `the permission policy is set and read back`() {
@@ -74,6 +82,14 @@ class DpmKioskGuardControlTest {
         assertTrue(dpm.isUninstallBlocked(admin, "com.kiosk"))
         assertTrue(control.setUninstallBlocked("com.kiosk", false))
         assertFalse(dpm.isUninstallBlocked(admin, "com.kiosk"))
+    }
+
+    @Test fun `whether a value already set is written again is the gate's call alone`() {
+        repeat(2) { assertTrue(control.setUninstallBlocked("com.kiosk", true)) }
+        assertEquals(1, Restrictions.uninstallWrites)
+        val unverified = DpmKioskGuardControl(app, DpmWrites(dpm, admin, users, verifiedLevels = emptySet()))
+        assertTrue(unverified.setUninstallBlocked("com.kiosk", true))
+        assertEquals(2, Restrictions.uninstallWrites)
     }
 
     @Test fun `a restriction is added, cleared and read back from this admin`() {

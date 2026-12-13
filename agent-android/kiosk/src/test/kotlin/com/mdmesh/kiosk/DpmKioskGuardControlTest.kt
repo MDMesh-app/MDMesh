@@ -9,6 +9,7 @@ import android.content.pm.PermissionInfo
 import android.os.Bundle
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
+import com.mdmesh.devicepolicy.DpmWrites
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,7 +56,8 @@ class DpmKioskGuardControlTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val dpm = app.getSystemService(DevicePolicyManager::class.java)
     private val admin = ComponentName(app, "com.mdmesh.agent.admin.AdminReceiver")
-    private val control = DpmKioskGuardControl(app, dpm, admin)
+    private val users = app.getSystemService(UserManager::class.java)
+    private val control = DpmKioskGuardControl(app, DpmWrites(dpm, admin, users))
 
     @Before fun owner() {
         shadowOf(dpm).setDeviceOwner(admin)

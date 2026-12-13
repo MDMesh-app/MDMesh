@@ -6,28 +6,27 @@ import android.content.Context
 import android.content.IntentFilter
 import android.os.Build
 import android.os.UserManager
+import com.mdmesh.devicepolicy.DpmWrites
 
 /**
  * Real [KioskController] backed by the native lock-task APIs.
  *
- * Constructed directly with a [DevicePolicyManager] and the admin [ComponentName]
- * (no `DpmHandle` indirection). The agent's own package name is required to keep
- * the kiosk launcher on the allowlist and to scope the persistent-HOME claim; it is
- * resolved from the [Context] passed to [enter]/[exit].
+ * Writes through [DpmWrites] (no `DpmHandle`: `:kiosk` doesn't depend on `:policy`), which
+ * skips a value already set. The agent's own package is kept on the allowlist so the kiosk
+ * launcher can run, and scopes the persistent-HOME claim.
  *
  * SDK floors:
  * - lock-task allowlisting / persistent HOME: API 21 (module minSdk is 24, so always met).
- * - [DevicePolicyManager.setLockTaskFeatures]: API 28 (P) — guarded.
+ * - [DevicePolicyManager.setLockTaskFeatures]: API 28 (P), guarded in [DpmWrites].
  *
  * Every entry point checks [DevicePolicyManager.isDeviceOwnerApp] first and returns
  * [KioskResult.Unsupported] when the agent is not the Device Owner. Framework calls
  * are wrapped so a [SecurityException] (or any throwable) becomes
  * [KioskResult.Failed] rather than propagating.
  */
-class LockTaskKioskController(
-    private val dpm: DevicePolicyManager,
-    private val admin: ComponentName,
-) : KioskController {
+class LockTaskKioskController(private val writes: DpmWrites) : KioskController {
+    private val dpm = writes.dpm
+    private val admin = writes.admin
 
     override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult {
         val ownPackage = homeComponent.packageName
@@ -35,11 +34,8 @@ class LockTaskKioskController(
         return runGuarded {
             // Own package must stay allowlisted so the kiosk launcher can run.
             val allowlist = (allowedPackages + ownPackage).distinct().toTypedArray()
-            dpm.setLockTaskPackages(admin, allowlist)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                dpm.setLockTaskFeatures(admin, features)
-            }
+            writes.lockTaskPackages(allowlist)
+            writes.lockTaskFeatures(features)
         }
     }
 
@@ -62,34 +58,23 @@ class LockTaskKioskController(
         val ownPackage = admin.packageName
         if (!dpm.isDeviceOwnerApp(ownPackage)) return KioskResult.Unsupported
         return runGuarded {
-            dpm.setLockTaskPackages(admin, emptyArray())
+            // Features back to the framework default, then an empty allowlist.
+            writes.clearLockTask()
             dpm.clearPackagePersistentPreferredActivities(admin, ownPackage)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                // Reset features to the framework default (only SYSTEM_INFO / status bar).
-                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
-            }
         }
     }
 
     override fun setVolumeLocked(locked: Boolean): KioskResult {
         if (!dpm.isDeviceOwnerApp(admin.packageName)) return KioskResult.Unsupported
         return runGuarded {
-            if (locked) {
-                dpm.addUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME)
-            } else {
-                dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME)
-            }
+            writes.restriction(UserManager.DISALLOW_ADJUST_VOLUME, locked)
         }
     }
 
     override fun setSafeModeBlocked(blocked: Boolean): KioskResult {
         if (!dpm.isDeviceOwnerApp(admin.packageName)) return KioskResult.Unsupported
         return runGuarded {
-            if (blocked) {
-                dpm.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
-            } else {
-                dpm.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
-            }
+            writes.restriction(UserManager.DISALLOW_SAFE_BOOT, blocked)
         }
     }
 

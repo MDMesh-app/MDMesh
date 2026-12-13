@@ -133,7 +133,11 @@ object AgentModule {
     @Singleton
     fun provideDpmHandle(@ApplicationContext context: Context): DpmHandle {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        return DpmHandle(dpm = dpm, admin = AdminReceiver.componentName(context))
+        return DpmHandle(
+            dpm = dpm,
+            admin = AdminReceiver.componentName(context),
+            users = context.getSystemService(UserManager::class.java),
+        )
     }
 
     @Provides
@@ -173,7 +177,7 @@ object AgentModule {
     ): KioskGuard {
         fun configured() = configStore.delivered ?: configStore.load()
         return KioskGuard(
-            DpmKioskGuardControl(context, handle.dpm, handle.admin), records,
+            DpmKioskGuardControl(context, handle.writes), records,
             ownPackage = context.packageName,
             factoryResetSetting = { configured()?.policies?.get(FactoryResetPolicy.CAPABILITY_KEY) },
             permissionRules = {
@@ -313,7 +317,7 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideKioskController(handle: DpmHandle): KioskController =
-        LockTaskKioskController(handle.dpm, handle.admin)
+        LockTaskKioskController(handle.writes)
 
     @Provides
     @Singleton

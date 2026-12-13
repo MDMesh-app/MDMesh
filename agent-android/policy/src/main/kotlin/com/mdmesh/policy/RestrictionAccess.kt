@@ -24,6 +24,6 @@ class DpmRestrictionAccess(
     override fun isDeviceOwner() = handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
     override fun holdsRestriction(key: String) = handle.dpm.getUserRestrictions(handle.admin).getBoolean(key)
     override fun hasRestriction(key: String) = users.hasUserRestriction(key)
-    override fun addRestriction(key: String) = handle.dpm.addUserRestriction(handle.admin, key)
-    override fun clearRestriction(key: String) = handle.dpm.clearUserRestriction(handle.admin, key)
+    override fun addRestriction(key: String) = handle.writes.restriction(key, true)
+    override fun clearRestriction(key: String) = handle.writes.restriction(key, false)
 }

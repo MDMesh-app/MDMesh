@@ -74,7 +74,8 @@ class AdminPolicyComplianceActivity : Activity() {
     private fun applyBaselinePolicy(ctx: android.content.Context) {
         runCatching {
             val dpm = ctx.getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-            val handle = DpmHandle(dpm, AdminReceiver.componentName(ctx))
+            val users = ctx.getSystemService(android.os.UserManager::class.java)
+            val handle = DpmHandle(dpm, AdminReceiver.componentName(ctx), users)
             // Provision the DO reset-password token once, so device.passcodeReset works later.
             ResetPasswordTokenStore(ctx, handle).ensureToken()
             // Silently grant the telemetry runtime permissions as Device Owner.

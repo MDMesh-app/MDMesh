@@ -70,6 +70,12 @@ class DpmWritesTest {
             super.setLockTaskFeatures(admin, flags)
         }
 
+        @Implementation
+        override fun clearPackagePersistentPreferredActivities(admin: ComponentName, pkg: String) {
+            record("home")
+            super.clearPackagePersistentPreferredActivities(admin, pkg)
+        }
+
         private fun record(write: String) {
             writes += write
         }
@@ -131,10 +137,10 @@ class DpmWritesTest {
         assertEquals(listOf("restriction", "restriction"), Recording.writes)
     }
 
-    @Test fun `leaving lock task always writes, features before the allowlist`() {
+    @Test fun `leaving lock task always writes the allowlist, then the HOME claim, then the features`() {
         val gate = gate(setOf(SDK))
-        repeat(2) { gate.clearLockTask() }
-        assertEquals(listOf("features", "packages", "features", "packages"), Recording.writes)
+        repeat(2) { gate.clearLockTask(app.packageName) }
+        assertEquals(listOf("packages", "home", "features", "packages", "home", "features"), Recording.writes)
         assertEquals(0, dpm.getLockTaskPackages(admin).size)
     }
 }

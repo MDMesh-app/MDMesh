@@ -58,9 +58,7 @@ class LockTaskKioskController(private val writes: DpmWrites) : KioskController {
         val ownPackage = admin.packageName
         if (!dpm.isDeviceOwnerApp(ownPackage)) return KioskResult.Unsupported
         return runGuarded {
-            // Features back to the framework default, then an empty allowlist.
-            writes.clearLockTask()
-            dpm.clearPackagePersistentPreferredActivities(admin, ownPackage)
+            writes.clearLockTask(ownPackage)
         }
     }
 

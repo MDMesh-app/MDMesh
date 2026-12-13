@@ -56,13 +56,15 @@ class DpmWrites(
 
     /**
      * Leaving lock task always writes: a wrong read here would keep the kiosk allowlisted, and its HOME would lock
-     * the screen again. The features go back to none before the allowlist empties.
+     * the screen again. The allowlist empties, [ownPackage]'s HOME claim goes, then the features reset: resetting
+     * them first would show HOME and the status bar while lock task is still on.
      */
-    fun clearLockTask() {
+    fun clearLockTask(ownPackage: String) {
+        dpm.setLockTaskPackages(admin, emptyArray())
+        dpm.clearPackagePersistentPreferredActivities(admin, ownPackage)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         }
-        dpm.setLockTaskPackages(admin, emptyArray())
     }
 
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {

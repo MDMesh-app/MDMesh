@@ -125,8 +125,12 @@ agents use both colours as sent.
   for an app MDMesh grants outside kiosk ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)), otherwise Android
   asks. An empty list releases every override the agent set; an absent section (an older server) leaves them. The
   agent applies a rule only to an installed app that requests the permission
-  (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, and the
-  agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
+  (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, unless the
+  same check-in batch installs it (`deferred: install pending`, `PendingInstalls`: its revision is reported stale;
+  after the whole batch, the agent sets only those rules again and reports that result instead, so the batch's later
+  commands stand; a newer `config.apply` in the batch replaces it, and a batch cut off by a self-update or reboot
+  leaves it to the boot re-apply and the server's re-send), and
+  the agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
 

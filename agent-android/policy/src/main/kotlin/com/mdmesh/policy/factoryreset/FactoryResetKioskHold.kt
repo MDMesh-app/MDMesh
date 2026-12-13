@@ -5,8 +5,9 @@ import com.mdmesh.policy.PolicyOutcome
 /**
  * Whether kiosk mode holds Factory reset: Block on right now. The kiosk guard (`KioskGuard` in `:core`) sets the
  * block while the device is in kiosk and, when kiosk ends, puts back what the configuration says. While it holds it,
- * an Allow from any writer (`config.apply`, the boot re-apply, `policy.apply`) waits for the kiosk to end, and
- * whatever was asked last ([remember]) is what the device gets then, unless the configuration manages the setting.
+ * an Allow from any writer (`config.apply` and its release, the boot re-apply, `policy.apply`) waits for the kiosk
+ * to end, and whatever was asked last ([remember]) is what the device gets then, unless the configuration manages
+ * the setting.
  */
 fun interface FactoryResetKioskHold {
     fun held(): Boolean
@@ -31,6 +32,9 @@ class KioskHeldFactoryResetPolicy(
     private val policy: FactoryResetPolicy,
     private val kiosk: FactoryResetKioskHold,
 ) : FactoryResetPolicy by policy {
+
+    // Not delegated: a release is an Allow, and must pass this hold like one.
+    override fun release(): PolicyOutcome = setEnabled(true)
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome {
         if (!kiosk.held()) return policy.setEnabled(enabled)

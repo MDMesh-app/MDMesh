@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
@@ -38,6 +38,15 @@ import './SettingsPage.css';
 
 /** Section ids, also the anchors other pages link to (ext/core/settings.tsx). */
 const S = CORE_SETTINGS;
+
+const messages = defineMessages({
+  updatesLabel: { id: 'settings.server.updatesLabel', defaultMessage: 'Updates', description: 'Row label: how the server is updated' },
+  updatesFromConsole: { id: 'settings.server.updatesFromConsole', defaultMessage: 'From the console (Docker)' },
+  updatesFromShell: {
+    id: 'settings.server.updatesFromShell',
+    defaultMessage: 'From the server’s shell, not from the console',
+  },
+});
 
 /**
  * This browser's pick for Enroll's configuration (read by Enroll). A code made without one lands the device in the
@@ -275,15 +284,16 @@ export function SettingsPage() {
             ...(versionValue
               ? [{ key: 'ver', label: 'Server and console', value: <span className="v2-num">{versionValue}</span> }]
               : []),
+            // How the server is updated: without one-click apply the updater can't tell how it was installed (from
+            // source, natively, or Docker with APPLY_SUPPORTED=0).
             ...(s
               ? [
                   {
                     key: 'how',
-                    label: 'Installed with',
-                    value:
-                      s.applySupported === false
-                        ? 'Source or native installer, updated from the shell'
-                        : 'Docker, can update itself',
+                    label: intl.formatMessage(messages.updatesLabel),
+                    value: intl.formatMessage(
+                      s.applySupported === false ? messages.updatesFromShell : messages.updatesFromConsole,
+                    ),
                   },
                 ]
               : []),

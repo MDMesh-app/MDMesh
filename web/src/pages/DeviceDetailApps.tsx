@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
 import {
@@ -91,9 +91,16 @@ export function useAppScan(number: string | undefined, history: readonly Command
   };
 }
 
+/** A package name that may wrap after its dots: it has no spaces, so one long name would widen the table. */
+function wrapAtDots(name: string): ReactNode {
+  const parts = name.split('.');
+  return parts.map((part, i) => (i < parts.length - 1 ? [part, '.', <wbr key={i} />] : part));
+}
+
 const COLUMNS: ReadonlyArray<Column<AppInfo>> = [
-  { key: 'app', header: 'App', cell: (a) => a.label },
-  { key: 'pkg', header: 'Package', cell: (a) => a.pkg, mono: true },
+  // An app without a name is listed by its package: that one wraps after its dots too.
+  { key: 'app', header: 'App', cell: (a) => (a.label === a.pkg ? wrapAtDots(a.pkg) : a.label), className: 'v2-device-apps__name' },
+  { key: 'pkg', header: 'Package', cell: (a) => wrapAtDots(a.pkg), mono: true, className: 'v2-device-apps__name' },
   {
     key: 'version',
     header: 'Version',

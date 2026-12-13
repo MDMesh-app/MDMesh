@@ -56,6 +56,8 @@ class ConfigApplierKioskExitTest {
         val controller = FakeController(KioskResult.Ok).apply { onExit = { if (endsAtOnce) locked = false } }
         /** Runs when an apply is past its policies and their releases, before its kiosk step. */
         var afterPolicies: () -> Unit = {}
+        /** Runs each time the guard reads the configuration's Factory reset setting. */
+        var onSetting: () -> Unit = {}
         val agent = Agent(this, io)
 
         fun lockTaskEnds() { locked = false }
@@ -66,7 +68,10 @@ class ConfigApplierKioskExitTest {
         private val config = on.config
         private val guard = KioskGuard(
             on.d, on.records, "com.mdmesh.agent",
-            factoryResetSetting = { (config.delivered ?: config.load())?.policies?.get(FACTORY_RESET) },
+            factoryResetSetting = {
+                on.onSetting()
+                (config.delivered ?: config.load())?.policies?.get(FACTORY_RESET)
+            },
             overlays = OverlayReads.None,
         ) { on.locked }
         val kiosk = KioskApplier(
@@ -274,7 +279,7 @@ class ConfigApplierKioskExitTest {
             }
         }
         agent.kiosk.exit(force = true, expected = kiosk("a"))
-        racer!!.join()
+        racer!!.join(5_000)
         d.beforeChange = {}
         afterPolicies = {}
     }
@@ -305,6 +310,50 @@ class ConfigApplierKioskExitTest {
         device.pinExitWhile { outcome = device.agent.toggles[FACTORY_RESET]!!.setEnabled(true) }
         assertTrue("$outcome", outcome is PolicyOutcome.Deferred)
         device.assertDisarmed("Allow during the exit")
+    }
+
+    @Test fun `an Allow sent while the exit puts Factory reset back is applied after it`() = runTest {
+        val device = Device(Dispatchers.Unconfined)
+        device.agent.toggles[FACTORY_RESET]!!.setEnabled(false) // a policy.apply Block before kiosk
+        device.agent.applier.apply(doc("s1", kiosk = kiosk("a")))
+        device.locked = true
+        val exit = Thread.currentThread()
+        var disarming = false
+        var racer: Thread? = null
+        var outcome: PolicyOutcome? = null
+        device.d.beforeChange = { if (it == "policy:$PERMISSION_POLICY_PROMPT") disarming = true }
+        // In the exit's Factory reset step: the Allow starts, and the exit goes on once it waits for the record.
+        device.onSetting = {
+            if (disarming && racer == null && Thread.currentThread() === exit) {
+                val r = thread { outcome = device.agent.toggles[FACTORY_RESET]!!.setEnabled(true) }
+                racer = r
+                val end = System.nanoTime() + SECONDS.toNanos(5)
+                while (r.state != Thread.State.BLOCKED && r.isAlive && System.nanoTime() < end) Thread.yield()
+                assertEquals("the Allow waits for the exit's step", Thread.State.BLOCKED, r.state)
+            }
+        }
+        device.agent.kiosk.exit(force = true, expected = kiosk("a"))
+        racer!!.join(5_000)
+        device.d.beforeChange = {}
+        device.onSetting = {}
+        assertTrue("$outcome", outcome is PolicyOutcome.Applied)
+        device.assertDisarmed("Allow during the Factory reset step")
+    }
+
+    @Test fun `an Allow applied after an exit left unfinished stays when the exit is finished`() = runTest {
+        val device = Device(Dispatchers.Unconfined)
+        device.agent.toggles[FACTORY_RESET]!!.setEnabled(false) // a policy.apply Block before kiosk
+        device.agent.applier.apply(doc("s1", kiosk = kiosk("a")))
+        device.locked = true
+        device.d.ignorePolicy = true // a step fails after Factory reset is put back: the record is left for a later run
+        device.agent.kiosk.exit(force = true, expected = kiosk("a"))
+        assertTrue("left unfinished", device.records.record?.releasing == true)
+        assertTrue("blocked, as before kiosk", UserManager.DISALLOW_FACTORY_RESET in device.d.restrictions)
+        device.d.ignorePolicy = false
+        val outcome = device.agent.toggles[FACTORY_RESET]!!.setEnabled(true)
+        assertTrue("$outcome", outcome is PolicyOutcome.Applied)
+        device.agent.kiosk.reconcileGuard() // the next lock-task change, apply or boot finishes the exit
+        device.assertDisarmed("the Allow reported applied is still on the device")
     }
 
     private companion object {

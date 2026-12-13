@@ -19,8 +19,10 @@ fun interface FactoryResetKioskHold {
     fun remember(blocked: Boolean): Boolean = true
 
     /**
-     * [remember] if [held], as one step: null when not held. A hold that ends concurrently (the kiosk guard's disarm)
-     * overrides it, so a setting is either remembered before the exit puts Factory reset back, or applied after it.
+     * [remember] if [held], as one step: null when not held, to apply it now. A hold that ends concurrently (the kiosk
+     * guard's disarm) overrides it, so a setting is either remembered before the exit puts Factory reset back, or
+     * applied after it. A hold whose ending is unfinished also remembers it first (false when it can't), so the run
+     * that finishes it puts back this setting.
      */
     fun rememberIfHeld(blocked: Boolean): Boolean? = if (held()) remember(blocked) else null
 

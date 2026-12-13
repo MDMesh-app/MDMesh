@@ -1,3 +1,2 @@
-Kiosk: a Factory reset Allow, or a switch to Not managed, that reaches the device while someone ends kiosk with the
-PIN is no longer lost. Before, Factory reset could stay blocked after the exit until you sent Allow again. Needs agent
-0.7.0.
+Kiosk: a Factory reset Allow sent to a device while its kiosk is ending (with the PIN, for example) is no longer lost.
+Before, Factory reset could stay blocked after kiosk until you sent Allow again. Needs agent 0.7.0.

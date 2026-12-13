@@ -92,7 +92,8 @@ class KioskGuard(
      * Guards [cached] and the record's writes against [remember], which runs outside the kiosk lock, and makes
      * [rememberIfHeld] and the disarm's Factory reset step one step each. Lock order: the configuration's lock, the
      * kiosk lock, [grantLock], then this; under it only this object's own monitor ([record]), the wipe hold's
-     * ([wiping]) and device or store calls, none of which takes a lock above it.
+     * ([wiping]), device calls, and the record store (which waits on its own write lock, private to it and taking no
+     * other), none of which takes a lock above it.
      */
     private val recordLock = Any()
 
@@ -555,7 +556,13 @@ class KioskGuard(
 
     /** Under the record's lock, so no disarm passes its Factory reset step between the check and the record. */
     override fun rememberIfHeld(blocked: Boolean): Boolean? = synchronized(recordLock) {
-        if (held()) remember(blocked) else null
+        when {
+            held() -> remember(blocked)
+            // A disarm left unfinished: the run that finishes it puts back what the record says, so it must say this.
+            // Applied now only once kept, so that run can't undo it.
+            record()?.releasing == true -> if (remember(blocked)) null else false
+            else -> null
+        }
     }
 
     private fun persist(blocked: Boolean): Boolean = synchronized(recordLock) {

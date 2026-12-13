@@ -22,7 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.mdmesh.agent.admin.AdminReceiver
+import com.mdmesh.agent.di.AgentModule
 import com.mdmesh.agent.service.BootReceiver
 import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.kiosk.AndroidKioskHomeSwitch
@@ -92,7 +92,7 @@ class OfflineKioskReturnTest {
         val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         assumeTrue("Disable emulator Wi-Fi and mobile data before this test", network.activeNetwork == null)
         val home = ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
-        val controller = LockTaskKioskController(dpm, AdminReceiver.componentName(context))
+        val controller = LockTaskKioskController(AgentModule.provideDpmHandle(context).writes)
         // Queues the net as the app's applier does: an entry replaces a net an earlier one left queued.
         applier = KioskApplier(
             controller, store, AndroidKioskHomeSwitch(context, home), home,

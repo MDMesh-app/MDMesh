@@ -34,13 +34,7 @@ internal class SafeBootRestrictionPolicy(
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
         // Feature ON (enabled=true) => Safe Mode allowed => restriction cleared; OFF => blocked => added.
-        restrictions.forEach { key ->
-            if (enabled) {
-                handle.dpm.clearUserRestriction(handle.admin, key)
-            } else {
-                handle.dpm.addUserRestriction(handle.admin, key)
-            }
-        }
+        restrictions.forEach { key -> handle.writes.restriction(key, !enabled) }
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "safeBoot setEnabled failed") }
 }

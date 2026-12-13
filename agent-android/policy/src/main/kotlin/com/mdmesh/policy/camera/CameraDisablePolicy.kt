@@ -26,7 +26,7 @@ internal class CameraDisablePolicy(
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
         // DPM takes "disabled"; feature ON (enabled=true) => not disabled.
-        handle.dpm.setCameraDisabled(handle.admin, !enabled)
+        handle.writes.cameraDisabled(!enabled)
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "camera setEnabled failed") }
 

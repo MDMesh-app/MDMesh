@@ -37,13 +37,7 @@ internal class FactoryResetRestrictionPolicy(
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
         // Feature ON (enabled=true) => reset allowed => restriction cleared; OFF => blocked => added.
-        restrictions.forEach { key ->
-            if (enabled) {
-                handle.dpm.clearUserRestriction(handle.admin, key)
-            } else {
-                handle.dpm.addUserRestriction(handle.admin, key)
-            }
-        }
+        restrictions.forEach { key -> handle.writes.restriction(key, !enabled) }
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "factoryReset setEnabled failed") }
 }

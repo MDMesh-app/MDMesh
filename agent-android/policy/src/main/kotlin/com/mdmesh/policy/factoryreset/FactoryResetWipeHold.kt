@@ -119,6 +119,8 @@ class FactoryResetWipeHold(
 /**
  * The convergence point for every writer of the block (`config.apply`, the boot re-apply,
  * `policy.apply`): while [hold] is held, Block is deferred instead of applied. Allow still applies.
+ * A release reaches the inner policy by delegation, as an Allow that skips this hold: a change to how this
+ * class treats Allow must cover `release()` too.
  */
 class WipeHeldFactoryResetPolicy(
     private val policy: FactoryResetPolicy,

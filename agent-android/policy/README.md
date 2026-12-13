@@ -27,7 +27,7 @@ The policy with more than one strategy, showing the whole pattern:
 
 ```
 WifiPolicy (interface)
- ├─ ModernWifiPolicy   (API 30+: setConfiguredNetworksLockdownState + restriction)
+ ├─ ModernWifiPolicy   (API 30+: the same restriction; nothing calls its network lockdown)
  ├─ LegacyWifiPolicy   (API 24–29: user-restriction fallback)
  └─ WifiPolicyFactory  (picks the first isSupported() strategy)
 ```

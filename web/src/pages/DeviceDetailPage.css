@@ -457,6 +457,11 @@
 .v2 .v2-device-apps__search {
   flex: 1 1 220px;
 }
+/* A name or package wraps after its dots (DeviceDetailApps wrapAtDots), and mid-word only when one part is too long
+   for its line: `anywhere`, unlike `break-word`, also lowers the column's minimum, so the table fits its card. */
+.v2 .v2-device-apps__name {
+  overflow-wrap: anywhere;
+}
 
 /* ---- telemetry tab: a bento of fact cards on the page grid (DeviceDetailTabs telemetryLayout) ---- */
 .v2 .v2-device-tele {

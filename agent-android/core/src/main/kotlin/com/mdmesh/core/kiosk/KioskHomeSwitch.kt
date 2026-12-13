@@ -18,15 +18,26 @@ interface KioskHomeSwitch {
     fun showOemHome()
     /** Start [pkg] afresh, its task cleared (any screen left on top of it goes). */
     fun relaunchCleared(pkg: String) {}
+    /** Whether a HOME press opens the alias now: enabled and claimed. A disabled alias doesn't resolve. */
+    fun ownsHome(): Boolean = false
 }
 
 class AndroidKioskHomeSwitch(private val context: Context, private val homeComponent: ComponentName) : KioskHomeSwitch {
     override fun setClaimEnabled(enabled: Boolean) {
         runCatching {
             val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            context.packageManager.setComponentEnabledSetting(homeComponent, state, PackageManager.DONT_KILL_APP)
+            val pm = context.packageManager
+            // Only a change: each write announces a HOME change, which some apps answer with their own UI (#344).
+            if (pm.getComponentEnabledSetting(homeComponent) != state) {
+                pm.setComponentEnabledSetting(homeComponent, state, PackageManager.DONT_KILL_APP)
+            }
         }
     }
+    override fun ownsHome(): Boolean = runCatching {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+        resolved?.let { ComponentName(it.packageName, it.name) } == homeComponent
+    }.getOrDefault(false)
     override fun showLauncher() {
         runCatching {
             val pm = context.packageManager

@@ -16,12 +16,16 @@ sealed interface KioskScreen {
         override val exit: KioskExit = KioskExit.NONE
     }
 
-    /** Single-app kiosk, behind the pinned app while it opens; [appName] once known. */
+    /**
+     * Single-app kiosk, behind the pinned app while it opens; [appName] once known. [installing]: the app isn't
+     * installed yet and its install is on its way, so nothing was opened.
+     */
     data class Splash(
         override val palette: KioskPalette,
         override val exit: KioskExit,
         val packageName: String,
         val appName: String?,
+        val installing: Boolean = false,
     ) : KioskScreen
 
     /** The app grid for [packages] (the allowlist); [apps] is null until they are loaded, then the ones installed. */

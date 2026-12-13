@@ -338,13 +338,26 @@ public class RolloutResource {
         if (!filter(rows, canary, false).isEmpty()) return r;
 
         Set<String> pending = rolloutDAO.listPendingInstallNumbers(r.getCustomerId(), r.getPackageName());
-        RolloutProgress.Counts progress = RolloutProgress.counts(r.getTargetVersion(), filter(rows, canary, true), pending);
+        List<RolloutDeviceRow> canaryRows = filter(rows, canary, true);
+        RolloutProgress.Counts progress = RolloutProgress.counts(r.getTargetVersion(), canaryRows, pending);
         if (!RolloutProgress.isComplete(progress)) return r;
 
         if (!rolloutDAO.moveStage(r.getId(), "canary", "done")) {
             return rolloutDAO.findActiveByCustomer(r.getCustomerId());
         }
         r.setStage("done");
+        // A device's check-in ends its install only while the rollout is active, and the last device's check-in saves
+        // its version before it gets there: end the updated devices' installs here too.
+        long now = System.currentTimeMillis();
+        for (RolloutDeviceRow row : canaryRows) {
+            if (RolloutProgress.classify(r.getTargetVersion(), row, false) == RolloutProgress.Status.UPDATED) {
+                try {
+                    requeuer.completeInstalls(r, row.getDeviceNumber(), row.getAgentVersion(), now);
+                } catch (RuntimeException e) {
+                    logger.warn("Rollout {}: couldn't end {}'s install as done", r.getId(), row.getDeviceNumber(), e);
+                }
+            }
+        }
         logger.info("Rollout {} completed in canary stage: every device was a settled canary", r.getId());
         return r;
     }

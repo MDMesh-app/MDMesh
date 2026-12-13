@@ -259,8 +259,10 @@ class KioskApplierGuardTest {
         assertTrue(h.log.isEmpty())
         locked = false // an agent update ended lock task
         assertTrue(app().returnToKiosk())
-        assertEquals("the pinned app afresh, then HOME, enabled after",
-            listOf("cleared:com.a", "launcher", "claim:true"), h.log)
+        assertEquals("the pinned app afresh, then HOME", listOf("cleared:com.a", "launcher"), h.log)
+        locked = true
+        app().homeOnceLocked() // the run its lock queues, the alias still off from before the update
+        assertEquals("enabled once locked", listOf("cleared:com.a", "launcher", "claim:true"), h.log)
     }
 
     @Test fun `a device that auto-granted asks after its kiosk, and what kiosk fixed is released`() = runTest {

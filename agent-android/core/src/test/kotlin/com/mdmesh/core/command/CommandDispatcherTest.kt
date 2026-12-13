@@ -186,4 +186,21 @@ class CommandDispatcherTest {
 
         assertEquals(CommandStatus.FAILED, result.status)
     }
+
+    /** The same in the rerun at the end of the batch: its failure is reported in place of the first result. */
+    @Test
+    fun `a timeout inside a rerun is that command's failure`() = runTest {
+        val timingOut = object : CommandHandler {
+            override val type = "config.apply"
+            override suspend fun handle(command: CommandEnvelope): CommandResult = CommandResults.done(command)
+            override suspend fun rerun(command: CommandEnvelope): CommandResult =
+                withTimeout(10) { awaitCancellation() }
+        }
+        val dispatcher = CommandDispatcher(listOf(timingOut))
+        dispatcher.dispatch(envelope("config.apply"))
+
+        val result = dispatcher.rerun(envelope("config.apply"))
+
+        assertEquals(CommandStatus.FAILED, result?.status)
+    }
 }

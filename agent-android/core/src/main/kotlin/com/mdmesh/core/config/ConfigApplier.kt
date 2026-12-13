@@ -53,6 +53,12 @@ class ConfigApplier(
     private val mutex = Mutex()
 
     /**
+     * The last delivered document's result while some of its rules wait for an install ([applyWaitingRules]), and the
+     * store's [ConfigStateStore.staleMarks] once it was applied.
+     */
+    private var waiting: Pair<ConfigApplyResult, Long>? = null
+
+    /**
      * Staff can restore the assigned kiosk locally, including offline. Read the current document under the same
      * lock as config.apply so an older button click cannot restore a kiosk a newer configuration disabled.
      * [expected], when given, is the kiosk the person confirmed (its exit, above all): a different one delivered
@@ -67,7 +73,32 @@ class ConfigApplier(
         kiosk.enter(payload)
     }
 
-    suspend fun apply(doc: ConfigApplyPayload): ConfigApplyResult = locked { applyDeliveredLocked(doc) }
+    suspend fun apply(doc: ConfigApplyPayload): ConfigApplyResult = locked {
+        applyDeliveredLocked(doc).also { r ->
+            val waits = AppPermissionsSection.INSTALL_PENDING in r.outcomes.values
+            waiting = if (waits) r to store.staleMarks else null
+        }
+    }
+
+    /**
+     * The end of the check-in batch that delivered [revision] (CheckInCoordinator): its rules that waited for the
+     * batch's installs are set again, and nothing else, so the commands after it in the batch (a kiosk exit, a policy
+     * change) stand. Returns its result with theirs in place of `install pending`, and reports the revision in sync
+     * again when nothing failed, nothing still waits and nothing else marked it stale since (a failed wipe, a wipe hold
+     * that ended). Null when none waited, or a newer document came since.
+     */
+    suspend fun applyWaitingRules(revision: String): ConfigApplyResult? = locked {
+        val (first, marks) = waiting?.takeIf { it.first.revision == revision } ?: return@locked null
+        waiting = null
+        val doc = store.delivered?.takeIf { it.revision == revision } ?: return@locked null
+        val keys = first.outcomes.filterValues { it == AppPermissionsSection.INSTALL_PENDING }.keys
+        val result = ConfigApplyResult(revision, first.outcomes + sections.flatMap { it.applyKeys(doc, keys).toList() })
+        val inSync = succeeded(result) && AppPermissionsSection.INSTALL_PENDING !in result.outcomes.values
+        if (inSync && store.staleMarks == marks) {
+            store.load()?.takeIf { it.revision == revision }?.let(store::save)
+        }
+        result
+    }
 
     /**
      * Runs [block] with no apply in progress and none able to start. `device.wipe` lifts Factory reset: Block
@@ -194,6 +225,8 @@ class ConfigApplier(
         }
         val result = ConfigApplyResult(doc.revision, outcomes)
         if (persist && succeeded(result)) store.save(doc)
+        // Rules waiting for their app, at boot too: stale until applied again (AppPermissionsSection.INSTALL_PENDING).
+        if (outcomes.containsValue(AppPermissionsSection.INSTALL_PENDING)) store.markStale()
         return result
     }
 
@@ -310,10 +343,10 @@ class ConfigApplier(
      * device, e.g. set Factory reset: Block over a saved Allow (PR #227). Replaying the saved one would put the older
      * setting back. Not saved here, so a failed section is never reported applied.
      *
-     * A saved document whose re-apply fails in part is marked stale, as [applyAfterInstall] does: the device no
-     * longer matches its revision, so the server sees the drift and re-sends it rather than taking the device as
-     * converged. An unsaved delivered one needs no mark: its revision differs from the saved one, so the check-in
-     * reports it stale anyway (`reportedRevision`).
+     * A saved document whose re-apply fails in part (or waits for an app, [applyLocked]) is marked stale, as
+     * [applyAfterInstall] does: the device no longer matches its revision, so the server sees the drift and re-sends
+     * it rather than taking the device as converged. An unsaved delivered one needs no mark: its revision differs
+     * from the saved one, so the check-in reports it stale anyway (`reportedRevision`).
      */
     suspend fun reapplyPersisted(): ConfigApplyResult? = locked {
         val saved = store.load()

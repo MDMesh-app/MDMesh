@@ -35,6 +35,9 @@ interface ConfigStateStore {
      */
     fun markStale()
 
+    /** How many times [markStale] ran: whether the device was marked stale since a moment can be told apart. */
+    val staleMarks: Long
+
     /**
      * The last document the server delivered, applied in full or not (one with a failed section is never saved, but
      * may have changed the device). The next document releases its keys too, and a Wi-Fi radio self-heal hold
@@ -126,7 +129,12 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
             .remove(KEY_HOLD_ENDED)
             .commit()
     }
-    override fun markStale() { prefs.edit().putString(KEY_REV, ConfigStateStore.STALE_REVISION).commit() }
+    @Synchronized // a lost count could hide a mark from the rerun's check (ConfigApplier.applyWaitingRules)
+    override fun markStale() {
+        prefs.edit().putString(KEY_REV, ConfigStateStore.STALE_REVISION)
+            .putLong(KEY_STALE_MARKS, staleMarks + 1).commit()
+    }
+    override val staleMarks: Long get() = prefs.getLong(KEY_STALE_MARKS, 0)
     override var delivered: ConfigApplyPayload?
         get() = ConfigStateCodec.decode(prefs.getString(KEY_DELIVERED, null))
         set(v) { prefs.edit().putString(KEY_DELIVERED, v?.let(ConfigStateCodec::encode)).commit() }
@@ -156,6 +164,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         const val KEY_HOLD_ENDED = "holdEndedFor"
         const val KEY_GRANT_ALL = "grantAllManaged"
         const val KEY_INSTALLED = "installedByAgent"
+        const val KEY_STALE_MARKS = "staleMarks"
     }
 }
 
@@ -178,7 +187,9 @@ class InMemoryConfigStateStore : ConfigStateStore {
         holdEndedFor = null
         configuredKioskState.value = configuredKiosk()
     }
-    override fun markStale() { rev = ConfigStateStore.STALE_REVISION }
+    @Synchronized override fun markStale() { rev = ConfigStateStore.STALE_REVISION; staleMarks++ }
+    override var staleMarks: Long = 0
+        private set
     override var delivered: ConfigApplyPayload? = null
         set(value) { field = value; configuredKioskState.value = configuredKiosk() }
     override var unreleased: Set<String> = emptySet()

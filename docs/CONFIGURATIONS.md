@@ -68,7 +68,8 @@ blocked included. To lift a block, set the setting to **Allow**. The exceptions:
 
 - **Wi-Fi radio** and **Location services**: Not managed lifts their lock.
 - **Camera** (agent 0.5.0 or later): Not managed restores the camera after an MDMesh camera block.
-- **Bluetooth** and **USB storage** (agent 0.7.0 or later): Not managed lifts an MDMesh block.
+- **Bluetooth**, **USB storage**, **Wi-Fi settings**, **Screenshots** and **Factory reset** (agent 0.7.0 or later):
+  Not managed lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends.
 - **Safe Mode** (agent 0.3.7 or later): Not managed blocks Safe Mode on a configuration with kiosk on and on any
   device in kiosk, and otherwise allows it, lifting an earlier block.
 

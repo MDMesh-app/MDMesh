@@ -1,6 +1,7 @@
 package com.mdmesh.policy.wifi
 
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.TogglePolicy
 
 /**
@@ -8,17 +9,20 @@ import com.mdmesh.policy.TogglePolicy
  * capability-abstraction layer in this scaffold.
  *
  * Two concrete strategies implement this, branching on `Build.VERSION.SDK_INT`:
- *  - [com.mdmesh.policy.wifi.ModernWifiPolicy] (API 30+) uses
- *    `DevicePolicyManager.setConfiguredNetworksLockdownState` /
- *    `addUserRestriction(DISALLOW_CONFIG_WIFI)` style modern APIs.
+ *  - [com.mdmesh.policy.wifi.ModernWifiPolicy] (API 30+) adds
+ *    `DISALLOW_CONFIG_WIFI`. Its [setUserChangesBlocked] sets the configured-networks
+ *    lockdown, but nothing calls [setUserChangesBlocked], so `wifi` never sets the lockdown.
  *  - [com.mdmesh.policy.wifi.LegacyWifiPolicy] (API 24–29) falls back to the
  *    older user-restriction path.
  *
  * [WifiPolicyFactory] selects the right one once, when Wi-Fi control is first
  * supported (see [com.mdmesh.policy.TogglePolicyResolver]). Feature code only
- * ever sees this interface.
+ * ever sees this interface. A configuration that stops managing the key lifts
+ * the lock ([release] is an Allow).
  */
-interface WifiPolicy : TogglePolicy {
+interface WifiPolicy : TogglePolicy, ReleasablePolicy {
+
+    override fun release(): PolicyOutcome = setEnabled(true)
 
     /**
      * Allow (`true`) or lock (`false`) the Wi-Fi settings. Does not switch the radio: that is the separate

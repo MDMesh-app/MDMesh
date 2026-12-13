@@ -48,4 +48,13 @@ class WipeHeldFactoryResetPolicyTest {
         assertEquals(PolicyOutcome.Applied, policy.setEnabled(false))
         assertEquals(listOf(false), inner.calls)
     }
+
+    @Test
+    fun `a release while a wipe is held lifts the block, as the wipe needs`() {
+        val inner = Recording()
+        val policy = WipeHeldFactoryResetPolicy(inner, FactoryResetWipeHold().apply { hold() })
+
+        assertEquals(PolicyOutcome.Applied, policy.release())
+        assertEquals(listOf(true), inner.calls)
+    }
 }

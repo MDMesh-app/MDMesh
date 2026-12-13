@@ -23,8 +23,10 @@ import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.TogglePolicy
 import com.mdmesh.policy.UserRestrictionToggle
 import com.mdmesh.policy.UserRestrictions
+import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.wifi.InMemoryWifiRadioOffState
 import com.mdmesh.policy.wifi.WifiRadio
+import com.mdmesh.policy.wifi.WifiPolicy
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigConnectivity
@@ -659,6 +661,30 @@ class ConfigApplierTest {
         assertTrue(ConfigApplier.succeeded(r)); assertEquals("w2", store.revision())
         a.apply(ConfigApplyPayload(revision = "w3"))
         assertEquals("not managed before either -> nothing to release", 1, radio.releases)
+    }
+
+    @Test fun `a Wi-Fi settings or Screenshots block the configuration stops managing is lifted`() = runTest {
+        // The strategies only implement setEnabled: lifting on Not managed comes with the policy's interface.
+        val set = mutableListOf<Boolean>()
+        val wifi = object : WifiPolicy {
+            override val capabilityKey = WifiPolicy.CAPABILITY_KEY
+            override fun isSupported() = true
+            override fun setEnabled(enabled: Boolean): PolicyOutcome { set += enabled; return PolicyOutcome.Applied }
+            override fun setUserChangesBlocked(blocked: Boolean) = PolicyOutcome.Applied
+        }
+        val screenshots = object : ScreenshotsPolicy {
+            override val capabilityKey = ScreenshotsPolicy.CAPABILITY_KEY
+            override fun isSupported() = true
+            override fun setEnabled(enabled: Boolean): PolicyOutcome { set += enabled; return PolicyOutcome.Applied }
+        }
+        for (policy in listOf(wifi, screenshots)) {
+            set.clear()
+            val a = applier(fixedToggles(policy.capabilityKey to policy), kiosk(FakeController()), {},
+                InMemoryConfigStateStore())
+            a.apply(ConfigApplyPayload(revision = "b1", policies = mapOf(policy.capabilityKey to false)))
+            a.apply(ConfigApplyPayload(revision = "b2"))
+            assertEquals(policy.capabilityKey, listOf(false, true), set)
+        }
     }
 
     private class StrandableRadio(var on: Boolean = true, var other: Boolean = true) : WifiRadio {

@@ -13,7 +13,7 @@ import com.mdmesh.policy.TogglePolicy
  * user-restriction policies already in the module (`bluetooth`, `usbStorage`), so the server-side
  * tri-state field is inverted once, at the document boundary — exactly like
  * `disableScreenshots` -> `screenshots`. A configuration that stops managing the key lifts the block:
- * [release] is an Allow, so the kiosk and wipe holds apply to it too.
+ * [release] is an Allow, so the kiosk and wipe holds treat it as one.
  *
  * Selected by [FactoryResetPolicyFactory].
  */

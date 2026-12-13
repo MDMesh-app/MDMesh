@@ -125,9 +125,6 @@ class WipeHeldFactoryResetPolicy(
     private val hold: FactoryResetWipeHold,
 ) : FactoryResetPolicy by policy {
 
-    // Not delegated: a release is an Allow, and must pass this hold like one.
-    override fun release(): PolicyOutcome = setEnabled(true)
-
     override fun setEnabled(enabled: Boolean): PolicyOutcome =
         if (!enabled && hold.held) PolicyOutcome.Deferred(WIPING) else policy.setEnabled(enabled)
 

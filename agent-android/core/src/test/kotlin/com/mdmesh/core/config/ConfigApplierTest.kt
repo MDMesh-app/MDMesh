@@ -598,6 +598,7 @@ class ConfigApplierTest {
             override val capabilityKey = WifiPolicy.CAPABILITY_KEY
             override fun isSupported() = true
             override fun setEnabled(enabled: Boolean): PolicyOutcome { set += enabled; return PolicyOutcome.Applied }
+            override fun setUserChangesBlocked(blocked: Boolean) = PolicyOutcome.Applied
         }
         val screenshots = object : ScreenshotsPolicy {
             override val capabilityKey = ScreenshotsPolicy.CAPABILITY_KEY

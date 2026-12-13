@@ -23,6 +23,7 @@ android {
 
 dependencies {
     api(project(":proto"))
+    api(project(":devicepolicy"))
     // NOTE: :kiosk must NOT depend on :policy. KioskResult is defined locally
     // (see KioskController.kt) to keep this module independent of :policy.
     implementation(libs.androidx.core.ktx)

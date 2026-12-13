@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.BatteryManager
+import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.location.LocationCollector
@@ -49,7 +50,8 @@ class DynamicStateCollectorTest {
         val am = context.getSystemService(ActivityManager::class.java)
         shadowOf(am).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_PINNED)
         val dpm = context.getSystemService(DevicePolicyManager::class.java)
-        val access = LocationPermissionAccess(context, DpmHandle(dpm, ComponentName(context, "Admin")))
+        val users = context.getSystemService(UserManager::class.java)
+        val access = LocationPermissionAccess(context, DpmHandle(dpm, ComponentName(context, "Admin"), users))
         val collector = DynamicStateCollector(
             context,
             LocationCollector(context, LocationModeStore(context), access),

@@ -59,6 +59,7 @@ import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.state.DeviceStateCollector
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.ConfigStateStore
@@ -133,7 +134,11 @@ object AgentModule {
     @Singleton
     fun provideDpmHandle(@ApplicationContext context: Context): DpmHandle {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        return DpmHandle(dpm = dpm, admin = AdminReceiver.componentName(context))
+        return DpmHandle(
+            dpm = dpm,
+            admin = AdminReceiver.componentName(context),
+            users = context.getSystemService(UserManager::class.java),
+        )
     }
 
     @Provides
@@ -173,7 +178,7 @@ object AgentModule {
     ): KioskGuard {
         fun configured() = configStore.delivered ?: configStore.load()
         return KioskGuard(
-            DpmKioskGuardControl(context, handle.dpm, handle.admin), records,
+            DpmKioskGuardControl(context, handle.writes), records,
             ownPackage = context.packageName,
             factoryResetSetting = { configured()?.policies?.get(FactoryResetPolicy.CAPABILITY_KEY) },
             permissionRules = {
@@ -313,7 +318,7 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideKioskController(handle: DpmHandle): KioskController =
-        LockTaskKioskController(handle.dpm, handle.admin)
+        LockTaskKioskController(handle.writes)
 
     @Provides
     @Singleton
@@ -521,8 +526,9 @@ object AgentModule {
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
+        installs: PendingInstalls,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock), userSetup)
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

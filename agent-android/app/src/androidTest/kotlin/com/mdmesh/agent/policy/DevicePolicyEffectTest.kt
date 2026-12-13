@@ -80,7 +80,7 @@ class DevicePolicyEffectTest {
         dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         location = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         users = context.getSystemService(UserManager::class.java)
-        handle = DpmHandle(dpm, AdminReceiver.componentName(context))
+        handle = DpmHandle(dpm, AdminReceiver.componentName(context), users)
 
         assumeTrue(doProvisioningHint, dpm.isDeviceOwnerApp(context.packageName))
 

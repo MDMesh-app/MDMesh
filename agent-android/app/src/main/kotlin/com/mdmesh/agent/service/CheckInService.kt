@@ -118,7 +118,12 @@ class CheckInService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        startAsForeground()
+        if (!startAsForeground()) {
+            // Nothing else runs: no socket, no check-in of its own. The scheduled check-ins (worker, heartbeat) go on
+            // without the service.
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val first = !started
         started = true
         // Also when started again without credentials: the first sync can run before provisioning has saved the
@@ -208,7 +213,8 @@ class CheckInService : LifecycleService() {
         super.onDestroy()
     }
 
-    private fun startAsForeground() {
+    /** False when Android refuses the foreground (see [foregroundAllowed]). */
+    private fun startAsForeground(): Boolean {
         // Every start path (launcher, kiosk, boot, provisioning) comes through here, so the "MDMesh active"
         // notification shows on Android 13+ even when the agent was enrolled by QR and its screen never opened.
         notificationPermission.ensure()
@@ -223,13 +229,18 @@ class CheckInService : LifecycleService() {
 
         // specialUse on 34+ (allowed from BOOT_COMPLETED, unlike dataSync on Android 15);
         // dataSync on 29..33 where specialUse doesn't exist and boot starts are unrestricted.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        return foregroundAllowed(
+            start = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
+            },
+            onRefused = { Log.w(TAG, "not allowed to run in the foreground; stopping", it) },
+        )
     }
 
     private fun ensureChannel() {
@@ -267,3 +278,20 @@ class CheckInService : LifecycleService() {
         private const val REACHABILITY_GRACE_MS = 10L * 60L * 1000L
     }
 }
+
+/**
+ * Runs [start] (the service's `startForeground`); false when Android refuses it: a background start it does not allow
+ * (ForegroundServiceStartNotAllowedException is an IllegalStateException) or a missing foreground-service permission.
+ * The service is started from the background (boot, the heartbeat), so a refusal must not end the process.
+ */
+internal inline fun foregroundAllowed(start: () -> Unit, onRefused: (Exception) -> Unit): Boolean =
+    try {
+        start()
+        true
+    } catch (e: IllegalStateException) {
+        onRefused(e)
+        false
+    } catch (e: SecurityException) {
+        onRefused(e)
+        false
+    }

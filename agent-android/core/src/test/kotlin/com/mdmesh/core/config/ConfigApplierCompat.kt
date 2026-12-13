@@ -1,5 +1,6 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.UserSetup
 import com.mdmesh.core.store.ConfigStateStore
@@ -19,6 +20,8 @@ fun ConfigApplier(
     appPermissions: AppRuntimePermissions = UnsupportedAppRuntimePermissions,
     grantLock: PermissionGrantLock = PermissionGrantLock(),
     userSetup: UserSetup = UserSetup.Complete,
+    installs: PendingInstalls = PendingInstalls(),
 ): ConfigApplier = ConfigApplier(
-    toggles, kiosk, store, standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock), userSetup,
+    toggles, kiosk, store,
+    standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock, installs), userSetup,
 )

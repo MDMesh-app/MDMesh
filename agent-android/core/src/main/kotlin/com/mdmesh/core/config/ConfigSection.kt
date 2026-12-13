@@ -1,5 +1,6 @@
 package com.mdmesh.core.config
 
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
@@ -39,6 +40,8 @@ interface ConfigSection {
      * records nothing: the other apps' rules are untouched. Called only when [names] is true.
      */
     fun applyPackage(doc: ConfigApplyPayload, pkg: String): Map<String, String> = emptyMap()
+    /** Sets [doc]'s entries for [keys] only, as [applyPackage] does; keys it doesn't own are skipped. */
+    fun applyKeys(doc: ConfigApplyPayload, keys: Set<String>): Map<String, String> = emptyMap()
 }
 
 /**
@@ -88,8 +91,10 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
     }
 
     override fun applyPackage(doc: ConfigApplyPayload, pkg: String): Map<String, String> =
-        entries(doc).orEmpty().filter { (key, entry) -> packageOf(key, entry) == pkg }
-            .mapValues { (key, entry) -> section(key) { set(key, entry) } }
+        applyKeys(doc, entries(doc).orEmpty().filter { (key, entry) -> packageOf(key, entry) == pkg }.keys)
+
+    override fun applyKeys(doc: ConfigApplyPayload, keys: Set<String>): Map<String, String> =
+        entries(doc).orEmpty().filterKeys { it in keys }.mapValues { (key, entry) -> section(key) { set(key, entry) } }
 }
 
 /** A section with one value, keyed by its name. Absent from the document = not managed: lift only what was set. */
@@ -105,16 +110,18 @@ abstract class ValueSection<T : Any>(name: String) : KeyedSection<T>(name) {
 }
 
 /** The one list and order: the app and the tests both build it here. */
+@Suppress("LongParameterList")
 fun standardSections(
     setLocationMode: (String) -> Unit,
     setPowerMode: (String) -> Unit,
     store: ConfigStateStore,
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
+    installs: PendingInstalls,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
-    AppPermissionsSection(store, appPermissions, grantLock),
+    AppPermissionsSection(store, appPermissions, grantLock, installs),
 )
 
 /**

@@ -547,8 +547,10 @@ export function UpdatesSection({
           ) : (
             <div className="v2-settings-manual">
               <p className="v2-settings-upd__help">
-                This server can&rsquo;t update itself: it was installed from source or with the native installer.
-                Update it from the server&rsquo;s shell, in the MDMesh folder:
+                <FormattedMessage
+                  id="settings.updates.manualIntro"
+                  defaultMessage="This server doesn’t update itself from the console. Update it from the server’s shell, in the MDMesh folder:"
+                />
               </p>
               {MANUAL_STEPS.map((m) => (
                 <div key={m.label} className="v2-settings-manual__row">

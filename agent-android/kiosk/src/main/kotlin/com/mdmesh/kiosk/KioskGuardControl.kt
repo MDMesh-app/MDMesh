@@ -1,13 +1,13 @@
 package com.mdmesh.kiosk
 
 import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.UserManager
+import com.mdmesh.devicepolicy.DpmWrites
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -93,9 +93,10 @@ interface KioskGuardControl {
 @Suppress("TooManyFunctions")
 class DpmKioskGuardControl(
     private val context: Context,
-    private val dpm: DevicePolicyManager,
-    private val admin: ComponentName,
+    private val writes: DpmWrites,
 ) : KioskGuardControl {
+    private val dpm = writes.dpm
+    private val admin = writes.admin
 
     private val pm: PackageManager get() = context.packageManager
 
@@ -159,14 +160,14 @@ class DpmKioskGuardControl(
 
     override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean {
         fun isSo() = isUninstallBlocked(pkg) == blocked
-        return isSo() || (owner { dpm.setUninstallBlocked(admin, pkg, blocked) } != null && isSo())
+        return isSo() || (owner { writes.uninstallBlocked(pkg, blocked) } != null && isSo())
     }
 
     override fun holdsRestriction(key: String): Boolean? = owner { dpm.getUserRestrictions(admin).getBoolean(key) }
 
     override fun setRestriction(key: String, on: Boolean): Boolean {
         fun isSo() = holdsRestriction(key) == on
-        fun set() = owner { if (on) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key) }
+        fun set() = owner { writes.restriction(key, on) }
         return isSo() || (set() != null && isSo())
     }
 

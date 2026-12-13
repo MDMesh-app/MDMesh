@@ -56,8 +56,8 @@ class DpmWrites(
 
     /**
      * Leaving lock task always writes: a wrong read here would keep the kiosk allowlisted, and its HOME would lock
-     * the screen again. The allowlist empties, [ownPackage]'s HOME claim goes, then the features reset: resetting
-     * them first would show HOME and the status bar while lock task is still on.
+     * the screen again. The allowlist empties, [ownPackage]'s HOME claim goes, then the features reset, in the order
+     * the agent has always used.
      */
     fun clearLockTask(ownPackage: String) {
         dpm.setLockTaskPackages(admin, emptyArray())

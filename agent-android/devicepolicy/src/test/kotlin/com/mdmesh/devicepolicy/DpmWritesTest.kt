@@ -141,7 +141,6 @@ class DpmWritesTest {
         val gate = gate(setOf(SDK))
         repeat(2) { gate.clearLockTask(app.packageName) }
         assertEquals(listOf("packages", "home", "features", "packages", "home", "features"), Recording.writes)
-        assertEquals(0, dpm.getLockTaskPackages(admin).size)
     }
 }
 

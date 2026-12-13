@@ -10,6 +10,7 @@ import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.kiosk.FakeController
 import com.mdmesh.core.kiosk.FakeHome
 import com.mdmesh.core.kiosk.KioskApplier
+import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.reportedRevision
@@ -1031,7 +1032,12 @@ class CheckInCoordinatorTest {
      * A device with the real applier, kiosk and handlers. The batch is `config.apply` [doc] (rules for `com.a`, which
      * waits for its install), `app.install com.a`, then [after]; then the next check-in.
      */
-    private inner class WaitingBatch(scope: TestScope, val doc: ConfigApplyPayload, after: List<CommandEnvelope>) {
+    private inner class WaitingBatch(
+        scope: TestScope,
+        val doc: ConfigApplyPayload,
+        after: List<CommandEnvelope>,
+        installFails: Boolean = false,
+    ) {
         val installs = PendingInstalls()
         val controller = FakeController(KioskResult.Ok)
         val savedKiosk = InMemoryKioskStateStore()
@@ -1052,8 +1058,17 @@ class CheckInCoordinatorTest {
         private val install = object : CommandHandler {
             override val type = "app.install"
             override suspend fun handle(command: CommandEnvelope): CommandResult {
+                if (installFails) return CommandResults.failed(command, "apk fetch failed: timeout")
                 installed += "com.a"
                 return CommandResults.done(command)
+            }
+        }
+        /** A wipe whose call and restore both failed: it leaves the configuration marked stale (DeviceWipeHandler). */
+        private val failedWipe = object : CommandHandler {
+            override val type = "device.wipe"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                config.markStale()
+                return CommandResults.failed(command, "wipe failed; could not restore no_factory_reset")
             }
         }
         val api = FakeMdmApi().apply {
@@ -1066,7 +1081,7 @@ class CheckInCoordinatorTest {
         private val coordinator = scope.coordinator(
             api, PendingResults(), pendingInstalls = installs,
             extraHandlers = listOf(
-                ConfigApplyHandler(applier), install, KioskExitHandler(kiosk),
+                ConfigApplyHandler(applier), install, KioskExitHandler(kiosk), failedWipe,
                 PolicyApplyHandler({ ResolvedToggles(mapOf(camera.capabilityKey to camera)) }) { it() },
             ),
         )
@@ -1134,6 +1149,26 @@ class CheckInCoordinatorTest {
 
         assertEquals(CommandStatus.DONE, reported["3"]?.status)
         assertEquals(false, device.camera.enabled)
+    }
+
+    @Test fun `a waiting rule whose install failed is reported failed, and the configuration stays out of sync`() =
+        runTest {
+            val device = WaitingBatch(this, waitingDoc(), after = emptyList(), installFails = true)
+            val reported = device.run()
+
+            val detail = checkNotNull(reported["1"]?.detail)
+            val outcomes = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), detail).outcomes
+            assertEquals(ConfigOutcome.failed("app not installed"), outcomes["appPermissions.com.a.$CAMERA"])
+            assertEquals(CommandStatus.FAILED, reported["1"]?.status)
+            assertEquals(ConfigStateStore.STALE_REVISION, device.config.reportedRevision())
+        }
+
+    @Test fun `a stale mark set later in the batch outlasts the waiting rules' rerun`() = runTest {
+        val device = WaitingBatch(this, waitingDoc(), after = listOf(cmd("3", "device.wipe")))
+        val reported = device.run()
+
+        assertEquals(CommandStatus.DONE, reported["1"]?.status) // its rules applied
+        assertEquals(ConfigStateStore.STALE_REVISION, device.config.reportedRevision())
     }
 
     @Test fun `a newer configuration later in the batch is not undone by the waiting one`() = runTest {

@@ -219,6 +219,26 @@ class ConfigApplierTest {
             assertEquals("p1", store.reportedRevision())
         }
 
+    /** The end-of-batch rerun ([ConfigApplier.applyWaitingRules]) never sets a replaced document's rules. */
+    @Test fun `waiting rules are not set again once a newer document came or the store was cleared`() = runTest {
+        val permissions = FakeAppPermissions()
+        val store = InMemoryConfigStateStore()
+        val installs = PendingInstalls().apply { add(listOf("org.example")) }
+        val a = ConfigApplier(
+            fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+        )
+        a.apply(denyCamera)
+        a.apply(denyCamera.copy(revision = "p2")) // waits too
+        permissions.installed += "org.example"
+        permissions.calls.clear()
+        assertNull("p1 was replaced", a.applyWaitingRules("p1"))
+        assertEquals(emptyList<Triple<String, String, String>>(), permissions.calls)
+
+        store.clear()
+        assertNull("the store was cleared", a.applyWaitingRules("p2"))
+        assertEquals(emptyList<Triple<String, String, String>>(), permissions.calls)
+    }
+
     /** The boot re-apply while the server re-installs a removed app: stale too, or the device would show in sync. */
     @Test fun `a rule deferred on the boot re-apply reports the saved document stale`() = runTest {
         val permissions = FakeAppPermissions().apply { installed += "org.example" }

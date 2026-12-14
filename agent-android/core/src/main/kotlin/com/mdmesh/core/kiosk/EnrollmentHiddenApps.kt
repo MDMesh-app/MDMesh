@@ -56,12 +56,9 @@ object EnrollmentHiddenApps {
         fun resumeDialogs()
         fun log(message: String)
 
-        /** Apps the QR named that stay visible, with why: logged, and sent to the server as a [REPORT] event. */
+        /** Apps the QR named that stay visible, with why: logged, and sent as an `appsNotHidden` event. */
         fun report(detail: String)
     }
-
-    /** The check-in event for apps not hidden; the console labels it. */
-    const val REPORT = "appsNotHidden"
 
     /** Where the restart sequence is, kept on disk so it resumes after a process death; a fake in tests. */
     interface Progress {

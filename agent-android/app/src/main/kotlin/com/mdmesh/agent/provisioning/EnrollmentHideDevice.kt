@@ -11,6 +11,7 @@ import com.mdmesh.core.kiosk.EnrollmentHiddenApps
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.kiosk.SetupWizardRestart
 import com.mdmesh.core.telemetry.EventLog
+import com.mdmesh.proto.EventType
 import kotlinx.coroutines.CoroutineScope
 
 /** [EnrollmentHiddenApps.Device] as Device Owner. A hidden app still counts as installed (MATCH_UNINSTALLED). */
@@ -39,7 +40,7 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
     }
     override fun report(detail: String) {
         log("not hidden: $detail")
-        events.record(EnrollmentHiddenApps.REPORT, detail)
+        events.record(EventType.APPS_NOT_HIDDEN, detail)
     }
 
     companion object {

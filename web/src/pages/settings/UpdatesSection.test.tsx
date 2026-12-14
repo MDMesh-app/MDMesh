@@ -1,6 +1,6 @@
 // Settings' release notes come from the release feed at runtime, so only https links render as links (as the
 // release URL next to them): http, paths in the console and anything else show as their label.
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import type { UpdateStatus } from '../../api/updates';
@@ -296,5 +296,45 @@ describe('Settings: a server without one-click update', () => {
   it('the Server card says Docker updates from the console when the updater can apply', async () => {
     const card = await serverCard(true);
     expect(card.getByText('Updates')).toBeTruthy();
+  });
+});
+
+describe('Settings → Updates: the updater updating itself', () => {
+  const render = async (over: Partial<UpdateStatus> | null) => {
+    stubApi();
+    const status = over && ({ ...STATUS, ...over } as UpdateStatus);
+    const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    await settled();
+  };
+  const banner = () => screen.queryByText(/runs an updater from before 0\.7\.0/);
+
+  it('an updater before 0.7.0 (no supervisorUpdate key) gets the banner, linked to Updating from 0.6.x', async () => {
+    await render({});
+    expect(banner()).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Updating from 0.6.x' }).getAttribute('href')).toBe(
+      'https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#updating-from-06x',
+    );
+  });
+
+  it('no banner without a status, on an install that can’t apply, or from a 0.7.0+ updater with nothing to report', async () => {
+    for (const over of [null, { applySupported: false }, { supervisorUpdate: null }]) {
+      await render(over);
+      expect(banner(), JSON.stringify(over)).toBeNull();
+      expect(screen.queryByText(/updating itself|couldn’t update itself/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('a running record says so; a failed one names both versions, the error and the log', async () => {
+    await render({ supervisorUpdate: { state: 'running', from: '0.7.0', to: '0.7.1', at: 1 } });
+    expect(screen.getByRole('status').textContent).toBe('The updater is updating itself to 0.7.1.');
+    expect(banner()).toBeNull();
+    cleanup();
+    await render({ supervisorUpdate: { state: 'failed', from: '0.7.1', to: '0.7.3', at: 1, error: 'the supervisor 0.7.3 did not stay up; 0.7.1 was put back' } });
+    expect(screen.getByText(/couldn’t update itself/).textContent).toBe(
+      'The updater couldn’t update itself from 0.7.1 to 0.7.3: the supervisor 0.7.3 did not stay up; 0.7.1 was put back. ' +
+        'Its log is supervisor-update.log in the install directory.',
+    );
   });
 });

@@ -8,8 +8,11 @@ import com.mdmesh.agent.provisioning.EnrollmentHideDevice
 import com.mdmesh.agent.service.WakeKeepAlive
 import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.kiosk.AndroidUserSetup
+import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.sync.CheckInWorker
+import com.mdmesh.core.sync.KioskGuardWorker
+import com.mdmesh.kiosk.OverlayAccess
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -26,6 +29,7 @@ class MdmApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var userSetup: AndroidUserSetup
     @Inject lateinit var setupQuiet: SetupQuiet
+    @Inject lateinit var kioskGuard: KioskGuard
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
@@ -38,6 +42,9 @@ class MdmApplication : Application(), Configuration.Provider {
         CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
         CheckInWorker.scheduleOnProcessStart(this) // prompt check-in on every cold start (install, reboot, kill)
         WakeKeepAlive.schedule(this)   // doze-proof reconcile heartbeat
+        // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
+        OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
+        KioskGuardWorker.schedule(this)
         // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
         scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }
         // Crash dialogs held back since enrollment, lifted once setup completed or the wait's cap passed.

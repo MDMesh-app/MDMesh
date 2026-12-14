@@ -72,7 +72,7 @@ public class AgentCommandKioskGenerationTest {
     @Test
     public void theClaimStampsTheGenerationOnTheCommandThatAdvancedIt() {
         List<Object> advancedFor = new ArrayList<>();
-        AgentCommandDAO dao = dao(new ArrayList<>(), advancedFor, 1);
+        AgentCommandDAO dao = dao(new ArrayList<>(), advancedFor, true);
         String[] types = {"kiosk.enter", "kiosk.exit", "config.apply", "ring", "app.install"};
         for (int i = 0; i < types.length; i++) {
             AgentCommand c = command(types[i]);
@@ -84,7 +84,7 @@ public class AgentCommandKioskGenerationTest {
         List<Object> lost = new ArrayList<>();
         AgentCommand enter = command("kiosk.enter");
         enter.setId(20);
-        dao(new ArrayList<>(), lost, 0).claimForDelivery(enter, 1L);
+        dao(new ArrayList<>(), lost, false).claimForDelivery(enter, 1L);
         assertEquals(java.util.Collections.emptyList(), lost);
     }
 
@@ -96,16 +96,19 @@ public class AgentCommandKioskGenerationTest {
     }
 
     private static AgentCommandDAO dao(final List<String> calls) {
-        return dao(calls, new ArrayList<>(), 1);
+        return dao(calls, new ArrayList<>(), true);
     }
 
-    /** @param advancedFor the command id each generation advance stamps; {@code claimed} what the claim UPDATE returns */
+    /**
+     * @param advancedFor the command id each generation advance stamps
+     * @param claimed whether the claim UPDATE claims the row
+     */
     @SuppressWarnings("unchecked")
-    private static AgentCommandDAO dao(final List<String> calls, final List<Object> advancedFor, final int claimed) {
+    private static AgentCommandDAO dao(final List<String> calls, final List<Object> advancedFor, final boolean claimed) {
         AgentCommandMapper commands = (AgentCommandMapper) Proxy.newProxyInstance(
                 AgentCommandMapper.class.getClassLoader(), new Class[]{AgentCommandMapper.class}, (p, m, a) -> {
                     if ("insert".equals(m.getName())) calls.add("command.insert:" + ((AgentCommand) a[0]).getType());
-                    if ("claimForDelivery".equals(m.getName())) return claimed;
+                    if ("claimForDelivery".equals(m.getName())) return claimed ? new AgentCommand() : null;
                     return defaultValue(m.getReturnType());
                 });
         DeviceStateMapper states = (DeviceStateMapper) Proxy.newProxyInstance(

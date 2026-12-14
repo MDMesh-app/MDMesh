@@ -6,6 +6,7 @@ import com.mdmesh.core.store.KioskStateStore
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.KioskThemeDto
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -60,10 +61,15 @@ class KioskApplierCrashSafetyTest {
         assertNotNull("an entry is left for the next start to settle", onDisk)
         val j = MemJournal().apply { this.saved = onDisk }
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
-        assertFalse("never finished as an exit", applier(c, store, h, j, configuredOn).resumeInterruptedExit())
+        var locked = false
+        val a = KioskApplier(c, store, h, home, journal = j, desiredKioskOn = { configuredOn }) { locked }
+        assertFalse("never finished as an exit", a.resumeInterruptedExit())
         assertFalse(c.exited)
         assertEquals("allowlist restored", listOf(saved.allowedPackages), c.enters)
-        assertEquals("HOME claimed again", "claim:true", h.log.first())
+        locked = true
+        a.homeOnceLocked() // the run its lock queues
+        assertEquals("shown, then HOME enabled once locked", listOf("launcher", "claim:true"), h.log)
+        assertEquals("and claimed", 1, c.claims.size)
         assertEquals(saved, store.load())
         assertNull("settled", j.saved)
     }
@@ -103,7 +109,7 @@ class KioskApplierCrashSafetyTest {
      * again, never finish the old exit (the device was being put in a kiosk, not taken out).
      */
     @Test fun `a death while entering a new kiosk over a cut-off exit never finishes that exit`() = runTest {
-        for (dieAt in listOf("lock", "save")) {
+        for (dieAt in listOf("lock", "net", "save")) {
             val j = MemJournal(); j.saved = ExitJournal.Pending(true, true, ExitJournal.fingerprint(kioskA))
             val inMemory = InMemoryKioskStateStore(); inMemory.save(kioskA)
             var beforeSave: () -> Unit = {}
@@ -111,9 +117,16 @@ class KioskApplierCrashSafetyTest {
                 override suspend fun save(payload: KioskApplyPayload?) { beforeSave(); inMemory.save(payload) }
             }
             val c = FakeController(KioskResult.Ok)
-            val a = applier(c, store, j = j, configuredOn = false)
+            var net: () -> Unit = {}
+            val a = KioskApplier(
+                c, store, FakeHome(), home, journal = j, desiredKioskOn = { false }, queueNet = { net() },
+            ) { false }
             val onDisk = journalAtDeath(j, { die ->
-                if (dieAt == "lock") c.beforeEnter = { die() } else beforeSave = { die() }
+                when (dieAt) {
+                    "lock" -> c.beforeEnter = { die() }
+                    "net" -> net = { die() }
+                    else -> beforeSave = { die() }
+                }
             }) { a.enter(kioskB) }
             assertNextStartRelocks(onDisk, inMemory, kioskA, configuredOn = false)
         }
@@ -239,9 +252,10 @@ class KioskApplierCrashSafetyTest {
         val j = MemJournal(); val store = InMemoryKioskStateStore(); store.save(kioskA)
         j.saved = ExitJournal.Pending(true, false, ExitJournal.fingerprint(kioskA), failed = true)
         val c = FakeController(KioskResult.Ok); val h = FakeHome()
+        c.onClaim = { h.log += "claimed" }
         assertEquals(KioskResult.Ok, KioskApplier(c, store, h, home, journal = j) { true }.enter(kioskA))
         assertEquals("allowlist and HOME re-asserted", listOf(listOf("com.a")), c.enters)
-        assertTrue("claim:true" in h.log)
+        assertEquals("the settle enables HOME, then claims it", listOf("claim:true", "claimed"), h.log)
         assertFalse("not relaunched", "launcher" in h.log)
         assertNull(j.saved)
     }
@@ -290,5 +304,36 @@ class KioskApplierCrashSafetyTest {
         assertEquals(listOf(false), c.safeMode)
         assertEquals(listOf("claim:false", "oem"), h.log)
         assertNull(j.saved)
+    }
+
+    /**
+     * Saved only after the launcher was shown, a death there left no kiosk saved, so the restarted launcher drew none
+     * and stopped the lock (13 s and 22 s unlocked on an emulator). Saved first, it draws the kiosk and keeps it.
+     */
+    @Test fun `a death after the launcher is shown leaves the kiosk saved, so the restarted launcher keeps it`() =
+        runTest {
+            val store = InMemoryKioskStateStore()
+            val h = FakeHome().apply { onLauncher = { throw ProcessDeath() } }
+            val a = applier(store = store, h = h, j = MemJournal(), configuredOn = true)
+            assertTrue(runCatching { a.enter(kioskA) }.exceptionOrNull() is ProcessDeath)
+            val after = FakeHome()
+            val next = KioskApplier(FakeController(KioskResult.Ok), store, after, home, journal = MemJournal()) { true }
+            assertEquals("drawn by the restarted launcher", kioskA, next.shown().first())
+            next.homeOnceLocked() // the run its lock queues
+            assertEquals("and HOME claimed once locked", listOf("claim:true"), after.log)
+        }
+
+    /** #344: a lock-change run while a cut-off remote exit is pending leaves the exit to its resume. */
+    @Test fun `a cut-off exit and the run its relock queues still finish the exit`() = runTest {
+        val j = MemJournal().apply { saved = ExitJournal.Pending(true, false, ExitJournal.fingerprint(kioskA)) }
+        val store = InMemoryKioskStateStore(); store.save(kioskA)
+        val c = FakeController(KioskResult.Ok); val h = FakeHome()
+        val a = KioskApplier(c, store, h, home, journal = j, desiredKioskOn = { false }) { true }
+        a.homeOnceLocked() // the restarted launcher locked (its allowlist was still set) before the resume ran
+        assertNotNull("the entry survives the run", j.saved)
+        assertTrue(a.resumeInterruptedExit())
+        assertTrue(c.exited)
+        assertNull(store.load())
+        assertTrue("no claim", c.claims.isEmpty())
     }
 }

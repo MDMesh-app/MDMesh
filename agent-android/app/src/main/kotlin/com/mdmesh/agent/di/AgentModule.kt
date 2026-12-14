@@ -54,11 +54,13 @@ import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
 import com.mdmesh.core.sync.HardwareIdSource
+import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.sync.LastCheckIn
 import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.state.DeviceStateCollector
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.ConfigStateStore
@@ -85,6 +87,7 @@ import com.mdmesh.kiosk.FaultStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.DpmKioskGuardControl
 import com.mdmesh.kiosk.LockTaskKioskController
+import com.mdmesh.kiosk.OverlayAccess
 import com.mdmesh.kiosk.PinAttemptStore
 import com.mdmesh.kiosk.SharedPrefsFaultStore
 import com.mdmesh.kiosk.SharedPrefsPinAttemptStore
@@ -132,7 +135,11 @@ object AgentModule {
     @Singleton
     fun provideDpmHandle(@ApplicationContext context: Context): DpmHandle {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        return DpmHandle(dpm = dpm, admin = AdminReceiver.componentName(context))
+        return DpmHandle(
+            dpm = dpm,
+            admin = AdminReceiver.componentName(context),
+            users = context.getSystemService(UserManager::class.java),
+        )
     }
 
     @Provides
@@ -172,7 +179,7 @@ object AgentModule {
     ): KioskGuard {
         fun configured() = configStore.delivered ?: configStore.load()
         return KioskGuard(
-            DpmKioskGuardControl(context, handle.dpm, handle.admin), records,
+            DpmKioskGuardControl(context, handle.writes), records,
             ownPackage = context.packageName,
             factoryResetSetting = { configured()?.policies?.get(FactoryResetPolicy.CAPABILITY_KEY) },
             permissionRules = {
@@ -182,6 +189,8 @@ object AgentModule {
             },
             wiping = { wipeHold.held },
             grantLock = grantLock,
+            overlays = OverlayAccess(context),
+            managed = configStore,
             isLockTaskActive = { controller.isLocked(context) },
         )
     }
@@ -310,7 +319,7 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideKioskController(handle: DpmHandle): KioskController =
-        LockTaskKioskController(handle.dpm, handle.admin)
+        LockTaskKioskController(handle.writes)
 
     @Provides
     @Singleton
@@ -345,10 +354,11 @@ object AgentModule {
         installManager: InstallManager,
         applier: ConfigApplier,
         kiosk: KioskApplier,
+        configStore: ConfigStateStore,
     ): CommandHandler =
         AppInstallHandler(
-            installManager,
-            AppInstallHandler.afterInstall({ pkg -> applier.applyAfterInstall(pkg) }, kiosk),
+            installManager::install, installManager::launch,
+            AppInstallHandler.afterInstall(configStore, { pkg -> applier.applyAfterInstall(pkg) }, kiosk),
         )
 
     @Provides
@@ -424,6 +434,7 @@ object AgentModule {
             bootId = { Boot.count(context) },
             userSetup = userSetup,
             guard = guard,
+            queueNet = { KioskGuardWorker.queueNet(context) },
             isLockTaskActive = { kiosk.isLocked(context) },
         )
     }
@@ -528,8 +539,9 @@ object AgentModule {
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
+        installs: PendingInstalls,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock), userSetup)
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

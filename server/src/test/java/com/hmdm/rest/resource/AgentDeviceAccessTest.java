@@ -21,6 +21,7 @@ import com.hmdm.persistence.domain.DeviceSyncRow;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.persistence.domain.User;
+import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
@@ -86,6 +87,13 @@ public class AgentDeviceAccessTest {
     private String insertFailsFor;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
+    /** What Sync apps' installer answers, or throws when set. */
+    private ConfigAppInstaller.Queued installerResult = new ConfigAppInstaller.Queued(1, 0);
+    private RuntimeException installerFails;
+    /** The configuration's app permission rules, the capabilities the device reported, and what it applied. */
+    private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
+    private String deviceCapabilities;
+    private String stateApplied;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
 
@@ -111,8 +119,8 @@ public class AgentDeviceAccessTest {
                         a -> allDevices ? Fakes.list(VISIBLE, HIDDEN) : Fakes.list(VISIBLE));
         DeviceDAO deviceDAO = new DeviceDAO(deviceMapper.mapper, null, Guice.createInjector(), null, 3);
 
-        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, "files", 2, "launcher") {
+        UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null,
+                null, null, null, null, null, null, null, null, null, "files", 2, "launcher") {
             @Override public Device getDeviceByNumber(String number) { return devices.get(number); }
             @Override public Device getDeviceById(Integer id) {
                 return devices.values().stream().filter(d -> d.getId().equals(id)).findFirst().orElse(null);
@@ -140,11 +148,15 @@ public class AgentDeviceAccessTest {
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
             }
-            @Override public DeviceState getState(String n) { return new DeviceState(); }
+            @Override public DeviceState getState(String n) {
+                DeviceState state = new DeviceState();
+                state.setAppliedConfigRevision(stateApplied);
+                return state;
+            }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
-            @Override public String getDeviceCapabilities(String n) { return null; }
+            @Override public String getDeviceCapabilities(String n) { return deviceCapabilities; }
             @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
                                                             int limit) {
@@ -179,7 +191,11 @@ public class AgentDeviceAccessTest {
             @Override public boolean isOnline(String n) { return socketOpen; }
         };
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, null) {
-            @Override public int enqueueConfigApps(Device d) { sideEffects.add("syncApps " + d.getNumber()); return 1; }
+            @Override public Queued enqueueConfigApps(Device d) {
+                sideEffects.add("syncApps " + d.getNumber());
+                if (installerFails != null) throw installerFails;
+                return installerResult;
+            }
         };
         DesiredConfigContributor plugin = new DesiredConfigContributor() {
             @Override public String pluginId() { return "fixture-broken"; }
@@ -194,6 +210,7 @@ public class AgentDeviceAccessTest {
                 revisionReads++;
                 com.hmdm.rest.json.agent.DesiredConfig doc = new com.hmdm.rest.json.agent.DesiredConfig();
                 doc.setRevision("rev");
+                doc.setAppPermissions(statusRules);
                 return doc;
             }
         };
@@ -247,6 +264,9 @@ public class AgentDeviceAccessTest {
         };
         RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO) {
             @Override public boolean enqueue(AgentRollout r, String n, long now) { sideEffects.add("rollout " + n); return true; }
+            @Override public void completeInstalls(AgentRollout r, String n, String reported, long now) {
+                sideEffects.add("installs done " + n + " " + reported);
+            }
         };
 
         deps = new HashMap<>();
@@ -430,6 +450,34 @@ public class AgentDeviceAccessTest {
             AgentCommand cmd = kioskEnter("{\"mode\":\"launcher\",\"password\":" + pin + "}");
             assertEquals(pin, Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, cmd).getStatus());
         }
+    }
+
+    private static AgentCommand gated(String type) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setType(type);
+        cmd.setRequiresCapability(type);
+        return cmd;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aCommandTheDevicesAgentDoesNotReportYetIsQueuedAndTheAnswerSaysSo() {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        deviceCapabilities = "{\"device\":[\"lock\"]}";
+
+        Response one = resource.queueCommand(VISIBLE, gated("device.ring"));
+        assertEquals(Response.ResponseStatus.OK, one.getStatus());
+        assertEquals("device.ring", json.valueToTree(one.getData()).path("missingCapability").asText(null));
+        assertTrue(json.valueToTree(resource.queueCommand(VISIBLE, gated("device.lock")).getData())
+                .path("missingCapability").isMissingNode());
+        login(true);
+        Response many = bulk(gated("device.ring"), VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Collections.emptyList(), skipped(many));
+        assertEquals(Arrays.asList(VISIBLE_ID, HIDDEN_ID),
+                ((Map<String, Object>) many.getData()).get("withoutCapability"));
+        assertEquals(Collections.emptyList(),
+                ((Map<String, Object>) bulk(gated("device.lock"), VISIBLE_ID).getData()).get("withoutCapability"));
+        assertEquals("all of them queued", 5, inserted.size());
     }
 
     @Test
@@ -945,6 +993,21 @@ public class AgentDeviceAccessTest {
     }
 
     @Test
+    public void aCanaryThatCompletesEndsItsDevicesInstalls() {
+        // The last device's check-in saved its version, and this refresh moved the rollout to done before that
+        // check-in looked for the active rollout: its install is ended here, with the version each device reports.
+        login(true);
+        active = true;
+        activeCanary = true;
+        rolloutDeviceVersion = "2.1";
+
+        rollouts.active();
+
+        assertEquals(Arrays.asList("stage done", "installs done " + VISIBLE + " 2.1", "installs done " + HIDDEN + " 2.1"),
+                sideEffects);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void aWholeFleetCanaryOfDevicesThatCannotUpdateThemselvesStaysBlocked() {
         login(true);
@@ -970,6 +1033,7 @@ public class AgentDeviceAccessTest {
 
         assertNull(rollouts.active().getData());
         assertFalse(sideEffects.toString(), sideEffects.contains("stage done"));
+        assertFalse(sideEffects.toString(), sideEffects.stream().anyMatch(e -> e.startsWith("installs done")));
     }
 
     @Test
@@ -1011,5 +1075,65 @@ public class AgentDeviceAccessTest {
 
         login(true);
         assertEquals(Response.ResponseStatus.OK, rollouts.promote(77).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void syncAppsAnswersHowManyAppsWereQueuedAndHowManyWereNot() {
+        login(true);
+        installerResult = new ConfigAppInstaller.Queued(2, 1);
+        Response r = resource.syncConfigApps(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        Map<String, Object> body = (Map<String, Object>) r.getData();
+        assertEquals(2, body.get("queued"));
+        assertEquals(1, body.get("failed"));
+    }
+
+    @Test
+    public void syncAppsThatCantReadTheConfigurationsAppsAnswersAServerError() {
+        login(true);
+        installerFails = new org.apache.ibatis.exceptions.PersistenceException("connection lost");
+        Response r = resource.syncConfigApps(VISIBLE);
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals("error.internal.server", r.getMessage());
+    }
+
+    /**
+     * A device whose agent applied all of its configuration but the app permission rules, which it can't apply: the
+     * status says so.
+     */
+    @Test
+    public void configStatusSaysTheAgentAppliedAllButTheAppPermissionRulesItCantApply() {
+        login(true);
+        com.hmdm.rest.json.agent.DesiredAppPermissions rule = new com.hmdm.rest.json.agent.DesiredAppPermissions();
+        rule.setPackageName("org.example.camera");
+        rule.setPermissions(Collections.singletonMap("android.permission.CAMERA", "deny"));
+        statusRules = Collections.singletonList(rule);
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";  // no app.runtimePermissions
+        com.hmdm.rest.json.agent.DesiredConfig withoutRules = new com.hmdm.rest.json.agent.DesiredConfig();
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(withoutRules);
+
+        com.hmdm.rest.json.agent.ConfigStatusView status = configStatus();
+        assertTrue(status.isSupported());
+        assertFalse(status.isInSync());
+        assertTrue(status.isAppPermissionsUnsupported());
+
+        stateApplied = "older";
+        assertFalse("out of sync for another reason", configStatus().isAppPermissionsUnsupported());
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(withoutRules);
+        deviceCapabilities = "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"]}";
+        assertFalse("an agent that can apply them", configStatus().isAppPermissionsUnsupported());
+    }
+
+    @Test
+    public void retryApplySaysTheAgentCantApplyTheAppPermissionRulesByName() {
+        assertEquals("appPermissionsUnsupported",
+                AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
+    }
+
+    private com.hmdm.rest.json.agent.ConfigStatusView configStatus() {
+        Response r = resource.getConfigStatus(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        return (com.hmdm.rest.json.agent.ConfigStatusView) r.getData();
     }
 }

@@ -66,6 +66,18 @@ class SharedPrefsConfigStateStoreTest {
     }
 
     @Test
+    fun `each stale mark is counted, and the count outlasts the process and a clear`() {
+        val store = SharedPrefsConfigStateStore(context)
+        store.save(doc)
+        store.markStale()
+        store.markStale()
+        assertEquals(2L, SharedPrefsConfigStateStore(context).staleMarks)
+
+        store.clear()
+        assertEquals(2L, store.staleMarks)
+    }
+
+    @Test
     fun `a save and a clear survive the process ending right after`() {
         val ending = SharedPrefsConfigStateStore(OnlyCommitsKept(context))
         ending.save(doc)

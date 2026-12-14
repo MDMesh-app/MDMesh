@@ -37,8 +37,8 @@ export function QrPanel({ value, label, onNewCode, newCodeBusy, fullScreenTitle 
       </div>
       <div className="v2-qr__actions">
         {onNewCode ? (
-          <Button icon={<IconSync size={14} />} onClick={onNewCode} disabled={newCodeBusy}>
-            {newCodeBusy ? 'Making a code…' : 'New code'}
+          <Button icon={<IconSync size={14} />} onClick={onNewCode} pending={newCodeBusy} pendingLabel="Making a code…">
+            New code
           </Button>
         ) : null}
         <Button onClick={() => setFull(true)}>

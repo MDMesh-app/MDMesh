@@ -28,6 +28,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -73,8 +74,6 @@ data class InstallRequest(
     val versionCode: Long? = null,
     /** Hex SHA-256 of the APK; verified after download, and required when [InstallIntegrityPolicy.required]. */
     val sha256: String? = null,
-    /** When true and the install succeeds, launch the app's main activity. */
-    val runAfterInstall: Boolean = false,
     /**
      * Split-APK bundle parts (base + config/feature splits). When non-empty this is a multi-APK
      * install and [url]/[localPath]/[sha256] are ignored; every part is written into ONE
@@ -220,17 +219,11 @@ class InstallManager @Inject constructor(
             // Downloaded bytes only (a caller-provided APK is already on the device); fetchMs leaves out the hashing.
             val bytes = synchronized(downloaded) { downloaded.sumOf { it.length() } }
             Log.i(TAG, "install ${req.packageName}: downloaded $bytes bytes in $fetchMs ms, committing")
-            val outcome = runCatching { commitInstall(req.packageName, fetched) }
+            return runCatching { commitInstall(req.packageName, fetched) }
                 .getOrElse {
                     if (it is CancellationException) throw it
                     return InstallOutcome.Failure(null, "install session error: ${it.message}")
                 }
-
-            // 4. Optionally launch the app on success.
-            if (outcome is InstallOutcome.Success && req.runAfterInstall) {
-                launchApp(req.packageName)
-            }
-            return outcome
         } finally {
             synchronized(downloaded) { downloaded.forEach(downloads::release) }
         }
@@ -381,9 +374,17 @@ class InstallManager @Inject constructor(
         return dest
     }
 
+    /**
+     * The installed version of [packageName], or null when it is not installed. An app the device owner hid
+     * (`setApplicationHidden`) is still installed, but a plain lookup doesn't find it: MATCH_UNINSTALLED_PACKAGES
+     * does, and FLAG_INSTALLED then tells it from an app removed for this user with its data kept.
+     */
     private fun installedVersionCode(packageName: String): Long? = runCatching {
         @Suppress("DEPRECATION")
-        val info: PackageInfo = context.packageManager.getPackageInfo(packageName, 0)
+        val info: PackageInfo =
+            context.packageManager.getPackageInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        val flags = info.applicationInfo?.flags
+        if (flags != null && flags and ApplicationInfo.FLAG_INSTALLED == 0) return@runCatching null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.longVersionCode
         } else {
@@ -391,7 +392,8 @@ class InstallManager @Inject constructor(
         }
     }.getOrNull()
 
-    private fun launchApp(packageName: String) {
+    /** Starts [packageName]'s launcher activity, if it has one; best effort. */
+    fun launch(packageName: String) {
         context.packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }

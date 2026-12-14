@@ -3,7 +3,7 @@
 declare module 'virtual:mdmesh-changelog' {
   /** The versions (X.Y.Z) whose CHANGELOG.md section this build carries, newest first. */
   export const versions: readonly string[];
-  /** A dev build whose CHANGELOG.md has something under Unreleased. */
+  /** A dev build with fragments in changes/ (the next release's notes). */
   export const hasUnreleased: boolean;
   /** The sections themselves, a chunk of their own. */
   export function load(): Promise<typeof import('virtual:mdmesh-changelog/notes')>;

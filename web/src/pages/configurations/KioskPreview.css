@@ -149,9 +149,11 @@
   outline-offset: var(--indicator);
 }
 
-.v2 .v2-kbg__thumb-button:hover .v2-kbg__device {
-  outline: var(--indicator) solid var(--border-strong);
-  outline-offset: var(--indicator);
+@media (hover: hover) {
+  .v2 .v2-kbg__thumb-button:not([aria-pressed='true']):hover .v2-kbg__device {
+    outline: var(--indicator) solid var(--border-strong);
+    outline-offset: var(--indicator);
+  }
 }
 
 

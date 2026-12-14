@@ -20,6 +20,7 @@ kotlinx.serialization + Retrofit.
 | `:proto` | Kotlin/JVM lib | `@Serializable` wire contract mirroring `../proto/` (`CapabilityMatrix`, `CommandEnvelope`, `CommandResult`, `ProtocolJson`). No Android deps. |
 | `:policy` | android-lib | **Capability-abstraction layer.** `DeviceControl`, `PolicyStrategy`, SDK-gated `WifiPolicy` (modern/legacy strategies + factory), `CapabilityRegistry`. All `DevicePolicyManager` calls stay behind interfaces. |
 | `:core` | android-lib | Sync/check-in: Retrofit `MdmApi`, `CapabilityCollector`, `CommandDispatcher` (+ handlers), `DeviceIdStore` (DataStore), `CheckInCoordinator`/`CheckInWorker`. Base URL from the enrollment QR (`com.mdmesh.SERVER_URL`, kept in `ServerConfigStore`); `BuildConfig.MDM_BASE_URL` is the fallback for ADB enrollment. |
+| `:devicepolicy` | android-lib | `DpmWrites`: the `DevicePolicyManager` writes `:policy` and `:kiosk` share, which skip a value already set on verified API levels. Depends on no other module. |
 | `:kiosk` | android-lib | COSU lock-task: `KioskController`, its real impl `LockTaskKioskController` (+ `StubKioskController`), `CrashLoopGuard`, `ExitPinGate`. |
 | `:remote` | android-lib | Remote view/control skeleton: `RemoteControlSession`, `RemoteControlTierDetector`, and the **only** Accessibility surface (`InputInjectionService`). |
 | `:oem` | android-lib | `OemAdapter` + `GenericOemAdapter` (no-op) + `KnoxAdapter` (PARKED, no Knox dep). |
@@ -108,6 +109,22 @@ CI builds the instrumented tests but doesn't run them, so run this after changin
 skip unless running on an offline Device Owner Android emulator with no existing kiosk or saved/delivered
 configuration.
 
+### Device-policy read-back (manual)
+
+`DpmWrites` skips a write only on the Android versions in `VERIFIED_LEVELS`. Before adding one, run `DpmReadBackTest`
+on a fresh Device Owner emulator of that version ([enrollment loop](#adb-device-owner-dev-enrollment-loop)). It
+must pass: a skip means it didn't run there.
+
+```bash
+./gradlew :app:assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class com.mdmesh.agent.policy.DpmReadBackTest \
+  com.mdmesh.agent.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Its reboot pair runs with `-e rebootPhase write`, then a 60 s wait and `adb reboot`, then `-e rebootPhase check`
+(the rest of the class skips in either phase).
+
 ### Getting OFF Device Owner (dev cycle)
 
 A Device Owner cannot simply be uninstalled. To clear it:
@@ -153,3 +170,10 @@ where it is in that sequence, so after a process death it goes on at the next pr
 within the same 30-minute cap. Never by hiding the wizard's package: Android then treats it as uninstalled and deletes
 the Wi-Fi networks it saved, the setup Wi-Fi included. The restart has been seen working on a Lenovo TB311XU (Android
 16) only.
+
+The kiosk launcher waits on its splash for a pinned app that a running check-in batch is installing
+(`PendingInstalls`, from the batch's start until that install ends) and opens it when it lands. A pinned app that
+isn't installed and isn't on its way gets the grid's "not installed" notice. Permission rules for an app on its way
+report `deferred: install pending` and the revision stale. After the whole batch, the agent sets only those rules
+again and reports that result in place of the first, so the batch's later commands (a kiosk exit, a policy change)
+stand. A batch cut off by a self-update or reboot leaves them to the boot re-apply and the server's re-send.

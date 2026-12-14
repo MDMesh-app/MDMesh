@@ -7,9 +7,9 @@ import com.mdmesh.policy.UserRestrictions
 /**
  * Wi-Fi strategy for API 30+ (Android 11+).
  *
- * Uses the modern lockdown API ([DevicePolicyManager.setConfiguredNetworksLockdownState])
- * for config locking on top of the user restriction. Kept deliberately small; all
- * raw DPM calls are confined here.
+ * Locks the Wi-Fi settings with the user restriction. [setUserChangesBlocked] sets the
+ * configured-networks lockdown ([DevicePolicyManager.setConfiguredNetworksLockdownState]),
+ * but nothing calls it. Kept deliberately small; all raw DPM calls are confined here.
  */
 internal class ModernWifiPolicy(
     private val handle: DpmHandle,

@@ -656,17 +656,20 @@ async function waitFor(fn, what, ms = 10000) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
-/** PATH (the deploy's own, after it) with a `bash` that answers `rollback.sh --check` a second late, as on a slow disk:
- *  a status published before the check lands still names the backup from before the run. `hang`: it never answers. */
-function slowRollbackCheck(dir, PATH, hang = false) {
+/** PATH (the deploy's own, after it) with a `bash` that runs the shell command `wait` first when its arguments match
+ *  the case pattern `when`. */
+function slowBash(dir, PATH, when, wait) {
   const fs = require('fs'), path = require('path');
-  const bin = path.join(dir, 'slow-check-bin');
+  const bin = path.join(dir, 'slow-bash-bin');
   fs.mkdirSync(bin, { recursive: true });
   const bash = cp.execFileSync('sh', ['-c', 'command -v bash']).toString().trim();
-  const wait = hang ? 'exec sleep 600' : 'sleep 1';
-  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\ncase "$2" in --check) ${wait} ;; esac\nexec ${bash} "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\ncase "$*" in ${when}) ${wait} ;; esac\nexec ${bash} "$@"\n`, { mode: 0o755 });
   return bin + path.delimiter + PATH;
 }
+/** A `bash` that answers `rollback.sh --check` a second late, as on a slow disk: a status published before the check
+ *  lands still names the backup from before the run. `hang`: it never answers. */
+const slowRollbackCheck = (dir, PATH, hang = false) =>
+  slowBash(dir, PATH, '*/rollback.sh" --check"', hang ? 'exec sleep 600' : 'sleep 1');
 
 /** A --require preload that maps logical https origins (FAKE_ORIGINS: {"https://api.github.com": "http://127.0.0.1:N/api",
  *  ...}) onto local http servers. server.js keeps seeing the real https URLs (so its https-only and api.github.com
@@ -1102,11 +1105,19 @@ t.test('supervisor start: CURRENT_VERSION comes from the project .env (what appl
     a.equal((await status()).current, '0.4.0');
   });
 
+/** A Roll back as the console's tests render it (and the recovery.html test below): running, worked, failed. */
+const ROLLBACK = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../web/src/test/rollbackStatus.json'), 'utf8'));
+/** What a Roll back's /update/status says, whatever the versions: `before` is the version it rolled back from. */
+const rollbackShape = (s, before) => ({ keys: Object.keys(s.apply).sort(), phase: s.apply.phase, trigger: s.apply.trigger,
+  error: typeof s.apply.error, fromBefore: s.apply.fromVersion === before, toCurrent: s.apply.toVersion === s.current,
+  stillBefore: s.current === before });
+
+const V2 = 'SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n';
 /** The state after a successful apply 0.0.1 → 0.0.2 (.env bumped, a backup of the old versions + dump) and a
- *  supervisor on it whose rollback check is slow (or hangs). */
-async function afterAnUpdate(tt, hang = false) {
+ *  supervisor on it whose rollback check is slow (or hangs). `startOn` is the .env it starts on. */
+async function afterAnUpdate(tt, hang = false, startOn = V2) {
   const fs = require('fs'), path = require('path');
-  const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
+  const d = makeDeploy(startOn);
   armBackup(d, V1, '0.0.2');
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
@@ -1135,6 +1146,8 @@ t.test('rollback resets /update/status current to the version it restored; statu
   a.equal(s.apply.phase, 'rolled_back', sup.log());
   a.equal(s.current, '0.0.1', 'current follows the rollback');
   a.equal(s.apply.toVersion, '0.0.1', 'the rollback view names the version it restored');
+  a.equal(s.apply.trigger, 'rollback', 'the console and /recovery tell a Roll back from an update by its trigger');
+  a.deepEqual(rollbackShape(s, '0.0.2'), rollbackShape(ROLLBACK.worked, '0.6.1'), 'web/src/test/rollbackStatus.json "worked"');
   a.match(d.envFile(), /^CURRENT_VERSION=0\.0\.1$/m);
   a.equal(s.rollback, null, 'the backup is used, in the very status that says the rollback finished');
 
@@ -1148,6 +1161,33 @@ t.test('rollback resets /update/status current to the version it restored; statu
   a.match(s2.refused.reason, /^there is no update to roll back/);
   a.equal(s2.rollback, null);
   a.equal(s2.current, '0.0.1');
+});
+
+t.test('a Roll back names the version .env runs as it starts, even when the supervisor missed the update (apply.sh '
+  + 'run by hand)', { timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, sup, status, rollback, finished } = await afterAnUpdate(tt, false, V1);
+  a.equal((await status()).current, '0.0.1');
+  fs.writeFileSync(path.join(d.project, '.env'), V2);
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.equal(s.apply.phase, 'rolled_back', sup.log());
+  a.deepEqual([s.apply.fromVersion, s.apply.toVersion, s.current], ['0.0.2', '0.0.1', '0.0.1'], JSON.stringify(s.apply));
+  a.equal(s.autoSkipped, '0.0.2', 'the version rolled away from is not auto-applied again');
+});
+
+t.test('a Roll back refused because the backup no longer applies says so in status.rollback, in the status with the refusal',
+  { timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, status, rollback } = await afterAnUpdate(tt);
+  a.equal((await waitFor(async () => (await status()).rollback, 'status.rollback')).to, '0.0.1');
+  // ./setup.sh moved the install on since: the backup no longer undoes what .env names.
+  fs.writeFileSync(path.join(d.project, '.env'), 'SERVER_VERSION=0.0.3\nWEB_VERSION=0.0.3\nCURRENT_VERSION=0.0.3\n');
+  a.equal((await rollback()).status, 202);
+  const s = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the Roll back refused', 20000);
+  a.match(s.refused.reason, /^backup \S+ undoes the update to 0\.0\.2, but \.env now names 0\.0\.3/);
+  a.equal(s.rollback, null, 'Roll back is not offered again for a backup it was just refused');
+  a.deepEqual(d.calls(), [], 'nothing changed');
 });
 
 t.test('a rollback check that hangs is stopped: the run still finishes, and Roll back counts as unavailable',
@@ -1763,7 +1803,10 @@ t.test('a failed restore reaches /update/status as a pointer to restore.log; the
     a.equal(r.status, 202);
     const s = await waitFor(async () => { const x = await status(); return x.apply && isTerminal(x.apply.phase) && x; }, 'the rollback', 20000);
     a.equal(s.apply.phase, 'failed');
-    a.match(s.apply.error, /database restore failed: see \/.*\/20260927-120000\.restore\.log/);
+    a.equal(s.apply.trigger, 'rollback', 'a failed Roll back, not a failed update');
+    a.deepEqual(rollbackShape(s, '0.0.2'), rollbackShape(ROLLBACK.failed, '0.6.1'), 'web/src/test/rollbackStatus.json "failed"');
+    a.equal(s.apply.error.replaceAll(d.backups, '/backups').replaceAll('0.0.2', '0.6.1'), ROLLBACK.failed.apply.error,
+      'web/src/test/rollbackStatus.json "failed", the error text included');
     a.doesNotMatch(s.apply.error, /relation/, 'no psql output in the public status');
     a.match(sup.log(), /relation "x" does not exist/, 'the psql error is in the supervisor log');
     a.equal(s.current, '0.0.2', '.env (and current) still name the version the database belongs to');
@@ -3075,29 +3118,46 @@ t.test('rollback.sh: a file system without locks (ENOLCK) runs unlocked with a w
   }
 });
 
+/** recovery.html in a vm (recovery-vm.js, which tests/rollback-e2e runs on a real stack's page too). */
+const recoveryVm = (status, onRollback) => require('./recovery-vm')
+  .recoveryVm(require('fs').readFileSync(require('path').join(__dirname, 'recovery.html'), 'utf8'), status, onRollback);
+
 t.test('recovery.html: a refused Roll back leaves the button usable and gives the reason', async () => {
-  const html = require('fs').readFileSync(require('path').join(__dirname, 'recovery.html'), 'utf8');
-  const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
-  const els = {};
-  const el = (id) => (els[id] ||= { id, value: '', disabled: false, textContent: '', innerHTML: '', className: '', style: {} });
   let status = { current: '0.0.2', apply: null, refused: null };
-  const fetch = async (url, opt) => {
-    if (url === '/update/rollback' && opt && opt.method === 'POST') {
-      // The supervisor answers 202, and rollback.sh then refuses: no record, only `refused`.
-      status = { ...status, refused: { reason: 'The backup is from 0.6.2.', trigger: 'rollback', at: Date.now() } };
-      return { status: 202, json: async () => ({}) };
-    }
-    return { status: 200, json: async () => status };
-  };
-  const document = { getElementById: el, body: { setAttribute() {} } };
-  require('vm').runInNewContext(script, { document, fetch, confirm: () => true, setInterval: () => 0 });
-  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  // The supervisor answers 202, and rollback.sh then refuses: no record, only `refused`.
+  const { el, settle } = recoveryVm(() => status, () => {
+    status = { ...status, refused: { reason: 'The backup is from 0.6.2.', trigger: 'rollback', at: Date.now() } };
+  });
   await settle();
   el('rb').onclick.call(el('rb'));
   await settle();
   a.equal(el('rb').disabled, false, 'the Roll back button stays disabled after a refused Roll back');
   a.equal(el('rbmsg').textContent, 'The Roll back didn’t start: The backup is from 0.6.2.');
   a.match(el('status').innerHTML, /Not started.*The Roll back didn’t start: The backup is from 0\.6\.2\./);
+});
+
+t.test('recovery.html: a Roll back reads as a Roll back, running, worked or failed; an update as an update', async () => {
+  // A Roll back as the console's tests have it (checked against the real records above). An update's own rollback
+  // keeps its trigger.
+  const up = { fromVersion: '0.6.0', toVersion: '0.6.1', trigger: 'manual', startedAt: 1, error: null };
+  const cases = [
+    [ROLLBACK.running.apply, 'Roll back in progress', /^<div class="row"><span class=""><span class="spin"><\/span> Rolling back…<\/span>.*0\.6\.1</],
+    [ROLLBACK.worked.apply, 'Last Roll back', /^<div class="row"><span class="ok">Rolled back<\/span>.*0\.6\.1 → 0\.6\.0/],
+    [ROLLBACK.failed.apply, 'Last Roll back',
+      /^<div class="row"><span class="err">Roll back failed<\/span><span class="mono">0\.6\.1<\/span>.*database restore failed: see \/backups\//],
+    [{ ...up, phase: 'pull', finishedAt: null }, 'Update in progress', /Downloading new images….*0\.6\.0 → 0\.6\.1/],
+    [{ ...up, phase: 'done', finishedAt: 2 }, 'Last update', /^<div class="row"><span class="ok">Update complete<\/span>/],
+    [{ ...up, trigger: 'auto', phase: 'rolled_back', finishedAt: 2 }, 'Last update', /^<div class="row"><span class="err">Rolled back — update failed<\/span>.*0\.6\.0 → 0\.6\.1/],
+    [{ ...up, phase: 'failed', finishedAt: 2 }, 'Last update', /^<div class="row"><span class="err">Update failed<\/span>/],
+  ];
+  for (const [apply, title, line] of cases) {
+    const { el, settle } = recoveryVm(() => ({ current: '0.6.0', apply, refused: null }));
+    await settle();
+    const what = JSON.stringify(apply);
+    a.equal(el('applytitle').textContent, title, what);
+    a.match(el('apply').innerHTML, line, what);
+    if (apply.trigger === 'rollback') a.doesNotMatch(el('apply').innerHTML, /[Uu]pdate/, what);
+  }
 });
 
 t.test('refusal: an exit 75 is never a failed run, whatever the reason or trigger; any other exit is no refusal', () => {
@@ -3132,26 +3192,38 @@ t.test('rollback.sh: no dump and a .env it cannot write: says nothing was change
   } finally { cleanDeploy(d); }
 });
 
+/** An install that auto-updates to a verified 0.0.2 while another updater (a ./setup.sh still running, say) holds it all
+ *  through, so every apply.sh and rollback.sh run is refused (75). Polls every 72 s, past the end of the tests, so
+ *  RETRY_MS is 7.2 s. `rollbackWait`: a shell command each Roll back runs first (a slow one). */
+const HELD_RETRY = 7200;
+async function heldAutoUpdate(tt, rollbackWait = null) {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  let gh = null, sup = null, authz = null, holder = null;
+  tt.after(async () => {
+    await stopChild(sup && sup.child); await stopChild(holder); if (gh) await gh.close(); if (authz) await authz.close();
+    fs.rmSync(d.dir, { recursive: true, force: true });
+  });
+  holder = cp.spawn('bash', ['-c', 'exec 8<>"$1/.update.lock" && flock -n 8 && echo held && exec cat', '_', d.project], { stdio: ['pipe', 'pipe', 'ignore'] });
+  await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
+  gh = await fakeGitHub(d.dir, { version: '0.0.2' });
+  authz = await fakeAuthz();
+  fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
+  const PATH = rollbackWait ? slowBash(d.dir, d.env.PATH, '*/rollback.sh', rollbackWait) : d.env.PATH;
+  sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, PATH, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
+    SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
+  return { d, sup, gh,
+    status: async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json(),
+    autos: () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length,
+    rollback: () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
+      headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } }) };
+}
+
 t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the version is not skipped, and GitHub is not polled again; a manual Update in the wait adds no second retry',
   { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 60000 }, async (tt) => {
     const fs = require('fs'), path = require('path');
-    const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
-    let gh = null, sup = null, authz = null, holder = null;
-    tt.after(async () => {
-      await stopChild(sup && sup.child); await stopChild(holder); if (gh) await gh.close(); if (authz) await authz.close();
-      fs.rmSync(d.dir, { recursive: true, force: true });
-    });
-    // Another updater (a ./setup.sh still running, say) holds the install all through.
-    holder = cp.spawn('bash', ['-c', 'exec 8<>"$1/.update.lock" && flock -n 8 && echo held && exec cat', '_', d.project], { stdio: ['pipe', 'pipe', 'ignore'] });
-    await new Promise((res, rej) => { holder.stdout.once('data', res); holder.once('exit', rej); });
-    gh = await fakeGitHub(d.dir, { version: '0.0.2' });
-    authz = await fakeAuthz();
-    fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
-    const RETRY = 7200; // RETRY_MS at a 0.02 h poll interval (72 s, past the end of this test)
-    sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
-      SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
-    const autos = () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length;
+    const { d, sup, gh, status, autos, rollback } = await heldAutoUpdate(tt);
+    const RETRY = HELD_RETRY;
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // A refusal changed nothing: it is no failed update (the console would send the operator to Roll back). The record
@@ -3184,9 +3256,21 @@ t.test('auto-update: apply.sh exiting 75 is spawned once until RETRY_MS, the ver
     a.equal(fs.existsSync(auto) ? JSON.parse(fs.readFileSync(auto, 'utf8')).skipVersion ?? null : null, null);
 
     // Roll back from /recovery, refused the same way: no failed record either.
-    a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
-      headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } })).status, 202);
+    a.equal((await rollback()).status, 202);
     const s3 = await waitFor(async () => { const x = await status(); return x.refused && x.refused.trigger === 'rollback' && x; }, 'the refused Roll back');
     a.equal(s3.apply, null, JSON.stringify(s3.apply));
     a.deepEqual(d.calls(), [], 'nothing changed');
+  });
+
+t.test('auto-update: a retry that falls due during a Roll back waits again, so a refused Roll back does not lose it',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 60000 }, async (tt) => {
+    // The Roll back runs from before the retry falls due until after it, then is refused too.
+    const { sup, status, autos, rollback } = await heldAutoUpdate(tt, 'sleep 10');
+    await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the first auto-apply');
+    const refusedAt = Date.now();
+    a.equal((await rollback()).status, 202);
+    await waitFor(async () => { const x = await status(); return x.refused && x.refused.trigger === 'rollback'; }, 'the refused Roll back', 20000);
+    a.equal(autos(), 1, sup.log());
+    // The retry comes one more RETRY_MS later, not at the next poll (72 s).
+    await waitFor(async () => autos() === 2, 'the retry', Math.max(0, refusedAt + 2 * HELD_RETRY + 5000 - Date.now()));
   });

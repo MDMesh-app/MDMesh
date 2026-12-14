@@ -647,7 +647,7 @@ describe('useDevice()', () => {
     renderInConsole(<AppRoutes />, { registry: registryOf(commandsExtension([ring])), path: '/devices/WH-1?tab=commands' });
     fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'Send' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Control' }));
-    expect((await within(panel()).findByRole('button', { name: 'Lock' })).hasAttribute('disabled')).toBe(false);
+    expect((await within(panel()).findByRole('button', { name: 'Reboot' })).hasAttribute('disabled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false);
     await act(async () => queue());
     expect(await screen.findByText('Ring queued')).toBeTruthy();

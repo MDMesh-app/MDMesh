@@ -39,6 +39,9 @@ describe('device header actions', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Control/ }).getAttribute('aria-selected')).toBe('true'), LOAD);
     const card = await screen.findByRole('region', { name: 'Remote actions' }, LOAD);
     await waitFor(() => expect(document.activeElement).toBe(card), LOAD);
+    // Lock is the header's: Remote actions doesn't offer it a second time.
+    expect(within(card).getByRole('button', { name: 'Reboot' })).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Lock' })).toBeNull();
     await settled();
   });
 

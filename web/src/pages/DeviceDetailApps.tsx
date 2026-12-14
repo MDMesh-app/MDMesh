@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Application } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
 import {
@@ -91,9 +92,16 @@ export function useAppScan(number: string | undefined, history: readonly Command
   };
 }
 
+/** A package name that may wrap after its dots: it has no spaces, so one long name would widen the table. */
+function wrapAtDots(name: string): ReactNode {
+  const parts = name.split('.');
+  return parts.map((part, i) => (i < parts.length - 1 ? [part, '.', <wbr key={i} />] : part));
+}
+
 const COLUMNS: ReadonlyArray<Column<AppInfo>> = [
-  { key: 'app', header: 'App', cell: (a) => a.label },
-  { key: 'pkg', header: 'Package', cell: (a) => a.pkg, mono: true },
+  // An app without a name is listed by its package: that one wraps after its dots too.
+  { key: 'app', header: 'App', cell: (a) => (a.label === a.pkg ? wrapAtDots(a.pkg) : a.label), className: 'v2-device-apps__name' },
+  { key: 'pkg', header: 'Package', cell: (a) => wrapAtDots(a.pkg), mono: true, className: 'v2-device-apps__name' },
   {
     key: 'version',
     header: 'Version',
@@ -114,6 +122,13 @@ function downloadCsv(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
+/** The library's names for its uploaded apps, by package; empty while it loads, or when it can't be read. */
+function libraryNames(library: readonly Application[] | null | undefined): ReadonlyMap<string, string> {
+  if (!Array.isArray(library)) return new Map();
+  const named = library.filter((a) => !a.system && typeof a.pkg === 'string' && typeof a.name === 'string' && a.name.trim());
+  return new Map(named.map((a) => [a.pkg, a.name.trim()]));
+}
+
 /**
  * The device's installed apps from its latest apps.scan in the polled history: the apps with a launcher icon, as the
  * agent reports them. Scan now (`scan`, only for a role with edit_devices) asks the device again; Export CSV writes
@@ -124,17 +139,26 @@ export function AppsTab({
   history,
   loaded,
   scan,
+  library,
 }: {
   number: string;
   history: readonly CommandHistoryItem[];
   loaded: boolean;
   scan?: AppScanState;
+  /** The library, as the device page loads it; null while it loads, or when this role can't read it. */
+  library?: readonly Application[] | null;
 }) {
   const titleId = useId();
   const [query, setQuery] = useState('');
   const [showSystem, setShowSystem] = useState(false);
   const latest = useMemo(() => latestScan(history), [history]);
-  const all = useMemo(() => [...(latest?.apps ?? [])].sort(byLabel), [latest]);
+  const names = useMemo(() => libraryNames(library), [library]);
+  // An app in the library goes by the name the admin set there, as the library shows it, not the name the app gives
+  // itself on the device. The library's system records (Settings, …) and unknown apps keep the device's label.
+  const all = useMemo(
+    () => (latest?.apps ?? []).map((a) => (names.has(a.pkg) ? { ...a, label: names.get(a.pkg) as string } : a)).sort(byLabel),
+    [latest, names],
+  );
   const shown = filterApps(all, query, showSystem);
   const systemHidden = !showSystem && all.some((a) => a.system);
   const counted = showSystem ? all.length : all.filter((a) => !a.system).length;
@@ -179,8 +203,8 @@ export function AppsTab({
               </Tooltip>
             ) : null}
             {scan ? (
-              <Button size="sm" icon={<IconSync />} disabled={scan.scanning} onClick={scan.start}>
-                {scan.scanning ? 'Scanning…' : 'Scan now'}
+              <Button size="sm" icon={<IconSync />} pending={scan.scanning} pendingLabel="Scanning…" onClick={scan.start}>
+                Scan now
               </Button>
             ) : null}
           </>

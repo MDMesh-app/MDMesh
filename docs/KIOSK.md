@@ -54,8 +54,10 @@ You don't choose the kind of kiosk directly. It follows from the apps:
 - **Launcher grid.** Otherwise the device shows the **MDMesh Kiosk** launcher: a grid of the apps shown in kiosk,
   with the main app first.
 
-If the pinned app isn't installed yet, the device shows the grid with a notice and opens the app as soon as it is
-installed. Apps in the grid that aren't installed are left out.
+If the pinned app is still downloading (a new device installs it right after the kiosk starts), the device shows the
+kiosk's loading screen and opens the app once it is installed (agent 0.7.0 or later). If the app isn't installed and
+no install of it is on its way (none was sent, or the last one sent failed), the device shows the grid with a notice
+and opens the app as soon as it is installed. Apps in the grid that aren't installed are left out.
 
 ## Kiosk settings
 
@@ -108,6 +110,13 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
 - **Factory reset** can't be started from the device's settings, whatever the configuration's **Factory reset**
   says. The console's **Wipe** still works.
 - **Installs from unknown sources** are blocked on the device. Installs from the console still work.
+- **Other apps can't draw over the kiosk.** With agent 0.7.0 on Android 12 or later, the kiosk's home screen also
+  hides most overlays from preinstalled apps. It can't hide them over a kiosk app, so a single-app kiosk may still
+  show them, and a preinstalled system app's overlay may still show on the home screen.
+- **A kiosk app can draw over other apps** on Android 10 or later, such as a remote support app, once it has
+  **Display over other apps** in Android settings. Turn that on before the kiosk starts, or in the kiosk if Android
+  settings is one of its apps. While a kiosk app has it, other apps that have it can draw over the kiosk too. On
+  Android 9 or earlier, a kiosk app can't.
 
 When kiosk mode ends, Android asks again before an app gets a permission (a device that denied them before denies
 them again). The permissions granted in kiosk stay granted, but can be turned off in Android settings. Apps MDMesh

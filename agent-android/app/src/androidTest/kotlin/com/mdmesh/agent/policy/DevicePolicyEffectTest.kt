@@ -24,6 +24,7 @@ import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.wifi.DpmHandle
+import com.mdmesh.policy.wifi.WifiPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,7 +80,7 @@ class DevicePolicyEffectTest {
         dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         location = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         users = context.getSystemService(UserManager::class.java)
-        handle = DpmHandle(dpm, AdminReceiver.componentName(context))
+        handle = DpmHandle(dpm, AdminReceiver.componentName(context), users)
 
         assumeTrue(doProvisioningHint, dpm.isDeviceOwnerApp(context.packageName))
 
@@ -171,6 +172,24 @@ class DevicePolicyEffectTest {
         )
     }
 
+    /** Block, then the configuration stops managing the key: the release lifts the block on the real device. */
+    @Test
+    fun notManagedAfterBlockLiftsScreenshotsFactoryResetAndWifiSettings() {
+        val blocked = mapOf(
+            ScreenshotsPolicy.CAPABILITY_KEY to { dpm.getScreenCaptureDisabled(handle.admin) },
+            FactoryResetPolicy.CAPABILITY_KEY to { restrictionActive(UserRestrictions.DISALLOW_FACTORY_RESET) },
+            WifiPolicy.CAPABILITY_KEY to { restrictionActive(UserRestrictions.DISALLOW_CONFIG_WIFI) },
+        )
+        for ((key, isBlockedOnDevice) in blocked) {
+            val toggle = toggleFor(key)
+            assertEquals("$key(false) must be accepted by the DPM", PolicyOutcome.Applied, toggle.setEnabled(false))
+            assertTrue("$key(false) must block the action on the real device", isBlockedOnDevice())
+            val release = (toggle as? ReleasablePolicy)?.release()
+            assertEquals("$key: Not managed must release the block", PolicyOutcome.Applied, release)
+            assertFalse("$key: the release must unblock the action on the real device", isBlockedOnDevice())
+        }
+    }
+
     @Test
     fun locationServicesFalseDisablesLocationAndTrueRestoresIt() {
         assumeTrue("Location services policy needs Android 11/API 30", Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -252,6 +271,10 @@ class DevicePolicyEffectTest {
             restrictionActive(UserRestrictions.DISALLOW_SAFE_BOOT),
         )
         toggleRestrictions.forEach { put(restrictionKey(it), restrictionActive(it)) }
+        put(
+            restrictionKey(UserRestrictions.DISALLOW_CONFIG_WIFI),
+            restrictionActive(UserRestrictions.DISALLOW_CONFIG_WIFI),
+        )
         put("cameraDisabled", dpm.getCameraDisabled(handle.admin))
         put("screenCaptureDisabled", dpm.getScreenCaptureDisabled(handle.admin))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -277,6 +300,8 @@ class DevicePolicyEffectTest {
                 if (state.getValue(restrictionKey(it))) dpm.addUserRestriction(handle.admin, it)
                 else dpm.clearUserRestriction(handle.admin, it)
             }
+            toggles[WifiPolicy.CAPABILITY_KEY]
+                ?.setEnabled(state.getValue(restrictionKey(UserRestrictions.DISALLOW_CONFIG_WIFI)).not())
             toggles[CameraPolicy.CAPABILITY_KEY]?.setEnabled(state.getValue("cameraDisabled").not())
             toggles[ScreenshotsPolicy.CAPABILITY_KEY]?.setEnabled(state.getValue("screenCaptureDisabled").not())
             state["locationEnabled"]?.let { enabled ->

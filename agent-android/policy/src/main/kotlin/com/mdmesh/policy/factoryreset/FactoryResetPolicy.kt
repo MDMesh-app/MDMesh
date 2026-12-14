@@ -1,6 +1,7 @@
 package com.mdmesh.policy.factoryreset
 
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.TogglePolicy
 
 /**
@@ -11,11 +12,14 @@ import com.mdmesh.policy.TogglePolicy
  * `setEnabled(false)` **blocks** the wipe, `setEnabled(true)` lifts the block. This mirrors the
  * user-restriction policies already in the module (`bluetooth`, `usbStorage`), so the server-side
  * tri-state field is inverted once, at the document boundary — exactly like
- * `disableScreenshots` -> `screenshots`.
+ * `disableScreenshots` -> `screenshots`. A configuration that stops managing the key lifts the block:
+ * [release] is an Allow, so the kiosk and wipe holds treat it as one.
  *
  * Selected by [FactoryResetPolicyFactory].
  */
-interface FactoryResetPolicy : TogglePolicy {
+interface FactoryResetPolicy : TogglePolicy, ReleasablePolicy {
+
+    override fun release(): PolicyOutcome = setEnabled(true)
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome
 

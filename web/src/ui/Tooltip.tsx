@@ -46,21 +46,26 @@ export function Tooltip({
 }) {
   const provided = useContext(Provided);
   const descId = useId();
-  if (content === null || content === undefined || content === '') return children;
+  const empty = content === null || content === undefined || content === '';
   // A disabled control gets no pointer events: the tooltip goes on a wrapper the pointer reaches instead. A child that
-  // takes `disabled` at all is always wrapped, enabled or not: switching the wrapper on and off would remount the
-  // control (it loses focus, and a dialog it opened has nothing to return focus to).
+  // takes `disabled` at all is always wrapped, enabled or not and with text or none: switching the wrapper on and off
+  // would remount the control (it loses focus, and a dialog it opened has nothing to return focus to).
   const props = children.props as { disabled?: boolean; 'aria-describedby'?: string };
   const wrapped = 'disabled' in props;
+  if (empty && !wrapped) return children;
   // Wrapped, the trigger is the wrapper, so Radix describes it, not the control: the control names the text itself.
   const target = wrapped ? (
     <span className="v2-tooltip-wrap">
-      {cloneElement(children as ReactElement<Record<string, unknown>>, {
-        'aria-describedby': [props['aria-describedby'], descId].filter(Boolean).join(' '),
-      })}
-      <span id={descId} hidden>
-        {content}
-      </span>
+      {empty
+        ? children
+        : cloneElement(children as ReactElement<Record<string, unknown>>, {
+            'aria-describedby': [props['aria-describedby'], descId].filter(Boolean).join(' '),
+          })}
+      {empty ? null : (
+        <span id={descId} hidden>
+          {content}
+        </span>
+      )}
     </span>
   ) : (
     children
@@ -75,11 +80,13 @@ export function Tooltip({
       >
         {target}
       </T.Trigger>
-      <T.Portal>
-        <T.Content side={side} sideOffset={6} collisionPadding={8} className="v2-tooltip">
-          {content}
-        </T.Content>
-      </T.Portal>
+      {empty ? null : (
+        <T.Portal>
+          <T.Content side={side} sideOffset={6} collisionPadding={8} className="v2-tooltip">
+            {content}
+          </T.Content>
+        </T.Portal>
+      )}
     </T.Root>
   );
   // Rendered outside the app's provider (a component on its own, in a test or an extension's preview): its own.

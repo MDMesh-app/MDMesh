@@ -23,6 +23,7 @@ import com.mdmesh.proto.ConfigConnectivity
 import com.mdmesh.proto.ConfigLocation
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
@@ -41,7 +42,7 @@ import org.junit.Test
 class ConfigApplierKioskGuardTest {
     private val d = FakeGuardDevice(apps = mutableMapOf("com.a" to emptyList()))
     private val records = LoggedRecords(d)
-    private val guard = KioskGuard(d, records, "com.mdmesh.agent") { false }
+    private val guard = KioskGuard(d, records, "com.mdmesh.agent", overlays = OverlayReads.None) { false }
     private val store = InMemoryConfigStateStore()
     private val kiosk = KioskApplier(
         FakeController(KioskResult.Ok), InMemoryKioskStateStore(), FakeHome(),
@@ -85,7 +86,7 @@ class ConfigApplierKioskGuardTest {
         var locked = false
         val adHoc = KioskApplier(
             c, kstore, FakeHome(), ComponentName("com.mdmesh.agent", "b"),
-            guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent") { locked },
+            guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", overlays = OverlayReads.None) { locked },
         ) { locked }
         val config = InMemoryConfigStateStore()
         val a = ConfigApplier(fixedToggles(), adHoc, {}, config, setPowerMode = {})
@@ -126,7 +127,10 @@ class ConfigApplierKioskGuardTest {
             ((store.delivered ?: store.load())?.appPermissions.orEmpty() + store.activeAppPermissions)
                 .flatMap { e -> e.permissions.keys.map { KioskGuard.pair(e.packageName, it) } }.toSet()
         }
-        val guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", permissionRules = rules, managed = store) {
+        val guard = KioskGuard(
+            d, LoggedRecords(d), "com.mdmesh.agent", permissionRules = rules, managed = store,
+            overlays = OverlayReads.None,
+        ) {
             false
         }
         val kiosk = KioskApplier(
@@ -171,7 +175,9 @@ class ConfigApplierKioskGuardTest {
             ((store.delivered ?: store.load())?.appPermissions.orEmpty() + store.activeAppPermissions)
                 .flatMap { e -> e.permissions.keys.map { KioskGuard.pair(e.packageName, it) } }.toSet()
         }
-        private val guard = KioskGuard(d, LoggedRecords(d), AGENT, permissionRules = rules, managed = store) { false }
+        private val guard = KioskGuard(
+            d, LoggedRecords(d), AGENT, permissionRules = rules, managed = store, overlays = OverlayReads.None,
+        ) { false }
         private val kiosk = KioskApplier(
             controller, InMemoryKioskStateStore(), FakeHome(), ComponentName(AGENT, "b"), guard = guard,
         ) { false }

@@ -27,7 +27,7 @@ import {
 } from '../../ui';
 import { applyRunning, type SupervisorState } from '../../data/useSupervisor';
 import { entrySize, parseReleaseEntries, type ReleaseEntry } from '../../data/releaseNotes';
-import type { Block, NotesSection } from '../../whatsnew/changelog';
+import { sectionSize, type Block } from '../../whatsnew/changelog';
 import { InlineText, NotesList } from '../../whatsnew/NotesView';
 import {
   agentAfterServerUpdate,
@@ -116,8 +116,6 @@ function NotesBlocks({ blocks, folded }: { blocks: Block[]; folded: boolean }) {
   );
 }
 
-const groupSize = (g: NotesSection) => g.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
-
 /** One release: version and date, its one-line summary, then its items grouped under New, Fixes, Security and so on. */
 function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boolean }) {
   const headId = useId();
@@ -152,7 +150,7 @@ function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boo
         <div key={i} className="v2-relnotes__group">
           <h4 className="v2-eyebrow v2-relnotes__label">
             {g.title}
-            <span className="v2-relnotes__count v2-num">{groupSize(g)}</span>
+            <span className="v2-relnotes__count v2-num">{sectionSize(g)}</span>
           </h4>
           <NotesBlocks blocks={g.blocks} folded={folded} />
         </div>
@@ -275,8 +273,8 @@ export function UpdatesSection({
               {s.checkedAt ? <RelativeTime value={s.checkedAt} style="long" prefix="Checked " /> : 'Not checked yet'}
             </span>
             {canManage ? (
-              <Button size="sm" onClick={() => void checkNow()} disabled={checking || running}>
-                {checking ? 'Checking…' : 'Check now'}
+              <Button size="sm" onClick={() => void checkNow()} disabled={running} pending={checking} pendingLabel="Checking…">
+                Check now
               </Button>
             ) : null}
           </>
@@ -549,8 +547,10 @@ export function UpdatesSection({
           ) : (
             <div className="v2-settings-manual">
               <p className="v2-settings-upd__help">
-                This server can&rsquo;t update itself: it was installed from source or with the native installer.
-                Update it from the server&rsquo;s shell, in the MDMesh folder:
+                <FormattedMessage
+                  id="settings.updates.manualIntro"
+                  defaultMessage="This server doesn’t update itself from the console. Update it from the server’s shell, in the MDMesh folder:"
+                />
               </p>
               {MANUAL_STEPS.map((m) => (
                 <div key={m.label} className="v2-settings-manual__row">
@@ -669,8 +669,8 @@ export function UpdatesSection({
             <Button size="lg" onClick={() => setConfirming(false)} disabled={starting}>
               Cancel
             </Button>
-            <Button variant="primary" size="lg" onClick={() => void applyNow()} disabled={starting}>
-              {starting ? 'Starting…' : 'Update now'}
+            <Button variant="primary" size="lg" onClick={() => void applyNow()} pending={starting} pendingLabel="Starting…">
+              Update now
             </Button>
           </>
         }

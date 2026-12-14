@@ -2,6 +2,8 @@ package com.mdmesh.policy.wifi
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.os.UserManager
+import com.mdmesh.devicepolicy.DpmWrites
 
 /**
  * Thin holder bundling the [DevicePolicyManager] with this agent's admin
@@ -11,4 +13,8 @@ import android.content.ComponentName
 data class DpmHandle(
     val dpm: DevicePolicyManager,
     val admin: ComponentName,
-)
+    val users: UserManager,
+) {
+    /** The writes a policy can read back go through here, which skips a value already in force. */
+    val writes = DpmWrites(dpm, admin, users)
+}

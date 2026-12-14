@@ -96,3 +96,16 @@ mdm_post_seed() {
     printf 'post-seed repairs failed:\n%s\n' "$out" >&2; return 1
   fi
 }
+
+# Before an update changes anything: do configuration names keep the rule the server's migration enforces (unique
+# within a customer)? Arg: the check, server/src/main/resources/liquibase/configuration-names-check.sql. Returns 0 when
+# they do; 1 when they don't, with the message listing them on stdout; 2 when the check couldn't run (psql's output on
+# stdout), and the server's migration still checks.
+mdm_config_names_check() {
+  local out rc=0
+  out=$(mdm_psql < "$1" 2>&1) || rc=$?
+  [ "$rc" = 0 ] && return 0
+  [ "$rc" = 3 ] && out=$(printf '%s\n' "$out" | sed -E '/^(CONTEXT|DETAIL|HINT): /d; s/^(psql:[^ ]+ )?ERROR: +//' | tr -d '\000-\010\013-\037\177')
+  printf '%s\n' "$out"   # the check lists 20 groups at most, then how many more
+  [ "$rc" = 3 ] && return 1 || return 2
+}

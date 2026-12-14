@@ -44,6 +44,11 @@
 .v2 .v2-menu__item[data-highlighted] {
   background: var(--hover);
 }
+/* The keyboard's place in the menu: the focus ring, inset (the soft fill alone is too faint to follow). */
+.v2 .v2-menu__item:focus-visible {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: calc(var(--indicator) * -1);
+}
 .v2 .v2-menu__icon {
   display: inline-flex;
   flex: 0 0 auto;
@@ -63,7 +68,7 @@
   background: var(--alert-soft);
 }
 .v2 .v2-menu__item[data-disabled] {
-  color: var(--faint);
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .v2 .v2-menu__sep {

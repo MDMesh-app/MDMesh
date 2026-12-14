@@ -875,6 +875,20 @@ if [ "$DB_STATE" = seeded ]; then
   else
     SEED=no
     ok "Keeping existing data — $dc device(s), $uc user(s) preserved (code + migrations only)"
+    # Configuration names must keep the rule this release's migration enforces: checked before the server stops.
+    names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
+      1) printf '  %s✗ %s%s\n' "$c_red" "$names" "$c_reset"
+         # The Database step gave the role a new password: give back the one the running server has in ROOT.xml.
+         _old_pw=$(old_root_param JDBC.password)
+         if [ -n "$_old_pw" ] && DB_PASSWORD=$_old_pw role_password_sql ALTER | as_postgres psql -X -q -v ON_ERROR_STOP=1 >> "$LOGFILE" 2>&1; then
+           printf '  %sThe server was not stopped or changed: rename them on Configurations, then re-run.%s\n' "$c_yel" "$c_reset"
+         else
+           printf '  %sRename them with SQL (docs/UPGRADING.md), then re-run: the running server may not reach its database.%s\n' "$c_yel" "$c_reset"
+         fi
+         exit 1 ;;
+      *) printf '  %s⚠ Couldn'\''t check configuration names (%s). The server checks them when it starts.%s\n' \
+           "$c_yel" "${names:-no answer}" "$c_reset" ;;
+    esac
   fi
 fi
 

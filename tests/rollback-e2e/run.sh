@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test of the one-click rollback and the by-hand restores across a schema change, in throwaway containers.
 #
-# Usage: tests/rollback-e2e/run.sh [first] [040] [main] [native]      (default: all four)
+# Usage: tests/rollback-e2e/run.sh [first] [040] [main] [native] [v064]      (default: all five)
 #   first   what UPGRADING asks of a 0.4.x quick start: update the supervisor first (pull + up -d supervisor, :latest
 #           = this branch's), then update. The new supervisor on the 0.4.0 stack: /update/status, /recovery, an update
 #           check signed in as the admin. Then (a) an update to a release whose server never gets healthy (0.5.2, its
@@ -22,11 +22,17 @@
 #           database exactly as it was; then the real Roll back works.
 #   native  the native restore command from docs/OPERATIONS.md, as the mdmesh role (not a superuser) on PostgreSQL 16,
 #           onto a 0.5.1 database (dumps taken by the 040 run), and with a damaged dump.
+#   v064    a 0.6.4 quick start (its published images) and the supervisor moving itself (docs/UPGRADING.md): 0.6.4's
+#           apply.sh to 0.7.0 leaves it on 0.6.4, UPGRADING's "Updating from 0.6.x" moves it; then each update moves it
+#           through the helper container (with a SIGTERM stop), an unpullable pin changes nothing, Roll back still works,
+#           and a supervisor that never gets healthy is put back. Releases 0.7.x are this branch's supervisor with 0.6.4's
+#           server and console, relabelled.
 #
 # Everything runs in a privileged docker:dind container (its own daemon) next to a TLS registry that answers as ghcr.io,
 # on an internal network. Images (on this host): ghcr.io/local/mdmesh-{server,web,supervisor}:$E2E_NEW_TAG (this
 # branch, default rr-e2e) and :$E2E_OLD_TAG (origin/main, default rr-main), ghcr.io/mdmesh-app/mdmesh-*:0.4.0,
-# postgres:14 (v0.4.0's) and docker-compose.release.yml's, postgres:16, registry:3, docker:28.5.2-dind. Containers and
+# postgres:14 (v0.4.0's) and docker-compose.release.yml's, postgres:16, registry:3, docker:28.5.2-dind; v064 needs only
+# this branch's supervisor, ghcr.io/mdmesh-app/mdmesh-*:0.6.4 and v0.6.4's postgres. Containers and
 # networks are named $E2E_PREFIX-* (default rr-e2e) and removed by name at the end. E2E_KEEP=1 keeps the work directory.
 set -uo pipefail
 umask 077
@@ -46,7 +52,7 @@ LOG="$WORK/docker.log"
 PASSED=0 FAILED=0
 FAILURES=()
 PHASES=("$@")
-[ "${#PHASES[@]}" -gt 0 ] || PHASES=(first 040 main native)
+[ "${#PHASES[@]}" -gt 0 ] || PHASES=(first 040 main native v064)
 
 pass() { echo "  ok   $*"; PASSED=$((PASSED + 1)); }
 fail() { echo "  FAIL $*"; FAILED=$((FAILED + 1)); FAILURES+=("$*"); }
@@ -127,9 +133,9 @@ wait_healthy() {  # wait_healthy DIR: /rest/public/name answers 200 through cadd
   return 1
 }
 
-# push VERSION SRC_IMAGE_PREFIX SRC_TAG [relabel]: ghcr.io/$OWNER/mdmesh-<name>:VERSION in the registry, as an image
-# index holding the one image (as release.yml publishes them, one image per platform); records REF_<v>_<name>, the
-# index's digest, which apply.sh pins and checks against the pulled image's RepoDigests.
+# push VERSION SRC_IMAGE_PREFIX SRC_TAG [relabel|broken|brokensup]: ghcr.io/$OWNER/mdmesh-<name>:VERSION in the
+# registry, as an image index holding the one image (as release.yml publishes them, one image per platform); records
+# REF_<v>_<name>, the index's digest, which apply.sh pins and checks against the pulled image's RepoDigests.
 push() {
   local v=$1 src=$2 tag=$3 relabel=${4:-} n img ref var
   for n in server web supervisor; do
@@ -139,6 +145,10 @@ push() {
       { printf 'FROM %s-%s:%s\nLABEL org.opencontainers.image.version=%s\n' "$src" "$n" "$tag" "$v"
         if [ "$relabel" = broken ] && [ "$n" = server ]; then
           printf '%s\n' "RUN sed -i 's/port=\"8080\"/port=\"8081\"/' /usr/local/tomcat/conf/server.xml"
+        fi
+        # brokensup: a supervisor that starts but never gets healthy.
+        if [ "$relabel" = brokensup ] && [ "$n" = supervisor ]; then
+          printf '%s\n' "HEALTHCHECK --interval=3s --start-period=0s --retries=1 CMD false"
         fi; } \
         | docker exec -i -e DOCKER_BUILDKIT=0 "$DIND" docker build -q -t "$img" - >>"$LOG" 2>&1 || return 1
     else
@@ -284,14 +294,26 @@ setup_dind() {
     docker:28.5.2-dind dockerd --host=unix:///var/run/docker.sock >>"$LOG" || return 1
   for _ in $(seq 1 30); do in_dind docker info >>"$LOG" 2>&1 && break; sleep 2; done
   echo "-- loading images"
-  local imgs=() n t pg
-  pg=$(pinned_image postgres) || return 1
-  for n in server web supervisor; do
-    for t in "$NEW_TAG" "$OLD_TAG"; do imgs+=("ghcr.io/local/mdmesh-$n:$t"); done
-    imgs+=("ghcr.io/mdmesh-app/mdmesh-$n:0.4.0")
-  done
-  imgs+=(postgres:14 "$pg")
+  local imgs=() n t pg p old=0 v064=0
+  for p in "${PHASES[@]}"; do if [ "$p" = v064 ]; then v064=1; else old=1; fi; done
+  if [ "$old" = 1 ]; then
+    pg=$(pinned_image postgres) || return 1
+    for n in server web supervisor; do
+      for t in "$NEW_TAG" "$OLD_TAG"; do imgs+=("ghcr.io/local/mdmesh-$n:$t"); done
+      imgs+=("ghcr.io/mdmesh-app/mdmesh-$n:0.4.0")
+    done
+    imgs+=(postgres:14 "$pg")
+  fi
+  if [ "$v064" = 1 ]; then
+    mkdir -p "$WORK/v064"
+    git -C "$ROOT" archive v0.6.4 docker-compose.release.yml install/lib/db.sh install/sql | tar -x -C "$WORK/v064"
+    pg=$(pinned_image postgres "$WORK/v064/docker-compose.release.yml") || return 1
+    for n in server web supervisor; do imgs+=("ghcr.io/mdmesh-app/mdmesh-$n:0.6.4"); done
+    [ "$old" = 1 ] || imgs+=("ghcr.io/local/mdmesh-supervisor:$NEW_TAG")
+    [[ " ${imgs[*]} " == *" $pg "* ]] || imgs+=("$pg")
+  fi
   load_images "${imgs[@]}" || return 1
+  [ "$old" = 1 ] || return 0
   echo "-- releases in the registry"
   push 0.4.0 ghcr.io/mdmesh-app/mdmesh 0.4.0 || return 1
   push 0.5.0 ghcr.io/local/mdmesh "$OLD_TAG" || return 1
@@ -608,6 +630,122 @@ phase_native() {
   docker rm -f -v "$PG16" >>"$LOG" 2>&1
 }
 
+# ---------------------------------------------------------------------------------------------------------------------
+# The supervisor service in DIR: its container, its image, its health; the record and the helper self-update.sh leave.
+sup_id()     { dc "$1" ps -q supervisor 2>>"$LOG"; }
+sup_image()  { in_dind docker inspect -f '{{.Config.Image}}' "$(sup_id "$1")" 2>>"$LOG"; }
+sup_health() { in_dind docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$(sup_id "$1")" 2>>"$LOG"; }
+sup_record() { dc "$1" exec -T supervisor cat /backups/supervisor-update.json 2>>"$LOG"; }
+no_helper()  { ! in_dind docker container inspect mdmesh-supervisor-update >>"$LOG" 2>&1; }
+env_pin()    { in_dind grep '^SUPERVISOR_VERSION=' "$1/.env" | tail -1 | cut -d= -f2-; }
+set_pin()    { in_dind sed -i "s|^SUPERVISOR_VERSION=.*|SUPERVISOR_VERSION=$2|" "$1/.env"; }
+# sup_settles DIR IMAGE: within 3 minutes, one healthy supervisor runs IMAGE and no helper is left.
+sup_settles() {
+  local _
+  for _ in $(seq 1 90); do
+    sleep 2
+    [ "$(sup_image "$1")" = "$2" ] && [ "$(sup_health "$1")" = healthy ] && no_helper && return 0
+  done
+  return 1
+}
+# kick DIR: the supervisor polls (and so runs self-update.sh) when it starts; a restart stands in for the next poll.
+kick() { dc "$1" restart supervisor >>"$LOG" 2>&1; }
+
+phase_v064() {
+  local d=/root/rr-v064 r t1 d1 d2 n0 n t0 gap sv0 ids0 _
+  local sup="ghcr.io/$OWNER/mdmesh-supervisor"
+  say "v064: a 0.6.4 quick start; the supervisor moved once by hand (UPGRADING), then by each update"
+  for n in server web; do in_dind docker tag "ghcr.io/mdmesh-app/mdmesh-$n:0.6.4" "ghcr.io/local/mdmesh-$n:v064mix"; done
+  in_dind docker tag "ghcr.io/local/mdmesh-supervisor:$NEW_TAG" ghcr.io/local/mdmesh-supervisor:v064mix
+  { push 0.6.4 ghcr.io/mdmesh-app/mdmesh 0.6.4 && push 0.7.0 ghcr.io/local/mdmesh v064mix relabel \
+      && push 0.7.1 ghcr.io/local/mdmesh v064mix relabel && push 0.7.3 ghcr.io/local/mdmesh v064mix brokensup; } \
+    || { fail "v064: pushing the releases"; return; }
+  install "$d" 0.6.4 "$WORK/v064" "$(pin_of 0.6.4 server)" "$(pin_of 0.6.4 web)" "$(pin_of 0.6.4 supervisor)" \
+    || { teardown "$d"; return; }
+  login "$d" >>"$LOG"; t1="$(mint "$d")"; r="$(enroll "$d" "$t1")"; d1="$(device_of "$r")"
+  check "0.6.4: a device enrolls (${d1:-$r})" test -n "$d1"
+  n0="$(q "$d" "SELECT count(*) FROM devices")"
+
+  echo "-- 0.6.4's /app/apply.sh 0.7.0: it pins the new supervisor and leaves it"
+  dc "$d" exec -T supervisor /app/apply.sh 0.7.0 "$(ref_of 0.7.0 server)" "$(ref_of 0.7.0 web)" "$(ref_of 0.7.0 supervisor)" \
+    > "$WORK/v064-apply.out" 2>&1
+  sed 's/^/      apply: /' "$WORK/v064-apply.out" | cut -c1-220
+  if grep -qx "OK 0.7.0" "$WORK/v064-apply.out"; then pass "0.6.4 -> 0.7.0 applied"; else fail "0.6.4 -> 0.7.0 apply"; teardown "$d"; return; fi
+  check "the supervisor still runs 0.6.4" test "$(sup_image "$d")" = "$sup:$(pin_of 0.6.4 supervisor)"
+  r="$(http "$d" GET /update/status)"
+  if grep -q '^200 ' <<< "$r" && ! grep -q supervisorUpdate <<< "$r"; then
+    pass "0.6.4's /update/status has no supervisorUpdate (the console's cue for its banner)"
+  else fail "0.6.4's /update/status: ${r:0:120}"; fi
+
+  echo "-- docs/UPGRADING.md, Updating from 0.6.x, as written"
+  awk '/^### Updating from 0.6.x/{f=1} f && /^```bash$/{b=1; next} f && b && /^```$/{exit} f && b' \
+    "$ROOT/docs/UPGRADING.md" > "$WORK/v064-by-hand.sh"
+  sed 's/^/      | /' "$WORK/v064-by-hand.sh"
+  docker cp "$WORK/v064-by-hand.sh" "$DIND:$d/by-hand.sh" >>"$LOG"
+  in_dir "$d" sh by-hand.sh >>"$LOG" 2>&1
+  check "the supervisor runs the 0.7.0 pin, healthy" sup_settles "$d" "$sup:$(pin_of 0.7.0 supervisor)"
+  check "the running supervisor is this branch's" this_supervisor "$d"
+  r="$(http "$d" GET /update/status)"
+  check "/update/status carries supervisorUpdate: null (${r:0:80})" grep -q '^200 .*"supervisorUpdate":null' <<< "$r"
+
+  echo "-- update to 0.7.1: the supervisor moves itself through the helper"
+  dc "$d" exec -T supervisor /app/apply.sh 0.7.1 "$(ref_of 0.7.1 server)" "$(ref_of 0.7.1 web)" "$(ref_of 0.7.1 supervisor)" \
+    > "$WORK/v064-apply1.out" 2>&1
+  check "0.7.0 -> 0.7.1: OK" grep -qx 'OK 0.7.1' "$WORK/v064-apply1.out"
+  login "$d" >>"$LOG"; r="$(enroll "$d" "$(mint "$d")")"; d2="$(device_of "$r")"
+  check "0.7.1: a device enrolls after the update (${d2:-$r})" test -n "$d2"
+  t0="$(in_dind date +%s)"
+  kick "$d"
+  check "the supervisor moved itself to the 0.7.1 pin, healthy, and no helper is left" \
+    sup_settles "$d" "$sup:$(pin_of 0.7.1 supervisor)"
+  # The recreate: compose kills the old container, then starts the new one. Node exits on SIGTERM, so this takes well
+  # under a second; without that, docker waits 10 s for its SIGKILL.
+  gap="$(in_dind docker events --since "$t0" --until "$(in_dind date +%s)" --filter type=container \
+      --filter label=com.docker.compose.service=supervisor --format '{{.TimeNano}} {{.Action}}' 2>>"$LOG" \
+    | awk '$2 == "create" {c = 1; k = 0} c && !k && $2 == "kill" {k = $1} k && $2 == "start" {printf "%.1f", ($1 - k) / 1e9; exit}')"
+  check "the old supervisor stopped on SIGTERM: ${gap:-?} s from its kill to the new one's start" \
+    awk -v g="${gap:-99}" 'BEGIN { exit !(g < 5) }'
+  echo "-- then a host 'docker compose up -d' (another compose version) touches nothing but the supervisor"
+  ids0="$(for n in server caddy postgres; do dc "$d" ps -q "$n"; done 2>>"$LOG")"
+  sv0="$(sup_image "$d")"
+  dc "$d" up -d >>"$LOG" 2>&1
+  check "server, caddy and postgres kept their containers" test "$(for n in server caddy postgres; do dc "$d" ps -q "$n"; done 2>>"$LOG")" = "$ids0"
+  check "the supervisor kept its image" sup_settles "$d" "$sv0"
+
+  echo "-- a pin that can't be pulled: nothing changes"
+  r="$(sup_id "$d")"
+  set_pin "$d" "0.7.9@sha256:$(printf '%064d' 0)"
+  kick "$d"
+  for _ in $(seq 1 60); do sleep 2; sup_record "$d" | grep -q '"state":"failed"' && no_helper && break; done
+  sup_record "$d" | sed 's/^/      record: /'
+  check "the record says the pull failed" grep -q '"state":"failed".*could not be pulled' <<< "$(sup_record "$d")"
+  check "the same supervisor container still runs" test "$(sup_id "$d")" = "$r"
+  check ".env still names the unpullable pin (nothing was put back)" test "$(env_pin "$d")" = "0.7.9@sha256:$(printf '%064d' 0)"
+  set_pin "$d" "$(pin_of 0.7.1 supervisor)"
+
+  echo "-- Roll back, with the supervisor that moved itself"
+  dc "$d" exec -T supervisor /app/rollback.sh > "$WORK/v064-rb.out" 2>&1
+  sed 's/^/      rollback: /' "$WORK/v064-rb.out" | cut -c1-220
+  check "rollback.sh: OK 0.7.0" grep -qx 'OK 0.7.0' "$WORK/v064-rb.out"
+  assert_old_works "$d" "rolled back to 0.7.0:" "$d1" "$d2" "$n0"
+
+  echo "-- update to 0.7.3, whose supervisor never gets healthy: the old one is put back"
+  dc "$d" exec -T supervisor /app/apply.sh 0.7.3 "$(ref_of 0.7.3 server)" "$(ref_of 0.7.3 web)" "$(ref_of 0.7.3 supervisor)" \
+    > "$WORK/v064-apply3.out" 2>&1
+  check "0.7.0 -> 0.7.3: OK" grep -qx 'OK 0.7.3' "$WORK/v064-apply3.out"
+  kick "$d"
+  for _ in $(seq 1 90); do sleep 2; sup_record "$d" | grep -q '"state":"failed".*"to":"0.7.3"' && no_helper && break; done
+  sup_record "$d" | sed 's/^/      record: /'
+  check "the record says 0.7.3 did not start and 0.7.1 was put back" \
+    grep -q '"to":"0.7.3".*did not start; 0.7.1 was put back' <<< "$(sup_record "$d")"
+  check ".env names the 0.7.1 pin again" test "$(env_pin "$d")" = "$(pin_of 0.7.1 supervisor)"
+  check "the supervisor runs the 0.7.1 pin, healthy" sup_settles "$d" "$sup:$(pin_of 0.7.1 supervisor)"
+  r="$(dc "$d" exec -T supervisor /app/rollback.sh --check 2>&1)"
+  check "Roll back still has the 0.7.3 update's backup ($r)" grep -q '^OK 0.7.0 0.7.3 ' <<< "$r"
+  check "no helper container is left" no_helper
+  teardown "$d"
+}
+
 echo "rollback-e2e: work directory $WORK; phases: ${PHASES[*]}"
 setup_dind || { fail "setup"; exit 1; }
 for p in "${PHASES[@]}"; do
@@ -616,6 +754,7 @@ for p in "${PHASES[@]}"; do
     040) phase_040 ;;
     main) phase_main ;;
     native) phase_native ;;
+    v064) phase_v064 ;;
     *) echo "unknown phase $p"; exit 2 ;;
   esac
 done

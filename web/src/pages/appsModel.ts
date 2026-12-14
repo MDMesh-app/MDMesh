@@ -70,7 +70,7 @@ export function missingChecksum(app: Application, baseUrl: string | null): boole
 
 /** Library list and the server's base.url, shared by the three sources (tab count, F-Droid "In library"). */
 export interface LibraryState {
-  /** Deployable library apps; null while loading. */
+  /** Deployable library apps; null while loading, and after a failed first load. */
   apps: Application[] | null;
   error: string | null;
   baseUrl: string | null;
@@ -94,7 +94,7 @@ export function useLibrary(): LibraryState {
       })
       .catch(() => {
         if (cancelled) return;
-        setAppsState((cur) => cur ?? []);
+        // The last list stays; with none, the library stays unknown (null), never an empty one counted as 0.
         setError('Could not load the app library.');
       });
     return () => {

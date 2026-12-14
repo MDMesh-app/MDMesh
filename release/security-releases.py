@@ -3,7 +3,7 @@
 
 A version is a security release if and only if its `## vX.Y.Z` section has a Security heading: a line of its own,
 "Security", optionally "Security (agent 0.5.0)" or "Security: …", the rule the console's release notes use
-(web/src/whatsnew/changelog.ts LABEL, web/src/data/releaseNotes.ts isSecurityGroup). RELEASING.md documents it.
+(web/src/whatsnew/changelog.ts LABEL and isSecurityGroup). RELEASING.md documents it.
 Lines inside fenced code (```) are never headings; CHANGELOG.md has none, and web/src/data/releaseNotes.test.ts keeps
 it that way, since the console's notes parser doesn't read fences.
 

@@ -32,8 +32,11 @@ Constructed directly with `(dpm: DevicePolicyManager, admin: ComponentName)` —
 - **`enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int)`** —
   `setLockTaskPackages` (allowlist + the agent's own package), `setLockTaskFeatures(features)`
   on API 28+ (`features` is a `LOCK_TASK_FEATURE_*` bitmask, usually from
-  `lockTaskFeatures(KioskToggles)`), and `addPersistentPreferredActivity` for
-  `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME.
+  `lockTaskFeatures(KioskToggles)`).
+- **`claimHome(homeComponent: ComponentName)`** — `addPersistentPreferredActivity` for
+  `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME. Separate from `enter`, because
+  every claim announces a HOME change to the device: `KioskApplier` claims once the kiosk has locked, from the run
+  each lock-task change queues.
 - **`exit()`** — clears the allowlist, `clearPackagePersistentPreferredActivities`,
   sets lock-task features to `LOCK_TASK_FEATURE_NONE` (API 28+).
 - **`isLocked(context)`** — `ActivityManager.lockTaskModeState == LOCK_TASK_MODE_LOCKED`.
@@ -50,8 +53,11 @@ loop. `:app` is responsible for (done there, not here):
 
 1. **Manifest** — the kiosk launcher is `com.mdmesh.agent.KioskLauncherActivity`, declared
    `android:lockTaskMode="if_whitelisted"`. The HOME intent filter sits on a disabled
-   `activity-alias`, `.KioskHomeAlias`, that targets it; `kiosk.enter` enables the alias and
-   passes it as `homeComponent`, `kiosk.exit` disables it so HOME falls back to the OEM launcher:
+   `activity-alias`, `.KioskHomeAlias`, that targets it. To enter a kiosk, `KioskApplier` saves it and starts the
+   launcher. Once the launcher has locked, the run that lock-task change queues (`KioskGuardWorker`) enables the alias
+   (which also announces a HOME change) and claims it as `homeComponent`. A launcher that never locks is shown again
+   at a run that finds the screen on and unlocked, and gets them if the next run, 30 s later, finds the same. Leaving
+   the kiosk disables it so HOME falls back to the OEM launcher:
 
    ```xml
    <activity
@@ -84,8 +90,13 @@ loop. `:app` is responsible for (done there, not here):
    Android 12+ devices set up without admin sensor grants, the guard leaves foreground sensor requests to Android
    and denies the kiosk apps the background ones), the kiosk apps can't be stopped, cleared or uninstalled
    (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are
-   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk. Disarming makes the device
-   ask again (deny, if it denied before), the grants made in kiosk released to revocable ones (not those of apps the
+   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk, unless a kiosk app has
+   overlay access granted (`OverlayAccess`, read raw, API 29+). The restriction blinds that read, so the guard lifts
+   it for one read when a kiosk app's access may have changed unseen: an app not read in this process since its last
+   change, which includes an app that joins the kiosk. It waits up to 500 ms for the lift to apply and, failing that,
+   keeps the restriction. The kiosk HOME also hides other apps' overlays while it shows (`setHideOverlayWindows`, API
+   31+), under the same rule, and sets it again on each change of overlay access while started (`OverlayHide`). Disarming makes the device ask
+   again (deny, if it denied before), the grants made in kiosk released to revocable ones (not those of apps the
    agent installed, which `KioskGuard.settleBaseline` keeps granted outside kiosk), and sets Factory reset to what
    the configuration says (or, when it doesn't manage it, what the device had).
    `AdminReceiver`'s

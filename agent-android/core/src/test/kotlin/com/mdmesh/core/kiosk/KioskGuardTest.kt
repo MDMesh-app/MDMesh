@@ -10,6 +10,7 @@ import android.os.UserManager
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PermissionGrantLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +41,9 @@ abstract class GuardTestBase {
         rules: Set<String> = emptySet(),
         wiping: Boolean = false,
         managed: ConfigStateStore = InMemoryConfigStateStore(),
-    ) = KioskGuard(d, records, AGENT, { factoryReset }, { rules }, { wiping }, managed = managed) { false }
+    ) = KioskGuard(
+        d, records, AGENT, { factoryReset }, { rules }, { wiping }, managed = managed, overlays = OverlayReads.None,
+    ) { false }
 
     protected companion object {
         const val AGENT = "com.mdmesh.agent"
@@ -174,7 +177,7 @@ class KioskGuardTest : GuardTestBase() {
         val pair = KioskGuard.pair("com.kiosk", bgLoc)
         var rules = emptySet<String>()
         val records = LoggedRecords(d)
-        val g = KioskGuard(d, records, AGENT, permissionRules = { rules }) { false }
+        val g = KioskGuard(d, records, AGENT, permissionRules = { rules }, overlays = OverlayReads.None) { false }
         g.arm(setOf("com.kiosk"))
         assertEquals(PERMISSION_GRANT_STATE_DENIED, d.fixed[pair])
         rules = setOf(pair) // the admin adds a Deny rule for it while in kiosk (applied as DENIED)
@@ -188,7 +191,7 @@ class KioskGuardTest : GuardTestBase() {
         val pair = KioskGuard.pair("com.kiosk", bgLoc)
         var rules = emptySet<String>()
         val records = LoggedRecords(d)
-        val g = KioskGuard(d, records, AGENT, permissionRules = { rules }) { false }
+        val g = KioskGuard(d, records, AGENT, permissionRules = { rules }, overlays = OverlayReads.None) { false }
         g.arm(setOf("com.kiosk"))
         rules = setOf(pair)
         g.arm(setOf("com.next"))
@@ -202,7 +205,7 @@ class KioskGuardTest : GuardTestBase() {
         val pair = KioskGuard.pair("com.kiosk", bgLoc)
         var rules = emptySet<String>()
         val records = LoggedRecords(d)
-        val g = KioskGuard(d, records, AGENT, permissionRules = { rules }) { false }
+        val g = KioskGuard(d, records, AGENT, permissionRules = { rules }, overlays = OverlayReads.None) { false }
         g.arm(setOf("com.kiosk"))
         rules = setOf(pair)
         d.setGrantState("com.kiosk", bgLoc, PERMISSION_GRANT_STATE_GRANTED) // the rule, applied
@@ -218,7 +221,7 @@ class KioskGuardTest : GuardTestBase() {
         val lock = PermissionGrantLock()
         val unlocked = mutableListOf<String>()
         d.beforeChange = { if (it.startsWith("grant:") && !lock.isHeldByCurrentThread()) unlocked += it }
-        val g = KioskGuard(d, LoggedRecords(d), AGENT, grantLock = lock) { false }
+        val g = KioskGuard(d, LoggedRecords(d), AGENT, grantLock = lock, overlays = OverlayReads.None) { false }
         g.arm(setOf("com.kiosk"))
         d.requestUnderPolicy("com.kiosk", camera)
         g.disarm()
@@ -416,7 +419,10 @@ class KioskGuardTest : GuardTestBase() {
     @Test fun `a kiosk ending during a wipe never blocks factory reset again`() {
         val d = device()
         var wiping = false
-        val g = KioskGuard(d, LoggedRecords(d), AGENT, factoryResetSetting = { false }, wiping = { wiping }) { false }
+        val g = KioskGuard(
+            d, LoggedRecords(d), AGENT, factoryResetSetting = { false }, wiping = { wiping },
+            overlays = OverlayReads.None,
+        ) { false }
         g.arm(setOf("com.kiosk"))
         wiping = true
         d.restrictions -= reset // the wipe lifted it
@@ -519,10 +525,10 @@ class KioskGuardTest : GuardTestBase() {
         // Kiosk again; the arm's record write fails (storage), the device is armed anyway.
         records.writable = false
         var locked = true
-        KioskGuard(d, records, AGENT) { locked }.arm(setOf("com.kiosk"))
+        KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }.arm(setOf("com.kiosk"))
         assertTrue(reset in d.restrictions)
         // A restart while still locked reads the older record.
-        val after = KioskGuard(d, records, AGENT) { locked }
+        val after = KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked }
         assertTrue("held while locked", after.held())
         locked = false
         assertFalse("out of kiosk, the configuration's again", after.held())

@@ -28,8 +28,8 @@ export function ErrorState({
         Couldn’t load {thing}.{detail ? <> {detail}</> : null}
       </span>
       {onRetry ? (
-        <Button size="sm" onClick={onRetry} disabled={retrying}>
-          {retrying ? 'Retrying…' : 'Retry'}
+        <Button size="sm" onClick={onRetry} pending={retrying} pendingLabel="Retrying…">
+          Retry
         </Button>
       ) : null}
     </Callout>

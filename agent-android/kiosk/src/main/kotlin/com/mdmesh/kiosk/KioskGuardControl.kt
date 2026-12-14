@@ -1,13 +1,13 @@
 package com.mdmesh.kiosk
 
 import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.UserManager
+import com.mdmesh.devicepolicy.DpmWrites
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -93,9 +93,10 @@ interface KioskGuardControl {
 @Suppress("TooManyFunctions")
 class DpmKioskGuardControl(
     private val context: Context,
-    private val dpm: DevicePolicyManager,
-    private val admin: ComponentName,
+    private val writes: DpmWrites,
 ) : KioskGuardControl {
+    private val dpm = writes.dpm
+    private val admin = writes.admin
 
     private val pm: PackageManager get() = context.packageManager
 
@@ -154,21 +155,17 @@ class DpmKioskGuardControl(
         }
     }.getOrNull()
 
-    // Each setter writes only when the device differs: a re-arm runs on every configuration apply.
+    // A re-arm runs on every configuration apply: the gate skips a value the device already has, and each setter
+    // reads back what it reports.
     override fun isUninstallBlocked(pkg: String): Boolean? = owner { dpm.isUninstallBlocked(admin, pkg) }
 
-    override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean {
-        fun isSo() = isUninstallBlocked(pkg) == blocked
-        return isSo() || (owner { dpm.setUninstallBlocked(admin, pkg, blocked) } != null && isSo())
-    }
+    override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean =
+        owner { writes.uninstallBlocked(pkg, blocked) } != null && isUninstallBlocked(pkg) == blocked
 
     override fun holdsRestriction(key: String): Boolean? = owner { dpm.getUserRestrictions(admin).getBoolean(key) }
 
-    override fun setRestriction(key: String, on: Boolean): Boolean {
-        fun isSo() = holdsRestriction(key) == on
-        fun set() = owner { if (on) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key) }
-        return isSo() || (set() != null && isSo())
-    }
+    override fun setRestriction(key: String, on: Boolean): Boolean =
+        owner { writes.restriction(key, on) } != null && holdsRestriction(key) == on
 
     private fun runtimeOf(info: PackageInfo): List<String> =
         info.requestedPermissions.orEmpty().filter { perm ->

@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.proto.DeviceAction
@@ -86,7 +87,8 @@ class LocationCollectorTest {
 
     private fun collector(): LocationCollector {
         val dpm = context.getSystemService(DevicePolicyManager::class.java)
-        val access = LocationPermissionAccess(context, DpmHandle(dpm, ComponentName(context, "Admin")))
+        val users = context.getSystemService(UserManager::class.java)
+        val access = LocationPermissionAccess(context, DpmHandle(dpm, ComponentName(context, "Admin"), users))
         return LocationCollector(context, LocationModeStore(context), access)
     }
 

@@ -221,8 +221,15 @@ function CanaryPicker({
           <Button size="lg" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" size="lg" onClick={() => onStart(Array.from(selected.keys()))} disabled={busy || n === 0}>
-            {busy ? 'Starting…' : `Start canary (${n})`}
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => onStart(Array.from(selected.keys()))}
+            disabled={n === 0}
+            pending={busy}
+            pendingLabel="Starting…"
+          >
+            {`Start canary (${n})`}
           </Button>
         </>
       }
@@ -560,8 +567,8 @@ export function RolloutSection({
             <Button size="lg" onClick={() => setConfirm(null)} disabled={busy}>
               Not yet
             </Button>
-            <Button variant="primary" size="lg" onClick={() => void promote()} disabled={busy}>
-              {busy ? 'Promoting…' : 'Promote'}
+            <Button variant="primary" size="lg" onClick={() => void promote()} pending={busy} pendingLabel="Promoting…">
+              Promote
             </Button>
           </>
         }
@@ -588,9 +595,10 @@ export function RolloutSection({
               variant={shownConfirm?.finishing ? 'primary' : 'danger'}
               size="lg"
               onClick={() => void stop()}
-              disabled={busy}
+              pending={busy}
+              pendingLabel="Stopping…"
             >
-              {busy ? 'Stopping…' : shownConfirm?.finishing ? 'Finish rollout' : 'Cancel rollout'}
+              {shownConfirm?.finishing ? 'Finish rollout' : 'Cancel rollout'}
             </Button>
           </>
         }

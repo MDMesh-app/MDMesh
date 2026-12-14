@@ -69,6 +69,7 @@ class ServerInjectedPolicyTest {
 
     private class SilentKioskController : KioskController {
         var enters = 0
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult {
             enters++
             return KioskResult.Ok

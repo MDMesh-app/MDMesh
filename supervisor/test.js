@@ -3371,17 +3371,20 @@ t.test('self-update.sh helper: pulls without the update lock, waits for it while
 
 t.test('self-update.sh helper: carries on once the lock is free, and decides again inside it', async () => {
   const fs = require('fs'), path = require('path');
-  // holder: takes the lock, optionally moves the pin to what runs (a ./setup.sh that converged), and frees it after 2 s.
+  // holder: takes the lock, optionally moves the pin to what runs once the helper has pulled (a ./setup.sh that
+  // converged while the helper waited), and frees it 2 s later.
   const held = async (d, cmd) => {
     const ready = path.join(d.dir, 'held');
-    const h = cp.spawn('bash', ['-c', `exec 8<>"$1/.update.lock" && flock 8 && : > "$2" && ${cmd} sleep 2`, '_', d.project, ready]);
+    const h = cp.spawn('bash', ['-c', `exec 8<>"$1/.update.lock" && flock 8 && : > "$2" && ${cmd} sleep 2`, '_', d.project, ready, d.log]);
     await waitFor(() => fs.existsSync(ready), 'the holder');
     return h;
   };
   for (const converge of [false, true]) {
     const d = suDeploy({ SU_LOCK_WAIT: '20' });
     try {
-      const h = await held(d, converge ? `sed -i 's/@sha256:new/@sha256:old/; s/0.0.2/0.0.1/' "$1/.env";` : '');
+      const h = await held(d, converge
+        ? `for _ in $(seq 100); do grep -q '^compose pull ' "$3" && break; sleep 0.1; done; sed -i 's/@sha256:new/@sha256:old/; s/0.0.2/0.0.1/' "$1/.env";`
+        : '');
       const r = await new Promise((res) => cp.execFile('bash', [path.join(__dirname, 'self-update.sh'), '--helper'], { env: d.env },
         (err) => res(err ? err.code : 0)));
       await new Promise((res) => (h.exitCode === null ? h.once('exit', res) : res()));

@@ -3418,6 +3418,33 @@ t.test('self-update.sh helper failures: the old one still runs → recorded, not
   }
 });
 
+t.test('self-update.sh helper: never opens its log through a link, stops when it cannot open it, and its record stays JSON', () => {
+  const fs = require('fs'), path = require('path');
+  // A symlink, and a hard link, to another file; a directory (the open fails, even as root).
+  for (const plant of ['symlink', 'hardlink', 'dir']) {
+    const d = suDeploy();
+    try {
+      const log = path.join(d.project, 'supervisor-update.log'), other = path.join(d.dir, 'other');
+      fs.writeFileSync(other, 'keep\n');
+      if (plant === 'symlink') fs.symlinkSync(other, log);
+      else if (plant === 'hardlink') fs.linkSync(other, log);
+      else fs.mkdirSync(log);
+      const r = helper(d);
+      a.equal(r.code, 1, `${plant}: ${r.all}`);
+      a.equal(fs.readFileSync(other, 'utf8'), 'keep\n', plant);
+      a.ok(!d.calls().some((c) => c.startsWith('compose pull ')), `${plant}: ${d.calls().join('\n')}`);
+      a.match(d.record().error, plant === 'dir' ? /could not be written$/ : /is a link, not a file; remove it$/);
+    } finally { cleanDeploy(d); }
+  }
+  // A quote and a backslash in a hand-set version still give a record the status can read.
+  const d = suDeploy({ STUB_FAIL_RE: '^compose pull ' }, 'SUPERVISOR_VERSION=0.0"2\\x@sha256:new\n');
+  try {
+    a.equal(helper(d).code, 1, d.helperLog());
+    a.equal(d.record() && d.record().to, '0.0"2\\x');
+    a.match(d.record().error, /^the supervisor 0\.0"2\\x could not be pulled$/);
+  } finally { cleanDeploy(d); }
+});
+
 t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with APPLY_SUPPORTED=0; the status carries its record',
   { timeout: 30000 }, async (tt) => {
     const fs = require('fs'), path = require('path');

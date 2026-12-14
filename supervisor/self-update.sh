@@ -37,12 +37,11 @@ settled() {
   [ "$old_image" = "$want" ] && return 0
   return 1
 }
-# record STATE [ERROR]: the run, for /update/status, through a temp file and a rename.
+# record STATE [ERROR]: the run, for /update/status, as JSON strings (esc), through a temp file and a rename.
+esc() { local s=${1//\\/\\\\}; printf '%s' "${s//\"/\\\"}"; }
 record() {
-  local msg=${2-}
-  msg=${msg//\\/\\\\}
-  printf '{"state":"%s","from":"%s","to":"%s","at":%s%s}\n' "$1" "$from" "$to" "$(date +%s)000" \
-    "${2:+,\"error\":\"${msg//\"/\\\"}\"}" > "$RECORD.tmp" && mv -f "$RECORD.tmp" "$RECORD"
+  printf '{"state":"%s","from":"%s","to":"%s","at":%s%s}\n' "$1" "$(esc "$from")" "$(esc "$to")" "$(date +%s)000" \
+    "${2:+,\"error\":\"$(esc "$2")\"}" > "$RECORD.tmp" && mv -f "$RECORD.tmp" "$RECORD"
 }
 
 if [ "${1:-}" != --helper ]; then
@@ -62,8 +61,6 @@ if [ "${1:-}" != --helper ]; then
     "$image" bash /app/self-update.sh --helper
 fi
 
-exec > "$PROJECT_DIR/supervisor-update.log" 2>&1
-[ "$EUID" != 0 ] || chown "$(stat -c %u:%g "$PROJECT_DIR")" "$PROJECT_DIR/supervisor-update.log"
 # fail MESSAGE: see the header. Exits 1.
 fail() {
   echo "ERR $1"
@@ -83,6 +80,13 @@ fail() {
 settled; c=$?
 [ "$c" = 0 ] && { rm -f "$RECORD"; exit 0; }
 [ "$c" = 1 ] || { record failed "the supervisor could not be read"; exit 1; }
+# The log, never through a link (as root, that would truncate and then give away another file), given away by its fd.
+LOG="$PROJECT_DIR/supervisor-update.log"
+if [ -L "$LOG" ] || { [ -f "$LOG" ] && [ "$(stat -c %h "$LOG")" != 1 ]; }; then
+  record failed "supervisor-update.log in the install directory is a link, not a file; remove it"; exit 1
+fi
+exec > "$LOG" 2>&1 || { record failed "supervisor-update.log in the install directory could not be written"; exit 1; }
+[ "$EUID" != 0 ] || chown "$(stat -c %u:%g "$PROJECT_DIR")" /dev/fd/1
 record running
 echo "$(date -u +%FT%TZ) updating the supervisor from $from to $to"
 timeout 600 docker compose pull --quiet supervisor || fail "the supervisor $to could not be pulled"

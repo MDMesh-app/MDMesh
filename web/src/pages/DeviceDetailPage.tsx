@@ -629,13 +629,14 @@ export function DeviceDetailPage() {
       ? null
       : ((configuration.requestUpdates as string | undefined) ?? 'DONOTTRACK') === 'DONOTTRACK';
 
-  /* ---- the kiosk app's name, from the library, while kiosk runs ---- */
+  /* ---- the library: the kiosk app's name while kiosk runs, and the Apps tab's app names ---- */
   const dyn = teleObj(tele?.dynamic);
   const foreground = teleStr(dyn.foregroundApp);
   const kioskRunning = ds?.kioskActive === true;
   const waitsForSetup = kioskWaitsForSetup(dyn, ds?.kioskActive, cfgStatus?.lastCommand?.detail, ds?.agentVersion);
+  const appsOpen = deviceTabs.active === 'apps';
   useEffect(() => {
-    if (!kioskRunning || !foreground || library) return;
+    if (!((kioskRunning && foreground) || appsOpen) || library) return;
     let active = true;
     listApplications()
       .then((l) => {
@@ -645,7 +646,7 @@ export function DeviceDetailPage() {
     return () => {
       active = false;
     };
-  }, [kioskRunning, foreground, library]);
+  }, [kioskRunning, foreground, appsOpen, library]);
 
   // A requested connection mode stops being "pending" once the device reports it.
   useEffect(() => {
@@ -1151,7 +1152,15 @@ export function DeviceDetailPage() {
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
-        apps: <AppsTab number={device.number} history={history} loaded={historyLoaded} scan={canEdit && !wiped ? appScan : undefined} />,
+        apps: (
+          <AppsTab
+            number={device.number}
+            history={history}
+            loaded={historyLoaded}
+            scan={canEdit && !wiped ? appScan : undefined}
+            library={library}
+          />
+        ),
         activity: (
           <ActivityTab events={events} eventsLoaded={eventsLoaded} commands={history} commandsLoaded={historyLoaded} now={now} />
         ),

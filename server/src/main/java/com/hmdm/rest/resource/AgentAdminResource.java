@@ -726,11 +726,12 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Retry configuration apply", notes = "Queues the device's configuration (config.apply) now, "
             + "without the hour the server otherwise waits after a failed attempt, and wakes the device. Answers "
-            + "{result, connected}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
+            + "{result, connected, powerMode}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
             + "inSync, appPermissionsUnsupported (the device applied all but the app permission rules, which its "
             + "agent can't apply), unsupported (the agent can't apply configurations), noConfiguration or "
             + "buildFailed (the configuration can't be built: see the server log); connected is false when the device has no live "
-            + "connection, so it gets the configuration at its next check-in.")
+            + "connection, so it gets the configuration at its next check-in; powerMode is the connection mode the "
+            + "device last reported (adaptive holds the connection only while the screen is on or it charges).")
     @POST
     @Path("/devices/{deviceId}/retryConfig")
     @Produces(MediaType.APPLICATION_JSON)
@@ -756,7 +757,7 @@ public class AgentAdminResource {
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "retry configuration apply");
         }
-        boolean connected = wakeHub.isOnline(deviceId);
+        Map<String, Object> reach = reach(deviceId);
         if (result == ConfigReconciler.Retry.QUEUED || result == ConfigReconciler.Retry.ALREADY_QUEUED) {
             wakeHub.wake(deviceId, "commands");
         }
@@ -764,7 +765,7 @@ public class AgentAdminResource {
                 SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"), result);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("result", retryResultName(result));
-        body.put("connected", connected);
+        body.putAll(reach);
         return Response.OK(body);
     }
 
@@ -786,8 +787,9 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Force sync", notes = "Wake the device now so it pulls pending commands + reports state. " +
-            "Answers {connected}: false when the device has no live connection, so the wake can't reach it and it " +
-            "syncs at its next check-in.")
+            "Answers {connected, powerMode}: connected is false when the device has no live connection, so the wake " +
+            "can't reach it and it syncs at its next check-in; powerMode is the connection mode it last reported " +
+            "(adaptive holds the connection only while the screen is on or it charges), left out when unknown.")
     @POST
     @Path("/devices/{deviceId}/sync")
     @Produces(MediaType.APPLICATION_JSON)
@@ -807,8 +809,23 @@ public class AgentAdminResource {
             return Response.PERMISSION_DENIED();
         }
         // The wake is dropped without a live socket: say so, so the console doesn't report a sync that can't happen.
-        boolean connected = wakeHub.isOnline(deviceId);
+        Map<String, Object> reach = reach(deviceId);
         wakeHub.wake(deviceId, "commands");
-        return Response.OK(java.util.Collections.singletonMap("connected", connected));
+        return Response.OK(reach);
+    }
+
+    /**
+     * Whether a wake reaches the device now ({@code connected}: it holds the wake socket), and the connection mode it
+     * last reported ({@code powerMode}, left out when unknown): with {@code adaptive} (Battery-saver) the agent holds
+     * the socket only while its screen is on or it is charging, so the console can say why a wake went nowhere.
+     */
+    private Map<String, Object> reach(String deviceNumber) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("connected", wakeHub.isOnline(deviceNumber));
+        DeviceState state = commandDAO.getState(deviceNumber);
+        if (state != null && state.getPowerMode() != null) {
+            body.put("powerMode", state.getPowerMode());
+        }
+        return body;
     }
 }

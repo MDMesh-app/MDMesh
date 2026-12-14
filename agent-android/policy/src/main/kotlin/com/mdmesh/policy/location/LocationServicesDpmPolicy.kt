@@ -29,13 +29,13 @@ internal class LocationServicesDpmPolicy(
             handle.dpm.setLocationEnabled(handle.admin, enabled)
             // Device Owner may change the global switch despite this restriction. Apply it only after a successful
             // state change, so both On and Off keep the setting managed without locking the user out after a failure.
-            handle.dpm.addUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_LOCATION)
+            handle.writes.restriction(UserRestrictions.DISALLOW_CONFIG_LOCATION, true)
             PolicyOutcome.Applied
         }.getOrElse { PolicyOutcome.Failed(it.message ?: "location services setEnabled failed") }
     }
 
     override fun release(): PolicyOutcome = runCatching {
-        handle.dpm.clearUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_LOCATION)
+        handle.writes.restriction(UserRestrictions.DISALLOW_CONFIG_LOCATION, false)
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "location services release failed") }
 }

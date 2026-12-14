@@ -41,7 +41,7 @@ stack.
 |-------|----------|------|--------------------|
 | Console | `web/` | `npm test` (vitest; also [the runtime check](#dependency-updates)) | `npx tsc -b --noEmit` · `npm run build` |
 | Server | repo root | `mvn -pl common test` (fast, DB-free) | `mvn -pl server -am compile` · `mvn -pl server -am package -DskipTests` (the WAR) |
-| Agent | `agent-android/` | `./gradlew :proto:test :core:test` · `./gradlew detekt` | `./gradlew :app:compileDebugKotlin` · `./gradlew :app:assembleDebug` (debug APK) |
+| Agent | `agent-android/` | `./gradlew :proto:test :core:test` · `./gradlew detekt detektDebug` | `./gradlew :app:compileDebugKotlin` · `./gradlew :app:assembleDebug` (debug APK) |
 | Supervisor | `supervisor/` | `node --test` | the image + smoke test, below |
 | Whole stack | repo root | `docker compose --env-file docker/dev.env up -d --build` and `scripts/dev-seed.sh`, then `scripts/agent-v1-e2e.sh http://localhost:8080` | — (the bring-up builds the images) |
 
@@ -83,8 +83,9 @@ stack.
 The exact triggers are the path filters in each workflow under `.github/workflows/` (the `paths` job in T0/T1,
 `on.pull_request.paths` in T2). In T0 and T1, a change under `.github/`, to a compose file, a lockfile, a `package.json`, a `tsconfig*.json` or a
 file named `Dockerfile*` runs everything (`docker/*.Dockerfile` goes through each plane's own filter).
-New Kotlin must pass detekt; old findings are in `agent-android/config/detekt/baseline.xml`. A failed T1 uploads its
-logs as the `t1-e2e-logs` artifact, and a red T1 on `main` opens a tracking issue.
+New Kotlin must pass detekt; old findings are in `agent-android/config/detekt/baseline.xml`. The agent calls the
+device-policy setters that `DpmWrites` covers through it only, which `detektDebug` checks. A failed T1 uploads its logs
+as the `t1-e2e-logs` artifact, and a red T1 on `main` opens a tracking issue.
 
 ### Commit messages
 

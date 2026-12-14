@@ -110,11 +110,7 @@ class PolicyManager(
         if (!isDeviceOwner()) return PolicyOutcome.Unsupported
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return PolicyOutcome.Unsupported
         return runCatching {
-            if (enabled) {
-                dpm.addUserRestriction(handle.admin, key)
-            } else {
-                dpm.clearUserRestriction(handle.admin, key)
-            }
+            handle.writes.restriction(key, enabled)
             PolicyOutcome.Applied
         }.getOrElse { PolicyOutcome.Failed(it.message ?: "applyRestriction($key) failed") }
     }

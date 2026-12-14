@@ -105,6 +105,22 @@ try {
 } catch { /* no saved state yet */ }
 // Wall-clock of the last completed poll() — used to rate-limit the on-demand /update/check route.
 let lastPollAt = 0;
+// The status, with self-update.sh's record of a supervisor update beside AUTO_FILE ({state, from, to, at, error}; null
+// when there is none). A supervisor before 0.7.0 doesn't send the key.
+const SUPERVISOR_UPDATE_FILE = path.join(path.dirname(AUTO_FILE), 'supervisor-update.json');
+const status = () => {
+  try { return { ...state, supervisorUpdate: JSON.parse(fs.readFileSync(SUPERVISOR_UPDATE_FILE, 'utf8')) }; }
+  catch { return { ...state, supervisorUpdate: null }; }
+};
+/** Moves this supervisor to the pin an update left in .env, through a helper container (self-update.sh). */
+function selfUpdate() {
+  if (!APPLY_SUPPORTED) return;
+  cp.execFile('bash', [path.join(__dirname, 'self-update.sh')], { cwd: process.env.COMPOSE_PROJECT_DIR || '/project',
+    env: process.env, timeout: 60000, killSignal: 'SIGKILL' }, (err, out, errOut) => {
+    const text = `${out || ''}${errOut || ''}`.trim();
+    if (text || err) console.log('[self-update]', text || String(err.message));
+  });
+}
 /** Persist {auto, skipVersion}: written to a temp file and renamed over AUTO_FILE (like ensureApk), so a crash mid-write
  *  never leaves a torn file (which would silently drop the skip at the next start). */
 function saveAuto() {
@@ -521,6 +537,7 @@ function maybeAutoApply() {
 
 async function poll() {
   lastPollAt = Date.now(); // stamp up-front so /update/check throttling also covers an in-flight poll
+  selfUpdate(); // first: it needs no GitHub, so it runs without GITHUB_REPO and when GitHub is down
   // A running version found unknown (404) or unverifiable is asked again: it may be published, or re-signed, since.
   for (const [version, result] of running) if (result.kind !== 'agent') running.delete(version);
   if (!REPO) { lastManifest = null; lastRelease = null; setStatus({ current: currentVersion, manifest: null, verified: false, checkedAt: Date.now(), error: 'GITHUB_REPO not set' }); return; }
@@ -745,7 +762,7 @@ function readJson(req) {
 http.createServer(async (req, res) => {
   try {
     if (req.url === '/healthz') { res.writeHead(200).end('ok'); return; }
-    if (req.url.startsWith('/update/status')) { json(res, 200, state); return; }
+    if (req.url.startsWith('/update/status')) { json(res, 200, status()); return; }
     if (req.url.startsWith('/update/agent.apk')) {
       // The mirrored agent APK, for enrollment (/files/agent.apk) and device rollouts. Public GET (the device fetches
       // it during an app.install). Every file served was just checked against the SHA-256 of a verified manifest
@@ -772,7 +789,7 @@ http.createServer(async (req, res) => {
       if (!(await authorizeApply(req))) { json(res, 401, { error: 'unauthorized (only an admin who may update this deployment)' }); return; }
       // Rate-limit so this can't be used to hammer the GitHub API; otherwise return the current state.
       if (Date.now() - lastPollAt > 15000) await poll();
-      json(res, 200, state);
+      json(res, 200, status());
       return;
     }
     if (req.method === 'POST' && req.url.startsWith('/update/apply')) {
@@ -821,3 +838,5 @@ if (running.has(currentVersion)) { setOffer(running.get(currentVersion)); refres
 checkRollback();
 poll();
 setInterval(poll, POLL_MS);
+// Node as PID 1 ignores docker stop's SIGTERM: without this, each stop (a recreate too) waits 10 s for the SIGKILL.
+process.on('SIGTERM', () => process.exit(0));

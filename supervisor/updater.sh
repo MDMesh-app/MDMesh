@@ -17,7 +17,7 @@ dc()    { docker compose "$@"; }
 # the reason as their ERR line and no PHASE line (lib.js refusal). Returns 1 when it can't be taken at all (a lock file
 # this user can't open, any other flock error): a failure. Each after its ERR line; the caller exits with it. A file
 # system without locks (ENOLCK: NFSv3 without lockd) gets a warning and runs unlocked, as before the lock existed.
-UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished."
+UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished. The updater also holds this lock while it updates itself."
 update_lock() {
   local f="$1/.update.lock" why owner
   if ! [ /dev/fd/9 -ef "$f" ]; then

@@ -10,7 +10,7 @@ export { rolloutActive };
 export interface RolloutState {
   rollout: ActiveRollout | null;
   loaded: boolean;
-  /** Why the last refresh failed (the previous rollout stays on screen). */
+  /** Why the last refresh failed, as the server said it; RolloutSection puts it in words (the previous rollout stays on screen). */
   loadError: string | null;
   refresh: () => Promise<void>;
   set: (r: ActiveRollout | null) => void;

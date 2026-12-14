@@ -119,7 +119,7 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
   jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
 - **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
   the newer version, which older releases run on too.
-- **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
+- **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
   settings file in time: pass `GITHUB_TOKEN` and `GITHUB_REPO` once more if that download needs them.
@@ -314,6 +314,15 @@ A rollback, after a failed update or from **Roll back**:
 
 **Anything written to the database after the update is lost.**
 
+**Roll back** undoes only the last one-click update, and only once. It changes nothing and says why when:
+
+- that update already rolled back by itself, or **Roll back** already undid it;
+- `./setup.sh` changed the version since;
+- its backup is missing a file, or was taken before 0.6.3.
+
+To restore an older backup, see [Restoring by hand](#restoring-by-hand). If the old server did not start after a
+rollback, restore nothing: start it, as that section's first paragraph says.
+
 If the restore fails, nothing changes: it runs in one transaction, and `.env` still matches the database. `server`
 stays **stopped** on purpose, so the old version can't run on the wrong database. Fix the cause, then press
 **Roll back** again; it reuses the same backup. psql's full output:
@@ -324,10 +333,32 @@ docker compose exec supervisor cat /backups/<stamp>.restore.log
 
 ### Restoring by hand
 
-From the install directory:
+If the last update or **Roll back** said "could not start the old server" or "still unhealthy after the rollback",
+don't restore a backup. Its rollback already restored the database and `.env`, and the rule below would pick the
+backup of the update before, losing everything written since. Start the old server instead with
+`docker compose up -d server caddy`, and see why it stopped with `docker compose logs server`.
+
+Otherwise, from the install directory, list the backups, newest first, and the version that runs now:
 
 ```bash
-STAMP=$(docker compose exec -T supervisor cat /backups/latest)
+docker compose exec -T supervisor sh -c 'cd /backups && for f in $(ls -t *.env); do echo "${f%.env}: $(tr "\n" " " < "$f")"; done'
+grep '^SERVER_VERSION=' .env | tail -n 1
+```
+
+Pick a backup, and set `STAMP` to its name, the part before the colon:
+
+- A backup taken from 0.6.3 on has an `UPDATED_TO` line: the update it undoes. Pick the newest one whose
+  `UPDATED_TO` equals the `SERVER_VERSION` that runs now. An older one with the same `UPDATED_TO` comes from an
+  earlier try of that update: restoring it loses what was written since.
+- A newer backup with another `UPDATED_TO` comes from an update that stopped or rolled back, at the download for
+  example. It was taken after the update you undo: don't restore it.
+- A backup with no `UPDATED_TO` was taken before 0.6.3. Pick the one taken just before the update you undo, by its
+  date.
+
+Then restore it:
+
+```bash
+: "${STAMP:?set STAMP to the backup you picked, for example STAMP=20261204-101500}"
 docker compose exec -T supervisor cat "/backups/$STAMP.env"   # the pre-update versions
 docker compose stop server
 docker compose exec -T supervisor cat "/backups/$STAMP.sql" \
@@ -399,6 +430,71 @@ exited or credentials cleared while the older agent ran.
 - **New: the edge's access log**, off until you turn it on ([OPERATIONS, Access log](OPERATIONS.md#access-log)). A
   quick start keeps the compose file it was set up with: on one from before 0.7.0, add the two `EDGE_ACCESS_LOG` lines
   that page shows before you turn it on.
+- **Bluetooth, USB storage, Wi-Fi settings, Screenshots and Factory reset: Not managed lifts a block.** To keep one
+  of these settings blocked, choose Block, not Not managed. A block that an older agent kept after a switch to Not
+  managed stays until you choose Allow. The exception is a device that updated before it received that
+  configuration, or while that configuration still had a failed setting. Agent 0.7.0 lifts the block when it applies
+  the configuration. On a device in kiosk, the Factory reset block stays until kiosk ends.
+- **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
+  recorded* after you update again.
+- **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
+  minutes or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or
+  earlier, or 0.6.2). While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**,
+  waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
+  configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
+  even once setup is done.
+- **Configuration names must be unique within a customer before you update.** The rule ignores upper and lower case
+  and spaces at either end. On a quick start, run this check before you select **Update**:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT customerId, string_agg(id || ': ' || name, ', ') FROM configurations WHERE customerId IS NOT NULL GROUP BY customerId, lower(btrim(name)) HAVING count(*) > 1"
+  ```
+
+  Rename all but one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update`
+  runs the same check and stops until you have renamed them. So does the native installer, which leaves the server
+  running when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
+  it again:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE configurations SET name = 'Kiosk 2' WHERE id = 31"
+  ```
+
+  On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
+  configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
+- **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
+  server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
+  A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
+
+### v0.6.4
+
+Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
+**Settings → Agent rollout** is optional.
+
+- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). /recovery shows it right only
+  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor. On a quick start, run
+  `docker compose pull && docker compose up -d` after the update ([Quick-start installs](#quick-start-installs)).
+  From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs, /recovery shows a Roll back that
+  worked as a failed update.
+- **After a Roll back to 0.6.3 or earlier**, the console comes back as that release's and reads the Roll back the old
+  way. Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's
+  Server card show "Update rolled back" with **Open recovery**. /recovery shows the Roll back right once the 0.6.4
+  supervisor runs.
+
+### v0.6.3
+
+- **App permissions outside kiosk.** Outside kiosk, apps MDMesh didn't install now show Android's permission question
+  for any permission they don't have yet. On a device nobody uses, the app then waits on that question while the
+  console shows the device in sync. To have MDMesh grant an app's permissions, MDMesh must install it: its APK must be
+  newer than the version on the device, or remove the app first. An app Google Play updates afterwards may ask again
+  for permissions added by the update. Preinstalled apps can't be given permissions this way: run them in a kiosk
+  ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
+- **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
+  either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
+- **Roll back undoes only the last one-click update** ([What a rollback does](#what-a-rollback-does)). The fix comes
+  with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run
+  it: until then the 0.6.2 supervisor's Roll back undoes the update as before. 0.6.3's Roll back doesn't use a backup
+  taken before 0.6.3, because such a backup doesn't record which update it undoes. To undo such an update, restore
+  by hand ([Restoring by hand](#restoring-by-hand)).
 
 ### v0.6.2
 
@@ -737,11 +833,9 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
 - **Going back to 0.4.0, if an old supervisor applied 0.5.0.** A supervisor from before 0.5.0 can't roll 0.5.0
   back: its restore stops at `cannot drop constraint configurations_pr_key ... because other objects depend on it` (0.5.0 adds a
   table that refers to configurations). Nothing changes: the database stays as it was, and `server` is left stopped.
-  The 0.5.0 supervisor restores into an emptied schema instead. So, on a quick start, run
-  `docker compose pull supervisor && docker compose up -d supervisor`, then **Roll back** from `/recovery`. If a
-  rollback, from **Roll back** or after a failed update, already stopped there, the same command and **Roll back**
-  again finish it with the same backup. To stay on 0.5.0 instead, run `docker compose up -d server`. By hand:
-  [Restoring by hand](#restoring-by-hand).
+  Restore that backup by hand instead, which empties the schema first: [Restoring by hand](#restoring-by-hand). A
+  supervisor from 0.6.3 on doesn't use it for **Roll back**, because it was taken before 0.6.3. To stay on 0.5.0
+  instead, run `docker compose up -d server`.
 - **Going back to 0.4.0: enrollment codes.** The update stores enrollment codes hashed, the existing ones included
   (on PostgreSQL older than 11 it marks them used instead, see above). A one-click rollback, and the restores in
   [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the database from before the update, with its

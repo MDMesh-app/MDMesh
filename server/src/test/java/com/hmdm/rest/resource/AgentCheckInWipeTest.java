@@ -63,21 +63,24 @@ public class AgentCheckInWipeTest {
         AgentCommandDAO commands = new AgentCommandDAO(null, null, null, null) {
             @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
             @Override public void touchLastUpdate(String n) { }
-            @Override public void expireStale(String n, long a, long b) { }
+            @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
             @Override public String getDeviceCapabilities(String n) { return null; }
             @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) { }
-            @Override public void recordConfigApplyDone(String n, Integer id) { }
+            @Override public void recordDone(String n, Integer id) { }
             @Override public List<AgentCommand> listPending(String n) {
                 if (pendingType == null) return Collections.emptyList();
+                return Collections.singletonList(stored());
+            }
+            @Override public AgentCommand claimForDelivery(Integer id, Long at) { return stored(); }
+            private AgentCommand stored() {
                 AgentCommand c = new AgentCommand();
                 c.setId(9);
                 c.setDeviceNumber(DEVICE);
                 c.setType(pendingType);
                 c.setStatus("pending");
-                return Collections.singletonList(c);
+                return c;
             }
-            @Override public boolean claimForDelivery(Integer id, Long at) { return true; }
             @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
                 calls.add("clearWipedForCommand:" + id);

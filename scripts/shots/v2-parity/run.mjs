@@ -22,7 +22,7 @@ import { DIST } from '../harness.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(__dirname, '../../../web');
-const PAGES = ['overview', 'devices', 'device-detail', 'configurations', 'apps', 'enroll', 'settings', 'auth'];
+const PAGES = ['overview', 'devices', 'devices-layout', 'device-detail', 'configurations', 'apps', 'enroll', 'settings', 'auth'];
 /** Runs against a fixture build, only with --with-fixture. */
 const FIXTURE_PAGE = 'extensions';
 /** Text only the fixture extension has (web/src/ext/__fixtures__/demo): a normal build must hold none of it. */

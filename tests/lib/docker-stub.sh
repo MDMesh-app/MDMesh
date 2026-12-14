@@ -6,7 +6,11 @@
 # listed succeeds and prints nothing. Knobs, from the environment of the run:
 #   STUB_STATE    the database's settings/devices count (default 1/0)
 #   STUB_ADMIN    the admin account's passwordreset (t or f)
-#   STUB_REPAIRS  the database repairs' postcondition (default 1)
+#   STUB_REPAIRS  0: the database repairs (install/sql/post_seed.sql) fail. A run of them adds "psql: post-seed repairs"
+#                 to $STUB_LOG
+#   STUB_NAMES    the configuration names check (configuration-names-check.sql): dup, psql stops on duplicates (exit
+#                 3); many, on 23 groups of 100-character names, listing 20; down, postgres doesn't answer (exit 1);
+#                 unset, it passes
 #   STUB_EDGE     what inspect says of the edge container (default running)
 #   STUB_BIND     the edge's port bindings once the stack's `up` ran (none before it); "fail" makes inspect fail
 #   STUB_UP_FAIL  1: the stack's `up` fails (exit 99), which ends the run
@@ -19,6 +23,8 @@
 #   PG14          1: the pgdata volume holds a PostgreSQL 14 database, and there is no pgdata18; fail: Docker can't read it
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
+#   STUB_MINISIGN a real minisign: `run … --entrypoint minisign IMAGE ARGS` (setup.sh's supervisor-image minisign) runs
+#                 it, with the -v mounts' container paths in ARGS turned back into this host's; unset, the image has none
 : "${STUB_LOG:?docker-stub.sh needs STUB_LOG}"
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
@@ -29,6 +35,15 @@ case "$*" in
     m='{"type":"volume","source":"pgdata18","target":"/var/lib/postgresql"}'
     [ "${PG18_BIND:-}" != 1 ] || m='{"type":"bind","source":"/srv/pg18","target":"/var/lib/postgresql"}'
     echo '{"name":"mdmesh","services":{"postgres":{"image":"postgres:18","environment":{"POSTGRES_USER":"mdmesh","POSTGRES_DB":"mdmesh","POSTGRES_PASSWORD":"x"},"volumes":['"$m"']}},"volumes":{"pgdata":{"name":"mdmesh_pgdata"},"pgdata18":{"name":"mdmesh_pgdata18"}}}' ;;
+  run*" --entrypoint minisign "*)
+    # shellcheck disable=SC2016  # docker's own message, $PATH as written
+    [ -n "${STUB_MINISIGN:-}" ] || { echo 'docker: exec: "minisign": executable file not found in $PATH' >&2; exit 127; }
+    # setup.sh's form: … --entrypoint minisign [-v SRC:DST[:ro]]... IMAGE ARGS. m: a sed s command per mount, DST to SRC.
+    while [ "$1" != --entrypoint ]; do shift; done; shift 2; m=''
+    while [ "$1" = -v ]; do d=${2#*:}; m="$m;s#^${d%%:*}#${2%%:*}#"; shift 2; done
+    shift; n=$#
+    while [ "$n" -gt 0 ]; do a=$(printf '%s' "$1" | sed "${m#;}"); shift; set -- "$@" "$a"; n=$((n - 1)); done
+    exec "$STUB_MINISIGN" "$@" ;;
   run*" --entrypoint perl "*) while [ "$1" != perl ]; do shift; done; shift 2; exec perl "$@" ;;
   "volume ls -q --filter name=mdmesh_pgdata") [ -z "${PG14:-}" ] || echo mdmesh_pgdata ;;
   run*PG_VERSION*)
@@ -41,8 +56,20 @@ case "$*" in
   *psql*"pg_database_size"*) echo "${DB_SIZE:-1024}" ;;
   *psql*"FROM settings)||"*) echo "${STUB_STATE:-1/0}" ;;
   *psql*"SELECT passwordreset FROM users"*) echo "${STUB_ADMIN:-}" ;;
-  *psql*"createnewdevices AND"*) echo "${STUB_REPAIRS:-1}" ;;
-  *psql*) cat >> "$STUB_LOG.stdin" ;;
+  *psql*)
+    in=$(cat); printf '%s\n' "$in" >> "$STUB_LOG.stdin"
+    case "$(printf '%s\n' "$in" | head -n 1)${STUB_NAMES:-}" in
+      "-- Post-seed repairs"*) echo "psql: post-seed repairs" >> "$STUB_LOG"; [ "${STUB_REPAIRS:-1}" = 1 ] || exit 3 ;;
+      "-- Configuration names are unique"*dup)
+        printf 'psql:<stdin>:24: ERROR:  Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "\033[2Jkiosk ".\nCONTEXT:  PL/pgSQL function inline_code_block line 18 at RAISE\n' >&2
+        exit 3 ;;
+      "-- Configuration names are unique"*many)
+        l=$(printf 'x%.0s' $(seq 100)); g=
+        for i in $(seq 20); do g="$g${g:+; }Acme: #$i \"$l\", #$((i + 100)) \"$l \""; done
+        printf 'psql:<stdin>:27: ERROR:  Configurations were not changed: some have the same name. %s; and 3 more.\n' "$g" >&2
+        exit 3 ;;
+      "-- Configuration names are unique"*down) echo 'service "postgres" is not running' >&2; exit 1 ;;
+    esac ;;
   *" pg_dump "*)
     printf PGDMP
     [ "${DUMP_FAIL:-}" != 1 ] || { echo 'pg_dump: error: connection to server failed' >&2; exit 1; } ;;

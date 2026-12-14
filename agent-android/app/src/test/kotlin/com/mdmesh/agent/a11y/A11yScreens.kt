@@ -250,7 +250,6 @@ class A11yScreens {
      */
     fun exitUnavailableDialog(): Dialog {
         val a = launcher(kiosk)
-        val dpm = app.getSystemService(DevicePolicyManager::class.java)
         val homeAlias = ComponentName(app, "com.mdmesh.agent.KioskHomeAlias")
         val full = object : com.mdmesh.core.kiosk.ExitJournal {
             override fun pending(): com.mdmesh.core.kiosk.ExitJournal.Pending? = null
@@ -258,7 +257,8 @@ class A11yScreens {
             override fun end() = true
         }
         a.applier = com.mdmesh.core.kiosk.KioskApplier(
-            com.mdmesh.kiosk.LockTaskKioskController(dpm, ComponentName(app, AdminReceiver::class.java)), a.store,
+            com.mdmesh.kiosk.LockTaskKioskController(com.mdmesh.agent.di.AgentModule.provideDpmHandle(app).writes),
+            AgentDataStores.stores(app).kioskStateStore(),
             com.mdmesh.core.kiosk.AndroidKioskHomeSwitch(app, homeAlias), homeAlias, journal = full,
         ) { true }
         button(a.window.decorView, app.getString(R.string.kiosk_exit_button))!!.performClick()

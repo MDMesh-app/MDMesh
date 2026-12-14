@@ -30,11 +30,12 @@ const APPS = [
  * DEVICE's API with `history` as its command history. A queued apps.scan (id 42) is answered with `answer` in the
  * next history read, if given.
  */
-function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin } = {}) {
+function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown } = {}) {
   let rows = history;
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     const post = init?.method === 'POST';
+    if (p === '/applications/search') return library;
     if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: {} };
     if (p === `/devices/number/${DEVICE.number}`) return DEVICE;
     if (p === `/agent/v1/devices/${DEVICE.number}/commands`) {
@@ -74,6 +75,30 @@ describe('the Apps tab', () => {
     expect(appNames()).toEqual(['Settings']);
     fireEvent.change(within(panel()).getByRole('searchbox', { name: 'Search apps' }), { target: { value: 'nothing' } });
     expect(within(panel()).getByText('No apps match.')).toBeTruthy();
+  });
+
+  it('names an app the library has by its library name; a system record and an unknown app keep the device’s label', async () => {
+    const library = [
+      { id: 1, name: 'Acme Scanner for Business', pkg: 'com.acme.scanner', type: 'app' },
+      { id: 2, name: 'Settings (usually must be disabled!)', pkg: 'com.android.settings', type: 'app', system: true },
+    ];
+    openApps({ history: [scan(9, 'done', APPS)], library });
+    await within(await screen.findByRole('tabpanel')).findByText('Acme Scanner for Business');
+    fireEvent.click(within(panel()).getByRole('checkbox', { name: 'Show system apps' }));
+    expect(appNames()).toEqual(['Acme Scanner for Business', 'com.acme.nolabel', 'com.acme.odd', 'Settings']);
+  });
+
+  it('lets a package name wrap after its dots, so a long one doesn’t widen the table', async () => {
+    openApps({ history: [scan(9, 'done', APPS)] });
+    await within(await screen.findByRole('tabpanel')).findByRole('table');
+    const cell = within(panel()).getByText('com.acme.scanner');
+    expect(cell.innerHTML).toBe('com.<wbr>acme.<wbr>scanner');
+    // An app without a name is listed by its package, which wraps the same way; a name is left as it is.
+    const nameless = within(panel()).getAllByText('com.acme.nolabel');
+    expect(nameless.map((c) => c.innerHTML)).toEqual(['com.<wbr>acme.<wbr>nolabel', 'com.<wbr>acme.<wbr>nolabel']);
+    expect(within(panel()).getByText('Scanner').innerHTML).toBe('Scanner');
+    // Both columns may also break inside a part too long for its line (overflow-wrap: anywhere, DeviceDetailPage.css).
+    for (const c of [...nameless, cell]) expect(c.classList.contains('v2-device-apps__name')).toBe(true);
   });
 
   it('says there is no recent scan rather than never scanned, offers Scan now to a role with edit_devices, and hides Export CSV', async () => {

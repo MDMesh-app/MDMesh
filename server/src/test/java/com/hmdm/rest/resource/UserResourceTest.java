@@ -71,6 +71,10 @@ public class UserResourceTest {
     private LoginThrottle throttle;
     /** What CustomerMapper.isMultiTenant answers: false = a single-customer (private-mode) install. */
     private boolean multiTenant = false;
+    /** Thrown by the next account write, as the database does when a save fails. */
+    private RuntimeException failNextWrite;
+    /** Runs just before {@link #failNextWrite} is thrown: what another request committed meanwhile. */
+    private Runnable beforeFailing;
 
     private User superAdmin;
     private User masterOrgAdmin;
@@ -127,6 +131,30 @@ public class UserResourceTest {
         signIn(orgAdmin);
         assertEquals(Response.ResponseStatus.OK, resource.updateUser(edit(tenantUser, USER), null).getStatus());
         assertTrue(written.get(0).isPasswordReset());
+    }
+
+    /** A save the database refuses for another reason (a deleted group, an outage) is not a login already in use. */
+    @Test
+    public void aSaveThatFailsIsNotReportedAsALoginInUse() {
+        signIn(orgAdmin);
+        failNextWrite = new RuntimeException("insert or update violates foreign key constraint");
+        Response edited = resource.updateUser(edit(tenantUser, USER), null);
+        assertEquals(Response.ResponseStatus.ERROR, edited.getStatus());
+        assertEquals("error.internal.server", edited.getMessage());
+        failNextWrite = new RuntimeException("connection refused");
+        Response created = resource.updateUser(newUser("newlogin", USER), null);
+        assertEquals(Response.ResponseStatus.ERROR, created.getStatus());
+        assertEquals("error.internal.server", created.getMessage());
+    }
+
+    /** Two admins create the same login at once: the one the database refuses is told the login is in use. */
+    @Test
+    public void aLoginTakenByAConcurrentCreateIsReportedAsInUse() {
+        signIn(orgAdmin);
+        failNextWrite = new RuntimeException("duplicate key value violates unique constraint \"login_key\"");
+        beforeFailing = () -> user(30, "samelogin", TENANT, USER);
+        Response created = resource.updateUser(newUser("samelogin", USER), null);
+        assertEquals("error.duplicate.login", created.getMessage());
     }
 
     // ---- account secrets ----------------------------------------------------------------------------------------------
@@ -1175,13 +1203,39 @@ public class UserResourceTest {
         signIn(tenantUser);                                 // as JWTFilter leaves it
         boolean[] impersonated = {true};
         int[] status = {0};
+        com.hmdm.security.Actor[] actor = {null};
         new com.hmdm.rest.filter.AuthFilter(userDAO).doFilter(sessions.request(), errors(status), (req, res) -> {
             status[0] = 200;
             impersonated[0] = com.hmdm.security.ConsoleSession.isImpersonated(
                     (javax.servlet.http.HttpServletRequest) req);
+            actor[0] = com.hmdm.security.Actor.current();
         });
         assertEquals(200, status[0]);
         assertFalse(impersonated[0]);
+        assertEquals("commands it sends are the token's user's own",
+                new com.hmdm.security.Actor("user", tenantUser.getId(), "operator", null), actor[0]);
+    }
+
+    @Test
+    public void aSessionSignedInAsAnotherRecordsTheAdminWhoSignedIn() throws Exception {
+        assertEquals(new com.hmdm.security.Actor("user", orgAdmin.getId(), "orgadmin", "operator"),
+                actorSignedInAs(orgAdmin, tenantUser));
+        assertEquals("from another customer", new com.hmdm.security.Actor("support", superAdmin.getId(), "admin",
+                "orgadmin"), actorSignedInAs(superAdmin, orgAdmin));
+    }
+
+    /** Who {@code by}'s session signed in as {@code target} acts as, in AuthFilter's chain. */
+    private com.hmdm.security.Actor actorSignedInAs(User by, User target) throws Exception {
+        signIn(by);
+        FakeSessions sessions = new FakeSessions();
+        assertEquals(Response.ResponseStatus.OK, resource.login(target.getId(), sessions.request(), null).getStatus());
+        SecurityContext.release();
+        com.hmdm.security.Actor[] actor = {null};
+        int[] status = {0};
+        new com.hmdm.rest.filter.AuthFilter(userDAO).doFilter(sessions.request(), errors(status),
+                (req, res) -> actor[0] = com.hmdm.security.Actor.current());
+        assertEquals(0, status[0]);
+        return actor[0];
     }
 
     @Test
@@ -1849,6 +1903,17 @@ public class UserResourceTest {
         }
     }
 
+    /** Throws the write failure the test set up, once, after running what happens meanwhile. */
+    private void throwIfFailing() {
+        RuntimeException e = failNextWrite;
+        failNextWrite = null;
+        if (e == null) return;
+        Runnable meanwhile = beforeFailing;
+        beforeFailing = null;
+        if (meanwhile != null) meanwhile.run();
+        throw e;
+    }
+
     /** UserMapper backed by {@link #users}; the find* methods return copies, like a fresh query would. */
     private UserMapper fakeMapper() {
         return (UserMapper) Proxy.newProxyInstance(UserMapper.class.getClassLoader(), new Class<?>[]{UserMapper.class},
@@ -1897,6 +1962,7 @@ public class UserResourceTest {
                                     .collect(Collectors.toList());
                         }
                         case "insert": {
+                            throwIfFailing();
                             User u = (User) args[0];
                             u.setId(100 + users.size());
                             writes.add("insert");
@@ -1907,6 +1973,7 @@ public class UserResourceTest {
                         case "updateIdentity":
                         case "updatePassword":
                         case "setNewPassword":
+                            throwIfFailing();
                             persist(method.getName(), (User) args[0]);
                             return null;
                         case "upgradePasswordHash": {

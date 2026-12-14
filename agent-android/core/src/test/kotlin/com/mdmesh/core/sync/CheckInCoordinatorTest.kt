@@ -1,9 +1,39 @@
 package com.mdmesh.core.sync
 
 import com.mdmesh.core.command.CommandDispatcher
+import android.Manifest.permission.CAMERA
+import android.content.ComponentName
+import com.mdmesh.core.command.handlers.ConfigApplyHandler
+import com.mdmesh.core.command.handlers.KioskExitHandler
+import com.mdmesh.core.command.handlers.PolicyApplyHandler
+import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.kiosk.FakeController
+import com.mdmesh.core.kiosk.FakeHome
+import com.mdmesh.core.kiosk.KioskApplier
+import com.mdmesh.core.store.ConfigStateStore
+import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.core.store.InMemoryKioskStateStore
+import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.kiosk.KioskResult
+import com.mdmesh.policy.AppPermissionOutcome
+import com.mdmesh.policy.AppRuntimePermissions
+import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.ResolvedToggles
+import com.mdmesh.policy.TogglePolicy
+import com.mdmesh.proto.ConfigAppPermissions
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.ConfigApplyResult
+import com.mdmesh.proto.ConfigOutcome
+import com.mdmesh.proto.KioskApplyPayload
+import com.mdmesh.proto.ProtocolJson
+import kotlinx.serialization.json.jsonObject
 import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
+import com.mdmesh.core.command.DeviceReboot
+import com.mdmesh.core.command.handlers.DeviceRebootHandler
+import com.mdmesh.core.config.AppPermissionsSection
 import com.mdmesh.core.install.InstallIntegrityPolicy
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.proto.AgentCheckInResponse
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandResult
@@ -22,6 +52,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,7 +63,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
+@Suppress("LargeClass") // Existing coordinator lifecycle cases share one realistic test fixture.
 class CheckInCoordinatorTest {
 
     private class TestHandler : CommandHandler {
@@ -87,6 +123,8 @@ class CheckInCoordinatorTest {
         tokens: FakeTokenProvider = FakeTokenProvider("t"),
         identity: FakeIdentity = FakeIdentity(initialId = identityId, initialSecret = "sek-1"),
         wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
+        extraHandlers: List<CommandHandler> = emptyList(),
+        pendingInstalls: PendingInstalls = PendingInstalls(),
     ): CheckInCoordinator {
         val eventSink = events ?: object : com.mdmesh.core.telemetry.EventSink {
             override fun record(type: String, detail: String?) {}
@@ -103,7 +141,7 @@ class CheckInCoordinatorTest {
             enrollment = enrollment,
             identity = identity,
             capabilitySource = FakeCapabilitySource(),
-            dispatcher = CommandDispatcher(listOf(TestHandler(), HangingHandler(), probe, gate)),
+            dispatcher = CommandDispatcher(listOf(TestHandler(), HangingHandler(), probe, gate) + extraHandlers),
             pending = pending,
             stateSource = { null },
             telemetrySource = { null },
@@ -112,6 +150,7 @@ class CheckInCoordinatorTest {
             installIntegrity = installIntegrity,
             ioDispatcher = ioDispatcher,
             wipeHold = wipeHold,
+            pendingInstalls = pendingInstalls,
         )
     }
 
@@ -788,5 +827,359 @@ class CheckInCoordinatorTest {
         assertEquals(listOf("Bearer sek-dead", "Bearer sek-live"), api.checkInAuth)
         // What the wake channel reads when that success arrives (Credentials.changes): the recovered secret.
         assertEquals("sek-live", identity.secret())
+    }
+
+    private fun rebootCommand(api: FakeMdmApi) {
+        api.checkInResponse = ResponseEnvelope(
+            status = "OK",
+            data = AgentCheckInResponse(commands = listOf(command("c1").copy(type = "device.reboot"))),
+        )
+    }
+
+    @Test
+    fun `a reboot's done result is on disk while the reboot call blocks`() = runTest {
+        // On a device the call never returns: the result a new process reads is the one the console gets.
+        val api = FakeMdmApi().apply(::rebootCommand)
+        val backup = FakeBackup()
+        val pending = PendingResults(backup)
+        val calling = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val reboot = DeviceReboot(isDeviceOwner = { true }, call = {
+            calling.countDown()
+            release.await()
+        })
+        val handler = DeviceRebootHandler(reboot, pending::addNow)
+        val coordinator = coordinator(api, pending, ioDispatcher = Dispatchers.IO, extraHandlers = listOf(handler))
+
+        val run = launch(Dispatchers.IO) { coordinator.runOnce() }
+        try {
+            assertTrue("the reboot was called", calling.await(10, TimeUnit.SECONDS))
+            val onDisk = PendingResults(backup).drain().single()
+            assertEquals("c1", onDisk.commandId)
+            assertEquals(CommandStatus.DONE, onDisk.status)
+            assertEquals("rebooting", onDisk.detail)
+        } finally {
+            release.countDown()
+        }
+        run.join()
+    }
+
+    @Test
+    fun `a refused reboot sends one failed result`() = runTest {
+        val api = FakeMdmApi().apply(::rebootCommand)
+        val pending = PendingResults(FakeBackup())
+        val reboot = DeviceReboot(isDeviceOwner = { true }, call = { throw IllegalStateException("ongoing call") })
+        val handler = DeviceRebootHandler(reboot, pending::addNow)
+        val coordinator = coordinator(api, pending, extraHandlers = listOf(handler))
+
+        coordinator.runOnce()
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+        coordinator.runOnce()
+
+        assertEquals(
+            listOf("c1" to CommandStatus.FAILED),
+            api.checkInRequests.flatMap { it.results }.map { it.commandId to it.status },
+        )
+    }
+
+    private fun cmd(id: String, type: String, pkg: String? = null) = CommandEnvelope(
+        commandId = id, issuedAt = "2026-01-01T00:00:00Z", type = type,
+        payload = pkg?.let { buildJsonObject { put("packageName", it) } },
+    )
+
+    /** Handles [type] by recording the command and what is pending then; fails the installs of [failing]. */
+    private class Recorder(
+        override val type: String,
+        private val installs: PendingInstalls,
+        private val ran: MutableList<String>,
+        private val failing: Set<String> = emptySet(),
+    ) : CommandHandler {
+        override suspend fun handle(command: CommandEnvelope): CommandResult {
+            ran += "${command.commandId} ${installs.packages.value.sorted()}"
+            val pkg = (command.payload?.get("packageName") as? JsonPrimitive)?.content
+            return if (pkg != null && pkg in failing) {
+                CommandResults.failed(command, "install failed")
+            } else {
+                CommandResults.done(command)
+            }
+        }
+    }
+
+    private fun TestScope.batchCoordinator(
+        commands: List<CommandEnvelope>,
+        installs: PendingInstalls,
+        handlers: List<CommandHandler>,
+    ): CheckInCoordinator {
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = commands))
+        }
+        return coordinator(api, PendingResults(), extraHandlers = handlers, pendingInstalls = installs)
+    }
+
+    @Test fun `a batch's installs name their packages, and the rest of the batch names none`() {
+        val batch = listOf(cmd("1", "app.install", "com.a"), cmd("2", "config.apply"), cmd("3", "app.install"))
+        assertEquals(listOf("com.a"), installPackages(batch))
+    }
+
+    @Test fun `a batch's installs are on their way from its start until each ends, in the server's order`() = runTest {
+        // Enrollment: the configuration first, then its apps. A failed install is no longer on its way while the
+        // next one downloads, so the kiosk says its app is missing at once.
+        val installs = PendingInstalls()
+        val ran = mutableListOf<String>()
+        val batch = listOf(
+            cmd("1", "config.apply"), cmd("2", "app.install", "com.a"), cmd("3", "app.install", "com.b"),
+            cmd("4", "app.install", "com.c"),
+        )
+        batchCoordinator(
+            batch, installs,
+            listOf(Recorder("config.apply", installs, ran), Recorder("app.install", installs, ran, setOf("com.a"))),
+        ).runOnce()
+
+        assertEquals(
+            listOf("1 [com.a, com.b, com.c]", "2 [com.a, com.b, com.c]", "3 [com.b, com.c]", "4 [com.c]"),
+            ran,
+        )
+        assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    @Test fun `an install and an uninstall of one app keep the server's order around config_apply`() = runTest {
+        val installs = PendingInstalls()
+        val ran = mutableListOf<String>()
+        val batch = listOf(
+            cmd("1", "app.install", "com.a"), cmd("2", "app.uninstall", "com.a"), cmd("3", "config.apply"),
+        )
+        batchCoordinator(
+            batch, installs,
+            listOf("app.install", "app.uninstall", "config.apply").map { Recorder(it, installs, ran) },
+        ).runOnce()
+
+        assertEquals(listOf("1", "2", "3"), ran.map { it.substringBefore(' ') })
+    }
+
+    @Test fun `an app the batch installs twice stays on its way until the second install`() = runTest {
+        val installs = PendingInstalls()
+        val ran = mutableListOf<String>()
+        val batch = listOf(cmd("1", "app.install", "com.a"), cmd("2", "config.apply"), cmd("3", "app.install", "com.a"))
+        batchCoordinator(batch, installs, listOf("app.install", "config.apply").map { Recorder(it, installs, ran) })
+            .runOnce()
+
+        assertEquals(listOf("1 [com.a]", "2 [com.a]", "3 [com.a]"), ran)
+        assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    @Test fun `a batch cut off mid-install leaves no app on its way`() = runTest {
+        val installs = PendingInstalls()
+        val hanging = object : CommandHandler {
+            override val type = "app.install"
+            override suspend fun handle(command: CommandEnvelope): CommandResult = awaitCancellation()
+        }
+        val coordinator = batchCoordinator(listOf(cmd("1", "app.install", "com.a")), installs, listOf(hanging))
+
+        val run = launch { coordinator.runOnce() }
+        installs.packages.first { "com.a" in it }
+        run.cancel()
+        run.join()
+
+        assertEquals(emptySet<String>(), installs.packages.value)
+    }
+
+    /**
+     * A batch of a config.apply, whose runs answer [details] in turn, then an install; and the next check-in. Returns
+     * the commands run and the results that check-in reported.
+     */
+    private suspend fun TestScope.applyThenInstall(
+        vararg details: String,
+    ): Pair<List<String>, List<Pair<String, String?>>> {
+        val ran = mutableListOf<String>()
+        val answers = ArrayDeque(details.toList())
+        val apply = object : CommandHandler {
+            override val type = "config.apply"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                ran += command.commandId
+                return CommandResults.done(command, answers.removeFirst())
+            }
+            override suspend fun rerun(command: CommandEnvelope): CommandResult = handle(command)
+        }
+        val installs = PendingInstalls()
+        val batch = listOf(cmd("1", "config.apply"), cmd("2", "app.install", "com.a"))
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = batch))
+        }
+        val coordinator = coordinator(
+            api, PendingResults(), extraHandlers = listOf(apply, Recorder("app.install", installs, ran)),
+            pendingInstalls = installs,
+        )
+        coordinator.runOnce()
+        api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+        coordinator.runOnce()
+        return ran to api.checkInRequests.flatMap { it.results }.map { it.commandId to it.detail }
+    }
+
+    @Test fun `a configuration whose rules waited for the batch's installs runs again and reports that result`() =
+        runTest {
+            val (ran, reported) = applyThenInstall("{\"r\":\"${AppPermissionsSection.INSTALL_PENDING}\"}", "applied")
+            assertEquals(listOf("1", "2 [com.a]", "1"), ran)
+            assertEquals(listOf("1" to "applied", "2" to null), reported)
+        }
+
+    @Test fun `a configuration that waited for no install runs once`() = runTest {
+        val (ran, reported) = applyThenInstall("applied")
+        assertEquals(listOf("1", "2 [com.a]"), ran)
+        assertEquals(listOf("1" to "applied", "2" to null), reported)
+    }
+
+    /**
+     * A device with the real applier, kiosk and handlers. The batch is `config.apply` [doc] (rules for `com.a`, which
+     * waits for its install), `app.install com.a`, then [after]; then the next check-in.
+     */
+    private inner class WaitingBatch(
+        scope: TestScope,
+        val doc: ConfigApplyPayload,
+        after: List<CommandEnvelope>,
+        installFails: Boolean = false,
+    ) {
+        val installs = PendingInstalls()
+        val controller = FakeController(KioskResult.Ok)
+        val savedKiosk = InMemoryKioskStateStore()
+        val config = InMemoryConfigStateStore()
+        val camera = Toggle("camera")
+        private val installed = mutableSetOf<String>()
+        private val kiosk = KioskApplier(
+            controller, savedKiosk, FakeHome(), ComponentName("com.mdmesh.agent", "b"),
+        ) { false }
+        private val permissions = object : AppRuntimePermissions {
+            override fun set(packageName: String, permission: String, state: String) =
+                if (packageName in installed) AppPermissionOutcome.Applied else AppPermissionOutcome.NotInstalled
+        }
+        private val applier = ConfigApplier(
+            { ResolvedToggles(mapOf(camera.capabilityKey to camera)) }, kiosk, {}, config,
+            appPermissions = permissions, installs = installs,
+        )
+        private val install = object : CommandHandler {
+            override val type = "app.install"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                if (installFails) return CommandResults.failed(command, "apk fetch failed: timeout")
+                installed += "com.a"
+                return CommandResults.done(command)
+            }
+        }
+        /** A wipe whose call and restore both failed: it leaves the configuration marked stale (DeviceWipeHandler). */
+        private val failedWipe = object : CommandHandler {
+            override val type = "device.wipe"
+            override suspend fun handle(command: CommandEnvelope): CommandResult {
+                config.markStale()
+                return CommandResults.failed(command, "wipe failed; could not restore no_factory_reset")
+            }
+        }
+        val api = FakeMdmApi().apply {
+            val apply = CommandEnvelope(
+                commandId = "1", issuedAt = "2026-01-01T00:00:00Z", type = "config.apply", payload = payloadOf(doc),
+            )
+            val batch = listOf(apply, cmd("2", "app.install", "com.a")) + after
+            checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(commands = batch))
+        }
+        private val coordinator = scope.coordinator(
+            api, PendingResults(), pendingInstalls = installs,
+            extraHandlers = listOf(
+                ConfigApplyHandler(applier), install, KioskExitHandler(kiosk), failedWipe,
+                PolicyApplyHandler({ ResolvedToggles(mapOf(camera.capabilityKey to camera)) }) { it() },
+            ),
+        )
+
+        /** The batch, then the next check-in. Returns the results that check-in reported, by command id. */
+        suspend fun run(): Map<String, CommandResult> {
+            coordinator.runOnce()
+            api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse())
+            coordinator.runOnce()
+            return api.checkInRequests.flatMap { it.results }.associateBy { it.commandId }
+        }
+    }
+
+    private class Toggle(override val capabilityKey: String) : TogglePolicy {
+        var enabled: Boolean? = null
+        override fun isSupported() = true
+        override fun setEnabled(enabled: Boolean): PolicyOutcome {
+            this.enabled = enabled
+            return PolicyOutcome.Applied
+        }
+    }
+
+    private fun waitingDoc(revision: String = "r1", kiosk: Boolean = false, camera: Boolean? = null) =
+        ConfigApplyPayload(
+            revision = revision,
+            policies = listOfNotNull(camera?.let { "camera" to it }).toMap(),
+            kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+                .takeIf { kiosk },
+            appPermissions = listOf(ConfigAppPermissions("com.a", mapOf(CAMERA to "grant"))),
+        )
+
+    private fun payloadOf(doc: ConfigApplyPayload) =
+        ProtocolJson.json.encodeToJsonElement(ConfigApplyPayload.serializer(), doc).jsonObject
+
+    @Test fun `a configuration's waiting rules apply once the batch's install ends, and it reports in sync`() =
+        runTest {
+            val device = WaitingBatch(this, waitingDoc(kiosk = true), after = emptyList())
+            val reported = device.run()
+
+            val detail = checkNotNull(reported["1"]?.detail)
+            val outcomes = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), detail).outcomes
+            assertEquals(ConfigOutcome.APPLIED, outcomes["appPermissions.com.a.$CAMERA"])
+            assertEquals(CommandStatus.DONE, reported["1"]?.status)
+            assertEquals("r1", device.config.reportedRevision())
+            assertEquals("the kiosk entered once, by the config.apply", 1, device.controller.enters.size)
+        }
+
+    @Test fun `a kiosk exit after the install in the batch of a waiting configuration stays exited`() = runTest {
+        val device = WaitingBatch(this, waitingDoc(kiosk = true), after = listOf(cmd("3", "kiosk.exit")))
+        val reported = device.run()
+
+        assertEquals(CommandStatus.DONE, reported["3"]?.status)
+        assertTrue("kiosk.exit ran", device.controller.exited)
+        assertNull("the exit reported done stays done: no kiosk saved", device.savedKiosk.load())
+        assertEquals("entered once, by the batch's config.apply", 1, device.controller.enters.size)
+    }
+
+    @Test fun `a policy change after the install in the batch of a waiting configuration stands`() = runTest {
+        val off = CommandEnvelope(
+            commandId = "3", issuedAt = "2026-01-01T00:00:00Z", type = "policy.apply",
+            payload = buildJsonObject { put("policy", "camera"); put("value", false) },
+        )
+        val device = WaitingBatch(this, waitingDoc(camera = true), after = listOf(off))
+        val reported = device.run()
+
+        assertEquals(CommandStatus.DONE, reported["3"]?.status)
+        assertEquals(false, device.camera.enabled)
+    }
+
+    @Test fun `a waiting rule whose install failed is reported failed, and the configuration stays out of sync`() =
+        runTest {
+            val device = WaitingBatch(this, waitingDoc(), after = emptyList(), installFails = true)
+            val reported = device.run()
+
+            val detail = checkNotNull(reported["1"]?.detail)
+            val outcomes = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), detail).outcomes
+            assertEquals(ConfigOutcome.failed("app not installed"), outcomes["appPermissions.com.a.$CAMERA"])
+            assertEquals(CommandStatus.FAILED, reported["1"]?.status)
+            assertEquals(ConfigStateStore.STALE_REVISION, device.config.reportedRevision())
+        }
+
+    @Test fun `a stale mark set later in the batch outlasts the waiting rules' rerun`() = runTest {
+        val device = WaitingBatch(this, waitingDoc(), after = listOf(cmd("3", "device.wipe")))
+        val reported = device.run()
+
+        assertEquals(CommandStatus.DONE, reported["1"]?.status) // its rules applied
+        assertEquals(ConfigStateStore.STALE_REVISION, device.config.reportedRevision())
+    }
+
+    @Test fun `a newer configuration later in the batch is not undone by the waiting one`() = runTest {
+        val newer = CommandEnvelope(
+            commandId = "3", issuedAt = "2026-01-01T00:00:00Z", type = "config.apply",
+            payload = payloadOf(ConfigApplyPayload(revision = "r2", policies = mapOf("camera" to false))),
+        )
+        val device = WaitingBatch(this, waitingDoc(camera = true), after = listOf(newer))
+        device.run()
+
+        assertEquals(false, device.camera.enabled)
+        assertEquals("r2", device.config.reportedRevision())
     }
 }

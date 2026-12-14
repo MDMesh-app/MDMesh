@@ -1,6 +1,5 @@
 package com.mdmesh.agent
 
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -17,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
@@ -33,6 +33,7 @@ import com.mdmesh.agent.ui.KioskRenderer
 import com.mdmesh.agent.ui.Placement
 import com.mdmesh.agent.ui.KioskScreen
 import com.mdmesh.agent.ui.MdmDialog
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskBackgroundImageStore
 import com.mdmesh.core.store.KioskStateStore
@@ -46,6 +47,9 @@ import com.mdmesh.kiosk.HoldStore
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.KioskReturnPolicy
+import com.mdmesh.kiosk.LockTask
+import com.mdmesh.kiosk.OverlayAccess
+import com.mdmesh.kiosk.OverlayHide
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,7 +60,7 @@ import javax.inject.Inject
 
 /**
  * MDMesh kiosk HOME. This is the device's persistent launcher (`CATEGORY_HOME`), repointed to
- * by [KioskController.enter] via `addPersistentPreferredActivity`. It renders the last-applied
+ * by [KioskController.claimHome] via `addPersistentPreferredActivity`. It renders the last-applied
  * [KioskApplyPayload] persisted in [KioskStateStore]:
  *
  *  - `mode == "single"` → launch + pin the single allowed app ([KioskApplyPayload.pinPackage]).
@@ -75,7 +79,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class KioskLauncherActivity : ComponentActivity() {
 
-    @Inject lateinit var store: KioskStateStore
     /** Every on-device exit goes through [KioskApplier.exit], which also releases the kiosk's volume lock. */
     @Inject lateinit var applier: KioskApplier
     @Inject lateinit var events: EventSink
@@ -83,9 +86,22 @@ class KioskLauncherActivity : ComponentActivity() {
     @Inject lateinit var holdStore: HoldStore
     @Inject lateinit var backgroundImages: KioskBackgroundImageStore
     @Inject lateinit var pinGate: ExitPinGate
+    @Inject lateinit var pendingInstalls: PendingInstalls
 
     /** Last applied non-null kiosk state, so [onResume] can recover a bounced single-app pin. */
     private var active: KioskApplyPayload? = null
+
+    /**
+     * In kiosk, hides other apps' overlays over this HOME (Android 12+), unless a kiosk app needs them. Followed while
+     * started: the guard may lift its restriction after this read, which it blinds.
+     */
+    private val overlayHide by lazy {
+        val access = OverlayAccess(this)
+        OverlayHide(access, { onChange -> access.watch { pkg -> runOnUiThread { onChange(pkg) } } }) { hide ->
+            // Never a reason to stop the kiosk HOME: the guard's restriction still holds if this is refused.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { window.setHideOverlayWindows(hide) }
+        }
+    }
 
     /** The crash-loop hold is saved ([holdStore]), so it outlives this activity; it belongs to this boot. */
     private val returns by lazy {
@@ -165,6 +181,11 @@ class KioskLauncherActivity : ComponentActivity() {
             renderer.setBackdrop(bitmap, info)
         }
         render(KioskScreen.Idle)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                pendingInstalls.packages.collect { onPendingInstallsChanged() }
+            }
+        }
         // React to kiosk.enter/kiosk.exit live: those run in the check-in service, not here, so we
         // observe the persisted state and re-render (enter → grid/pin, exit → unpin + idle) without
         // waiting for the user to touch the screen.
@@ -182,9 +203,25 @@ class KioskLauncherActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // An image's equality leaves out its URL (it's the same image); a new URL must still get here, or
                 // an image not yet downloaded is fetched from where the server no longer is.
-                store.flow().distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }.collect(::applyState)
+                // The kiosk last written, or being entered (it locks here before it is saved): see KioskApplier.shown.
+                applier.shown()
+                    .distinctUntilChanged { a, b -> a == b && imageUrl(a) == imageUrl(b) }
+                    .collect { p -> if (p == null || !leftForSetup()) applyState(p) }
             }
         }
+    }
+
+    /**
+     * The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. Guarded
+     * like the steps before it: on a storage error the kiosk locks as before, rather than HOME crash at every start.
+     */
+    private suspend fun leftForSetup(): Boolean = runCatching {
+        applier.armSetupWait(unlock = { withContext(Dispatchers.Main) { stopLockTaskSafely() } })
+            .also { if (it) finish() }
+    }.getOrElse {
+        if (it is CancellationException) throw it
+        Log.w(TAG, "the setup wizard check failed: the kiosk locks", it)
+        false
     }
 
     /**
@@ -212,6 +249,7 @@ class KioskLauncherActivity : ComponentActivity() {
         // Before super: the collector restarts in super.onStart() and may deliver at once.
         resumeGate.onStart()
         super.onStart()
+        overlayHide.start { overlayApps(active) }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -235,6 +273,7 @@ class KioskLauncherActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) dialogs.dismiss(KioskExitDialogs.PIN)
         unregisterReceiver(packageChanges)
+        overlayHide.stop()
         super.onStop()
     }
 
@@ -266,16 +305,20 @@ class KioskLauncherActivity : ComponentActivity() {
         if (p.mode != "single") return
         when {
             returns.held -> hold(p)
-            // Not installed (or disabled): nothing was opened, so nothing closed or crashed; the grid says why.
-            !pinnedLaunchable(p) -> showGrid(p)
-            // The app wasn't open (it was missing, and is back): open it, without counting a return.
-            screen !is KioskScreen.Splash -> launchPinned(p)
+            // Not launchable: nothing was opened, so nothing closed or crashed. Not installed yet, it waits on the
+            // splash; disabled or without a launcher entry, the grid says why (launchPinned).
+            !pinnedLaunchable(p) -> launchPinned(p)
+            // The app wasn't open (it was missing or on its way, and is here now): open it, without counting a return.
+            (screen as? KioskScreen.Splash)?.installing != false -> launchPinned(p)
             else -> when (returns.onReturned()) {
                 KioskReturnPolicy.Action.HOLD -> hold(p)
                 KioskReturnPolicy.Action.REOPEN -> launchPinned(p)
             }
         }
     }
+
+    /** [pkg] is installed, launchable or not. */
+    private fun isInstalled(pkg: String): Boolean = runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     /** The single-app kiosk's app is installed and enabled (PackageManager has a launch intent for it). */
     private fun pinnedLaunchable(p: KioskApplyPayload): Boolean =
@@ -299,6 +342,7 @@ class KioskLauncherActivity : ComponentActivity() {
         val restored = dialogs.takeRestored()
         val previous = active
         active = p
+        overlayHide.update(overlayApps(p))
         // Compared as drawn: a change that only adds or drops the agent's own app changes nothing on screen.
         val was = previous?.let(::drawn)
         val now = p?.let(::drawn)
@@ -382,7 +426,11 @@ class KioskLauncherActivity : ComponentActivity() {
         // Resolved here, not in the background: the app opens in the same step that decided to open it.
         val intent = pkg?.let(::launchIntentFor)
         if (pkg == null || intent == null) {
-            return showGrid(p) // unknown package → fall back to the grid
+            // On its way: at enrollment the server sends the configuration before its apps, so the kiosk starts
+            // first and waits on the splash while its app's install is pending; packageChanges opens it when it
+            // lands. Missing, or installed but not launchable: the grid says so.
+            val onItsWay = pkg != null && pkg in pendingInstalls && !isInstalled(pkg)
+            return if (onItsWay) awaitPinned(p, checkNotNull(pkg)) else showGrid(p)
         }
         val splash = KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg))
         render(splash)
@@ -390,6 +438,25 @@ class KioskLauncherActivity : ComponentActivity() {
         if (splash.appName == null) {
             load { apps.label(pkg)?.let { name -> if (screen == splash) render(splash.copy(appName = name)) } }
         }
+        return LauncherScreen.PINNED_APP
+    }
+
+    /**
+     * The pinned app's install started or ended: the splash waits for it, the grid says it's missing or can't be
+     * opened ([launchPinned]). Installed and launchable, packageChanges or [onReturnedToFront] opens it.
+     */
+    private fun onPendingInstallsChanged() {
+        val p = active ?: return
+        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" } ?: return
+        val pending = pkg in pendingInstalls
+        val ended = (screen as? KioskScreen.Splash)?.installing == true && !pending && launchIntentFor(pkg) == null
+        val missingButComing = pending && !isInstalled(pkg) && (screen as? KioskScreen.Grid)?.missingApp == pkg
+        if (ended || missingButComing) launchPinned(p)
+    }
+
+    /** The splash, while the pinned app [pkg] is not installed yet ([launchPinned]). */
+    private fun awaitPinned(p: KioskApplyPayload, pkg: String): LauncherScreen {
+        render(KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg), installing = true))
         return LauncherScreen.PINNED_APP
     }
 
@@ -464,8 +531,7 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
     private fun startLockTaskSafely() {
         runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
+            if (!LockTask.on(this)) {
                 startLockTask()
                 lockedHere = true
             }
@@ -476,12 +542,12 @@ class KioskLauncherActivity : ComponentActivity() {
         if (lockedHere && StatusActivity.inKiosk(this)) StatusActivity.removeTasks(this)
     }
 
+    /** The apps of [p] that may need overlays: all a kiosk lets run. */
+    private fun overlayApps(p: KioskApplyPayload?) = p?.let { it.allowedPackages + listOfNotNull(it.pinPackage) }
+
     private fun stopLockTaskSafely() {
         lockedHere = false
-        runCatching {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
-        }
+        runCatching { if (LockTask.on(this)) stopLockTask() }
     }
 
     // --- Exit flow ---------------------------------------------------------------------------

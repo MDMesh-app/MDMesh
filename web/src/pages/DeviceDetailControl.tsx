@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { defineMessages, useIntl, type IntlShape, type MessageTag, type NoMessageValues } from 'react-intl';
 import {
   ACTION_TEMPLATES,
   CLEAR_PIN_LOCKOUT_AGENT,
@@ -28,7 +29,6 @@ import {
   IconFactoryReset,
   IconHistory,
   IconKey,
-  IconLock,
   IconPower,
   IconRing,
   IconScreenMessage,
@@ -38,6 +38,7 @@ import {
   Input,
   Modal,
   Segmented,
+  Skeleton,
   SkeletonRows,
   StatusPill,
   Table,
@@ -49,7 +50,7 @@ import {
 import { capitalise, commandStatus, configNeedsPanel, fmtWhen, isoTime, shortRevision } from './deviceDetailFormat';
 import type { DeviceView } from '../api/devices';
 import { classifyOutcome, outcomeSummary, unsupportedOutcomeReason, type Outcome } from '../data/configOutcomes';
-import { commandDetail, commandName, commandTime } from '../data/deviceActivity';
+import { commandBy, commandDetail, commandName, commandTime, type CommandBy } from '../data/deviceActivity';
 import { parseOutcomes } from '../api/configSync';
 import { fmtDateTime } from '../ui/format';
 import { versionAtLeast } from '../data/kiosk';
@@ -102,6 +103,21 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
   );
 }
 
+const configPanelMessages = defineMessages<{
+  appPermissionsUnsupportedTitle: NoMessageValues;
+  appPermissionsUnsupported: { name: string; b: MessageTag; updates: MessageTag };
+}>({
+  appPermissionsUnsupportedTitle: {
+    id: 'device.config.appPermissionsUnsupported.title',
+    defaultMessage: 'App permission rules not applied',
+  },
+  appPermissionsUnsupported: {
+    id: 'device.config.appPermissionsUnsupported.text',
+    defaultMessage:
+      'The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then.',
+  },
+});
+
 export function ConfigPanel({
   status,
   configName,
@@ -126,6 +142,7 @@ export function ConfigPanel({
   events?: ReadonlyArray<DeviceEvent>;
 }) {
   const titleId = useId();
+  const intl = useIntl();
   const verdict = summarizeStatus(status);
   const parsed = parseOutcomes(status?.lastCommand?.detail);
   const outcomes = useMemo(() => Object.entries(parsed?.outcomes ?? {}).map(([k, v]) => {
@@ -224,6 +241,8 @@ export function ConfigPanel({
     );
   }
 
+  // Applied all but the app permission rules, which the agent can't apply: the next check-in changes nothing.
+  const rulesGap = status.appPermissionsUnsupported === true && verdict.label === 'Out of sync' && failed === 0;
   let tone: PanelTone = 'warn';
   let title = 'Configuration out of sync';
   let text: ReactNode = (
@@ -251,6 +270,13 @@ export function ConfigPanel({
         {strongName} failed to apply{status.lastCommand?.detail ? `: ${status.lastCommand.detail}` : '.'}
       </>
     );
+  } else if (rulesGap) {
+    title = intl.formatMessage(configPanelMessages.appPermissionsUnsupportedTitle);
+    text = intl.formatMessage(configPanelMessages.appPermissionsUnsupported, {
+      name,
+      b: (chunks) => <strong>{chunks}</strong>,
+      updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
+    });
   } else if (verdict.label === 'Applying…') {
     tone = 'idle';
     title = 'Applying configuration';
@@ -290,7 +316,8 @@ export function ConfigPanel({
     );
   }
 
-  const retryable = status.supported && !status.inSync && (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
+  const retryable =
+    status.supported && !status.inSync && !rulesGap && (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
   const icon = tone === 'idle' ? <IconDashSmall size={14} /> : <IconWarning size={17} />;
 
   return (
@@ -380,6 +407,8 @@ interface Tile {
   variant?: 'primary' | 'subtle';
   /** Unavailable for a reason the row's hint gives. */
   disabled?: boolean;
+  /** Whether it is available isn't known yet: a placeholder of its size stands in for it. */
+  loading?: boolean;
 }
 
 function ActionHead({ id, title, sub }: { id: string; title: string; sub: string }) {
@@ -413,19 +442,23 @@ function ActionRow({
     <div className="v2-device-actions__row" role="group" aria-labelledby={id}>
       <ActionHead id={id} title={title} sub={sub} />
       <div className="v2-device-actions__tiles">
-        {tiles.map((t) => (
-          <Tooltip key={t.key} content={t.tip}>
-            <Button
-              variant={t.variant ?? 'subtle'}
-              icon={t.icon}
-              disabled={busy || t.disabled}
-              aria-describedby={t.disabled && hint ? hintId : undefined}
-              onClick={t.run}
-            >
-              {t.label}
-            </Button>
-          </Tooltip>
-        ))}
+        {tiles.map((t) =>
+          t.loading ? (
+            <Skeleton key={t.key} width="11em" height="control" />
+          ) : (
+            <Tooltip key={t.key} content={t.tip}>
+              <Button
+                variant={t.variant ?? 'subtle'}
+                icon={t.icon}
+                disabled={busy || t.disabled}
+                aria-describedby={t.disabled && hint ? hintId : undefined}
+                onClick={t.run}
+              >
+                {t.label}
+              </Button>
+            </Tooltip>
+          ),
+        )}
         {hint ? (
           <p id={hintId} className="v2-device-actions__hint">
             {hint}
@@ -461,6 +494,7 @@ export function RemoteActions({
   locationUnknown,
   doNotTrack,
   agentVersion,
+  settling = false,
 }: {
   busy: boolean;
   onAction: ActionRunner;
@@ -481,6 +515,8 @@ export function RemoteActions({
   doNotTrack: boolean | null;
   /** The device's agent version, when reported: Clear PIN lockout needs CLEAR_PIN_LOCKOUT_AGENT. */
   agentVersion?: string | null;
+  /** The device's first state report is still on its way: the actions that depend on it show placeholders. */
+  settling?: boolean;
 }) {
   const titleId = useId();
   // Unknown (not reported yet) stays available: the server holds the command from an agent that can't run it.
@@ -537,7 +573,7 @@ export function RemoteActions({
             : []),
           { key: 'kiosk-enter', label: 'Custom kiosk', icon: <IconEnterKiosk />, tip: TEMPLATE['kiosk-enter'].description, run: onEnterKiosk },
           tile('kiosk-exit', 'Exit kiosk', <IconExitKiosk />),
-          { ...tile('kiosk-clear-lockout', 'Clear PIN lockout', <IconKey />), disabled: lockoutTooOld },
+          { ...tile('kiosk-clear-lockout', 'Clear PIN lockout', <IconKey />), disabled: lockoutTooOld, loading: settling },
           {
             key: 'config-apps',
             label: 'Install configuration apps',
@@ -547,11 +583,8 @@ export function RemoteActions({
           },
         ]}
       />
-      <ActionRow
-        title="Device"
-        sub="Interrupts the user"
-        busy={busy}
-        tiles={[tile('lock', 'Lock', <IconLock size={16} />), tile('reboot', 'Reboot', <IconPower />)]}
+      {/* Lock is the page header's quick action, so it isn't repeated here. */}
+      <ActionRow title="Device" sub="Interrupts the user" busy={busy} tiles={[tile('reboot', 'Reboot', <IconPower />)]}
       />
       <div className="v2-device-actions__row" role="group" aria-labelledby={`${titleId}-pw`}>
         <ActionHead id={`${titleId}-pw`} title="Power use" sub="How often it reports" />
@@ -561,17 +594,21 @@ export function RemoteActions({
             Connection
           </span>
           <span className="v2-device-actions__segctl">
-            <Segmented<string>
-              aria-labelledby={`${titleId}-conn`}
-              aria-describedby={configPowerMode ? `${titleId}-connhint` : undefined}
-              value={powerMode}
-              disabled={busy}
-              onChange={(v) => send(v === 'alwaysOn' ? 'power-always' : 'power-adaptive')}
-              options={[
-                { value: 'alwaysOn', label: 'Always-on' },
-                { value: 'adaptive', label: 'Battery-saver' },
-              ]}
-            />
+            {settling && powerMode === undefined ? (
+              <Skeleton width="15em" height="control" />
+            ) : (
+              <Segmented<string>
+                aria-labelledby={`${titleId}-conn`}
+                aria-describedby={configPowerMode ? `${titleId}-connhint` : undefined}
+                value={powerMode}
+                disabled={busy}
+                onChange={(v) => send(v === 'alwaysOn' ? 'power-always' : 'power-adaptive')}
+                options={[
+                  { value: 'alwaysOn', label: 'Always-on' },
+                  { value: 'adaptive', label: 'Battery-saver' },
+                ]}
+              />
+            )}
             {powerPending ? <span className="v2-device-actions__pending">Waiting for the device</span> : null}
           </span>
           {configPowerMode ? (
@@ -754,6 +791,36 @@ export function ActionDialog({
 
 const DETAIL_LIMIT = 160;
 
+// Who sent a command, after its name in the history (commandBy). The server decides what this viewer may see.
+const byMessages = defineMessages<{
+  person: { login: string }; personAs: { login: string; as: string }; support: { as: string };
+  user: NoMessageValues; server: NoMessageValues; unrecorded: NoMessageValues;
+}>({
+  person: { id: 'device.commands.by.person', defaultMessage: 'by {login}' },
+  personAs: { id: 'device.commands.by.personAs', defaultMessage: 'by {login} (as {as})' },
+  support: {
+    id: 'device.commands.by.support',
+    defaultMessage: 'by Support (as {as})',
+    description: 'Support: the service provider, signed in as this account',
+  },
+  user: { id: 'device.commands.by.user', defaultMessage: 'by a user' },
+  server: { id: 'device.commands.by.server', defaultMessage: 'automatic', description: 'Sent by the server itself' },
+  unrecorded: { id: 'device.commands.by.unrecorded', defaultMessage: 'sender not recorded' },
+});
+
+function commandByLabel(intl: IntlShape, by: CommandBy): string {
+  switch (by.kind) {
+    case 'person':
+      return by.as
+        ? intl.formatMessage(byMessages.personAs, { login: by.login, as: by.as })
+        : intl.formatMessage(byMessages.person, { login: by.login });
+    case 'support':
+      return intl.formatMessage(byMessages.support, { as: by.as });
+    default:
+      return intl.formatMessage(byMessages[by.kind]);
+  }
+}
+
 /** Long details clamped at 160 characters with show more / show less (classic CommandDetail). */
 function CommandDetail({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -780,6 +847,7 @@ export function CommandsCard({
   loaded: boolean;
 }) {
   const titleId = useId();
+  const intl = useIntl();
     const columns: Column<CommandHistoryItem>[] = [
     {
       key: 'command',
@@ -791,12 +859,13 @@ export function CommandsCard({
           <>
             <span className="v2-device-cmds__name" title={c.type}>
               {commandName(c.type)}
-            </span>
+            </span>{' '}
+            <span className="v2-device-cmds__by">· {commandByLabel(intl, commandBy(c))}</span>
             {detail ? (
               <>
                 {' '}
                 <span className="v2-device-cmds__detail">
-                  <CommandDetail text={detail} />
+                  · <CommandDetail text={detail} />
                 </span>
               </>
             ) : null}

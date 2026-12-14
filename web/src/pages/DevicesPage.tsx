@@ -17,7 +17,7 @@ import {
   type PlacedColumn,
 } from '../ext/hosts/lists';
 import { usePermission } from '../ext/permissions';
-import { orDash } from '../ui/format';
+import { DASH, orDash } from '../ui/format';
 import { paths } from '../routes';
 import {
   BulkSelectionBar,
@@ -73,6 +73,7 @@ import { notConnected } from '../data/presence';
 import { useFleetSync } from '../data/useFleetSync';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import './DevicesPage.css';
+import { apiErrorText, asSentence } from '../api/errorText';
 
 type View = 'table' | 'cards';
 type StatusFilter = 'all' | Presence;
@@ -129,7 +130,7 @@ function writeStorage(key: string, value: string) {
 
 const deviceName = (d: DeviceView) => d.description?.trim() || d.number;
 const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-const errText = (e: unknown) => (e instanceof Error ? e.message : '');
+const errText = apiErrorText;
 
 /** Interactive descendants handle their own clicks; a click elsewhere on a row or card opens (or selects) it. */
 
@@ -138,7 +139,7 @@ export function DevicesPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const { devices, total, configurations, loading, error, query: serverQuery, reload } = useDevices();
+  const { devices, total, configurations, loading, error, known, query: serverQuery, reload } = useDevices();
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
   // (ext/core/lists.tsx). A role without edit_devices gets the list to read.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
@@ -229,7 +230,7 @@ export function DevicesPage() {
       .then((l) => setAllConfigs([...l].sort((a, b) => compareText(a.name, b.name))))
       .catch((e) => {
         const detail = errText(e);
-        setAllConfigsError(`Could not load the configurations${detail ? ` (${detail})` : ''}. Reload the page to try again.`);
+        setAllConfigsError(`Could not load the configurations${detail ? `: ${asSentence(detail)}` : '.'} Reload the page to try again.`);
       });
   }, []);
 
@@ -336,6 +337,11 @@ export function DevicesPage() {
   }, [devices, presence]);
   // What "All" shows: a wiped device erased itself and no longer reports, so it shows under Wiped only (#137).
   const active = devices.length - counts.wiped;
+  // The counts are known once a load has landed, and not after a failed one, nor while its retry runs: "—", never 0.
+  const countsKnown = settled && known;
+  const countOf = (n: number) => (countsKnown ? n : DASH);
+  // No devices at all: the status and view choices have nothing to sort, so only the empty state shows.
+  const noDevices = countsKnown && devices.length === 0 && !serverQuery;
 
   const issues = useMemo(() => {
     const m: Partial<Record<IssueKind, number>> = {};
@@ -627,6 +633,7 @@ export function DevicesPage() {
       order: C.status,
       header: 'Status',
       sortable: true,
+      className: 'v2-devices-status',
       cell: (d) => {
         const s = statusOf(d);
         return <PresenceStatus status={s.p} reason={s.reason} />;
@@ -957,28 +964,30 @@ export function DevicesPage() {
         <SearchInput
           className="v2-devices-search"
           aria-label="Search devices"
-          placeholder="Search name, number, IMEI, configuration"
+          placeholder="Name, number, IMEI or configuration"
           value={q}
           onChange={setQ}
         />
-        <Segmented<StatusFilter>
-          aria-label="Status"
-          value={status}
-          onChange={(v) => {
-            setStatus(v);
-            setIssue(null);
-          }}
-          options={[
-            { value: 'all', label: 'All', count: active },
-            { value: 'online', label: 'Online', count: counts.online },
-            { value: 'attention', label: 'Needs attention', count: attentionKnown ? attentionText : '–' },
-            { value: 'offline', label: 'Offline', count: counts.offline },
-            // Only once there is one (or a link asks for it), like Duplicates.
-            ...(counts.wiped > 0 || status === 'wiped'
-              ? [{ value: 'wiped' as const, label: 'Wiped', count: counts.wiped }]
-              : []),
-          ]}
-        />
+        {noDevices ? null : (
+          <Segmented<StatusFilter>
+            aria-label="Status"
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
+              setIssue(null);
+            }}
+            options={[
+              { value: 'all', label: 'All', count: countOf(active) },
+              { value: 'online', label: 'Online', count: countOf(counts.online) },
+              { value: 'attention', label: 'Needs attention', count: countsKnown && attentionKnown ? attentionText : DASH },
+              { value: 'offline', label: 'Offline', count: countOf(counts.offline) },
+              // Only once there is one (or a link asks for it), like Duplicates.
+              ...(counts.wiped > 0 || status === 'wiped'
+                ? [{ value: 'wiped' as const, label: 'Wiped', count: countOf(counts.wiped) }]
+                : []),
+            ]}
+          />
+        )}
         <Popover
           label="Filters"
           align="start"
@@ -1062,7 +1071,7 @@ export function DevicesPage() {
           </div>
         </Popover>
         <span className="v2-devices-toolbar__spacer" />
-        {!narrow ? (
+        {!narrow && !noDevices ? (
           <Segmented<View>
             aria-label="View"
             value={view}

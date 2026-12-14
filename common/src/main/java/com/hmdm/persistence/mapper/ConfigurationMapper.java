@@ -182,10 +182,11 @@ public interface ConfigurationMapper {
     List<Configuration> getManagedBackgroundImageConfigurations(@Param("customerId") int customerId,
                                                                 @Param("sha256") String sha256);
 
+    /** By the rule of the unique index configurations_customer_name_key: case and spaces at either end ignored. */
     @Select({"SELECT * " +
             "FROM configurations " +
             "WHERE customerId=#{customerId} " +
-            "AND name=#{name} LIMIT 1"})
+            "AND lower(btrim(name))=lower(btrim(#{name})) LIMIT 1"})
     Configuration getConfigurationByName(@Param("customerId") int customerId, @Param("name") String name);
 
     void insertConfigurationApplications(@Param("id") Integer id, @Param("apps") List<Application> applications);

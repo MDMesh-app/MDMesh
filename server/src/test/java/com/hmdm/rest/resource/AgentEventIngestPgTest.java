@@ -11,19 +11,29 @@ import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.name.Names;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.AgentEnrollmentTokenDAO;
+import com.hmdm.persistence.domain.AgentCommand;
+import com.hmdm.persistence.domain.AgentEnrollmentToken;
+import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
+import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.rest.json.Response;
+import com.hmdm.rest.json.agent.AgentCapabilities;
 import com.hmdm.rest.json.agent.AgentCheckInRequest;
 import com.hmdm.rest.json.agent.AgentCheckInResponse;
 import com.hmdm.rest.json.agent.AgentCommandResult;
 import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
+import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskLockoutAlert;
+import com.hmdm.security.Actor;
+import com.hmdm.security.SecurityContext;
+import com.hmdm.testsupport.Fakes;
 import com.hmdm.util.CryptoUtil;
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
@@ -60,6 +70,7 @@ import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -80,6 +91,7 @@ public class AgentEventIngestPgTest {
 
     private static String schema;
     private static AgentResource resource;
+    private static Injector injector;
 
     @BeforeClass
     public static void setUpClass() throws Exception {
@@ -122,7 +134,7 @@ public class AgentEventIngestPgTest {
         props.setProperty("JDBC.url", url);
         props.setProperty("JDBC.username", user());
         props.setProperty("JDBC.password", password());
-        Injector injector = Guice.createInjector(new MyBatisModule() {
+        injector = Guice.createInjector(new MyBatisModule() {
             @Override
             protected void initialize() {
                 environmentId("test");
@@ -133,6 +145,7 @@ public class AgentEventIngestPgTest {
                 addMapperClass(AgentDeviceMapper.class);
                 addMapperClass(DeviceStateMapper.class);
                 addMapperClass(DeviceEventMapper.class);
+                addMapperClass(AgentEnrollmentTokenMapper.class);
             }
         });
         resource = new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null,
@@ -341,6 +354,18 @@ public class AgentEventIngestPgTest {
         assertNull(storedImeis());
     }
 
+    /** The server stores no snapshot over its limit, but the IMEIs it names still reach the device search. */
+    @Test
+    public void anOversizedSnapshotStillStoresItsImeis() throws Exception {
+        String before = storedTelemetry(JsonNodeFactory.instance.objectNode());
+        assertNull(storedImeis());
+        ObjectNode big = JsonNodeFactory.instance.objectNode();
+        big.putObject("identity").putArray("imei").add("359881234567890");
+        big.put("pad", new String(new char[300_000]).replace('\0', 'x'));
+        assertEquals("the oversized snapshot isn't stored", before, storedTelemetry(big));
+        assertEquals(Collections.singletonList("359881234567890"), storedImeis());
+    }
+
     /** device_state.reportedImeis of the test device. */
     private static List<String> storedImeis() throws Exception {
         try (Connection c = connect(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(
@@ -359,7 +384,8 @@ public class AgentEventIngestPgTest {
         telemetry.put("unicode", "ñ\ud83d\ude00\n");
         telemetry.putObject("identity").putArray("imei").add("359881234567890");
         assertEquals(telemetry, new ObjectMapper().readTree(storedTelemetry(telemetry)));
-        assertNull(storedTelemetry(null));
+        // A check-in without telemetry keeps what the device last reported.
+        assertEquals(telemetry, new ObjectMapper().readTree(storedTelemetry(null)));
     }
 
     private static String storedTelemetry(JsonNode telemetry) throws Exception {
@@ -521,5 +547,246 @@ public class AgentEventIngestPgTest {
                 }
             }
         }
+    }
+
+    @Test
+    public void aCommandRecordsWhoSentItAndTheHistoryReadsItBack() throws Exception {
+        queueCommand();                                     // as a server before 0.7.0 inserts it
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType("device.reboot");
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        SecurityContext.init(Fakes.user(5, 7), Fakes.superAdmin(1, 1));
+        try {
+            injector.getInstance(AgentCommandDAO.class).insert(cmd);
+        } finally {
+            SecurityContext.release();
+        }
+        List<AgentCommand> history = injector.getInstance(AgentCommandDAO.class)
+                .listHistory(AgentCheckInLimitsTest.DEVICE, 0L, 10);
+        assertEquals(2, history.size());
+        assertEquals(new Actor("support", 1, "user1", "user5"), history.get(0).actor());
+        assertEquals("not recorded", new Actor(null, null, null, null), history.get(1).actor());
+    }
+
+    /** A command inserted and claimed through the real DAO, as the console queues it and a check-in delivers it. */
+    private static AgentCommand deliver(String type, boolean configured) {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType(type);
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        cmd.setConfigured(configured);
+        dao.insert(cmd);
+        assertNotNull(dao.claimForDelivery(cmd, System.currentTimeMillis()));
+        return cmd;
+    }
+
+    /** The device reports {@code cmd} done, as the check-in records it. */
+    private static void done(AgentCommand cmd) {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        dao.markResultWithTime(AgentCheckInLimitsTest.DEVICE, cmd.getId(), "done", null, System.currentTimeMillis());
+        dao.recordDone(AgentCheckInLimitsTest.DEVICE, cmd.getId());
+    }
+
+    private static String commandValue(String column, AgentCommand cmd) throws Exception {
+        return value("SELECT " + column + " FROM " + schema + ".agentCommand WHERE id = " + cmd.getId(), "devices");
+    }
+
+    @Test
+    public void eachKioskDeliveryStampsItsGenerationAndOnlyTheCurrentConfiguredReturnMarks() throws Exception {
+        AgentCommand ring = deliver("device.ring", false);
+        assertEquals("false", commandValue("configured", ring));
+        assertNull("no generation for a command that doesn't change the kiosk",
+                commandValue("deliveredKioskGeneration", ring));
+
+        AgentCommand configured = deliver("kiosk.enter", true);
+        AgentCommand exit = deliver("kiosk.exit", false);
+        assertEquals("true", commandValue("configured", configured));
+        assertEquals("1", commandValue("deliveredKioskGeneration", configured));
+        assertEquals("2", commandValue("deliveredKioskGeneration", exit));
+        assertEquals("2", value("kioskGeneration", "device_state"));
+
+        done(configured);
+        assertNull("an exit went out after it", value("kioskReturnGeneration", "device_state"));
+
+        AgentCommand custom = deliver("kiosk.enter", false);
+        done(custom);
+        assertNull("a custom kiosk is not the configured one", value("kioskReturnGeneration", "device_state"));
+
+        AgentCommand current = deliver("kiosk.enter", true);
+        injector.getInstance(AgentCommandDAO.class).recordDone(AgentCheckInLimitsTest.DEVICE, current.getId());
+        assertNull("not done yet", value("kioskReturnGeneration", "device_state"));
+        done(current);
+        assertEquals("4", value("kioskReturnGeneration", "device_state"));
+        done(current);
+        assertEquals("a done sent again marks it again", "4", value("kioskReturnGeneration", "device_state"));
+    }
+
+    @Test
+    public void theClaimHandsOutThePayloadTheRowHoldsAndClaimsItOnce() throws Exception {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType("config.apply");
+        cmd.setPayload("{\"revision\":\"r1\"}");
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        dao.insert(cmd);
+        // Brought up to date after a check-in read the row: the claim takes what the row holds now.
+        assertTrue(dao.refreshPending(AgentCheckInLimitsTest.DEVICE, "config.apply", "{\"revision\":\"r2\"}"));
+
+        AgentCommand claimed = dao.claimForDelivery(cmd, 5L);
+        assertEquals("{\"revision\":\"r2\"}", claimed.getPayload());
+        assertEquals("delivered", commandValue("status", cmd));
+        assertEquals("5", commandValue("deliveredAt", cmd));
+        assertNull("a command is claimed once", dao.claimForDelivery(cmd, 6L));
+        assertEquals("5", commandValue("deliveredAt", cmd));
+    }
+
+    /**
+     * A check-in refuses a command it read as pending (an install with no hash to give, a configured kiosk with no
+     * kiosk to give). When another check-in delivers it meanwhile, the device has it: the refusal leaves it alone, and
+     * the device's result counts. With nothing in between, the refusal ends it with the reason.
+     */
+    @Test
+    public void aRefusalEndsOnlyACommandThatIsStillPending() throws Exception {
+        for (String type : new String[]{"app.install", "kiosk.enter"}) {
+            for (boolean deliveredMeanwhile : new boolean[]{false, true}) {
+                emptyTables();
+                String what = type + (deliveredMeanwhile ? ", delivered meanwhile" : "");
+                AgentCommand cmd = new AgentCommand();
+                cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+                cmd.setType(type);
+                cmd.setStatus("pending");
+                cmd.setCreatedAt(System.currentTimeMillis());
+                cmd.setConfigured("kiosk.enter".equals(type));
+                injector.getInstance(AgentCommandDAO.class).insert(cmd);
+                AgentCheckInRequest req = new AgentCheckInRequest();
+                req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+
+                Response r = refusing(cmd, deliveredMeanwhile).checkin("Bearer " + AgentCheckInLimitsTest.SECRET,
+                        null, req);
+
+                assertEquals(what, 0, ((AgentCheckInResponse) r.getData()).getCommands().size());
+                if (!deliveredMeanwhile) {
+                    assertEquals(what, "failed", commandValue("status", cmd));
+                    assertEquals(what, "refused", commandValue("detail", cmd));
+                    continue;
+                }
+                assertEquals(what, "delivered", commandValue("status", cmd));
+                AgentCommandResult done = new AgentCommandResult();
+                done.setCommandId(String.valueOf(cmd.getId()));
+                done.setStatus("done");
+                req.setResults(Collections.singletonList(done));
+                checkin(req);
+                assertEquals(what + ": the device's result counts", "done", commandValue("status", cmd));
+            }
+        }
+    }
+
+    /**
+     * A check-in that refuses {@code cmd} with the reason "refused". With {@code deliveredMeanwhile}, another check-in
+     * claims it after this one read its pending commands and before it refuses.
+     */
+    private static AgentResource refusing(AgentCommand cmd, boolean deliveredMeanwhile) {
+        AgentCommandDAO dao = injector.getInstance(AgentCommandDAO.class);
+        Runnable beforeRefusal = () -> {
+            if (deliveredMeanwhile) assertNotNull(dao.claimForDelivery(cmd, System.currentTimeMillis()));
+        };
+        ConfigReconciler reconciler = new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
+            @Override public boolean reconcile(Device d, Set<String> t, String rev, String agentVersion,
+                                               String configAgentVersion, long now, long receivedAt) { return false; }
+            @Override public String configuredKiosk(Device d) throws ConfiguredKioskUnavailable {
+                beforeRefusal.run();
+                throw new ConfiguredKioskUnavailable("refused");
+            }
+        };
+        InstallHashes hashes = new InstallHashes(null, null) {
+            @Override public String forDelivery(AgentCommand c, int customerId) {
+                if (c.isConfigured()) return c.getPayload();
+                beforeRefusal.run();
+                throw new IllegalArgumentException("refused");
+            }
+        };
+        return new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null, dao, reconciler,
+                new AppReconciler(null, null, null, null), new AgentCheckInLimitsTest.NoopRequeuer(), hashes,
+                new KioskLockoutAlert(null, null, null), null);
+    }
+
+    /** A command row as the console queues it, {@code ageMillis} old; {@code status} as given. */
+    private static void command(String type, String requires, String status, long ageMillis) throws Exception {
+        long at = System.currentTimeMillis() - ageMillis;
+        sql("INSERT INTO " + schema + ".agentCommand (deviceNumber, type, requiresCapability, status, createdAt, "
+                + "deliveredAt) VALUES ('" + AgentCheckInLimitsTest.DEVICE + "', '" + type + "', "
+                + (requires == null ? "NULL" : "'" + requires + "'") + ", '" + status + "', " + at + ", "
+                + ("delivered".equals(status) ? at : "NULL") + ")");
+    }
+
+    @Test
+    public void aCommandThatExpiresWaitingForACapabilitySaysWhichOne() throws Exception {
+        long old = 7L * 60L * 60L * 1000L;
+        command("device.ring", "device.ring", "pending", old);
+        command("device.lock", "device.lock", "pending", old);
+        command("device.reboot", null, "pending", old);
+        command("app.install", "app.install", "delivered", old);
+        command("device.locate", "device.locate", "pending", 0L);
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+        req.setProtocolVersion("1.12");
+        req.setCapabilities(new AgentCapabilities(new ObjectMapper().readTree("{\"device\":[\"lock\"]}")));
+        assertEquals(Response.ResponseStatus.OK, checkin(req).getStatus());
+
+        assertEquals(Arrays.asList(
+                "app.install expired null",
+                "device.locate pending null",
+                "device.lock expired null",
+                "device.reboot expired null",
+                "device.ring expired not delivered: the device's agent doesn't report device.ring"), commandRows());
+    }
+
+    private static List<String> commandRows() throws Exception {
+        List<String> rows = new ArrayList<>();
+        try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(
+                "SELECT type, status, detail FROM " + schema + ".agentCommand ORDER BY type")) {
+            while (r.next()) rows.add(r.getString(1) + " " + r.getString(2) + " " + r.getString(3));
+        }
+        return rows;
+    }
+
+    @Test
+    public void theDatabaseRefusesAnOriginItDoesNotKnow() throws Exception {
+        queueCommand();
+        assertRefused("UPDATE " + schema + ".agentCommand SET origin = 'admin'");
+        assertRefused("INSERT INTO " + schema + ".agentEnrollmentToken (token, customerId, origin) "
+                + "SELECT 'unknown-origin', customerId, 'admin' FROM " + schema + ".devices");
+    }
+
+    private static void assertRefused(String statement) throws Exception {
+        try {
+            sql(statement);
+            fail(statement);
+        } catch (java.sql.SQLException e) {
+            assertEquals(statement, "23514", e.getSQLState());
+        }
+    }
+
+    @Test
+    public void anEnrollmentTokenRecordsWhoMintedIt() throws Exception {
+        AgentEnrollmentToken token = new AgentEnrollmentToken();
+        token.setToken("who-minted-it");
+        token.setCustomerId(Integer.parseInt(value("customerId", "devices")));
+        token.setCreatedAt(1L);
+        token.setMaxUses(1);
+        SecurityContext.init(Fakes.user(5, 7));
+        try {
+            injector.getInstance(AgentEnrollmentTokenDAO.class).insert(token);
+        } finally {
+            SecurityContext.release();
+        }
+        assertEquals("user,5,user5,", value("concat_ws(',', origin, createdBy, createdByLogin, "
+                + "coalesce(createdAs, ''))", "agentEnrollmentToken WHERE id = " + token.getId()));
     }
 }

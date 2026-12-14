@@ -1,9 +1,9 @@
 package com.mdmesh.core.command.handlers
 
 import android.os.Build
-import android.os.UserManager
 import com.mdmesh.core.command.CommandHandler
 import com.mdmesh.core.command.CommandResults
+import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.proto.CommandEnvelope
@@ -78,15 +78,7 @@ class DeviceWipeHandler(
 }
 
 /** The device calls a wipe makes; [DpmWipeTarget] on a device, a fake in tests. */
-interface WipeTarget {
-    fun isDeviceOwner(): Boolean
-    /** Whether our admin sets [key]. */
-    fun holdsRestriction(key: String): Boolean
-
-    /** Whether [key] is in force from any source (another admin, the system), ours included. */
-    fun hasRestriction(key: String): Boolean
-    fun addRestriction(key: String)
-    fun clearRestriction(key: String)
+interface WipeTarget : RestrictionAccess {
     fun wipe()
 }
 
@@ -94,18 +86,11 @@ interface WipeTarget {
  * On API 34+ a Device Owner must use [android.app.admin.DevicePolicyManager.wipeDevice] for a
  * full factory reset; the legacy [android.app.admin.DevicePolicyManager.wipeData] is treated as
  * "remove the calling user", which fails on the system user ("User 0 ... cannot be removed").
- * [holdsRestriction] reads our admin's own restrictions; [hasRestriction] asks [UserManager], which
- * sees every source.
  */
 class DpmWipeTarget(
     private val handle: DpmHandle,
-    private val users: UserManager,
-) : WipeTarget {
-    override fun isDeviceOwner() = handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
-    override fun holdsRestriction(key: String) = handle.dpm.getUserRestrictions(handle.admin).getBoolean(key)
-    override fun hasRestriction(key: String) = users.hasUserRestriction(key)
-    override fun addRestriction(key: String) = handle.dpm.addUserRestriction(handle.admin, key)
-    override fun clearRestriction(key: String) = handle.dpm.clearUserRestriction(handle.admin, key)
+    access: RestrictionAccess,
+) : WipeTarget, RestrictionAccess by access {
 
     override fun wipe() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

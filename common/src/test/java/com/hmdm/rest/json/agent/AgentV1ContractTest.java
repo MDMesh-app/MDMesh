@@ -54,6 +54,8 @@ public class AgentV1ContractTest {
         assertEquals("dev-1", r.getDeviceId());
         assertEquals("14", r.getState().getAndroidRelease());
         assertEquals("0123abcd", r.getState().getAppliedConfigRevision());
+        // Telemetry is kept as sent (1.13: dynamic.kioskWaitsFor).
+        assertEquals("setupWizard", r.getTelemetry().path("dynamic").path("kioskWaitsFor").asText());
     }
 
     /** Response fields the agent parses must keep their names. */

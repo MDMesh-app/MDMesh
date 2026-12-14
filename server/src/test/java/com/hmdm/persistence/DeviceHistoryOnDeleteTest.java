@@ -687,7 +687,8 @@ public class DeviceHistoryOnDeleteTest {
             st.executeUpdate("DELETE FROM " + schema + ".devices WHERE number = '" + number + "'");
             int deleterPid = backendPid(deleter);
             // The claim locks the device first, as the delete did, so it waits instead of locking the command.
-            java.util.concurrent.Future<Boolean> claim = pool.submit(() -> agent.claimForDelivery(command, 1L));
+            java.util.concurrent.Future<com.hmdm.persistence.domain.AgentCommand> claim =
+                    pool.submit(() -> agent.claimForDelivery(command, 1L));
             awaitBlockedBy(deleterPid);
             assertTrue("the claim waits for the delete", !claim.isDone());
             deleter.commit();
@@ -741,7 +742,7 @@ public class DeviceHistoryOnDeleteTest {
             sessions.startManagedSession(false); // claimForDelivery joins it and leaves it open
             boolean claimed;
             try {
-                claimed = agent.claimForDelivery(command, 1L);
+                claimed = agent.claimForDelivery(command, 1L) != null;
                 int deleterPid = backendPid(deleter);
                 java.util.concurrent.Future<Integer> delete = pool.submit(() -> st.executeUpdate(
                         "DELETE FROM " + schema + ".devices WHERE number = '" + number + "'"));

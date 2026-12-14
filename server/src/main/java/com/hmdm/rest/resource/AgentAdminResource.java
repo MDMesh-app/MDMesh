@@ -26,6 +26,8 @@ import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.resource.support.ConfigReconciler;
+import com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailable;
+import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -138,7 +140,7 @@ public class AgentAdminResource {
     @ApiOperation(value = "Mint enrollment token", notes = "Creates an enrollment token for the current customer. "
             + "An optional configurationId binds the enrolled devices to that configuration. An optional maxUses (1 to "
             + "1000, default 1: single use) lets one token enroll that many devices, and an optional validHours (1 to "
-            + "720, default 24) sets how long it is valid.")
+            + "720, default 24) sets how long it is valid. The server records who minted it (not returned).")
     @POST
     @Path("/token")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -221,7 +223,8 @@ public class AgentAdminResource {
     @ApiOperation(value = "Sync configuration apps", notes = "Queues app.install commands for every one of the device's "
             + "configuration apps marked action=install. Apps added to its configuration, and a move to another "
             + "configuration, install at the next check-in without this; use it to send apps again, e.g. after one "
-            + "was removed on the device or gave up after failing.")
+            + "was removed on the device or gave up after failing. Answers {queued, failed}: failed counts the apps "
+            + "that got no install command now (recorded as failed with the reason, or logged on the server).")
     @POST
     @Path("/devices/{deviceId}/syncApps")
     @Produces(MediaType.APPLICATION_JSON)
@@ -241,19 +244,27 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
-        int queued;
+        com.hmdm.rest.resource.support.ConfigAppInstaller.Queued result;
         try {
-            queued = configAppInstaller.enqueueConfigApps(device);
+            result = configAppInstaller.enqueueConfigApps(device);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "sync configuration apps");
+        } catch (RuntimeException e) {
+            logger.error("Sync apps for device {}: the configuration's apps could not be read", deviceId, e);
+            return Response.INTERNAL_ERROR();
         }
-        logger.info("Sync apps for device {}: {} app.install queued", deviceId, queued);
-        return Response.OK(java.util.Collections.singletonMap("queued", queued));
+        logger.info("Sync apps for device {}: {} app.install queued, {} not", deviceId, result.getQueued(),
+                result.getFailed());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("queued", result.getQueued());
+        body.put("failed", result.getFailed());
+        return Response.OK(body);
     }
 
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device. A device marked wiped is "
-            + "refused (error.agent.command.wiped).")
+            + "refused (error.agent.command.wiped). The answer names missingCapability when the device's agent doesn't "
+            + "report the command's requiresCapability yet: the command waits for it, and expires if it never comes.")
     @POST
     @Path("/devices/{deviceId}/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -265,7 +276,8 @@ public class AgentAdminResource {
         if (body == null || body.getType() == null || body.getType().trim().isEmpty()) {
             return Response.ERROR("error.agent.command.invalid");
         }
-        if (AdminCommandPolicy.isServerOwned(body.getType())) {
+        final String type = body.getType().trim();
+        if (AdminCommandPolicy.isServerOwned(type)) {
             return Response.ERROR(AdminCommandPolicy.SERVER_OWNED);
         }
 
@@ -282,30 +294,43 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
+        boolean reports = reportsCapability(device, body.getRequiresCapability());
 
         final String payload;
         try {
-            payload = payloadToQueue(body.getType(), body.getPayload(), customerId.get());
+            payload = payloadToQueue(type, body.getPayload(), customerId.get());
         } catch (CommandRejectedException e) {
             return e.response;
         }
 
+        final boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
         final String devicePayload;
         try {
-            devicePayload = forDevice(body.getType(), payload, device);
-        } catch (NoConfigurationException e) {
-            return Response.ERROR("error.agent.command.noConfiguration");
+            devicePayload = forDevice(type, payload, device, new HashMap<>());
+        } catch (ConfiguredKioskUnavailable e) {
+            return Response.ERROR(e.getMessage());
         }
 
         AgentCommand command;
         try {
-            command = enqueue(device, body.getType(), devicePayload, body.getRequiresCapability());
+            command = enqueue(device, type, devicePayload, body.getRequiresCapability(), configured);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "queue command");
         }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
-        return Response.OK(CommandHistoryView.from(command));
+        CommandHistoryView view = CommandHistoryView.from(command, Actor.loginsVisible());
+        if (!reports) {
+            view.setMissingCapability(body.getRequiresCapability());
+        }
+        return Response.OK(view);
+    }
+
+    /** Whether the device's agent last reported {@code requiresCapability}: the check-in delivers only then. */
+    private boolean reportsCapability(Device device, String requiresCapability) {
+        return requiresCapability == null || requiresCapability.isEmpty()
+                || AgentCapabilityTokens.isAllowed(requiresCapability,
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(device.getNumber())));
     }
 
     /** A command that cannot be queued, with the response that says why. */
@@ -346,21 +371,27 @@ public class AgentAdminResource {
     }
 
     /**
-     * The payload as {@code device} gets it: a {@code kiosk.enter} that asks for the configured PIN gets its own
-     * configuration's PIN (Return to configured kiosk).
-     *
-     * @throws NoConfigurationException when it asks for one and the device has no configuration
+     * The payload as {@code device} gets it: a {@code kiosk.enter} that asks for the configured kiosk gets the kiosk its
+     * configuration defines (Return to configured kiosk), memoised in {@code configuredKiosks} by configuration id,
+     * refusals included. One that asks only for the configured PIN gets its own configuration's PIN.
      */
-    private String forDevice(String type, String payload, Device device) throws NoConfigurationException {
+    private String forDevice(String type, String payload, Device device, Map<Integer, Object> configuredKiosks)
+            throws ConfiguredKioskUnavailable {
+        if (com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload)) {
+            Integer cfgId = device.getConfigurationId();
+            if (!configuredKiosks.containsKey(cfgId)) {
+                try { configuredKiosks.put(cfgId, configReconciler.configuredKiosk(device)); }
+                catch (ConfiguredKioskUnavailable e) { configuredKiosks.put(cfgId, e); }
+            }
+            Object kiosk = configuredKiosks.get(cfgId);
+            if (kiosk instanceof ConfiguredKioskUnavailable) throw (ConfiguredKioskUnavailable) kiosk;
+            return (String) kiosk;
+        }
         if (!com.hmdm.util.KioskExitPin.wantsConfiguredPin(type, payload)) return payload;
         com.hmdm.persistence.domain.Configuration cfg = device.getConfigurationId() == null ? null
                 : unsecureDAO.getConfigurationById(device.getConfigurationId());
-        if (cfg == null) throw new NoConfigurationException();
+        if (cfg == null) throw new ConfiguredKioskUnavailable("error.agent.command.noConfiguration");
         return com.hmdm.util.KioskExitPin.withConfiguredPin(payload, cfg.getPassword());
-    }
-
-    /** A command asks for the device's configuration, and it has none. */
-    private static final class NoConfigurationException extends Exception {
     }
 
     /** The answer when the device was deleted while the request ran: the one an unknown device gets. */
@@ -371,11 +402,13 @@ public class AgentAdminResource {
 
     /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it.
      *  @throws DeviceGoneException the device was deleted meanwhile */
-    private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability) {
+    private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability,
+                                 boolean configured) {
         AgentCommand command = new AgentCommand();
         command.setDeviceNumber(device.getNumber());
         command.setType(type);
         command.setPayload(payload);
+        command.setConfigured(configured);
         command.setRequiresCapability(requiresCapability);
         command.setStatus("pending");
         command.setCreatedAt(System.currentTimeMillis());
@@ -388,7 +421,8 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command for many devices",
             notes = "Fans one opaque command out to a list of device ids. Destructive types are rejected; "
-                    + "devices the user can't reach, or marked wiped, are skipped.")
+                    + "devices the user can't reach or marked wiped are skipped. withoutCapability lists the queued "
+                    + "devices whose agent doesn't report the command's requiresCapability yet.")
     @POST
     @Path("/bulk/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -427,34 +461,39 @@ public class AgentAdminResource {
 
         int queued = 0;
         List<Integer> skipped = new ArrayList<>();
+        List<Integer> withoutCapability = new ArrayList<>();
+        Map<Integer, Object> configuredKiosks = new HashMap<>();
+        boolean configured = com.hmdm.util.KioskExitPin.wantsConfiguredKiosk(type, payload);
+        // Each device on its own: one that fails is skipped, so the answer always counts what was queued.
         for (Integer id : req.getDeviceIds()) {
             if (id == null) { continue; }
-            Device device = unsecureDAO.getDeviceById(id);
-            if (device == null || queueRefusal(device) != null) {
-                skipped.add(id);
-                continue;
-            }
-            final String devicePayload;
             try {
-                devicePayload = forDevice(type, payload, device);
-            } catch (NoConfigurationException e) {
-                skipped.add(id); // asks for its configuration's kiosk PIN, and it has no configuration
-                continue;
-            }
-            try {
-                enqueue(device, type, devicePayload, req.getCommand().getRequiresCapability());
+                Device device = unsecureDAO.getDeviceById(id);
+                if (device == null || queueRefusal(device) != null) {
+                    skipped.add(id);
+                    continue;
+                }
+                boolean reports = reportsCapability(device, req.getCommand().getRequiresCapability());
+                enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
+                        req.getCommand().getRequiresCapability(), configured);
+                queued++;
+                if (!reports) withoutCapability.add(id);
+            } catch (ConfiguredKioskUnavailable e) {
+                skipped.add(id); // asks for its configuration's kiosk or PIN, and that has none to give
             } catch (DeviceGoneException e) {
                 logger.warn("Bulk command {}: device {} was deleted meanwhile, skipped", type, id);
                 skipped.add(id);
-                continue;
+            } catch (RuntimeException e) {
+                logger.warn("Bulk command {}: device {} not queued, skipped: {}", type, id, e.toString());
+                skipped.add(id);
             }
-            queued++;
         }
 
         logger.info("Bulk command {} queued for {} device(s), {} skipped", type, queued, skipped.size());
         java.util.Map<String, Object> result = new java.util.HashMap<>();
         result.put("queued", queued);
         result.put("skipped", skipped);
+        result.put("withoutCapability", withoutCapability);
         return Response.OK(result);
     }
 
@@ -510,7 +549,9 @@ public class AgentAdminResource {
     }
 
     // =================================================================================================================
-    @ApiOperation(value = "Device configuration status", notes = "Desired-state revision vs the revision the agent last applied.")
+    @ApiOperation(value = "Device configuration status", notes = "Desired-state revision vs the revision the agent "
+            + "last applied. appPermissionsUnsupported: the device applied all of it but the app permission rules, "
+            + "which its agent can't apply.")
     @GET
     @Path("/devices/{deviceId}/configStatus")
     @Produces(MediaType.APPLICATION_JSON)
@@ -532,6 +573,8 @@ public class AgentAdminResource {
         boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
         v.setSupported(supported);
         v.setInSync(v.getCurrentRevision() != null && v.getCurrentRevision().equals(v.getAppliedRevision()));
+        v.setAppPermissionsUnsupported(supported
+                && ConfigReconciler.appPermissionsUnsupported(doc, tokens, v.getAppliedRevision()));
         v.setLastCommand(ConfigStatusView.LastCommand.from(commandDAO.findLatestOfType(deviceId, DesiredConfigBuilder.COMMAND_TYPE)));
         return Response.OK(v);
     }
@@ -633,7 +676,10 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Command history", notes = "Command lifecycle history for a device, newest first. "
-            + "Payloads are never returned (they can embed secrets); app commands carry the package as 'subject'.")
+            + "Payloads are never returned (they can embed secrets); app commands carry the package as 'subject'. "
+            + "'origin' says who created a command (user, support or server; absent before 0.7.0). Users with the "
+            + "settings permission also get 'createdByLogin' (who signed in; not for support) and 'createdAs' (the "
+            + "account they signed in as); without it, support reads as user.")
     @GET
     @Path("/devices/{deviceId}/commands")
     @Produces(MediaType.APPLICATION_JSON)
@@ -651,7 +697,8 @@ public class AgentAdminResource {
             return Response.PERMISSION_DENIED();
         }
         long sinceMillis = since == null ? 0L : since;
-        return Response.OK(CommandHistoryView.fromAll(commandDAO.listHistory(deviceId, sinceMillis, 200)));
+        return Response.OK(CommandHistoryView.fromAll(commandDAO.listHistory(deviceId, sinceMillis, 200),
+                Actor.loginsVisible()));
     }
 
     // =================================================================================================================
@@ -680,8 +727,10 @@ public class AgentAdminResource {
     @ApiOperation(value = "Retry configuration apply", notes = "Queues the device's configuration (config.apply) now, "
             + "without the hour the server otherwise waits after a failed attempt, and wakes the device. Answers "
             + "{result, connected}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
-            + "inSync, unsupported (the agent can't apply configurations) or noConfiguration; connected is false when "
-            + "the device has no live connection, so it gets the configuration at its next check-in.")
+            + "inSync, appPermissionsUnsupported (the device applied all but the app permission rules, which its "
+            + "agent can't apply), unsupported (the agent can't apply configurations), noConfiguration or "
+            + "buildFailed (the configuration can't be built: see the server log); connected is false when the device has no live "
+            + "connection, so it gets the configuration at its next check-in.")
     @POST
     @Path("/devices/{deviceId}/retryConfig")
     @Produces(MediaType.APPLICATION_JSON)
@@ -719,13 +768,18 @@ public class AgentAdminResource {
         return Response.OK(body);
     }
 
-    /** The API's name for a retry result: queued, alreadyQueued, inSync, unsupported, noConfiguration. */
+    /**
+     * The API's name for a retry result: queued, alreadyQueued, inSync, appPermissionsUnsupported, unsupported,
+     * noConfiguration, buildFailed.
+     */
     static String retryResultName(ConfigReconciler.Retry result) {
         switch (result) {
             case QUEUED: return "queued";
             case ALREADY_QUEUED: return "alreadyQueued";
             case IN_SYNC: return "inSync";
+            case APP_PERMISSIONS_UNSUPPORTED: return "appPermissionsUnsupported";
             case UNSUPPORTED: return "unsupported";
+            case BUILD_FAILED: return "buildFailed";
             default: return "noConfiguration";
         }
     }

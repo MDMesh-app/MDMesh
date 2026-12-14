@@ -19,7 +19,7 @@ bug. We keep the design, drop the implementation:
 OSS only has an overlay hack; the COSU engine is stubbed in `ProUtils`. We build it the native way:
 - `setLockTaskPackages` + `setLockTaskFeatures(HOME | OVERVIEW | NOTIFICATIONS | …)`,
   `android:lockTaskMode="if_whitelisted"` on the kiosk activity, `addPersistentPreferredActivity`
-  for HOME, and a kiosk guard held for as long as lock task may be active (permission auto-grant, kiosk apps
+  for HOME, and a kiosk guard held for as long as lock task may be active (permissions answered in kiosk, kiosk apps
   protected, factory reset and overlays blocked; see `agent-android/kiosk/README.md`).
 - **Take from upstream:** the default-launcher claim pattern (`addPersistentPreferredActivity` +
   HOME/LEANBACK manifest filters) and the **crash-loop protection** algorithm (SharedPreferences
@@ -30,7 +30,7 @@ OSS only has an overlay hack; the COSU engine is stubbed in `ProUtils`. We build
 Use `Utils.java`'s DevicePolicyManager catalog as a checklist for a typed Kotlin policy layer behind the
 existing capability-abstraction (`:policy`), porting some calls and adding others: user restrictions (`DISALLOW_*`), `setCameraDisabled`,
 `setScreenCaptureDisabled`, `setStatusBarDisabled`, `setKeyguardDisabled`, wifi/bluetooth/usb,
-`setPermissionPolicy(AUTO_GRANT)`, `setSystemUpdatePolicy`, suspend/hide packages, `setUninstallBlocked`.
+`setPermissionPolicy`, `setSystemUpdatePolicy`, suspend/hide packages, `setUninstallBlocked`.
 Keep the SDK-guard discipline; drop reflection hacks. Each policy advertises a capability key and is
 applied via a `policy.apply` command or the enroll baseline.
 
@@ -45,7 +45,14 @@ configuration.
 - If that differs from the revision the device last applied, the same check-in carries one `config.apply`. No extra
   polling.
 - The agent applies each key through the existing strategies (kiosk via the same `KioskApplier` as `kiosk.enter`)
-  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`.
+  and reports a per-key outcome: `applied`, `unsupported`, `failed: <reason>` or `deferred: <reason>`. `kiosk: applied`
+  means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
+  setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
+- After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
+  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
+  the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
+  document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
+  A document without `appPermissions` leaves the app permission rules alone.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.
@@ -57,7 +64,8 @@ configuration.
 **Kiosk.** Kiosk on in the configuration enters kiosk. Kiosk off exits it only on devices that entered via a
 configuration; an ad-hoc "Custom kiosk" from the console is left alone. After someone leaves the kiosk, the console's
 "Return to configured kiosk" sends `kiosk.enter` with the configuration's own kiosk block (the same payload
-`config.apply` carries), so the device is back in exactly that kiosk without waiting for a configuration change.
+`config.apply` carries), which the server builds when the device picks it up, so the device is back in exactly that
+kiosk without waiting for a configuration change.
 After a PIN exit, staff can tap **Return to kiosk** in the agent to restore the latest locally stored configured
 kiosk, even offline; the button is available only outside kiosk on Device Owner devices whose configuration enables
 it. It asks first, says so when that kiosk has no exit on the device, enters only the kiosk that was confirmed, and
@@ -113,11 +121,16 @@ agents use both colours as sent.
   lock the setting while managed; Not managed (NULL, the upgrade value) lifts the lock and leaves the switch as it is.
   It is separate from `requestUpdates`. Agents without it, and Android 10 and older, report `unsupported`.
 - **1.7:** the `appPermissions` section: per app the configuration installs, runtime permissions set to `grant` or
-  `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default, the
-  device-wide auto-grant set at enrollment. An empty list releases every override the agent set; an absent section
-  (an older server) leaves them. The agent applies a rule only to an installed app that requests the permission
-  (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, and the
-  agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
+  `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default: granted
+  for an app MDMesh grants outside kiosk ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)), otherwise Android
+  asks. An empty list releases every override the agent set; an absent section (an older server) leaves them. The
+  agent applies a rule only to an installed app that requests the permission
+  (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, unless the
+  same check-in batch installs it (`deferred: install pending`, `PendingInstalls`: its revision is reported stale;
+  after the whole batch, the agent sets only those rules again and reports that result instead, so the batch's later
+  commands stand; a newer `config.apply` in the batch replaces it, and a batch cut off by a self-update or reboot
+  leaves it to the boot re-apply and the server's re-send), and
+  the agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
 
@@ -207,7 +220,8 @@ device shows isn't reported yet.
   the fleet, and an app added after it installs at the next check-in, even on a device that was offline during the
   update. Apps a configuration already had are left as they are.
 - **Install configuration apps** on the device page sends every app again (`POST .../syncApps`), e.g. after one was removed on
-  the device. Removing an app from a configuration doesn't uninstall it.
+  the device. An app that can't be queued is skipped and the rest still are; the answer is `{queued, failed}`. Removing
+  an app from a configuration doesn't uninstall it.
 - A hosted APK is hashed once per file (kept until its size or modification time changes), not once per device.
 
 ## Status UI — BUILD-NEW (Views, minSdk 24 friendly)
@@ -234,5 +248,9 @@ lean on DO + lock-task auto-launch + WorkManager.
 Before reading a location, the agent (as Device Owner) grants itself any missing foreground or background location
 permission; devices enrolled by QR code used to lack the background one (agent 0.3.8). A missing grant is retried at
 most every 15 minutes. The fix callback runs on the binder thread and telemetry on Dispatchers.IO, so a check-in never
-blocks the main thread. With no cached position, "GPS (fresh fix)" gets up to 30 seconds for a first fix at most once
-every 15 minutes; otherwise a fix has 5 seconds.
+blocks the main thread. "GPS (fresh fix)" asks GPS first, then the network provider (Wi-Fi and cell positioning)
+when GPS has no fix, for example indoors. Each gets 5 seconds, so a check-in can wait up to 10 seconds. With no cached
+position, the first provider gets up to 30 seconds for a first fix, at most once every 15 minutes, so that check-in can
+wait up to 35 seconds. When neither gives a fix, the agent reports the last known position with the time it was
+taken, and the device page shows its age. A fresh fix needs Android 11 or later; older devices report the last known
+position.

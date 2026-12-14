@@ -154,9 +154,12 @@ to hide, comma-separated, under `com.mdmesh.HIDE_PACKAGES`; the agent hides them
 the wizard reaches their pages. On a Lenovo tablet, `com.tblenovo.setup,com.aura.oobe.lenovo` removes the
 navigation-mode and "setup complete" pages and the app promoter shown after setup. Hidden apps are not uninstalled, but
 they stay hidden: only a factory reset brings them back. See `EnrollmentHiddenApps`. Apps the device doesn't have are
-left out, and so are those setup needs (`EssentialPackages`: the setup wizard, launchers, keyboards, Settings,
-provisioning, the package installer, permission controller and verifier, core system apps, device admins and the
-agent); logcat says which and why. When nothing is left to hide, the agent does nothing else.
+left out, and so are those setup needs (`EssentialPackages`: the setup wizard, keyboards, Settings, provisioning, the
+package installer, permission controller and verifier, core system apps, device admins and the agent). A launcher is
+hidden only if another system launcher that is on now is left, not counting the wizard's, the agent's, Settings'
+FallbackHome or any listed app, and only on a device whose setup wizard Android can name (`SETUP_WIZARD`). An app the
+agent keeps, or that Android didn't hide, shows on the device's activity as "Apps not hidden at enrollment", with why.
+When nothing is left to hide, the agent does nothing else. Only the Device Owner's user is affected.
 
 Hiding an OEM's setup app can make the setup wizard crash when it next loads that app's part of its script. Closed, the
 wizard restarts on its short provisioned path and finishes, skipping the remaining pages, Google's included. So that no

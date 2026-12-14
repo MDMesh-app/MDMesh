@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
@@ -11,9 +12,9 @@ import android.provider.Settings
 
 /**
  * The system apps a device can't do without while it is set up, each with the reason, read from the device itself
- * rather than from a list of names: the setup wizard, every launcher, keyboard and Settings app, provisioning (it may
- * have saved the setup Wi-Fi, which a hidden app's networks lose), the package installer, permission controller and
- * package verifier, core system apps, device admins and the agent itself.
+ * rather than from a list of names: the setup wizard, the last launcher ([noOtherLauncher]), every keyboard and
+ * Settings app, provisioning (it may have saved the setup Wi-Fi, which a hidden app's networks lose), the package
+ * installer, permission controller and package verifier, core system apps, device admins and the agent itself.
  *
  * Only system apps count: an app anyone can install could otherwise make itself one by declaring a HOME activity or a
  * keyboard. All of them, not only today's defaults, since during setup the default launcher is the wizard.
@@ -22,13 +23,20 @@ class EssentialPackages(context: Context) {
     private val context = context.applicationContext
     private val pm get() = context.packageManager
 
-    /** Package name to the reason it must stay; the first reason where a package has several. */
-    fun reasons(): Map<String, String> {
+    /**
+     * Package name to the reason it must stay, the first reason where a package has several, for hiding [requested]
+     * (a launcher among them stays only if it would be the last one).
+     */
+    fun reasons(requested: Collection<String>): Map<String, String> {
         val found = LinkedHashMap<String, String>()
         fun add(reason: String, packages: Iterable<String>) = packages.forEach { found.putIfAbsent(it, reason) }
         add("the agent", listOf(context.packageName))
-        add("the setup wizard", activities(home().addCategory(CATEGORY_SETUP_WIZARD)))
-        add("a launcher", activities(home()))
+        // As Android finds it (PackageManagerService.getSetupWizardPackageName): MAIN + SETUP_WIZARD, on or off.
+        val wizards = activities(Intent(Intent.ACTION_MAIN).addCategory(CATEGORY_SETUP_WIZARD))
+        add("the setup wizard", wizards)
+        val launchers = activities(home()).filter { it in requested }
+        if (wizards.isEmpty()) add("a launcher, and the setup wizard isn't known", launchers)
+        if (noOtherLauncher(requested, wizards)) add("a launcher, and no other would be left", launchers)
         add("a keyboard", system(pm.queryIntentServices(Intent(INPUT_METHOD), MATCH_ALL)))
         add("Settings", activities(Intent(Settings.ACTION_SETTINGS)))
         add("provisioning", PROVISIONING.flatMap { activities(Intent(it)) })
@@ -43,12 +51,30 @@ class EssentialPackages(context: Context) {
         return found
     }
 
+    /**
+     * Whether hiding [requested] would leave no other system launcher, so those with a HOME activity (on or off) must
+     * stay: all or none, since no "main" launcher is picked and HOME is never resolved. Other launchers count only if
+     * on now and not hidden (queried without [MATCH_ALL]; a HOME turned off may never come back, as the wizard's
+     * doesn't), and not the wizard's, the agent's, a requested app's, or one at a negative priority: Settings'
+     * FallbackHome (-1000) is a placeholder that waits for a real launcher.
+     */
+    private fun noOtherLauncher(requested: Collection<String>, wizards: List<String>): Boolean {
+        val skip = wizards + requested + context.packageName
+        return systemOnly(pm.queryIntentActivities(home(), 0))
+            .none { it.priority >= 0 && it.activityInfo.packageName !in skip }
+    }
+
     private fun activities(intent: Intent) = system(pm.queryIntentActivities(intent, MATCH_ALL))
 
-    private fun system(found: List<ResolveInfo>): List<String> = found.mapNotNull { r ->
-        val app = (r.activityInfo ?: r.serviceInfo)?.applicationInfo ?: return@mapNotNull null
-        app.packageName.takeIf { app.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
-    }.distinct()
+    private fun system(found: List<ResolveInfo>): List<String> =
+        systemOnly(found).mapNotNull { it.component()?.packageName }.distinct()
+
+    private fun systemOnly(found: List<ResolveInfo>) = found.filter { r ->
+        val app = r.component()?.applicationInfo
+        app != null && app.flags and ApplicationInfo.FLAG_SYSTEM != 0
+    }
+
+    private fun ResolveInfo.component(): ComponentInfo? = activityInfo ?: serviceInfo
 
     private fun home() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
 

@@ -10,6 +10,7 @@ import com.mdmesh.core.apps.EssentialPackages
 import com.mdmesh.core.kiosk.EnrollmentHiddenApps
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.kiosk.SetupWizardRestart
+import com.mdmesh.core.telemetry.EventLog
 import kotlinx.coroutines.CoroutineScope
 
 /** [EnrollmentHiddenApps.Device] as Device Owner. A hidden app still counts as installed (MATCH_UNINSTALLED). */
@@ -17,11 +18,12 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
     private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
     private val admin = AdminReceiver.componentName(ctx)
     private val wizard = SetupWizardRestart(ctx)
+    private val events = EventLog(ctx) // kept until the first check-in, which comes after enrollment
 
     override fun installed(pkg: String) = runCatching {
         ctx.packageManager.getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
     }.isSuccess
-    override fun essential() = EssentialPackages(ctx).reasons()
+    override fun essential(requested: List<String>) = EssentialPackages(ctx).reasons(requested)
     override fun hide(pkg: String): Boolean {
         dpm.setApplicationHidden(admin, pkg, true)
         return isHidden(pkg)
@@ -34,6 +36,10 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
     override fun resumeDialogs() = quiet.resume()
     override fun log(message: String) {
         Log.i(TAG, message)
+    }
+    override fun report(detail: String) {
+        log("not hidden: $detail")
+        events.record(EnrollmentHiddenApps.REPORT, detail)
     }
 
     companion object {

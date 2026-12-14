@@ -52,6 +52,8 @@ class EnrollmentHideOrderTest {
     ) : EnrollmentHiddenApps.Device {
         val hidden = mutableSetOf<String>()
         val calls = mutableListOf<String>()
+        val reports = mutableListOf<String>()
+        var asked: List<String>? = null
         var restarts = 0
         var due = false
         var dialogs = "shown"
@@ -60,7 +62,7 @@ class EnrollmentHideOrderTest {
         var dieAtRestart = 0
 
         override fun installed(pkg: String) = pkg in installed
-        override fun essential() = essential
+        override fun essential(requested: List<String>) = essential.also { asked = requested }
         override fun hide(pkg: String): Boolean {
             calls += "hide $pkg"
             if (pkg in hideable) hidden += pkg
@@ -78,6 +80,7 @@ class EnrollmentHideOrderTest {
         override fun liftDialogs() { dialogs = "shown" }
         override fun resumeDialogs() { if (due) dialogs = "shown" }
         override fun log(message: String) = Unit
+        override fun report(detail: String) { reports += detail }
     }
 
     /** On disk: it outlives a process death, unlike the coroutines. */
@@ -99,12 +102,14 @@ class EnrollmentHideOrderTest {
         assertEquals(0, samsung.restarts)
     }
 
-    @Test fun `apps setup needs are never hidden`() = runTest {
+    @Test fun `apps setup needs are never hidden, and the server is told why`() = runTest {
         val device = FakeDevice(setOf("com.android.settings"), essential = mapOf("com.android.settings" to "Settings"))
-        EnrollmentHiddenApps.start(listOf("com.android.settings"), device, progress, this)
+        EnrollmentHiddenApps.start(listOf("com.android.settings", "com.absent.app"), device, progress, this)
         advanceUntilIdle()
         assertEquals(emptyList<String>(), device.calls)
         assertEquals(0, device.restarts)
+        assertEquals("asked about the apps on this device", listOf("com.android.settings"), device.asked)
+        assertEquals(listOf("com.android.settings: Settings"), device.reports)
     }
 
     @Test fun `crash dialogs held back, then the hide, the wizard restarted until setup completes`() = runTest {
@@ -127,6 +132,7 @@ class EnrollmentHideOrderTest {
         assertEquals(0, device.restarts)
         assertEquals(11, device.calls.count { it == "hide com.tblenovo.setup" })
         assertEquals("shown", device.dialogs)
+        assertEquals(listOf("com.tblenovo.setup: Android didn't hide it"), device.reports)
     }
 
     @Test fun `hidden on a retry once Device Owner, and the wizard is restarted then`() = runTest {

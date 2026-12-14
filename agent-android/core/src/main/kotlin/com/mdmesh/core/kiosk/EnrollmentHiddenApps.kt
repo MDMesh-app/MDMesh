@@ -41,8 +41,8 @@ object EnrollmentHiddenApps {
     interface Device {
         fun installed(pkg: String): Boolean
 
-        /** Package to the reason setup can't do without it ([com.mdmesh.core.apps.EssentialPackages]). */
-        fun essential(): Map<String, String>
+        /** Package to the reason setup can't do without it, when hiding [requested] (`EssentialPackages`). */
+        fun essential(requested: List<String>): Map<String, String>
         fun hide(pkg: String): Boolean
         fun isHidden(pkg: String): Boolean
 
@@ -55,7 +55,13 @@ object EnrollmentHiddenApps {
         fun liftDialogs()
         fun resumeDialogs()
         fun log(message: String)
+
+        /** Apps the QR named that stay visible, with why: logged, and sent to the server as a [REPORT] event. */
+        fun report(detail: String)
     }
+
+    /** The check-in event for apps not hidden; the console labels it. */
+    const val REPORT = "appsNotHidden"
 
     /** Where the restart sequence is, kept on disk so it resumes after a process death; a fake in tests. */
     interface Progress {
@@ -87,11 +93,11 @@ object EnrollmentHiddenApps {
      * crash dialogs held back, no restart.
      */
     fun start(packages: List<String>, device: Device, progress: Progress, scope: CoroutineScope) {
-        val essential = device.essential()
         val (here, absent) = packages.partition(device::installed)
+        val essential = device.essential(here)
         val (kept, targets) = here.partition { it in essential }
         if (absent.isNotEmpty()) device.log("not on this device: $absent")
-        if (kept.isNotEmpty()) device.log("not hidden, setup needs them: ${kept.map { "$it (${essential[it]})" }}")
+        if (kept.isNotEmpty()) device.report(kept.joinToString("; ") { "$it: ${essential[it]}" })
         if (targets.isEmpty()) return
         device.holdDialogs() // before anything is hidden: the wizard may crash over a hidden app's pages
         val missed = hideAll(targets, device::hide)
@@ -136,7 +142,7 @@ object EnrollmentHiddenApps {
                 device.holdDialogs()
                 left = hideAll(left, device::hide)
             }
-            if (left.isNotEmpty()) device.log("not hidden at enrollment (refused): $left")
+            if (left.isNotEmpty()) device.report(left.joinToString("; ") { "$it: Android didn't hide it" })
         }
         for ((i, wait) in RESTART_DELAYS_MS.withIndex().drop(done)) {
             if (!device.due()) delay(wait)

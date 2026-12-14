@@ -155,21 +155,17 @@ class DpmKioskGuardControl(
         }
     }.getOrNull()
 
-    // Each setter writes only when the device differs: a re-arm runs on every configuration apply.
+    // A re-arm runs on every configuration apply: the gate skips a value the device already has, and each setter
+    // reads back what it reports.
     override fun isUninstallBlocked(pkg: String): Boolean? = owner { dpm.isUninstallBlocked(admin, pkg) }
 
-    override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean {
-        fun isSo() = isUninstallBlocked(pkg) == blocked
-        return isSo() || (owner { writes.uninstallBlocked(pkg, blocked) } != null && isSo())
-    }
+    override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean =
+        owner { writes.uninstallBlocked(pkg, blocked) } != null && isUninstallBlocked(pkg) == blocked
 
     override fun holdsRestriction(key: String): Boolean? = owner { dpm.getUserRestrictions(admin).getBoolean(key) }
 
-    override fun setRestriction(key: String, on: Boolean): Boolean {
-        fun isSo() = holdsRestriction(key) == on
-        fun set() = owner { writes.restriction(key, on) }
-        return isSo() || (set() != null && isSo())
-    }
+    override fun setRestriction(key: String, on: Boolean): Boolean =
+        owner { writes.restriction(key, on) } != null && holdsRestriction(key) == on
 
     private fun runtimeOf(info: PackageInfo): List<String> =
         info.requestedPermissions.orEmpty().filter { perm ->

@@ -109,6 +109,22 @@ CI builds the instrumented tests but doesn't run them, so run this after changin
 skip unless running on an offline Device Owner Android emulator with no existing kiosk or saved/delivered
 configuration.
 
+### Device-policy read-back (manual)
+
+`DpmWrites` skips a write only on the Android versions in `VERIFIED_LEVELS`. Before adding one, run `DpmReadBackTest`
+on a fresh Device Owner emulator of that version ([enrollment loop](#adb-device-owner-dev-enrollment-loop)). It
+must pass: a skip means it didn't run there.
+
+```bash
+./gradlew :app:assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class com.mdmesh.agent.policy.DpmReadBackTest \
+  com.mdmesh.agent.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Its reboot pair runs with `-e rebootPhase write`, then a 60 s wait and `adb reboot`, then `-e rebootPhase check`
+(the rest of the class skips in either phase).
+
 ### Getting OFF Device Owner (dev cycle)
 
 A Device Owner cannot simply be uninstalled. To clear it:

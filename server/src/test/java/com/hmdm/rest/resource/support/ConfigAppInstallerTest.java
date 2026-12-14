@@ -80,6 +80,7 @@ public class ConfigAppInstallerTest {
         final List<AgentCommand> inserted = new ArrayList<>();
         FakeCommandDAO() { super(null, null, null, null); }
         @Override public void insert(AgentCommand command) { inserted.add(command); }
+        @Override public boolean insertNewestInstall(AgentCommand command) { inserted.add(command); return true; }
     }
 
     private static final class FakeWakeHub extends AgentWakeHub {

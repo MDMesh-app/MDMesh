@@ -74,7 +74,8 @@ public class ConfigAppInstaller {
     /**
      * Queue an {@code app.install} for every action=install app of the device's configuration
      * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored) is recorded as
-     * a failed command saying so instead of being sent. An app that fails to queue (a lookup or the database) is logged
+     * a failed command saying so instead of being sent. An install of the app still open on the device is replaced
+     * ({@link AgentCommandDAO#insertNewestInstall}). An app that fails to queue (a lookup or the database) is logged
      * and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
      *
      * @throws com.hmdm.persistence.DeviceGoneException the device was deleted meanwhile
@@ -91,10 +92,13 @@ public class ConfigAppInstaller {
         for (Application app : apps) {
             try {
                 AgentCommand cmd = installCommand(device, app, now);
-                commandDAO.insert(cmd);
                 if ("pending".equals(cmd.getStatus())) {
+                    // Sent again: it replaces an install of the app still open there. One a check-in or a rollout
+                    // queued at the same moment is open instead, so the app is on its way either way.
+                    commandDAO.insertNewestInstall(cmd);
                     queued++;
                 } else {
+                    commandDAO.insert(cmd);
                     failed++;
                 }
             } catch (DeviceGoneException e) {

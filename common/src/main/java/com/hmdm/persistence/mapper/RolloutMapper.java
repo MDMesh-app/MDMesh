@@ -67,16 +67,18 @@ public interface RolloutMapper {
     @Select({"SELECT COUNT(*) > 0 FROM agentRolloutCanary WHERE rolloutId = #{rolloutId} AND deviceNumber = #{deviceNumber}"})
     boolean isCanary(@Param("rolloutId") int rolloutId, @Param("deviceNumber") String deviceNumber);
 
-    /** Queues {@code cmd} unless the same command is already pending or delivered to the device. One statement closes
-     *  almost all of the window between a check-in re-queue and a create/promote loop; two transactions running at the
-     *  same instant can still both pass NOT EXISTS (READ COMMITTED), and the worst case is one duplicate install that
-     *  the agent's version check skips once the first has installed. @return rows inserted, 0 or 1. */
+    /** Queues {@code cmd} unless the same command, or an app.install of the same app, is already pending or delivered
+     *  to the device. Two at the same instant both pass NOT EXISTS (READ COMMITTED): the one-open-install index
+     *  (agentCommand_one_open_app_install) then makes the second wait for the first and insert nothing.
+     *  @return rows inserted, 0 or 1. */
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
             "origin, createdBy, createdByLogin, createdAs) " +
             "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
             "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs} " +
             "WHERE NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
-            "AND payload = #{payload} AND status IN ('pending','delivered'))"})
+            "AND payload = #{payload} AND status IN ('pending','delivered')) " +
+            "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +
+            "WHERE type = 'app.install' AND status IN ('pending','delivered') DO NOTHING"})
     int insertIfNotInFlight(AgentCommand cmd);
 
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' " +

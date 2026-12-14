@@ -61,7 +61,8 @@ import java.util.UUID;
  * <p>Authenticated admin resource for the from-scratch Android agent v1 protocol: mints enrollment
  * tokens and queues opaque commands. As with {@link AgentResource}, command {@code type}/{@code
  * payload} are not interpreted by the server, with one exception: an {@code app.install} is given the
- * APK's SHA-256 before it is queued (see {@link InstallIntegrity}).</p>
+ * APK's SHA-256 before it is queued (see {@link InstallIntegrity}), and replaces the device's open install of the same
+ * app.</p>
  */
 @Singleton
 @Path("/private/agent/v1")
@@ -69,6 +70,9 @@ import java.util.UUID;
 public class AgentAdminResource {
 
     private static final Logger logger = LoggerFactory.getLogger(AgentAdminResource.class);
+
+    static final String INSTALL_QUEUED_MEANWHILE =
+            "Cannot install: another install of this app was queued for the device at the same moment. Try again.";
 
     private AgentEnrollmentTokenDAO tokenDAO;
     private AgentCommandDAO commandDAO;
@@ -264,7 +268,9 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device. A device marked wiped is "
             + "refused (error.agent.command.wiped). The answer names missingCapability when the device's agent doesn't "
-            + "report the command's requiresCapability yet: the command waits for it, and expires if it never comes.")
+            + "report the command's requiresCapability yet: the command waits for it, and expires if it never comes. "
+            + "An app.install replaces the device's open (pending or delivered) install of the same app, which ends as "
+            + "expired.")
     @POST
     @Path("/devices/{deviceId}/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -316,6 +322,11 @@ public class AgentAdminResource {
             command = enqueue(device, type, devicePayload, body.getRequiresCapability(), configured);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "queue command");
+        }
+        if (command == null) {
+            logger.info("Agent command {} for device {} not queued: an install of the app was queued meanwhile", type,
+                    deviceId);
+            return Response.ERROR(INSTALL_QUEUED_MEANWHILE);
         }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
@@ -400,7 +411,9 @@ public class AgentAdminResource {
         return Response.ERROR("error.agent.device.unknown");
     }
 
-    /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it.
+    /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it. An
+     *  app.install replaces the device's open install of the same app ({@link AgentCommandDAO#insertNewestInstall}).
+     *  @return null when a check-in or a rollout queued an install of that app at the same moment
      *  @throws DeviceGoneException the device was deleted meanwhile */
     private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability,
                                  boolean configured) {
@@ -412,7 +425,11 @@ public class AgentAdminResource {
         command.setRequiresCapability(requiresCapability);
         command.setStatus("pending");
         command.setCreatedAt(System.currentTimeMillis());
-        commandDAO.insert(command);
+        if (!InstallIntegrity.INSTALL_TYPE.equals(type)) {
+            commandDAO.insert(command);
+        } else if (!commandDAO.insertNewestInstall(command)) {
+            return null;
+        }
         // Best effort: without a live connection it gets the command at its next check-in.
         wakeHub.wake(device.getNumber(), "commands");
         return command;
@@ -474,8 +491,13 @@ public class AgentAdminResource {
                     continue;
                 }
                 boolean reports = reportsCapability(device, req.getCommand().getRequiresCapability());
-                enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
-                        req.getCommand().getRequiresCapability(), configured);
+                if (enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
+                        req.getCommand().getRequiresCapability(), configured) == null) {
+                    logger.info("Bulk command {}: device {} skipped, an install of the app was queued meanwhile",
+                            type, id);
+                    skipped.add(id);
+                    continue;
+                }
                 queued++;
                 if (!reports) withoutCapability.add(id);
             } catch (ConfiguredKioskUnavailable e) {

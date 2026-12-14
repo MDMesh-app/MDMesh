@@ -16,6 +16,7 @@ import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.security.Actor;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import org.mybatis.guice.transactional.Transactional;
@@ -50,6 +51,37 @@ public class AgentCommandDAO {
     public void insert(AgentCommand command) {
         command.recordActor(Actor.current());
         DeviceGoneException.guard(command.getDeviceNumber(), () -> mapper.insert(command));
+    }
+
+    /** The reason an open app.install ends with when a newer install of the same app replaces it. */
+    public static final String SUPERSEDED_INSTALL = "superseded by a newer install of this app";
+    static final Set<String> ONE_OPEN_INSTALL = Collections.singleton("agentcommand_one_open_app_install");
+
+    /**
+     * Queues {@code command}, a pending app.install a person asked for, as the device's one open install of its app:
+     * the newest wins, so one still open there (an older version, or one whose result was lost) ends first as
+     * {@link #SUPERSEDED_INSTALL}.
+     *
+     * @return false when a check-in or a rollout queued an install of the app in between: that one is open instead
+     * @throws DeviceGoneException the device was deleted meanwhile
+     */
+    public boolean insertNewestInstall(AgentCommand command) {
+        try {
+            replaceOpenInstall(command);
+            return true;
+        } catch (RuntimeException e) {
+            if (!SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, ONE_OPEN_INSTALL)) throw e;
+            return false;
+        }
+    }
+
+    /** {@link #insertNewestInstall}'s writes, in one transaction so an insert that fails leaves the open install as
+     *  it was. Callers use insertNewestInstall, which reads the refusal. */
+    @Transactional
+    public void replaceOpenInstall(AgentCommand command) {
+        mapper.supersedeOpenInstall(command.getDeviceNumber(), command.getPayload(), command.getCreatedAt(),
+                SUPERSEDED_INSTALL);
+        insert(command);
     }
 
     public List<AgentCommand> listPending(String deviceNumber) {

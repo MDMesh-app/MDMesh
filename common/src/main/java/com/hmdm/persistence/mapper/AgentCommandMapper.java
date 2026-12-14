@@ -29,6 +29,14 @@ public interface AgentCommandMapper {
             before = false, resultType = int.class)
     void insert(AgentCommand command);
 
+    /** Ends the device's open app.install of the app {@code payload} installs as 'expired' with {@code detail}: a
+     *  late device result still overwrites it ({@link #markResultWithTime}). @return rows ended, 0 or 1. */
+    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, detail = #{detail} " +
+            "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND status IN ('pending','delivered') " +
+            "AND mdmesh_install_package(payload) = mdmesh_install_package(#{payload})"})
+    int supersedeOpenInstall(@Param("deviceNumber") String deviceNumber, @Param("payload") String payload,
+                             @Param("now") long now, @Param("detail") String detail);
+
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND status = 'pending' ORDER BY id"})
     List<AgentCommand> listPending(@Param("deviceNumber") String deviceNumber);
 

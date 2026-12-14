@@ -88,7 +88,13 @@ class KioskGuard(
     @Volatile
     private var cached: GuardRecord? = null
 
-    /** Guards [cached] and the record's writes against [remember], which runs outside the kiosk lock. */
+    /**
+     * Guards [cached] and the record's writes against [remember], which runs outside the kiosk lock, and makes
+     * [rememberIfHeld] and the disarm's Factory reset step one step each. Lock order: the configuration's lock, the
+     * kiosk lock, [grantLock], then this; under it only this object's own monitor ([record]), the wipe hold's
+     * ([wiping]), device calls, and the record store (which waits on its own write lock, private to it and taking no
+     * other), none of which takes a lock above it.
+     */
     private val recordLock = Any()
 
     /** A setting was [remember]ed in this process: a save from an older copy keeps it. */
@@ -248,13 +254,19 @@ class KioskGuard(
         setUninstallBlocked(unblock, false, failures)
         kioskRestrictions.forEach { setRestriction(it, false, failures) }
         val resetBefore = failures.size
-        factoryResetAfterKiosk(rec)?.let { blocked ->
-            // A wipe under way keeps it lifted; its own end re-applies the configuration.
-            if (!(blocked && wiping())) setRestriction(FACTORY_RESET, blocked, failures)
+        // One step against [rememberIfHeld], from the record as it is now: a setting remembered since the read above is
+        // the one put back, and one that comes after finds Factory reset no longer held and applies itself.
+        synchronized(recordLock) {
+            val live = rec?.let { cached ?: it }
+            factoryResetAfterKiosk(live)?.let { blocked ->
+                // A wipe under way keeps it lifted; its own end re-applies the configuration.
+                if (!(blocked && wiping())) setRestriction(FACTORY_RESET, blocked, failures)
+            }
+            // Factory reset is the configuration's again: from here on the guard no longer holds it, even if a later
+            // step leaves the record for another run (an Allow then applies, never reported deferred on an unblocked
+            // device).
+            if (live != null && failures.size == resetBefore) save(live.copy(releasing = true))
         }
-        // Factory reset is the configuration's again: from here on the guard no longer holds it, even if a later step
-        // leaves the record for another run (an Allow then applies, never reported deferred on an unblocked device).
-        if (rec != null && failures.size == resetBefore) save(rec.copy(releasing = true))
         // Forgotten last, and only when everything is back: otherwise the next run finishes it.
         if (failures.isEmpty() && !forget()) failures += "its record could not be cleared"
         if (failures.isEmpty()) info("disarmed")
@@ -541,6 +553,17 @@ class KioskGuard(
      * managed by the configuration: the caller reports anything else as failed, so it is sent again, never lost.
      */
     override fun remember(blocked: Boolean): Boolean = persist(blocked) || factoryResetSetting() != null
+
+    /** Under the record's lock, so no disarm passes its Factory reset step between the check and the record. */
+    override fun rememberIfHeld(blocked: Boolean): Boolean? = synchronized(recordLock) {
+        when {
+            held() -> remember(blocked)
+            // A disarm left unfinished: the run that finishes it puts back what the record says, so it must say this.
+            // Applied now only once kept, so that run can't undo it.
+            record()?.releasing == true -> if (remember(blocked)) null else false
+            else -> null
+        }
+    }
 
     private fun persist(blocked: Boolean): Boolean = synchronized(recordLock) {
         // No readable record (lost, or unreadable now): nothing would carry it to the exit, so it isn't kept.

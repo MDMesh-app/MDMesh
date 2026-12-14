@@ -103,7 +103,9 @@ class DpmReadBackTest {
         assumeTrue("Requires a disposable Device Owner emulator", dpm.isDeviceOwnerApp(admin.packageName))
     }
 
+    /** Skipped in a reboot phase: it would undo the held values, whatever order JUnit picks. */
     @Test fun everyGatedGetterReadsBackWhatItsSetterWrote() {
+        assumeTrue("runs without -e rebootPhase", rebootPhase == null)
         probes().forEach { it.readBackEach() }
         exitOrder()
         assertNoMisses()

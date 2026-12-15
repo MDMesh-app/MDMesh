@@ -1,5 +1,5 @@
 // Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
-// The configuration for new devices: set on Settings → Enrollment (once offering what this browser used to pre-select
+// The configuration for new devices: set on Settings → Enrollment (offering what this browser used to pre-select
 // on Enroll), and named by Enroll's first option. Through the real routes, against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,7 +47,7 @@ describe('Settings: the configuration for new devices', () => {
     const box = await select();
     await waitFor(() => expect(selectValue(box)).toBe('7'));
     expect(box.getAttribute('aria-describedby')).toBe('v2-settings-new-devices-help');
-    expect(screen.getByText(/Codes made with Use the server default, including ones already shared/)).toBeTruthy();
+    expect(screen.getByText(/Codes made with the server default on Enroll, including ones already shared/)).toBeTruthy();
     chooseOption(box, 'None (codes must name a configuration)');
     await waitFor(() => expect(puts(fetch)).toEqual([{ configurationId: null }]));
     await waitFor(() => expect(selectValue(box)).toBe(''));
@@ -69,7 +69,7 @@ describe('Settings: the configuration for new devices', () => {
     await settled();
   });
 
-  it('offers once what this browser used to pre-select on Enroll', async () => {
+  it('offers what this browser used to pre-select on Enroll, and forgets it once used', async () => {
     localStorage.setItem(OLD_PICK, '8');
     const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
     const nudge = await screen.findByText(/This browser used to pre-select Lobby on Enroll/, undefined, LOAD);

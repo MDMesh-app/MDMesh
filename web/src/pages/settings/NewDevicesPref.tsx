@@ -15,7 +15,7 @@ import { LinkButton, Select } from '../../ui';
 
 /**
  * What earlier consoles kept in this browser as Enroll's pre-selected configuration. The server's configuration for
- * new devices replaces it: Settings offers it once, then forgets it.
+ * new devices replaces it: Settings offers it until it is used or dismissed, then forgets it.
  */
 const OLD_PICK_KEY = 'mdmesh-default-config';
 
@@ -23,7 +23,7 @@ const messages = defineMessages({
   label: { id: 'settings.newDevices.label', defaultMessage: 'Configuration for new devices' },
   help: {
     id: 'settings.newDevices.help',
-    defaultMessage: 'Codes made with Use the server default, including ones already shared, enroll into this.',
+    defaultMessage: 'Codes made with the server default on Enroll, including ones already shared, enroll into this.',
   },
   several: {
     id: 'settings.newDevices.several',

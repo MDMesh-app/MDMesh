@@ -298,6 +298,56 @@ describe('the Delete dialog says what still uses the configuration', () => {
     expect(deleteButton(dialog)).toHaveProperty('disabled', true);
   });
 
+  it('devices that are all wiped: the link opens the Wiped filter', async () => {
+    const { dialog } = await ask({ devices: 1, wiped: 1 });
+    expect(dialog.getByRole('link', { name: 'Show them on Devices' }).getAttribute('href')).toBe(
+      '/devices?status=wiped&config=7',
+    );
+  });
+
+  it('while new devices are being moved, the dialog waits and Delete doesn’t say it is deleting', async () => {
+    const { fetch, dialog } = await ask({ newDevices: true });
+    const base = fetch.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    fetch.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await held;
+      return base(input, init);
+    });
+    chooseOption(dialog.getByLabelText('Configuration for new devices'), 'Lobby');
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true));
+    expect(deleteButton(dialog).getAttribute('aria-disabled')).toBeNull();   // not pending: it isn't deleting
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    release();
+    await waitFor(() => expect(deleteButton(dialog)).toHaveProperty('disabled', false));
+    await loaded();
+  });
+
+  it('a late answer for one configuration never shows in the next one’s dialog', async () => {
+    const { fetch, dialog, use } = await ask({});
+    const base = fetch.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    use({ devices: 1 });
+    fetch.mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.use', data: null }));
+      }
+      if (String(input).endsWith(USAGE)) await held;
+      return base(input, init);
+    });
+    fireEvent.click(deleteButton(dialog));
+    expect(await dialog.findByText('Devices still use this configuration.')).toBeTruthy();
+    // Warehouse's usage is fetched again after the refusal; Lobby's dialog opens before it answers.
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const lobby = (await askDelete('Lobby')).dialog;
+    release();
+    await loaded();
+    expect(lobby.queryByText(/still uses? this configuration/)).toBeNull();
+    expect(deleteButton(lobby)).toHaveProperty('disabled', false);
+  });
+
   it('a refusal after the click stays in the dialog and says what uses it now', async () => {
     const { fetch, dialog, use } = await ask({});
     const base = fetch.getMockImplementation()!;

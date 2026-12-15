@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
 import { Link } from 'react-router';
 import {
@@ -278,6 +278,7 @@ export function DeleteConfigModal({
   const canSetNewDevices = usePermission(CORE_ACTION_ACCESS.setNewDevices);
   const canStopCodes = usePermission(CORE_ACTION_ACCESS.editDevices);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [usage, setUsage] = useState<ConfigurationUsage | null>(null);
   const [others, setOthers] = useState<{ id: number; name: string }[]>([]);
   const [stopCodes, setStopCodes] = useState(false);
@@ -286,39 +287,42 @@ export function DeleteConfigModal({
   const shown = useStickyValue(target);
   const id = target?.id;
 
-  const load = useCallback(
-    (signal?: AbortSignal) => {
-      if (id == null) return;
-      getConfigurationUsage(id, signal)
-        .then(async (u) => {
-          const known = u && typeof u.devices === 'number' ? u : null;
-          // The configurations it could hand new devices to.
-          if (known?.newDevices) setOthers((await listConfigurationNames()).filter((c) => c.id !== id));
-          if (!signal?.aborted) setUsage(known);
-        })
-        .catch(() => setUsage(null));
-    },
-    [id],
-  );
+  // One load at a time: a newer one, another configuration's dialog or closing it drops an older answer.
+  const loading = useRef<AbortController | null>(null);
+  const load = useCallback(() => {
+    loading.current?.abort();
+    if (id == null) return;
+    const ctl = new AbortController();
+    loading.current = ctl;
+    getConfigurationUsage(id, ctl.signal)
+      .then(async (u) => {
+        const known = u && typeof u.devices === 'number' ? u : null;
+        // The configurations it could hand new devices to.
+        const rest = known?.newDevices ? ((await listConfigurationNames()) ?? []).filter((c) => c.id !== id) : [];
+        if (ctl.signal.aborted) return;
+        setOthers(rest);
+        setUsage(known);
+      })
+      .catch(() => !ctl.signal.aborted && setUsage(null));
+  }, [id]);
 
   useEffect(() => {
     setUsage(null);
     setStopCodes(false);
     setError(null);
-    const ctl = new AbortController();
-    load(ctl.signal);
-    return () => ctl.abort();
+    load();
+    return () => loading.current?.abort();
   }, [load]);
 
   async function moveNewDevices(value: string) {
-    setBusy(true);
+    setMoving(true);
     setError(null);
     try {
       await setNewDevicesConfiguration(value ? Number(value) : null);
     } catch (e) {
       setError(errMessage(e));
     } finally {
-      setBusy(false);
+      setMoving(false);
       load();
     }
   }
@@ -351,21 +355,21 @@ export function DeleteConfigModal({
   return (
     <Modal
       open={target != null}
-      onClose={busy ? () => undefined : onClose}
+      onClose={busy || moving ? () => undefined : onClose}
       role="alertdialog"
       size="sm"
       title="Delete configuration?"
       description={shown ? `“${shown.name}” and its settings are deleted for good.` : undefined}
       footer={
         <>
-          <Button size="lg" onClick={onClose} disabled={busy}>
+          <Button size="lg" onClick={onClose} disabled={busy || moving}>
             Cancel
           </Button>
           <Button
             size="lg"
             variant="danger-primary"
             onClick={() => void go()}
-            disabled={blocked}
+            disabled={blocked || moving}
             pending={busy}
             pendingLabel={intl.formatMessage(deleteText.deleting)}
           >
@@ -382,7 +386,7 @@ export function DeleteConfigModal({
           {usage && shown?.id != null ? (
             <>
               {' '}
-              <Link to={`${paths.devices}?config=${shown.id}`}>{intl.formatMessage(deleteText.devicesLink)}</Link>
+              <Link to={`${paths.devices}?${wiped === devices ? 'status=wiped&' : ''}config=${shown.id}`}>{intl.formatMessage(deleteText.devicesLink)}</Link>
             </>
           ) : null}
         </p>
@@ -393,7 +397,7 @@ export function DeleteConfigModal({
           {others.length === 0 ? <p>{intl.formatMessage(deleteText.onlyOne)}</p> : null}
           {canSetNewDevices ? (
             <Field label={intl.formatMessage(deleteText.newDevicesChoose)}>
-              <Select value={String(id)} disabled={busy} onChange={(e) => void moveNewDevices(e.target.value)}>
+              <Select value={String(id)} disabled={busy || moving} onChange={(e) => void moveNewDevices(e.target.value)}>
                 <option value={String(id)} disabled>
                   {shown?.name}
                 </option>

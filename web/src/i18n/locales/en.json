@@ -211,7 +211,7 @@
     "defaultMessage": "Couldn’t load it."
   },
   "settings.newDevices.help": {
-    "defaultMessage": "Codes made with Use the server default, including ones already shared, enroll into this."
+    "defaultMessage": "Codes made with the server default on Enroll, including ones already shared, enroll into this."
   },
   "settings.newDevices.label": {
     "defaultMessage": "Configuration for new devices"

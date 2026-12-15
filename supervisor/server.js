@@ -121,9 +121,9 @@ let lastPollAt = 0;
 // the record says whether the supervisor moves (self-update.sh records "running" before it starts the helper).
 const SUPERVISOR_UPDATE_FILE = path.join(path.dirname(AUTO_FILE), 'supervisor-update.json');
 let deciding = null;
+const readRecord = () => { try { return JSON.parse(fs.readFileSync(SUPERVISOR_UPDATE_FILE, 'utf8')); } catch { return null; } };
 const status = () => {
-  let record = null;
-  try { record = JSON.parse(fs.readFileSync(SUPERVISOR_UPDATE_FILE, 'utf8')); } catch { /* none */ }
+  const record = readRecord();
   const pending = deciding && !(record && record.state === 'running');
   return { ...state, supervisorUpdate: pending ? { state: 'pending' } : record };
 };
@@ -137,8 +137,23 @@ function selfUpdate(afterRun = false) {
     if (deciding === child) deciding = null;
     const text = `${out || ''}${errOut || ''}`.trim();
     if (text || err) console.log('[self-update]', text || String(err.message));
+    settleRecord();
   });
   if (afterRun) deciding = child;
+}
+/** A `running` record outlives its run when self-update.sh or its helper dies before writing how it ended. Once
+ *  self-update.sh has exited (this one, or the one the first poll after a start runs) and the helper is gone (docker
+ *  wait answers at once when there is none, else when it exits), a record still `running` is recorded failed. When
+ *  docker can't say, it is left. */
+const HELPER = `${process.env.COMPOSE_PROJECT_NAME || 'mdmesh'}-supervisor-update`;
+function settleRecord() {
+  if ((readRecord() || {}).state !== 'running') return;
+  cp.execFile('docker', ['wait', HELPER], (err, out, errOut) => {
+    const r = readRecord();
+    if ((err && !/No such container/.test(errOut)) || !r || r.state !== 'running') return;
+    saveJson(SUPERVISOR_UPDATE_FILE, { ...r, state: 'failed', at: Date.now(), error: 'the supervisor update stopped '
+      + 'before it finished; its log is supervisor-update.log in the install directory' }, 'self-update');
+  });
 }
 /** Write `value` as JSON to a temp file renamed over `file` (like ensureApk), so a crash mid-write never leaves a torn
  *  file (a torn auto.json would silently drop the skip at the next start). `tag` names it in the log. */

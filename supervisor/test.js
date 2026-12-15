@@ -1025,8 +1025,14 @@ case "$*" in
     esac;;
   # The supervisor (self-update.sh): its containers (STUB_SUP_IDS, default one), the running one's image
   # (STUB_SUP_IMAGE) and whether it still runs (STUB_OLD_RUNNING: true, false, gone, or down for no answer), the new one's state (STUB_NEW_STATE), and the
-  # helper container (STUB_HELPER: running or exited; unset, there is none).
+  # helper container (STUB_HELPER: running or exited; unset, there is none). docker wait (server.js) on the helper:
+  # STUB_WAIT seconds until it exits, or down for no answer; unset, there is none.
   "compose ps -q supervisor"|"compose ps -a -q supervisor") printf '%s\n' \${STUB_SUP_IDS-sup1};;
+  "wait "*) case "\${STUB_WAIT:-}" in
+      '') echo "Error response from daemon: No such container: $2" >&2; exit 1;;
+      down) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2; exit 1;;
+      *) sleep "$STUB_WAIT"; echo 0;;
+    esac;;
   "container inspect "*)
     case "$*" in
       *-supervisor-update) [ -n "\${STUB_HELPER:-}" ] || { echo "Error: No such container" >&2; exit 1; }
@@ -3520,7 +3526,7 @@ t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with
     tt.after(async () => { await stopChild(sup && sup.child); if (d) cleanDeploy(d); });
     const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
     for (const applySupported of ['1', '0']) {
-      d = suDeploy();
+      d = suDeploy({ STUB_WAIT: '2' }); // the helper exits 2 s after it starts, without writing how it ended
       fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' }));
       // BACKUP_DIR: where self-update.sh records, beside AUTO_FILE as in the image (both /backups).
       sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: applySupported, COMPOSE_PROJECT_DIR: d.project, BACKUP_DIR: d.dir }, /supervisor on/);
@@ -3529,6 +3535,8 @@ t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with
         await waitFor(() => /\[self-update\] updating the supervisor from 0\.0\.1 to 0\.0\.2/.test(sup.log()), 'its log line');
         const { state, from, to } = (await status()).supervisorUpdate;
         a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'the new record replaced the failed one');
+        await waitFor(async () => (await status()).supervisorUpdate.state === 'failed', 'the record of a helper gone without one', 10000);
+        a.match((await status()).supervisorUpdate.error, /stopped before it finished/);
       } else {
         a.deepEqual((await status()).supervisorUpdate, { state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' });
         await waitFor(async () => (await status()).checkedAt, 'the poll');
@@ -3538,6 +3546,25 @@ t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with
       fs.rmSync(path.join(d.dir, 'supervisor-update.json'));
       a.ok('supervisorUpdate' in (await status()));
       a.equal((await status()).supervisorUpdate, null);
+      await stopChild(sup.child); cleanDeploy(d); sup = null; d = null;
+    }
+  });
+
+t.test('server.js: a running record left by a self-update.sh or helper that is gone is recorded failed at start; kept while docker cannot say',
+  { timeout: 30000 }, async (tt) => {
+    const fs = require('fs'), path = require('path');
+    let sup = null, d = null;
+    tt.after(async () => { await stopChild(sup && sup.child); if (d) cleanDeploy(d); });
+    for (const wait of ['', 'down']) {
+      // No supervisor container to read: self-update.sh exits at once, leaving the record from before the start.
+      d = suDeploy({ STUB_SUP_IDS: '', STUB_WAIT: wait });
+      fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'running', from: '0.0.1', to: '0.0.2', at: 1 }));
+      sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', COMPOSE_PROJECT_DIR: d.project, BACKUP_DIR: d.dir }, /supervisor on/);
+      await waitFor(() => d.calls().includes('wait mdmesh-supervisor-update'), 'docker wait on the helper');
+      await new Promise((r) => setTimeout(r, 500));
+      const { state, from, to, error } = (await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json()).supervisorUpdate;
+      if (wait === 'down') a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'left while docker cannot say');
+      else a.deepEqual([state, from, to, /stopped before it finished/.test(error)], ['failed', '0.0.1', '0.0.2', true]);
       await stopChild(sup.child); cleanDeploy(d); sup = null; d = null;
     }
   });

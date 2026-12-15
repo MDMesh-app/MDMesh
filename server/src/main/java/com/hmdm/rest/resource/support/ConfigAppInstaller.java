@@ -93,8 +93,9 @@ public class ConfigAppInstaller {
             try {
                 AgentCommand cmd = installCommand(device, app, now);
                 if ("pending".equals(cmd.getStatus())) {
-                    // Sent again: it replaces an install of the app still open there. One a check-in or a rollout
-                    // queued at the same moment is open instead, so the app is on its way either way.
+                    // Sent again: it replaces an install of the app still open there. One a check-in, a rollout or
+                    // another console install queued at the same moment is open instead, so the app is on its way
+                    // either way.
                     commandDAO.insertNewestInstall(cmd);
                     queued++;
                 } else {

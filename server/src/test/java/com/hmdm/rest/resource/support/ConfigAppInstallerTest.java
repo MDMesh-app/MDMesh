@@ -78,9 +78,15 @@ public class ConfigAppInstallerTest {
 
     private static final class FakeCommandDAO extends AgentCommandDAO {
         final List<AgentCommand> inserted = new ArrayList<>();
+        /** The ones queued as the device's newest install of their app. */
+        final List<AgentCommand> newest = new ArrayList<>();
         FakeCommandDAO() { super(null, null, null, null); }
         @Override public void insert(AgentCommand command) { inserted.add(command); }
-        @Override public boolean insertNewestInstall(AgentCommand command) { inserted.add(command); return true; }
+        @Override public boolean insertNewestInstall(AgentCommand command) {
+            inserted.add(command);
+            newest.add(command);
+            return true;
+        }
     }
 
     private static final class FakeWakeHub extends AgentWakeHub {
@@ -215,5 +221,17 @@ public class ConfigAppInstallerTest {
         ConfigAppInstaller.Queued result = installer.enqueueConfigApps(device);
         assertEquals(1, result.getQueued());
         assertEquals(1, result.getFailed());
+    }
+
+    /** A queued app replaces an install of it still open on the device; one recorded as failed is a row beside it. */
+    @Test
+    public void aQueuedAppReplacesTheOpenInstallOfIt() throws Exception {
+        configApp(25, "com.k", "http://apks.lan/k.apk", null);
+        configApp(26, "com.l", "http://mdm.lan:8080/files/l.apk", null);
+        installer.enqueueConfigApps(device);
+        assertEquals(2, commands.inserted.size());
+        assertEquals(1, commands.newest.size());
+        assertEquals("pending", commands.newest.get(0).getStatus());
+        assertEquals("com.l", M.readTree(commands.newest.get(0).getPayload()).get("packageName").asText());
     }
 }

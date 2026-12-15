@@ -324,8 +324,8 @@ public class AgentAdminResource {
             return deviceGone(deviceId, "queue command");
         }
         if (command == null) {
-            logger.info("Agent command {} for device {} not queued: an install of the app was queued meanwhile", type,
-                    deviceId);
+            logger.info("Agent command {} for device {} not queued: another install of the app (a check-in, a rollout or "
+                    + "another console install) was queued at the same moment", type, deviceId);
             return Response.ERROR(INSTALL_QUEUED_MEANWHILE);
         }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
@@ -413,7 +413,8 @@ public class AgentAdminResource {
 
     /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it. An
      *  app.install replaces the device's open install of the same app ({@link AgentCommandDAO#insertNewestInstall}).
-     *  @return null when a check-in or a rollout queued an install of that app at the same moment
+     *  @return null when a check-in, a rollout or another console install queued an install of that app at the
+     *  same moment
      *  @throws DeviceGoneException the device was deleted meanwhile */
     private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability,
                                  boolean configured) {
@@ -493,8 +494,8 @@ public class AgentAdminResource {
                 boolean reports = reportsCapability(device, req.getCommand().getRequiresCapability());
                 if (enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
                         req.getCommand().getRequiresCapability(), configured) == null) {
-                    logger.info("Bulk command {}: device {} skipped, an install of the app was queued meanwhile",
-                            type, id);
+                    logger.info("Bulk command {}: device {} skipped, another install of the app (a check-in, a rollout "
+                            + "or another console install) was queued at the same moment", type, id);
                     skipped.add(id);
                     continue;
                 }

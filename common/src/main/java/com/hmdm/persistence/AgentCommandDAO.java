@@ -62,7 +62,8 @@ public class AgentCommandDAO {
      * the newest wins, so one still open there (an older version, or one whose result was lost) ends first as
      * {@link #SUPERSEDED_INSTALL}.
      *
-     * @return false when a check-in or a rollout queued an install of the app in between: that one is open instead
+     * @return false when a check-in, a rollout or another console install queued an install of the app in between
+     * (of two sent at once, the one that commits first): that one is open instead
      * @throws DeviceGoneException the device was deleted meanwhile
      */
     public boolean insertNewestInstall(AgentCommand command) {

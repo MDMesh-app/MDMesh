@@ -136,6 +136,24 @@ public class OpenAppInstallPgTest {
     }
 
     @Test
+    public void aConsoleInstallThatFailsToGoInLeavesTheOpenOneAsItWas() throws Exception {
+        devices("oi-6");
+        int open = row("oi-6", "app.install", install("com.example.pos", 1), "delivered");
+        // The insert fails after the open install was ended: the two writes are one transaction, so neither stays.
+        DB.sql("CREATE FUNCTION oi_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+                "CREATE TRIGGER oi_refuse BEFORE INSERT ON agentCommand FOR EACH ROW EXECUTE FUNCTION oi_refuse()");
+        try {
+            DB.get(AgentCommandDAO.class).insertNewestInstall(command("oi-6", install("com.example.pos", 2)));
+            fail("the insert went in");
+        } catch (RuntimeException expected) {
+            assertTrue(String.valueOf(expected), String.valueOf(expected).contains("refused"));
+        } finally {
+            DB.sql("DROP TRIGGER oi_refuse ON agentCommand", "DROP FUNCTION oi_refuse()");
+        }
+        assertEquals("delivered|-", status(open));
+    }
+
+    @Test
     public void checkInsAndRolloutsAtTheSameMomentQueueOneInstall() throws Exception {
         devices("oi-4");
         RolloutDAO rollouts = DB.get(RolloutDAO.class);

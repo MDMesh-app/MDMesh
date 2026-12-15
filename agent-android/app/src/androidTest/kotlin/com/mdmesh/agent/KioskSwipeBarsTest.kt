@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.telecom.TelecomManager
@@ -43,13 +44,14 @@ import kotlin.math.abs
 class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
     private enum class Edge { TOP, BOTTOM, LEFT, RIGHT }
 
-    /** What the bars may hold: Back alone ([BUTTONS]), nothing ([GESTURES]), or Back alone from SystemUI ([TABLET]). */
-    private enum class Nav { BUTTONS, GESTURES, TABLET }
+    /** What the bars may hold: Back alone ([BUTTONS]) or nothing ([GESTURES]). */
+    private enum class Nav { BUTTONS, GESTURES }
 
     private val standIn get() = instrumentation.context.packageName
     private val notes = StringBuilder()
     private var navigationOverlay: String? = null
     private var resized = false
+    private var powerLongPress: String? = null
 
     @Before
     fun setUp() {
@@ -67,6 +69,10 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
             shell("wm density reset")
         }
         navigationOverlay?.let { shell("cmd overlay enable-exclusive --category $it") }
+        powerLongPress?.let {
+            val put = if (it == "null") "delete global $POWER_LONG_PRESS" else "put global $POWER_LONG_PRESS $it"
+            shell("settings $put")
+        }
         File(context.getExternalFilesDir(null), "kiosk-swipe-bars.txt").appendText(notes.toString())
     }
 
@@ -75,6 +81,7 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         navigation(THREE_BUTTON)
         enterKiosk()
         for (behavior in BEHAVIORS) for (edge in Edge.entries) swipe(behavior, edge, Nav.BUTTONS)
+        pullOnTheShownStatusBar()
         backStaysInTheKiosk {
             swipe(Edge.BOTTOM)
             val back = awaitValue("a Back button after a swipe") { actionable().firstOrNull(::isBack) }
@@ -88,19 +95,16 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         navigation(GESTURAL)
         enterKiosk()
         for (behavior in BEHAVIORS) for (edge in listOf(Edge.TOP, Edge.BOTTOM)) swipe(behavior, edge, Nav.GESTURES)
+        pullOnTheShownStatusBar()
         backStaysInTheKiosk { swipe(Edge.LEFT) }
     }
 
-    /** 12L+ tablets may draw a taskbar instead of SystemUI's navigation bar: what it shows is recorded. */
+    /** On a tablet the launcher may draw a taskbar instead of SystemUI's navigation bar: it is held to the same. */
     @Test
-    fun onATabletTheBarsHoldOnlyBack() = runBlocking {
-        resized = true
-        shell("wm size $TABLET_SIZE")
-        shell("wm density $TABLET_DENSITY")
-        awaitCondition { context.resources.configuration.smallestScreenWidthDp >= TABLET_DP }
-        enterKiosk()
-        for (behavior in BEHAVIORS) for (edge in listOf(Edge.TOP, Edge.BOTTOM)) swipe(behavior, edge, Nav.TABLET)
-    }
+    fun onATabletWithButtonsTheBarsHoldOnlyBack() = runBlocking { onATablet(THREE_BUTTON, Nav.BUTTONS) }
+
+    @Test
+    fun onATabletWithGesturesTheBarsHoldNothing() = runBlocking { onATablet(GESTURAL, Nav.GESTURES) }
 
     /** The control: with the shade allowed, the same probe sees it open, so "no shade" isn't a blind probe. */
     @Test
@@ -110,32 +114,26 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         swipe(Edge.TOP)
         awaitBarsShown(TRANSIENT, "control")
         swipe(Edge.TOP, SHADE_PULL)
-        awaitValue("an open shade over the app") { shot().takeIf { it.share(MIDDLE, MAGENTA, GREEN) < SHOWN } }
+        val shade = awaitValue("an open shade over the app") {
+            shot().takeIf { it.share(MIDDLE, MAGENTA, GREEN) < SHOWN }
+        }
+        save(shade, "control shade")
     }
 
-    /** Emergency calls start from the power menu, which the kiosk leaves on unless its hardware buttons are locked. */
+    /** The power menu, which the kiosk leaves on unless its hardware buttons are locked, still opens. */
     @Test
     fun thePowerMenuStillOpensInTheKiosk() = runBlocking {
         enterKiosk()
         show(TRANSIENT)
-        shell("input keyevent --longpress KEYCODE_POWER")
-        val entries = awaitValue("the power menu") { powerMenu().ifEmpty { null } }
-        notes.appendLine("power menu: $entries")
-        // Its Emergency entry, where there is one: what lock task did with it (Lock screen is Block here).
-        val emergency = ui.windows.flatMap { all(it.root) }
-            .firstOrNull { (it.text ?: it.contentDescription)?.toString().equals("Emergency", ignoreCase = true) }
-        if (emergency != null) {
-            emergency.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            SystemClock.sleep(REVEAL_MS)
-            notes.appendLine("power menu Emergency, Lock screen Block: ${front()} in front")
-        }
-        if (front() != standIn || powerMenu().isNotEmpty()) shell("input keyevent KEYCODE_BACK")
+        notes.appendLine("power menu: ${openPowerMenu()}")
+        shell("input keyevent KEYCODE_BACK")
         awaitCondition { powerMenu().isEmpty() && front() == standIn }
     }
 
     /**
-     * Lock task lets the emergency dialer through only with the Lock screen setting allowed, and then the phone's own
-     * dialer app too (docs/KIOSK.md). Each is opened and closed again; no number is ever typed.
+     * Lock task lets Android's emergency dialer through only with the Lock screen setting allowed, and then the phone's
+     * own dialer app too (docs/KIOSK.md). The power menu's Emergency button opens nothing with Block, and with Allow
+     * only Android's emergency dialer, if anything. Each is opened and closed again; no number is ever typed.
      */
     @Test
     fun emergencyCallsNeedTheLockScreenAllowed() = runBlocking {
@@ -148,11 +146,26 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         )
         val phone = requireNotNull(dialer)
         enterKiosk()
+        expect(powerMenuEmergency() == null) { "Lock screen Block: the power menu's Emergency opened a dialer" }
         expect(!opens(emergency)) { "Lock screen Block: the emergency dialer opened" }
         expect(!opens(phone)) { "Lock screen Block: the phone dialer opened" }
         enterKiosk(KioskFeaturesDto(keyguard = true))
         expect(opens(emergency)) { "Lock screen Allow: the emergency dialer didn't open" }
         expect(opens(phone)) { "Lock screen Allow: the phone dialer didn't open" }
+        // On Pixels it opens Google's Safety app instead, which lock task doesn't exempt: nothing opens.
+        val viaMenu = powerMenuEmergency()
+        val android = context.packageManager.resolveActivity(emergency, 0)?.activityInfo?.packageName
+        expect(viaMenu == null || viaMenu == android) { "Lock screen Allow: power menu's Emergency opened $viaMenu" }
+    }
+
+    private suspend fun onATablet(mode: Int, nav: Nav) {
+        navigation(mode)
+        resized = true
+        shell("wm size $TABLET_SIZE")
+        shell("wm density $TABLET_DENSITY")
+        awaitCondition { context.resources.configuration.smallestScreenWidthDp >= TABLET_DP }
+        enterKiosk()
+        for (behavior in BEHAVIORS) for (edge in listOf(Edge.TOP, Edge.BOTTOM)) swipe(behavior, edge, nav)
     }
 
     private suspend fun enterKiosk(features: KioskFeaturesDto = KioskFeaturesDto()) {
@@ -166,29 +179,50 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
     }
 
     /**
-     * From the pinned app with its bars hidden ([behavior]), a swipe from [edge] shows the bars (top and bottom; the
-     * sides may show nothing), they hold only what [nav] allows, the shade won't open, and the kiosk stays on the app.
+     * From the pinned app with its bars hidden ([behavior]), a long pull from the top doesn't open the shade; a swipe
+     * from [edge] shows the bars (top and bottom; the sides may show nothing), they hold only what [nav] allows, and
+     * the kiosk stays on the app.
      */
     private suspend fun swipe(behavior: String, edge: Edge, nav: Nav) {
         val what = "$nav $behavior $edge"
+        show(behavior)
+        swipe(Edge.TOP, SHADE_PULL)
+        shadeStaysShut(what)
         show(behavior)
         swipe(edge)
         if (edge == Edge.TOP || edge == Edge.BOTTOM) {
             val seen = awaitBarsShown(behavior, what)
             val held = actionable()
-            notes.appendLine("$what: shown ($seen), system windows: ${systemWindows()}")
-            val ours = if (nav == Nav.TABLET) held.filter { it.packageName == SYSTEM_UI } else held
-            expect(ours.all(::isBack)) { "$what: the bars hold more than Back: ${ours.map(::describe)}" }
+            val windows = systemWindows().map { "${it.title}${it.boundsInScreen()}" }
+            notes.appendLine("$what: shown ($seen), windows $windows, holding ${held.map(::describe)}")
+            expect(held.all(::isBack)) { "$what: the bars hold more than Back: ${held.map(::describe)}" }
             if (nav == Nav.BUTTONS) expect(held.any(::isBack)) { "$what: no Back button in the bars" }
             if (nav == Nav.GESTURES) expect(held.isEmpty()) { "$what: the bars hold ${held.map(::describe)}" }
         }
+        expect(locked() && front() == standIn) { "$what: left the pinned app for ${front()}" }
+    }
+
+    /**
+     * A pull on the status bar a swipe showed doesn't open the shade either. It does leave the bars up: SystemUI stops
+     * hiding them while the status bar is pulled, and starts again only when the shade closes, which it never opened.
+     * They go once the app closes (see [backStaysInTheKiosk]); what this run saw is recorded.
+     */
+    private suspend fun pullOnTheShownStatusBar() {
+        show(TRANSIENT)
+        swipe(Edge.TOP)
+        awaitBarsShown(TRANSIENT, "pull")
         swipe(Edge.TOP, SHADE_PULL)
+        shadeStaysShut("pull on the shown status bar")
+        SystemClock.sleep(STAY_MS)
+        notes.appendLine("bars ${STAY_MS / 1000} s after a pull on the shown status bar: transient=${transientBars()}")
+    }
+
+    private fun shadeStaysShut(what: String) {
         val until = SystemClock.elapsedRealtime() + SHADE_MS
         while (SystemClock.elapsedRealtime() < until) {
             expect(shot().share(MIDDLE, MAGENTA, GREEN) >= HIDDEN) { "$what: the shade opened" }
             SystemClock.sleep(POLL_MS)
         }
-        expect(locked() && front() == standIn) { "$what: left the pinned app for ${front()}" }
     }
 
     /** Brings the pinned app to the front with its bars hidden by [behavior], and waits until they are. */
@@ -222,10 +256,9 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
 
     /**
      * Back, pressed by [press] from what a swipe shows, closes the pinned app (the kiosk counts one return) and the
-     * kiosk opens it again; lock task holds throughout, and nothing else comes to the front.
+     * kiosk opens it again, with the bars hidden; lock task holds throughout, and nothing else comes to the front.
      */
     private suspend fun backStaysInTheKiosk(press: suspend () -> Unit) {
-        show(TRANSIENT)
         val returns = SharedPrefsFaultStore(context)
         // A return is counted from 1 again once the last one is a minute old: any change to the record is one.
         fun record() = returns.counter to returns.lastFaultTime
@@ -237,7 +270,7 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
             val front = front()
             expect(locked()) { "Back left lock task" }
             expect(front == null || front == standIn || front == context.packageName) { "Back opened $front" }
-            if (record() != before && returns.counter > 0 && front == standIn) return
+            if (record() != before && returns.counter > 0 && front == standIn) return show(TRANSIENT)
             // A first side swipe may only show the bars: one more is still a single Back.
             if (!pressedAgain && record() == before && deadline - SystemClock.elapsedRealtime() < TIMEOUT_MS / 2) {
                 pressedAgain = true
@@ -273,6 +306,8 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
 
     private fun front(): String? = ui.rootInActiveWindow?.packageName?.toString()
 
+    private fun AccessibilityWindowInfo.boundsInScreen() = Rect().also(::getBoundsInScreen).toShortString()
+
     private fun systemWindows(): List<AccessibilityWindowInfo> =
         ui.windows.filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
 
@@ -294,6 +329,35 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
     private fun powerMenu(): List<String> = ui.windows.flatMap { all(it.root) }
         .mapNotNull { (it.text ?: it.contentDescription)?.toString() }
         .filter { POWER_MENU.containsMatchIn(it) }
+
+    /** Holds Power, as set to open the power menu, and returns its entries. */
+    private suspend fun openPowerMenu(): List<String> {
+        if (powerLongPress == null) powerLongPress = shell("settings get global $POWER_LONG_PRESS").trim()
+        shell("settings put global $POWER_LONG_PRESS $LONG_PRESS_POWER_MENU")
+        shell("input keyevent --longpress KEYCODE_POWER")
+        return awaitValue("the power menu") { powerMenu().ifEmpty { null } }
+    }
+
+    /** What the power menu's Emergency button brings to the front, if anything; closed again, nothing dialled. */
+    private suspend fun powerMenuEmergency(): String? {
+        show(TRANSIENT)
+        openPowerMenu()
+        val button = awaitValue("the power menu's Emergency button") {
+            ui.windows.flatMap { all(it.root) }
+                .firstOrNull { (it.text ?: it.contentDescription)?.toString().equals("Emergency", ignoreCase = true) }
+        }
+        button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val until = SystemClock.elapsedRealtime() + REVEAL_MS
+        var opened: String? = null
+        while (opened == null && SystemClock.elapsedRealtime() < until) {
+            opened = front()?.takeIf { it != standIn && it != SYSTEM_UI }
+            SystemClock.sleep(POLL_MS)
+        }
+        notes.appendLine("power menu Emergency: ${opened ?: "nothing"} opened")
+        if (front() != standIn) shell("input keyevent KEYCODE_BACK")
+        awaitCondition { locked() && front() == standIn }
+        return opened
+    }
 
     /** Whether [intent] comes to the front over the kiosk; if it does, Back closes it again. */
     private suspend fun opens(intent: Intent): Boolean {
@@ -357,6 +421,8 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
             GESTURAL to "com.android.internal.systemui.navbar.gestural",
         )
         const val SYSTEM_UI = "com.android.systemui"
+        const val POWER_LONG_PRESS = "power_button_long_press"
+        const val LONG_PRESS_POWER_MENU = 1 // the other choice, on Pixels, is the assistant
         const val EMERGENCY_DIAL = "com.android.phone.EmergencyDialer.DIAL"
         val POWER_MENU = Regex("(?i)^(power off|restart|emergency|shut ?down|reboot)")
         const val MAGENTA = Color.MAGENTA
@@ -373,6 +439,7 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         const val SWIPE_MS = 250
         const val REVEAL_MS = 2_000L // transient bars hide again after about 3 s
         const val SHADE_MS = 1_500L
+        const val STAY_MS = 6_000L // twice SystemUI's auto-hide delay
         const val TABLET_SIZE = "1600x2560"
         const val TABLET_DENSITY = 320
         const val TABLET_DP = 600

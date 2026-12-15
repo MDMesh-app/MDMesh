@@ -78,8 +78,9 @@ is **Allow** (agent 0.3.7 or later).
 
 ### Edge swipes
 
-When the kiosk app hides Android's status and navigation bars, a swipe in from the screen's edge shows them again for
-a few seconds. Android lets that swipe through whatever a device owner sets, so MDMesh can't hide the bars.
+When the kiosk app hides Android's status and navigation bars, a swipe in from the screen's edge shows them again.
+Android lets that swipe through whatever a device owner sets, so MDMesh can't hide the bars. They hide again after a
+few seconds, except after a pull on the status bar while it shows: then they stay until the app closes.
 
 With the default settings above, on stock Android, the bars hold nothing but Back, and Back can't leave the kiosk:
 
@@ -92,13 +93,15 @@ own Android versions may add more. An app that shouldn't close on Back should ha
 
 ### Emergency calls
 
-With **Lock screen** set to **Block**, the default, the kiosk blocks Android's emergency dialer: the power menu's
-**Emergency** button doesn't open it.
+With **Lock screen** set to **Block**, the default, the kiosk blocks Android's emergency dialer. The power menu's
+**Emergency** button opens nothing.
 
-To allow emergency calls, set **Lock screen** to **Allow**. The emergency dialer then opens from the power menu (while
-**Lock hardware buttons** is off), and from the lock screen when the device has one.
+**Lock screen** set to **Allow** lets Android's emergency dialer open over the kiosk. The power menu's **Emergency**
+button may still open nothing: where Google's Safety app handles it, as on Pixel phones, the kiosk blocks that app
+either way.
+Try an emergency call on your own devices before relying on it.
 
-The cost: Android then also lets the kiosk app open the phone's full dialer app, where anyone can call any number.
+The cost: with **Allow**, the kiosk app can also open the phone's full dialer app, where anyone can call any number.
 
 ### Launcher look
 

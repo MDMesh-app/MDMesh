@@ -45,6 +45,9 @@ object EnrollmentHiddenApps {
         /** Package to the reason setup can't do without it, when hiding [requested] (`EssentialPackages`). */
         fun essential(requested: List<String>): Map<String, String>
         fun hide(pkg: String): Boolean
+
+        /** Saves which of [targets] are launchers, before any is hidden ([HomeRecovery]). */
+        fun rememberLaunchers(targets: List<String>)
         fun isHidden(pkg: String): Boolean
 
         /** Setup completed, or the hold's cap passed ([SetupQuiet.due]): no more retries or restarts. */
@@ -98,6 +101,7 @@ object EnrollmentHiddenApps {
         if (kept.isNotEmpty()) device.report(kept.joinToString("; ") { "$it: ${essential[it]}" })
         if (targets.isEmpty()) return
         device.holdDialogs() // before anything is hidden: the wizard may crash over a hidden app's pages
+        device.rememberLaunchers(targets)
         val missed = hideAll(targets, device::hide)
         device.log("hid ${targets.size - missed.size} of ${targets.size} apps at enrollment")
         progress.save(targets, 0)

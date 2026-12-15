@@ -23,17 +23,16 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
     private val admin = AdminReceiver.componentName(ctx)
     private val wizard = SetupWizardRestart(ctx)
     private val events = EventLog(ctx) // kept until the first check-in, which comes after enrollment
-    private val home = homeRecovery(ctx)
 
     override fun installed(pkg: String) = runCatching {
         ctx.packageManager.getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
     }.isSuccess
     override fun essential(requested: List<String>) = EssentialPackages(ctx).reasons(requested)
     override fun hide(pkg: String): Boolean {
-        val launcher = home.isLauncher(pkg)
         dpm.setApplicationHidden(admin, pkg, true)
-        return isHidden(pkg).also { if (it && launcher) home.remember(pkg) }
+        return isHidden(pkg)
     }
+    override fun rememberLaunchers(targets: List<String>) = homeRecovery(ctx).rememberLaunchers(targets)
     override fun isHidden(pkg: String) = runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
     override fun due() = quiet.due()
     override fun restartWizard() = wizard.restart()
@@ -63,6 +62,7 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
             return HomeRecovery(
                 ctx,
                 setupComplete = AndroidUserSetup(ctx)::isComplete,
+                isHidden = { dpm.isApplicationHidden(admin, it) },
                 unhide = { dpm.setApplicationHidden(admin, it, false) },
                 report = { EventLog(ctx).record(EventType.LAUNCHERS_UNHIDDEN, it) },
             )

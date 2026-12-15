@@ -7,13 +7,17 @@ import com.mdmesh.core.apps.EssentialPackages
 /**
  * The way back for the launchers [EnrollmentHiddenApps] hid. A launcher is hidden only if another was left at
  * enrollment, but one left then may turn itself off after setup, and the device would have no launcher. So the agent
- * keeps the launchers it hid, in prefs of their own that the hide's progress never clears, and [check] looks again
- * once setup is complete and the user unlocked: with no other system launcher left ([EssentialPackages.launcherLeft]),
- * it shows them again with [unhide] and tells the server through [report].
+ * saves the launchers it is about to hide, in prefs of their own that the hide's progress never clears, and [check]
+ * looks again once setup is complete and the user unlocked: with no other system launcher left
+ * ([EssentialPackages.launcherLeft]), it shows them again with [unhide] and tells the server through [report].
+ *
+ * The agent's own kiosk HOME doesn't count as left: while the kiosk runs, its pinned HOME and lock task still win over
+ * a launcher shown again, and leaving the kiosk then lands on that launcher, not on FallbackHome.
  */
 class HomeRecovery(
     context: Context,
     private val setupComplete: () -> Boolean,
+    private val isHidden: (String) -> Boolean,
     private val unhide: (String) -> Unit,
     private val report: (String) -> Unit,
 ) {
@@ -23,16 +27,14 @@ class HomeRecovery(
     /** Opened on first use: before the user unlocks, this storage can't be read. */
     private val prefs by lazy { this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
-    /** Ask before hiding [pkg], and [remember] it once hidden. */
-    fun isLauncher(pkg: String) = packages.isLauncher(pkg)
-
-    fun remember(pkg: String) {
-        prefs.edit().putString(KEY, (saved() + pkg).distinct().joinToString(",")).commit()
+    /** Before any of [targets] is hidden: a hidden app has no HOME activity to find, and a process death may follow. */
+    fun rememberLaunchers(targets: Collection<String>) = synchronized(LOCK) {
+        save(saved() + targets.filter(packages::isLauncher))
     }
 
     /**
      * At each process start and heartbeat. Not before the user unlocks: then only FallbackHome resolves, which would
-     * read as no launcher left.
+     * read as no launcher left. One Android won't show again stays saved, to try again at the next check.
      */
     fun check() {
         val unlocked = context.getSystemService(UserManager::class.java)?.isUserUnlocked == true
@@ -40,19 +42,27 @@ class HomeRecovery(
         synchronized(LOCK) {
             val saved = saved()
             if (saved.isEmpty() || packages.launcherLeft(saved)) return
-            saved.forEach(unhide)
-            report(saved.joinToString("; ") { "$it: no other launcher was left" })
-            prefs.edit().remove(KEY).commit()
+            val hidden = saved.filter(isHidden)
+            hidden.forEach(unhide)
+            val shown = hidden.filterNot(isHidden)
+            if (shown.isNotEmpty()) report(shown.joinToString("; ") { "$it: no other launcher was left" })
+            save(hidden - shown.toSet())
         }
     }
 
     private fun saved() = prefs.getString(KEY, null)?.split(',').orEmpty()
 
+    private fun save(launchers: List<String>) {
+        val edit = prefs.edit()
+        if (launchers.isEmpty()) edit.remove(KEY) else edit.putString(KEY, launchers.distinct().joinToString(","))
+        edit.commit()
+    }
+
     companion object {
         const val PREFS = "enrollment_hidden_launchers"
         private const val KEY = "launchers"
 
-        /** Process start and the heartbeat may check at once. */
+        /** Process start, the heartbeat and the hide may get here at once. */
         private val LOCK = Any()
     }
 }

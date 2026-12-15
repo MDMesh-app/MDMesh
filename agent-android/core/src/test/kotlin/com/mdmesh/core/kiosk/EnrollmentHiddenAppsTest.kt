@@ -68,6 +68,9 @@ class EnrollmentHideOrderTest {
             if (pkg in hideable) hidden += pkg
             return pkg in hidden
         }
+        override fun rememberLaunchers(targets: List<String>) {
+            calls += "remember $targets"
+        }
         override fun isHidden(pkg: String) = pkg in hidden
         override fun due() = due
         override fun restartWizard() {
@@ -115,7 +118,11 @@ class EnrollmentHideOrderTest {
     @Test fun `crash dialogs held back, then the hide, the wizard restarted until setup completes`() = runTest {
         val device = FakeDevice(installed = setOf("com.tblenovo.setup"))
         EnrollmentHiddenApps.start(lenovo, device, progress, this)
-        assertEquals("hidden before it returns", listOf("hold", "hide com.tblenovo.setup"), device.calls)
+        assertEquals(
+            "launchers saved, then hidden before it returns",
+            listOf("hold", "remember [com.tblenovo.setup]", "hide com.tblenovo.setup"),
+            device.calls,
+        )
         advanceTimeBy(5_001)
         assertEquals(1, device.restarts)
         device.due = true

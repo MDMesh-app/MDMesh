@@ -6,8 +6,6 @@ import android.content.pm.PackageManager
 import android.os.UserManager
 import com.mdmesh.core.apps.LauncherFixture
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -16,18 +14,25 @@ import org.robolectric.Shadows.shadowOf
 /** [HomeRecovery] on the Lenovo, its promoter hidden at enrollment since the stock launcher was left. */
 @RunWith(RobolectricTestRunner::class)
 class HomeRecoveryTest : LauncherFixture() {
+    private val hidden = mutableSetOf<String>()
     private val unhidden = mutableListOf<String>()
     private val reports = mutableListOf<String>()
     private var setupComplete = true
+    private var refuse = false
 
-    private fun recovery() = HomeRecovery(context, { setupComplete }, { unhidden += it }, { reports += it })
+    private fun recovery() = HomeRecovery(
+        context,
+        setupComplete = { setupComplete },
+        isHidden = { it in hidden },
+        unhide = { unhidden += it; if (!refuse) hidden -= it },
+        report = { reports += it },
+    )
 
+    /** Saved before the hide, as [EnrollmentHiddenApps] does: once hidden, an app has no HOME activity to find. */
     private fun promoterHidden() {
         lenovo()
-        val recovery = recovery()
-        assertTrue(recovery.isLauncher(promoter))
-        assertFalse(recovery.isLauncher(oemSetup))
-        recovery.remember(promoter)
+        recovery().rememberLaunchers(listOf(promoter, oemSetup))
+        hidden += listOf(promoter, oemSetup)
     }
 
     private fun stockTurnsItselfOff() = context.packageManager.setComponentEnabledSetting(
@@ -67,6 +72,26 @@ class HomeRecoveryTest : LauncherFixture() {
         promoterHidden()
         val prefs = context.getSharedPreferences(EnrollmentHiddenApps.PrefsProgress.PREFS, Context.MODE_PRIVATE)
         EnrollmentHiddenApps.PrefsProgress(prefs).apply { save(listOf(promoter, oemSetup), 0) }.clear()
+        stockTurnsItselfOff()
+        recovery().check()
+        assertEquals(listOf(promoter), unhidden)
+    }
+
+    @Test fun `a launcher Android won't show again stays saved, unreported, and is tried again at the next check`() {
+        promoterHidden()
+        stockTurnsItselfOff()
+        refuse = true
+        recovery().check()
+        assertEquals(emptyList<String>(), reports)
+        refuse = false
+        recovery().check()
+        assertEquals(listOf(promoter, promoter), unhidden)
+        assertEquals(listOf("$promoter: no other launcher was left"), reports)
+    }
+
+    @Test fun `our own kiosk HOME doesn't count as left, so leaving the kiosk lands on the launcher shown again`() {
+        promoterHidden()
+        activity(context.packageName, home(), name = "${context.packageName}.KioskHomeAlias")
         stockTurnsItselfOff()
         recovery().check()
         assertEquals(listOf(promoter), unhidden)

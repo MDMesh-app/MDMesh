@@ -94,6 +94,14 @@ public class CommonDAO extends AbstractDAO<Settings> {
         });
     }
 
+    /** Sets the current customer's configuration for new devices (null: none), and creates new devices only with one. */
+    public void saveNewDeviceConfiguration(Integer configurationId) {
+        Settings settings = new Settings();
+        settings.setNewDeviceConfigurationId(configurationId);
+        settings.setCreateNewDevices(configurationId != null);
+        insertRecord(settings, this.mapper::saveNewDeviceSettings);
+    }
+
     /**
      * Saves the design settings of a new customer account. Super-admin only (CustomerDAO.insertCustomer).
      * @param settings

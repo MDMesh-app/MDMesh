@@ -3389,4 +3389,24 @@
         <rollback>ALTER TABLE device_state DROP COLUMN telemetryAt;</rollback>
     </changeSet>
 
+    <changeSet id="26.12.15-configuration-references" author="lunacy" context="common">
+        <comment>FK,new: devices#configurationId and settings#newDeviceConfigurationId to configurations, so no write can
+            leave either naming a configuration that is gone. The devices key is NOT VALID: checked for new and changed
+            rows, without a scan, so a device an earlier version left on a deleted configuration stays and still saves.
+            A configuration for new devices that the customer can't use is cleared first.</comment>
+        <sql>
+            ALTER TABLE devices ADD CONSTRAINT devices_configurationid_fkey
+                FOREIGN KEY (configurationId) REFERENCES configurations (id) NOT VALID;
+            UPDATE settings s SET newDeviceConfigurationId = NULL
+                WHERE newDeviceConfigurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c
+                    WHERE c.id = s.newDeviceConfigurationId AND c.customerId = s.customerId);
+            ALTER TABLE settings ADD CONSTRAINT settings_newdeviceconfigurationid_fkey
+                FOREIGN KEY (newDeviceConfigurationId) REFERENCES configurations (id);
+        </sql>
+        <rollback>
+            ALTER TABLE settings DROP CONSTRAINT settings_newdeviceconfigurationid_fkey;
+            ALTER TABLE devices DROP CONSTRAINT devices_configurationid_fkey;
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

@@ -648,17 +648,10 @@ public class UnsecureDAO {
      */
     public Device createNewDeviceForToken(String deviceId, int customerId, Integer boundConfigurationId) {
         Settings settings = getSettings(customerId);
-        Integer configurationId = boundConfigurationId;
+        Integer configurationId = boundConfigurationId != null ? boundConfigurationId
+                : newDeviceConfigurationId(settings, customerId);
         if (configurationId == null) {
-            if (settings == null || !settings.isCreateNewDevices()) {
-                logger.warn("Creating new devices disabled by settings (customer {})", customerId);
-                return null;
-            }
-            configurationId = settings.getNewDeviceConfigurationId();
-            if (configurationId == null) {
-                logger.warn("No default configuration for new devices (customer {})", customerId);
-                return null;
-            }
+            return null;
         }
         if (!isCustomerConfiguration(configurationId, customerId)) {
             logger.warn("Configuration {} does not belong to customer {}, device not created", configurationId, customerId);
@@ -699,6 +692,27 @@ public class UnsecureDAO {
     }
 
     /**
+     * The customer's configuration for new devices, which codes that name none and on-demand creation use: set, with
+     * creating new devices on, and the customer's own. Null when there is none (logged).
+     */
+    public Integer newDeviceConfigurationId(int customerId) {
+        return newDeviceConfigurationId(getSettings(customerId), customerId);
+    }
+
+    private Integer newDeviceConfigurationId(Settings settings, int customerId) {
+        if (settings == null || !settings.isCreateNewDevices() || settings.getNewDeviceConfigurationId() == null) {
+            logger.warn("Creating new devices disabled by settings, or no configuration for them (customer {})",
+                    customerId);
+            return null;
+        }
+        if (!isCustomerConfiguration(settings.getNewDeviceConfigurationId(), customerId)) {
+            logger.warn("Configuration for new devices of customer {} does not belong to it", customerId);
+            return null;
+        }
+        return settings.getNewDeviceConfigurationId();
+    }
+
+    /**
      * A launcher device created on demand with {@code deviceId}, which {@link #findLegacyDevice} found
      * {@link LegacyDevice#isAbsent() absent}: in the single customer's default configuration for new devices, when its
      * settings create devices on demand and that configuration is not agent-managed. Never on a multi-tenant install.
@@ -709,10 +723,11 @@ public class UnsecureDAO {
             return LegacyDevice.absent();
         }
         Settings settings = getSingleCustomerSettings();
-        if (settings.isCreateNewDevices()) {
+        Integer configurationId = newDeviceConfigurationId(settings, DEFAULT_CUSTOMER_ID);
+        if (configurationId != null) {
             Device newDevice = new Device();
             newDevice.setCustomerId(settings.getCustomerId());
-            newDevice.setConfigurationId(settings.getNewDeviceConfigurationId());
+            newDevice.setConfigurationId(configurationId);
             if (isAgentConfiguration(newDevice.getConfigurationId())) {
                 logAgentConfigurationRefused("new device " + deviceId + " in", newDevice.getConfigurationId());
                 return LegacyDevice.agentConfiguration();
@@ -730,7 +745,6 @@ public class UnsecureDAO {
 
             return createdLegacyDevice(deviceId);
         } else {
-            logger.warn("Creating new devices disabled by settings");
             return LegacyDevice.absent();
         }
     }
@@ -783,17 +797,13 @@ public class UnsecureDAO {
             } else {
                 newDevice.setConfigurationId(configuration.getId());
             }
-        } else if (settings != null && settings.isCreateNewDevices()) {
-            // Configuration not specified, we will add a device only if a legacy setting "Create new devices" is set
-            if (settings.getNewDeviceConfigurationId() != null
-                    && !isCustomerConfiguration(settings.getNewDeviceConfigurationId(), customerId)) {
-                logger.warn("Default configuration of customer {} does not belong to it, device not created", customerId);
+        } else {
+            // Configuration not specified: the customer's configuration for new devices, when there is one
+            Integer configurationId = newDeviceConfigurationId(settings, customerId);
+            if (configurationId == null) {
                 return LegacyDevice.absent();
             }
-            newDevice.setConfigurationId(settings.getNewDeviceConfigurationId());
-        } else {
-            logger.warn("Creating new devices disabled by settings, configuration ID not set");
-            return LegacyDevice.absent();
+            newDevice.setConfigurationId(configurationId);
         }
         if (isAgentConfiguration(newDevice.getConfigurationId())) {
             logAgentConfigurationRefused("new device " + deviceId + " in", newDevice.getConfigurationId());

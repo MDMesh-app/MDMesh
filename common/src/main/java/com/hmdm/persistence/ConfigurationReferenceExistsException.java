@@ -21,6 +21,8 @@
 
 package com.hmdm.persistence;
 
+import com.hmdm.persistence.domain.ConfigurationUsage;
+
 /**
  * <p>An exception to be thrown in case there is an attempt to delete the configuration while there are active
  * references to it found.</p>
@@ -29,12 +31,15 @@ package com.hmdm.persistence;
  */
 public class ConfigurationReferenceExistsException extends RuntimeException {
 
-    /**
-     * <p>Constructs new <code>ConfigurationReferenceExistsException</code> instance. This implementation does nothing.
-     * </p>
-     */
-    public ConfigurationReferenceExistsException(Integer configurationId, String refType) {
-        super(String.format("A configuration %s is still referenced by %s.", configurationId, refType));
+    private final ConfigurationUsage usage;
+
+    /** {@code usage}: what uses it, as counted under the delete's locks. */
+    public ConfigurationReferenceExistsException(Integer configurationId, ConfigurationUsage usage) {
+        super(String.format("A configuration %s is still referenced: %s.", configurationId, usage.refusal()));
+        this.usage = usage;
     }
 
+    public ConfigurationUsage getUsage() {
+        return usage;
+    }
 }

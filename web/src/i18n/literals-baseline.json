@@ -59,7 +59,7 @@
   "src/pages/configurations/KioskPlacement.tsx": 9,
   "src/pages/configurations/KioskPreview.tsx": 34,
   "src/pages/configurations/controls.tsx": 10,
-  "src/pages/configurations/modals.tsx": 52,
+  "src/pages/configurations/modals.tsx": 51,
   "src/pages/configurations/sync.ts": 5,
   "src/pages/deviceDetailFormat.ts": 9,
   "src/pages/devicesStatus.ts": 1,

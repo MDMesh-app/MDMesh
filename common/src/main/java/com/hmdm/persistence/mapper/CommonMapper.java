@@ -155,6 +155,13 @@ public interface CommonMapper {
     })
     void saveMiscSettings(Settings settings);
 
+    /** Saves the configuration for new devices and whether new devices are created, and no other setting. */
+    @Insert({"INSERT INTO settings (createNewDevices, newDeviceConfigurationId, customerId) " +
+            "VALUES (#{createNewDevices}, #{newDeviceConfigurationId}, #{customerId}) " +
+            "ON CONFLICT ON CONSTRAINT settings_customer_unique DO UPDATE SET " +
+            "createNewDevices = EXCLUDED.createNewDevices, newDeviceConfigurationId = EXCLUDED.newDeviceConfigurationId"})
+    void saveNewDeviceSettings(Settings settings);
+
     @Select({"SELECT COUNT(*) FROM settings"})
     int getSettingsCount();
 

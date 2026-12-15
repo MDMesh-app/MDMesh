@@ -28,6 +28,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.fail;
 
@@ -157,6 +162,39 @@ public class PgDatabase extends ExternalResource {
         return scalar("INSERT INTO users (login, email, name, password, customerId, userRoleId, allDevicesAvailable, "
                 + "allConfigAvailable) VALUES ('" + login + "', '" + login + "@example.test', '" + login + "', 'x', "
                 + customerId + ", " + roleId + ", " + allDevices + ", true) RETURNING id");
+    }
+
+    /**
+     * Runs {@code write} while another transaction deletes the configuration: it holds the configuration's row lock
+     * (as ConfigurationDAO.removeConfigurationById does), waits until {@code write} waits on it, then deletes it and
+     * commits. A write that references the configuration therefore finds it gone.
+     */
+    public <T> T whileConfigurationIsDeleted(int configurationId, Callable<T> write) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection c = connect(); Statement s = c.createStatement()) {
+            c.setAutoCommit(false);
+            s.execute("SELECT id FROM configurations WHERE id = " + configurationId + " FOR UPDATE");
+            Future<T> written = pool.submit(write);
+            awaitLockWaits(1, written);
+            s.execute("DELETE FROM configurations WHERE id = " + configurationId);
+            c.commit();
+            return written.get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Waits until {@code count} statements wait for a lock, or {@code until} is done; fails after 10 seconds. */
+    public void awaitLockWaits(int count, Future<?> until) throws Exception {
+        String waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = "
+                + "current_database()";
+        long deadline = System.currentTimeMillis() + 10_000L;
+        while (scalar(waiting) < count && !until.isDone()) {
+            if (System.currentTimeMillis() > deadline) {
+                fail(count + " statements did not wait for a lock within 10 seconds");
+            }
+            Thread.sleep(20);
+        }
     }
 
     private static ServletContext servletContext(Map<String, String> params) {

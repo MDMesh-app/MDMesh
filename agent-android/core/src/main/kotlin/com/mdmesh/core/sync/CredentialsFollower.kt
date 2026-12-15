@@ -6,12 +6,14 @@ import com.mdmesh.core.transport.WakeSignal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
  * The credentials the wake socket dials with, and what keeps them current: the one place that hands them to
- * [TransportManager]. The host (the foreground service) decides only whether the socket is wanted now ([hot]).
+ * [TransportManager]. The host (the foreground service) decides only whether the socket is wanted now ([hot]), and
+ * calls [reevaluate] when the screen or the charger changes; a change of the power mode re-evaluates here.
  *
  * A check-in that saves new credentials (the one that enrolls a device, or one that recovers the secret the server
  * holds after a refused enrollment) moves the socket onto them at once, instead of it dialling with none or a refused
@@ -24,6 +26,8 @@ class CredentialsFollower(
     private val transport: TransportManager,
     /** Whether the socket should be held now (the host's power rules). */
     private val hot: () -> Boolean,
+    /** The power mode [hot] reads; each value it takes re-evaluates the socket, whichever writer set it. */
+    powerMode: Flow<*>,
     private val onWake: suspend (WakeSignal) -> Unit,
 ) {
     /** What the socket dials with; null until both the device id and the secret are saved. */
@@ -43,6 +47,10 @@ class CredentialsFollower(
                 }
             }
         }
+        // A mode change comes inside a check-in (a command, a configuration) after its success is recorded, or at
+        // boot (the configuration applied again), with no broadcast: without this the socket waited for a screen-on.
+        // Changes only: the host's first evaluation (the sticky power broadcast) covers the value it starts with.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { powerMode.drop(1).collect { reevaluate() } }
     }
 
     /** Re-reads the saved credentials now (after the first sync, which may have just enrolled the device). */

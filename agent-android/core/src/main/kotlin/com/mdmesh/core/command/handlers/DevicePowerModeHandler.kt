@@ -23,7 +23,7 @@ class DevicePowerModeHandler(
         val p = command.payload?.let { ProtocolJson.json.decodeFromJsonElement(Payload.serializer(), it) }
             ?: return CommandResults.failed(command, "device.powerMode requires { mode }")
         store.set(p.mode)
-        // The foreground service re-evaluates the socket on its next cycle / screen-power event.
+        // The wake socket follows the store's mode at once (CredentialsFollower), not at the next screen-on.
         CommandResults.done(command, "power mode = ${store.get()}")
     }.getOrElse { CommandResults.failed(command, it.message ?: "power mode failed") }
 }

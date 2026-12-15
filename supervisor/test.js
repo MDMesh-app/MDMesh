@@ -3558,15 +3558,19 @@ t.test('server.js: a running record left by a self-update.sh or helper that is g
     const fs = require('fs'), path = require('path');
     let sup = null, d = null;
     tt.after(async () => { await stopChild(sup && sup.child); if (d) cleanDeploy(d); });
-    for (const wait of ['', 'down']) {
+    const own = { state: 'failed', from: '0.0.1', to: '0.0.2', at: 2, error: 'the supervisor 0.0.2 could not be pulled' };
+    for (const wait of ['', 'down', '2']) {
       // No supervisor container to read: self-update.sh exits at once, leaving the record from before the start.
       d = suDeploy({ STUB_SUP_IDS: '', STUB_WAIT: wait });
       fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'running', from: '0.0.1', to: '0.0.2', at: 1 }));
       sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', COMPOSE_PROJECT_DIR: d.project, BACKUP_DIR: d.dir }, /supervisor on/);
       await waitFor(() => d.calls().includes('wait mdmesh-supervisor-update'), 'docker wait on the helper');
-      await new Promise((r) => setTimeout(r, 500));
+      // A helper that writes how it ended while it is waited on (2 s): its own message is kept, not the generic one.
+      if (wait === '2') fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify(own));
+      await new Promise((r) => setTimeout(r, wait === '2' ? 3000 : 500));
       const { state, from, to, error } = (await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json()).supervisorUpdate;
-      if (wait === 'down') a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'left while docker cannot say');
+      if (wait === '2') a.deepEqual([state, from, to, error], ['failed', '0.0.1', '0.0.2', own.error], "the helper's own message is kept");
+      else if (wait === 'down') a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'left while docker cannot say');
       else a.deepEqual([state, from, to, /stopped before it finished/.test(error)], ['failed', '0.0.1', '0.0.2', true]);
       await stopChild(sup.child); cleanDeploy(d); sup = null; d = null;
     }

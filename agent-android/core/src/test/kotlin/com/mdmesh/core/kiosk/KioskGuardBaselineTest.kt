@@ -84,10 +84,13 @@ class KioskGuardBaselineTest : GuardTestBase() {
     }
 
     /** A device that asked, com.kiosk installed by the agent: its kiosk-time grants end as the baseline holds them. */
-    private fun kioskExit(prepare: (FakeGuardDevice) -> Unit = {}): FakeGuardDevice {
+    private fun kioskExit(
+        managed: ConfigStateStore = InMemoryConfigStateStore().apply { addInstalledByAgent("com.kiosk") },
+        prepare: (FakeGuardDevice) -> Unit = {},
+    ): FakeGuardDevice {
         val d = managedDevice(PERMISSION_POLICY_PROMPT)
         prepare(d)
-        val g = guard(d, managed = InMemoryConfigStateStore().apply { addInstalledByAgent("com.kiosk") })
+        val g = guard(d, managed = managed)
         g.arm(setOf("com.kiosk"))
         d.requestUnderPolicy("com.kiosk", bgLoc)
         d.requestUnderPolicy("com.kiosk", fine)
@@ -105,9 +108,26 @@ class KioskGuardBaselineTest : GuardTestBase() {
 
     /** A Deny rule removed while in kiosk, whose release failed: the baseline only grants pairs it finds free. */
     @Test fun `a pair of MDMesh's app left fixed denied is released after kiosk, not kept`() {
-        val d = kioskExit { it.fixed[KioskGuard.pair("com.kiosk", camera)] = PERMISSION_GRANT_STATE_DENIED }
+        val d = kioskExit(prepare = { it.fixed[KioskGuard.pair("com.kiosk", camera)] = PERMISSION_GRANT_STATE_DENIED })
         assertTrue(d.log.contains("grant:${KioskGuard.pair("com.kiosk", camera)}:$PERMISSION_GRANT_STATE_DEFAULT"))
         assertEquals("then granted by the baseline", PERMISSION_GRANT_STATE_GRANTED, fixedState(d, "com.kiosk", camera))
+    }
+
+    @Test fun `only MDMesh's apps the agent installed keep grants after kiosk, where the baseline grants only those`() {
+        val d = kioskExit(InMemoryConfigStateStore().apply { saveGrantAllManaged(false) }) // com.kiosk: not installed
+        assertNull(fixedState(d, "com.kiosk", fine))
+        assertTrue("never revoked", KioskGuard.pair("com.kiosk", fine) in d.granted)
+    }
+
+    @Test fun `no grant is kept after kiosk while the baseline's apps aren't decided`() {
+        val store = InMemoryConfigStateStore().apply { addInstalledByAgent("com.kiosk") }
+        val undecided = object : ConfigStateStore by store {
+            override fun saveGrantAllManaged(all: Boolean) = false // so never decided
+        }
+        val d = kioskExit(undecided)
+        assertNull(undecided.grantAllManaged)
+        assertNull(fixedState(d, "com.kiosk", fine))
+        assertTrue("never revoked", KioskGuard.pair("com.kiosk", fine) in d.granted)
     }
 
     @Test fun `a disarm without its record releases MDMesh's grants the baseline doesn't hold`() {

@@ -45,8 +45,8 @@ import java.util.concurrent.TimeUnit
  * is saved before the device is changed and cleared only when everything is put back: a failure, or a death between
  * steps, leaves the device more locked down, never less, and the next run finishes it.
  *
- * Not thread-safe: driven only by [KioskApplier], under its lock and off the main thread (a snapshot reads every
- * app's grant states). [held] and [protects] are safe from any thread.
+ * Not thread-safe: driven only by [KioskApplier], under its lock and off the main thread (a disarm reads every
+ * app's fixed grant states). [held] and [protects] are safe from any thread.
  *
  * @param factoryResetSetting the configuration's `factoryReset` policy: true = Allow, false = Block, null = not
  *   managed.

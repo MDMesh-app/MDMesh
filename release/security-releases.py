@@ -24,14 +24,14 @@ SECTION = re.compile(r"^## v(\d+\.\d+\.\d+)(?:\s|$)")
 # (releaseNotes.ts MD_HEADING), and what is left must start at column 0 (an indented "Security" is list text).
 HEADING_MARKS = re.compile(r"^\s{0,3}#{1,6}\s+")
 SECURITY = re.compile(r"^Security(?: \([^)]*\))?(?::\s*.*)?$")
-VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+VERSION = re.compile(r"^\d+\.\d+\.\d+(-rc\.\d+)?$")  # a release candidate counts as its release
 FENCE = re.compile(r"^\s{0,3}(```|~~~)")
 
 DEFAULT_CHANGELOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CHANGELOG.md")
 
 
 def key(v):
-    return tuple(int(x) for x in v.split("."))
+    return tuple(int(x) for x in v.split("-")[0].split("."))
 
 
 def releases(text, upto=None):
@@ -71,7 +71,7 @@ def main(argv):
         manifest = json.loads(read(argv[1]))
         ver = manifest.get("version")
         if not isinstance(ver, str) or not VERSION.match(ver):
-            sys.exit("security-releases: the manifest's version %r is not X.Y.Z" % (ver,))
+            sys.exit("security-releases: the manifest's version %r is not X.Y.Z or X.Y.0-rc.N" % (ver,))
         want = releases(read(argv[2] if len(argv) == 3 else DEFAULT_CHANGELOG), upto=ver)
         got = manifest.get("securityReleases")
         if got != want:

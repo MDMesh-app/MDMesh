@@ -194,8 +194,8 @@ Replace `mdm.example.com` and the certificate paths. Whatever the proxy, it must
 - set `X-Forwarded-For` to the address it sees (overwriting, or appending a plain IP: MDMesh reads it from the right)
   and send `X-Forwarded-Proto`;
 - pass WebSocket upgrades: the agent's wake socket at `/agent/ws/…` stays open while idle (the agent pings every 50
-  seconds), so allow at least 60 seconds of quiet, an hour in the examples. If Sync now says a device that is charging
-  isn't connected, the wake socket isn't getting through;
+  seconds), so allow at least 60 seconds of quiet, an hour in the examples. If Sync now says a device on Always-on or
+  charging isn't connected, the wake socket isn't getting through;
 - accept request bodies of 500 MB (APK uploads in the console) and not time out a long upload.
 
 **HTTPS between your proxy and MDMesh** (a proxy on another machine). Set `MDMESH_ORIGIN_TLS=1` in `.env` (or answer

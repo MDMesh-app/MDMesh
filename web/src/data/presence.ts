@@ -23,12 +23,12 @@ const notConnectedMessages = defineMessages<{ title: { number: string } } & Reco
   syncSaver: {
     id: 'device.connection.syncsNextBatterySaver',
     defaultMessage:
-      'Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, within about 10 minutes. Always-on keeps it reachable.',
+      'Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable.',
   },
   commandSaver: {
     id: 'device.connection.commandNextBatterySaver',
     defaultMessage:
-      'Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It gets the command at its next check-in, within about 10 minutes. Always-on keeps it reachable.',
+      'Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It gets the command at its next check-in, usually within 10 minutes. Always-on keeps it reachable.',
   },
 });
 

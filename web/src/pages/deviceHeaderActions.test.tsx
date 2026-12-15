@@ -5,6 +5,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { render } from '../test/render';
+import { TelemetryTab } from './DeviceDetailTabs';
 
 const LOAD = { timeout: 10_000 };
 const DEVICE = { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
@@ -99,7 +101,6 @@ describe('device header actions', () => {
     await settled();
   });
 
-
   it('says why Sync now can’t reach a device in Battery-saver (#373)', async () => {
     const battery = { connected: false, powerMode: 'adaptive' };
     stubApi((path, init) => (String(path).endsWith('/sync') && init?.method === 'POST' ? battery : api(path, init)));
@@ -110,7 +111,7 @@ describe('device header actions', () => {
     expect(toast?.classList.contains('warn')).toBe(true);
     expect(toast?.textContent).toContain(
       'Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. ' +
-        'It syncs at its next check-in, within about 10 minutes. Always-on keeps it reachable.',
+        'It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable.',
     );
     await settled();
   });
@@ -127,5 +128,12 @@ describe('device header actions', () => {
       unmount();
     }
   });
-});
 
+  it('has no Lock row in the Telemetry tab: the agent’s locked is the kiosk lock task, the Kiosk row (#373)', () => {
+    render(<TelemetryTab telemetry={{ dynamic: { screenOn: false, locked: true, kioskActive: true } }} loaded />);
+    const state = within(screen.getByRole('region', { name: 'State' }));
+    expect(state.getByText('Kiosk', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Running');
+    expect(state.queryByText('Lock', { selector: 'dt' })).toBeNull();
+    expect(state.queryByText('Locked')).toBeNull();
+  });
+});

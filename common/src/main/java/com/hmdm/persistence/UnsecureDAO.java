@@ -693,23 +693,26 @@ public class UnsecureDAO {
 
     /**
      * The customer's configuration for new devices, which codes that name none and on-demand creation use: set, with
-     * creating new devices on, and the customer's own. Null when there is none (logged).
+     * creating new devices on, and the customer's own. Null when there is none.
      */
     public Integer newDeviceConfigurationId(int customerId) {
-        return newDeviceConfigurationId(getSettings(customerId), customerId);
+        return usableNewDeviceConfigurationId(getSettings(customerId), customerId);
     }
 
+    /** As {@link #newDeviceConfigurationId(int)}, for a device about to be created: logged when there is none. */
     private Integer newDeviceConfigurationId(Settings settings, int customerId) {
-        if (settings == null || !settings.isCreateNewDevices() || settings.getNewDeviceConfigurationId() == null) {
-            logger.warn("Creating new devices disabled by settings, or no configuration for them (customer {})",
-                    customerId);
-            return null;
+        Integer configurationId = usableNewDeviceConfigurationId(settings, customerId);
+        if (configurationId == null) {
+            logger.warn("Creating new devices disabled by settings, or no configuration of the customer for them "
+                    + "(customer {})", customerId);
         }
-        if (!isCustomerConfiguration(settings.getNewDeviceConfigurationId(), customerId)) {
-            logger.warn("Configuration for new devices of customer {} does not belong to it", customerId);
-            return null;
-        }
-        return settings.getNewDeviceConfigurationId();
+        return configurationId;
+    }
+
+    private Integer usableNewDeviceConfigurationId(Settings settings, int customerId) {
+        return settings != null && settings.isCreateNewDevices()
+                && isCustomerConfiguration(settings.getNewDeviceConfigurationId(), customerId)
+                ? settings.getNewDeviceConfigurationId() : null;
     }
 
     /**

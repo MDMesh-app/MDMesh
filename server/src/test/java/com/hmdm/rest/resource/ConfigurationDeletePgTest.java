@@ -110,6 +110,19 @@ public class ConfigurationDeletePgTest {
     }
 
     @Test
+    public void namedForNewDevicesWithCreatingThemOffItIsUnusedAndCleared() throws Exception {
+        // As /settings/misc can leave it: Settings, Enroll and enrollment say there is no configuration for new devices
+        DB.sql("INSERT INTO settings (customerId, newDeviceConfigurationId, createNewDevices) VALUES (" + customer
+                + ", " + lobby + ", false)");
+        assertEquals(false, ((ConfigurationUsage) configurations().getConfigurationUsage(lobby).getData())
+                .isNewDevices());
+
+        assertEquals("OK null", answer(configurations().removeConfiguration(lobby, false)));
+        assertEquals("none false", DB.text("SELECT coalesce(newDeviceConfigurationId::text, 'none') || ' ' || "
+                + "createNewDevices FROM settings WHERE customerId = " + customer));
+    }
+
+    @Test
     public void codesThatStillWorkKeepItUntilStopped() throws Exception {
         long until = System.currentTimeMillis() + 3_600_000L;
         int live = token(lobby, 2, 0, until, null);

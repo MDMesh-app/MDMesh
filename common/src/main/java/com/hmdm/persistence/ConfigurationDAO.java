@@ -283,6 +283,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
             this.mapper.stopEnrollmentTokens(id, now);
         }
         this.mapper.lockConfiguration(id);
+        this.mapper.clearUnusedNewDeviceConfiguration(id);
         updateById(
                 id,
                 this.mapper::getConfigurationById,

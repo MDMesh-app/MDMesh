@@ -284,7 +284,7 @@ public interface ConfigurationMapper {
     /** What uses the configuration ({@link ConfigurationUsage}); codes count when they still work at {@code now}. */
     @Select({"SELECT (SELECT count(*) FROM devices WHERE configurationId = #{id}) AS devices, " +
             "(SELECT count(*) FROM devices WHERE configurationId = #{id} AND wipedAt IS NOT NULL) AS wiped, " +
-            "EXISTS (SELECT 1 FROM settings WHERE newDeviceConfigurationId = #{id}) AS newDevices, " +
+            "EXISTS (SELECT 1 FROM settings WHERE newDeviceConfigurationId = #{id} AND createNewDevices) AS newDevices, " +
             "count(*) AS codes, max(expiresAt) AS codesUntil " +
             "FROM agentEnrollmentToken WHERE configurationId = #{id} AND " + AgentEnrollmentTokenMapper.LIVE})
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
@@ -301,6 +301,11 @@ public interface ConfigurationMapper {
 
     @Select({"SELECT id FROM configurations WHERE id = #{id} FOR UPDATE"})
     Integer lockConfiguration(@Param("id") int id);
+
+    /** Clears it where it is set for new devices with creating new devices off, so unused (as /misc can leave it). */
+    @Update({"UPDATE settings SET newDeviceConfigurationId = NULL WHERE newDeviceConfigurationId = #{id} AND " +
+            "NOT createNewDevices"})
+    int clearUnusedNewDeviceConfiguration(@Param("id") int id);
 
     void insertConfigurationFiles(@Param("id") Integer configurationId,
                                   @Param("files") List<ConfigurationFile> files);

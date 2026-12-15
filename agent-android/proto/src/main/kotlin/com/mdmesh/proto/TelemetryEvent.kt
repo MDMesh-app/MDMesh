@@ -33,4 +33,7 @@ object EventType {
 
     /** The buffer was full, so older events were dropped; the detail starts with how many. */
     const val EVENTS_DROPPED = "eventsDropped"
+
+    /** Apps an enrollment QR asked the agent to hide that it didn't; detail "<package>: <why>", joined by "; ". */
+    const val APPS_NOT_HIDDEN = "appsNotHidden"
 }

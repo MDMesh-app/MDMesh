@@ -9,6 +9,7 @@ import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.install.InstallManager
 import com.mdmesh.core.kiosk.AndroidUserSetup
+import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.sync.CheckInCoordinator
 import com.mdmesh.core.sync.Heartbeat
 import com.mdmesh.core.sync.SyncStatus
@@ -32,7 +33,7 @@ import javax.inject.Inject
  * device usually reaches the server on a later check-in, not this one.
  *
  * It is also the clock of a kiosk waiting for the setup wizard ([AndroidUserSetup.resume]): the wait is released here
- * once its cap has passed, under this heartbeat's wakelock.
+ * once its cap has passed, under this heartbeat's wakelock. So are crash dialogs held back during setup ([SetupQuiet]).
  */
 @AndroidEntryPoint
 class KeepAliveReceiver : BroadcastReceiver() {
@@ -42,6 +43,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
     @Inject lateinit var syncStatus: SyncStatus
     @Inject lateinit var installManager: InstallManager
     @Inject lateinit var userSetup: AndroidUserSetup
+    @Inject lateinit var setupQuiet: SetupQuiet
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -65,6 +67,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
             ),
         ) {
             runCatching { userSetup.resume() }.onFailure { Log.w(TAG, "setup wait check failed", it) }
+            runCatching { setupQuiet.resume() }.onFailure { Log.w(TAG, "setup quiet check failed", it) }
             // Removes an APK leftover of this process once it is old enough (rate-limited), so that doesn't wait
             // for another install or a restart.
             Heartbeat.checkIn(

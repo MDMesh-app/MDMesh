@@ -1,6 +1,7 @@
+import { createIntl } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import type { CommandHistoryItem } from '../api/commands';
-import { EVENT_LABELS, EVENT_VERBS, commandBy, eventDetail } from './deviceActivity';
+import { EVENT_LABELS, EVENT_VERBS, commandBy, eventDetail, eventLabel, eventLabelMessages } from './deviceActivity';
 
 const cmd = (c: Partial<CommandHistoryItem> & { id: number | string; type: string }): CommandHistoryItem => ({ status: 'done', ...c });
 const commands = [
@@ -84,8 +85,15 @@ describe('event labels and verbs', () => {
     expect(EVENT_VERBS.kioskReturn).toBe('returned to kiosk mode');
   });
 
+  it('label an event from its message, its plain label or its raw type', () => {
+    const intl = createIntl({ locale: 'en' });
+    expect(eventLabel(intl, 'appsNotHidden')).toBe('Apps not hidden at enrollment');
+    expect(eventLabel(intl, 'boot')).toBe('Booted');
+    expect(eventLabel(intl, 'somethingNew')).toBe('somethingNew');
+  });
+
   it('give every labelled event a verb, and the other way round', () => {
-    expect(Object.keys(EVENT_VERBS).sort()).toEqual(Object.keys(EVENT_LABELS).sort());
+    expect(Object.keys(EVENT_VERBS).sort()).toEqual([...Object.keys(EVENT_LABELS), ...Object.keys(eventLabelMessages)].sort());
   });
 });
 

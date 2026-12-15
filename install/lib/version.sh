@@ -24,8 +24,8 @@ mdm_version_core() {
 }
 
 # mdm_version_gt A B: succeeds when A is newer than B, compared on major.minor.patch as numbers (pre-release suffixes
-# ignored; the supervisor's semverGt also orders those, and no pre-release is published). Equal, older, or either side
-# without a core → fails.
+# ignored, so X.Y.0-rc.N equals X.Y.0; the supervisor's semverGt orders them, and release candidates are published as
+# GitHub pre-releases, RELEASING.md). Equal, older, or either side without a core → fails.
 mdm_version_gt() {
   local a b i
   read -r -a a <<< "$(mdm_version_core "$1")"

@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
@@ -44,7 +44,7 @@ import {
 } from '../ui';
 import { CommandsCard } from './DeviceDetailControl';
 import { LocationMap } from '../ui/LocationMap';
-import { EVENT_LABELS, eventDetail } from '../data/deviceActivity';
+import { eventDetail, eventLabel } from '../data/deviceActivity';
 import { setupWaitMessages } from '../data/kiosk';
 import {
   DASH,
@@ -366,6 +366,7 @@ export function EventIcon({ type }: { type: string }) {
     case 'storageRecovered':
     case 'configReapplyFailed':
     case 'eventsDropped':
+    case 'appsNotHidden':
       return <IconAlert size={15} />;
     case 'kioskExit':
       return <IconExitKiosk size={15} />;
@@ -389,6 +390,7 @@ export function ActivityTab({
   commandsLoaded: boolean;
   now: number;
 }) {
+  const intl = useIntl();
   const titleId = useId();
   return (
     <>
@@ -410,7 +412,7 @@ export function ActivityTab({
                   key={e.id}
                   icon={<EventIcon type={e.type} />}
                   tone={eventTone(e.type)}
-                  who={EVENT_LABELS[e.type] ?? e.type}
+                  who={eventLabel(intl, e.type)}
                   what={detail ? <span className="v2-device-evdetail">{detail}</span> : ''}
                   when={<RelativeTime value={e.ts} />}
                 />

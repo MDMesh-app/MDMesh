@@ -29,7 +29,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * The configuration for new devices (GET and PUT /private/settings/newDevices) on real PostgreSQL, on an install with
  * one customer: set and cleared with no other setting changed, only to a configuration the user may use, only with the
- * settings permission and one customer; and a code made without a configuration is refused while there is none.
+ * settings permission, and only cleared once there are several customers; and a code made without a configuration is
+ * refused while there is none.
  *
  * <p>Runs when MDMESH_TEST_PG_URL is set ({@link PgDatabase}).</p>
  */
@@ -109,11 +110,15 @@ public class NewDevicesSettingPgTest {
     }
 
     @Test
-    public void anInstallWithSeveralCustomersHasNone() throws Exception {
+    public void anInstallWithSeveralCustomersCanOnlyClearIt() throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
         int other = DB.customer();
         try {
             assertFalse(((SettingsResource.NewDevices) settings().getNewDevices().getData()).available);
             assertEquals("ERROR error.permission.denied", answer(settings().updateNewDevices(newDevices(lobby))));
+            assertEquals(lobby + " true", DB.text(SETTING));
+            assertEquals("OK null", answer(settings().updateNewDevices(newDevices(null))));
+            assertEquals("none false", DB.text(SETTING));
         } finally {
             DB.sql("DELETE FROM customers WHERE id = " + other);
         }

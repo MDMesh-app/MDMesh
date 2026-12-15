@@ -131,19 +131,22 @@ public class SettingsResource {
     @ApiOperation(
             value = "Set the configuration for new devices",
             notes = "Sets it to {configurationId}, a configuration the user may use, and turns creating new devices "
-                    + "on; null sets none and turns it off. No other setting changes. Needs settings, on an install "
-                    + "with one customer. An unknown configuration is refused with error.configuration.not.found."
+                    + "on; null sets none and turns it off. No other setting changes. Needs settings; with several "
+                    + "customers it can only be cleared. An unknown configuration is refused with "
+                    + "error.configuration.not.found."
     )
     @PUT
     @Path("/newDevices")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response updateNewDevices(NewDevices body) {
-        if (!SecurityContext.get().hasPermission("settings") || !unsecureDAO.isSingleCustomer()) {
-            return Response.PERMISSION_DENIED();
-        }
         if (body == null) {
             throw new BadRequestException("a body is required");
+        }
+        // With several customers it can only be cleared, as /misc does
+        if (!SecurityContext.get().hasPermission("settings")
+                || (body.configurationId != null && !unsecureDAO.isSingleCustomer())) {
+            return Response.PERMISSION_DENIED();
         }
         if (body.configurationId != null && !configurationDAO.hasConfigurationAccess(body.configurationId)) {
             return Response.ERROR("error.configuration.not.found");

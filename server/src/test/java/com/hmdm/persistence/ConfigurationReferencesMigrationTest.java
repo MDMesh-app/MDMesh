@@ -61,13 +61,15 @@ public class ConfigurationReferencesMigrationTest {
         assertEquals("gone, another customer's, own", "none none " + own, DB.text("SELECT string_agg("
                 + "coalesce(newDeviceConfigurationId::text, 'none'), ' ' ORDER BY customerId) FROM settings WHERE "
                 + "customerId IN (" + acme + ", " + other + ", " + third + ")"));
-        assertEquals("the names the server reads refusals by", "agentenrollmenttoken_configurationid_fkey t, "
-                        + "devices_configurationid_fkey f, settings_newdeviceconfigurationid_fkey t",
+        assertEquals("the names the server reads refusals by", "agentenrollmenttoken_configurationid_fkey true, "
+                        + "devices_configurationid_fkey false, settings_newdeviceconfigurationid_fkey true",
                 DB.text("SELECT string_agg(conname || ' ' || convalidated, ', ' ORDER BY conrelid::regclass::text) "
                         + "FROM pg_constraint WHERE contype = 'f' AND confrelid = 'configurations'::regclass AND "
                         + "conname IN ('devices_configurationid_fkey', 'settings_newdeviceconfigurationid_fkey', "
                         + "'agentenrollmenttoken_configurationid_fkey')"));
-        refused("UPDATE devices SET configurationId = " + gone + " WHERE id = " + stranded);
+        // A stranded device keeps its configuration (its key is unchanged, so not checked); no other device gets it
+        refused("INSERT INTO devices (number, customerId, configurationId, lastUpdate) VALUES ('new', " + acme + ", "
+                + gone + ", 0)");
         refused("UPDATE settings SET newDeviceConfigurationId = " + gone + " WHERE customerId = " + acme);
     }
 

@@ -3,20 +3,26 @@
  */
 package com.hmdm.rest.resource;
 
+import com.hmdm.event.EventService;
 import com.hmdm.notification.PushService;
 import com.hmdm.persistence.AgentEnrollmentDAO;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.ApplicationDAO;
+import com.hmdm.persistence.ApplicationSettingDAO;
 import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.ConfigurationDAO;
+import com.hmdm.persistence.ConfigurationFileDAO;
 import com.hmdm.persistence.CustomerDAO;
 import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.UserDAO;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
+import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.ConfigurationUsage;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.User;
+import com.hmdm.persistence.mapper.ApplicationMapper;
+import com.hmdm.persistence.mapper.ConfigurationMapper;
 import com.hmdm.rest.json.Response;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
@@ -27,6 +33,7 @@ import org.junit.ClassRule;
 import org.junit.Test;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collections;
 import java.util.concurrent.Callable;
@@ -42,7 +49,8 @@ import static org.junit.Assert.assertNull;
 /**
  * Deleting a configuration on real PostgreSQL, on an install with several customers: refused while devices, the
  * configuration for new devices or enrollment codes that still work use it; the codes stopped on request; and, raced
- * by an enrollment, a bulk move, a new code or a customer delete, never a deadlock, a lost device or a key error.
+ * by an enrollment, a bulk move, a new code, a copy or a customer delete, never a deadlock, a lost device or a
+ * key error.
  *
  * <p>Runs when MDMESH_TEST_PG_URL is set ({@link PgDatabase}).</p>
  */
@@ -186,6 +194,32 @@ public class ConfigurationDeletePgTest {
     }
 
     @Test
+    public void aCopyOfAConfigurationDeletedMeanwhileIsNotFound() throws Exception {
+        // Deleted between the copy's access check and its read of the source, as another admin's delete could
+        ConfigurationDAO deletedOnLookup = new ConfigurationDAO(DB.get(ConfigurationMapper.class),
+                DB.get(ApplicationMapper.class), DB.get(ApplicationSettingDAO.class),
+                DB.get(ConfigurationFileDAO.class), "https://mdm.example.test", "/nonexistent-mdmesh-test-files",
+                DB.get(EventService.class)) {
+            @Override
+            public Configuration getConfigurationByName(String name) {
+                try {
+                    DB.sql("DELETE FROM configurations WHERE id = " + lobby);
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+                return super.getConfigurationByName(name);
+            }
+        };
+        Configuration copy = new Configuration();
+        copy.setId(lobby);
+        copy.setName("Lobby copy");
+
+        assertEquals(NOT_FOUND, answer(new ConfigurationResource(deletedOnLookup, DB.get(ApplicationDAO.class),
+                new PushService(null, null, null, null, false), DB.get(CustomerDAO.class), DB.get(UserDAO.class),
+                "https://mdm.example.test", Fakes.noExtensionPoints()).copyConfiguration(copy)));
+    }
+
+    @Test
     public void aCustomerWithAConfigurationForNewDevicesCanBeDeleted() throws Exception {
         DB.sql("INSERT INTO settings (customerId, newDeviceConfigurationId, createNewDevices) VALUES (" + customer
                 + ", " + lobby + ", true)");
@@ -208,7 +242,7 @@ public class ConfigurationDeletePgTest {
             pause.setAutoCommit(false);
             s.execute("SELECT pg_advisory_xact_lock(" + DEVICE_LIMIT_LOCK + ", " + customer + ")");
             Future<AgentEnrollmentDAO.Outcome> enrolled = pool.submit(() ->
-                    enrollments.enroll(code, customer, lobby, "enrolled-1", "{}", null, null, false));
+                    enrollments.enroll(code, customer, lobby, "enrolled-" + customer, "{}", null, null, false));
             DB.awaitLockWaits(1, enrolled);
             while (System.currentTimeMillis() <= expires) {
                 Thread.sleep(50);
@@ -218,7 +252,8 @@ public class ConfigurationDeletePgTest {
             pause.commit();
 
             assertEquals(AgentEnrollmentDAO.Outcome.Kind.CREATED, enrolled.get(30, TimeUnit.SECONDS).kind);
-            assertEquals(lobby, DB.scalar("SELECT configurationId FROM devices WHERE number = 'enrolled-1'"));
+            assertEquals(lobby, DB.scalar("SELECT configurationId FROM devices WHERE number = 'enrolled-" + customer
+                    + "'"));
             return answer(deleted.get(30, TimeUnit.SECONDS));
         } finally {
             pool.shutdownNow();
@@ -237,9 +272,10 @@ public class ConfigurationDeletePgTest {
         };
     }
 
+    /** A device of the test's customer; numbers are unique across customers, so the customer's id ends it. */
     private int device(String number, int configurationId) throws Exception {
         return DB.scalar("INSERT INTO devices (number, customerId, configurationId, lastUpdate) VALUES ('" + number
-                + "', " + customer + ", " + configurationId + ", 0) RETURNING id");
+                + "-" + customer + "', " + customer + ", " + configurationId + ", 0) RETURNING id");
     }
 
     private int token(int configurationId, int maxUses, int useCount, long expiresAt, Long revokedAt) throws Exception {

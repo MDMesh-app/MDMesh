@@ -58,6 +58,7 @@ function checkRollback(then = () => {}) {
 function finishRun(finish) {
   checkRollback(() => {
     finish();
+    saveJson(RUN_FILE, apply, 'apply');
     refreshStatus(); // current + updateAvailable now, then ask GitHub
     poll();
   });
@@ -103,6 +104,14 @@ try {
   if (typeof j.auto === 'boolean') autoUpdate = j.auto;
   if (typeof j.skipVersion === 'string' && j.skipVersion) skipVersion = j.skipVersion;
 } catch { /* no saved state yet */ }
+// The last finished apply or rollback, kept beside AUTO_FILE so /update/status still says how it ended after a restart
+// (self-update.sh recreates the supervisor right after a run). An unfinished or unreadable record is not restored.
+const RUN_FILE = path.join(path.dirname(AUTO_FILE), 'last-run.json');
+try {
+  const j = JSON.parse(fs.readFileSync(RUN_FILE, 'utf8'));
+  if (j && isTerminal(j.phase) && j.finishedAt) apply = j;
+  else console.log('[apply] ignoring', RUN_FILE + ': not a finished run');
+} catch (e) { if (e.code !== 'ENOENT') console.log('[apply] ignoring', RUN_FILE + ':', String(e.message || e)); }
 // Wall-clock of the last completed poll() — used to rate-limit the on-demand /update/check route.
 let lastPollAt = 0;
 // The status, with self-update.sh's record of a supervisor update beside AUTO_FILE ({state, from, to, at, error}; null
@@ -121,22 +130,23 @@ function selfUpdate() {
     if (text || err) console.log('[self-update]', text || String(err.message));
   });
 }
-/** Persist {auto, skipVersion}: written to a temp file and renamed over AUTO_FILE (like ensureApk), so a crash mid-write
- *  never leaves a torn file (which would silently drop the skip at the next start). */
-function saveAuto() {
-  const tmp = AUTO_FILE + '.tmp';
+/** Write `value` as JSON to a temp file renamed over `file` (like ensureApk), so a crash mid-write never leaves a torn
+ *  file (a torn auto.json would silently drop the skip at the next start). `tag` names it in the log. */
+function saveJson(file, value, tag) {
+  const tmp = file + '.tmp';
   try {
-    fs.mkdirSync(path.dirname(AUTO_FILE), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify({ auto: autoUpdate, skipVersion }));
-    fs.renameSync(tmp, AUTO_FILE);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify(value));
+    fs.renameSync(tmp, file);
   } catch (e) {
-    console.log('[auto] persist failed:', String((e && e.message) || e));
+    console.log(`[${tag}] persist failed:`, String((e && e.message) || e));
     try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
   }
 }
+const saveAuto = () => saveJson(AUTO_FILE, { auto: autoUpdate, skipVersion }, 'auto');
 /** The skip only protects against auto-applying a version that is NOT running. Once it is the running version (applied
- *  by hand, or reached outside the supervisor) there is nothing left to protect, so it is forgotten — except while this
- *  process's last apply/rollback ended `failed`: then `current` can be the broken version the operator is about to roll
+ *  by hand, or reached outside the supervisor) there is nothing left to protect, so it is forgotten — except while the
+ *  last apply/rollback (RUN_FILE) ended `failed`: then `current` can be the broken version the operator is about to roll
  *  back by hand, and clearing the skip would let auto-apply re-apply it after that rollback and a restart. */
 function maybeClearSkip() {
   if (skipVersion && skipVersion === currentVersion && !(apply && apply.phase === 'failed')) clearAutoSkip();
@@ -156,7 +166,7 @@ function blockAuto(v) {
   console.log('[auto] will not auto-apply', v, 'again (apply failed or rolled back); Update still applies it by hand');
 }
 
-let state = { current: currentVersion, latest: null, updateAvailable: false, blocked: null, blockedCode: null, platform: hostPlatform(), verified: false, checkedAt: null, error: 'not polled yet', missedSecurity: [], apply: null, auto: autoUpdate, autoSkipped: skipVersion, applySupported: APPLY_SUPPORTED, refused: null };
+let state = { current: currentVersion, latest: null, updateAvailable: false, blocked: null, blockedCode: null, platform: hostPlatform(), verified: false, checkedAt: null, error: 'not polled yet', missedSecurity: [], apply, auto: autoUpdate, autoSkipped: skipVersion, applySupported: APPLY_SUPPORTED, refused: null };
 
 async function ghJson(url) {
   const headers = { 'User-Agent': 'mdmesh-updater', Accept: 'application/vnd.github+json' };

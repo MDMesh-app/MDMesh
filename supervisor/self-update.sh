@@ -7,7 +7,8 @@
 # records its run in /backups/supervisor-update.json (status.supervisorUpdate), logs to supervisor-update.log in the
 # install dir, pulls, waits for the update lock (30 min at most), decides again, recreates with --wait and checks the
 # new one stays up. A failure with the old container still running changes nothing (the next poll retries); with it
-# gone (compose removes it before it starts the new one), the old pin is put back and started.
+# stopped or gone (compose removes it before it starts the new one), the old pin is put back and started; when docker
+# can't say which, nothing is.
 set -uo pipefail
 umask 077
 PROJECT_DIR="${COMPOSE_PROJECT_DIR:-/project}"
@@ -64,7 +65,11 @@ fi
 # fail MESSAGE: see the header. Exits 1.
 fail() {
   echo "ERR $1"
-  [ "$(docker container inspect -f '{{.State.Running}}' "$old" 2>&1)" = true ] && { record failed "$1"; exit 1; }
+  local running
+  running="$(docker container inspect -f '{{.State.Running}}' "$old" 2>&1)"
+  [ "$running" = true ] && { record failed "$1"; exit 1; }
+  [ "$running" = false ] || [[ "$running" == *"No such container"* ]] \
+    || { record failed "$1; the previous supervisor's state could not be read, so nothing was put back"; exit 1; }
   case "$old_image" in
     "$REPO"?*) ;;
     *) record failed "$1, and the previous supervisor ($old_image) could not be put back"; exit 1 ;;

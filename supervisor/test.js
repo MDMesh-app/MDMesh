@@ -1024,7 +1024,7 @@ case "$*" in
       *) echo "running 2026-11-01T00:00:00Z";;
     esac;;
   # The supervisor (self-update.sh): its containers (STUB_SUP_IDS, default one), the running one's image
-  # (STUB_SUP_IMAGE) and whether it still runs (STUB_OLD_RUNNING), the new one's state (STUB_NEW_STATE), and the
+  # (STUB_SUP_IMAGE) and whether it still runs (STUB_OLD_RUNNING: true, false, gone, or down for no answer), the new one's state (STUB_NEW_STATE), and the
   # helper container (STUB_HELPER: running or exited; unset, there is none).
   "compose ps -q supervisor"|"compose ps -a -q supervisor") printf '%s\n' \${STUB_SUP_IDS-sup1};;
   "container inspect "*)
@@ -1033,7 +1033,11 @@ case "$*" in
                            [ "$STUB_HELPER" = running ] && echo true || echo false;;
       *Mounts*) echo "sha256:sup-image|/var/run/docker.sock|/srv/mdmesh|mdmesh_backups";;
       *RestartCount*) echo "\${STUB_NEW_STATE:-running healthy 0}";;
-      *State.Running*) echo "\${STUB_OLD_RUNNING:-true}";;
+      *State.Running*) case "\${STUB_OLD_RUNNING:-true}" in
+          gone) echo "Error response from daemon: No such container: sup1" >&2; exit 1;;
+          down) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2; exit 1;;
+          *) echo "\${STUB_OLD_RUNNING:-true}";;
+        esac;;
       *) echo "\${STUB_SUP_IMAGE:-ghcr.io/mdmesh-app/mdmesh-supervisor:0.0.1@sha256:old}";;
     esac;;
   *" pg_dump "*) echo "-- stub dump"; echo "SELECT 1;"; echo "-- PostgreSQL database dump complete";;
@@ -1136,15 +1140,43 @@ async function afterAnUpdate(tt, hang = false, startOn = V2) {
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
-  sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
-    PATH: slowRollbackCheck(d.dir, d.env.PATH, hang) }, /supervisor on/);
+  const env = { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
+    PATH: slowRollbackCheck(d.dir, d.env.PATH, hang) };
+  sup = await spawnSupervisor(d.dir, env, /supervisor on/);
+  const restart = async () => { await stopChild(sup.child); return (sup = await spawnSupervisor(d.dir, env, /supervisor on/)); };
   const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
   const rollback = () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
     headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
   const finished = () => waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; },
     'rollback to finish', 25000);
-  return { d, sup, status, rollback, finished };
+  return { d, sup, status, rollback, finished, restart };
 }
+
+t.test('the finished run is kept in last-run.json: a restart still shows it, a new run replaces it, and an unfinished '
+  + 'or unreadable record is ignored', { timeout: 40000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, status, rollback, finished, restart } = await afterAnUpdate(tt);
+  const file = path.join(d.dir, 'last-run.json');
+  const older = { phase: 'done', fromVersion: '0.0.1', toVersion: '0.0.2', trigger: 'manual', startedAt: 1, finishedAt: 2, error: null };
+  fs.writeFileSync(file, JSON.stringify(older));
+  await restart();
+  a.deepEqual((await status()).apply, older, 'a finished record is restored at start');
+
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.equal(s.apply.phase, 'rolled_back');
+  a.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), s.apply, 'the new run replaced it');
+  a.ok(!fs.existsSync(file + '.tmp'), 'no temp file left behind');
+  await restart();
+  a.deepEqual((await status()).apply, s.apply, 'the supervisor self-update.sh recreates still says how the run ended');
+
+  for (const [text, why] of [['{"phase":"rolled_b', /ignoring .*last-run\.json: .*JSON/], [JSON.stringify({ ...s.apply, phase: 'rollback', finishedAt: null }), /ignoring .*last-run\.json: not a finished run/]]) {
+    fs.writeFileSync(file, text);
+    const sup = await restart();
+    a.equal((await status()).apply, null, text);
+    a.match(sup.log(), why);
+  }
+});
 
 t.test('rollback resets /update/status current to the version it restored; status.rollback says what Roll back would '
   + 'restore, then null', { timeout: 30000 }, async (tt) => {
@@ -1710,7 +1742,8 @@ t.test('a failed MANUAL apply also blocks auto-apply of that release, persisted 
     const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
     a.equal(s2.auto, true);
     a.equal(s2.updateAvailable, true);
-    a.equal(s2.apply, null, 'no auto-apply after the restart:\n' + sup.log());
+    a.equal(s2.apply.trigger, 'manual', 'no auto-apply after the restart, and the failed run is still shown:\n' + sup.log());
+    a.equal(s2.apply.phase, 'rolled_back');
     a.equal(s2.autoSkipped, '0.0.2');
   });
 
@@ -3395,14 +3428,16 @@ t.test('self-update.sh helper: carries on once the lock is free, and decides aga
   }
 });
 
-t.test('self-update.sh helper failures: the old one still runs → recorded, nothing changed; gone → the old pin is put back', () => {
+t.test('self-update.sh helper failures: the old one still runs, or docker cannot say → recorded, nothing changed; stopped or gone → the old pin is put back', () => {
   const cases = [
     // [env, ups, .env pin after, error]
     [{ STUB_FAIL_RE: '^compose pull ' }, 0, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 could not be pulled$/],
     [{ STUB_FAIL_RE: '^compose up ' }, 1, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 did not start$/],
-    [{ STUB_NEW_STATE: 'running healthy 1', STUB_OLD_RUNNING: 'false' }, 2, '0.0.1@sha256:old', /^the supervisor 0\.0\.2 did not stay up; 0\.0\.1 was put back$/],
+    [{ STUB_NEW_STATE: 'running healthy 1', STUB_OLD_RUNNING: 'gone' }, 2, '0.0.1@sha256:old', /^the supervisor 0\.0\.2 did not stay up; 0\.0\.1 was put back$/],
     [{ STUB_NEW_STATE: 'running unhealthy 0', STUB_OLD_RUNNING: 'false' }, 2, '0.0.1@sha256:old', /did not stay up; 0\.0\.1 was put back$/],
-    [{ STUB_FAIL_RE: '^compose up ', STUB_OLD_RUNNING: 'false' }, 2, '0.0.1@sha256:old',
+    [{ STUB_NEW_STATE: 'running healthy 1', STUB_OLD_RUNNING: 'down' }, 1, '0.0.2@sha256:new',
+      /^the supervisor 0\.0\.2 did not stay up; the previous supervisor's state could not be read, so nothing was put back$/],
+    [{ STUB_FAIL_RE: '^compose up ', STUB_OLD_RUNNING: 'gone' }, 2, '0.0.1@sha256:old',
       /^the supervisor 0\.0\.2 did not start, and the previous supervisor could not be started$/],
   ];
   for (const [env, n, pin, error] of cases) {

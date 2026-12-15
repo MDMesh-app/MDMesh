@@ -6,9 +6,9 @@
 # running image, with the socket, the install dir at its host path and the backups volume. The run is recorded in
 # /backups/supervisor-update.json (status.supervisorUpdate) from then on. The helper (--helper) logs to
 # supervisor-update.log in the install dir, pulls, waits for the update lock (30 min at most), decides again, recreates
-# with --wait and checks the new one stays up. A failure with the old container still running changes nothing (the
-# next poll retries); with it stopped or gone (compose removes it before it starts the new one), the old pin is put back
-# and started; when docker can't say which, nothing is.
+# with --wait and checks the new one stays up. A failure before it holds the lock, or with the old container still
+# running, changes nothing (the next poll retries); with it stopped or gone (compose removes it before it starts the
+# new one), the old pin is put back and started; when docker can't say which, nothing is.
 set -uo pipefail
 umask 077
 PROJECT_DIR="${COMPOSE_PROJECT_DIR:-/project}"
@@ -22,7 +22,7 @@ NAME="${COMPOSE_PROJECT_NAME:-mdmesh}-supervisor-update"
 cd "$PROJECT_DIR" || exit 1
 owner="${IMAGE_OWNER:-$(_mode_env IMAGE_OWNER)}"
 REPO="ghcr.io/${owner:-mdmesh-app}/mdmesh-supervisor:"
-old='' old_image='' from='' to=''
+old='' old_image='' from='' to='' locked=''
 
 # settled: 0 when there is nothing to do (no digest pin, or the one running supervisor runs it), 1 when the supervisor
 # must move, 2 when that can't be told (not exactly one supervisor runs, or docker failed). Sets old, old_image, from, to.
@@ -68,8 +68,8 @@ fi
 # fail MESSAGE: see the header. Exits 1.
 fail() {
   echo "ERR $1"
-  local running
-  running="$(docker container inspect -f '{{.State.Running}}' "$old" 2>&1)"
+  [ -n "$locked" ] || { record failed "$1"; exit 1; } # unlocked: another updater may be moving it
+  local running; running="$(docker container inspect -f '{{.State.Running}}' "$old" 2>&1)"
   [ "$running" = true ] && { record failed "$1"; exit 1; }
   [ "$running" = false ] || [[ "$running" == *"No such container"* ]] \
     || { record failed "$1; the previous supervisor's state could not be read, so nothing was put back"; exit 1; }
@@ -104,7 +104,7 @@ until update_lock "$PROJECT_DIR"; do
     fail "the update lock could not be taken to update the supervisor to $to"
   fi
   sleep "${SU_LOCK_POLL:-10}"; waited=$((waited + ${SU_LOCK_POLL:-10}))
-done
+done; locked=1
 settled; c=$?
 [ "$c" = 0 ] && { echo "already updated"; rm -f "$RECORD"; exit 0; }
 [ "$c" = 1 ] || { record failed "the supervisor could not be read"; exit 1; }

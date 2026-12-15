@@ -3403,7 +3403,8 @@ t.test('self-update.sh helper: pulls, recreates with --wait, checks the new one 
 });
 
 t.test('self-update.sh helper: pulls without the update lock, waits for it while it is held, and gives up at the bound', () => {
-  const d = suDeploy({ SU_LOCK_WAIT: '2' });
+  // The old one stopped: whoever holds the lock is moving it, so giving up puts nothing back.
+  const d = suDeploy({ SU_LOCK_WAIT: '2', STUB_OLD_RUNNING: 'false' });
   try {
     const before = d.envFile(), t0 = Date.now();
     const r = runLocked(d, 'self-update.sh', ['--helper']);
@@ -3443,10 +3444,12 @@ t.test('self-update.sh helper: carries on once the lock is free, and decides aga
   }
 });
 
-t.test('self-update.sh helper failures: the old one still runs, or docker cannot say → recorded, nothing changed; stopped or gone → the old pin is put back', () => {
+t.test('self-update.sh helper failures: the old one still runs, or docker cannot say, or no lock held yet → recorded, nothing changed; stopped or gone → the old pin is put back', () => {
   const cases = [
     // [env, ups, .env pin after, error]
     [{ STUB_FAIL_RE: '^compose pull ' }, 0, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 could not be pulled$/],
+    // Before the lock, the old one stopped or gone is another updater's doing (./setup.sh): nothing is put back.
+    [{ STUB_FAIL_RE: '^compose pull ', STUB_OLD_RUNNING: 'gone' }, 0, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 could not be pulled$/],
     [{ STUB_FAIL_RE: '^compose up ' }, 1, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 did not start$/],
     [{ STUB_NEW_STATE: 'running healthy 1', STUB_OLD_RUNNING: 'gone' }, 2, '0.0.1@sha256:old', /^the supervisor 0\.0\.2 did not stay up; 0\.0\.1 was put back$/],
     [{ STUB_NEW_STATE: 'running unhealthy 0', STUB_OLD_RUNNING: 'false' }, 2, '0.0.1@sha256:old', /did not stay up; 0\.0\.1 was put back$/],

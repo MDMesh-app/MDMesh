@@ -141,6 +141,9 @@
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
+  "devices.event.appsNotHidden": {
+    "defaultMessage": "Apps not hidden at enrollment"
+  },
   "kiosk.custom.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

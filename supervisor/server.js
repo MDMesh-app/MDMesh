@@ -58,7 +58,7 @@ function checkRollback(then = () => {}) {
 function finishRun(finish) {
   checkRollback(() => {
     finish();
-    saveJson(RUN_FILE, apply, 'apply');
+    saveJson(RUN_FILE, { ...apply, leftOn: currentVersion }, 'apply');
     refreshStatus(); // current + updateAvailable now, then ask GitHub
     poll();
   });
@@ -105,12 +105,13 @@ try {
   if (typeof j.skipVersion === 'string' && j.skipVersion) skipVersion = j.skipVersion;
 } catch { /* no saved state yet */ }
 // The last finished apply or rollback, kept beside AUTO_FILE so /update/status still says how it ended after a restart
-// (self-update.sh recreates the supervisor right after a run). An unfinished or unreadable record is not restored.
+// (self-update.sh recreates the supervisor right after a run). Restored only when finished, readable and still true:
+// `leftOn`, the version the run left running, is the one running now (not after ./setup.sh or a restore by hand).
 const RUN_FILE = path.join(path.dirname(AUTO_FILE), 'last-run.json');
 try {
-  const j = JSON.parse(fs.readFileSync(RUN_FILE, 'utf8'));
-  if (j && isTerminal(j.phase) && j.finishedAt) apply = j;
-  else console.log('[apply] ignoring', RUN_FILE + ': not a finished run');
+  const { leftOn, ...run } = JSON.parse(fs.readFileSync(RUN_FILE, 'utf8'));
+  if (isTerminal(run.phase) && run.finishedAt && leftOn === currentVersion) apply = run;
+  else console.log('[apply] ignoring', RUN_FILE + `: not a finished run that left ${currentVersion} running`);
 } catch (e) { if (e.code !== 'ENOENT') console.log('[apply] ignoring', RUN_FILE + ':', String(e.message || e)); }
 // Wall-clock of the last completed poll() — used to rate-limit the on-demand /update/check route.
 let lastPollAt = 0;

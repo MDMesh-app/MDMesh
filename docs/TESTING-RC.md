@@ -12,13 +12,16 @@ reset clears it.
 
 ## Get the release candidate
 
-- **Quick start (Docker), existing server:** set `UPDATE_CHANNEL=beta` in `.env`, then run
-  `docker compose up -d supervisor` (`restart` keeps the old setting). Then update from Settings → Updates. Turn off
-  **Install updates automatically** there: on beta, it installs each new release candidate within 6 hours.
+- **Quick start (Docker), existing server:** first turn off **Install updates automatically** in Settings → Updates.
+  The updater checks for updates as it starts, and on beta it would install the release candidate, and each one after
+  it, unattended. Then set `UPDATE_CHANNEL=beta` in `.env`, run `docker compose up -d supervisor` (`restart` keeps the
+  old setting), and update from Settings → Updates.
 - **Quick start (Docker), new server:**
   `MDMESH_VERSION=X.Y.0-rc.N bash <(curl -fsSL https://raw.githubusercontent.com/MDMesh-app/MDMesh/refs/tags/vX.Y.0-rc.N/quickstart.sh)`,
   then switch to beta as above.
-- **Native:** `git fetch --tags origin && git checkout vX.Y.0-rc.N && sudo ./setup.sh --native`.
+- **Native:** `git fetch --tags origin && git checkout vX.Y.0-rc.N && sudo ./setup.sh --native`. On a server that
+  already has data, the installer asks what to do with it: answer **Keep** (the default). Erase deletes every device,
+  user and configuration.
 
 The console's What's new is empty on a release candidate: the notes come with the release.
 

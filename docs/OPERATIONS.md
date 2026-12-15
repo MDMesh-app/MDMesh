@@ -48,7 +48,7 @@ of [your own edge rules](../DEPLOY.md#your-own-edge-rules).
 | Setting | Where | Default | Meaning |
 |---------|-------|---------|---------|
 | `GITHUB_REPO` | `.env`; native env → `supervisor.env` | the clone's `origin` (quick start asks); native re-runs: the value you set, else the current `origin` | `owner/repo` to poll. Without it, there are no updates. On native, `GITHUB_REPO=` goes back to following `origin`. |
-| `UPDATE_CHANNEL` | `.env` (native: always `stable`) | `stable` | `beta` also offers prereleases. |
+| `UPDATE_CHANNEL` | `.env` (native: always `stable`) | `stable` | `beta` also offers release candidates, GitHub pre-releases for testing ([TESTING-RC.md](TESTING-RC.md)). |
 | `POLL_INTERVAL_HOURS` | `.env` (native: always `6`) | `6` | How often to check. |
 | `GITHUB_TOKEN` | `.env`; native env → `supervisor.env` | empty | Needed for a private repo; raises rate limits. See note. |
 | `IMAGE_OWNER` | `.env` | quick start `mdmesh-app`; from source `local` | GHCR owner (lowercase). `local` means built from the clone. |

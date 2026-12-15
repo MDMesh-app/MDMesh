@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
  * holds after a refused enrollment) moves the socket onto them at once, instead of it dialling with none or a refused
  * one until the service restarts.
  */
+@Suppress("LongParameterList") // Each parameter is one input of the socket decision or one collaborator.
 class CredentialsFollower(
     private val scope: CoroutineScope,
     private val successes: Flow<Unit>,

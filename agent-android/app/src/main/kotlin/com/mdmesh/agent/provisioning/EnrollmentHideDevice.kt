@@ -15,6 +15,7 @@ import com.mdmesh.proto.EventType
 import kotlinx.coroutines.CoroutineScope
 
 /** [EnrollmentHiddenApps.Device] as Device Owner. A hidden app still counts as installed (MATCH_UNINSTALLED). */
+@Suppress("TooManyFunctions") // implements EnrollmentHiddenApps.Device, one function per device call
 class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQuiet) : EnrollmentHiddenApps.Device {
     private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
     private val admin = AdminReceiver.componentName(ctx)

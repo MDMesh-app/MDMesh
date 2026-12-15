@@ -38,6 +38,7 @@ object EnrollmentHiddenApps {
         packages.filterNot { runCatching { hide(it) }.getOrDefault(false) }
 
     /** What hiding needs from the device; a fake in tests. */
+    @Suppress("TooManyFunctions") // one function per device call the hide makes: the seam its tests fake
     interface Device {
         fun installed(pkg: String): Boolean
 

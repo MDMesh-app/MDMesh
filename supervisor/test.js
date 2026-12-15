@@ -2725,7 +2725,7 @@ t.test('the skip is cleared at start-up when that version is already running (no
 });
 
 t.test('after a failed apply whose restore also failed, the skip is KEPT while that failure is live; the refusal advises '
-  + 'Roll back only if unhealthy; a restart then clears it', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async (tt) => {
+  + 'Roll back only if unhealthy; a restart keeps it (the failed run is restored from last-run.json)', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async (tt) => {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   let gh = null, sup = null, authz = null;
@@ -2752,7 +2752,8 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   await stopChild(sup.child);
   sup = await spawnSupervisor(d.dir, env, /supervisor on/, ['--require', gh.preload]);
   const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
-  a.equal(s2.autoSkipped, null, 'after a restart with 0.0.2 running and no live failure, the skip is cleared');
+  a.equal(s2.apply.phase, 'failed', sup.log());
+  a.equal(s2.autoSkipped, '0.0.2', 'kept: self-update.sh restarts the supervisor right after a run, before any by-hand rollback');
 });
 
 // --- The updaters at a full disk, with duplicate .env keys and with a killed supervisor (each failed before 0.6.3),

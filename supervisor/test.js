@@ -1153,24 +1153,28 @@ async function afterAnUpdate(tt, hang = false, startOn = V2) {
 }
 
 t.test('the finished run is kept in last-run.json: a restart still shows it, a new run replaces it, and an unfinished '
-  + 'or unreadable record is ignored', { timeout: 40000 }, async (tt) => {
+  + 'or unreadable record, or one from before another version was started by hand, is ignored', { timeout: 40000 }, async (tt) => {
   const fs = require('fs'), path = require('path');
   const { d, status, rollback, finished, restart } = await afterAnUpdate(tt);
   const file = path.join(d.dir, 'last-run.json');
   const older = { phase: 'done', fromVersion: '0.0.1', toVersion: '0.0.2', trigger: 'manual', startedAt: 1, finishedAt: 2, error: null };
-  fs.writeFileSync(file, JSON.stringify(older));
+  fs.writeFileSync(file, JSON.stringify({ ...older, leftOn: '0.0.2' }));
   await restart();
   a.deepEqual((await status()).apply, older, 'a finished record is restored at start');
 
   a.equal((await rollback()).status, 202);
   const s = await finished();
   a.equal(s.apply.phase, 'rolled_back');
-  a.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), s.apply, 'the new run replaced it');
+  a.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ...s.apply, leftOn: '0.0.1' }, 'the new run replaced it');
   a.ok(!fs.existsSync(file + '.tmp'), 'no temp file left behind');
   await restart();
   a.deepEqual((await status()).apply, s.apply, 'the supervisor self-update.sh recreates still says how the run ended');
 
-  for (const [text, why] of [['{"phase":"rolled_b', /ignoring .*last-run\.json: .*JSON/], [JSON.stringify({ ...s.apply, phase: 'rollback', finishedAt: null }), /ignoring .*last-run\.json: not a finished run/]]) {
+  // ./setup.sh (or a restore by hand) started 0.0.3 since: the record no longer says what runs.
+  fs.writeFileSync(path.join(d.project, '.env'), 'SERVER_VERSION=0.0.3\nWEB_VERSION=0.0.3\nCURRENT_VERSION=0.0.3\n');
+  for (const [text, why] of [[JSON.stringify({ ...s.apply, leftOn: '0.0.1' }), /ignoring .*last-run\.json: not a finished run that left 0\.0\.3 running/],
+    ['{"phase":"rolled_b', /ignoring .*last-run\.json: .*JSON/],
+    [JSON.stringify({ ...s.apply, phase: 'rollback', finishedAt: null, leftOn: '0.0.3' }), /ignoring .*last-run\.json: not a finished run/]]) {
     fs.writeFileSync(file, text);
     const sup = await restart();
     a.equal((await status()).apply, null, text);
@@ -2754,6 +2758,16 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
   a.equal(s2.apply.phase, 'failed', sup.log());
   a.equal(s2.autoSkipped, '0.0.2', 'kept: self-update.sh restarts the supervisor right after a run, before any by-hand rollback');
+
+  // A rollback by hand to 0.0.1, then a restart: the failed run is no longer what runs, so it is not restored, and the
+  // skip (auto.json, not the run record) still keeps auto-update off 0.0.2.
+  await stopChild(sup.child);
+  fs.writeFileSync(path.join(d.project, '.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  sup = await spawnSupervisor(d.dir, env, /supervisor on/, ['--require', gh.preload]);
+  const s3 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after the rollback by hand');
+  a.equal(s3.apply, null, sup.log());
+  a.equal(s3.current, '0.0.1');
+  a.equal(s3.autoSkipped, '0.0.2');
 });
 
 // --- The updaters at a full disk, with duplicate .env keys and with a killed supervisor (each failed before 0.6.3),

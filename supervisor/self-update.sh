@@ -3,12 +3,12 @@
 # apply.sh ends an update by pinning SUPERVISOR_VERSION to the release's digest. The supervisor can't recreate itself
 # (stopping its container ends that compose run, and its `.` is /project), so server.js runs this at the top of every
 # poll. With a digest pin the running supervisor isn't on, it starts a helper container ($NAME, one at a time) on the
-# running image, with the socket, the install dir at its host path and the backups volume. The helper (--helper)
-# records its run in /backups/supervisor-update.json (status.supervisorUpdate), logs to supervisor-update.log in the
-# install dir, pulls, waits for the update lock (30 min at most), decides again, recreates with --wait and checks the
-# new one stays up. A failure with the old container still running changes nothing (the next poll retries); with it
-# stopped or gone (compose removes it before it starts the new one), the old pin is put back and started; when docker
-# can't say which, nothing is.
+# running image, with the socket, the install dir at its host path and the backups volume. The run is recorded in
+# /backups/supervisor-update.json (status.supervisorUpdate) from then on. The helper (--helper) logs to
+# supervisor-update.log in the install dir, pulls, waits for the update lock (30 min at most), decides again, recreates
+# with --wait and checks the new one stays up. A failure with the old container still running changes nothing (the
+# next poll retries); with it stopped or gone (compose removes it before it starts the new one), the old pin is put back
+# and started; when docker can't say which, nothing is.
 set -uo pipefail
 umask 077
 PROJECT_DIR="${COMPOSE_PROJECT_DIR:-/project}"
@@ -57,9 +57,12 @@ if [ "${1:-}" != --helper ]; then
   [[ -n ${image:-} && -n ${sock:-} && -n ${host:-} && -n ${vol:-} ]] \
     || { echo "the supervisor's image or mounts could not be read: not updating it to $to"; exit 1; }
   echo "updating the supervisor from $from to $to in $NAME (its log: supervisor-update.log in the install directory)"
-  exec docker run -d --rm --name "$NAME" --network none -v "$sock:/var/run/docker.sock" -v "$host:$host" -w "$host" \
+  # Recorded before the helper starts, so the status says "running" from the moment this decided (server.js).
+  record running
+  docker run -d --rm --name "$NAME" --network none -v "$sock:/var/run/docker.sock" -v "$host:$host" -w "$host" \
     -v "$vol:/backups" -e COMPOSE_PROJECT_NAME -e COMPOSE_FILE -e COMPOSE_PROFILES -e "COMPOSE_PROJECT_DIR=$host" \
-    "$image" bash /app/self-update.sh --helper
+    "$image" bash /app/self-update.sh --helper || { record failed "the helper $NAME could not be started"; exit 1; }
+  exit 0
 fi
 
 # fail MESSAGE: see the header. Exits 1.

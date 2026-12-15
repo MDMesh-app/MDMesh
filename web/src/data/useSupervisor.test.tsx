@@ -25,6 +25,10 @@ describe('SupervisorProvider poll', () => {
     expect(await polls({ state: 'running', from: '0.7.0', to: '0.7.1', at: 1 })).toBe(1);
   });
 
+  it('polls every 3 s while it decides whether to, right after an update', async () => {
+    expect(await polls({ state: 'pending' })).toBe(1);
+  });
+
   it('stays idle once that update has ended', async () => {
     expect(await polls({ state: 'failed', from: '0.7.0', to: '0.7.1', at: 1, error: 'x' })).toBe(0);
   });

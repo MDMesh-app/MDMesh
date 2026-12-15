@@ -21,8 +21,10 @@ const DEFAULT_IDLE_MS = 30 * 60 * 1000;
 
 export const applyRunning = (s: UpdateStatus | null | undefined): boolean =>
   !!s?.apply && !isApplyTerminal(s.apply.phase);
-/** Something the console waits on is running: an apply or Roll back, or the supervisor updating itself. */
-const busy = (s: UpdateStatus | null): boolean => applyRunning(s) || s?.supervisorUpdate?.state === 'running';
+/** Something the console waits on is running: an apply or Roll back, or the supervisor updating itself (`pending`:
+ *  deciding whether to, right after a run). */
+const busy = (s: UpdateStatus | null): boolean =>
+  applyRunning(s) || ['pending', 'running'].includes(s?.supervisorUpdate?.state ?? '');
 
 export interface SupervisorState {
   /** Last good status (kept while the supervisor is briefly unreachable during an apply). */

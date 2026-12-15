@@ -60,7 +60,7 @@ function finishRun(finish) {
     finish();
     saveJson(RUN_FILE, { ...apply, leftOn: currentVersion }, 'apply');
     refreshStatus(); // current + updateAvailable now, then ask GitHub
-    poll();
+    poll(true);
   });
 }
 
@@ -116,20 +116,29 @@ try {
 // Wall-clock of the last completed poll() — used to rate-limit the on-demand /update/check route.
 let lastPollAt = 0;
 // The status, with self-update.sh's record of a supervisor update beside AUTO_FILE ({state, from, to, at, error}; null
-// when there is none). A supervisor before 0.7.0 doesn't send the key.
+// when there is none). A supervisor before 0.7.0 doesn't send the key. While the self-update.sh a finished run started
+// is still deciding, it is {state: 'pending'}: published with the finished run, so the console keeps polling fast until
+// the record says whether the supervisor moves (self-update.sh records "running" before it starts the helper).
 const SUPERVISOR_UPDATE_FILE = path.join(path.dirname(AUTO_FILE), 'supervisor-update.json');
+let deciding = null;
 const status = () => {
-  try { return { ...state, supervisorUpdate: JSON.parse(fs.readFileSync(SUPERVISOR_UPDATE_FILE, 'utf8')) }; }
-  catch { return { ...state, supervisorUpdate: null }; }
+  let record = null;
+  try { record = JSON.parse(fs.readFileSync(SUPERVISOR_UPDATE_FILE, 'utf8')); } catch { /* none */ }
+  const pending = deciding && !(record && record.state === 'running');
+  return { ...state, supervisorUpdate: pending ? { state: 'pending' } : record };
 };
-/** Moves this supervisor to the pin an update left in .env, through a helper container (self-update.sh). */
-function selfUpdate() {
+/** Moves this supervisor to the pin an update left in .env, through a helper container (self-update.sh). `afterRun`:
+ *  an apply or Roll back just finished, so the status says `pending` until it has decided. */
+function selfUpdate(afterRun = false) {
   if (!APPLY_SUPPORTED) return;
-  cp.execFile('bash', [path.join(__dirname, 'self-update.sh')], { cwd: process.env.COMPOSE_PROJECT_DIR || '/project',
-    env: process.env, timeout: 60000, killSignal: 'SIGKILL' }, (err, out, errOut) => {
+  const child = cp.execFile('bash', [path.join(__dirname, 'self-update.sh')], {
+    cwd: process.env.COMPOSE_PROJECT_DIR || '/project', env: process.env, timeout: 60000, killSignal: 'SIGKILL',
+  }, (err, out, errOut) => {
+    if (deciding === child) deciding = null;
     const text = `${out || ''}${errOut || ''}`.trim();
     if (text || err) console.log('[self-update]', text || String(err.message));
   });
+  if (afterRun) deciding = child;
 }
 /** Write `value` as JSON to a temp file renamed over `file` (like ensureApk), so a crash mid-write never leaves a torn
  *  file (a torn auto.json would silently drop the skip at the next start). `tag` names it in the log. */
@@ -546,9 +555,9 @@ function maybeAutoApply() {
   if (!r.ok) console.log('[auto] not applying', version + ':', r.msg);
 }
 
-async function poll() {
+async function poll(afterRun = false) {
   lastPollAt = Date.now(); // stamp up-front so /update/check throttling also covers an in-flight poll
-  selfUpdate(); // first: it needs no GitHub, so it runs without GITHUB_REPO and when GitHub is down
+  selfUpdate(afterRun); // first: it needs no GitHub, so it runs without GITHUB_REPO and when GitHub is down
   // A running version found unknown (404) or unverifiable is asked again: it may be published, or re-signed, since.
   for (const [version, result] of running) if (result.kind !== 'agent') running.delete(version);
   if (!REPO) { lastManifest = null; lastRelease = null; setStatus({ current: currentVersion, manifest: null, verified: false, checkedAt: Date.now(), error: 'GITHUB_REPO not set' }); return; }

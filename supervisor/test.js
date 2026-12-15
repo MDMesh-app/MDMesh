@@ -1133,15 +1133,14 @@ const rollbackShape = (s, before) => ({ keys: Object.keys(s.apply).sort(), phase
 const V2 = 'SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n';
 /** The state after a successful apply 0.0.1 → 0.0.2 (.env bumped, a backup of the old versions + dump) and a
  *  supervisor on it whose rollback check is slow (or hangs). `startOn` is the .env it starts on. */
-async function afterAnUpdate(tt, hang = false, startOn = V2) {
+async function afterAnUpdate(tt, hang = false, startOn = V2, slow = (d) => slowRollbackCheck(d.dir, d.env.PATH, hang)) {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy(startOn);
   armBackup(d, V1, '0.0.2');
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
-  const env = { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
-    PATH: slowRollbackCheck(d.dir, d.env.PATH, hang) };
+  const env = { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9', PATH: slow(d) };
   sup = await spawnSupervisor(d.dir, env, /supervisor on/);
   const restart = async () => { await stopChild(sup.child); return (sup = await spawnSupervisor(d.dir, env, /supervisor on/)); };
   const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
@@ -1180,6 +1179,17 @@ t.test('the finished run is kept in last-run.json: a restart still shows it, a n
     a.equal((await status()).apply, null, text);
     a.match(sup.log(), why);
   }
+});
+
+t.test('the status that says a run finished also says the supervisor may update itself (pending), until self-update.sh '
+  + 'has decided', { timeout: 30000 }, async (tt) => {
+  const { status, rollback, finished } = await afterAnUpdate(tt, false, V2, (d) => slowBash(d.dir, d.env.PATH, '*/self-update.sh', 'sleep 3'));
+  await waitFor(async () => (await status()).checkedAt, 'the startup poll');
+  a.equal((await status()).supervisorUpdate, null, 'no pending without a finished run');
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.deepEqual(s.supervisorUpdate, { state: 'pending' }, 'published with the finished run');
+  await waitFor(async () => (await status()).supervisorUpdate === null, 'self-update.sh to decide (no move)', 10000);
 });
 
 t.test('rollback resets /update/status current to the version it restored; status.rollback says what Roll back would '
@@ -3384,9 +3394,17 @@ t.test('self-update.sh decide: starts the helper on the running image, with the 
       a.equal(r.code, 0, r.all);
       a.equal(d.calls().includes('rm mdmesh-supervisor-update'), rm, d.calls().join('\n'));
       a.deepEqual(d.calls().filter((c) => c.startsWith('run ')), started ? [run] : [], d.calls().join('\n'));
-      if (!started) a.match(r.out, /mdmesh-supervisor-update is already running/);
+      // Recorded before the helper starts (the status says "running" from then on); the helper's own record stays.
+      if (started) a.deepEqual([d.record().state, d.record().from, d.record().to], ['running', '0.0.1', '0.0.2']);
+      else { a.match(r.out, /mdmesh-supervisor-update is already running/); a.equal(d.record(), null); }
     } finally { cleanDeploy(d); }
   }
+  // A helper that can't be started: a failed record, never a "running" one nothing will end.
+  const d = suDeploy({ STUB_FAIL_RE: '^run -d ' });
+  try {
+    a.equal(runScript('self-update.sh', [], d.env).code, 1);
+    a.deepEqual([d.record().state, d.record().error], ['failed', 'the helper mdmesh-supervisor-update could not be started']);
+  } finally { cleanDeploy(d); }
 });
 
 t.test('self-update.sh helper: pulls, recreates with --wait, checks the new one stays up, and leaves no record', () => {
@@ -3504,12 +3522,15 @@ t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with
     for (const applySupported of ['1', '0']) {
       d = suDeploy();
       fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' }));
-      sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: applySupported, COMPOSE_PROJECT_DIR: d.project }, /supervisor on/);
-      a.deepEqual((await status()).supervisorUpdate, { state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' });
+      // BACKUP_DIR: where self-update.sh records, beside AUTO_FILE as in the image (both /backups).
+      sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: applySupported, COMPOSE_PROJECT_DIR: d.project, BACKUP_DIR: d.dir }, /supervisor on/);
       if (applySupported === '1') {
         await waitFor(() => d.calls().some((c) => c.startsWith('run -d --rm --name mdmesh-supervisor-update ')), 'the helper start');
         await waitFor(() => /\[self-update\] updating the supervisor from 0\.0\.1 to 0\.0\.2/.test(sup.log()), 'its log line');
+        const { state, from, to } = (await status()).supervisorUpdate;
+        a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'the new record replaced the failed one');
       } else {
+        a.deepEqual((await status()).supervisorUpdate, { state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' });
         await waitFor(async () => (await status()).checkedAt, 'the poll');
         await new Promise((r) => setTimeout(r, 1000));
         a.deepEqual(d.calls(), [], 'nothing ran');

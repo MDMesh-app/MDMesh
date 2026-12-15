@@ -91,6 +91,7 @@ class HomeRecoveryTest : LauncherFixture() {
 
     @Test fun `our own kiosk HOME doesn't count as left, so leaving the kiosk lands on the launcher shown again`() {
         promoterHidden()
+        app(context.packageName) // a system app, as if preloaded: still not a launcher left
         activity(context.packageName, home(), name = "${context.packageName}.KioskHomeAlias")
         stockTurnsItselfOff()
         recovery().check()

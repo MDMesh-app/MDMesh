@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
-import { getConfigurations, type Configuration } from '../api/configurations';
+import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDevicesSetting } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
@@ -44,15 +44,12 @@ import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
 import { apiErrorText } from '../api/errorText';
 
-/** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
-const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 const SECURITY_VALUES: WifiSecurity[] = ['WPA', 'WEP', 'NONE', 'EAP'];
 /**
  * The installers bake a verified release's signing checksum into the build. Without it, enroll/provisioning.ts
  * falls back to the debug agent's package and checksum (we only read the flag here; the payload is built there).
  */
 const RELEASE_BUILD = !!(import.meta.env as Record<string, string | undefined>).VITE_AGENT_CHECKSUM;
-const SERVER_SETTING = 'Use the server default';
 const METHOD_TABS = 'v2-enroll-method';
 const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
@@ -111,20 +108,18 @@ function revokeError(err: unknown): string {
   return "Couldn't stop the codes.";
 }
 
-function readDefault(): string {
-  try {
-    return localStorage.getItem(DEFAULT_CONFIG_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
 const messages = defineMessages({
   noDefault: {
     id: 'enroll.token.noDefault',
     defaultMessage:
       'This server has no configuration for new devices. Choose a configuration above, or set one on Settings.',
   },
+  serverSetting: { id: 'enroll.config.serverSetting', defaultMessage: 'Use the server default' },
+  noServerDefault: { id: 'enroll.config.noServerDefault', defaultMessage: 'No server default' },
+});
+
+const serverDefaultText = defineMessages<{ named: { name: string } }>({
+  named: { id: 'enroll.config.serverDefault', defaultMessage: 'Server default: {name}' },
 });
 
 /** Sentences for the token errors the server is known to send; anything else is shown as it comes (classic). */
@@ -239,8 +234,9 @@ export function EnrollPage() {
   const mobile = useMediaQuery(MOBILE_QUERY);
 
   const [method, setMethod] = useState<Method>('qr');
-  const [defaultId] = useState(readDefault);
-  const [cfgId, setCfgId] = useState(defaultId);
+  const [cfgId, setCfgId] = useState('');
+  /** The configuration for new devices; undefined while loading, null when unknown (an older server, a failure). */
+  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(undefined);
   const [uses, setUses] = useState(1);
   const [validHours, setValidHours] = useState(24);
   /** null while loading. */
@@ -256,7 +252,7 @@ export function EnrollPage() {
 
   const [token, setToken] = useState<Minted | null>(null);
   const [minting, setBusy] = useState(false);
-  /** The first code waits for the configuration list, so a stored default that is gone is never minted for. */
+  /** The first code waits for the configuration list and the server default, so it is never minted for none. */
   const [mintReady, setMintReady] = useState(false);
   const busy = minting || !mintReady;
   const [tokError, setTokError] = useState<string | null>(null);
@@ -312,22 +308,21 @@ export function EnrollPage() {
 
   const selected = useMemo(() => configs?.find((c) => String(c.id) === cfgId) ?? null, [configs, cfgId]);
 
-  // A stored default that is no longer in the list (deleted, or not usable by this account) falls back to the
-  // server setting instead of minting against a dead id, and is forgotten so the next visit doesn't fall back again.
-  const stale = !!configs && !configsFailed && !!cfgId && !selected;
   useEffect(() => {
-    if (!stale) return;
-    try {
-      if (localStorage.getItem(DEFAULT_CONFIG_KEY) === cfgId) localStorage.removeItem(DEFAULT_CONFIG_KEY);
-    } catch {
-      /* storage unavailable */
-    }
-    setCfgId('');
-  }, [stale, cfgId]);
-  // Once the list has answered (or failed) and the choice is a real one, codes can be minted.
+    const ctl = new AbortController();
+    getNewDevicesSetting(ctl.signal).then(
+      (d) => setServerDefault(d ?? null),
+      () => !ctl.signal.aborted && setServerDefault(null),
+    );
+    return () => ctl.abort();
+  }, []);
+  // With no server default, the first code is for the first configuration instead.
+  const noServerDefault = serverDefault != null && serverDefault.configurationId == null;
   useEffect(() => {
-    if (configs && !stale) setMintReady(true);
-  }, [configs, stale]);
+    if (!configs || serverDefault === undefined) return;
+    if (noServerDefault && configs.length) setCfgId((id) => id || String(configs[0].id));
+    setMintReady(true);
+  }, [configs, serverDefault, noServerDefault]);
 
   // Choosing a configuration fills the Wi-Fi fields from its saved enrollment Wi-Fi (still editable). The server
   // setting keeps what is there, but it no longer came from a configuration.
@@ -518,12 +513,15 @@ export function EnrollPage() {
             <option value={cfgId}>Loading configurations…</option>
           ) : (
             <>
-              <option value="">{SERVER_SETTING}</option>
+              <option value="" disabled={noServerDefault}>
+                {serverDefault?.configurationId != null && serverDefault.name
+                  ? intl.formatMessage(serverDefaultText.named, { name: serverDefault.name })
+                  : intl.formatMessage(noServerDefault ? messages.noServerDefault : messages.serverSetting)}
+              </option>
               {configsFailed && cfgId ? <option value={cfgId}>{`Configuration #${cfgId}`}</option> : null}
               {configs.map((c) => (
                 <option key={String(c.id)} value={String(c.id)}>
                   {c.name}
-                  {String(c.id) === defaultId ? ' (default)' : ''}
                 </option>
               ))}
             </>

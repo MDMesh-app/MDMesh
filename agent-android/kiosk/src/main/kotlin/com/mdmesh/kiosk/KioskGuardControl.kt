@@ -1,13 +1,13 @@
 package com.mdmesh.kiosk
 
 import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.UserManager
+import com.mdmesh.devicepolicy.DpmWrites
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -56,6 +56,9 @@ interface KioskGuardControl {
      */
     fun runtimePermissionsByApp(): Map<String, List<String>>?
 
+    /** [pkg]'s installer of record; null when there is none (adb, a system app) or it can't be read. */
+    fun installerOf(pkg: String): String?
+
     fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean
 
     /** Whether this admin blocks [pkg]'s uninstall; null when it can't be read. */
@@ -78,6 +81,7 @@ interface KioskGuardControl {
         override fun requestedRuntimePermissions(pkg: String): List<String>? = null
         override fun installedPackages(): List<String>? = null
         override fun runtimePermissionsByApp(): Map<String, List<String>>? = null
+        override fun installerOf(pkg: String): String? = null
         override fun setUninstallBlocked(pkg: String, blocked: Boolean) = false
         override fun isUninstallBlocked(pkg: String): Boolean? = null
         override fun holdsRestriction(key: String): Boolean? = null
@@ -89,9 +93,10 @@ interface KioskGuardControl {
 @Suppress("TooManyFunctions")
 class DpmKioskGuardControl(
     private val context: Context,
-    private val dpm: DevicePolicyManager,
-    private val admin: ComponentName,
+    private val writes: DpmWrites,
 ) : KioskGuardControl {
+    private val dpm = writes.dpm
+    private val admin = writes.admin
 
     private val pm: PackageManager get() = context.packageManager
 
@@ -141,21 +146,26 @@ class DpmKioskGuardControl(
         pm.getInstalledPackages(PackageManager.GET_PERMISSIONS).associate { it.packageName to runtimeOf(it) }
     }.getOrNull()
 
-    // Each setter writes only when the device differs: a re-arm runs on every configuration apply.
+    override fun installerOf(pkg: String): String? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pm.getInstallSourceInfo(pkg).installingPackageName
+        } else {
+            @Suppress("DEPRECATION") // getInstallSourceInfo is API 30+
+            pm.getInstallerPackageName(pkg)
+        }
+    }.getOrNull()
+
+    // A re-arm runs on every configuration apply: the gate skips a value the device already has, and each setter
+    // reads back what it reports.
     override fun isUninstallBlocked(pkg: String): Boolean? = owner { dpm.isUninstallBlocked(admin, pkg) }
 
-    override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean {
-        fun isSo() = isUninstallBlocked(pkg) == blocked
-        return isSo() || (owner { dpm.setUninstallBlocked(admin, pkg, blocked) } != null && isSo())
-    }
+    override fun setUninstallBlocked(pkg: String, blocked: Boolean): Boolean =
+        owner { writes.uninstallBlocked(pkg, blocked) } != null && isUninstallBlocked(pkg) == blocked
 
     override fun holdsRestriction(key: String): Boolean? = owner { dpm.getUserRestrictions(admin).getBoolean(key) }
 
-    override fun setRestriction(key: String, on: Boolean): Boolean {
-        fun isSo() = holdsRestriction(key) == on
-        fun set() = owner { if (on) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key) }
-        return isSo() || (set() != null && isSo())
-    }
+    override fun setRestriction(key: String, on: Boolean): Boolean =
+        owner { writes.restriction(key, on) } != null && holdsRestriction(key) == on
 
     private fun runtimeOf(info: PackageInfo): List<String> =
         info.requestedPermissions.orEmpty().filter { perm ->

@@ -1,6 +1,7 @@
 package com.mdmesh.core.config
 
 import android.content.ComponentName
+import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.ConfiguredSafeModeSetting
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskHomeSwitch
@@ -8,6 +9,8 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.core.command.handlers.PolicyApplyHandler
+import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskController
 import com.mdmesh.kiosk.KioskResult
@@ -16,9 +19,14 @@ import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
+import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.TogglePolicy
+import com.mdmesh.policy.UserRestrictionToggle
+import com.mdmesh.policy.UserRestrictions
+import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.wifi.InMemoryWifiRadioOffState
 import com.mdmesh.policy.wifi.WifiRadio
+import com.mdmesh.policy.wifi.WifiPolicy
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigConnectivity
@@ -26,6 +34,12 @@ import com.mdmesh.proto.ConfigLocation
 import com.mdmesh.proto.ConfigAppPermissions
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.KioskApplyPayload
+import com.mdmesh.proto.CommandEnvelope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,6 +53,7 @@ class ConfigApplierTest {
     private class FakeController(private val enterResult: KioskResult = KioskResult.Ok) : KioskController {
         var enters = 0; var exits = 0
         var exitResult: KioskResult = KioskResult.Ok
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult { enters++; return enterResult }
         override fun exit(): KioskResult { exits++; return exitResult }
         override fun isLocked(context: android.content.Context) = false
@@ -47,6 +62,7 @@ class ConfigApplierTest {
     /** Records Safe Mode blocks; [safeModeResult] is what each call returns. */
     private class SafeModeController(var safeModeResult: KioskResult = KioskResult.Ok) : KioskController {
         val safeMode = mutableListOf<Boolean>()
+        override fun claimHome(homeComponent: ComponentName) = KioskResult.Ok
         override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int) = KioskResult.Ok
         override fun exit() = KioskResult.Ok
         override fun setSafeModeBlocked(blocked: Boolean): KioskResult { safeMode += blocked; return safeModeResult }
@@ -172,6 +188,77 @@ class ConfigApplierTest {
         assertEquals(ConfigOutcome.APPLIED, after.outcomes["appPermissions.org.example.android.permission.CAMERA"])
         assertEquals("p1", store.revision())
         assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
+    }
+
+    /**
+     * Enrollment: the configuration comes before its apps, so a rule's app is on its way, not missing. The document is
+     * applied again after the install (CheckInCoordinator, or the server's re-send), so the console shows the rule
+     * applied, not deferred.
+     */
+    @Test fun `a rule for an app this check-in installs is deferred, the document saved, then applied and re-sent`() =
+        runTest {
+            val permissions = FakeAppPermissions()
+            val store = InMemoryConfigStateStore()
+            val installs = PendingInstalls().apply { add(listOf("org.example")) }
+            val a = ConfigApplier(
+                fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+            )
+            val key = "appPermissions.org.example.android.permission.CAMERA"
+
+            val first = a.apply(denyCamera)
+            assertEquals(ConfigOutcome.deferred("install pending"), first.outcomes[key])
+            assertTrue(ConfigApplier.succeeded(first))
+            assertEquals("p1", store.load()?.revision)
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+
+            permissions.installed += "org.example"
+            installs.remove(listOf("org.example"))
+            assertEquals(ConfigOutcome.APPLIED, a.applyAfterInstall("org.example")!!.outcomes[key])
+            assertEquals(Triple("org.example", "android.permission.CAMERA", "deny"), permissions.calls.last())
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+
+            assertEquals(ConfigOutcome.APPLIED, a.apply(denyCamera).outcomes[key]) // applied again
+            assertEquals("p1", store.reportedRevision())
+        }
+
+    /** The end-of-batch rerun ([ConfigApplier.applyWaitingRules]) never sets a replaced document's rules. */
+    @Test fun `waiting rules are not set again once a newer document came or the store was cleared`() = runTest {
+        val permissions = FakeAppPermissions()
+        val store = InMemoryConfigStateStore()
+        val installs = PendingInstalls().apply { add(listOf("org.example")) }
+        val a = ConfigApplier(
+            fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+        )
+        a.apply(denyCamera)
+        a.apply(denyCamera.copy(revision = "p2")) // waits too
+        permissions.installed += "org.example"
+        permissions.calls.clear()
+        assertNull("p1 was replaced", a.applyWaitingRules("p1"))
+        assertEquals(emptyList<Triple<String, String, String>>(), permissions.calls)
+
+        store.clear()
+        assertNull("the store was cleared", a.applyWaitingRules("p2"))
+        assertEquals(emptyList<Triple<String, String, String>>(), permissions.calls)
+    }
+
+    /** The boot re-apply while the server re-installs a removed app: stale too, or the device would show in sync. */
+    @Test fun `a rule deferred on the boot re-apply reports the saved document stale`() = runTest {
+        val permissions = FakeAppPermissions().apply { installed += "org.example" }
+        val store = InMemoryConfigStateStore()
+        val installs = PendingInstalls()
+        val a = ConfigApplier(
+            fixedToggles(), kiosk(FakeController()), {}, store, appPermissions = permissions, installs = installs,
+        )
+        a.apply(denyCamera)
+        assertEquals("p1", store.reportedRevision())
+
+        permissions.installed -= "org.example"
+        installs.add(listOf("org.example"))
+        val boot = a.reapplyPersisted()!!
+
+        val key = "appPermissions.org.example.android.permission.CAMERA"
+        assertEquals(ConfigOutcome.deferred("install pending"), boot.outcomes[key])
+        assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
     }
 
     /**
@@ -389,6 +476,48 @@ class ConfigApplierTest {
         assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
     }
 
+    /** A 0.6 agent left Bluetooth blocked and never saved the document that dropped it; the 0.7 re-apply lifts it. */
+    @Test fun `the boot re-apply lifts a Bluetooth block only the saved document managed`() = runTest {
+        val access = FakeRestrictionAccess(held = mutableSetOf(UserRestrictions.DISALLOW_BLUETOOTH))
+        val bluetooth = requireNotNull(UserRestrictionToggle.create("bluetooth", access, sdkInt = 34))
+        val store = InMemoryConfigStateStore()
+        store.save(ConfigApplyPayload(revision = "A", policies = mapOf("bluetooth" to false)))
+        store.delivered = ConfigApplyPayload(revision = "B", location = ConfigLocation(FAIL))
+
+        applier(fixedToggles("bluetooth" to bluetooth), kiosk(FakeController()), failLocation, store).reapplyPersisted()
+
+        assertEquals(emptySet<String>(), access.held)
+        assertEquals("A", store.revision())
+    }
+
+    /** A re-apply that releases the key starts while a policy.apply Block is between its add and its readback. */
+    @Test fun `a policy_apply Block and a boot re-apply's release take turns`() = runTest {
+        val device = FakeRestrictionAccess(); val store = InMemoryConfigStateStore()
+        store.save(ConfigApplyPayload(revision = "A", policies = mapOf("bluetooth" to false)))
+        store.delivered = ConfigApplyPayload(revision = "B", location = ConfigLocation(FAIL))
+        lateinit var a: ConfigApplier
+        var reapply: Job? = null
+        val access = object : RestrictionAccess by device {
+            override fun hasRestriction(key: String): Boolean {
+                if (reapply == null) reapply = launch(UnconfinedTestDispatcher(testScheduler)) { a.reapplyPersisted() }
+                return device.hasRestriction(key)
+            }
+        }
+        val bluetooth = requireNotNull(UserRestrictionToggle.create("bluetooth", access, sdkInt = 34))
+        a = applier(fixedToggles("bluetooth" to bluetooth), kiosk(FakeController()), failLocation, store)
+        val block = CommandEnvelope(
+            commandId = "c1", issuedAt = "2026-01-01T00:00:00Z", type = "policy.apply",
+            payload = buildJsonObject { put("policy", "bluetooth"); put("value", false) },
+        )
+
+        val result = PolicyApplyHandler(fixedToggles("bluetooth" to bluetooth)) { a.exclusive(it) }
+            .handle(block)
+        reapply!!.join()
+
+        assertNull("blocked and read back before the release ran", result.detail)
+        assertEquals("then the re-apply released it", emptySet<String>(), device.held)
+    }
+
     /** A stale report makes the server re-send the document, which enters its kiosk: an exit must not cause one. */
     @Test fun `leaving a configured kiosk keeps the applied revision, so nothing is re-sent`() = runTest {
         val kioskStore = InMemoryKioskStateStore(); val store = InMemoryConfigStateStore()
@@ -532,6 +661,30 @@ class ConfigApplierTest {
         assertTrue(ConfigApplier.succeeded(r)); assertEquals("w2", store.revision())
         a.apply(ConfigApplyPayload(revision = "w3"))
         assertEquals("not managed before either -> nothing to release", 1, radio.releases)
+    }
+
+    @Test fun `a Wi-Fi settings or Screenshots block the configuration stops managing is lifted`() = runTest {
+        // The strategies only implement setEnabled: lifting on Not managed comes with the policy's interface.
+        val set = mutableListOf<Boolean>()
+        val wifi = object : WifiPolicy {
+            override val capabilityKey = WifiPolicy.CAPABILITY_KEY
+            override fun isSupported() = true
+            override fun setEnabled(enabled: Boolean): PolicyOutcome { set += enabled; return PolicyOutcome.Applied }
+            override fun setUserChangesBlocked(blocked: Boolean) = PolicyOutcome.Applied
+        }
+        val screenshots = object : ScreenshotsPolicy {
+            override val capabilityKey = ScreenshotsPolicy.CAPABILITY_KEY
+            override fun isSupported() = true
+            override fun setEnabled(enabled: Boolean): PolicyOutcome { set += enabled; return PolicyOutcome.Applied }
+        }
+        for (policy in listOf(wifi, screenshots)) {
+            set.clear()
+            val a = applier(fixedToggles(policy.capabilityKey to policy), kiosk(FakeController()), {},
+                InMemoryConfigStateStore())
+            a.apply(ConfigApplyPayload(revision = "b1", policies = mapOf(policy.capabilityKey to false)))
+            a.apply(ConfigApplyPayload(revision = "b2"))
+            assertEquals(policy.capabilityKey, listOf(false, true), set)
+        }
     }
 
     private class StrandableRadio(var on: Boolean = true, var other: Boolean = true) : WifiRadio {

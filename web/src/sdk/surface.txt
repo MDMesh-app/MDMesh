@@ -381,5 +381,7 @@ token --weight-regular
 token --weight-semibold
 token --z-drawer
 token --z-overlay
+token --z-skip
 token --z-sticky
 token --z-toast
+token --z-tooltip

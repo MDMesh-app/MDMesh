@@ -115,7 +115,7 @@ function blockedLogLine(lastReason, blocked) {
  *  the running version, `skipVersion` the auto-apply skip (it never blocks a manual Update; it only marks a running
  *  version whose update failed), `imageOwner` the install's IMAGE_OWNER: a newer release must also pin its images by
  *  digest under that owner, for `platform` (default: this host's; imagePins). The version guard matters beyond the
- *  banner: re-applying the running (or an older) version would overwrite /backups/latest with a dump of the post-update database, leaving nothing to roll back to. */
+ *  banner: re-applying the running (or an older) version would arm Roll back on a dump of the database as it is now, in place of the update before. */
 function applyRefusal({ manifest, current, skipVersion, imageOwner, platform }) {
   if (!manifest) return 'no verified update available';
   const to = manifest.version;
@@ -270,10 +270,10 @@ async function fetchAssetOnce(asset, token, fetchImpl, maxRedirects, signal) {
   throw new Error('too many redirects');
 }
 
-/** The value of `key` in .env text, read like apply.sh's get_env (the first `KEY=` line), with surrounding quotes,
- *  trailing whitespace and a CR removed. Empty or absent → null. */
+/** The value of `key` in .env text, read as compose reads it (the last `KEY=` line), with surrounding quotes, trailing
+ *  whitespace and a CR removed. Empty or absent → null. */
 function envValue(text, key) {
-  const line = String(text || '').split('\n').find((l) => l.startsWith(key + '='));
+  const line = String(text || '').split('\n').findLast((l) => l.startsWith(key + '='));
   if (line == null) return null;
   const v = line.slice(key.length + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
   return v || null;
@@ -311,6 +311,15 @@ function applyLine(ap, line) {
 /** True once an apply has reached a state the UI should stop polling on. */
 function isTerminal(p) {
   return APPLY_TERMINAL.includes(p);
+}
+
+/** apply.sh and rollback.sh exit REFUSED when they started and changed nothing (another updater holds the install, say),
+ *  with the reason on their ERR line. Such a run is no failure, so the record of the last run stays `before`, and
+ *  `refused` ({reason, trigger, at}, in /update/status until the next run starts) says why. Null for any other exit. */
+const REFUSED = 75;
+function refusal(code, run, before, at = Date.now()) {
+  if (code !== REFUSED) return null;
+  return { apply: before, refused: { reason: (run && run.error) || 'Nothing was started.', trigger: run && run.trigger, at } };
 }
 
 /** True iff `buf` hashes to `expectedSha` (hex, case-insensitive). The gate that decides whether a
@@ -368,7 +377,7 @@ function legacyDeploymentAdmin(body) {
 
 module.exports = {
   parseSemver, semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, hostPlatform, missedSecurity,
-  imageTags, imagePins, nextPhase, isTerminal, APPLY_PHASES, APPLY_TERMINAL,
+  imageTags, imagePins, nextPhase, isTerminal, refusal, APPLY_PHASES, APPLY_TERMINAL,
   apkAsset, sha256Matches, recoveryPage, isPublishTemp, assetRequest, fetchAsset, envValue, applyLine, applyRefusal,
   deploymentAdminVerdict, legacyDeploymentAdmin,
 };

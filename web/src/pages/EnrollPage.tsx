@@ -52,6 +52,7 @@ import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
 import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
+import { apiErrorText } from '../api/errorText';
 
 /** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
 const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
@@ -117,7 +118,7 @@ function revokeError(err: unknown): string {
       return "This server can't stop codes. Update it, or wait for the codes to expire.";
     if (err.message === 'error.permission.denied')
       return "Your account can't stop codes: it needs permission to edit devices.";
-    return err.message || "Couldn't stop the codes.";
+    return apiErrorText(err) || "Couldn't stop the codes.";
   }
   return "Couldn't stop the codes.";
 }
@@ -140,7 +141,7 @@ function tokenError(err: unknown): string {
       return "Your account can't enroll devices: it needs permission to edit devices.";
     if (err.message === 'error.agent.token.maxUses') return 'A code can enroll 1 to 1000 devices.';
     if (err.message === 'error.agent.token.validHours') return 'A code can be valid for 1 hour to 30 days.';
-    return err.message || 'Couldn’t make a code.';
+    return apiErrorText(err) || 'Couldn’t make a code.';
   }
   return 'Couldn’t make a code.';
 }
@@ -752,8 +753,8 @@ export function EnrollPage() {
           )}
         </div>
         <div className="v2-qr__actions">
-          <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy}>
-            {busy ? 'Making a code…' : 'New code'}
+          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code…">
+            New code
           </Button>
         </div>
       </div>
@@ -847,8 +848,8 @@ export function EnrollPage() {
               </span>
             )}
             <div>
-              <Button icon={<IconSync size={14} />} onClick={newCode} disabled={busy}>
-                {busy && token ? 'Making a token…' : 'New token'}
+              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token…">
+                New token
               </Button>
             </div>
             <KeyValueList variant="facts" items={facts(false)} />
@@ -978,8 +979,14 @@ export function EnrollPage() {
             <Button size="lg" disabled={stopping} onClick={() => setStopOpen(false)}>
               Cancel
             </Button>
-            <Button size="lg" variant="danger-primary" disabled={stopping} onClick={() => void stopAll()}>
-              {stopping ? 'Stopping…' : 'Stop all codes'}
+            <Button
+              size="lg"
+              variant="danger-primary"
+              pending={stopping}
+              pendingLabel="Stopping…"
+              onClick={() => void stopAll()}
+            >
+              Stop all codes
             </Button>
           </>
         }

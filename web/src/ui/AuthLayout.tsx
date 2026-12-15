@@ -68,18 +68,35 @@ const BUILD_VERSION = (import.meta.env as Record<string, string | undefined>).VI
 
 /**
  * Footer line under the auth card: `host · Connected` (from `GET /public/auth/options`) and,
- * optionally, the version and an extra link.
+ * optionally, the version and an extra link. A change of `recheck` checks the connection again (a sign-in that
+ * couldn't reach the server).
  */
-export function AuthFooter({ showVersion, children }: { showVersion?: boolean; children?: ReactNode }) {
+export function AuthFooter({
+  showVersion,
+  recheck = 0,
+  children,
+}: {
+  showVersion?: boolean;
+  recheck?: number;
+  children?: ReactNode;
+}) {
   const [conn, setConn] = useState<Conn>('checking');
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
+    setConn('checking');
     fetchAuthOptions().then(
       () => alive && setConn('ok'),
       () => alive && setConn('down'),
     );
+    return () => {
+      alive = false;
+    };
+  }, [recheck]);
+
+  useEffect(() => {
+    let alive = true;
     if (showVersion) {
       getUpdateStatus().then((s) => {
         if (alive) setVersion(s?.current || BUILD_VERSION || null);

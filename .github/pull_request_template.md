@@ -8,8 +8,8 @@ Closes #
 
 ## Changelog
 
-<!-- The line this adds under Unreleased in CHANGELOG.md, written for operators, and its section
-     (Upgrading, Heads-up, New, Fixes, Under the hood). Or "none". -->
+<!-- The changes/<name>.<type>.md file this adds (changes/README.md), written for operators. Its type is its section:
+     upgrading, heads-up, security, new, fixes or under-the-hood. Or "none". -->
 
 ## Type of change
 

@@ -26,6 +26,7 @@
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--dur-micro) var(--ease);
 }
 .v2 .v2-ov-statlink:hover {
   text-decoration-color: currentColor;

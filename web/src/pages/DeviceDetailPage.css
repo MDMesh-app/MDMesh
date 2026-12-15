@@ -30,13 +30,39 @@
   font-family: var(--font-mono);
   font-size: var(--text-meta);
 }
+/* Sync now fills the row. When the labels don't fit beside it, Lock and the menu move to a second row together,
+   and a label too long for the card wraps inside its button instead of running out of the card. */
 .v2 .v2-device-id__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   padding-top: var(--space-1);
 }
 .v2 .v2-device-id__sync {
   flex: 1 1 auto;
+}
+.v2 .v2-device-id__more {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.v2 .v2-device-id__more .v2-tooltip-wrap,
+.v2 .v2-device-id__actions .v2-btn {
+  min-width: 0;
+}
+.v2 .v2-device-id__actions .v2-btn {
+  height: auto;
+  min-height: var(--control-md);
+  padding-block: var(--space-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+/* The phone layout keeps its 44px touch target (Button.css). */
+@media (max-width: 860px) {
+  .v2 .v2-device-id__actions .v2-btn {
+    min-height: var(--touch);
+  }
 }
 .v2 .v2-device-name {
   display: flex;
@@ -396,6 +422,7 @@
 .v2 .v2-device-cmds__name {
   font-weight: var(--weight-medium);
 }
+.v2 .v2-device-cmds__by,
 .v2 .v2-device-cmds__detail {
   color: var(--secondary);
 }
@@ -429,6 +456,11 @@
 }
 .v2 .v2-device-apps__search {
   flex: 1 1 220px;
+}
+/* A name or package wraps after its dots (DeviceDetailApps wrapAtDots), and mid-word only when one part is too long
+   for its line: `anywhere`, unlike `break-word`, also lowers the column's minimum, so the table fits its card. */
+.v2 .v2-device-apps__name {
+  overflow-wrap: anywhere;
 }
 
 /* ---- telemetry tab: a bento of fact cards on the page grid (DeviceDetailTabs telemetryLayout) ---- */
@@ -504,8 +536,13 @@
 .v2 .v2-device-kiosk__app:first-child {
   border-top: 0;
 }
-.v2 .v2-device-kiosk__app:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .v2 .v2-device-kiosk__app:hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-device-kiosk__app:active {
+  background: var(--pressed);
 }
 .v2 .v2-device-kiosk__app.is-on {
   background: var(--row-selected);

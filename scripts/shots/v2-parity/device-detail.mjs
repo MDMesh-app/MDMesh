@@ -1,6 +1,5 @@
 // Parity walk-through of /devices/:id against the shots fixtures.
 //   node scripts/shots/v2-parity/device-detail.mjs [--dist <dir>] [--out <dir>]
-import fs from 'node:fs';
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
 import { dist, outDir } from './lib.mjs';
@@ -171,6 +170,50 @@ for (const t of ['Control', 'Telemetry', 'Activity', 'Location']) {
   await m.waitForTimeout(300);
   const sw = await m.evaluate(() => document.documentElement.scrollWidth);
   ok(sw <= 390, `no horizontal scroll at 390 (${t}: ${sw})`);
+}
+// The header's quick actions, at every width from 320 to 1280 and whatever their labels' length (a translation, or
+// the browser's translate): inside the card, pressable, label not clipped, and 44px tall in the phone layout.
+const LABELS = {
+  en: {},
+  fr: { 'Sync now': 'Synchroniser maintenant', Lock: 'Verrouiller' },
+  long: { 'Sync now': 'Synchronisierung jetzt sofort anfordern', Lock: 'Bildschirmsperre aktivieren' },
+};
+for (const [set, labels] of Object.entries(LABELS)) {
+  const h = await page({ viewport: { width: 1280, height: 844 } });
+  await h.goto(`${base}/devices/WH-SCAN-07`);
+  const bar = h.getByRole('toolbar', { name: 'Quick actions' });
+  await bar.waitFor();
+  await bar.evaluate((el, swap) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = swap[n.nodeValue.trim()] ?? n.nodeValue;
+  }, labels);
+  const bad = [];
+  for (let width = 1280; width >= 320; width -= 10) {
+    await h.setViewportSize({ width, height: 844 });
+    const out = await bar.evaluate((el) => {
+      const card = el.closest('.v2-device-id');
+      const c = card.getBoundingClientRect();
+      const cs = getComputedStyle(card);
+      const [left, right] = [c.left + parseFloat(cs.paddingLeft), c.right - parseFloat(cs.paddingRight)];
+      const phone = document.documentElement.clientWidth <= 860;
+      return [...el.querySelectorAll('button')]
+        .map((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const why = [
+            (r.left < left - 0.5 || r.right > right + 0.5) && 'outside the card',
+            !b.contains(hit) && 'not pressable',
+            b.scrollWidth > b.clientWidth + 1 && 'label clipped',
+            phone && r.height < 43.5 && `${Math.round(r.height)}px tall`,
+          ].filter(Boolean);
+          return why.length ? `${b.textContent.trim() || b.getAttribute('aria-label')}: ${why.join(', ')}` : null;
+        })
+        .filter(Boolean);
+    });
+    if (out.length) bad.push(`${width}: ${out.join('; ')}`);
+  }
+  ok(bad.length === 0, `quick actions at 320-1280 with ${set} labels (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
+  await h.context().close();
 }
 // ---- edge cases: id collisions, polling, navigation races, malformed data ----
 const env = (data) => JSON.stringify({ status: 'OK', message: null, data });
@@ -460,7 +503,86 @@ for (const slowLookup of [true, false]) {
   await ctx.close();
 }
 
-// ---- Return to configured kiosk (#71): the kiosk the configuration defines, as kiosk.enter ----
+// ---- Sideways strips (the tabs, the control tab's choices) at every width from 320 to 1280, in English, French and
+// with long labels: the selected item is as clear of the edge fades as any scroll position allows, which is whole
+// whenever some position shows it whole. Placed on load, and again as the window narrows. ----
+{
+  const FR = {
+    Overview: 'Vue d’ensemble', Control: 'Contrôle', Activity: 'Activité', Telemetry: 'Télémétrie', Location: 'Localisation',
+    'Always-on': 'Connexion permanente', 'Battery-saver': 'Économie de batterie', Off: 'Désactivé',
+  };
+  const LONG = { ...FR, Location: 'Standortverlauf und Karte', 'Battery-saver': 'Akkusparmodus mit Einschränkung' };
+  // Swaps whole text nodes as the page renders them (a translation, or the browser's translate).
+  const swapText = (swap) => {
+    const fix = (n) => {
+      if (n.nodeType === Node.TEXT_NODE) { const t = swap[n.nodeValue.trim()]; if (t) n.nodeValue = t; return; }
+      if (n.nodeType !== Node.ELEMENT_NODE) return;
+      const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) fix(t);
+    };
+    const start = () => {
+      fix(document.body);
+      new MutationObserver((ms) => ms.forEach((m) => (m.type === 'characterData' ? fix(m.target) : m.addedNodes.forEach(fix))))
+        .observe(document.body, { subtree: true, childList: true, characterData: true });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  };
+  // In the page: each strip's selected item that shows less than the best scroll position would.
+  const notClear = () => [...document.querySelectorAll('[role=tablist], .v2-seg')].flatMap((s) => {
+    const sel = s.querySelector('.is-selected');
+    const max = s.scrollWidth - s.clientWidth;
+    // Strips only: a wrapping choice above the phone layout doesn't scroll (see the audit for a long option there).
+    if (!sel || max <= 0 || !/auto|scroll/.test(getComputedStyle(s).overflowX)) return [];
+    const fade = parseFloat(getComputedStyle(s).getPropertyValue('--space-8'));
+    const left = sel.getBoundingClientRect().left - s.getBoundingClientRect().left - s.clientLeft + s.scrollLeft;
+    const right = left + sel.getBoundingClientRect().width;
+    const clear = (at) => Math.max(0, Math.min(right, max - at > 1 ? at + s.clientWidth - fade : at + s.clientWidth) - Math.max(left, at > 1 ? at + fade : at));
+    let best = 0;
+    for (let at = 0; at <= max; at += 0.5) best = Math.max(best, clear(at));
+    const now = clear(s.scrollLeft);
+    return now < best - 0.5 ? [`"${sel.textContent.trim()}" ${Math.round(now)} of ${Math.round(right - left)}px clear, ${Math.round(best)} possible`] : [];
+  });
+  const widths = [];
+  for (let w = 1280; w >= 320; w -= 10) widths.push(w);
+  for (const [labels, swap] of [['English', null], ['French', FR], ['long', LONG]]) {
+    for (const tab of ['location', 'control']) {
+      const bad = [];
+      const settle = async (sp) => {
+        await sp.locator('[role=tablist] .is-selected').first().waitFor();
+        if (tab === 'control') await sp.locator('.v2-seg .is-selected').first().waitFor({ timeout: 6000 }).catch(() => {});
+        await sp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      };
+      // Opened at each phone width.
+      for (const width of widths.filter((w) => w <= 860)) {
+        const sp = await page({ viewport: { width, height: 844 } });
+        if (swap) await sp.context().addInitScript(swapText, swap);
+        await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
+        await settle(sp);
+        const out = await sp.evaluate(notClear);
+        if (out.length) bad.push(`opened at ${width}: ${out.join('; ')}`);
+        await sp.context().close();
+      }
+      // Opened wide, a vertical wheel notch over the tabs (it scrolls the page, not the tabs), then narrowed one step
+      // at a time.
+      const sp = await page({ viewport: { width: 1280, height: 844 } });
+      if (swap) await sp.context().addInitScript(swapText, swap);
+      await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
+      await settle(sp);
+      await sp.locator('[role=tablist]').first().hover();
+      await sp.mouse.wheel(0, 120);
+      for (const width of widths) {
+        await sp.setViewportSize({ width, height: 844 });
+        await settle(sp);
+        const out = await sp.evaluate(notClear);
+        if (out.length) bad.push(`narrowed to ${width}: ${out.join('; ')}`);
+      }
+      await sp.context().close();
+      ok(bad.length === 0, `${tab} tab, ${labels} labels, 320-1280: selected tab and choice clear of the fades (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
+    }
+  }
+}
+
+// ---- Return to configured kiosk (#71, #232): kiosk.enter that the server builds from the configuration ----
 /** Sorted-key JSON, so payloads compare by content (the server's canonical JSON sorts keys the same way). */
 const canon = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const kioskPosts = (p) => p.posts.filter((x) => x.url.includes('/commands') && x.body && JSON.parse(x.body).type === 'kiosk.enter');
@@ -478,10 +600,8 @@ const returnEnabled = (p) => p.waitForFunction(() => {
 }, null, { timeout: 8000 }).catch(() => {});
 const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk & apps' }).locator('.v2-device-actions__hint');
 
-// A: the server's golden kiosk configuration (common/src/test/resources/contract/v1/desired-config-kiosk.json, built by
-// DesiredConfigBuilderTest.kioskConfig() from one Install app): the payload must equal that document's kiosk block.
+// A: a pinned kiosk. The console sends only {"configured":true}; the server fills in the configuration's kiosk.
 {
-  const golden = JSON.parse(fs.readFileSync(new URL('../../../common/src/test/resources/contract/v1/desired-config-kiosk.json', import.meta.url), 'utf8')).kiosk;
   const k = await page();
   const ctx = k.context();
   await kioskConfig(k,
@@ -518,25 +638,26 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await rd.getByRole('button', { name: 'Return to kiosk' }).click();
   ok(await toast(k, 'Return to configured kiosk queued'), 'return toast');
   const sent = lastKioskPayload(k);
-  ok(sent && canon(sent) === canon(golden), `payload equals the configuration’s config.apply kiosk block (${sent && canon(sent)})`);
+  ok(sent && canon(sent) === canon({ configured: true }), `payload asks the server for the configured kiosk (${sent && canon(sent)})`);
   ok(kioskPosts(k).length === 1 && !JSON.parse(kioskPosts(k)[0].body).requiresCapability, 'one kiosk.enter, ungated like the custom kiosk');
   // The queued command (id 413) is waiting for the device.
-  hist = [{ id: 413, type: 'kiosk.enter', status: 'pending', createdAt: Date.now() }, ...hist];
+  hist = [{ id: 413, type: 'kiosk.enter', status: 'pending', configured: true, createdAt: Date.now() }, ...hist];
   await kioskHint(k).getByText('Waiting for the device to enter the kiosk that Default defines.').waitFor({ timeout: 8000 }).catch(() => {});
   ok(await returnBtn(k).isDisabled() && (await kioskHint(k).textContent()).includes('Waiting for the device'), 'while it waits: disabled with the reason');
   const describedBy = await returnBtn(k).getAttribute('aria-describedby');
   const hintIdAttr = await kioskHint(k).getAttribute('id');
   // Its tooltip, while open (focus came back to it), adds its own id to the list.
   ok(!!hintIdAttr && (describedBy ?? '').split(/\s+/).includes(hintIdAttr), `disabled button points at its reason (aria-describedby ${describedBy}, hint id ${hintIdAttr})`);
-  // Done, and the device reports kiosk on: already in the configured kiosk (also after a reload).
+  // Done, and the device reports kiosk on: already in the configured kiosk (also in another browser: the history says so).
   hist = [{ ...hist[0], status: 'done', completedAt: Date.now() }, ...hist.slice(1)];
   kioskActive = true;
   await kioskHint(k).getByText('The device is already in the kiosk that Default defines.').waitFor({ timeout: 8000 }).catch(() => {});
   ok(await returnBtn(k).isDisabled() && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in the configured kiosk: disabled with the reason');
+  await k.evaluate(() => localStorage.clear());
   await k.reload();
   await heading(k);
   await kioskHint(k).getByText('already in the kiosk', { exact: false }).waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled().catch(() => false), 'still known after a reload (this browser sent it)');
+  ok(await returnBtn(k).isDisabled().catch(() => false), 'in any browser: known from the history alone');
   // The user leaves the kiosk on the device: offered again.
   kioskActive = false;
   await returnEnabled(k);
@@ -545,8 +666,8 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
 }
 
 // B: launcher kiosk. The main app id matches no Install app shown in kiosk (an app whose applications.id equals it is
-// not the main app), packages are de-duplicated and trimmed, unset kiosk options and an unset PIN are left out, the
-// kiosk locks the volume on an agent older than 0.3.4; the first send fails and says why.
+// not the main app), packages are de-duplicated and trimmed, no PIN, the kiosk locks the volume on an agent older than
+// 0.3.4; the first send fails and says why.
 {
   const k = await page();
   const ctx = k.context();
@@ -586,8 +707,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await rd.getByRole('button', { name: 'Return to kiosk' }).click();
   ok(await toast(k, 'Return to configured kiosk queued'), 'second try queued');
   const sent = lastKioskPayload(k);
-  const want = { mode: 'launcher', allowedPackages: ['com.a', 'com.b', 'com.decoy'], features: { notifications: true, lockVolume: true }, exitMode: 'gesture', theme: {} };
-  ok(sent && canon(sent) === canon(want), `launcher payload follows the server rules (${sent && canon(sent)})`);
+  ok(sent && canon(sent) === canon({ configured: true }), `launcher: the server builds the kiosk too (${sent && canon(sent)})`);
   await ctx.close();
 }
 

@@ -37,7 +37,9 @@ devices** says what happens:
 Under an app set to Install, **Permissions** lets you **Grant** or **Deny** each runtime permission the app asks for,
 or leave it at **Default** (agent 0.5.0 or later, Device Owner). Each device applies what its Android version and the
 installed app support. While an app with permission rules isn't installed yet, the device reports the
-configuration as **Apply failed**.
+configuration as **Apply failed**. A device that is installing the app at the time, as a new device does, waits for
+the install instead (agent 0.7.0 or later): once its installs end, it applies those rules and reports at its next
+check-in, so the rules show as applied, or failed if the install failed.
 
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).
@@ -66,6 +68,8 @@ blocked included. To lift a block, set the setting to **Allow**. The exceptions:
 
 - **Wi-Fi radio** and **Location services**: Not managed lifts their lock.
 - **Camera** (agent 0.5.0 or later): Not managed restores the camera after an MDMesh camera block.
+- **Bluetooth**, **USB storage**, **Wi-Fi settings**, **Screenshots** and **Factory reset** (agent 0.7.0 or later):
+  Not managed lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends.
 - **Safe Mode** (agent 0.3.7 or later): Not managed blocks Safe Mode on a configuration with kiosk on and on any
   device in kiosk, and otherwise allows it, lifting an earlier block.
 

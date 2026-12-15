@@ -8,6 +8,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
+import com.hmdm.security.Actor;
 import com.hmdm.util.CryptoUtil;
 
 /**
@@ -26,9 +27,10 @@ public class AgentEnrollmentTokenDAO {
     /**
      * Stores the token with only the SHA-256 hash of its value, as device secrets are stored: a database or backup
      * that leaks holds no code that enrolls. {@code token.getToken()} is the plaintext before and after the call
-     * (the mint returns it once).
+     * (the mint returns it once). Records who is acting ({@link Actor#current}).
      */
     public void insert(AgentEnrollmentToken token) {
+        token.recordActor(Actor.current());
         String plaintext = token.getToken();
         token.setToken(hash(plaintext));
         try {

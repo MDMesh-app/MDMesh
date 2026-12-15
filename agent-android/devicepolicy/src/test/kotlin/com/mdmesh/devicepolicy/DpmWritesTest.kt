@@ -1,0 +1,202 @@
+package com.mdmesh.devicepolicy
+
+import android.app.Application
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.os.Bundle
+import android.os.Process
+import android.os.UserManager
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowDevicePolicyManager
+
+/** The gate writes a value already set unless the level is verified, and there skips it only when every read agrees. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [SDK], shadows = [DpmWritesTest.Recording::class])
+class DpmWritesTest {
+    /** Records each write, and keeps our admin's restrictions apart from the user's, which other sources can set. */
+    @Implements(DevicePolicyManager::class)
+    class Recording : ShadowDevicePolicyManager() {
+        @Implementation
+        override fun addUserRestriction(admin: ComponentName?, key: String?) {
+            record("restriction")
+            ours += key!!
+            super.addUserRestriction(admin, key)
+        }
+
+        @Implementation
+        override fun clearUserRestriction(admin: ComponentName?, key: String?) {
+            record("restriction")
+            ours -= key!!
+            super.clearUserRestriction(admin, key)
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass") // Robolectric matches the framework method's visibility
+        protected fun getUserRestrictions(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): Bundle {
+            check(!failReads) { "read failed" }
+            return Bundle().apply { ours.forEach { putBoolean(it, true) } }
+        }
+
+        @Implementation
+        override fun setCameraDisabled(admin: ComponentName?, disabled: Boolean) {
+            record("camera")
+            super.setCameraDisabled(admin, disabled)
+        }
+
+        /** With [elsewhere], another source disables the camera: the value in force, read with a null admin. */
+        @Implementation
+        override fun getCameraDisabled(admin: ComponentName?): Boolean =
+            (admin == null && elsewhere) || super.getCameraDisabled(admin)
+
+        @Implementation
+        override fun getLockTaskFeatures(admin: ComponentName?): Int = featuresRead ?: super.getLockTaskFeatures(admin)
+
+        // Robolectric doesn't shadow screen capture, so it is kept here.
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setScreenCaptureDisabled(@Suppress("UNUSED_PARAMETER") admin: ComponentName?, disabled: Boolean) {
+            record("screen")
+            screenCapture = disabled
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getScreenCaptureDisabled(admin: ComponentName?): Boolean =
+            (admin == null && elsewhere) || screenCapture
+
+        @Implementation
+        override fun setUninstallBlocked(admin: ComponentName?, pkg: String?, blocked: Boolean) {
+            record("uninstall")
+            super.setUninstallBlocked(admin, pkg, blocked)
+        }
+
+        @Implementation
+        override fun setLockTaskPackages(admin: ComponentName, packages: Array<String>) {
+            record("packages")
+            super.setLockTaskPackages(admin, packages)
+        }
+
+        @Implementation
+        override fun setLockTaskFeatures(admin: ComponentName?, flags: Int) {
+            record("features")
+            super.setLockTaskFeatures(admin, flags)
+        }
+
+        @Implementation
+        override fun clearPackagePersistentPreferredActivities(admin: ComponentName, pkg: String) {
+            record("home")
+            super.clearPackagePersistentPreferredActivities(admin, pkg)
+        }
+
+        private fun record(write: String) {
+            writes += write
+        }
+
+        companion object {
+            val writes = mutableListOf<String>()
+            val ours = mutableSetOf<String>()
+            var failReads = false
+            var screenCapture = false
+            var elsewhere = false
+            var featuresRead: Int? = null
+        }
+    }
+
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val dpm = app.getSystemService(DevicePolicyManager::class.java)
+    private val users = app.getSystemService(UserManager::class.java)
+    private val admin = ComponentName(app, "com.mdmesh.agent.admin.AdminReceiver")
+    private val key = UserManager.DISALLOW_ADJUST_VOLUME
+
+    private fun gate(verified: Set<Int>) = DpmWrites(dpm, admin, users, verified)
+
+    @Before fun reset() {
+        shadowOf(dpm).setDeviceOwner(admin)
+        Recording.writes.clear()
+        Recording.ours.clear()
+        Recording.failReads = false
+        Recording.screenCapture = false
+        Recording.elsewhere = false
+        Recording.featuresRead = null
+    }
+
+    /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
+    private fun twice(gate: DpmWrites): List<String> {
+        repeat(2) { round ->
+            gate.restriction(key, true)
+            gate.cameraDisabled(true)
+            gate.screenCaptureDisabled(true)
+            gate.uninstallBlocked("com.kiosk", true)
+            gate.lockTaskPackages(if (round == 0) arrayOf("a", "b") else arrayOf("b", "a"))
+            gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_HOME)
+        }
+        return Recording.writes
+    }
+
+    @Test fun `an unverified level writes every value, set or not`() {
+        assertEquals(12, twice(gate(emptySet())).size)
+    }
+
+    @Test fun `API 30 to 36 are verified`() {
+        assertEquals((30..36).toSet(), DpmWrites.VERIFIED_LEVELS)
+    }
+
+    @Test fun `a verified level skips a value already set`() {
+        val writes = twice(gate(setOf(SDK)))
+        assertEquals(listOf("restriction", "camera", "screen", "uninstall", "packages", "features"), writes)
+    }
+
+    /**
+     * Another source disables both, so ours and the value in force differ until we block too (Android 14 also reads our
+     * own camera block as false): an allow and the first block must write.
+     */
+    @Test fun `camera and screen capture are written while ours and the value in force differ, either way`() {
+        Recording.elsewhere = true
+        val gate = gate(setOf(SDK))
+        listOf(false, true, true).forEach {
+            gate.cameraDisabled(it)
+            gate.screenCaptureDisabled(it)
+        }
+        assertEquals(listOf("camera", "screen", "camera", "screen"), Recording.writes)
+    }
+
+    /** From Android 14, no lock-task policy reads GLOBAL_ACTIONS, which is what is enforced then. */
+    @Test fun `features NONE are written while they read as GLOBAL_ACTIONS`() {
+        Recording.featuresRead = DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+        val gate = gate(setOf(SDK))
+        gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+        gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)
+        assertEquals(listOf("features"), Recording.writes)
+    }
+
+    @Test fun `an allow is written while another source still blocks`() {
+        shadowOf(users).setUserRestriction(Process.myUserHandle(), key, true)
+        gate(setOf(SDK)).restriction(key, false)
+        assertEquals(listOf("restriction"), Recording.writes)
+    }
+
+    @Test fun `a read that fails counts as different, so the value is written`() {
+        val gate = gate(setOf(SDK))
+        gate.restriction(key, true)
+        Recording.failReads = true
+        gate.restriction(key, true)
+        assertEquals(listOf("restriction", "restriction"), Recording.writes)
+    }
+
+    @Test fun `leaving lock task always writes the allowlist, then the HOME claim, then the features`() {
+        val gate = gate(setOf(SDK))
+        repeat(2) { gate.clearLockTask(app.packageName) }
+        assertEquals(listOf("packages", "home", "features", "packages", "home", "features"), Recording.writes)
+    }
+}
+
+private const val SDK = 35

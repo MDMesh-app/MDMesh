@@ -22,7 +22,7 @@ internal class ScreenCaptureDisablePolicy(
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
         // DPM takes "disabled"; feature ON (enabled=true) => capture not disabled.
-        handle.dpm.setScreenCaptureDisabled(handle.admin, !enabled)
+        handle.writes.screenCaptureDisabled(!enabled)
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "screenshots setEnabled failed") }
 }

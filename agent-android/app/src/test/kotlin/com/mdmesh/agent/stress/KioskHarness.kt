@@ -231,8 +231,6 @@ abstract class KioskHarness {
      * the entry is refused (to hold the refusal while something else lands first).
      */
     protected fun exitJournalFull(beforeRefusing: () -> Unit = {}) {
-        val dpm = app.getSystemService(DevicePolicyManager::class.java)
-        val admin = ComponentName(app, AdminReceiver::class.java)
         val homeAlias = ComponentName(app, "com.mdmesh.agent.KioskHomeAlias")
         val full = object : com.mdmesh.core.kiosk.ExitJournal {
             override fun pending(): com.mdmesh.core.kiosk.ExitJournal.Pending? = null
@@ -243,7 +241,8 @@ abstract class KioskHarness {
             override fun end() = true
         }
         activity.applier = com.mdmesh.core.kiosk.KioskApplier(
-            com.mdmesh.kiosk.LockTaskKioskController(dpm, admin), activity.store,
+            com.mdmesh.kiosk.LockTaskKioskController(com.mdmesh.agent.di.AgentModule.provideDpmHandle(app).writes),
+            kioskStore(),
             com.mdmesh.core.kiosk.AndroidKioskHomeSwitch(app, homeAlias), homeAlias,
             journal = full, io = kotlinx.coroutines.Dispatchers.IO,
         ) { true }

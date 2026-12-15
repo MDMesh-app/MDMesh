@@ -24,6 +24,7 @@ android {
 
 dependencies {
     api(project(":proto"))
+    api(project(":devicepolicy"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 

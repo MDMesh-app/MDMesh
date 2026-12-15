@@ -113,8 +113,10 @@ public class AuthFilter implements Filter {
             }
             // A session opened by signing in as another account goes on only while that admin still may, and only while
             // it lasts: another request may have ended it (failing this check) since its user was read above
-            if (markers.impersonated && (!userDAO.mayStillImpersonate(markers.impersonatedBy,
-                    markers.impersonatorToken, dbUser) || !ConsoleSession.isLive(session))) {
+            User impersonator = markers.impersonated
+                    ? userDAO.impersonatorIfStillAllowed(markers.impersonatedBy, markers.impersonatorToken, dbUser)
+                    : null;
+            if (markers.impersonated && (impersonator == null || !ConsoleSession.isLive(session))) {
                 ConsoleSession.endSession(session);
                 ((HttpServletResponse)servletResponse).sendError(403);
                 return;
@@ -122,7 +124,7 @@ public class AuthFilter implements Filter {
             // Avoid cookie-based penetration
             // Changing user data in cookies may be used, for example, to elevate user's permissions to admin
             SecurityContext.release();
-            SecurityContext.init(dbUser);
+            SecurityContext.init(dbUser, impersonator);
             // What the resource asks about this session is answered as checked here (ConsoleSession.isImpersonated)
             ConsoleSession.mark(servletRequest, markers);
             filterChain.doFilter(servletRequest, servletResponse);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAppConfigLinks, listApplications, type Application } from '../api/applications';
 import { getServerBaseUrl } from '../api/configurations';
 import { isDeployableLibraryApp, isHostedHere } from '../data/apps';
+import { apiErrorText } from '../api/errorText';
 
 /** Order of the Custom APK source choices. */
 export const FILE_EXTS = ['.apk', '.apks', '.xapk', '.apkm', '.zip'] as const;
@@ -69,7 +70,7 @@ export function missingChecksum(app: Application, baseUrl: string | null): boole
 
 /** Library list and the server's base.url, shared by the three sources (tab count, F-Droid "In library"). */
 export interface LibraryState {
-  /** Deployable library apps; null while loading. */
+  /** Deployable library apps; null while loading, and after a failed first load. */
   apps: Application[] | null;
   error: string | null;
   baseUrl: string | null;
@@ -93,7 +94,7 @@ export function useLibrary(): LibraryState {
       })
       .catch(() => {
         if (cancelled) return;
-        setAppsState((cur) => cur ?? []);
+        // The last list stays; with none, the library stays unknown (null), never an empty one counted as 0.
         setError('Could not load the app library.');
       });
     return () => {
@@ -216,5 +217,5 @@ export function formatBytes(n: number): string {
 }
 
 export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : '';
+  return apiErrorText(e);
 }

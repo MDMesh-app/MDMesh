@@ -63,7 +63,7 @@ export function commandBy(c: CommandHistoryItem): CommandBy {
  * The detail line for a command: JSON results are summarised (config.apply outcomes, app scans, icon batches);
  * everything else is the agent's text. App commands lead with their package.
  */
-export function commandDetail(c: CommandHistoryItem): string | undefined {
+export function commandDetail(intl: IntlShape, c: CommandHistoryItem): string | undefined {
   const parts: string[] = [];
   if (c.subject) parts.push(c.subject);
   const d = c.detail?.trim();
@@ -73,7 +73,7 @@ export function commandDetail(c: CommandHistoryItem): string | undefined {
       try {
         const j = JSON.parse(d) as Record<string, unknown>;
         if (j.outcomes && typeof j.outcomes === 'object') {
-          const list = Object.entries(j.outcomes as Record<string, string>).map(([k, v]) => classifyOutcome(k, String(v)));
+          const list = Object.entries(j.outcomes as Record<string, string>).map(([k, v]) => classifyOutcome(intl, k, String(v)));
           const bad = list.filter((o) => o.kind === 'failed');
           summary = bad.length
             ? bad.map((o) => (o.reason ? `${o.label}: ${o.reason}` : `${o.label} failed`)).join('; ')
@@ -174,6 +174,7 @@ const KIOSK_DETAILS: Record<string, string> = {
  * Anything else is the agent's detail as sent (network type, battery level and the like, when it sends them).
  */
 export function eventDetail(
+  intl: IntlShape,
   ev: { type: string; detail?: string | null },
   { commands, appNames }: { commands?: readonly CommandHistoryItem[]; appNames?: Record<string, string> } = {},
 ): string | undefined {
@@ -187,7 +188,7 @@ export function eventDetail(
       const c = commands?.find((x) => String(x.id) === r.id);
       if (!c) return `Command #${r.id}: ${step}`;
       // The history holds the command's last result: its detail belongs to this event only when this is that step.
-      const more = c.status === status ? commandDetail(c) : c.subject || undefined;
+      const more = c.status === status ? commandDetail(intl, c) : c.subject || undefined;
       return `${commandName(c.type)}: ${step}${more ? ` · ${more}` : ''}`;
     }
     case 'appInstalled':

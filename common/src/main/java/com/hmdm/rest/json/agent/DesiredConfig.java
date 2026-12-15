@@ -37,4 +37,6 @@ public class DesiredConfig {
     private DesiredConnectivity connectivity;
     /** Null for a legacy configuration row; empty means release all managed app permission overrides. */
     private List<DesiredAppPermissions> appPermissions;
+    /** Protocol 1.13. The hidden and suspended apps, by package; null (the section is left out) when there are none. */
+    private List<DesiredAppAccess> appAccess;
 }

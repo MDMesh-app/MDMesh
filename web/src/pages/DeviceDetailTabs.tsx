@@ -406,7 +406,7 @@ export function ActivityTab({
         ) : events.length ? (
           <ActivityList aria-label="Device events">
             {events.map((e) => {
-              const detail = eventDetail(e, { commands });
+              const detail = eventDetail(intl, e, { commands });
               return (
                 <ActivityRow
                   key={e.id}

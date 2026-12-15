@@ -229,6 +229,7 @@
 .v2 .v2-device-cfg__okey {
   flex: 1 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }

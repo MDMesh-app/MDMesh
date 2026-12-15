@@ -69,6 +69,8 @@ public class ConfigurationSaveKeepsAppsPgTest {
                         + ", 0, false, false, null)",
                 "INSERT INTO configurationAppPermissions (configurationId, applicationId, permission, state) VALUES ("
                         + id + ", " + installed + ", 'android.permission.CAMERA', 'deny')",
+                "INSERT INTO configurationAppAccess (configurationId, packageName, state) VALUES (" + id
+                        + ", 'com.android.chrome', 'hidden')",
                 "UPDATE configurations SET mainAppId = " + installedVersion + ", contentAppId = " + installedVersion
                         + ", kioskMode = true, mobileEnrollment = true WHERE id = " + id,
                 // As every save writes it: the column is nullable, the field a boolean.
@@ -186,6 +188,135 @@ public class ConfigurationSaveKeepsAppsPgTest {
         assertEquals("true", DB.text("SELECT mobileEnrollment::text FROM configurations WHERE id = " + copied));
     }
 
+    // ------------------------------------------------------------------------------------------- app access list
+
+    @Test
+    public void theAppAccessListIsAnsweredAndSavedBackUnchanged() throws Exception {
+        ObjectNode body = read();
+        assertEquals("com.android.chrome", body.get("managedAppAccess").get(0).get("packageName").asText());
+        assertEquals("hidden", body.get("managedAppAccess").get(0).get("state").asText());
+        String before = stored();
+        String revision = revision();
+        save(body);
+        assertEquals(before, stored());
+        assertEquals(revision, revision());
+    }
+
+    /** An older console or API client doesn't know the list: its save must not erase it. */
+    @Test
+    public void aSaveWithoutTheAppAccessListKeepsIt() throws Exception {
+        ObjectNode body = read();
+        body.remove("managedAppAccess");
+        save(body);
+        assertEquals("com.android.chrome hidden", access(id));
+        body.putNull("managedAppAccess");
+        save(body);
+        assertEquals("com.android.chrome hidden", access(id));
+    }
+
+    @Test
+    public void anEmptyAppAccessListClearsItAndAListReplacesIt() throws Exception {
+        ObjectNode body = read();
+        body.putArray("managedAppAccess");
+        save(body);
+        assertEquals("", access(id));
+
+        body.withArray("managedAppAccess").addObject().put("packageName", "com.google.android.youtube")
+                .put("state", "suspended");
+        body.withArray("managedAppAccess").addObject().put("packageName", "com.example.listed").put("state", "allowed");
+        save(body);
+        assertEquals("com.example.listed allowed,com.google.android.youtube suspended", access(id));
+    }
+
+    @Test
+    public void aMalformedAppAccessListIsRefusedAndNothingChanges() throws Exception {
+        String before = stored();
+        ObjectNode body = read();
+        body.withArray("managedAppAccess").addObject().put("packageName", "chrome").put("state", "hidden");
+        try {
+            save(body);
+            fail("saved a malformed list");
+        } catch (BadRequestException expected) {
+            assertEquals(before, stored());
+        }
+    }
+
+    @Test
+    public void aNewConfigurationHasNoAppAccessUnlessItIsSent() throws Exception {
+        ObjectNode body = read();
+        body.remove("id");
+        body.remove("managedAppAccess");
+        body.put("name", "without the list");
+        save(body);
+        int created = DB.scalar("SELECT id FROM configurations WHERE customerId = " + customer
+                + " AND name = 'without the list'");
+        assertEquals("", access(created));
+
+        body.put("name", "with the list");
+        body.putArray("managedAppAccess").addObject().put("packageName", "com.android.chrome").put("state", "suspended");
+        save(body);
+        created = DB.scalar("SELECT id FROM configurations WHERE customerId = " + customer
+                + " AND name = 'with the list'");
+        assertEquals("com.android.chrome suspended", access(created));
+    }
+
+    @Test
+    public void aCopyKeepsTheAppAccessListInRowsOfItsOwn() throws Exception {
+        Configuration copy = new Configuration();
+        copy.setId(id);
+        copy.setName("copy");
+        assertEquals(Response.ResponseStatus.OK, resource.copyConfiguration(copy).getStatus());
+        int copied = DB.scalar("SELECT id FROM configurations WHERE customerId = " + customer + " AND name = 'copy'");
+        assertEquals("com.android.chrome hidden", access(copied));
+
+        DB.sql("DELETE FROM configurationAppAccess WHERE configurationId = " + copied);
+        assertEquals("the source keeps its list", "com.android.chrome hidden", access(id));
+    }
+
+    @Test
+    public void deletingAConfigurationRemovesItsAppAccessRows() throws Exception {
+        int gone = DB.configuration(customer, "gone");
+        DB.sql("INSERT INTO configurationAppAccess (configurationId, packageName, state) VALUES (" + gone
+                + ", 'com.android.chrome', 'hidden')");
+        DB.sql("DELETE FROM configurations WHERE id = " + gone);
+        assertEquals(0, DB.scalar("SELECT COUNT(*) FROM configurationAppAccess WHERE configurationId = " + gone));
+    }
+
+    @Test
+    public void theTableRefusesAStateOrADuplicateItDoesNotKnow() throws Exception {
+        for (String bad : new String[]{"('com.example.a', 'required')", "('com.android.chrome', 'hidden')"}) {
+            try {
+                DB.sql("INSERT INTO configurationAppAccess (configurationId, packageName, state) VALUES (" + id
+                        + ", " + bad.substring(1));
+                fail(bad + " was stored");
+            } catch (java.sql.SQLException expected) {
+                assertEquals("com.android.chrome hidden", access(id));
+            }
+        }
+    }
+
+    /** Another customer's configuration is neither read nor changed through this one's session. */
+    @Test
+    public void anotherCustomersAppAccessListIsNeitherReadNorChanged() throws Exception {
+        int other = DB.customer();
+        int foreign = DB.configuration(other, "foreign");
+        DB.sql("INSERT INTO configurationAppAccess (configurationId, packageName, state) VALUES (" + foreign
+                + ", 'com.secret.app', 'suspended')");
+
+        Response read = resource.getConfigurationById(foreign);
+        assertTrue(read.getData() == null || !JSON.writeValueAsString(read.getData()).contains("com.secret.app"));
+
+        ObjectNode body = read();
+        body.put("id", foreign);
+        body.putArray("managedAppAccess");
+        try {
+            resource.updateConfiguration(JSON.readValue(body.toString(), Configuration.class));
+        } catch (RuntimeException expectedToBeRefused) {
+            // refused with an exception rather than an ERROR answer
+        }
+        assertEquals("com.secret.app suspended", access(foreign));
+    }
+
     // ---------------------------------------------------------------------------------------------------- helpers
 
     private int app(String pkg) throws Exception {
@@ -214,7 +345,9 @@ public class ConfigurationSaveKeepsAppsPgTest {
     private String stored() throws Exception {
         return DB.text("SELECT row_to_json(c) || '' || (SELECT json_agg(a ORDER BY a.id) FROM configurationApplications a "
                 + "WHERE a.configurationId = c.id) || (SELECT json_agg(p ORDER BY p.applicationId) "
-                + "FROM configurationAppPermissions p WHERE p.configurationId = c.id) FROM configurations c WHERE id = " + id);
+                + "FROM configurationAppPermissions p WHERE p.configurationId = c.id) || "
+                + "(SELECT COALESCE(json_agg(x ORDER BY x.packageName)::text, '') FROM configurationAppAccess x "
+                + "WHERE x.configurationId = c.id) FROM configurations c WHERE id = " + id);
     }
 
     private String revision() {
@@ -222,6 +355,11 @@ public class ConfigurationSaveKeepsAppsPgTest {
         device.setConfigurationId(id);
         return new ConfigReconciler(DB.get(UnsecureDAO.class), null, Fakes.noExtensionPoints())
                 .currentDocument(device).getRevision();
+    }
+
+    private static String access(int configuration) throws Exception {
+        return DB.text("SELECT COALESCE(string_agg(packageName || ' ' || state, ',' ORDER BY packageName), '') "
+                + "FROM configurationAppAccess WHERE configurationId = " + configuration);
     }
 
     private static String apps(int configuration) throws Exception {

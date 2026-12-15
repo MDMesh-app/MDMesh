@@ -3440,4 +3440,16 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.14-configurationAppAccess" author="letter-number" context="common">
+        <comment>Table,new: configurationAppAccess, a configuration's apps by package name, each allowed, hidden or
+            suspended. Not tied to the Library: system apps are listed too.</comment>
+        <sql>CREATE TABLE configurationAppAccess (
+            configurationId INTEGER NOT NULL REFERENCES configurations(id) ON DELETE CASCADE,
+            packageName VARCHAR(255) NOT NULL,
+            state VARCHAR(16) NOT NULL CONSTRAINT configurationAppAccess_state_check
+                CHECK (state IN ('allowed', 'hidden', 'suspended')),
+            PRIMARY KEY (configurationId, packageName));</sql>
+        <rollback>DROP TABLE configurationAppAccess;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

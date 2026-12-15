@@ -1,8 +1,9 @@
 import { createIntl } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import type { CommandHistoryItem } from '../api/commands';
-import { EVENT_LABELS, EVENT_VERBS, commandBy, eventDetail, eventLabel, eventLabelMessages } from './deviceActivity';
+import { EVENT_LABELS, EVENT_VERBS, commandBy, commandDetail, eventDetail, eventLabel, eventLabelMessages } from './deviceActivity';
 
+const intl = createIntl({ locale: 'en' });
 const cmd = (c: Partial<CommandHistoryItem> & { id: number | string; type: string }): CommandHistoryItem => ({ status: 'done', ...c });
 const commands = [
   cmd({ id: 1234, type: 'device.lock' }),
@@ -13,67 +14,82 @@ const commands = [
 
 describe('eventDetail: commandResult', () => {
   it('names the command and its result, not "1234:done"', () => {
-    expect(eventDetail({ type: 'commandResult', detail: '1234:done' }, { commands })).toBe('Lock: done');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1234:done' }, { commands })).toBe('Lock: done');
   });
 
   it('adds the package and the failure reason when the result is the command’s final one', () => {
-    expect(eventDetail({ type: 'commandResult', detail: '1300:failed' }, { commands })).toBe(
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1300:failed' }, { commands })).toBe(
       'Install app: failed · com.acme.scan · checksum mismatch',
     );
   });
 
   it('leaves the final detail off an earlier step of the same command', () => {
-    expect(eventDetail({ type: 'commandResult', detail: '1300:accepted' }, { commands })).toBe(
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1300:accepted' }, { commands })).toBe(
       'Install app: running · com.acme.scan',
     );
   });
 
   it('says the step in words', () => {
-    expect(eventDetail({ type: 'commandResult', detail: '1234:unsupported' }, { commands })).toBe('Lock: not supported');
-    expect(eventDetail({ type: 'commandResult', detail: '1234:expired' }, { commands })).toBe('Lock: expired');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1234:unsupported' }, { commands })).toBe('Lock: not supported');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1234:expired' }, { commands })).toBe('Lock: expired');
   });
 
   it('names a command the console has no name for by its type', () => {
-    expect(eventDetail({ type: 'commandResult', detail: '1301:done' }, { commands })).toBe('x.custom: done');
-    expect(eventDetail({ type: 'commandResult', detail: '1302:done' }, { commands })).toBe('Sync configuration: done');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1301:done' }, { commands })).toBe('x.custom: done');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '1302:done' }, { commands })).toBe('Sync configuration: done');
   });
 
   it('without the command in the history: its number and the result', () => {
-    expect(eventDetail({ type: 'commandResult', detail: '99:done' }, { commands })).toBe('Command #99: done');
-    expect(eventDetail({ type: 'commandResult', detail: '99:failed' })).toBe('Command #99: failed');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '99:done' }, { commands })).toBe('Command #99: done');
+    expect(eventDetail(intl, { type: 'commandResult', detail: '99:failed' })).toBe('Command #99: failed');
   });
 
   it('keeps a detail it can’t parse as it is', () => {
-    expect(eventDetail({ type: 'commandResult', detail: 'odd text' }, { commands })).toBe('odd text');
-    expect(eventDetail({ type: 'commandResult', detail: null })).toBeUndefined();
+    expect(eventDetail(intl, { type: 'commandResult', detail: 'odd text' }, { commands })).toBe('odd text');
+    expect(eventDetail(intl, { type: 'commandResult', detail: null })).toBeUndefined();
+  });
+});
+
+describe('commandDetail: app access outcomes', () => {
+  const applied = (outcomes: Record<string, string>) =>
+    cmd({ id: 7, type: 'config.apply', detail: JSON.stringify({ outcomes }) });
+
+  it('names a failed app access rule by its package', () => {
+    const c = applied({ 'appAccess.com.example.a': 'failed: package manager died', 'kiosk': 'applied' });
+    expect(commandDetail(intl, c)).toBe('App access: com.example.a: package manager died');
+  });
+
+  it('counts an app that is not installed or refused as not supported, not as a failure', () => {
+    const c = applied({ 'appAccess.com.example.a': 'not-installed', 'appAccess.com.example.b': 'refused: no' });
+    expect(commandDetail(intl, c)).not.toContain('failed');
   });
 });
 
 describe('eventDetail: device events', () => {
   it('app installs and removals: the library name, else the package', () => {
     const appNames = { 'com.acme.scan': 'Scanner' };
-    expect(eventDetail({ type: 'appInstalled', detail: 'com.acme.scan' }, { appNames })).toBe('Scanner');
-    expect(eventDetail({ type: 'appUninstalled', detail: ' com.other ' }, { appNames })).toBe('com.other');
+    expect(eventDetail(intl, { type: 'appInstalled', detail: 'com.acme.scan' }, { appNames })).toBe('Scanner');
+    expect(eventDetail(intl, { type: 'appUninstalled', detail: ' com.other ' }, { appNames })).toBe('com.other');
   });
 
   it('network and low battery: the detail when the agent sends one, else nothing', () => {
-    expect(eventDetail({ type: 'connectivityChange', detail: 'Wi-Fi' })).toBe('Wi-Fi');
-    expect(eventDetail({ type: 'lowBattery', detail: '14%' })).toBe('14%');
-    expect(eventDetail({ type: 'connectivityChange', detail: null })).toBeUndefined();
-    expect(eventDetail({ type: 'lowBattery', detail: '  ' })).toBeUndefined();
+    expect(eventDetail(intl, { type: 'connectivityChange', detail: 'Wi-Fi' })).toBe('Wi-Fi');
+    expect(eventDetail(intl, { type: 'lowBattery', detail: '14%' })).toBe('14%');
+    expect(eventDetail(intl, { type: 'connectivityChange', detail: null })).toBeUndefined();
+    expect(eventDetail(intl, { type: 'lowBattery', detail: '  ' })).toBeUndefined();
   });
 
   it('kiosk exit and return: says where it happened in words', () => {
-    expect(eventDetail({ type: 'kioskExit', detail: 'exited on-device' })).toBe('With the exit PIN, on the device');
-    expect(eventDetail({ type: 'kioskReturn', detail: 'returned on-device' })).toBe('From the device');
+    expect(eventDetail(intl, { type: 'kioskExit', detail: 'exited on-device' })).toBe('With the exit PIN, on the device');
+    expect(eventDetail(intl, { type: 'kioskReturn', detail: 'returned on-device' })).toBe('From the device');
   });
 
   it('anything else: the agent’s detail', () => {
-    expect(eventDetail({ type: 'kioskPinLockout', detail: '5 wrong exit PINs; exit locked for 5 min' })).toBe(
+    expect(eventDetail(intl, { type: 'kioskPinLockout', detail: '5 wrong exit PINs; exit locked for 5 min' })).toBe(
       '5 wrong exit PINs; exit locked for 5 min',
     );
-    expect(eventDetail({ type: 'somethingNew', detail: 'x' })).toBe('x');
-    expect(eventDetail({ type: 'boot' })).toBeUndefined();
+    expect(eventDetail(intl, { type: 'somethingNew', detail: 'x' })).toBe('x');
+    expect(eventDetail(intl, { type: 'boot' })).toBeUndefined();
   });
 });
 
@@ -86,7 +102,6 @@ describe('event labels and verbs', () => {
   });
 
   it('label an event from its message, its plain label or its raw type', () => {
-    const intl = createIntl({ locale: 'en' });
     expect(eventLabel(intl, 'appsNotHidden')).toBe('Apps not hidden at enrollment');
     expect(eventLabel(intl, 'boot')).toBe('Booted');
     expect(eventLabel(intl, 'somethingNew')).toBe('somethingNew');

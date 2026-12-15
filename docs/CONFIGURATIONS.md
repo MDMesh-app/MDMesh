@@ -41,6 +41,53 @@ configuration as **Apply failed**. A device that is installing the app at the ti
 the install instead (agent 0.7.0 or later): once its installs end, it applies those rules and reports at its next
 check-in, so the rules show as applied, or failed if the install failed.
 
+#### App access
+
+Under the apps, **App access** hides or suspends apps on the device, by package name. It isn't tied to the app
+library, so preinstalled apps such as `com.android.chrome` or `com.google.android.youtube` can be listed. Enter the
+package name, select **Add** (a new app starts as Hidden), and choose what happens on devices:
+
+| State | On the device |
+|-------|---------------|
+| Allowed | Nothing is restricted. Lifts an earlier Hidden or Suspended that this list made. |
+| Hidden | The app disappears and can't be opened. It stays installed with its data. |
+| Suspended | The icon stays, greyed out. Opening it shows Android's message that the admin paused it. |
+| Not listed | The same as Allowed. |
+
+Removing an app from the list, or setting it to Allowed, undoes only what the list did: an app that was already
+hidden, or that an enrollment QR code hid (`com.mdmesh.HIDE_PACKAGES`), stays hidden. An app that isn't installed is
+reported **Not installed**; the rule applies once it is. Apps stay available while they are needed, and the device
+page says why:
+
+- the system apps a device can't do without: the agent, the setup wizard, Settings, keyboards, the launcher, the
+  package installer, the permission controller, core system apps and device admins, and Google Play services;
+- the launcher, keyboard and phone app in use;
+- the apps of a kiosk the device is in. They are usable while the kiosk runs and are hidden or suspended again when
+  it ends.
+
+While a kiosk is the home app, MDMesh can't tell which launcher is in use. A new rule for a launcher then
+waits until the kiosk ends; one already hidden or suspended stays so.
+
+Hidden apps don't show in the device's Apps tab. This needs agent 0.7.0 or later, running as the device owner; a
+device with an older agent shows out of sync while the list has a hidden or suspended app.
+
+On Android 7 to 9, Chrome can also be the system WebView. Hiding it makes apps use another one, so test first.
+
+##### Play Store
+
+The Play Store (`com.android.vending`) can be hidden or suspended too, with these effects:
+
+- Most devices with Google Play refuse to suspend it, because Android uses it to verify installs. The device page then
+  shows **Refused by Android** and the Play Store stays usable. Use **Hidden** instead. MDMesh never suspends it below
+  Android 9.
+- While it is hidden, the apps it installed don't update, Google Play Protect doesn't check installs, and purchases in
+  apps may fail.
+- Each install by MDMesh may take 10 seconds or more longer, until the device restarts.
+- After you show it again, restart the device so Play Protect checks installs again.
+- If installs fail on a device that enforces app verification, restart it or set the Play Store to Allowed.
+
+Google Play services can't be hidden or suspended.
+
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).
 

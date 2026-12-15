@@ -11,6 +11,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 
 /** A copy carries every field of its source, so a field newCopy forgets fails here. */
 public class ConfigurationCopyTest {
@@ -29,6 +30,26 @@ public class ConfigurationCopyTest {
             assertNotEquals(f.getName() + " sample", f.get(new Configuration()), f.get(source));
             assertEquals(f.getName(), f.get(source), f.get(source.newCopy()));
         }
+    }
+
+    @Test
+    public void aCopyHasItsOwnAppAccessList() {
+        Configuration source = new Configuration();
+        ManagedAppAccess rule = new ManagedAppAccess();
+        rule.setPackageName("com.android.chrome");
+        rule.setState("hidden");
+        source.setManagedAppAccess(new java.util.ArrayList<ManagedAppAccess>(Collections.singletonList(rule)));
+
+        Configuration copy = source.newCopy();
+        assertEquals("com.android.chrome", copy.getManagedAppAccess().get(0).getPackageName());
+        assertEquals("hidden", copy.getManagedAppAccess().get(0).getState());
+        copy.getManagedAppAccess().clear();
+        assertEquals("changing the copy's list leaves the source's", 1, source.getManagedAppAccess().size());
+    }
+
+    @Test
+    public void aCopyOfAConfigurationWithoutTheListKeepsItNull() {
+        assertNull(new Configuration().newCopy().getManagedAppAccess());
     }
 
     private static Object sample(Class<?> type) {

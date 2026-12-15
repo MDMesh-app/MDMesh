@@ -81,6 +81,7 @@ import { useConfigSections, type ConfigSectionMeta } from '../ext/hosts/ConfigSe
 import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { AppAccess, type AppAccessRule } from './configurations/AppAccess';
 import { AssignedApps } from './configurations/AssignedApps';
 import { KioskBackgroundField, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
 import { KioskBackgroundPreview } from './configurations/KioskPreview';
@@ -350,6 +351,15 @@ function appPermissionsSignature(c: Configuration): string {
     .join(',');
 }
 
+/** Order-free, like the permissions: a rule set back to what it was is no change. */
+function appAccessSignature(c: Configuration): string {
+  const rules = Array.isArray(c.managedAppAccess) ? (c.managedAppAccess as Array<Record<string, unknown>>) : [];
+  return rules
+    .map((r) => `${String(r?.packageName)} ${String(r?.state)}`)
+    .sort()
+    .join(',');
+}
+
 function changedKeys(before: Configuration, after: Configuration): Set<string> {
   const out = new Set<string>();
   for (const f of CONFIG_FIELDS) if (norm(before[f.key]) !== norm(after[f.key])) out.add(f.key);
@@ -362,6 +372,7 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
+  if (appAccessSignature(before) !== appAccessSignature(after)) out.add('managedAppAccess');
   return out;
 }
 
@@ -494,7 +505,7 @@ function Editor({
   const changedIn = (sec: SectionId) => {
     let n = 0;
     for (const k of changed) {
-      if (k === 'applications') n += sec === 'apps' ? 1 : 0;
+      if (k === 'applications' || k === 'managedAppAccess') n += sec === 'apps' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
@@ -1094,6 +1105,12 @@ function Editor({
             {kioskOn ? ' “Show in kiosk” sets whether an installed app appears in the kiosk launcher.' : ''}
           </p>
         </details>
+        <AppAccess
+          rules={Array.isArray(draft.managedAppAccess) ? (draft.managedAppAccess as AppAccessRule[]) : []}
+          names={new Map(allowed.flatMap((a) => (a.pkg && a.name ? [[a.pkg, a.name] as const] : [])))}
+          readOnly={readOnly}
+          onChange={(rules) => set('managedAppAccess', rules)}
+        />
       </Card>
     ),
     kiosk: section('kiosk', 'Kiosk'),

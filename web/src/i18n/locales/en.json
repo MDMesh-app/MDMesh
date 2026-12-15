@@ -51,6 +51,72 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configuration.appAccess.accessFor": {
+    "defaultMessage": "Access for {app}"
+  },
+  "configuration.appAccess.add": {
+    "defaultMessage": "Add"
+  },
+  "configuration.appAccess.addLabel": {
+    "defaultMessage": "Package name"
+  },
+  "configuration.appAccess.allowed": {
+    "defaultMessage": "Allowed: not restricted by this list, the same as removing it. An app hidden during enrollment stays hidden."
+  },
+  "configuration.appAccess.column.access": {
+    "defaultMessage": "On devices"
+  },
+  "configuration.appAccess.column.app": {
+    "defaultMessage": "App"
+  },
+  "configuration.appAccess.column.remove": {
+    "defaultMessage": "Remove"
+  },
+  "configuration.appAccess.empty": {
+    "defaultMessage": "No apps are listed."
+  },
+  "configuration.appAccess.errorDuplicate": {
+    "defaultMessage": "This app is already on the list."
+  },
+  "configuration.appAccess.errorInvalid": {
+    "defaultMessage": "Enter a package name, such as com.android.chrome."
+  },
+  "configuration.appAccess.hidden": {
+    "defaultMessage": "Hidden: the app disappears and can't be opened. Its data stays."
+  },
+  "configuration.appAccess.intro": {
+    "defaultMessage": "Hide or suspend apps on the device, including preinstalled ones. Add any app by its package name, such as com.android.chrome."
+  },
+  "configuration.appAccess.note": {
+    "defaultMessage": "Apps the device needs, such as Settings, the keyboard and the launcher, and apps of an active kiosk stay available. Needs agent 0.7.0 or later, running as the device owner."
+  },
+  "configuration.appAccess.playHidden": {
+    "defaultMessage": "With the Play Store hidden, apps from it stop updating and Google Play Protect may not check new installs. Apps with purchases may stop working."
+  },
+  "configuration.appAccess.playSuspended": {
+    "defaultMessage": "Most devices with Google Play refuse to suspend the Play Store. It then stays usable, and the device page says so. Choose Hidden instead."
+  },
+  "configuration.appAccess.remove": {
+    "defaultMessage": "Remove {app} from the list"
+  },
+  "configuration.appAccess.state.allowed": {
+    "defaultMessage": "Allowed"
+  },
+  "configuration.appAccess.state.hidden": {
+    "defaultMessage": "Hidden"
+  },
+  "configuration.appAccess.state.suspended": {
+    "defaultMessage": "Suspended"
+  },
+  "configuration.appAccess.suspended": {
+    "defaultMessage": "Suspended: the icon stays, greyed out, and opening it shows that the admin paused it."
+  },
+  "configuration.appAccess.tableLabel": {
+    "defaultMessage": "App access"
+  },
+  "configuration.appAccess.title": {
+    "defaultMessage": "App access"
+  },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
@@ -80,11 +146,26 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.config.appAccessUnsupported.text": {
+    "defaultMessage": "The device applied <b>{name}</b> except its app access list, which its agent can’t apply: it needs agent 0.7.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then."
+  },
+  "device.config.appAccessUnsupported.title": {
+    "defaultMessage": "App access not applied"
+  },
   "device.config.appPermissionsUnsupported.text": {
     "defaultMessage": "The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then."
   },
   "device.config.appPermissionsUnsupported.title": {
     "defaultMessage": "App permission rules not applied"
+  },
+  "device.config.outcome.appAccess": {
+    "defaultMessage": "App access: {packageName}"
+  },
+  "device.config.outcome.notInstalled": {
+    "defaultMessage": "Not installed"
+  },
+  "device.config.outcome.refused": {
+    "defaultMessage": "Refused by Android"
   },
   "device.configApps.notQueued": {
     "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
@@ -116,6 +197,9 @@
   },
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
+  },
+  "device.retryApply.appAccessUnsupported": {
+    "defaultMessage": "The device applied all but the app access list, which its agent can’t apply. Sending it again changes nothing."
   },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."

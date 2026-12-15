@@ -6,6 +6,7 @@ import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.ApplicationSetting;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.ConfigurationFile;
+import com.hmdm.persistence.domain.ManagedAppAccess;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
@@ -184,5 +185,63 @@ public class ConfigurationUpdateKeepsListsTest {
         assertEquals(1, calls("insertConfigurationFiles"));
         assertEquals(1, calls("removeConfigurationApplicationSettingsById"));
         assertEquals(1, calls("insertConfigurationApplicationSettings"));
+    }
+
+    private static List<ManagedAppAccess> access(String... pkgs) {
+        List<ManagedAppAccess> rules = new ArrayList<>();
+        for (String pkg : pkgs) {
+            ManagedAppAccess r = new ManagedAppAccess();
+            r.setPackageName(pkg);
+            r.setState("hidden");
+            rules.add(r);
+        }
+        return rules;
+    }
+
+    /** An older console or API client doesn't send the list: its save must not erase it. */
+    @Test
+    public void anAppAccessListLeftOutKeepsTheStoredOne() {
+        Configuration absent = config(null, null);
+        absent.setManagedAppAccess(null);
+        dao.updateConfiguration(absent);
+        assertEquals(1, calls("updateConfiguration"));
+        assertEquals(0, calls("removeManagedAppAccess"));
+        assertEquals(0, calls("insertManagedAppAccess"));
+    }
+
+    @Test
+    public void anEmptyAppAccessListClearsTheStoredOne() {
+        Configuration empty = config(null, null);
+        empty.setManagedAppAccess(new ArrayList<>());
+        dao.updateConfiguration(empty);
+        assertEquals(1, calls("removeManagedAppAccess"));
+        assertEquals(0, calls("insertManagedAppAccess"));
+    }
+
+    @Test
+    public void anAppAccessListReplacesTheStoredOne() {
+        Configuration sent = config(null, null);
+        sent.setManagedAppAccess(access("com.android.chrome", "com.google.android.youtube"));
+        dao.updateConfiguration(sent);
+        assertEquals(1, calls("removeManagedAppAccess"));
+        assertEquals(1, calls("insertManagedAppAccess"));
+        assertEquals(3, configs.callsTo("insertManagedAppAccess").get(0).args[0]);
+        assertEquals(2, ((List<?>) configs.callsTo("insertManagedAppAccess").get(0).args[1]).size());
+    }
+
+    @Test
+    public void aNewConfigurationInsertsItsAppAccessListOnlyWhenItHasOne() {
+        for (List<ManagedAppAccess> none : Arrays.<List<ManagedAppAccess>>asList(null, new ArrayList<>())) {
+            Configuration created = config(null, null);
+            created.setManagedAppAccess(none);
+            dao.insertConfiguration(created);
+        }
+        assertEquals(0, calls("insertManagedAppAccess"));
+
+        Configuration created = config(null, null);
+        created.setManagedAppAccess(access("com.android.chrome"));
+        dao.insertConfiguration(created);
+        assertEquals(1, calls("insertManagedAppAccess"));
+        assertEquals("a new configuration has nothing to remove", 0, calls("removeManagedAppAccess"));
     }
 }

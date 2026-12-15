@@ -251,6 +251,9 @@ public class Configuration implements CustomerData, Serializable {
     /** Explicit managed runtime permissions. Null on an update preserves rules for older console clients. */
     private List<ManagedAppPermission> managedAppPermissions;
 
+    /** Apps by package name set to allowed, hidden or suspended. Null on an update keeps the stored list. */
+    private List<ManagedAppAccess> managedAppAccess;
+
     @ApiModelProperty("A list of files to be used on devices")
     private List<ConfigurationFile> files;
 
@@ -770,6 +773,9 @@ public class Configuration implements CustomerData, Serializable {
     public List<ManagedAppPermission> getManagedAppPermissions() { return managedAppPermissions; }
     public void setManagedAppPermissions(List<ManagedAppPermission> managedAppPermissions) { this.managedAppPermissions = managedAppPermissions; }
 
+    public List<ManagedAppAccess> getManagedAppAccess() { return managedAppAccess; }
+    public void setManagedAppAccess(List<ManagedAppAccess> managedAppAccess) { this.managedAppAccess = managedAppAccess; }
+
     public List<ConfigurationApplicationParameters> getApplicationUsageParameters() {
         return applicationUsageParameters;
     }
@@ -1075,6 +1081,9 @@ public class Configuration implements CustomerData, Serializable {
         // Same applications, so the same app ids: a copy keeps the app permission rules.
         copy.setManagedAppPermissions(getManagedAppPermissions() == null ? null
                 : new java.util.ArrayList<ManagedAppPermission>(getManagedAppPermissions()));
+        // Apps by package name: the copy has its own list.
+        copy.setManagedAppAccess(getManagedAppAccess() == null ? null
+                : new java.util.ArrayList<ManagedAppAccess>(getManagedAppAccess()));
         copy.setApplicationUsageParameters(getApplicationUsageParameters());
         copy.setFiles(getFiles());
         copy.setPassword(getPassword());

@@ -13,7 +13,9 @@ import com.hmdm.rest.json.agent.DesiredKioskBackgroundImage;
 import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
+import com.hmdm.rest.json.agent.DesiredAppAccess;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
+import com.hmdm.persistence.domain.ManagedAppAccess;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
 import java.nio.charset.StandardCharsets;
@@ -44,6 +46,8 @@ public final class DesiredConfigBuilder {
     public static final String CAPABILITY = "device.configApply";
     /** Agent support token for the optional per-app runtime permission document section. */
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
+    /** Agent support token for the optional app access (hide or suspend) document section. */
+    public static final String APP_ACCESS_CAPABILITY = "app.appAccess";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
@@ -83,6 +87,7 @@ public final class DesiredConfigBuilder {
             d.setConnectivity(c);
         }
         d.setAppPermissions(appPermissions(cfg, appList));
+        d.setAppAccess(appAccess(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -106,6 +111,28 @@ public final class DesiredConfigBuilder {
         for (Map.Entry<String, Map<String, String>> entry : byPackage.entrySet()) {
             DesiredAppPermissions value = new DesiredAppPermissions();
             value.setPackageName(entry.getKey()); value.setPermissions(entry.getValue()); result.add(value);
+        }
+        return result;
+    }
+
+    /**
+     * The hidden and suspended apps, sorted by package. Allowed is never sent: on the device it is the same as not
+     * listed. Null when none is left, so the section is left out and a configuration without any keeps its revision.
+     */
+    private static List<DesiredAppAccess> appAccess(Configuration cfg) {
+        if (cfg.getManagedAppAccess() == null) return null;
+        Map<String, String> byPackage = new TreeMap<String, String>();
+        for (ManagedAppAccess rule : cfg.getManagedAppAccess()) {
+            if (rule != null && rule.getPackageName() != null
+                    && ("hidden".equals(rule.getState()) || "suspended".equals(rule.getState()))) {
+                byPackage.put(rule.getPackageName(), rule.getState());
+            }
+        }
+        if (byPackage.isEmpty()) return null;
+        List<DesiredAppAccess> result = new ArrayList<DesiredAppAccess>();
+        for (Map.Entry<String, String> entry : byPackage.entrySet()) {
+            DesiredAppAccess value = new DesiredAppAccess();
+            value.setPackageName(entry.getKey()); value.setState(entry.getValue()); result.add(value);
         }
         return result;
     }

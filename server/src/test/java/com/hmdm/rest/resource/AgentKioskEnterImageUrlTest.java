@@ -123,6 +123,7 @@ public class AgentKioskEnterImageUrlTest {
                 return c;
             }
             @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer id) { return null; }
+            @Override public java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> getManagedAppAccess(Integer id) { return null; }
             @Override public List<Application> getPlainConfigurationAppsOptimized(Integer id) { return new ArrayList<>(); }
         };
         AgentCommandDAO commandDAO = new AgentCommandDAO(null, null, null, null) {

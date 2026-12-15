@@ -46,6 +46,7 @@ public class ConfigReconcilerBackgroundUrlTest {
             return Collections.emptyList();
         }
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer id) { return null; }
+        @Override public java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> getManagedAppAccess(Integer id) { return null; }
         @Override public UploadedFile getUploadedFileById(Integer id) {
             fileReads++;
             return file != null && id.equals(file.getId()) ? file : null;

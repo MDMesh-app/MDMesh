@@ -26,10 +26,12 @@ import static org.junit.Assert.assertTrue;
 
 /** Ensures a pre-runtime-permissions agent cannot acknowledge a document section it never received. */
 public class ConfigReconcilerPermissionCapabilityTest {
-    private static final class FakeUnsecureDAO extends UnsecureDAO {
+    /** Shared with {@link ConfigReconcilerAppAccessTest}: {@code access} is the configuration's app access list. */
+    static final class FakeUnsecureDAO extends UnsecureDAO {
         final Configuration configuration;
         final List<Application> apps;
         final List<ManagedAppPermission> permissions;
+        java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> access;
 
         FakeUnsecureDAO(Configuration configuration, List<Application> apps, List<ManagedAppPermission> permissions) {
             super(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null, null, null, null, null, null,
@@ -42,6 +44,7 @@ public class ConfigReconcilerPermissionCapabilityTest {
         @Override public Configuration getConfigurationById(Integer id) { return configuration; }
         @Override public List<Application> getPlainConfigurationAppsOptimized(Integer id) { return apps; }
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer id) { return permissions; }
+        @Override public java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> getManagedAppAccess(Integer id) { return access; }
     }
 
     private static ConfigReconciler reconciler(List<ManagedAppPermission> rules) {
@@ -59,7 +62,7 @@ public class ConfigReconcilerPermissionCapabilityTest {
     }
 
     /** A device that reported {@code capabilities} and {@code applied}, with no config.apply open. */
-    private static AgentCommandDAO deviceThatApplied(String capabilities, String applied) {
+    static AgentCommandDAO deviceThatApplied(String capabilities, String applied) {
         return new AgentCommandDAO(null, null, null, null) {
             @Override public String getDeviceCapabilities(String n) { return capabilities; }
             @Override public DeviceState getState(String n) {
@@ -78,7 +81,7 @@ public class ConfigReconcilerPermissionCapabilityTest {
         return rule;
     }
 
-    private static Device device() {
+    static Device device() {
         Device device = new Device(); device.setConfigurationId(7);
         return device;
     }

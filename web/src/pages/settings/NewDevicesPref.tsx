@@ -75,7 +75,7 @@ export function NewDevicesPref() {
         if (ctl.signal.aborted) return;
         setSetting(s ?? null);
         setFailed(!s);
-        setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name)));
+        setConfigs([...(list ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
       },
       () => !ctl.signal.aborted && setFailed(true),
     );

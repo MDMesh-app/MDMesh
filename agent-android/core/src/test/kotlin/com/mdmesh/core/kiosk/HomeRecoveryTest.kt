@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.UserManager
 import com.mdmesh.core.apps.LauncherFixture
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -118,5 +119,16 @@ class HomeRecoveryTest : LauncherFixture() {
         turnsItselfOff(promoter, "$IRONSOURCE.ui.activities.LauncherPostOOBEActivity")
         recovery().check()
         assertEquals(listOf(promoter, stock), unhidden)
+    }
+
+    @Test fun `when the list can't be written, the launchers come back to be left as they are`() {
+        lenovo()
+        val prefs = File(context.dataDir, "shared_prefs").apply { mkdirs() }
+        check(prefs.setWritable(false, false)) { "could not make $prefs read-only" }
+        try {
+            assertEquals(listOf(promoter), recovery().rememberLaunchers(listOf(promoter, oemSetup)))
+        } finally {
+            prefs.setWritable(true, false)
+        }
     }
 }

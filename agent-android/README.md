@@ -156,14 +156,14 @@ navigation-mode and "setup complete" pages and the app promoter shown after setu
 they stay hidden: only a factory reset brings them back. See `EnrollmentHiddenApps`. The one exception is a launcher:
 if, once setup is complete, no other system launcher is on (one left at enrollment may turn itself off after setup),
 the agent shows the launchers it hid again, at the next process start or heartbeat, and the device's activity says
-"Hidden launchers shown again" (`HomeRecovery`). The agent's own kiosk HOME doesn't count as a launcher left, so
-this happens while a kiosk runs too: the kiosk stays on screen, and leaving it lands on that launcher. Apps the
-device doesn't have are left out, and so are those setup needs (`EssentialPackages`: the setup wizard, keyboards, Settings, provisioning, the
-package installer, permission controller and verifier, core system apps, device admins and the agent). A launcher is
-hidden only if another system launcher that is on now is left, not counting the wizard's, the agent's, Settings'
-FallbackHome or any listed app, and only on a device whose setup wizard Android can name (`SETUP_WIZARD`). An app the
-agent keeps, or that Android didn't hide, shows on the device's activity as "Apps not hidden at enrollment", with why.
-When nothing is left to hide, the agent does nothing else. Only the Device Owner's user is affected.
+"Hidden launchers shown again" (`HomeRecovery`). The agent's own kiosk HOME doesn't count as a launcher left, so this
+happens while a kiosk runs too: the kiosk stays on screen, and leaving it lands on that launcher. Apps the device
+doesn't have are left out, and so are those setup needs (`EssentialPackages`: the setup wizard, keyboards, Settings,
+provisioning, the package installer, permission controller and verifier, core system apps, device admins and the agent).
+A launcher is hidden only if another system launcher that is on now is left, not counting the wizard's, the agent's,
+Settings' FallbackHome or any listed app, and only on a device whose setup wizard Android can name (`SETUP_WIZARD`). An
+app the agent keeps, or that Android didn't hide, shows on the device's activity as "Apps not hidden at enrollment",
+with why. When nothing is left to hide, the agent does nothing else. Only the Device Owner's user is affected.
 
 Hiding an OEM's setup app can make the setup wizard crash when it next loads that app's part of its script. Closed, the
 wizard restarts on its short provisioned path and finishes, skipping the remaining pages, Google's included. So that no

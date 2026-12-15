@@ -61,8 +61,8 @@ commit = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output
 if not re.fullmatch(r"[0-9a-f]{40}", commit):
     sys.exit("build-manifest.sh must run in a git checkout (of the tagged commit): no commit found")
 # Derived from the checkout's CHANGELOG.md, never typed in, so a release can't forget a security fix's version.
-if not re.fullmatch(r"\d+\.\d+\.\d+", ver):
-    sys.exit("VERSION must be X.Y.Z (got %r)" % ver)
+if not re.fullmatch(r"\d+\.\d+\.\d+(-rc\.\d+)?", ver):
+    sys.exit("VERSION must be X.Y.Z or X.Y.0-rc.N (got %r)" % ver)
 sec = subprocess.run([sys.executable, os.path.join(root, "release", "security-releases.py"), "--upto", ver,
                       os.path.join(root, "CHANGELOG.md")], capture_output=True, text=True)
 if sec.returncode != 0:

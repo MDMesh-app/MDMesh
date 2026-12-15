@@ -441,6 +441,8 @@ export function buildEnrollFixtures(fx, now = Date.now()) {
     n += 1;
     return { id: n, token: `5f0c9a2e-7b41-4d8e-9c3a-${String(n).padStart(12, '0')}`, used: false, createdAt: now, expiresAt: now + 24 * 3_600_000 };
   };
-  return { configs, token, wifi };
+  // The server's configuration for new devices: Default, as a fresh install sets it.
+  const newDevices = { available: true, configurationId: 4, name: 'Default' };
+  return { configs, token, wifi, newDevices };
 }
 // --- end v2 enroll fixtures ---

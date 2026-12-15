@@ -23,6 +23,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -82,6 +83,14 @@ public class OpenAppInstallPgTest {
         int nulCharAgain = row("oi-1", "app.install", "{\"packageName\":\"\\u0000\"}", "pending");
         int noPackage = row("oi-1", "app.install", "{\"url\":\"https://mdm.example.test/files/a.apk\"}", "pending");
         int noPackageAgain = row("oi-1", "app.install", "{\"url\":\"https://mdm.example.test/files/a.apk\"}", "pending");
+        int number = row("oi-1", "app.install", "{\"packageName\":42}", "pending");
+        int numberAgain = row("oi-1", "app.install", "{\"packageName\":42}", "pending");
+        int blank = row("oi-1", "app.install", "{\"packageName\":\" \"}", "pending");
+        int blankAgain = row("oi-1", "app.install", "{\"packageName\":\" \"}", "pending");
+        // Longer than any Android package name, and too long for an index entry.
+        String oversized = "{\"packageName\":\"" + randomText(5000) + "\"}";
+        int tooLong = row("oi-1", "app.install", oversized, "pending");
+        int tooLongAgain = row("oi-1", "app.install", oversized, "pending");
 
         // What the update says, on the console Liquibase writes to: the server's log.
         ByteArrayOutputStream said = new ByteArrayOutputStream();
@@ -100,7 +109,8 @@ public class OpenAppInstallPgTest {
         assertEquals("delivered|-", status(otherDevice));
         assertEquals("pending|-", status(configApply));
         // No package to key on (the agent refuses these): left as they were, and no reason to stop the update.
-        for (int kept : new int[]{notJson, notJsonAgain, nulChar, nulCharAgain, noPackage, noPackageAgain}) {
+        for (int kept : new int[]{notJson, notJsonAgain, nulChar, nulCharAgain, noPackage, noPackageAgain, number,
+                numberAgain, blank, blankAgain, tooLong, tooLongAgain}) {
             assertEquals("pending|-", status(kept));
         }
         assertTrue(said.toString("UTF-8"), said.toString("UTF-8").contains("MDMesh: 2 duplicate open app installs "
@@ -114,6 +124,7 @@ public class OpenAppInstallPgTest {
         }
         row("oi-1", "app.install", install("com.example.pos", 4), "failed");   // not open: no limit
         row("oi-1", "app.install", "not json", "pending");                     // no package: no limit
+        row("oi-1", "app.install", oversized, "pending");                      // no package Android allows: no limit
     }
 
     @Test
@@ -151,6 +162,33 @@ public class OpenAppInstallPgTest {
             DB.sql("DROP TRIGGER oi_refuse ON agentCommand", "DROP FUNCTION oi_refuse()");
         }
         assertEquals("delivered|-", status(open));
+    }
+
+    @Test
+    public void aDeviceDeletedWhileAConsoleInstallReplacesItsOpenOneWaitsForIt() throws Exception {
+        devices("oi-7");
+        row("oi-7", "app.install", install("com.example.pos", 1), "delivered");
+        // The install pauses between ending the open one and its insert, and the delete starts in that pause.
+        DB.sql("CREATE FUNCTION oi_pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$",
+                "CREATE TRIGGER oi_pause BEFORE INSERT ON agentCommand FOR EACH ROW EXECUTE FUNCTION oi_pause()");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            AgentCommandDAO commands = DB.get(AgentCommandDAO.class);
+            Future<Boolean> installed = pool.submit(() ->
+                    commands.insertNewestInstall(command("oi-7", install("com.example.pos", 2))));
+            long deadline = System.currentTimeMillis() + 10_000;
+            while (DB.scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    + " AND wait_event = 'PgSleep'") == 0) {
+                assertTrue("the install reached its pause", System.currentTimeMillis() < deadline);
+                Thread.sleep(20);
+            }
+            DB.sql("DELETE FROM devices WHERE number = 'oi-7'");
+            assertTrue(installed.get());
+        } finally {
+            pool.shutdownNow();
+            DB.sql("DROP TRIGGER oi_pause ON agentCommand", "DROP FUNCTION oi_pause()");
+        }
+        assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE deviceNumber = 'oi-7'"));
     }
 
     @Test
@@ -209,6 +247,15 @@ public class OpenAppInstallPgTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /** Letters and digits at random: text that doesn't compress, as an index entry would try. */
+    private static String randomText(int length) {
+        Random random = new Random(7);
+        String letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        StringBuilder text = new StringBuilder(length);
+        for (int i = 0; i < length; i++) text.append(letters.charAt(random.nextInt(letters.length())));
+        return text.toString();
     }
 
     private static AgentCommand command(String device, String payload) {

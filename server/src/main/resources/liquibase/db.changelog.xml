@@ -3394,11 +3394,21 @@
             packageName), so check-ins, a rollout and the console racing to queue the same app never queue it twice.
             Older duplicates are ended first, keeping the newest of each: 'expired' with the reason, as a newer install
             from the console ends one from now on. The count is logged. mdmesh_install_package answers NULL for a
-            payload that is not JSON (the agent refuses it), so neither the update nor a later insert fails on one.</comment>
+            payload that is not JSON or whose packageName is not a string or is blank (the agent refuses these), and
+            for a package name longer than Android allows (which would not fit an index entry), so neither the update
+            nor a later insert fails on one.</comment>
         <sql splitStatements="false"><![CDATA[
             CREATE FUNCTION mdmesh_install_package(payload TEXT) RETURNS TEXT LANGUAGE plpgsql IMMUTABLE AS $$
+            DECLARE
+                pkg JSON;
             BEGIN
-                RETURN payload::json ->> 'packageName';
+                pkg := payload::json -> 'packageName';
+                -- As CommandPayloads.packageNameOf: a string that isn't blank. And no longer than Android allows.
+                IF json_typeof(pkg) IS DISTINCT FROM 'string' OR pkg #>> '{}' ~ '^[\x01-\x20]*$'
+                        OR octet_length(pkg #>> '{}') > 255 THEN
+                    RETURN NULL;
+                END IF;
+                RETURN pkg #>> '{}';
             EXCEPTION WHEN data_exception OR program_limit_exceeded THEN
                 RETURN NULL;
             END;

@@ -77,9 +77,14 @@ public class AgentCommandDAO {
     }
 
     /** {@link #insertNewestInstall}'s writes, in one transaction so an insert that fails leaves the open install as
-     *  it was. Callers use insertNewestInstall, which reads the refusal. */
+     *  it was. Callers use insertNewestInstall, which reads the refusal. The device's row is locked first (FOR KEY
+     *  SHARE, as the insert's foreign key check would), then the open install's: a device delete takes them in the
+     *  same order, so the two can't deadlock. */
     @Transactional
     public void replaceOpenInstall(AgentCommand command) {
+        if (deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
+            throw new DeviceGoneException(command.getDeviceNumber(), null);
+        }
         mapper.supersedeOpenInstall(command.getDeviceNumber(), command.getPayload(), command.getCreatedAt(),
                 SUPERSEDED_INSTALL);
         insert(command);

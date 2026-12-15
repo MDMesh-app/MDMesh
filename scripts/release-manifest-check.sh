@@ -31,6 +31,7 @@ cleanup() {
     "$T/bin/gh" "$T/gh.log" "$T/pub.out" "$T/publish.sh" "$T/latest.sh" "$T/latest.out" "$T/gate.sh" "$T/newer.sh" "$T/newer2.sh"
   [ ! -d "$T/ms" ] || rm -r -- "$T/ms"
   [ ! -d "$T/g" ] || rm -r -- "$T/g"
+  [ ! -d "$T/mf" ] || rm -r -- "$T/mf"
   rmdir -- "$T/bin" "$T/rc" "$T/rcm" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -224,6 +225,26 @@ publish v9.8.7 && grep -qx 'release edit v9.8.7 -R o/r --draft=false --latest' "
 step_run 'Move :latest to this release' > "$T/latest.sh"
 VERSION=9.9.0-rc.1 OWNER=o PATH="$T/bin:$PATH" bash -e "$T/latest.sh" > "$T/latest.out" 2>&1 \
   || fail "release.yml's Move :latest went on for a release candidate: $(cat "$T/latest.out")"
+# The manifest's channel: beta for an RC, stable otherwise (build-manifest.sh, sign-manifest.sh and sudo stubbed).
+mkdir -p "$T/mf/release" "$T/mf/bin"
+# shellcheck disable=SC2016  # the stubs expand them when they run
+printf '%s\n' '#!/bin/sh' 'echo "$2" > channel' > "$T/mf/release/build-manifest.sh"
+printf '#!/bin/sh\n' | tee "$T/mf/release/sign-manifest.sh" > "$T/mf/bin/sudo"
+chmod +x "$T/mf/release/build-manifest.sh" "$T/mf/release/sign-manifest.sh" "$T/mf/bin/sudo"
+step_run 'Build + sign manifest' > "$T/mf/step.sh"
+for p in 9.9.0-rc.1=beta 9.8.7=stable; do
+  ( cd "$T/mf" && VERSION=${p%=*} PATH="$T/mf/bin:$PATH" bash -e step.sh ) && [ "$(cat "$T/mf/channel")" = "${p#*=}" ] \
+    || fail "release.yml's manifest for ${p%=*} is not on channel ${p#*=}"
+done
+# The README images (and their PR) are the latest release's: release.yml skips both jobs for an RC. No runner here to
+# evaluate the expression, so this holds the job's if: line to the one that does.
+python3 - "$ROOT/.github/workflows/release.yml" <<'PY' || fail "release.yml's readme-images job no longer skips a release candidate"
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+job = lines[lines.index("  readme-images:") + 1:]
+job = job[:next(i for i, l in enumerate(job) if l.startswith("  ") and not l.startswith("    "))]
+sys.exit(0 if "    if: ${{ !contains(github.ref_name, '-') }}" in job else 1)
+PY
 # The gate and the release job's check: an RC is X.Y.0-rc.N (version.sh's rules) on main, before its release exists.
 step_run 'Tagged commit is on main or its maint branch' > "$T/gate.sh"
 step_run 'Version is newer than every earlier release' > "$T/newer.sh"

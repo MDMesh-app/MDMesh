@@ -7,9 +7,8 @@
 - **Feature releases (0.x.0) every three weeks.** Everything merged to `main` since the last one ships together.
 - **Patch releases (0.x.y) only for a security fix or something broken in the field.** The notes say why it
   couldn't wait. See [Patch releases](#patch-releases).
-- **A feature release starts with a release candidate, and that is the freeze.** `vX.Y.0-rc.1` goes to testers
-  ([Release candidates](#release-candidates)), the release is tagged at least 5 days later, and only fixes merge to
-  `main` in between.
+- **A feature release starts with a release candidate, the freeze.** Once `vX.Y.0-rc.1` is out
+  ([Release candidates](#release-candidates)), only fixes merge to `main` until the release, 5 or more days later.
 - **[CHANGELOG.md](CHANGELOG.md) is the release notes.** Each PR adds its line as a file in
   [changes/](changes/README.md), and the release PR renders them into CHANGELOG.md (step 2). A version's section
   is its tag annotation and its GitHub release notes, word for word; the workflow refuses a tag whose annotation
@@ -70,8 +69,14 @@
    a `pom.xml` change, so this is what catches a server change that breaks a native upgrade:
    `gh workflow run t2-native.yml --ref release/vX.Y.Z`
    Check that the native installer's `TOMCAT_VER` is the newest 9.0.x on tomcat.apache.org; if not, merge the Tomcat
-   bump first, or bump it by hand when Dependabot hasn't yet. After a release candidate, the migrations may only have
-   grown since rc.1: `git diff vX.Y.0-rc.1.. -- server/src/main/resources/liquibase/` adds lines and removes none.
+   bump first, or bump it by hand when Dependabot hasn't yet. After a release candidate, only whole new changeSets at
+   the end of `db.changelog.xml`, or new files, may follow rc.1: every changeSet and file rc.1 had stays byte for byte
+   ([Release candidates](#release-candidates)). This prints `ok`, and anything else is a migration to fix first:
+
+   ```bash
+   f=server/src/main/resources/liquibase/db.changelog.xml; n=$(git show "vX.Y.0-rc.1:$f" | grep -n '</changeSet>' | tail -n 1 | cut -d: -f1)
+   cmp <(git show "vX.Y.0-rc.1:$f" | head -n "$n") <(git show "HEAD:$f" | head -n "$n") && git diff --exit-code --stat --diff-filter=DMRT vX.Y.0-rc.1 HEAD -- "${f%/*}" ':!*.xml' && echo ok
+   ```
 4. **Release candidate sign-off and emulator checks:** each device family's outcome on the testing issue
    ([Release candidates](#release-candidates)), the emulator checks of the release branch, and the owner's go.
 5. **Squash-merge** the release PR as `vX.Y.Z (#N)`.
@@ -132,8 +137,7 @@ quick start and `setup.sh --update` take only `vX.Y.Z`, and `:latest` stays on t
    git tag -a vX.Y.0-rc.N -m "Testing: https://github.com/MDMesh-app/MDMesh/issues/<number>" && git push origin vX.Y.0-rc.N
    ```
 
-2. **Approve** the `release` environment's deployment, as for a release, then check the latest release and `:latest`
-   are still the last release's:
+2. **Approve** the `release` deployment as for a release, then check that the latest release and `:latest` haven't moved:
 
    ```bash
    gh api repos/MDMesh-app/MDMesh/releases/latest -q .tag_name     # the last release, not the RC
@@ -255,8 +259,7 @@ README's install command downloads from the latest release) and the six package 
 `mdmesh-<image>-linux-<arch>.packages.tsv`, which NOTICE's source pointers and written offer rely on
 ([docs/licenses/images.md](docs/licenses/images.md)); it stops unless all six are there. Before the upload it checks that `quickstart.sh` is the
 file the signed manifest hashes, and after it reads the asset back from the draft and checks it again. Only then does
-one step publish the draft: as latest, or a release candidate (the tag has a `-`) as a pre-release.
-The fleet auto-updater consumes that signed manifest
+one step publish the draft: as latest, or a release candidate (the tag has a `-`) as a pre-release. The fleet auto-updater consumes that signed manifest
 to apply/roll-out updates.
 
 The manifest (`release/build-manifest.sh`) keeps `components.serverImage`/`webImage` (the `:VERSION` tags, which
@@ -319,8 +322,8 @@ SHA-256 against the manifest) and find out who changed it; then publish it
 (`gh release edit vX.Y.Z --draft=false --latest -R MDMesh-app/MDMesh`) and move `:latest` by hand as below. If
 "Publish the release" fails, run that same `gh release edit`, then move `:latest`.
 
-**If the `release` job goes red after the publish step** ("Move :latest to this release"): the Release and its
-`:VERSION` images are published and fine, but `:latest` may point at the previous
+**If the `release` job goes red after the publish step** ("Move :latest to this
+release"): the Release and its `:VERSION` images are published and fine, but `:latest` may point at the previous
 release for some or all of the three images. Don't re-run it, neither "Re-run failed jobs" (it would re-tag `:VERSION` and
 try to recreate the Release) nor "Re-run all jobs" (that also rebuilds and re-pushes every image, so `:VERSION` would
 point at new digests the signed manifest doesn't pin). A re-run on an older release's tag, once a newer one exists,

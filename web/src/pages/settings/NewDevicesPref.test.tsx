@@ -18,8 +18,8 @@ const OLD_PICK = 'mdmesh-default-config';
 
 afterEach(() => localStorage.removeItem(OLD_PICK));
 
-/** The server's configuration for new devices starts as `setting`; a PUT changes it. */
-function open(path: string, setting: Partial<NewDevicesSetting> | null, user: AuthUser = ROLES.admin) {
+/** The server's configuration for new devices starts as `setting`; a PUT changes it. `held` holds its reads. */
+function open(path: string, setting: Partial<NewDevicesSetting> | null, user: AuthUser = ROLES.admin, held?: Promise<void>) {
   let now = setting && { available: true, configurationId: null, name: null, ...setting };
   const fetch = stubApi((url, init) => {
     const p = new URL(url, 'http://console').pathname.replace('/rest/private', '');
@@ -33,6 +33,13 @@ function open(path: string, setting: Partial<NewDevicesSetting> | null, user: Au
     if (p === '/agent/v1/token' && init?.method === 'POST') return { token: 'tok', expiresAt: Date.now() + 3600_000 };
     return null;
   });
+  if (held) {
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/settings/newDevices')) await held;
+      return base(input, init);
+    });
+  }
   renderInConsole(<AppRoutes />, { path, user });
   return fetch;
 }
@@ -59,6 +66,23 @@ describe('Settings: the configuration for new devices', () => {
     const box = await select();
     await waitFor(() => expect(selectValue(box)).toBe('7'));
     expect(box).toHaveProperty('disabled', true);
+    await settled();
+  });
+
+  it('shows no choice while it loads', async () => {
+    let release!: () => void;
+    open('/settings', { configurationId: 7, name: 'Warehouse' }, ROLES.admin, new Promise<void>((r) => (release = r)));
+    expect(await screen.findByText(/Codes made with the server default/, undefined, LOAD)).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Configuration for new devices' })).toBeNull();
+    release();
+    await waitFor(() => expect(selectValue(screen.getByRole('combobox', { name: 'Configuration for new devices' }))).toBe('7'));
+    await settled();
+  });
+
+  it('shows no choice when it couldn’t load it', async () => {
+    open('/settings', null);
+    expect(await screen.findByText('Couldn’t load it.', { exact: false }, LOAD)).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Configuration for new devices' })).toBeNull();
     await settled();
   });
 

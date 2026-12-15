@@ -11,7 +11,7 @@ import {
 import { apiErrorText } from '../../api/errorText';
 import { CORE_ACTION_ACCESS } from '../../ext/core/access';
 import { usePermission } from '../../ext/permissions';
-import { LinkButton, Select } from '../../ui';
+import { LinkButton, Select, Skeleton } from '../../ui';
 
 /**
  * What earlier consoles kept in this browser as Enroll's pre-selected configuration. The server's configuration for
@@ -154,14 +154,17 @@ export function NewDevicesPref() {
           ) : null}
         </span>
       </div>
-      {setting && !setting.available ? null : (
+      {/* Until the server answers, no choice is shown: a placeholder while it loads, nothing when it couldn't. */}
+      {!setting ? (
+        failed ? null : <Skeleton className="v2-settings-pref__select" height="control" />
+      ) : !setting.available ? null : (
         <Select
           className="v2-settings-pref__select"
           aria-labelledby="v2-settings-new-devices"
           aria-describedby="v2-settings-new-devices-help"
           value={current == null ? '' : String(current)}
           onChange={(e) => void choose(e.target.value)}
-          disabled={!setting || !canSet || saving}
+          disabled={!canSet || saving}
         >
           <option value="">{intl.formatMessage(messages.none)}</option>
           {hidden ? <option value={String(current)}>{setting?.name ?? String(current)}</option> : null}

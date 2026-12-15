@@ -82,7 +82,8 @@ When the kiosk app hides Android's status and navigation bars, a swipe in from t
 Android lets that swipe through whatever a device owner sets, so MDMesh can't hide the bars. They hide again after a
 few seconds, except after a pull on the status bar while it shows: then they stay until the app closes.
 
-With the default settings above, on stock Android, the bars hold nothing but Back, and Back can't leave the kiosk:
+With the settings above at their defaults (Home button, Recents button and Notifications on **Block**), on stock
+Android, the bars hold nothing but Back, and Back can't leave the kiosk:
 
 - The notification shade doesn't open, and there is no Home or Recents button.
 - Back goes to the app first. If the app closes on it, the kiosk opens the app again, as it does after any close.

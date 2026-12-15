@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -36,8 +37,9 @@ import kotlin.math.abs
  *
  * The probe is the screen. [SwipeBarsStandInActivity], the pinned app, paints itself magenta, or green once Android
  * tells it the bars show; any other colour is Android's. What the bars hold is read from the accessibility windows.
- * What isn't asserted (a tablet's taskbar, the power menu's entries) is written
- * to kiosk-swipe-bars.txt in the app's external files directory. Nothing here dials a number.
+ * The windows and buttons each swipe showed, and what only gets recorded (the power menu's entries, the bars after a
+ * pull on the shown status bar), go to kiosk-swipe-bars.txt in the app's external files directory. Nothing here dials
+ * a number.
  * Manual only, on the [OfflineKioskRig] with Android 11 or later.
  */
 @RunWith(AndroidJUnit4::class)
@@ -49,7 +51,7 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
 
     private val standIn get() = instrumentation.context.packageName
     private val notes = StringBuilder()
-    private var navigationOverlay: String? = null
+    private var originalNavigation: Int? = null
     private var resized = false
     private var powerLongPress: String? = null
 
@@ -63,17 +65,22 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
     }
 
     @After
-    fun tearDown() {
+    fun tearDown() = runBlocking {
         if (resized) {
             shell("wm size reset")
             shell("wm density reset")
         }
-        navigationOverlay?.let { shell("cmd overlay enable-exclusive --category $it") }
+        // Awaited, or the next test reads the mode mid-switch and puts back the wrong one.
+        originalNavigation?.let { mode ->
+            shell("cmd overlay enable-exclusive --category ${NAV_OVERLAYS.getValue(mode)}")
+            awaitCondition({ " for navigation_mode $mode back, is ${navigationMode()}" }) { navigationMode() == mode }
+        }
         powerLongPress?.let {
             val put = if (it == "null") "delete global $POWER_LONG_PRESS" else "put global $POWER_LONG_PRESS $it"
             shell("settings $put")
         }
         File(context.getExternalFilesDir(null), "kiosk-swipe-bars.txt").appendText(notes.toString())
+        Unit
     }
 
     @Test
@@ -132,8 +139,8 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
 
     /**
      * Lock task lets Android's emergency dialer through only with the Lock screen setting allowed, and then the phone's
-     * own dialer app too (docs/KIOSK.md). The power menu's Emergency button opens nothing with Block, and with Allow
-     * only Android's emergency dialer, if anything. Each is opened and closed again; no number is ever typed.
+     * own dialer app too (docs/KIOSK.md). The power menu's Emergency button, which Pixel images give to Google's Safety
+     * app, opens nothing with either. Each is opened and closed again; no number is ever typed.
      */
     @Test
     fun emergencyCallsNeedTheLockScreenAllowed() = runBlocking {
@@ -146,16 +153,14 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         )
         val phone = requireNotNull(dialer)
         enterKiosk()
-        expect(powerMenuEmergency() == null) { "Lock screen Block: the power menu's Emergency opened a dialer" }
+        powerMenuEmergencyRefused("Lock screen Block")
         expect(!opens(emergency)) { "Lock screen Block: the emergency dialer opened" }
         expect(!opens(phone)) { "Lock screen Block: the phone dialer opened" }
         enterKiosk(KioskFeaturesDto(keyguard = true))
         expect(opens(emergency)) { "Lock screen Allow: the emergency dialer didn't open" }
         expect(opens(phone)) { "Lock screen Allow: the phone dialer didn't open" }
-        // On Pixels it opens Google's Safety app instead, which lock task doesn't exempt: nothing opens.
-        val viaMenu = powerMenuEmergency()
-        val android = context.packageManager.resolveActivity(emergency, 0)?.activityInfo?.packageName
-        expect(viaMenu == null || viaMenu == android) { "Lock screen Allow: power menu's Emergency opened $viaMenu" }
+        // Pixel images send it to Google's Safety app, which lock task doesn't exempt.
+        powerMenuEmergencyRefused("Lock screen Allow")
     }
 
     private suspend fun onATablet(mode: Int, nav: Nav) {
@@ -164,11 +169,20 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         shell("wm size $TABLET_SIZE")
         shell("wm density $TABLET_DENSITY")
         awaitCondition { context.resources.configuration.smallestScreenWidthDp >= TABLET_DP }
+        awaitNavigationDrawn(mode)
         enterKiosk()
         for (behavior in BEHAVIORS) for (edge in listOf(Edge.TOP, Edge.BOTTOM)) swipe(behavior, edge, nav)
     }
 
+    /**
+     * Pins the stand-in with [features], always from outside a kiosk: in one already up, the app is in front before the
+     * new entry has run, and the kiosk's relaunch of it then lands on top of whatever the test opens next.
+     */
     private suspend fun enterKiosk(features: KioskFeaturesDto = KioskFeaturesDto()) {
+        if (locked()) {
+            applier.exit(force = true)
+            awaitCondition { !locked() }
+        }
         openAgent()
         val kiosk = KioskApplyPayload(
             mode = "single", allowedPackages = listOf(standIn), pinPackage = standIn, features = features,
@@ -281,13 +295,24 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         expect(false) { "Back: return record $before became ${record()}, ${front()} in front" }
     }
 
-    /** Switches the navigation mode by its overlay, remembering the one to put back; skips where it doesn't exist. */
+    /**
+     * Switches the navigation mode by its overlay, remembering the one to put back, and waits until the bars show it;
+     * skips where the overlay doesn't exist.
+     */
     private suspend fun navigation(mode: Int) {
         val overlay = NAV_OVERLAYS.getValue(mode)
         assumeTrue("No $overlay on this image", overlay in shell("cmd overlay list"))
-        navigationOverlay = navigationOverlay ?: NAV_OVERLAYS[navigationMode()]
+        originalNavigation = originalNavigation ?: navigationMode()
         shell("cmd overlay enable-exclusive --category $overlay")
-        awaitCondition({ " for navigation_mode $mode, is ${navigationMode()}" }) { navigationMode() == mode }
+        awaitNavigationDrawn(mode)
+    }
+
+    /** The setting says [mode], and the bars over the agent's own screen agree: a Back button only with buttons. */
+    private suspend fun awaitNavigationDrawn(mode: Int) {
+        openAgent()
+        awaitCondition({ " for navigation_mode $mode to be drawn, is ${navigationMode()}" }) {
+            navigationMode() == mode && actionable().any(::isBack) == (mode != GESTURAL)
+        }
     }
 
     private fun navigationMode(): Int? = shell("settings get secure navigation_mode").trim().toIntOrNull()
@@ -338,41 +363,52 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         return awaitValue("the power menu") { powerMenu().ifEmpty { null } }
     }
 
-    /** What the power menu's Emergency button brings to the front, if anything; closed again, nothing dialled. */
-    private suspend fun powerMenuEmergency(): String? {
+    /**
+     * Presses the power menu's Emergency button and checks lock task refused what it started: nothing comes to the
+     * front, and the window manager logs the refusal, which also shows the press landed. Nothing is dialled.
+     */
+    private suspend fun powerMenuEmergencyRefused(what: String) {
         show(TRANSIENT)
         openPowerMenu()
+        // The label is a plain TextView; the button is the clickable view around it.
         val button = awaitValue("the power menu's Emergency button") {
             ui.windows.flatMap { all(it.root) }
                 .firstOrNull { (it.text ?: it.contentDescription)?.toString().equals("Emergency", ignoreCase = true) }
+                ?.let(::clickable)
         }
-        button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        val until = SystemClock.elapsedRealtime() + REVEAL_MS
-        var opened: String? = null
-        while (opened == null && SystemClock.elapsedRealtime() < until) {
-            opened = front()?.takeIf { it != standIn && it != SYSTEM_UI }
-            SystemClock.sleep(POLL_MS)
+        val outcome = startOutcome("$what, power menu Emergency") {
+            val pressed = button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            expect(pressed) { "$what: the Emergency button took no click" }
         }
-        notes.appendLine("power menu Emergency: ${opened ?: "nothing"} opened")
+        expect(outcome.contains(LOCK_TASK_REFUSAL)) { "$what: the power menu's Emergency $outcome" }
+    }
+
+    /**
+     * What [start] led to: lock task's refusal from the window manager's log, or the app that came to the front, which
+     * Back then closes. A cold start can take seconds, so this waits for one of the two rather than for a time.
+     */
+    private suspend fun startOutcome(what: String, start: () -> Unit): String {
+        val since = "%.3f".format(Locale.ROOT, System.currentTimeMillis() / 1000.0)
+        start()
+        val outcome = awaitValue("$what: an app in front, or lock task's refusal") {
+            front()?.takeIf { it != standIn && it != SYSTEM_UI }?.let { "opened $it" }
+                ?: shell("logcat -d -t $since").lineSequence().firstOrNull { LOCK_TASK_REFUSAL in it }
+        }
+        notes.appendLine("$what: $outcome")
         if (front() != standIn) shell("input keyevent KEYCODE_BACK")
         awaitCondition { locked() && front() == standIn }
-        return opened
+        return outcome
     }
+
+    private fun clickable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        if (node.isClickable) node else node.parent?.let(::clickable)
 
     /** Whether [intent] comes to the front over the kiosk; if it does, Back closes it again. */
     private suspend fun opens(intent: Intent): Boolean {
         val target = requireNotNull(context.packageManager.resolveActivity(intent, 0)).activityInfo.packageName
-        context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        val until = SystemClock.elapsedRealtime() + REVEAL_MS
-        var opened = false
-        while (!opened && SystemClock.elapsedRealtime() < until) {
-            opened = front() == target
-            SystemClock.sleep(POLL_MS)
-        }
-        notes.appendLine("${intent.action ?: intent.component}: ${if (opened) "opened" else "refused"} ($target)")
-        if (opened) shell("input keyevent KEYCODE_BACK")
-        awaitCondition { locked() && front() == standIn }
-        return opened
+        return startOutcome("${intent.action ?: intent.component} ($target)") {
+            context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } == "opened $target"
     }
 
     private fun shot(): Bitmap = requireNotNull(ui.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
@@ -424,6 +460,7 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         const val POWER_LONG_PRESS = "power_button_long_press"
         const val LONG_PRESS_POWER_MENU = 1 // the other choice, on Pixels, is the assistant
         const val EMERGENCY_DIAL = "com.android.phone.EmergencyDialer.DIAL"
+        const val LOCK_TASK_REFUSAL = "Lock Task Mode violation"
         val POWER_MENU = Regex("(?i)^(power off|restart|emergency|shut ?down|reboot)")
         const val MAGENTA = Color.MAGENTA
         const val GREEN = Color.GREEN

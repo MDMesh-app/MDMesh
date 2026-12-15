@@ -36,9 +36,10 @@ import java.util.concurrent.TimeUnit
  * - `DISALLOW_FACTORY_RESET`, except while a wipe the admin asked for is under way ([wiping]);
  * - `DISALLOW_CREATE_WINDOWS` (no other app draws over the kiosk), unless a kiosk app has overlay access granted.
  *
- * When kiosk ends ([disarm]) the device asks again (or denies again, if it denied before), and the grants made in
- * kiosk are released to ordinary grants the user can revoke (not the rules', the agent's or MDMesh's apps'). Factory
- * reset goes back to what the configuration says, or, when it doesn't manage it, to what it was before.
+ * When kiosk ends ([disarm]) the device asks again (or denies again, if it denied before), and the grants fixed by
+ * policy are released to ordinary grants the user can revoke (not the rules', the agent's, or those MDMesh's apps hold
+ * at the baseline: [settleBaseline]). Factory reset goes back to what the configuration says, or, when it doesn't
+ * manage it, to what it was before.
  *
  * Every operation makes the device so and reads it back; none toggles, so each can run again any time. A [GuardRecord]
  * is saved before the device is changed and cleared only when everything is put back: a failure, or a death between
@@ -246,7 +247,7 @@ class KioskGuard(
             // guard blocks uninstalls.
             warn("disarmed without its record")
             setPolicy(PERMISSION_POLICY_PROMPT, failures)
-            releaseFixedSince(emptySet(), emptySet(), failures, ::mdmeshApp)
+            releaseFixedSince(emptySet(), emptySet(), failures, heldByBaseline(decideGrantAll()))
             val blocked = blockedApps()
             if (blocked == null) failures += APPS_NOT_LISTED
             alsoUnblock + blocked.orEmpty()
@@ -289,8 +290,9 @@ class KioskGuard(
         otherApps()?.filter { control.isUninstallBlocked(it) == true }?.toSet()
 
     /**
-     * Asks again (denies, if it denied), and releases the grants made in kiosk (all but MDMesh's apps' without a
-     * snapshot) and the guard's denials, before the record is cleared: a death in between runs it again.
+     * Asks again (denies, if it denied), and releases the guard's denials and the grants fixed by policy, but those the
+     * baseline holds (or, by an older agent's snapshot, those fixed before the first arm), before the record is
+     * cleared: a death in between runs it again.
      */
     private fun restorePermissions(rec: GuardRecord, failures: MutableList<String>) {
         val denying = rec.priorPolicy == PERMISSION_POLICY_AUTO_DENY
@@ -298,7 +300,7 @@ class KioskGuard(
         if (rec.priorPolicy == PERMISSION_POLICY_PROMPT && rec.fixedBefore != null) {
             releaseFixedSince(rec.fixedBefore, rec.denied, failures)
         } else {
-            releaseFixedSince(emptySet(), rec.denied, failures, ::mdmeshApp)
+            releaseFixedSince(emptySet(), rec.denied, failures, heldByBaseline(decideGrantAll()))
         }
         rec.denied.filterNot(::releaseDenial).forEach { failures += "$it could not be released" }
     }
@@ -311,31 +313,15 @@ class KioskGuard(
     }
 
     private fun firstRecord(target: Set<String>): GuardRecord {
-        // Unreadable: taken as auto-grant, so no snapshot is taken and the disarm releases every grant instead.
+        // Unreadable: taken as auto-grant, which the disarm doesn't put back.
         val prior = control.permissionPolicy() ?: PERMISSION_POLICY_AUTO_GRANT
+        // No snapshot of the fixed grants (it read every app's): the disarm keeps what the baseline holds instead.
         return GuardRecord(
             priorPolicy = prior,
             packages = target,
-            // Only a device that asked needs grants released afterwards; the snapshot reads every app's states.
-            fixedBefore = if (prior == PERMISSION_POLICY_PROMPT) fixedPairs() else null,
+            fixedBefore = null,
             factoryResetBefore = control.holdsRestriction(FACTORY_RESET) ?: true,
         )
-    }
-
-    /**
-     * Every pair fixed by policy now (installed apps' runtime permissions; the agent's own are never touched). Null
-     * when any part can't be read: an unknown snapshot is kept as "not taken", so no grant is released after kiosk
-     * (fixed grants stay fixed, the safe side), rather than taken for "nothing was fixed".
-     */
-    private fun fixedPairs(): Set<String>? {
-        val states = otherAppsPermissions()?.map { (pkg, perms) ->
-            pkg to perms.associateWith { control.grantState(pkg, it) }
-        }
-        val unknown = states == null || states.any { (_, s) -> s.values.any { it == null } }
-        if (unknown) warn("fixed grants not snapshotted (something couldn't be read): all are released after kiosk")
-        return states?.takeUnless { unknown }?.flatMap { (pkg, s) ->
-            s.filterValues { it != PERMISSION_GRANT_STATE_DEFAULT }.keys.map { pair(pkg, it) }
-        }?.toSet()
     }
 
     /** Every app's runtime permissions but the agent's, in one listing; null when they can't be listed. */
@@ -386,21 +372,21 @@ class KioskGuard(
     }
 
     /**
-     * Releases (to revocable grants) every pair fixed since the first arm, except rules' and the guard's own. Each app
-     * under [grantLock], the rules read inside it.
+     * Releases (to revocable grants) every pair fixed by policy but [before], rules', the guard's own and those [keep]
+     * keeps. Each app under [grantLock], the rules read inside it.
      */
     private fun releaseFixedSince(
         before: Set<String>,
         denied: Set<String>,
         failures: MutableList<String>,
-        keepApp: (String) -> Boolean = { false },
+        keep: (pkg: String, perm: String) -> Boolean = { _, _ -> false },
     ) {
         val apps = otherAppsPermissions() ?: return run { failures += APPS_NOT_LISTED }
-        apps.filterNot { (pkg, _) -> keepApp(pkg) }.forEach { (pkg, perms) ->
+        apps.forEach { (pkg, perms) ->
             grantLock.withLock {
                 val skip = before + denied + permissionRules()
                 perms
-                    .filter { perm -> pair(pkg, perm) !in skip && isFixed(pkg, perm) }
+                    .filter { perm -> pair(pkg, perm) !in skip && isFixed(pkg, perm) && !keep(pkg, perm) }
                     .filterNot { perm -> releasePair(pair(pkg, perm)) }
                     .forEach { perm -> failures += "${pair(pkg, perm)} could not be released" }
             }
@@ -429,7 +415,7 @@ class KioskGuard(
     /** Releases every pair fixed by policy but the rules', the agent's and MDMesh's apps'; failures are logged. */
     private fun sweep() {
         val failures = mutableListOf<String>()
-        releaseFixedSince(emptySet(), emptySet(), failures, ::mdmeshApp)
+        releaseFixedSince(emptySet(), emptySet(), failures) { pkg, _ -> mdmeshApp(pkg) }
         if (failures.isNotEmpty()) warn("grants not released: ${failures.joinToString("; ")}")
     }
 
@@ -456,9 +442,28 @@ class KioskGuard(
                 control.requestedRuntimePermissions(pkg)?.let { pkg to it }
             }
         }
-        val skipped = if (control.canAdminGrantSensors()) UNANSWERABLE else ADMIN_RESTRICTED
-        apps.filter { (pkg, _) -> mdmeshApp(pkg) }.forEach { (pkg, perms) ->
+        val skipped = notGranted()
+        apps.filter { (pkg, _) -> baselineApp(pkg, all) }.forEach { (pkg, perms) ->
             runCatching { grantApp(pkg, perms - skipped) }.onFailure { warn("$pkg not granted: $it") }
+        }
+    }
+
+    /** An app the baseline grants to ([grantManaged]): one of MDMesh's, all of them or only the agent's installs. */
+    private fun baselineApp(pkg: String, all: Boolean) = (all || pkg in managed.installedByAgent) && mdmeshApp(pkg)
+
+    /** The permissions the baseline never grants: the admin can't, or an auto-grant couldn't answer them. */
+    private fun notGranted() = if (control.canAdminGrantSensors()) UNANSWERABLE else ADMIN_RESTRICTED
+
+    /**
+     * The pairs the baseline holds, which a disarm keeps: ones [grantManaged] grants, fixed GRANTED now (a pair left
+     * fixed DENIED is released, as the baseline grants only a free one). Not [refused]: it is per process, and a pair
+     * fixed GRANTED was never refused. Null [all] (not decided) keeps none.
+     */
+    private fun heldByBaseline(all: Boolean?): (String, String) -> Boolean {
+        if (all == null) return { _, _ -> false }
+        val skipped = notGranted()
+        return { pkg, perm ->
+            perm !in skipped && baselineApp(pkg, all) && control.grantState(pkg, perm) == PERMISSION_GRANT_STATE_GRANTED
         }
     }
 

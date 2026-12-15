@@ -134,8 +134,8 @@ object EnrollmentHiddenApps {
     private suspend fun settle(targets: List<String>, done: Int, device: Device, progress: Progress) = coroutineScope {
         val retries = launch {
             var left = targets.filterNot(device::isHidden)
-            repeat(HIDE_RETRIES) {
-                if (left.isEmpty() || device.due()) return@launch
+            var tries = 0 // stopped by the retries running out or by the hold being due: what is left is reported
+            while (left.isNotEmpty() && !device.due() && tries++ < HIDE_RETRIES) {
                 delay(HIDE_RETRY_MS)
                 device.holdDialogs()
                 left = hideAll(left, device::hide)

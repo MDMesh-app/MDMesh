@@ -135,6 +135,15 @@ class EnrollmentHideOrderTest {
         assertEquals(listOf("com.tblenovo.setup: Android didn't hide it"), device.reports)
     }
 
+    @Test fun `setup completes before Android hid the app, and the server is still told`() = runTest {
+        val device = FakeDevice(installed = setOf("com.tblenovo.setup"), hideable = emptySet())
+        EnrollmentHiddenApps.start(lenovo, device, progress, this)
+        advanceTimeBy(1_500)
+        device.due = true
+        advanceUntilIdle()
+        assertEquals(listOf("com.tblenovo.setup: Android didn't hide it"), device.reports)
+    }
+
     @Test fun `hidden on a retry once Device Owner, and the wizard is restarted then`() = runTest {
         val device = FakeDevice(installed = setOf("com.tblenovo.setup"), hideable = emptySet())
         EnrollmentHiddenApps.start(lenovo, device, progress, this)

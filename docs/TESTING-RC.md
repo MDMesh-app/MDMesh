@@ -25,8 +25,9 @@ reset clears it.
 
 The console's What's new is empty on a release candidate: the notes come with the release.
 
-**After the release:** on Docker, update as usual, then set `UPDATE_CHANNEL=stable` again unless you want the next
-cycle's release candidates. On native, run `sudo ./setup.sh --update --native`.
+**After the release:** on Docker, update as usual. Then, unless you want the next cycle's release candidates, set
+`UPDATE_CHANNEL=stable` again and run `docker compose up -d supervisor`: the updater reads the channel only as it
+starts. On native, run `sudo ./setup.sh --update --native`.
 
 ## What to check
 

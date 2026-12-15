@@ -90,6 +90,16 @@ With the default settings above, on stock Android, the bars hold nothing but Bac
 **Home button**, **Recents button**, **Notifications** and **System info** add what they allow to the bars. Device makers'
 own Android versions may add more. An app that shouldn't close on Back should handle Back itself.
 
+### Emergency calls
+
+With **Lock screen** set to **Block**, the default, the kiosk blocks Android's emergency dialer: the power menu's
+**Emergency** button doesn't open it.
+
+To allow emergency calls, set **Lock screen** to **Allow**. The emergency dialer then opens from the power menu (while
+**Lock hardware buttons** is off), and from the lock screen when the device has one.
+
+The cost: Android then also lets the kiosk app open the phone's full dialer app, where anyone can call any number.
+
 ### Launcher look
 
 **Background color**, **Text color** and **Icon size** (Small, Medium, Large) style the launcher grid. The background

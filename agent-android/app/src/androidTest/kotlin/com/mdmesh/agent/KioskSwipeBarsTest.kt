@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
+import android.telecom.TelecomManager
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -34,7 +35,7 @@ import kotlin.math.abs
  *
  * The probe is the screen. [SwipeBarsStandInActivity], the pinned app, paints itself magenta, or green once Android
  * tells it the bars show; any other colour is Android's. What the bars hold is read from the accessibility windows.
- * What isn't asserted (a tablet's taskbar, the power menu's entries, the emergency dialer under lock task) is written
+ * What isn't asserted (a tablet's taskbar, the power menu's entries) is written
  * to kiosk-swipe-bars.txt in the app's external files directory. Nothing here dials a number.
  * Manual only, on the [OfflineKioskRig] with Android 11 or later.
  */
@@ -120,9 +121,38 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         shell("input keyevent --longpress KEYCODE_POWER")
         val entries = awaitValue("the power menu") { powerMenu().ifEmpty { null } }
         notes.appendLine("power menu: $entries")
-        shell("input keyevent KEYCODE_BACK")
+        // Its Emergency entry, where there is one: what lock task did with it (Lock screen is Block here).
+        val emergency = ui.windows.flatMap { all(it.root) }
+            .firstOrNull { (it.text ?: it.contentDescription)?.toString().equals("Emergency", ignoreCase = true) }
+        if (emergency != null) {
+            emergency.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            SystemClock.sleep(REVEAL_MS)
+            notes.appendLine("power menu Emergency, Lock screen Block: ${front()} in front")
+        }
+        if (front() != standIn || powerMenu().isNotEmpty()) shell("input keyevent KEYCODE_BACK")
         awaitCondition { powerMenu().isEmpty() && front() == standIn }
-        notes.appendLine("emergency dialer under lock task: ${emergencyDialer()}")
+    }
+
+    /**
+     * Lock task lets the emergency dialer through only with the Lock screen setting allowed, and then the phone's own
+     * dialer app too (docs/KIOSK.md). Each is opened and closed again; no number is ever typed.
+     */
+    @Test
+    fun emergencyCallsNeedTheLockScreenAllowed() = runBlocking {
+        val emergency = Intent(EMERGENCY_DIAL)
+        val dialer = context.getSystemService(TelecomManager::class.java)?.systemDialerPackage
+            ?.let { context.packageManager.getLaunchIntentForPackage(it) }
+        assumeTrue(
+            "Needs an emergency dialer and a phone dialer",
+            dialer != null && context.packageManager.resolveActivity(emergency, 0) != null,
+        )
+        val phone = requireNotNull(dialer)
+        enterKiosk()
+        expect(!opens(emergency)) { "Lock screen Block: the emergency dialer opened" }
+        expect(!opens(phone)) { "Lock screen Block: the phone dialer opened" }
+        enterKiosk(KioskFeaturesDto(keyguard = true))
+        expect(opens(emergency)) { "Lock screen Allow: the emergency dialer didn't open" }
+        expect(opens(phone)) { "Lock screen Allow: the phone dialer didn't open" }
     }
 
     private suspend fun enterKiosk(features: KioskFeaturesDto = KioskFeaturesDto()) {
@@ -130,7 +160,8 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         val kiosk = KioskApplyPayload(
             mode = "single", allowedPackages = listOf(standIn), pinPackage = standIn, features = features,
         )
-        assertTrue(ConfigApplier.succeeded(configApplier.apply(ConfigApplyPayload(revision = "bars", kiosk = kiosk))))
+        val revision = "bars-${features.hashCode()}"
+        assertTrue(ConfigApplier.succeeded(configApplier.apply(ConfigApplyPayload(revision = revision, kiosk = kiosk))))
         awaitCondition { locked() && front() == standIn }
     }
 
@@ -264,16 +295,20 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
         .mapNotNull { (it.text ?: it.contentDescription)?.toString() }
         .filter { POWER_MENU.containsMatchIn(it) }
 
-    /** Opens the emergency dialer's keypad, never a number, and says what lock task did with it. */
-    private suspend fun emergencyDialer(): String {
-        val intent = Intent(EMERGENCY_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val dialer = context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
-            ?: return "no emergency dialer on this image"
-        context.startActivity(intent)
-        val opened = runCatching { awaitValue("the emergency dialer", REVEAL_MS) { (front() == dialer).takeIf { it } } }
-        if (opened.isSuccess) shell("input keyevent KEYCODE_BACK")
-        awaitCondition { front() == standIn }
-        return if (opened.isSuccess) "opened ($dialer)" else "not opened (lock task refused it, or it never started)"
+    /** Whether [intent] comes to the front over the kiosk; if it does, Back closes it again. */
+    private suspend fun opens(intent: Intent): Boolean {
+        val target = requireNotNull(context.packageManager.resolveActivity(intent, 0)).activityInfo.packageName
+        context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val until = SystemClock.elapsedRealtime() + REVEAL_MS
+        var opened = false
+        while (!opened && SystemClock.elapsedRealtime() < until) {
+            opened = front() == target
+            SystemClock.sleep(POLL_MS)
+        }
+        notes.appendLine("${intent.action ?: intent.component}: ${if (opened) "opened" else "refused"} ($target)")
+        if (opened) shell("input keyevent KEYCODE_BACK")
+        awaitCondition { locked() && front() == standIn }
+        return opened
     }
 
     private fun shot(): Bitmap = requireNotNull(ui.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)

@@ -33,7 +33,7 @@ dependencies {
 val dpmWritesFixture = tasks.register<io.gitlab.arturbosch.detekt.Detekt>("dpmWritesFixture") {
     val fixture = rootProject.file("config/detekt/dpm-writes-fixture.kt")
     source(fixture)
-    config.setFrom(rootProject.file("config/detekt/dpm-writes.yml"))
+    config.setFrom(listOf("dpm-writes.yml", "quiet.yml").map { rootProject.file("config/detekt/$it") })
     classpath.setFrom(tasks.named<io.gitlab.arturbosch.detekt.Detekt>("detektDebug").get().classpath)
     ignoreFailures = true
     val report = layout.buildDirectory.file("reports/detekt/dpmWritesFixture.xml")
@@ -43,8 +43,9 @@ val dpmWritesFixture = tasks.register<io.gitlab.arturbosch.detekt.Detekt>("dpmWr
     }
     doLast {
         val expected = fixture.readLines().withIndex().filter { it.value.endsWith("// found") }.map { it.index + 1 }
-        val found = Regex("""line="(\d+)"""").findAll(report.get().asFile.readText()).map { it.groupValues[1].toInt() }
-        check(found.toList().sorted() == expected) { "detekt reported lines ${found.toList()} of $fixture, not $expected" }
+        val xml = report.get().asFile.readText()
+        val found = Regex("""line="(\d+)"""").findAll(xml).map { it.groupValues[1].toInt() }.toList().sorted()
+        check(found == expected) { "detekt reported lines $found of $fixture, not $expected" }
     }
 }
 tasks.matching { it.name == "detektDebug" }.configureEach { dependsOn(dpmWritesFixture) }

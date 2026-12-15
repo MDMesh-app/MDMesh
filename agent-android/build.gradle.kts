@@ -33,6 +33,7 @@ subprojects {
         }
         tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach { jvmTarget = "17" }
         tasks.named("detekt") { enabled = false } // without types the rule finds nothing; the root detekt runs the rest
+        tasks.named("check") { dependsOn("detektDebug") }
     }
 }
 

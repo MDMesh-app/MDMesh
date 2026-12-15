@@ -36,11 +36,12 @@ interface ConfigSection {
     /** Whether [doc] has a rule for the app [pkg]. Pure: no write, no store read. */
     fun names(doc: ConfigApplyPayload, pkg: String): Boolean = false
     /**
-     * Sets [doc]'s rules for the app [pkg] only, after its install, as outcome keys to outcomes. Releases nothing and
-     * records nothing: the other apps' rules are untouched. Called only when [names] is true.
+     * Sets [doc]'s rules for the apps [pkgs] only (after an install, or a recheck), as outcome keys to outcomes.
+     * Releases nothing and records nothing: the other apps' rules are untouched. A section with no rule for them
+     * returns nothing.
      */
-    fun applyPackage(doc: ConfigApplyPayload, pkg: String): Map<String, String> = emptyMap()
-    /** Sets [doc]'s entries for [keys] only, as [applyPackage] does; keys it doesn't own are skipped. */
+    fun applyPackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> = emptyMap()
+    /** Sets [doc]'s entries for [keys] only, as [applyPackages] does; keys it doesn't own are skipped. */
     fun applyKeys(doc: ConfigApplyPayload, keys: Set<String>): Map<String, String> = emptyMap()
 }
 
@@ -48,7 +49,8 @@ interface ConfigSection {
  * A section made of entries, one outcome key each. [apply] sets every entry the document has, then releases every
  * entry a previous document, the [record] or a failed release had and this document doesn't. A released entry leaves
  * the record at once ([releasing]). Only a failed release is reported: it stays in `unreleased` and in the record, so
- * the next document retries it.
+ * the next document retries it. A release that is deferred is neither: the entry stays in the record, unreported.
+ * A permission rule released while its app is hidden is one, so it stays on record until the next apply.
  */
 // Every hook is one small question a section answers; together they are the whole contract.
 @Suppress("TooManyFunctions")
@@ -83,15 +85,21 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
         releases.forEach { (key, entry) -> if (entry != null) kept[key] = entry }
         releases.forEach { (key, entry) ->
             releasing {
-                val failed = section(key) { release(key, entry) }?.takeIf(ConfigOutcome::isFailed)
-                if (failed != null) run.outcomes[key] = failed else if (kept.remove(key) != null) saveRecord(kept)
+                val outcome = section(key) { release(key, entry) }
+                val failed = outcome?.takeIf(ConfigOutcome::isFailed)
+                val deferred = outcome?.let(ConfigOutcome::isDeferred) == true
+                if (failed != null) {
+                    run.outcomes[key] = failed
+                } else if (!deferred && kept.remove(key) != null) {
+                    saveRecord(kept)
+                }
             }
         }
         saveRecord(kept)
     }
 
-    override fun applyPackage(doc: ConfigApplyPayload, pkg: String): Map<String, String> =
-        applyKeys(doc, entries(doc).orEmpty().filter { (key, entry) -> packageOf(key, entry) == pkg }.keys)
+    override fun applyPackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> =
+        applyKeys(doc, entries(doc).orEmpty().filter { (key, entry) -> packageOf(key, entry) in pkgs }.keys)
 
     override fun applyKeys(doc: ConfigApplyPayload, keys: Set<String>): Map<String, String> =
         entries(doc).orEmpty().filterKeys { it in keys }.mapValues { (key, entry) -> section(key) { set(key, entry) } }
@@ -115,12 +123,15 @@ fun standardSections(
     setLocationMode: (String) -> Unit,
     setPowerMode: (String) -> Unit,
     store: ConfigStateStore,
+    appAccess: AppAccessSection,
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
     installs: PendingInstalls,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
+    // Before the permission rules: an app is shown again before its rules run.
+    appAccess,
     AppPermissionsSection(store, appPermissions, grantLock, installs),
 )
 

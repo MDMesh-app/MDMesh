@@ -72,6 +72,7 @@ class AppPermissionsSection(
         AppPermissionOutcome.Unsupported -> ConfigOutcome.UNSUPPORTED
         AppPermissionOutcome.NotRequested -> "not-requested"
         AppPermissionOutcome.NotInstalled -> ConfigOutcome.failed("app not installed")
+        AppPermissionOutcome.Hidden -> ConfigOutcome.deferred("app is hidden")
         is AppPermissionOutcome.Failed -> ConfigOutcome.failed(outcome.reason)
     }
 

@@ -3,7 +3,6 @@ package com.mdmesh.agent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.mdmesh.agent.service.CheckInService
+import com.mdmesh.agent.service.registerPackageReceiver
 import com.mdmesh.agent.ui.DecodeLimits
 import com.mdmesh.agent.ui.DialogSlot
 import com.mdmesh.agent.ui.ExitPinDialog
@@ -250,20 +250,9 @@ class KioskLauncherActivity : ComponentActivity() {
         resumeGate.onStart()
         super.onStart()
         overlayHide.start { overlayApps(active) }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addDataScheme("package")
-        }
-        // Package broadcasts are protected (only the system sends them). Not exported on 33+, where a flag is
-        // required; before 33 a plain registration, rather than ContextCompat's permission-guarded one.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(packageChanges, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(packageChanges, filter)
-        }
+        registerPackageReceiver(
+            packageChanges, Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED,
+        )
     }
 
     /**

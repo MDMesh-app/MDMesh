@@ -39,6 +39,18 @@
           "permissions": { "type": "object", "additionalProperties": { "enum": ["grant", "deny"] } }
         }
       }
+    },
+    "appAccess": {
+      "type": "array",
+      "description": "1.13: apps to hide or suspend, by package name, sorted; Device Owner. Sent only to agents advertising `app.appAccess`, and left out when there is none. Absent or empty = nothing managed: the agent lifts what it hid or suspended (unlike appPermissions, where absent leaves things alone).",
+      "items": {
+        "type": "object",
+        "required": ["packageName", "state"],
+        "properties": {
+          "packageName": { "type": "string" },
+          "state": { "type": "string", "description": "`hidden` (gone, can't be opened, data kept) or `suspended` (icon greyed out). Any other value is reported `unsupported`: the list may grow." }
+        }
+      }
     }
   }
 }

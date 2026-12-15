@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
+import com.mdmesh.core.testing.FailingPackageLookup
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,10 +23,14 @@ import org.robolectric.annotation.Config
  * removed for this user with its data kept is not.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], shadows = [FailingPackageLookup::class])
 class InstalledVersionTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = InstallManager(context, InstallResultBus(), OkHttpClient(), InstallIntegrityPolicy())
+
+    @After fun lookupWorks() {
+        FailingPackageLookup.failing = null
+    }
 
     private fun installed(versionCode: Long) {
         shadowOf(context.packageManager).installPackage(
@@ -70,6 +76,12 @@ class InstalledVersionTest {
     @Test fun `an app removed for this user with its data kept is not installed`() = runTest {
         installed(20L)
         shadowOf(context.packageManager).deletePackage(PKG)
+        assertEquals(InstallOutcome.Skipped("not installed: $PKG"), manager.uninstall(PKG))
+    }
+
+    @Test fun `a lookup that fails answers not installed, as before the lookup told them apart`() = runTest {
+        installed(20L)
+        FailingPackageLookup.failing = PKG
         assertEquals(InstallOutcome.Skipped("not installed: $PKG"), manager.uninstall(PKG))
     }
 

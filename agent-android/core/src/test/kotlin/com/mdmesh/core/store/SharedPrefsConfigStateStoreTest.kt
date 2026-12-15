@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.proto.ConfigApplyPayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -85,5 +86,21 @@ class SharedPrefsConfigStateStoreTest {
 
         SharedPrefsConfigStateStore(OnlyCommitsKept(context)).clear()
         assertNull(SharedPrefsConfigStateStore(context).load())
+    }
+    @Test
+    fun `the app access record is durable, outlasts the process and a clear`() {
+        val ending = SharedPrefsConfigStateStore(OnlyCommitsKept(context))
+        assertEquals(emptySet<String>(), ending.appAccessRecord)
+        assertTrue("saved with a commit, so it is durable", ending.saveAppAccessRecord(setOf("hidden com.a")))
+        assertEquals(setOf("hidden com.a"), SharedPrefsConfigStateStore(context).appAccessRecord)
+
+        val store = SharedPrefsConfigStateStore(context)
+        store.save(doc)
+        store.clear()
+        assertNull(store.load())
+        assertEquals(setOf("hidden com.a"), SharedPrefsConfigStateStore(context).appAccessRecord)
+
+        assertTrue(store.saveAppAccessRecord(emptySet()))
+        assertEquals(emptySet<String>(), SharedPrefsConfigStateStore(context).appAccessRecord)
     }
 }

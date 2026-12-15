@@ -68,6 +68,14 @@ interface ConfigStateStore {
     val installedByAgent: Set<String>
     fun addInstalledByAgent(pkg: String): Boolean
 
+    /**
+     * What the app access section hid or suspended and may still have to lift: entries `hidden <package>` and
+     * `suspended <package>`. Kept by [clear], as [installedByAgent] is: without it our hides would look like someone
+     * else's. A factory reset clears it with the restrictions.
+     */
+    val appAccessRecord: Set<String>
+    fun saveAppAccessRecord(record: Set<String>): Boolean // durable when true, as above
+
     companion object {
         /** Well-formed (64 hex) but never a real revision, so it never matches the configuration. */
         val STALE_REVISION = "0".repeat(64)
@@ -157,6 +165,10 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         get() = prefs.getStringSet(KEY_INSTALLED, null)?.toSet().orEmpty()
     override fun addInstalledByAgent(pkg: String) =
         prefs.edit().putStringSet(KEY_INSTALLED, installedByAgent + pkg).commit()
+    override val appAccessRecord: Set<String>
+        get() = prefs.getStringSet(KEY_APP_ACCESS, null)?.toSet().orEmpty()
+    override fun saveAppAccessRecord(record: Set<String>) =
+        prefs.edit().putStringSet(KEY_APP_ACCESS, record.toSet()).commit()
     private companion object {
         const val KEY_DOC = "doc"; const val KEY_REV = "revision"; const val KEY_DELIVERED = "deliveredDoc"
         const val KEY_UNRELEASED = "unreleased"
@@ -164,6 +176,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         const val KEY_HOLD_ENDED = "holdEndedFor"
         const val KEY_GRANT_ALL = "grantAllManaged"
         const val KEY_INSTALLED = "installedByAgent"
+        const val KEY_APP_ACCESS = "appAccessRecord"
         const val KEY_STALE_MARKS = "staleMarks"
     }
 }
@@ -199,4 +212,7 @@ class InMemoryConfigStateStore : ConfigStateStore {
     override fun saveGrantAllManaged(all: Boolean): Boolean { grantAllManaged = all; return true }
     override var installedByAgent: Set<String> = emptySet()
     override fun addInstalledByAgent(pkg: String): Boolean { installedByAgent += pkg; return true }
+    override var appAccessRecord: Set<String> = emptySet()
+        private set
+    override fun saveAppAccessRecord(record: Set<String>): Boolean { appAccessRecord = record.toSet(); return true }
 }

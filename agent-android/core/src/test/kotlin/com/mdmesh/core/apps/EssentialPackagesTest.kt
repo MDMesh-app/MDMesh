@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.telecom.TelecomManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -120,4 +121,124 @@ class EssentialPackagesTest : LauncherFixture() {
         assertFalse(oemSetup in reasons)
     }
 
+    private fun verifier(pkg: String, system: Boolean = true) {
+        app(pkg, system)
+        ComponentName(pkg, "Verifier").let {
+            pm.addReceiverIfNotPresent(it)
+            val needsVerification = filter(Intent.ACTION_PACKAGE_NEEDS_VERIFICATION).apply { addDataType(apk) }
+            pm.addIntentFilterForReceiver(it, needsVerification)
+        }
+    }
+
+    private fun forAppAccess(vararg requested: String) = EssentialPackages(context).forAppAccess(requested.toList())
+
+    private val playStore = "com.android.vending"
+
+    @Test fun `inUse names the launcher, a third-party keyboard and the phone app in use`() {
+        activity("com.example.launcher", home(), system = false)
+        Settings.Secure.putString(
+            context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD, "com.example.keyboard/.Service",
+        )
+        shadowOf(context.getSystemService(TelecomManager::class.java)).setDefaultDialer("com.example.dialer")
+
+        assertEquals(
+            mapOf(
+                "com.example.launcher" to "the launcher in use",
+                "com.example.keyboard" to "the keyboard in use",
+                "com.example.dialer" to "the phone app in use",
+            ),
+            EssentialPackages(context).inUse(),
+        )
+    }
+
+    @Test fun `inUse skips what is not set`() {
+        activity("com.example.launcher", home(), system = false)
+        assertEquals(mapOf("com.example.launcher" to "the launcher in use"), EssentialPackages(context).inUse())
+    }
+
+    @Test fun `inUse is empty when nothing is set`() {
+        assertEquals(emptyMap<String, String>(), EssentialPackages(context).inUse())
+    }
+
+    private fun launchersBehindKiosk() = EssentialPackages(context).launchersBehindKiosk()
+
+    @Test fun `no launcher is named behind the kiosk while another launcher is HOME`() {
+        activity("com.example.launcher", home(priority = 10), system = false)
+        activity(stock, home())
+        assertEquals(emptySet<String>(), launchersBehindKiosk())
+    }
+
+    @Test fun `no launcher is named behind the kiosk when no launcher is HOME`() {
+        assertEquals(emptySet<String>(), launchersBehindKiosk())
+    }
+
+    @Test fun `with the agent as HOME, third-party and system launchers are named, but not the agent`() {
+        activity(context.packageName, home(priority = 10), name = "${context.packageName}.KioskHomeAlias")
+        activity("com.example.launcher", home(), system = false)
+        activity(stock, home())
+        activity("com.android.settings", home(priority = -1000), name = "com.android.settings.FallbackHome")
+        assertEquals(setOf("com.example.launcher", stock, "com.android.settings"), launchersBehindKiosk())
+    }
+
+    @Test fun `with the agent as HOME, an app without a HOME activity is not named`() {
+        activity(context.packageName, home(priority = 10), name = "${context.packageName}.KioskHomeAlias")
+        app("com.example.notes", system = false)
+        assertEquals(emptySet<String>(), launchersBehindKiosk())
+    }
+
+    @Test fun `reasons still keeps the Play Store as the package verifier`() {
+        verifier(playStore)
+        assertEquals("the package verifier", reasons()[playStore])
+        assertEquals("the package verifier", reasons(playStore)[playStore])
+    }
+
+    @Test fun `the Play Store may be hidden for being the package verifier, another verifier may not`() {
+        verifier(playStore)
+        verifier("com.google.android.packageinstaller")
+        val kept = forAppAccess(playStore, "com.google.android.packageinstaller")
+        assertFalse(playStore in kept)
+        assertEquals("the package verifier", kept["com.google.android.packageinstaller"])
+    }
+
+    @Test fun `the Play Store stays when it is also a device admin`() {
+        verifier(playStore)
+        shadowOf(context.getSystemService(DevicePolicyManager::class.java))
+            .setActiveAdmin(ComponentName(playStore, "Admin"))
+        assertEquals("a device admin", forAppAccess(playStore)[playStore])
+    }
+
+    @Test fun `the Play Store stays when it is also the package installer`() {
+        verifier(playStore)
+        activity(
+            playStore,
+            filter(Intent.ACTION_INSTALL_PACKAGE).apply { addDataScheme("content"); addDataType(apk) },
+        )
+        assertEquals("the package installer", forAppAccess(playStore)[playStore])
+    }
+
+    @Test fun `the Play Store stays when it is also a core system app`() {
+        verifier(playStore)
+        app(playStore, persistent = true)
+        assertEquals("a core system app", forAppAccess(playStore)[playStore])
+    }
+
+    @Test fun `app access protects Google Play services, the package installer and Settings`() {
+        app("com.google.android.gms")
+        activity(
+            "com.android.packageinstaller",
+            filter(Intent.ACTION_INSTALL_PACKAGE).apply { addDataScheme("content"); addDataType(apk) },
+        )
+        activity("com.android.settings", filter(Settings.ACTION_SETTINGS))
+        val kept = forAppAccess("com.google.android.gms", "com.android.packageinstaller", "com.android.settings")
+        assertEquals("Google Play services", kept["com.google.android.gms"])
+        assertEquals("the package installer", kept["com.android.packageinstaller"])
+        assertEquals("Settings", kept["com.android.settings"])
+        assertEquals("the agent", kept[context.packageName])
+    }
+
+    @Test fun `app access also protects the apps in use, which reasons leaves out`() {
+        activity("com.example.launcher", home(), system = false)
+        assertFalse("com.example.launcher" in reasons("com.example.launcher"))
+        assertEquals("the launcher in use", forAppAccess("com.example.launcher")["com.example.launcher"])
+    }
 }

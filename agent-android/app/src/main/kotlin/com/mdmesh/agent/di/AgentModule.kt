@@ -95,7 +95,9 @@ import com.mdmesh.oem.GenericOemAdapter
 import com.mdmesh.oem.KnoxAdapter
 import com.mdmesh.oem.OemAdapter
 import com.mdmesh.policy.CapabilityRegistry
+import com.mdmesh.policy.AppAccess
 import com.mdmesh.policy.AppRuntimePermissions
+import com.mdmesh.policy.DeviceOwnerAppAccess
 import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
 import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PermissionGrantLock
@@ -540,13 +542,23 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        @ApplicationContext context: Context,
+        appAccess: AppAccess,
+    ): ConfigApplier {
+        val access = appAccessSection(context, store, appAccess, kiosk, installs)
+        return ConfigApplier(registry::togglePolicies, kiosk, store,
+            standardSections(location::set, power::set, store, access, appPermissions, grantLock, installs), userSetup)
+    }
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides
     @Singleton
     fun providePermissionGrantLock(): PermissionGrantLock = PermissionGrantLock()
+
+    @Provides
+    @Singleton
+    fun provideAppAccess(@ApplicationContext context: Context, handle: DpmHandle): AppAccess =
+        DeviceOwnerAppAccess(context, handle)
 
     @Provides
     @Singleton

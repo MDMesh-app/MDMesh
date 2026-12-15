@@ -35,11 +35,13 @@ class HomeRecoveryTest : LauncherFixture() {
         hidden += listOf(promoter, oemSetup)
     }
 
-    private fun stockTurnsItselfOff() = context.packageManager.setComponentEnabledSetting(
-        ComponentName(stock, "com.android.searchlauncher.SearchLauncher"),
+    private fun turnsItselfOff(pkg: String, activity: String) = context.packageManager.setComponentEnabledSetting(
+        ComponentName(pkg, activity),
         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
         0,
     )
+
+    private fun stockTurnsItselfOff() = turnsItselfOff(stock, "com.android.searchlauncher.SearchLauncher")
 
     @Test fun `with no launcher left after setup, the hidden one is shown again, once, and the server told`() {
         promoterHidden()
@@ -96,5 +98,25 @@ class HomeRecoveryTest : LauncherFixture() {
         stockTurnsItselfOff()
         recovery().check()
         assertEquals(listOf(promoter), unhidden)
+    }
+
+    @Test fun `a saved launcher whose hide failed is still on, so it counts as left`() {
+        lenovo()
+        recovery().rememberLaunchers(listOf(promoter, stock))
+        hidden += promoter // stock: Android didn't hide it
+        recovery().check()
+        assertEquals(emptyList<String>(), unhidden)
+    }
+
+    @Test fun `a saved launcher hidden after a check is still shown again later`() {
+        lenovo()
+        recovery().rememberLaunchers(listOf(promoter, stock))
+        hidden += promoter
+        stockTurnsItselfOff()
+        recovery().check()
+        hidden += stock // an enrollment retry hid it after all
+        turnsItselfOff(promoter, "$IRONSOURCE.ui.activities.LauncherPostOOBEActivity")
+        recovery().check()
+        assertEquals(listOf(promoter, stock), unhidden)
     }
 }

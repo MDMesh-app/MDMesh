@@ -46,8 +46,8 @@ object EnrollmentHiddenApps {
         fun essential(requested: List<String>): Map<String, String>
         fun hide(pkg: String): Boolean
 
-        /** Saves which of [targets] are launchers, before any is hidden ([HomeRecovery]). */
-        fun rememberLaunchers(targets: List<String>)
+        /** Saves which of [targets] are launchers, before any is hidden ([HomeRecovery]); returns those it couldn't. */
+        fun rememberLaunchers(targets: List<String>): List<String>
         fun isHidden(pkg: String): Boolean
 
         /** Setup completed, or the hold's cap passed ([SetupQuiet.due]): no more retries or restarts. */
@@ -96,12 +96,15 @@ object EnrollmentHiddenApps {
     fun start(packages: List<String>, device: Device, progress: Progress, scope: CoroutineScope) {
         val (here, absent) = packages.partition(device::installed)
         val essential = device.essential(here)
-        val (kept, targets) = here.partition { it in essential }
+        val (kept, wanted) = here.partition { it in essential }
+        // A launcher hidden with no record of it can't be shown again (HomeRecovery), so it isn't hidden.
+        val unsaved = if (wanted.isEmpty()) emptyList() else device.rememberLaunchers(wanted)
+        val targets = wanted - unsaved.toSet()
         if (absent.isNotEmpty()) device.log("not on this device: $absent")
-        if (kept.isNotEmpty()) device.report(kept.joinToString("; ") { "$it: ${essential[it]}" })
+        val reasons = kept.map { "$it: ${essential[it]}" } + unsaved.map { "$it: $UNSAVED" }
+        if (reasons.isNotEmpty()) device.report(reasons.joinToString("; "))
         if (targets.isEmpty()) return
         device.holdDialogs() // before anything is hidden: the wizard may crash over a hidden app's pages
-        device.rememberLaunchers(targets)
         val missed = hideAll(targets, device::hide)
         device.log("hid ${targets.size - missed.size} of ${targets.size} apps at enrollment")
         progress.save(targets, 0)
@@ -160,6 +163,7 @@ object EnrollmentHiddenApps {
         progress.clear()
     }
 
+    private const val UNSAVED = "a launcher, and the agent couldn't save it to show again"
     private const val HIDE_RETRIES = 10
     private const val HIDE_RETRY_MS = 1_000L
 

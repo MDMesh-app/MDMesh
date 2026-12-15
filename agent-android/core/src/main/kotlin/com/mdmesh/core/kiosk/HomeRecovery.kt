@@ -27,9 +27,13 @@ class HomeRecovery(
     /** Opened on first use: before the user unlocks, this storage can't be read. */
     private val prefs by lazy { this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
-    /** Before any of [targets] is hidden: a hidden app has no HOME activity to find, and a process death may follow. */
-    fun rememberLaunchers(targets: Collection<String>) = synchronized(LOCK) {
-        save(saved() + targets.filter(packages::isLauncher))
+    /**
+     * Before any of [targets] is hidden: a hidden app has no HOME activity to find, and a process death may follow.
+     * Returns the launchers among them if they couldn't be saved, to be left as they are.
+     */
+    fun rememberLaunchers(targets: Collection<String>): List<String> = synchronized(LOCK) {
+        val launchers = targets.filter(packages::isLauncher)
+        if (launchers.isEmpty() || save(saved() + launchers)) emptyList() else launchers
     }
 
     /**
@@ -41,21 +45,21 @@ class HomeRecovery(
         if (!unlocked || !setupComplete()) return
         synchronized(LOCK) {
             val saved = saved()
-            if (saved.isEmpty() || packages.launcherLeft(saved)) return
-            val hidden = saved.filter(isHidden)
+            val hidden = saved.filter(isHidden) // one whose hide failed is still on, so it counts as left
+            if (hidden.isEmpty() || packages.launcherLeft(hidden)) return
             hidden.forEach(unhide)
             val shown = hidden.filterNot(isHidden)
             if (shown.isNotEmpty()) report(shown.joinToString("; ") { "$it: no other launcher was left" })
-            save(hidden - shown.toSet())
+            save(saved - shown.toSet()) // not the rest of hidden: an enrollment retry may hide one in the meantime
         }
     }
 
     private fun saved() = prefs.getString(KEY, null)?.split(',').orEmpty()
 
-    private fun save(launchers: List<String>) {
+    private fun save(launchers: List<String>): Boolean {
         val edit = prefs.edit()
         if (launchers.isEmpty()) edit.remove(KEY) else edit.putString(KEY, launchers.distinct().joinToString(","))
-        edit.commit()
+        return edit.commit()
     }
 
     companion object {

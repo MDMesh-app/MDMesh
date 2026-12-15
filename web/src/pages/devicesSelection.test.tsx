@@ -1,7 +1,7 @@
 // Selecting on Devices: with nothing selected a click opens the device; once one is selected, a click on a row or card
 // toggles it, and Shift selects (or clears, to match the last one toggled) the range between, in the list's order.
 // Rendered through the real routes, against a stubbed API. Each test waits for the load to finish (settled()) before it
-// acts: on a busy machine the list shows after 2 s with its sync check's calls still out.
+// acts: the list shows once the sync summary answers, before its per-device configStatus checks have.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';

@@ -383,7 +383,11 @@ phase_first() {
     case "$st" in *rolled_back*|*failed*) break ;; esac
   done
   check "Roll back finished: $st" test "$st" = '"phase":"rolled_back"'
-  # The record every reader keys on, and /recovery (this branch's supervisor serves it) rendered from it.
+  # A Roll back keeps the supervisor pin, so self-update.sh's helper moves the supervisor (off :latest) once the update
+  # lock is free, recreating it (these reads run in it). Then the record every reader keys on, kept across that, and
+  # /recovery (this branch's supervisor serves it) rendered from it.
+  check "after Roll back: the supervisor moved to the 0.5.1 pin, healthy, and no helper is left" \
+    sup_settles "$d" "ghcr.io/$OWNER/mdmesh-supervisor:$(pin_of 0.5.1 supervisor)"
   dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/update/status > "$WORK/first-rb-status.json" 2>>"$LOG"
   dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/recovery > "$WORK/first-rb-recovery.html" 2>>"$LOG"
   check "the Roll back's record: trigger rollback, from 0.5.1 to 0.4.0, the version now current ($(grep -o '"apply":{[^}]*}' "$WORK/first-rb-status.json"))" \

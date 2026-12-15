@@ -41,20 +41,40 @@ An update runs exactly the images its signed manifest names: from 0.5.0 the supe
 under another owner than `IMAGE_OWNER` (a fork's install following upstream releases), is refused with that reason,
 and nothing changes.
 
-Updates never recreate the supervisor itself. To pick up its fixes after an update:
+From 0.7.0, an update moves the supervisor too. Once the new server is healthy, the update pins `SUPERVISOR_VERSION`
+in `.env` to the release's supervisor by digest (`0.7.0@sha256:…`). The supervisor then starts a short-lived helper
+container, `<project>-supervisor-update` (`mdmesh-supervisor-update` on a quick start), which recreates the supervisor
+on that pin. `/recovery` is down for a few seconds meanwhile. If the new supervisor doesn't start, the helper puts the
+previous one back, and Settings → Updates says why. The helper writes what it did to `supervisor-update.log` in the
+install directory.
 
-```bash
-docker compose pull && docker compose up -d
-```
+A plain version you set in `SUPERVISOR_VERSION` by hand is left alone. Bump it yourself, then run
+`docker compose up -d supervisor` in the install directory.
 
-When `SUPERVISOR_VERSION` is `latest` (quick starts before 0.5.0) this brings the newest supervisor. Once a 0.5.0 or
-newer supervisor applies an update, it pins `SUPERVISOR_VERSION` to that release's supervisor by digest, and
-`docker compose up -d` starts exactly that one. A plain version you set by hand is left alone: bump it yourself.
+After a one-click update, the next `docker compose up -d` or `./setup.sh` on the host restarts the supervisor once, on
+the same version. The host's Docker Compose and the one in the supervisor image record the same settings differently.
+
+The helper is tested with Docker Engine on Linux. It is untested on Docker Desktop and with rootless Docker.
 
 The supervisor you run decides whether updates are pinned, and how a rollback restores the database: one from before
 0.5.0 applies the 0.5.0 update by tag and can't roll it back. So on 0.4.x, get the 0.5.0 supervisor *before* you
 update ([v0.5.0](#v050)); every update from then on is pinned. If you set `SUPERVISOR_VERSION` yourself, see
 [v0.5.0](#v050).
+
+### Updating from 0.6.x
+
+A supervisor from before 0.7.0 can't update itself. A one-click update to 0.7.0 moves the server and the console, and
+only pins the new supervisor in `.env`. Settings → Updates then says the install runs an updater from before 0.7.0.
+
+Start the pinned supervisor once. The preferred way is to move the database to [PostgreSQL 18](#postgresql-18) now:
+its last step starts the whole stack, the new supervisor included. To move the database later, start only the new
+supervisor now, in the install directory:
+
+```bash
+docker compose up -d supervisor
+```
+
+From then on, each update moves the supervisor too.
 
 ## From-source Docker installs
 
@@ -303,6 +323,19 @@ docker compose exec supervisor cat /backups/recovery.token
 Other installs (`IMAGE_OWNER=local`, and native) get the update commands above instead of the button.
 On native, open it on the host: `curl 127.0.0.1:9000/recovery`.
 
+### The updater isn't reachable after an update
+
+If Settings says the updater isn't reachable after an update, or `/recovery` doesn't load, start the supervisor. Run
+this in the install directory:
+
+```bash
+docker compose up -d supervisor
+```
+
+If it doesn't stay up, read `docker compose logs supervisor`, and `supervisor-update.log` in the install directory.
+That file holds the last run of the helper that updates the supervisor. A failed supervisor update stays in Settings →
+Updates until a later one succeeds, even once you have fixed its cause.
+
 ### What a rollback does
 
 A rollback, after a failed update or from **Roll back**:
@@ -418,6 +451,9 @@ exited or credentials cleared while the older agent ran.
 
 ### Unreleased
 
+- **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
+  no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
+  afterwards, start the new one once ([Updating from 0.6.x](#updating-from-06x)).
 - **Docker installs move to PostgreSQL 18, once, by hand.** PostgreSQL 14 is end of life. New installs start on 18;
   an existing one keeps running on 14 until you move it with `scripts/pg-upgrade-18.sh` (a few minutes offline).
   From source, `./setup.sh --update` stops before it changes anything until you have. See

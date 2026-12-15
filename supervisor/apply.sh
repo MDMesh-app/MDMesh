@@ -192,11 +192,12 @@ fi
 phase healthcheck
 if healthy; then
   # The supervisor itself is never recreated here (this script runs inside it). Its pin moves to this release's signed
-  # digest, so the next `docker compose up -d` brings that exact image. Only when it follows releases: `latest` (the old
-  # quick-start default), unset, or an earlier pin; a version set by hand or by setup.sh (which builds it) is kept.
+  # digest, the commit point for self-update.sh, whose helper container then recreates it (from 0.7.0; the next host
+  # `docker compose up -d` before that). Only when it follows releases: `latest` (the old quick-start default), unset,
+  # or an earlier pin; a version set by hand or by setup.sh (which builds it) is kept.
   case "$(_mode_env SUPERVISOR_VERSION)" in
     ''|latest|*@sha256:*) set_env SUPERVISOR_VERSION "$SUPERVISOR_PIN" &&
-                          echo "supervisor pinned to ${SUPERVISOR_REF} in .env; 'docker compose up -d' starts it" ;;
+                          echo "supervisor pinned to ${SUPERVISOR_REF} in .env; the updater moves to it next" ;;
   esac
   phase "done"   # quoted: shellcheck SC1010 reads a bare done as the keyword
   echo "OK $VERSION"

@@ -48,7 +48,8 @@ const deleteRefusals = defineMessages({
   },
   'error.configuration.enrollment.codes': {
     id: 'configurations.delete.refused.codes',
-    defaultMessage: 'Enrollment codes that still work enroll devices into it. Stop them on Enroll, or wait until they expire.',
+    defaultMessage:
+      'Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire.',
   },
 });
 

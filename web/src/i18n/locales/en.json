@@ -144,6 +144,9 @@
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
   },
+  "devices.event.launchersUnhidden": {
+    "defaultMessage": "Hidden launchers shown again"
+  },
   "kiosk.custom.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

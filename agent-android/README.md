@@ -153,7 +153,10 @@ Pages an OEM adds can be skipped instead, on Android 12 and later. The QR's admi
 to hide, comma-separated, under `com.mdmesh.HIDE_PACKAGES`; the agent hides them in `ADMIN_POLICY_COMPLIANCE`, before
 the wizard reaches their pages. On a Lenovo tablet, `com.tblenovo.setup,com.aura.oobe.lenovo` removes the
 navigation-mode and "setup complete" pages and the app promoter shown after setup. Hidden apps are not uninstalled, but
-they stay hidden: only a factory reset brings them back. See `EnrollmentHiddenApps`. Apps the device doesn't have are
+they stay hidden: only a factory reset brings them back. See `EnrollmentHiddenApps`. The one exception is a launcher:
+if, once setup is complete, no other system launcher is on (one left at enrollment may turn itself off after setup),
+the agent shows the launchers it hid again, at the next process start or heartbeat, and the device's activity says
+"Hidden launchers shown again" (`HomeRecovery`). Apps the device doesn't have are
 left out, and so are those setup needs (`EssentialPackages`: the setup wizard, keyboards, Settings, provisioning, the
 package installer, permission controller and verifier, core system apps, device admins and the agent). A launcher is
 hidden only if another system launcher that is on now is left, not counting the wizard's, the agent's, Settings'

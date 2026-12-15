@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
  * app promoter then never shows, on a device nobody should have to tap through. The wizard finishes on its own and
  * records setup as complete, so nothing comes back after a reboot ([UserSetup]).
  *
- * Hidden, not uninstalled; nothing in the agent unhides them, so only a factory reset brings them back. Apps setup
- * can't do without are never hidden ([Device.essential]), nor the agent itself.
+ * Hidden, not uninstalled, and only a factory reset brings them back, except a launcher when no other is left after
+ * setup ([HomeRecovery]). Apps setup can't do without are never hidden ([Device.essential]), nor the agent itself.
  */
 object EnrollmentHiddenApps {
     /** The admin-extras key: comma-separated package names, since a QR's extras bundle carries no arrays. */

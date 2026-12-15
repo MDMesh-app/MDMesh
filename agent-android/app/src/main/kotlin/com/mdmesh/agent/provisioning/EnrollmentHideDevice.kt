@@ -7,7 +7,9 @@ import android.os.Build
 import android.util.Log
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.core.apps.EssentialPackages
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.EnrollmentHiddenApps
+import com.mdmesh.core.kiosk.HomeRecovery
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.kiosk.SetupWizardRestart
 import com.mdmesh.core.telemetry.EventLog
@@ -21,14 +23,16 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
     private val admin = AdminReceiver.componentName(ctx)
     private val wizard = SetupWizardRestart(ctx)
     private val events = EventLog(ctx) // kept until the first check-in, which comes after enrollment
+    private val home = homeRecovery(ctx)
 
     override fun installed(pkg: String) = runCatching {
         ctx.packageManager.getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
     }.isSuccess
     override fun essential(requested: List<String>) = EssentialPackages(ctx).reasons(requested)
     override fun hide(pkg: String): Boolean {
+        val launcher = home.isLauncher(pkg)
         dpm.setApplicationHidden(admin, pkg, true)
-        return isHidden(pkg)
+        return isHidden(pkg).also { if (it && launcher) home.remember(pkg) }
     }
     override fun isHidden(pkg: String) = runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
     override fun due() = quiet.due()
@@ -51,6 +55,18 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
             EnrollmentHiddenApps.PrefsProgress(
                 ctx.getSharedPreferences(EnrollmentHiddenApps.PrefsProgress.PREFS, Context.MODE_PRIVATE),
             )
+
+        /** The launchers this hide hid, shown again if no other is left after setup: process start and heartbeat. */
+        fun homeRecovery(ctx: Context): HomeRecovery {
+            val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+            val admin = AdminReceiver.componentName(ctx)
+            return HomeRecovery(
+                ctx,
+                setupComplete = AndroidUserSetup(ctx)::isComplete,
+                unhide = { dpm.setApplicationHidden(admin, it, false) },
+                report = { EventLog(ctx).record(EventType.LAUNCHERS_UNHIDDEN, it) },
+            )
+        }
 
         /** At process start: a hide sequence a process death cut short goes on (Android 12+ only ever starts one). */
         fun resume(ctx: Context, quiet: SetupQuiet, scope: CoroutineScope) {

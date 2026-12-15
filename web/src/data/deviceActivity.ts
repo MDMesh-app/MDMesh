@@ -114,6 +114,7 @@ export const EVENT_LABELS: Record<string, string> = {
 /** Labels written as messages: new events start here, and the ones above move over as the console is translated. */
 export const eventLabelMessages: Record<string, MessageDescriptor> = defineMessages({
   appsNotHidden: { id: 'devices.event.appsNotHidden', defaultMessage: 'Apps not hidden at enrollment' },
+  launchersUnhidden: { id: 'devices.event.launchersUnhidden', defaultMessage: 'Hidden launchers shown again' },
 });
 
 /** An event's label, or its raw type for an event this console doesn't know. */
@@ -140,6 +141,7 @@ export const EVENT_VERBS: Record<string, string> = {
   configReapplyFailed: 'failed to re-apply its configuration',
   eventsDropped: 'dropped events it could not send',
   appsNotHidden: 'kept apps its enrollment QR asked it to hide',
+  launchersUnhidden: 'showed launchers its enrollment QR hid again, as no other was left',
 };
 
 /** A commandResult event's detail is "<commandId>:<status>" (agent CheckInCoordinator); null for anything else. */

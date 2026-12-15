@@ -76,6 +76,20 @@ and opens the app as soon as it is installed. Apps in the grid that aren't insta
 A kiosk also blocks Safe Mode, which could otherwise bypass it, unless the configuration's **Safe Mode** setting
 is **Allow** (agent 0.3.7 or later).
 
+### Edge swipes
+
+When the kiosk app hides Android's status and navigation bars, a swipe in from the screen's edge shows them again for
+a few seconds. Android lets that swipe through whatever a device owner sets, so MDMesh can't hide the bars.
+
+With the default settings above, on stock Android, the bars hold nothing but Back, and Back can't leave the kiosk:
+
+- The notification shade doesn't open, and there is no Home or Recents button.
+- Back goes to the app first. If the app closes on it, the kiosk opens the app again, as it does after any close.
+- With gesture navigation, the bars show no buttons at all, and a swipe from the side is Back.
+
+**Home button**, **Recents button**, **Notifications** and **System info** add what they allow to the bars. Device makers'
+own Android versions may add more. An app that shouldn't close on Back should handle Back itself.
+
 ### Launcher look
 
 **Background color**, **Text color** and **Icon size** (Small, Medium, Large) style the launcher grid. The background

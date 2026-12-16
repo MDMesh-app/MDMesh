@@ -1,5 +1,5 @@
 /* Buttons: three heights (32 / 36 / 40) set by `height`, UI-size 500 labels. Filled or bare, never outlined: primary is
-   ink with a lit top edge, secondary a tonal fill, ghost and subtle bare until hovered, danger a red tint and
+   ink with a lit top edge, secondary and subtle a tonal fill, ghost bare until hovered, danger a red tint and
    danger-primary red. One hover (a step darker), one press (a short sink) and one disabled fill for every variant.
    The transparent hairline keeps every size as it was and shows as an edge in forced colours. See Button.tsx. */
 .v2 .v2-btn {
@@ -74,14 +74,14 @@
 }
 /* Text buttons have no edge: the visible label identifies them (1.4.11 asks no 3:1 edge of a labelled button). */
 .v2 .v2-btn--secondary,
-.v2 .v2-btn--secondary:hover {
+.v2 .v2-btn--secondary:hover,
+.v2 .v2-btn--subtle,
+.v2 .v2-btn--subtle:hover {
   background: var(--fill);
   color: var(--ink);
 }
 .v2 .v2-btn--ghost,
-.v2 .v2-btn--ghost:hover,
-.v2 .v2-btn--subtle,
-.v2 .v2-btn--subtle:hover {
+.v2 .v2-btn--ghost:hover {
   background: transparent;
   color: var(--text-2);
 }
@@ -103,10 +103,10 @@
   .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):hover {
     background: var(--danger-hover);
   }
-  .v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):hover {
+  .v2 :is(.v2-btn--secondary, .v2-btn--subtle):not(:disabled, [aria-disabled='true']):hover {
     background: var(--fill-hover);
   }
-  .v2 :is(.v2-btn--ghost, .v2-btn--subtle):not(:disabled, [aria-disabled='true']):hover {
+  .v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):hover {
     background: var(--hover);
     color: var(--ink);
   }
@@ -125,10 +125,10 @@
 .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):active {
   background: var(--danger-hover);
 }
-.v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):active {
+.v2 :is(.v2-btn--secondary, .v2-btn--subtle):not(:disabled, [aria-disabled='true']):active {
   background: var(--fill-pressed);
 }
-.v2 :is(.v2-btn--ghost, .v2-btn--subtle):not(:disabled, [aria-disabled='true']):active {
+.v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):active {
   background: var(--pressed);
   color: var(--ink);
 }
@@ -144,7 +144,7 @@
   box-shadow: none;
   cursor: default;
 }
-.v2 :is(.v2-btn--ghost, .v2-btn--subtle):is(:disabled, [aria-disabled='true']) {
+.v2 .v2-btn--ghost:is(:disabled, [aria-disabled='true']) {
   background: transparent;
 }
 .v2 .v2-btn:is(:disabled, [aria-disabled='true']) .v2-btn__icon {
@@ -263,11 +263,6 @@
   .v2 :is(.v2-btn, .v2-iconbtn):is(:disabled, [aria-disabled='true']) {
     border-color: GrayText;
     color: GrayText;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .v2 :is(.v2-btn, .v2-iconbtn):active {
-    transform: none;
   }
 }
 

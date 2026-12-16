@@ -6,9 +6,9 @@ import './Button.css';
 
 /**
  * - `primary`: the one main action of a page, card or dialog (ink fill)
- * - `secondary`: every other action (bordered). `subtle` is the same on the lighter card border.
- * - `ghost`: quiet text action (toolbars, card headers)
- * - `danger`: a destructive action that opens a confirmation ("Delete"): red text, bordered
+ * - `secondary`: every other action (a tonal fill). `subtle` is the same (the device's remote-action tiles).
+ * - `ghost`: quiet text action (toolbars, card headers): bare until hovered
+ * - `danger`: a destructive action that opens a confirmation ("Delete"): red text on a red tint
  * - `danger-primary`: the confirmation of an irreversible action ("Factory reset", "Delete configuration"): red fill
  */
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-primary' | 'subtle' | 'ghost';

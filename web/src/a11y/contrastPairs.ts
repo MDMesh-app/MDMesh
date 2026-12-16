@@ -33,6 +33,8 @@ const NEUTRAL = [
   'seg-selected',
 ];
 
+const SWITCH_GROUNDS = ['app', 'surface', 'surface-raised', 'surface-2', 'hover', 'ok-soft', 'warn-soft', 'alert-soft'];
+
 const grid = (element: string, fgs: string[], bgs: string[], kind: PairKind): ContrastPair[] =>
   fgs.flatMap((fg) => bgs.map((bg) => ({ element, fg, bg, kind })));
 
@@ -78,9 +80,11 @@ export const PAIRS: ContrastPair[] = [
   // ---- non-text: focus ring (2px brand-green outline, offset onto the ground) ----
   ...grid('Focus ring', ['focus'], [...NEUTRAL, 'ok-soft', 'warn-soft', 'alert-soft'], 'ui'),
   // ---- non-text: toggle ----
-  ...grid('Toggle off: filled track on its card', ['switch-off'], ['surface', 'surface-raised'], 'ui'),
+  // A switch sits on a card, the page, a sunken panel, a hovered row or a callout; with no ring, the track alone is
+  // its 3:1 edge on each.
+  ...grid('Toggle off: filled track on its ground', ['switch-off'], SWITCH_GROUNDS, 'ui'),
   { element: 'Toggle off: knob on the track', fg: 'switch-off-knob', bg: 'switch-off', kind: 'ui' },
-  ...grid('Toggle on: track on its card', ['switch-on'], ['surface', 'surface-raised'], 'ui'),
+  ...grid('Toggle on: track on its ground', ['switch-on'], SWITCH_GROUNDS, 'ui'),
   { element: 'Toggle on: knob on the track', fg: 'switch-on-knob', bg: 'switch-on', kind: 'ui' },
   // ---- non-text: status marks and chart fills ----
   ...grid('Status dot / bar fill', ['online', 'warn', 'alert', 'muted'], ['surface', 'app', 'row-selected', 'surface-2'], 'ui'),

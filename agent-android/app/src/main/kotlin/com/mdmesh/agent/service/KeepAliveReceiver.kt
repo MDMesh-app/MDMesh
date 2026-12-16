@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
+import com.mdmesh.agent.provisioning.EnrollmentHideDevice
 import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.install.InstallManager
@@ -33,7 +34,8 @@ import javax.inject.Inject
  * device usually reaches the server on a later check-in, not this one.
  *
  * It is also the clock of a kiosk waiting for the setup wizard ([AndroidUserSetup.resume]): the wait is released here
- * once its cap has passed, under this heartbeat's wakelock. So are crash dialogs held back during setup ([SetupQuiet]).
+ * once its cap has passed, under this heartbeat's wakelock. So are crash dialogs held back during setup ([SetupQuiet]),
+ * and the launchers the enrollment hid, if no other is left ([com.mdmesh.core.kiosk.HomeRecovery]).
  */
 @AndroidEntryPoint
 class KeepAliveReceiver : BroadcastReceiver() {
@@ -68,6 +70,8 @@ class KeepAliveReceiver : BroadcastReceiver() {
         ) {
             runCatching { userSetup.resume() }.onFailure { Log.w(TAG, "setup wait check failed", it) }
             runCatching { setupQuiet.resume() }.onFailure { Log.w(TAG, "setup quiet check failed", it) }
+            runCatching { EnrollmentHideDevice.homeRecovery(context).check() }
+                .onFailure { Log.w(TAG, "launcher recovery check failed", it) }
             // Removes an APK leftover of this process once it is old enough (rate-limited), so that doesn't wait
             // for another install or a restart.
             Heartbeat.checkIn(

@@ -367,6 +367,7 @@ export function EventIcon({ type }: { type: string }) {
     case 'configReapplyFailed':
     case 'eventsDropped':
     case 'appsNotHidden':
+    case 'launchersUnhidden':
       return <IconAlert size={15} />;
     case 'kioskExit':
       return <IconExitKiosk size={15} />;

@@ -53,6 +53,8 @@ class MdmApplication : Application(), Configuration.Provider {
         scope.launch {
             runCatching { EnrollmentHideDevice.resume(this@MdmApplication, setupQuiet, scope) }
                 .onFailure { Log.w("MdmApplication", "enrollment hide", it) }
+            runCatching { EnrollmentHideDevice.homeRecovery(this@MdmApplication).check() }
+                .onFailure { Log.w("MdmApplication", "launcher recovery", it) }
         }
     }
 }

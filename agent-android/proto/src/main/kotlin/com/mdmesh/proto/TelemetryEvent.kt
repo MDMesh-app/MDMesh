@@ -36,4 +36,7 @@ object EventType {
 
     /** Apps an enrollment QR asked the agent to hide that it didn't; detail "<package>: <why>", joined by "; ". */
     const val APPS_NOT_HIDDEN = "appsNotHidden"
+
+    /** Launchers the enrollment hid, shown again after setup since no other was left; detail as [APPS_NOT_HIDDEN]. */
+    const val LAUNCHERS_UNHIDDEN = "launchersUnhidden"
 }

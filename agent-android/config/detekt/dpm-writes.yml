@@ -1,0 +1,28 @@
+# Each Android module's detektDebug runs with this rule alone: it needs types to see a call's receiver, which the
+# root detekt task doesn't resolve. DpmWrites reads a value before writing it and skips it when it's already in
+# force, so these setters are called there only.
+style:
+  ForbiddenMethodCall:
+    active: true
+    excludes: ['**/com/mdmesh/devicepolicy/DpmWrites.kt']
+    methods:
+      - value: 'android.app.admin.DevicePolicyManager.addUserRestriction'
+        reason: 'use DpmWrites.restriction'
+      - value: 'android.app.admin.DevicePolicyManager.addUserRestrictionGlobally'
+        reason: 'use DpmWrites.restriction'
+      - value: 'android.app.admin.DevicePolicyManager.clearUserRestriction'
+        reason: 'use DpmWrites.restriction'
+      - value: 'android.app.admin.DevicePolicyManager.setCameraDisabled'
+        reason: 'use DpmWrites.cameraDisabled'
+      - value: 'android.app.admin.DevicePolicyManager.setScreenCaptureDisabled'
+        reason: 'use DpmWrites.screenCaptureDisabled'
+      - value: 'android.app.admin.DevicePolicyManager.setUninstallBlocked'
+        reason: 'use DpmWrites.uninstallBlocked'
+      - value: 'android.app.admin.DevicePolicyManager.setLockTaskPackages'
+        reason: 'use DpmWrites.lockTaskPackages or clearLockTask'
+      - value: 'android.app.admin.DevicePolicyManager.setLockTaskFeatures'
+        reason: 'use DpmWrites.lockTaskFeatures or clearLockTask'
+      - value: 'android.app.admin.DevicePolicyManager.setPermissionGrantState'
+        reason: 'use DpmWrites.grantState'
+      - value: 'android.app.admin.DevicePolicyManager.setConfiguredNetworksLockdownState'
+        reason: 'use DpmWrites.networksLockdown'

@@ -279,6 +279,10 @@
   "enroll.token.noDefault": {
     "defaultMessage": "This server has no configuration for new devices. Choose a configuration above, or set one on Settings."
   },
+  "enroll.wifi.securityHelp": {
+    "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
+    "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
+  },
   "kiosk.custom.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

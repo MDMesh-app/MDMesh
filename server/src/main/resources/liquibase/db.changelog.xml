@@ -3440,6 +3440,13 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.11.29-configurations-modifyAccounts" author="MastermanT" context="common">
+        <comment>Column,new: configurations#modifyAccounts. null = not managed, true = allow and false = block adding
+            and removing accounts, sent as policies.modifyAccounts. No DEFAULT keeps existing configurations as they are.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN modifyAccounts BOOLEAN;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN modifyAccounts;</rollback>
+    </changeSet>
+
     <changeSet id="26.12.15-configuration-references" author="lunacy" context="common">
         <comment>FK,new: devices#configurationId and settings#newDeviceConfigurationId to configurations, so no write can
             leave either naming a configuration that is gone. The devices key is NOT VALID: checked for new and changed

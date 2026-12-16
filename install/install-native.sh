@@ -272,8 +272,8 @@ CATALINA=/opt/mdmesh-tc
 # 13 packages no JDK 17), and Tomcat. Pinned with their published SHA-256s (Tomcat: SHA-512), unpacked under $RUNTIME_DIR:
 # root-owned and never handed to $SVC_USER, since root runs them during the install. NODE_VER moves with web/package.json
 # "engines", TOMCAT_VER with docker/server.Dockerfile's Tomcat tag (t0-fast checks; CONTRIBUTING.md says how to bump it).
-TOMCAT_VER=9.0.124
-TOMCAT_SHA=925e4fefe25b2ecccd032acd0b4cb1b506455037ed0f8b0e51824bed839c5e92bf5e58982b990d2fdcbc790bcda1a533db7faffb325f8a7baee939fc8ae871c1
+TOMCAT_VER=9.0.125
+TOMCAT_SHA=8ade0e83353f9b96ba3780c03c74f3f077b09602e3c3a2071f8e64214a55434a4374e6457443a9a84d8d8427fa184cd956383c7003aae0562839d7994e785f31
 RUNTIME_DIR=/opt/mdmesh-runtime
 NODE_VER=24.21.0
 JDK17_VER=17.0.21.1+2

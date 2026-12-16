@@ -61,7 +61,8 @@ import java.util.UUID;
  * <p>Authenticated admin resource for the from-scratch Android agent v1 protocol: mints enrollment
  * tokens and queues opaque commands. As with {@link AgentResource}, command {@code type}/{@code
  * payload} are not interpreted by the server, with one exception: an {@code app.install} is given the
- * APK's SHA-256 before it is queued (see {@link InstallIntegrity}).</p>
+ * APK's SHA-256 before it is queued (see {@link InstallIntegrity}), and replaces the device's open install of the same
+ * app.</p>
  */
 @Singleton
 @Path("/private/agent/v1")
@@ -69,6 +70,9 @@ import java.util.UUID;
 public class AgentAdminResource {
 
     private static final Logger logger = LoggerFactory.getLogger(AgentAdminResource.class);
+
+    static final String INSTALL_QUEUED_MEANWHILE =
+            "Cannot install: another install of this app was queued for the device at the same moment. Try again.";
 
     private AgentEnrollmentTokenDAO tokenDAO;
     private AgentCommandDAO commandDAO;
@@ -264,7 +268,9 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Queue agent command", notes = "Queues an opaque command for a device. A device marked wiped is "
             + "refused (error.agent.command.wiped). The answer names missingCapability when the device's agent doesn't "
-            + "report the command's requiresCapability yet: the command waits for it, and expires if it never comes.")
+            + "report the command's requiresCapability yet: the command waits for it, and expires if it never comes. "
+            + "An app.install replaces the device's open (pending or delivered) install of the same app, which ends as "
+            + "expired.")
     @POST
     @Path("/devices/{deviceId}/commands")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -316,6 +322,11 @@ public class AgentAdminResource {
             command = enqueue(device, type, devicePayload, body.getRequiresCapability(), configured);
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "queue command");
+        }
+        if (command == null) {
+            logger.info("Agent command {} for device {} not queued: another install of the app (a check-in, a rollout or "
+                    + "another console install) was queued at the same moment", type, deviceId);
+            return Response.ERROR(INSTALL_QUEUED_MEANWHILE);
         }
         logger.info("Agent command {} queued for device {}", command.getId(), deviceId);
         // Payload-free view (same shape as the history): never echo a payload back to the console.
@@ -400,7 +411,10 @@ public class AgentAdminResource {
         return Response.ERROR("error.agent.device.unknown");
     }
 
-    /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it.
+    /** Queue {@code payload} for {@code device}, already checked by {@link #queueRefusal}, and wake it to pull it. An
+     *  app.install replaces the device's open install of the same app ({@link AgentCommandDAO#insertNewestInstall}).
+     *  @return null when a check-in, a rollout or another console install queued an install of that app at the
+     *  same moment
      *  @throws DeviceGoneException the device was deleted meanwhile */
     private AgentCommand enqueue(Device device, String type, String payload, String requiresCapability,
                                  boolean configured) {
@@ -412,7 +426,11 @@ public class AgentAdminResource {
         command.setRequiresCapability(requiresCapability);
         command.setStatus("pending");
         command.setCreatedAt(System.currentTimeMillis());
-        commandDAO.insert(command);
+        if (!InstallIntegrity.INSTALL_TYPE.equals(type)) {
+            commandDAO.insert(command);
+        } else if (!commandDAO.insertNewestInstall(command)) {
+            return null;
+        }
         // Best effort: without a live connection it gets the command at its next check-in.
         wakeHub.wake(device.getNumber(), "commands");
         return command;
@@ -474,8 +492,13 @@ public class AgentAdminResource {
                     continue;
                 }
                 boolean reports = reportsCapability(device, req.getCommand().getRequiresCapability());
-                enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
-                        req.getCommand().getRequiresCapability(), configured);
+                if (enqueue(device, type, forDevice(type, payload, device, configuredKiosks),
+                        req.getCommand().getRequiresCapability(), configured) == null) {
+                    logger.info("Bulk command {}: device {} skipped, another install of the app (a check-in, a rollout "
+                            + "or another console install) was queued at the same moment", type, id);
+                    skipped.add(id);
+                    continue;
+                }
                 queued++;
                 if (!reports) withoutCapability.add(id);
             } catch (ConfiguredKioskUnavailable e) {
@@ -726,11 +749,12 @@ public class AgentAdminResource {
     // =================================================================================================================
     @ApiOperation(value = "Retry configuration apply", notes = "Queues the device's configuration (config.apply) now, "
             + "without the hour the server otherwise waits after a failed attempt, and wakes the device. Answers "
-            + "{result, connected}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
+            + "{result, connected, powerMode}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
             + "inSync, appPermissionsUnsupported (the device applied all but the app permission rules, which its "
             + "agent can't apply), unsupported (the agent can't apply configurations), noConfiguration or "
             + "buildFailed (the configuration can't be built: see the server log); connected is false when the device has no live "
-            + "connection, so it gets the configuration at its next check-in.")
+            + "connection, so it gets the configuration at its next check-in; powerMode is the connection mode the "
+            + "device last reported (adaptive holds the connection only while the screen is on or it charges).")
     @POST
     @Path("/devices/{deviceId}/retryConfig")
     @Produces(MediaType.APPLICATION_JSON)
@@ -756,7 +780,7 @@ public class AgentAdminResource {
         } catch (DeviceGoneException e) {
             return deviceGone(deviceId, "retry configuration apply");
         }
-        boolean connected = wakeHub.isOnline(deviceId);
+        Map<String, Object> reach = reach(deviceId);
         if (result == ConfigReconciler.Retry.QUEUED || result == ConfigReconciler.Retry.ALREADY_QUEUED) {
             wakeHub.wake(deviceId, "commands");
         }
@@ -764,7 +788,7 @@ public class AgentAdminResource {
                 SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"), result);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("result", retryResultName(result));
-        body.put("connected", connected);
+        body.putAll(reach);
         return Response.OK(body);
     }
 
@@ -786,8 +810,9 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Force sync", notes = "Wake the device now so it pulls pending commands + reports state. " +
-            "Answers {connected}: false when the device has no live connection, so the wake can't reach it and it " +
-            "syncs at its next check-in.")
+            "Answers {connected, powerMode}: connected is false when the device has no live connection, so the wake " +
+            "can't reach it and it syncs at its next check-in; powerMode is the connection mode it last reported " +
+            "(adaptive holds the connection only while the screen is on or it charges), left out when unknown.")
     @POST
     @Path("/devices/{deviceId}/sync")
     @Produces(MediaType.APPLICATION_JSON)
@@ -807,8 +832,23 @@ public class AgentAdminResource {
             return Response.PERMISSION_DENIED();
         }
         // The wake is dropped without a live socket: say so, so the console doesn't report a sync that can't happen.
-        boolean connected = wakeHub.isOnline(deviceId);
+        Map<String, Object> reach = reach(deviceId);
         wakeHub.wake(deviceId, "commands");
-        return Response.OK(java.util.Collections.singletonMap("connected", connected));
+        return Response.OK(reach);
+    }
+
+    /**
+     * Whether a wake reaches the device now ({@code connected}: it holds the wake socket), and the connection mode it
+     * last reported ({@code powerMode}, left out when unknown): with {@code adaptive} (Battery-saver) the agent holds
+     * the socket only while its screen is on or it is charging, so the console can say why a wake went nowhere.
+     */
+    private Map<String, Object> reach(String deviceNumber) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("connected", wakeHub.isOnline(deviceNumber));
+        DeviceState state = commandDAO.getState(deviceNumber);
+        if (state != null && state.getPowerMode() != null) {
+            body.put("powerMode", state.getPowerMode());
+        }
+        return body;
     }
 }

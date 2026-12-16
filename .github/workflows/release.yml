@@ -12,6 +12,8 @@ name: release
 # pushed image holds, by digest) → release (signed APK, held to the recorded signing checksum; :VERSION tags, signed
 # manifest, GitHub Release with the six image package lists NOTICE's source offer relies on, :latest).
 # After it, `readme-images` regenerates the README images (read-only) and `readme-pr` opens a PR with them (no secrets).
+# A release candidate, vX.Y.0-rc.N on main, goes through the same jobs and is published as a pre-release that never
+# moves :latest (RELEASING.md, Release candidates).
 # Who may release: the `gate` job (no secrets, read-only token) refuses a tag whose commit is not on main or, for a
 # patch, on its own protected maint/vMAJOR.MINOR branch. The `release` job, which alone holds the signing secrets,
 # runs in the `release` environment: it waits for a required reviewer, and the secrets live there as environment
@@ -46,10 +48,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}   # contents: read, and the metadata: read the rulesets need
         run: |
           die() { echo "::error::$1"; exit 1; }
-          # First, before the name is used in any ref: strict vMAJOR.MINOR.PATCH, no leading zeros.
+          # First, before the name is used in any ref: strict vMAJOR.MINOR.PATCH, or a release candidate
+          # vMAJOR.MINOR.0-rc.N, no leading zeros. release/version.sh owns the RC and patch rules.
           n='(0|[1-9][0-9]*)'
-          [[ "$REF_NAME" =~ ^v$n\.$n\.$n$ ]] || die "Tag must be vMAJOR.MINOR.PATCH (got '$REF_NAME')"
+          [[ "$REF_NAME" =~ ^v$n\.$n\.$n(-rc\.$n)?$ ]] || die "Tag must be vMAJOR.MINOR.PATCH or vMAJOR.MINOR.0-rc.N (got '$REF_NAME')"
           line="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"; patch="${BASH_REMATCH[3]}"; maint="maint/$line"
+          code=$(release/version.sh "${REF_NAME#v}") || die "$REF_NAME has no versionCode (details above)"; echo "versionCode $code"
           commit=$(git rev-parse 'HEAD^{commit}')
           # on BRANCH SHA. First-parent: a commit the branch itself pointed at (a merge result or a direct commit), not
           # one from inside a merged branch.
@@ -57,6 +61,7 @@ jobs:
           git show-ref --verify --quiet refs/remotes/origin/main \
             || die "origin/main was not fetched; cannot check where $REF_NAME points"
           if on main "$commit"; then echo "$REF_NAME -> $commit is on main"; exit 0; fi
+          case $REF_NAME in *-*) die "Tag $REF_NAME points at $commit, which is not on main: a release candidate is cut from main only.";; esac
           if ! git show-ref --verify --quiet "refs/remotes/origin/$maint" || ! on "$maint" "$commit"; then
             die "Tag $REF_NAME points at $commit, which is not on the first-parent history of main or $maint."
           fi
@@ -96,9 +101,11 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          echo "$REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Tag must be vMAJOR.MINOR.PATCH (got '$REF_NAME')"; exit 1; }
-          latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "$REF_NAME" | sort -V | tail -n 1 || true)
-          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$REF_NAME" | sort -V | tail -n 1)" != "$REF_NAME" ]; then
+          echo "$REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' || { echo "::error::Tag must be vMAJOR.MINOR.PATCH or vMAJOR.MINOR.0-rc.N (got '$REF_NAME')"; exit 1; }
+          B=${REF_NAME%%-*}   # a release candidate is held to its release, vX.Y.0: newer than every release, not out yet
+          [ "$B" = "$REF_NAME" ] || ! git show-ref --verify --quiet "refs/tags/$B" || { echo "::error::$B is already tagged: $REF_NAME would come after its release."; exit 1; }
+          latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "$B" | sort -V | tail -n 1 || true)
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$B" | sort -V | tail -n 1)" != "$B" ]; then
             echo "::error::${REF_NAME} is not newer than the latest release tag ${latest}."
             exit 1
           fi
@@ -107,7 +114,8 @@ jobs:
       # The annotation becomes the release notes (release job), so it must be this version's CHANGELOG.md section as
       # `release/changelog-section.sh X.Y.Z` prints it from the tagged commit (RELEASING.md), and the tag must still
       # point at the commit this run checked out. Checkout can leave the tag lightweight, so fetch the annotated tag
-      # first. REF_NAME was validated as vX.Y.Z above. The release job repeats this check twice.
+      # first. REF_NAME was validated as vX.Y.Z above. The release job repeats this check twice. A release candidate has
+      # no section: only its tag is checked (RELEASING.md, Release candidates).
       - name: Tag annotation matches CHANGELOG.md
         env:
           REF_NAME: ${{ github.ref_name }}
@@ -121,12 +129,15 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          release/changelog-section.sh --history "$REF_NAME" \
+          release/changelog-section.sh --history "${REF_NAME%%-*}" \
             || { echo "::error::CHANGELOG.md on ${GITHUB_SHA} lacks an earlier release's section (details above; RELEASING.md, Patch releases)"; exit 1; }
       # The release PR renders the fragments in changes/ into CHANGELOG.md and deletes them: one left is a line missing
-      # from the notes. A maint/vX.Y without changes/ passes.
+      # from the notes. A maint/vX.Y without changes/ passes, and so does a release candidate: they render at the release.
       - name: No changelog fragment is left in changes/
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
+          case $REF_NAME in *-*) echo "$REF_NAME is a release candidate: its fragments render at the release"; exit 0;; esac
           if [ -d changes ] && find changes -type f ! -name README.md | grep .; then
             echo "::error::changes/ still has the fragments above: render them into CHANGELOG.md (RELEASING.md, step 2)"
             exit 1
@@ -289,17 +300,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # Validate the tag as strict semver FIRST — the tag name is attacker-influencable input, and
-      # this guarantees VERSION is [0-9.] only before it ever reaches a shell/gradle/docker arg.
+      # this guarantees VERSION is [0-9.] (and -rc.N) only before it ever reaches a shell/gradle/docker arg.
       - name: Derive + validate versions
         id: ver
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
           V="${REF_NAME#v}"
-          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Tag must be vMAJOR.MINOR.PATCH (got '$REF_NAME')"; exit 1; }
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' || { echo "Tag must be vMAJOR.MINOR.PATCH or vMAJOR.MINOR.0-rc.N (got '$REF_NAME')"; exit 1; }
+          code=$(release/version.sh "$V")
           {
             echo "version=$V"
-            echo "code=$(release/version.sh "$V")"
+            echo "code=$code"
             echo "proto=$(grep -oP 'PROTOCOL_VERSION[^\"]*\"\K[^\"]+' agent-android/proto/src/main/kotlin/com/mdmesh/proto/ProtocolJson.kt)"
           } >> "$GITHUB_OUTPUT"
       # Same check as the gate's: approval can come hours later, and the tag could have been moved or re-annotated since.
@@ -374,9 +386,12 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
+          B=${REF_NAME%%-*}   # a release candidate is held to its release, as in the gate; ls-remote exits 2 for no match
+          rc=0; [ "$B" = "$REF_NAME" ] || git ls-remote --exit-code --tags --refs origin "refs/tags/$B" || rc=$?
+          [ "$B" = "$REF_NAME" ] || [ "$rc" = 2 ] || { echo "::error::$B is already tagged, or origin's tags can't be read (exit $rc): nothing was tagged."; exit 1; }
           latest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | grep -vx "$REF_NAME" | sort -V | tail -n 1 || true)
-          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$REF_NAME" | sort -V | tail -n 1)" != "$REF_NAME" ]; then
+            | grep -vx "$B" | sort -V | tail -n 1 || true)
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$B" | sort -V | tail -n 1)" != "$B" ]; then
             echo "::error::${REF_NAME} is not newer than the latest release tag ${latest}; nothing was tagged (RELEASING.md)."
             exit 1
           fi
@@ -451,7 +466,8 @@ jobs:
           PROTO: ${{ steps.ver.outputs.proto }}
         run: |
           sudo apt-get update -y && sudo apt-get install -y minisign
-          release/build-manifest.sh "$VERSION" stable \
+          ch=stable; case $VERSION in *-*) ch=beta;; esac
+          release/build-manifest.sh "$VERSION" "$ch" \
             "$SERVER_IMG" "$WEB_IMG" mdmesh-agent.apk "$CODE" "$CK" "$PROTO" \
             "$SERVER_REF" "$WEB_REF" "$SUPERVISOR_REF" "$PLATFORMS"
           release/sign-manifest.sh manifest.json
@@ -464,7 +480,8 @@ jobs:
 
       # --- Publish ---
       # The notes are the tag annotation, checked once more against CHANGELOG.md right before publishing, with the
-      # same signature blocks stripped that the check ignores. Nothing else is added (generate_release_notes: false).
+      # same signature blocks stripped that the check ignores. Nothing else is added (generate_release_notes: false),
+      # except a release candidate's fixed banner before its annotation.
       - name: Release notes from the tag annotation
         env:
           REF_NAME: ${{ github.ref_name }}
@@ -472,8 +489,9 @@ jobs:
           git fetch --force --quiet origin "refs/tags/${REF_NAME}:refs/tags/${REF_NAME}"
           release/changelog-section.sh --check "$REF_NAME" "$GITHUB_SHA" \
             || { echo "::error::${REF_NAME} is not its CHANGELOG.md section on ${GITHUB_SHA} (details above; RELEASING.md)"; exit 1; }
+          case $REF_NAME in *-*) printf '%s\n\n' '**Release candidate for testing, not for production.**' ;; esac > release-notes.md
           { git tag -l --format='%(contents)' "$REF_NAME" \
-            | sed -E '/^-----BEGIN (PGP SIGNATURE|SSH SIGNATURE|SIGNED MESSAGE)-----/,$d'; } > release-notes.md
+            | sed -E '/^-----BEGIN (PGP SIGNATURE|SSH SIGNATURE|SIGNED MESSAGE)-----/,$d'; } >> release-notes.md
           grep -q '[^[:space:]]' release-notes.md || { echo "::error::release notes for ${REF_NAME} came out empty"; exit 1; }
       # The quickstart.sh uploaded below must be exactly the file the signed manifest hashes: nothing in this job writes
       # it after the checkout, and this checks it right before the upload (the readback after it checks the asset).
@@ -482,8 +500,10 @@ jobs:
           want=$(python3 -c 'import json; print(json.load(open("manifest.json"))["files"]["quickstart.sh"])')
           got=$(sha256sum quickstart.sh | cut -d' ' -f1)
           [ "$want" = "$got" ] || { echo "::error::quickstart.sh is ${got}, but the signed manifest has ${want}"; exit 1; }
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+      # Always a draft: the step after the readback publishes it (immutable releases take no assets once published).
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
+          draft: true
           body_path: release-notes.md
           generate_release_notes: false
           # quickstart.sh is the tagged commit's copy: the README's checked install block downloads it from the latest
@@ -495,9 +515,9 @@ jobs:
             quickstart.sh
             packages/*.packages.tsv
 
-      # --- Read the published quickstart.sh back (README's install block downloads it) ---
-      # A Release whose quickstart.sh isn't the file the signed manifest hashes must not get :latest.
-      - name: Published quickstart.sh matches the signed manifest
+      # --- Read the uploaded quickstart.sh back from the draft (README's install block downloads it) ---
+      # A Release whose quickstart.sh isn't the file the signed manifest hashes must not be published.
+      - name: Draft's quickstart.sh matches the signed manifest
         env:
           GH_TOKEN: ${{ github.token }}
           REF_NAME: ${{ github.ref_name }}
@@ -506,7 +526,27 @@ jobs:
           gh release download "$REF_NAME" -R "$GITHUB_REPOSITORY" -p quickstart.sh -D "$RUNNER_TEMP/readback" --clobber
           want=$(python3 -c 'import json; print(json.load(open("manifest.json"))["files"]["quickstart.sh"])')
           got=$(sha256sum "$RUNNER_TEMP/readback/quickstart.sh" | cut -d' ' -f1)
-          [ "$want" = "$got" ] || { echo "::error::the published quickstart.sh is ${got}, but the signed manifest has ${want}; :latest was not moved"; exit 1; }
+          [ "$want" = "$got" ] || { echo "::error::the uploaded quickstart.sh is ${got}, but the signed manifest has ${want}; the release stays a draft"; exit 1; }
+
+      # --- Publish: a release candidate as a pre-release, anything else as latest, decided from the tag name alone so
+      # that no expression or step output can make an RC latest. Then a tripwire for an RC (RELEASING.md). ---
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case $REF_NAME in
+            v*-*) f=(--prerelease --latest=false) ;;
+            v*) f=(--latest) ;;
+            *) echo "::error::no tag name ('$REF_NAME'): nothing was published"; exit 1 ;;
+          esac
+          gh release edit "$REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false "${f[@]}"
+          case $REF_NAME in *-*)
+            pre=$(gh release view "$REF_NAME" -R "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease)
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name)
+            [ "$pre" = true ] && [ "$latest" != "$REF_NAME" ] \
+              || { echo "::error::$REF_NAME is out with isPrerelease=$pre, and the latest release is $latest: fix it now (RELEASING.md, Release candidates)"; exit 1; } ;;
+          esac
 
       # --- Move :latest LAST, only once the release is pullable, signed and published ---
       # Quick-start installs (*_VERSION=latest, `docker compose pull`) follow :latest, so it must never point
@@ -521,6 +561,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
+          case $VERSION in *-*) echo "$VERSION is a release candidate: :latest stays"; exit 0;; esac
           O=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
           IMGS="mdmesh-server mdmesh-web mdmesh-supervisor"
           digest() { docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1"; }
@@ -554,9 +595,10 @@ jobs:
   # these run, so a failure here is not a failed release: "Re-run failed jobs" re-runs only the failed job and the
   # ones after it (the release job succeeded). Needs "Allow GitHub Actions to create and approve pull requests"; the
   # PR starts no CI (workflow token). Two jobs: the build (npm, pip, Chromium) has a read-only token, and only the PR
-  # job, which runs nothing from packages or the repo, can push.
+  # job, which runs nothing from packages or the repo, can push. Not for a release candidate (readme-pr also refuses one).
   readme-images:
     needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -571,7 +613,7 @@ jobs:
           persist-credentials: false
       - id: main   # the PR branches from the commit the images were made from, even if main moves meanwhile
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version-file: web/package.json
           cache: npm

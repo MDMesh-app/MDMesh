@@ -118,9 +118,15 @@ export function KioskPlacement({
               focalOff
                 ? undefined
                 : (e) => {
-                    dragging.current = true;
-                    e.currentTarget.setPointerCapture?.(e.pointerId);
                     fromPointer(e);
+                    // Capture keeps a drag going outside the area. A browser throws NotFoundError for a pointer that
+                    // is no longer active: the click still sets the point, and no drag starts, as no pointerup follows.
+                    try {
+                      e.currentTarget.setPointerCapture?.(e.pointerId);
+                      dragging.current = true;
+                    } catch {
+                      dragging.current = false;
+                    }
                   }
             }
             onPointerMove={focalOff ? undefined : (e) => dragging.current && fromPointer(e)}

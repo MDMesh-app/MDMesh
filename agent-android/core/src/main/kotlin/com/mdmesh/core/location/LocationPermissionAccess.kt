@@ -26,9 +26,7 @@ class LocationPermissionAccess @Inject constructor(
         isOwner = { handle.dpm.isDeviceOwnerApp(context.packageName) },
         isGranted = ::isGranted,
         grant = {
-            handle.dpm.setPermissionGrantState(
-                handle.admin, context.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-            )
+            handle.writes.grantState(context.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
         },
     )
     private val retries = Throttle(RETRY_EVERY_MS) { SystemClock.elapsedRealtime() }

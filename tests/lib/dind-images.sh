@@ -7,9 +7,10 @@
 # its tag, and drop the digest from the compose files they copy in: the dind runs the very bytes the pin names for this
 # platform. T0's edge job checks that each digest holds every release platform.
 
-# pinned_image SERVICE: the image docker-compose.release.yml runs SERVICE from, as compose resolves it.
+# pinned_image SERVICE [FILE]: the image FILE (default docker-compose.release.yml) runs SERVICE from, as compose
+# resolves it.
 pinned_image() {
-  DB_PASSWORD=x BASE_URL=x HASH_SECRET=x docker compose -f "$ROOT/docker-compose.release.yml" config --images "$1"
+  DB_PASSWORD=x BASE_URL=x HASH_SECRET=x docker compose -f "${2:-$ROOT/docker-compose.release.yml}" config --images "$1"
 }
 
 # load_images IMAGE...: each one here first (a clean host has pulled none of the public ones yet), a pinned one also

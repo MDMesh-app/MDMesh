@@ -32,6 +32,7 @@ internal class FakeGuardDevice(
     var ignorePolicy = false
     var beforeChange: (String) -> Unit = {}
     var installedListings = 0
+    var stateReads = 0
     /** Called with every policy actually set: a test checks it against lock task's state. */
     var onPolicy: (Int) -> Unit = {}
     /** Each app's installer of record; absent: none (adb). */
@@ -50,12 +51,14 @@ internal class FakeGuardDevice(
         if (!ignorePolicy) { this.policy = policy; onPolicy(policy) }
         return this.policy == policy
     }
-    override fun grantState(pkg: String, permission: String): Int? =
-        if (KioskGuard.pair(pkg, permission) in unreadableStates) {
+    override fun grantState(pkg: String, permission: String): Int? {
+        stateReads++
+        return if (KioskGuard.pair(pkg, permission) in unreadableStates) {
             null
         } else {
             fixed[KioskGuard.pair(pkg, permission)] ?: PERMISSION_GRANT_STATE_DEFAULT
         }
+    }
     override fun setGrantState(pkg: String, permission: String, state: Int): Boolean {
         val pair = KioskGuard.pair(pkg, permission)
         change("grant:$pair:$state")

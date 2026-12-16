@@ -42,6 +42,24 @@ class DpmWrites(
     fun uninstallBlocked(pkg: String, blocked: Boolean) =
         write({ dpm.isUninstallBlocked(admin, pkg) == blocked }) { dpm.setUninstallBlocked(admin, pkg, blocked) }
 
+    /** The configured-networks lockdown, which exists from API 30; below that this does nothing. */
+    fun networksLockdown(locked: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            write({ dpm.hasLockdownAdminConfiguredNetworks(admin) == locked }) {
+                dpm.setConfiguredNetworksLockdownState(admin, locked)
+            }
+        }
+    }
+
+    /** Fixes [pkg]'s [permission] at [state], or lets it go with DEFAULT. False when Android refuses (a skip: true). */
+    fun grantState(pkg: String, permission: String, state: Int): Boolean {
+        var done = true
+        write({ dpm.getPermissionGrantState(admin, pkg, permission) == state }) {
+            done = dpm.setPermissionGrantState(admin, pkg, permission, state)
+        }
+        return done
+    }
+
     /** The lock-task allowlist, in any order. API 24–25 can't read it back, so they always write. */
     fun lockTaskPackages(packages: Array<String>) =
         write({

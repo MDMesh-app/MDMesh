@@ -1001,10 +1001,11 @@ if [ -n "\${STUB_FAIL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_FAIL_RE"; then ech
 case "$*" in
   "compose config --images "*)
     # What compose resolves the image lines of docker-compose.release.yml to, from the .env in the project (cwd).
-    if [ -n "\${STUB_CONFIG_IMAGES:-}" ]; then printf '%s\n' "$STUB_CONFIG_IMAGES"; exit 0; fi
     # Like compose: the environment wins over .env.
     v() { if [ -n "\${!1:-}" ]; then printf '%s' "\${!1}"; else grep -E "^$1=" .env | tail -1 | cut -d= -f2-; fi; }
     o=$(v IMAGE_OWNER); o=\${o:-mdmesh-app}
+    if [ "\${*: -1}" = supervisor ]; then echo "ghcr.io/$o/mdmesh-supervisor:$(v SUPERVISOR_VERSION)"; exit 0; fi
+    if [ -n "\${STUB_CONFIG_IMAGES:-}" ]; then printf '%s\n' "$STUB_CONFIG_IMAGES"; exit 0; fi
     echo "ghcr.io/$o/mdmesh-server:$(v SERVER_VERSION)"; echo "ghcr.io/$o/mdmesh-web:$(v WEB_VERSION)";;
   "image inspect "*)
     # RepoDigests of the image named by the last argument: that very ref, unless STUB_REPO_DIGESTS says otherwise.
@@ -1021,6 +1022,29 @@ case "$*" in
       flapping) echo "running 2026-11-01T00:00:0$(grep -c '^inspect ' "$STUB_LOG")Z";;
       dies-late) if [ "$(grep -c '^inspect ' "$STUB_LOG")" -le 2 ]; then echo "running 2026-11-01T00:00:00Z"; else echo "exited 2026-11-01T00:00:00Z"; fi;;
       *) echo "running 2026-11-01T00:00:00Z";;
+    esac;;
+  # The supervisor (self-update.sh): its containers (STUB_SUP_IDS, default one), the running one's image
+  # (STUB_SUP_IMAGE) and whether it still runs (STUB_OLD_RUNNING: true, false, gone, or down for no answer), the new one's state (STUB_NEW_STATE), and the
+  # helper container (STUB_HELPER: running or exited; unset, there is none). docker wait (server.js) on the helper:
+  # STUB_WAIT seconds until it exits, or down for no answer; unset, there is none.
+  "compose ps -q supervisor"|"compose ps -a -q supervisor") printf '%s\n' \${STUB_SUP_IDS-sup1};;
+  "wait "*) case "\${STUB_WAIT:-}" in
+      '') echo "Error response from daemon: No such container: $2" >&2; exit 1;;
+      down) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2; exit 1;;
+      *) sleep "$STUB_WAIT"; echo 0;;
+    esac;;
+  "container inspect "*)
+    case "$*" in
+      *-supervisor-update) [ -n "\${STUB_HELPER:-}" ] || { echo "Error: No such container" >&2; exit 1; }
+                           [ "$STUB_HELPER" = running ] && echo true || echo false;;
+      *Mounts*) echo "sha256:sup-image|/var/run/docker.sock|/srv/mdmesh|mdmesh_backups";;
+      *RestartCount*) echo "\${STUB_NEW_STATE:-running healthy 0}";;
+      *State.Running*) case "\${STUB_OLD_RUNNING:-true}" in
+          gone) echo "Error response from daemon: No such container: sup1" >&2; exit 1;;
+          down) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2; exit 1;;
+          *) echo "\${STUB_OLD_RUNNING:-true}";;
+        esac;;
+      *) echo "\${STUB_SUP_IMAGE:-ghcr.io/mdmesh-app/mdmesh-supervisor:0.0.1@sha256:old}";;
     esac;;
   *" pg_dump "*) echo "-- stub dump"; echo "SELECT 1;"; echo "-- PostgreSQL database dump complete";;
   *" psql "*"-c BEGIN "*)
@@ -1115,22 +1139,64 @@ const rollbackShape = (s, before) => ({ keys: Object.keys(s.apply).sort(), phase
 const V2 = 'SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n';
 /** The state after a successful apply 0.0.1 → 0.0.2 (.env bumped, a backup of the old versions + dump) and a
  *  supervisor on it whose rollback check is slow (or hangs). `startOn` is the .env it starts on. */
-async function afterAnUpdate(tt, hang = false, startOn = V2) {
+async function afterAnUpdate(tt, hang = false, startOn = V2, slow = (d) => slowRollbackCheck(d.dir, d.env.PATH, hang)) {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy(startOn);
   armBackup(d, V1, '0.0.2');
   fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
-  sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9',
-    PATH: slowRollbackCheck(d.dir, d.env.PATH, hang) }, /supervisor on/);
+  const env = { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9', PATH: slow(d) };
+  sup = await spawnSupervisor(d.dir, env, /supervisor on/);
+  const restart = async () => { await stopChild(sup.child); return (sup = await spawnSupervisor(d.dir, env, /supervisor on/)); };
   const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
   const rollback = () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
     headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
   const finished = () => waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; },
     'rollback to finish', 25000);
-  return { d, sup, status, rollback, finished };
+  return { d, sup, status, rollback, finished, restart };
 }
+
+t.test('the finished run is kept in last-run.json: a restart still shows it, a new run replaces it, and an unfinished '
+  + 'or unreadable record, or one from before another version was started by hand, is ignored', { timeout: 40000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const { d, status, rollback, finished, restart } = await afterAnUpdate(tt);
+  const file = path.join(d.dir, 'last-run.json');
+  const older = { phase: 'done', fromVersion: '0.0.1', toVersion: '0.0.2', trigger: 'manual', startedAt: 1, finishedAt: 2, error: null };
+  fs.writeFileSync(file, JSON.stringify({ ...older, leftOn: '0.0.2' }));
+  await restart();
+  a.deepEqual((await status()).apply, older, 'a finished record is restored at start');
+
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.equal(s.apply.phase, 'rolled_back');
+  a.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ...s.apply, leftOn: '0.0.1' }, 'the new run replaced it');
+  a.ok(!fs.existsSync(file + '.tmp'), 'no temp file left behind');
+  await restart();
+  a.deepEqual((await status()).apply, s.apply, 'the supervisor self-update.sh recreates still says how the run ended');
+
+  // ./setup.sh (or a restore by hand) started 0.0.3 since: the record no longer says what runs.
+  fs.writeFileSync(path.join(d.project, '.env'), 'SERVER_VERSION=0.0.3\nWEB_VERSION=0.0.3\nCURRENT_VERSION=0.0.3\n');
+  for (const [text, why] of [[JSON.stringify({ ...s.apply, leftOn: '0.0.1' }), /ignoring .*last-run\.json: not a finished run that left 0\.0\.3 running/],
+    ['{"phase":"rolled_b', /ignoring .*last-run\.json: .*JSON/],
+    [JSON.stringify({ ...s.apply, phase: 'rollback', finishedAt: null, leftOn: '0.0.3' }), /ignoring .*last-run\.json: not a finished run/]]) {
+    fs.writeFileSync(file, text);
+    const sup = await restart();
+    a.equal((await status()).apply, null, text);
+    a.match(sup.log(), why);
+  }
+});
+
+t.test('the status that says a run finished also says the supervisor may update itself (pending), until self-update.sh '
+  + 'has decided', { timeout: 30000 }, async (tt) => {
+  const { status, rollback, finished } = await afterAnUpdate(tt, false, V2, (d) => slowBash(d.dir, d.env.PATH, '*/self-update.sh', 'sleep 3'));
+  await waitFor(async () => (await status()).checkedAt, 'the startup poll');
+  a.equal((await status()).supervisorUpdate, null, 'no pending without a finished run');
+  a.equal((await rollback()).status, 202);
+  const s = await finished();
+  a.deepEqual(s.supervisorUpdate, { state: 'pending' }, 'published with the finished run');
+  await waitFor(async () => (await status()).supervisorUpdate === null, 'self-update.sh to decide (no move)', 10000);
+});
 
 t.test('rollback resets /update/status current to the version it restored; status.rollback says what Roll back would '
   + 'restore, then null', { timeout: 30000 }, async (tt) => {
@@ -1696,7 +1762,8 @@ t.test('a failed MANUAL apply also blocks auto-apply of that release, persisted 
     const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
     a.equal(s2.auto, true);
     a.equal(s2.updateAvailable, true);
-    a.equal(s2.apply, null, 'no auto-apply after the restart:\n' + sup.log());
+    a.equal(s2.apply.trigger, 'manual', 'no auto-apply after the restart, and the failed run is still shown:\n' + sup.log());
+    a.equal(s2.apply.phase, 'rolled_back');
     a.equal(s2.autoSkipped, '0.0.2');
   });
 
@@ -2678,7 +2745,7 @@ t.test('the skip is cleared at start-up when that version is already running (no
 });
 
 t.test('after a failed apply whose restore also failed, the skip is KEPT while that failure is live; the refusal advises '
-  + 'Roll back only if unhealthy; a restart then clears it', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async (tt) => {
+  + 'Roll back only if unhealthy; a restart keeps it (the failed run is restored from last-run.json)', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async (tt) => {
   const fs = require('fs'), path = require('path');
   const d = makeDeploy('SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
   let gh = null, sup = null, authz = null;
@@ -2705,7 +2772,18 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   await stopChild(sup.child);
   sup = await spawnSupervisor(d.dir, env, /supervisor on/, ['--require', gh.preload]);
   const s2 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after restart');
-  a.equal(s2.autoSkipped, null, 'after a restart with 0.0.2 running and no live failure, the skip is cleared');
+  a.equal(s2.apply.phase, 'failed', sup.log());
+  a.equal(s2.autoSkipped, '0.0.2', 'kept: self-update.sh restarts the supervisor right after a run, before any by-hand rollback');
+
+  // A rollback by hand to 0.0.1, then a restart: the failed run is no longer what runs, so it is not restored, and the
+  // skip (auto.json, not the run record) still keeps auto-update off 0.0.2.
+  await stopChild(sup.child);
+  fs.writeFileSync(path.join(d.project, '.env'), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n');
+  sup = await spawnSupervisor(d.dir, env, /supervisor on/, ['--require', gh.preload]);
+  const s3 = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll after the rollback by hand');
+  a.equal(s3.apply, null, sup.log());
+  a.equal(s3.current, '0.0.1');
+  a.equal(s3.autoSkipped, '0.0.2');
 });
 
 // --- The updaters at a full disk, with duplicate .env keys and with a killed supervisor (each failed before 0.6.3),
@@ -3273,4 +3351,227 @@ t.test('auto-update: a retry that falls due during a Roll back waits again, so a
     a.equal(autos(), 1, sup.log());
     // The retry comes one more RETRY_MS later, not at the next poll (72 s).
     await waitFor(async () => autos() === 2, 'the retry', Math.max(0, refusedAt + 2 * HELD_RETRY + 5000 - Date.now()));
+  });
+
+// --- self-update.sh: the supervisor moves to the pin an update left, through a helper container. ---
+const SU_PIN = 'SUPERVISOR_VERSION=0.0.2@sha256:new\n';
+const SU_NEW = 'ghcr.io/mdmesh-app/mdmesh-supervisor:0.0.2@sha256:new';
+const suDeploy = (env = {}, envText = SU_PIN) => {
+  const d = makeDeploy(envText);
+  Object.assign(d.env, { COMPOSE_PROJECT_NAME: 'mdmesh', SU_SETTLE: '0', SU_LOCK_POLL: '1' }, env);
+  d.record = () => { try { return JSON.parse(require('fs').readFileSync(require('path').join(d.backups, 'supervisor-update.json'), 'utf8')); } catch { return null; } };
+  d.helperLog = () => require('fs').readFileSync(require('path').join(d.project, 'supervisor-update.log'), 'utf8');
+  return d;
+};
+const helper = (d) => runScript('self-update.sh', ['--helper'], d.env);
+const ups = (d) => d.calls().filter((c) => c.startsWith('compose up ')).length;
+
+t.test('self-update.sh decide: acts on a digest pin only, and only while the running supervisor is not on it', () => {
+  for (const pin of ['SUPERVISOR_VERSION=0.0.2\n', 'SUPERVISOR_VERSION=latest\n', '']) {
+    const d = suDeploy({}, pin);
+    try {
+      const r = runScript('self-update.sh', [], d.env);
+      a.equal(r.code, 0, r.all);
+      a.deepEqual(d.calls(), [], `${JSON.stringify(pin)} is never acted on`);
+    } finally { cleanDeploy(d); }
+  }
+  // Converged by the image compose resolves the pin to, as the container records it: no RepoDigests asked (a loaded
+  // image has none). A left "running" record goes; a failed one stays.
+  for (const state of ['running', 'failed']) {
+    const d = suDeploy({ STUB_SUP_IMAGE: SU_NEW });
+    try {
+      require('fs').writeFileSync(require('path').join(d.backups, 'supervisor-update.json'), JSON.stringify({ state }));
+      const r = runScript('self-update.sh', [], d.env);
+      a.equal(r.code, 0, r.all);
+      a.ok(!d.calls().some((c) => /^(run|image inspect|rm) /.test(c)), d.calls().join('\n'));
+      a.equal(d.record() && d.record().state, state === 'running' ? undefined : 'failed');
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('self-update.sh decide: starts the helper on the running image, with the host paths; a left helper is removed, a running one left', () => {
+  const run = 'run -d --rm --name mdmesh-supervisor-update --network none -v /var/run/docker.sock:/var/run/docker.sock '
+    + '-v /srv/mdmesh:/srv/mdmesh -w /srv/mdmesh -v mdmesh_backups:/backups -e COMPOSE_PROJECT_NAME -e COMPOSE_FILE '
+    + '-e COMPOSE_PROFILES -e COMPOSE_PROJECT_DIR=/srv/mdmesh sha256:sup-image bash /app/self-update.sh --helper';
+  for (const [helperState, rm, started] of [[undefined, false, true], ['exited', true, true], ['running', false, false]]) {
+    const d = suDeploy(helperState ? { STUB_HELPER: helperState } : {});
+    try {
+      const r = runScript('self-update.sh', [], d.env);
+      a.equal(r.code, 0, r.all);
+      a.equal(d.calls().includes('rm mdmesh-supervisor-update'), rm, d.calls().join('\n'));
+      a.deepEqual(d.calls().filter((c) => c.startsWith('run ')), started ? [run] : [], d.calls().join('\n'));
+      // Recorded before the helper starts (the status says "running" from then on); the helper's own record stays.
+      if (started) a.deepEqual([d.record().state, d.record().from, d.record().to], ['running', '0.0.1', '0.0.2']);
+      else { a.match(r.out, /mdmesh-supervisor-update is already running/); a.equal(d.record(), null); }
+    } finally { cleanDeploy(d); }
+  }
+  // A helper that can't be started: a failed record, never a "running" one nothing will end.
+  const d = suDeploy({ STUB_FAIL_RE: '^run -d ' });
+  try {
+    a.equal(runScript('self-update.sh', [], d.env).code, 1);
+    a.deepEqual([d.record().state, d.record().error], ['failed', 'the helper mdmesh-supervisor-update could not be started']);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('self-update.sh helper: pulls, recreates with --wait, checks the new one stays up, and leaves no record', () => {
+  const d = suDeploy();
+  try {
+    const r = helper(d);
+    a.equal(r.code, 0, d.helperLog());
+    const calls = d.calls(), pull = calls.indexOf('compose pull --quiet supervisor');
+    const up = calls.indexOf('compose up -d --no-deps --pull never --wait --wait-timeout 90 supervisor');
+    a.ok(pull >= 0 && up > pull, calls.join('\n'));
+    a.equal(d.record(), null);
+    a.match(d.helperLog(), /the supervisor runs 0\.0\.2/);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('self-update.sh helper: pulls without the update lock, waits for it while it is held, and gives up at the bound', () => {
+  // The old one stopped: whoever holds the lock is moving it, so giving up puts nothing back.
+  const d = suDeploy({ SU_LOCK_WAIT: '2', STUB_OLD_RUNNING: 'false' });
+  try {
+    const before = d.envFile(), t0 = Date.now();
+    const r = runLocked(d, 'self-update.sh', ['--helper']);
+    a.equal(r.status, 1, d.helperLog());
+    a.ok(Date.now() - t0 >= 2000, 'it waited');
+    a.ok(d.calls().includes('compose pull --quiet supervisor'), 'the pull ran while another updater held the lock');
+    a.equal(ups(d), 0);
+    a.equal(d.envFile(), before);
+    a.equal(d.record().state, 'failed');
+    a.match(d.record().error, /^the update lock could not be taken to update the supervisor to 0\.0\.2$/);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('self-update.sh helper: carries on once the lock is free, and decides again inside it', async () => {
+  const fs = require('fs'), path = require('path');
+  // holder: takes the lock, optionally moves the pin to what runs once the helper has pulled (a ./setup.sh that
+  // converged while the helper waited), and frees it 2 s later.
+  const held = async (d, cmd) => {
+    const ready = path.join(d.dir, 'held');
+    const h = cp.spawn('bash', ['-c', `exec 8<>"$1/.update.lock" && flock 8 && : > "$2" && ${cmd} sleep 2`, '_', d.project, ready, d.log]);
+    await waitFor(() => fs.existsSync(ready), 'the holder');
+    return h;
+  };
+  for (const converge of [false, true]) {
+    const d = suDeploy({ SU_LOCK_WAIT: '20' });
+    try {
+      const h = await held(d, converge
+        ? `for _ in $(seq 100); do grep -q '^compose pull ' "$3" && break; sleep 0.1; done; sed -i 's/@sha256:new/@sha256:old/; s/0.0.2/0.0.1/' "$1/.env";`
+        : '');
+      const r = await new Promise((res) => cp.execFile('bash', [path.join(__dirname, 'self-update.sh'), '--helper'], { env: d.env },
+        (err) => res(err ? err.code : 0)));
+      await new Promise((res) => (h.exitCode === null ? h.once('exit', res) : res()));
+      a.equal(r, 0, d.helperLog());
+      a.equal(ups(d), converge ? 0 : 1, d.calls().join('\n'));
+      a.equal(d.record(), null);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('self-update.sh helper failures: the old one still runs, or docker cannot say, or no lock held yet → recorded, nothing changed; stopped or gone → the old pin is put back', () => {
+  const cases = [
+    // [env, ups, .env pin after, error]
+    [{ STUB_FAIL_RE: '^compose pull ' }, 0, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 could not be pulled$/],
+    // Before the lock, the old one stopped or gone is another updater's doing (./setup.sh): nothing is put back.
+    [{ STUB_FAIL_RE: '^compose pull ', STUB_OLD_RUNNING: 'gone' }, 0, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 could not be pulled$/],
+    [{ STUB_FAIL_RE: '^compose up ' }, 1, '0.0.2@sha256:new', /^the supervisor 0\.0\.2 did not start$/],
+    [{ STUB_NEW_STATE: 'running healthy 1', STUB_OLD_RUNNING: 'gone' }, 2, '0.0.1@sha256:old', /^the supervisor 0\.0\.2 did not stay up; 0\.0\.1 was put back$/],
+    [{ STUB_NEW_STATE: 'running unhealthy 0', STUB_OLD_RUNNING: 'false' }, 2, '0.0.1@sha256:old', /did not stay up; 0\.0\.1 was put back$/],
+    [{ STUB_NEW_STATE: 'running healthy 1', STUB_OLD_RUNNING: 'down' }, 1, '0.0.2@sha256:new',
+      /^the supervisor 0\.0\.2 did not stay up; the previous supervisor's state could not be read, so nothing was put back$/],
+    [{ STUB_FAIL_RE: '^compose up ', STUB_OLD_RUNNING: 'gone' }, 2, '0.0.1@sha256:old',
+      /^the supervisor 0\.0\.2 did not start, and the previous supervisor could not be started$/],
+  ];
+  for (const [env, n, pin, error] of cases) {
+    const d = suDeploy(env);
+    try {
+      const r = helper(d);
+      a.equal(r.code, 1, d.helperLog());
+      a.equal(ups(d), n, `${JSON.stringify(env)}:\n${d.calls().join('\n')}`);
+      a.equal(d.envFile(), `SUPERVISOR_VERSION=${pin}\n`);
+      a.deepEqual([d.record().state, d.record().from, d.record().to], ['failed', '0.0.1', '0.0.2']);
+      a.match(d.record().error, error);
+    } finally { cleanDeploy(d); }
+  }
+});
+
+t.test('self-update.sh helper: never opens its log through a link, stops when it cannot open it, and its record stays JSON', () => {
+  const fs = require('fs'), path = require('path');
+  // A symlink, and a hard link, to another file; a directory (the open fails, even as root).
+  for (const plant of ['symlink', 'hardlink', 'dir']) {
+    const d = suDeploy();
+    try {
+      const log = path.join(d.project, 'supervisor-update.log'), other = path.join(d.dir, 'other');
+      fs.writeFileSync(other, 'keep\n');
+      if (plant === 'symlink') fs.symlinkSync(other, log);
+      else if (plant === 'hardlink') fs.linkSync(other, log);
+      else fs.mkdirSync(log);
+      const r = helper(d);
+      a.equal(r.code, 1, `${plant}: ${r.all}`);
+      a.equal(fs.readFileSync(other, 'utf8'), 'keep\n', plant);
+      a.ok(!d.calls().some((c) => c.startsWith('compose pull ')), `${plant}: ${d.calls().join('\n')}`);
+      a.match(d.record().error, plant === 'dir' ? /could not be written$/ : /is a link, not a file; remove it$/);
+    } finally { cleanDeploy(d); }
+  }
+  // A quote and a backslash in a hand-set version still give a record the status can read.
+  const d = suDeploy({ STUB_FAIL_RE: '^compose pull ' }, 'SUPERVISOR_VERSION=0.0"2\\x@sha256:new\n');
+  try {
+    a.equal(helper(d).code, 1, d.helperLog());
+    a.equal(d.record() && d.record().to, '0.0"2\\x');
+    a.match(d.record().error, /^the supervisor 0\.0"2\\x could not be pulled$/);
+  } finally { cleanDeploy(d); }
+});
+
+t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with APPLY_SUPPORTED=0; the status carries its record',
+  { timeout: 30000 }, async (tt) => {
+    const fs = require('fs'), path = require('path');
+    let sup = null, d = null;
+    tt.after(async () => { await stopChild(sup && sup.child); if (d) cleanDeploy(d); });
+    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    for (const applySupported of ['1', '0']) {
+      d = suDeploy({ STUB_WAIT: '2' }); // the helper exits 2 s after it starts, without writing how it ended
+      fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' }));
+      // BACKUP_DIR: where self-update.sh records, beside AUTO_FILE as in the image (both /backups).
+      sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: applySupported, COMPOSE_PROJECT_DIR: d.project, BACKUP_DIR: d.dir }, /supervisor on/);
+      if (applySupported === '1') {
+        await waitFor(() => d.calls().some((c) => c.startsWith('run -d --rm --name mdmesh-supervisor-update ')), 'the helper start');
+        await waitFor(() => /\[self-update\] updating the supervisor from 0\.0\.1 to 0\.0\.2/.test(sup.log()), 'its log line');
+        const { state, from, to } = (await status()).supervisorUpdate;
+        a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'the new record replaced the failed one');
+        await waitFor(async () => (await status()).supervisorUpdate.state === 'failed', 'the record of a helper gone without one', 10000);
+        a.match((await status()).supervisorUpdate.error, /stopped before it finished/);
+      } else {
+        a.deepEqual((await status()).supervisorUpdate, { state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' });
+        await waitFor(async () => (await status()).checkedAt, 'the poll');
+        await new Promise((r) => setTimeout(r, 1000));
+        a.deepEqual(d.calls(), [], 'nothing ran');
+      }
+      fs.rmSync(path.join(d.dir, 'supervisor-update.json'));
+      a.ok('supervisorUpdate' in (await status()));
+      a.equal((await status()).supervisorUpdate, null);
+      await stopChild(sup.child); cleanDeploy(d); sup = null; d = null;
+    }
+  });
+
+t.test('server.js: a running record left by a self-update.sh or helper that is gone is recorded failed at start; kept while docker cannot say',
+  { timeout: 30000 }, async (tt) => {
+    const fs = require('fs'), path = require('path');
+    let sup = null, d = null;
+    tt.after(async () => { await stopChild(sup && sup.child); if (d) cleanDeploy(d); });
+    const own = { state: 'failed', from: '0.0.1', to: '0.0.2', at: 2, error: 'the supervisor 0.0.2 could not be pulled' };
+    for (const wait of ['', 'down', '2']) {
+      // No supervisor container to read: self-update.sh exits at once, leaving the record from before the start.
+      d = suDeploy({ STUB_SUP_IDS: '', STUB_WAIT: wait });
+      fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'running', from: '0.0.1', to: '0.0.2', at: 1 }));
+      sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', COMPOSE_PROJECT_DIR: d.project, BACKUP_DIR: d.dir }, /supervisor on/);
+      await waitFor(() => d.calls().includes('wait mdmesh-supervisor-update'), 'docker wait on the helper');
+      // A helper that writes how it ended while it is waited on (2 s): its own message is kept, not the generic one.
+      if (wait === '2') fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify(own));
+      await new Promise((r) => setTimeout(r, wait === '2' ? 3000 : 500));
+      const { state, from, to, error } = (await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json()).supervisorUpdate;
+      if (wait === '2') a.deepEqual([state, from, to, error], ['failed', '0.0.1', '0.0.2', own.error], "the helper's own message is kept");
+      else if (wait === 'down') a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'left while docker cannot say');
+      else a.deepEqual([state, from, to, /stopped before it finished/.test(error)], ['failed', '0.0.1', '0.0.2', true]);
+      await stopChild(sup.child); cleanDeploy(d); sup = null; d = null;
+    }
   });

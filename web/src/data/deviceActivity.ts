@@ -1,5 +1,6 @@
 // Device activity wording shared by the Overview feed and the device page: command names, the detail line of a
 // command, and device event labels. Pure, no React.
+import { defineMessages, type IntlShape, type MessageDescriptor } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import { classifyOutcome, outcomeSummary } from './configOutcomes';
 
@@ -110,6 +111,18 @@ export const EVENT_LABELS: Record<string, string> = {
   eventsDropped: 'Events dropped',
 };
 
+/** Labels written as messages: new events start here, and the ones above move over as the console is translated. */
+export const eventLabelMessages: Record<string, MessageDescriptor> = defineMessages({
+  appsNotHidden: { id: 'devices.event.appsNotHidden', defaultMessage: 'Apps not hidden at enrollment' },
+  launchersUnhidden: { id: 'devices.event.launchersUnhidden', defaultMessage: 'Hidden launchers shown again' },
+});
+
+/** An event's label, or its raw type for an event this console doesn't know. */
+export function eventLabel(intl: IntlShape, type: string): string {
+  const message = eventLabelMessages[type];
+  return message ? intl.formatMessage(message) : (EVENT_LABELS[type] ?? type);
+}
+
 /** The same events as a verb phrase after the device name ("KIOSK-FRONT booted"), the v0.3 console's Dashboard wording. */
 export const EVENT_VERBS: Record<string, string> = {
   boot: 'booted',
@@ -127,6 +140,8 @@ export const EVENT_VERBS: Record<string, string> = {
   storageRecovered: 'recovered damaged storage',
   configReapplyFailed: 'failed to re-apply its configuration',
   eventsDropped: 'dropped events it could not send',
+  appsNotHidden: 'kept apps its enrollment QR asked it to hide',
+  launchersUnhidden: 'showed launchers its enrollment QR hid again, as no other was left',
 };
 
 /** A commandResult event's detail is "<commandId>:<status>" (agent CheckInCoordinator); null for anything else. */

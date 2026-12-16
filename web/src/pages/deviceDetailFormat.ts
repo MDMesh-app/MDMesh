@@ -220,6 +220,8 @@ export const WARN_EVENTS: ReadonlySet<string> = new Set([
   'configReapplyFailed',
   'wipeNotStarted',
   'eventsDropped',
+  'appsNotHidden',
+  'launchersUnhidden',
 ]);
 
 export function eventTone(type: string): StatusTone {

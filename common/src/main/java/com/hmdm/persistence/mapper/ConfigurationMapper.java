@@ -108,6 +108,7 @@ public interface ConfigurationMapper {
             "gps=#{gps}, " +
             "bluetooth=#{bluetooth}, " +
             "camera=#{camera}, " +
+            "modifyAccounts=#{modifyAccounts}, " +
             "wifi=#{wifi}, " +
             "mobileData=#{mobileData}, " +
             "usbStorage=#{usbStorage}, " +

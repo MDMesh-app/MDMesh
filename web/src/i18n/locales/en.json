@@ -225,6 +225,10 @@
   "enroll.setup.wifiLeftOut": {
     "defaultMessage": "{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration's setup Wi-Fi)"
   },
+  "enroll.wifi.securityHelp": {
+    "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
+    "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
+  },
   "kiosk.custom.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

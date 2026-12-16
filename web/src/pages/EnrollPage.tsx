@@ -278,6 +278,14 @@ const setupUnreadable = defineMessage<{ summary: string }>({
 });
 
 /** Enroll. Classic: pages/EnrollPage.tsx. */
+const wifiMessages = defineMessages({
+  securityHelp: {
+    id: 'enroll.wifi.securityHelp',
+    defaultMessage: 'WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.',
+    description: 'Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)',
+  },
+});
+
 export function EnrollPage() {
   const intl = useIntl();
   const toast = useToast();
@@ -675,7 +683,10 @@ export function EnrollPage() {
                   spellCheck={false}
                 />
               </Field>
-              <Field label="Security">
+              <Field
+                label="Security"
+                help={intl.formatMessage(wifiMessages.securityHelp)}
+              >
                 <Select
                   value={wifiSec}
                   aria-describedby={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}

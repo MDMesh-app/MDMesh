@@ -105,7 +105,7 @@
   --switch-on-knob: #ffffff;
   --switch-off: var(--input-border); /* a filled 3:1 track */
   --switch-off-knob: #ffffff;
-  --switch-off-ring: var(--muted);
+  --switch-off-ring: var(--muted); /* no longer drawn (the off track is 3:1 itself); kept for extensions */
   --swatch-line: rgba(21, 24, 29, 0.15);
   --glyph-body: var(--surface);
   --glyph-screen: #d6dae1;

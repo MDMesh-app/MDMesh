@@ -234,7 +234,9 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
     private fun shadeStaysShut(what: String) {
         val until = SystemClock.elapsedRealtime() + SHADE_MS
         while (SystemClock.elapsedRealtime() < until) {
-            expect(shot().share(MIDDLE, MAGENTA, GREEN) >= HIDDEN) { "$what: the shade opened" }
+            val s = shot()
+            if (s.share(MIDDLE, MAGENTA, GREEN) < HIDDEN) save(s, "$what seen")
+            expect(s.share(MIDDLE, MAGENTA, GREEN) >= HIDDEN) { "$what: the shade opened" }
             SystemClock.sleep(POLL_MS)
         }
     }
@@ -441,7 +443,8 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
     private fun expect(ok: Boolean, what: () -> String) {
         if (ok) return
         captureScreen("kiosk-swipe-bars-failure.png")
-        notes.appendLine("FAILED: ${what()}")
+        val windows = ui.windows.map { "${it.type}:${it.title}${it.boundsInScreen()}" }
+        notes.appendLine("FAILED: ${what()}; windows $windows")
         fail(what())
     }
 

@@ -10,6 +10,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mdmesh.agent.di.AgentModule
@@ -54,6 +55,7 @@ abstract class OfflineKioskRig(private val screens: String) {
         assumeTrue("Do not overwrite an existing configuration", config.load() == null && config.delivered == null)
         val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         assumeTrue("Disable emulator Wi-Fi and mobile data before this test", network.activeNetwork == null)
+        awaitIdleDevice()
         val home = ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
         val controller = LockTaskKioskController(AgentModule.provideDpmHandle(context).writes)
         // Queues the net as the app's applier does: an entry replaces a net an earlier one left queued.
@@ -86,6 +88,30 @@ abstract class OfflineKioskRig(private val screens: String) {
         ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command))
             .use { it.readBytes().decodeToString() }
 
+    /**
+     * Waits until the CPU is mostly idle. For a minute or two after boot, apps starting up stall SystemUI enough that
+     * a swipe it should act on does nothing, and the tests would read that as Android's doing.
+     */
+    private fun awaitIdleDevice() {
+        val start = SystemClock.elapsedRealtime()
+        var idle = cpuIdle()
+        while (idle < IDLE_SHARE) {
+            val waited = SystemClock.elapsedRealtime() - start
+            check(waited < SETTLE_MS) { "Still busy after boot: ${(idle * 100).toInt()}% idle" }
+            idle = cpuIdle()
+        }
+        Log.i(TAG, "CPU ${(idle * 100).toInt()}% idle after ${SystemClock.elapsedRealtime() - start} ms")
+    }
+
+    /** The share of CPU time spent idle over one second, from the first line of /proc/stat. */
+    private fun cpuIdle(): Float {
+        fun ticks() = shell("head -1 /proc/stat").trim().split(Regex("\\s+")).drop(1).map { it.toLong() }
+        val before = ticks()
+        SystemClock.sleep(IDLE_WINDOW_MS)
+        val spent = ticks().zip(before) { now, then -> now - then }
+        return (spent[IDLE] + spent[IOWAIT]).toFloat() / spent.sum()
+    }
+
     protected fun captureScreen(name: String) {
         // Accessibility nodes can appear before the activity transition has finished drawing.
         ui.waitForIdle(SCREEN_IDLE_MS, TIMEOUT_MS)
@@ -116,5 +142,11 @@ abstract class OfflineKioskRig(private val screens: String) {
         const val TIMEOUT_MS = 15_000L
         const val POLL_MS = 100L
         const val SCREEN_IDLE_MS = 500L
+        const val TAG = "OfflineKioskRig"
+        const val SETTLE_MS = 300_000L
+        const val IDLE_WINDOW_MS = 1_000L
+        const val IDLE_SHARE = 0.8f
+        const val IDLE = 3 // /proc/stat cpu columns: user nice system idle iowait ...
+        const val IOWAIT = 4
     }
 }

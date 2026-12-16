@@ -102,6 +102,7 @@ public class ForkPluginExtensionPointsTest {
         @Override public Configuration getConfigurationById(Integer id) { return configuration; }
         @Override public List<Application> getPlainConfigurationAppsOptimized(Integer id) { return new ArrayList<>(); }
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer id) { return Collections.emptyList(); }
+        @Override public java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> getManagedAppAccess(Integer id) { return null; }
     }
 
     private static Configuration configuration(int customerId, String extensions) throws Exception {

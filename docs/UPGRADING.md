@@ -454,6 +454,10 @@ exited or credentials cleared while the older agent ran.
 - **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
   no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
   afterwards, start the new one once ([Updating from 0.6.x](#updating-from-06x)).
+- **App access needs agent 0.7.0.** A device with an older agent applies the rest of its configuration and shows out
+  of sync while the list has a hidden or suspended app. Going back to a 0.6.x server makes agent 0.7.0 show those apps
+  again. API clients: `PUT /rest/private/configurations` takes `managedAppAccess` (`[{packageName, state}]`, state
+  `allowed`, `hidden` or `suspended`); left out, it keeps the stored list.
 - **Docker installs move to PostgreSQL 18, once, by hand.** PostgreSQL 14 is end of life. New installs start on 18;
   an existing one keeps running on 14 until you move it with `scripts/pg-upgrade-18.sh` (a few minutes offline).
   From source, `./setup.sh --update` stops before it changes anything until you have. See

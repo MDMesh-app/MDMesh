@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.policy.CapabilityRegistry
+import com.mdmesh.policy.DeviceOwnerAppAccess
 import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.ReleasablePolicy
@@ -257,6 +258,43 @@ class DevicePolicyEffectTest {
 
     private fun restrictionActive(key: String): Boolean =
         readRestrictions().getBoolean(key, false)
+
+    /**
+     * Hiding and suspending move real OS state, and each is lifted again: the device must be left as it was. Uses a
+     * harmless preinstalled app, and skips (not passes) when the image has none of the usual ones.
+     */
+    @Test
+    fun appAccessHidesShowsSuspendsAndUnsuspendsAnInstalledApp() {
+        val pm = context.packageManager
+        val access = DeviceOwnerAppAccess(context, handle)
+        val app = harmlessApps.firstOrNull {
+            access.installed(it) && !access.isHidden(it) && !dpm.isPackageSuspended(handle.admin, it)
+        }
+        assumeTrue("No harmless unrestricted preinstalled app on this image: nothing was verified", app != null)
+        requireNotNull(app)
+        assertTrue("a Device Owner supports app access", access.supported)
+        try {
+            assertTrue(access.setHidden(app, true))
+            assertTrue("a hidden app reads as hidden", access.isHidden(app))
+            assertTrue("a hidden app is still installed", access.installed(app))
+            assertTrue(access.setHidden(app, false))
+            assertFalse(access.isHidden(app))
+
+            assertTrue(access.setSuspended(app, true))
+            assertTrue("suspended by our admin", dpm.isPackageSuspended(handle.admin, app))
+            assertTrue(access.setSuspended(app, false))
+            assertFalse(dpm.isPackageSuspended(handle.admin, app))
+            assertTrue("shown and unsuspended, the app is as it was", pm.getLaunchIntentForPackage(app) != null)
+        } finally {
+            access.setHidden(app, false)
+            access.setSuspended(app, false)
+        }
+    }
+
+    private val harmlessApps = listOf(
+        "com.google.android.calculator", "com.android.calculator2", "com.google.android.deskclock",
+        "com.android.deskclock", "com.google.android.apps.maps", "com.android.chrome",
+    )
 
     private fun readRestrictions(): Bundle = dpm.getUserRestrictions(handle.admin)
 

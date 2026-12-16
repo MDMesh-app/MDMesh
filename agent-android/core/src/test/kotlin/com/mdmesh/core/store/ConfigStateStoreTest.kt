@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConfigStateStoreTest {
@@ -56,5 +57,19 @@ class ConfigStateStoreTest {
         }
         val unmanaged = ConfigApplyPayload(revision = "r4")
         assertNull(ConfigStateCodec.decode(ConfigStateCodec.encode(unmanaged))?.connectivity)
+    }
+    @Test
+    fun `the app access record round-trips, returns a copy, and survives clear`() {
+        val s = InMemoryConfigStateStore()
+        assertEquals(emptySet<String>(), s.appAccessRecord)
+        assertTrue(s.saveAppAccessRecord(setOf("hidden com.a", "suspended com.b")))
+        assertEquals(setOf("hidden com.a", "suspended com.b"), s.appAccessRecord)
+        s.save(ConfigApplyPayload(revision = "r1"))
+        s.clear()
+        assertNull(s.revision())
+        val why = "without it our hides would look like someone else's"
+        assertEquals(why, setOf("hidden com.a", "suspended com.b"), s.appAccessRecord)
+        assertTrue(s.saveAppAccessRecord(emptySet()))
+        assertEquals(emptySet<String>(), s.appAccessRecord)
     }
 }

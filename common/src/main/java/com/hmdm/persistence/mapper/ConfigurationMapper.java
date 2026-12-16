@@ -27,6 +27,7 @@ import java.util.List;
 import com.hmdm.persistence.domain.ApplicationSetting;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.domain.ConfigurationFile;
+import com.hmdm.persistence.domain.ManagedAppAccess;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import org.apache.ibatis.annotations.*;
 import com.hmdm.persistence.domain.Application;
@@ -214,6 +215,16 @@ public interface ConfigurationMapper {
 
     @Delete("DELETE FROM configurationAppPermissions WHERE configurationId=#{id}")
     void removeManagedAppPermissions(@Param("id") Integer id);
+
+    @Select("SELECT packageName, state FROM configurationAppAccess WHERE configurationId=#{id} ORDER BY packageName")
+    List<ManagedAppAccess> getManagedAppAccess(@Param("id") Integer id);
+
+    @Insert({"<script>INSERT INTO configurationAppAccess(configurationId, packageName, state) VALUES ",
+            "<foreach item='item' collection='rules' separator=','>(#{id}, #{item.packageName}, #{item.state})</foreach></script>"})
+    void insertManagedAppAccess(@Param("id") Integer id, @Param("rules") List<ManagedAppAccess> rules);
+
+    @Delete("DELETE FROM configurationAppAccess WHERE configurationId=#{id}")
+    void removeManagedAppAccess(@Param("id") Integer id);
 
     /**
      * <p>Gets the list of all existing applications in context of applications usage by specified configuration.</p>

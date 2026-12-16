@@ -2,6 +2,7 @@
 // warning wherever device events show, like the kiosk's crash loop, never the plain info row.
 import { screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { createIntl } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import { EVENT_LABELS, EVENT_VERBS } from '../data/deviceActivity';
 import { IconAlert } from '../ui/icons';
@@ -28,7 +29,7 @@ describe('wipeNotStarted event', () => {
   });
 
   it('is a warning with the alert icon on the Overview', () => {
-    const view = eventView({ id: 1, type: 'wipeNotStarted', ts: 0, detail: 'x' }, {});
+    const view = eventView(createIntl({ locale: 'en' }), { id: 1, type: 'wipeNotStarted', ts: 0, detail: 'x' }, {});
     expect(view.tone).toBe('warn');
     expect(view.what).toBe('didn’t start its factory reset');
     expect(view.detail).toBe('x');

@@ -321,3 +321,34 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
+
+/* App access: the intro, the table of listed apps, and the row that adds one by package name */
+.v2 .v2-cfged-access {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-cfged-access__help {
+  margin: 0;
+  max-width: 80ch;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 ul.v2-cfged-access__help {
+  padding-left: var(--space-4);
+}
+.v2 .v2-cfged-access__empty {
+  margin: 0;
+  color: var(--secondary);
+}
+.v2 .v2-cfged-access__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.v2 .v2-cfged-access__field {
+  flex: 1 1 auto;
+  max-width: 360px;
+}

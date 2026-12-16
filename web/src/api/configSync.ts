@@ -13,6 +13,8 @@ export interface ConfigStatus {
    * older servers). It stays out of sync, and sending the configuration again changes nothing.
    */
   appPermissionsUnsupported?: boolean;
+  /** The same for the app access list: its agent can't apply it (absent on older servers). */
+  appAccessUnsupported?: boolean;
   lastCommand?: { id: number; status: string; detail?: string | null; createdAt?: number; completedAt?: number } | null;
   /**
    * The kiosk background image the device's configuration specifies (absent without one, and on older servers). Not

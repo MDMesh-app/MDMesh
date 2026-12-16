@@ -6,6 +6,7 @@ import com.hmdm.extension.DesiredConfigContributor;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.IconSize;
+import com.hmdm.persistence.domain.ManagedAppAccess;
 import com.hmdm.persistence.domain.RequestUpdatesType;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import org.junit.Test;
@@ -677,5 +678,60 @@ public class DesiredConfigBuilderTest {
             assertTrue(expected.getMessage(), expected.getMessage().contains("broken"));
             assertTrue(expected.getCause() instanceof NullPointerException);
         }
+    }
+    private static ManagedAppAccess access(String pkg, String state) {
+        ManagedAppAccess rule = new ManagedAppAccess();
+        rule.setPackageName(pkg); rule.setState(state);
+        return rule;
+    }
+
+    private static Configuration withAccess(ManagedAppAccess... rules) {
+        Configuration c = policiesConfig();
+        c.setManagedAppAccess(rules == null ? null : new ArrayList<ManagedAppAccess>(Arrays.asList(rules)));
+        return c;
+    }
+
+    private static String revisionOf(Configuration c) {
+        return build(c, Collections.<Application>emptyList()).getRevision();
+    }
+
+    @Test
+    public void app_access_sends_hidden_and_suspended_apps_sorted_by_package_and_leaves_allowed_out() {
+        DesiredConfig d = build(withAccess(access("com.google.android.youtube", "suspended"),
+                access("com.example.allowed", "allowed"), access("com.android.chrome", "hidden")),
+                Collections.<Application>emptyList());
+        assertEquals(2, d.getAppAccess().size());
+        assertEquals("com.android.chrome", d.getAppAccess().get(0).getPackageName());
+        assertEquals("hidden", d.getAppAccess().get(0).getState());
+        assertEquals("com.google.android.youtube", d.getAppAccess().get(1).getPackageName());
+        assertEquals("suspended", d.getAppAccess().get(1).getState());
+        assertTrue(DesiredConfigBuilder.canonicalJson(d).contains("\"appAccess\":[{\"packageName\":"
+                + "\"com.android.chrome\",\"state\":\"hidden\"},{\"packageName\":\"com.google.android.youtube\","
+                + "\"state\":\"suspended\"}]"));
+    }
+
+    /** An existing configuration's revision must not move on upgrade, or every device would show out of sync. */
+    @Test
+    public void no_app_access_list_leaves_the_revision_of_a_configuration_without_one() {
+        String without = revisionOf(withAccess((ManagedAppAccess[]) null));
+        assertEquals("an empty list", without, revisionOf(withAccess()));
+        assertEquals("only allowed", without, revisionOf(withAccess(access("com.example.a", "allowed"),
+                access("com.example.b", "allowed"))));
+        assertEquals("a state a later version adds is not sent", without,
+                revisionOf(withAccess(access("com.example.a", "required"))));
+        assertEquals("null rules are skipped", without, revisionOf(withAccess(null, access(null, "hidden"))));
+        DesiredConfig d = build(withAccess(access("com.example.a", "allowed")), Collections.<Application>emptyList());
+        assertNull(d.getAppAccess());
+        assertFalse(DesiredConfigBuilder.canonicalJson(d).contains("appAccess"));
+    }
+
+    @Test
+    public void a_hidden_app_changes_the_revision_and_the_order_of_the_rules_does_not() {
+        String without = revisionOf(withAccess((ManagedAppAccess[]) null));
+        String one = revisionOf(withAccess(access("com.android.chrome", "hidden")));
+        assertNotEquals(without, one);
+        assertNotEquals("the state is part of it", one, revisionOf(withAccess(access("com.android.chrome", "suspended"))));
+        assertEquals(revisionOf(withAccess(access("com.a.one", "hidden"), access("com.b.two", "suspended"))),
+                revisionOf(withAccess(access("com.b.two", "suspended"), access("com.a.one", "hidden"))));
     }
 }

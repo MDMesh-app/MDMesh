@@ -28,6 +28,11 @@ public class ConfigStatusView {
      * False otherwise.
      */
     private boolean appPermissionsUnsupported;
+    /**
+     * The same for the app access list (the agent doesn't advertise {@code app.appAccess}): the device applied all of
+     * its configuration but the hidden and suspended apps. False otherwise.
+     */
+    private boolean appAccessUnsupported;
     private LastCommand lastCommand;
     /**
      * The kiosk background image the device's configuration specifies ({@code kiosk.theme.backgroundImage} of the

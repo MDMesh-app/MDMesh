@@ -16,16 +16,24 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.config.ConfigSection
+import com.mdmesh.core.config.SectionRun
 import com.mdmesh.core.kiosk.FakeController
 import com.mdmesh.core.kiosk.FakeGuardDevice
 import com.mdmesh.core.kiosk.FakeHome
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.LoggedRecords
+import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
+import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
+import com.mdmesh.proto.ConfigAppAccess
+import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.KioskApplyPayload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,6 +58,24 @@ class KioskGuardWorkerTest {
         guard = KioskGuard(d, LoggedRecords(d), "com.mdmesh.agent", overlays = OverlayReads.None) { true },
     ) { true }
 
+    /** Counts the app access rechecks the worker makes, and fails them when [failure] is set. */
+    private val rechecks = mutableListOf<Set<String>>()
+    private var failure: Throwable? = null
+    private val probe = object : ConfigSection {
+        override val name = "probe"
+        override fun manages(doc: ConfigApplyPayload, key: String) = false
+        override fun apply(run: SectionRun) = Unit
+        override fun applyPackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> {
+            rechecks += pkgs
+            failure?.let { throw it }
+            return emptyMap()
+        }
+    }
+    private val configStore = InMemoryConfigStateStore().apply {
+        delivered = ConfigApplyPayload(revision = "r1", appAccess = listOf(ConfigAppAccess("com.b", "hidden")))
+    }
+    private val config = ConfigApplier(fixedToggles(), applier, configStore, listOf(probe))
+
     private fun worker(attempt: Int, a: KioskApplier = applier, netDelay: Long = 0L, usableBefore: Boolean = false) =
         TestListenableWorkerBuilder<KioskGuardWorker>(context)
             .setRunAttemptCount(attempt)
@@ -58,7 +84,7 @@ class KioskGuardWorkerTest {
             )
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
-                    KioskGuardWorker(appContext, params, a)
+                    KioskGuardWorker(appContext, params, a, config)
             })
             .build()
 
@@ -121,6 +147,34 @@ class KioskGuardWorkerTest {
     @Test fun `a run settles the guard`() {
         assertEquals(ListenableWorker.Result.success(), runBlocking { worker(0).doWork() })
         assertEquals(PERMISSION_POLICY_AUTO_GRANT, d.policy)
+    }
+
+    @Test fun `a normal run rechecks the app access rules, and a net run does not`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        assertEquals(ListenableWorker.Result.success(), runBlocking { worker(0).doWork() })
+        assertEquals(listOf(setOf("com.b")), rechecks)
+
+        rechecks.clear()
+        runBlocking { worker(0, saved(false), KioskGuardWorker.NET_FIRST_MS).doWork() }
+        assertEquals(emptyList<Set<String>>(), rechecks)
+    }
+
+    @Test fun `a recheck that fails still succeeds, and is not retried`() {
+        failure = IllegalStateException("device policy died")
+        assertEquals(ListenableWorker.Result.success(), runBlocking { worker(0).doWork() })
+        assertEquals(1, rechecks.size)
+    }
+
+    @Test fun `a recheck that fails does not undo the guard`() {
+        failure = IllegalStateException("device policy died")
+        runBlocking { worker(0).doWork() }
+        assertEquals(PERMISSION_POLICY_AUTO_GRANT, d.policy)
+    }
+
+    @Test fun `a cancellation during the recheck is not swallowed`() {
+        failure = CancellationException("stopped")
+        val thrown = runCatching { runBlocking { worker(0).doWork() } }
+        assertTrue(thrown.exceptionOrNull() is CancellationException)
     }
 
     @Test fun `a run the device refuses ends, for the next start, apply or lock-task change`() {

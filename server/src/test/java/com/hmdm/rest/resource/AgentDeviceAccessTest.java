@@ -93,6 +93,7 @@ public class AgentDeviceAccessTest {
     private RuntimeException installerFails;
     /** The configuration's app permission rules, the capabilities the device reported, and what it applied. */
     private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
+    private List<com.hmdm.rest.json.agent.DesiredAppAccess> statusAccess;
     private String deviceCapabilities;
     private String stateApplied;
     /** The connection mode the device last reported; the device has no state row when {@link #noState}. */
@@ -143,6 +144,7 @@ public class AgentDeviceAccessTest {
             @Override public List<com.hmdm.persistence.domain.ManagedAppPermission> getManagedAppPermissions(Integer id) {
                 return Collections.emptyList();
             }
+            @Override public java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> getManagedAppAccess(Integer id) { return null; }
             @Override public List<Application> getPlainConfigurationAppsOptimized(Integer id) { return new ArrayList<>(); }
         };
         AgentCommandDAO commandDAO = new AgentCommandDAO(null, null, null, null) {
@@ -222,6 +224,7 @@ public class AgentDeviceAccessTest {
                 com.hmdm.rest.json.agent.DesiredConfig doc = new com.hmdm.rest.json.agent.DesiredConfig();
                 doc.setRevision("rev");
                 doc.setAppPermissions(statusRules);
+                doc.setAppAccess(statusAccess);
                 return doc;
             }
         };
@@ -1182,6 +1185,39 @@ public class AgentDeviceAccessTest {
     public void retryApplySaysTheAgentCantApplyTheAppPermissionRulesByName() {
         assertEquals("appPermissionsUnsupported",
                 AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
+    }
+
+    /** The same for the app access list: the status says the agent applied all of it but the list. */
+    @Test
+    public void configStatusSaysTheAgentAppliedAllButTheAppAccessListItCantApply() {
+        login(true);
+        com.hmdm.rest.json.agent.DesiredAppAccess rule = new com.hmdm.rest.json.agent.DesiredAppAccess();
+        rule.setPackageName("com.android.chrome");
+        rule.setState("hidden");
+        statusAccess = Collections.singletonList(rule);
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";  // no app.appAccess
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(new com.hmdm.rest.json.agent.DesiredConfig());
+
+        com.hmdm.rest.json.agent.ConfigStatusView status = configStatus();
+        assertTrue(status.isSupported());
+        assertFalse(status.isInSync());
+        assertTrue(status.isAppAccessUnsupported());
+        assertFalse("not the permission rules", status.isAppPermissionsUnsupported());
+
+        stateApplied = "older";
+        assertFalse("out of sync for another reason", configStatus().isAppAccessUnsupported());
+        stateApplied = com.hmdm.util.DesiredConfigBuilder.revision(new com.hmdm.rest.json.agent.DesiredConfig());
+        deviceCapabilities = "{\"device\":[\"configApply\"],\"appManagement\":[\"appAccess\"]}";
+        assertFalse("an agent that can apply it", configStatus().isAppAccessUnsupported());
+        statusAccess = null;
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";
+        assertFalse("a configuration without a list", configStatus().isAppAccessUnsupported());
+    }
+
+    @Test
+    public void retryApplySaysTheAgentCantApplyTheAppAccessListByName() {
+        assertEquals("appAccessUnsupported",
+                AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_ACCESS_UNSUPPORTED));
     }
 
     private com.hmdm.rest.json.agent.ConfigStatusView configStatus() {

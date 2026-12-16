@@ -1,6 +1,17 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
+import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { CONFIG_FIELDS } from './configFields';
+
+const outcomeMessages = defineMessages<{
+  appAccess: { packageName: string };
+  notInstalled: NoMessageValues;
+  refused: NoMessageValues;
+}>({
+  appAccess: { id: 'device.config.outcome.appAccess', defaultMessage: 'App access: {packageName}' },
+  notInstalled: { id: 'device.config.outcome.notInstalled', defaultMessage: 'Not installed' },
+  refused: { id: 'device.config.outcome.refused', defaultMessage: 'Refused by Android' },
+});
 
 /** A field's label by the key its outcome carries. */
 const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.key, f.label]));
@@ -39,12 +50,15 @@ function words(key: string): string {
  * config.apply outcome key → label: `policies.usbStorage` → "USB storage", `kiosk` → "Kiosk mode", `kiosk.guard` →
  * "Kiosk protection", a server plugin's `policies.x.netaccess.blockTethering` → "netaccess: block tethering".
  */
-export function outcomeKeyLabel(key: string): string {
+export function outcomeKeyLabel(intl: IntlShape, key: string): string {
   if (key.startsWith('appPermissions.')) {
     const rest = key.slice('appPermissions.'.length);
     const split = rest.indexOf('.android.permission.');
     if (split > 0) return `${rest.slice(0, split)}: ${words(rest.slice(split + '.android.permission.'.length)).toLowerCase()}`;
     return `App permission: ${rest}`;
+  }
+  if (key.startsWith('appAccess.')) {
+    return intl.formatMessage(outcomeMessages.appAccess, { packageName: key.slice('appAccess.'.length) });
   }
   const k = key.startsWith('policies.') ? key.slice('policies.'.length) : key;
   if (k === 'kiosk.guard') return 'Kiosk protection';
@@ -86,8 +100,8 @@ export function unsupportedOutcomeReason(key: string, context: OutcomeDeviceCont
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */
-export function classifyOutcome(key: string, raw: string): Outcome {
-  const label = outcomeKeyLabel(key);
+export function classifyOutcome(intl: IntlShape, key: string, raw: string): Outcome {
+  const label = outcomeKeyLabel(intl, key);
   const reasonOf = (p: string) => {
     const r = raw.slice(p.length).replace(/^[:\s]+/, '').trim();
     return r || undefined;
@@ -95,6 +109,12 @@ export function classifyOutcome(key: string, raw: string): Outcome {
   if (raw === 'applied') return { key, label, kind: 'applied', text: 'Applied' };
   if (raw === 'unsupported') return { key, label, kind: 'unsupported', text: 'Not supported' };
   if (raw === 'not-requested') return { key, label, kind: 'unsupported', text: 'Not requested by this app' };
+  // Final, and no fault of the device: an app the model doesn't have, or one Android won't let an admin restrict.
+  if (raw === 'not-installed') return { key, label, kind: 'unsupported', text: intl.formatMessage(outcomeMessages.notInstalled) };
+  if (raw.startsWith('refused')) {
+    const text = intl.formatMessage(outcomeMessages.refused);
+    return { key, label, kind: 'unsupported', text, reason: reasonOf('refused') };
+  }
   if (raw.startsWith('deferred')) return { key, label, kind: 'deferred', text: 'Deferred', reason: reasonOf('deferred') };
   if (raw.startsWith('failed')) return { key, label, kind: 'failed', text: 'Failed', reason: reasonOf('failed') };
   return { key, label, kind: 'failed', text: raw };

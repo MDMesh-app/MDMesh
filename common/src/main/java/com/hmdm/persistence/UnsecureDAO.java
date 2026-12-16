@@ -372,6 +372,10 @@ public class UnsecureDAO {
         return this.configurationMapper.getManagedAppPermissions(configurationId);
     }
 
+    public List<ManagedAppAccess> getManagedAppAccess(Integer configurationId) {
+        return this.configurationMapper.getManagedAppAccess(configurationId);
+    }
+
     /**
      * Runs {@code reads} in one read-only REPEATABLE READ transaction, so a save that commits meanwhile is seen by all
      * of them or by none. SET TRANSACTION rather than {@code @Transactional(isolation)}: that one changes the pooled

@@ -219,11 +219,14 @@ public class ConfigurationResource {
             value = "Create or update configuration",
             notes = "Creates a new configuration (if id is not provided) or update existing one otherwise. " +
                     "An update replaces the configuration: every column is written as sent, so a column left out " +
-                    "becomes null. applications, files, applicationSettings, extensions and managedAppPermissions " +
-                    "left out (null) are kept; " +
+                    "becomes null. applications, files, applicationSettings, extensions, managedAppPermissions and " +
+                    "managedAppAccess left out (null) are kept; " +
                     "an empty list (or object) clears them. managedAppPermissions ({applicationId, permission, state}, " +
                     "state grant or deny; absent = Default) keeps only the rules for apps the configuration installs; a " +
-                    "malformed, duplicated or excess rule is refused with HTTP 400. extensions are checked once the user may save (com.hmdm.extension.ConfigurationExtensions), " +
+                    "malformed, duplicated or excess rule is refused with HTTP 400. " +
+                    "managedAppAccess ({packageName, state}, state allowed, hidden or suspended; any app by package name, " +
+                    "also one that isn't in the Library) is refused with HTTP 400 when malformed, duplicated or over " +
+                    "500 apps. extensions are checked once the user may save (com.hmdm.extension.ConfigurationExtensions), " +
                     "the plugins' validators on the namespaces the save changes: " +
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
@@ -265,6 +268,7 @@ public class ConfigurationResource {
             throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
         validateManagedAppPermissions(configuration);
+        validateManagedAppAccess(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
         KioskBackgroundImageAssets.Applied imageApplied = null;
@@ -390,6 +394,38 @@ public class ConfigurationResource {
                 throw badRequest("managedAppPermissions must be unique android.permission.* names set to "
                         + "grant or deny, at most " + MAX_RULES_PER_APP + " per app");
             }
+        }
+    }
+
+    /** The most apps a save's managedAppAccess may list. */
+    static final int MAX_APP_ACCESS_RULES = 500;
+    private static final int MAX_PACKAGE_LENGTH = 255;
+    private static final java.util.regex.Pattern PACKAGE_NAME =
+            java.util.regex.Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+
+    /**
+     * Checks a save's managedAppAccess. Null (an older console or API client) keeps what is stored.
+     *
+     * @throws BadRequestException for a null rule or package, a package name that is too long or isn't one, a state
+     *                             other than allowed, hidden or suspended, a duplicate, or more than
+     *                             {@link #MAX_APP_ACCESS_RULES} rules
+     */
+    static void validateManagedAppAccess(Configuration configuration) {
+        List<ManagedAppAccess> rules = configuration.getManagedAppAccess();
+        if (rules == null) return;
+        Set<String> seen = new HashSet<String>();
+        boolean bad = rules.size() > MAX_APP_ACCESS_RULES;
+        for (ManagedAppAccess rule : rules) {
+            bad = bad || rule == null || rule.getPackageName() == null
+                    || rule.getPackageName().length() > MAX_PACKAGE_LENGTH
+                    || !PACKAGE_NAME.matcher(rule.getPackageName()).matches()
+                    || !("allowed".equals(rule.getState()) || "hidden".equals(rule.getState())
+                            || "suspended".equals(rule.getState()))
+                    || !seen.add(rule.getPackageName());
+        }
+        if (bad) {
+            throw badRequest("managedAppAccess must be unique package names set to allowed, hidden or suspended, "
+                    + "at most " + MAX_APP_ACCESS_RULES + " apps");
         }
     }
 

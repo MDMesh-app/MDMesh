@@ -145,6 +145,9 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
             }
             insertManagedAppPermissions(configuration);
+            if (configuration.getManagedAppAccess() != null && !configuration.getManagedAppAccess().isEmpty()) {
+                this.mapper.insertManagedAppAccess(configuration.getId(), configuration.getManagedAppAccess());
+            }
             if (configuration.getApplicationUsageParameters() != null && !configuration.getApplicationUsageParameters().isEmpty()) {
                 this.mapper.saveConfigurationApplicationUsageParameters(configuration.getId(), configuration.getApplicationUsageParameters());
             }
@@ -211,6 +214,12 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                         this.mapper.removeManagedAppPermissions(configuration.getId());
                     }
                     insertManagedAppPermissions(configuration);
+                    if (configuration.getManagedAppAccess() != null) {
+                        this.mapper.removeManagedAppAccess(configuration.getId());
+                        if (!configuration.getManagedAppAccess().isEmpty()) {
+                            this.mapper.insertManagedAppAccess(configuration.getId(), configuration.getManagedAppAccess());
+                        }
+                    }
                     if (configuration.getApplicationUsageParameters() != null && !configuration.getApplicationUsageParameters().isEmpty()) {
                         this.mapper.saveConfigurationApplicationUsageParameters(configuration.getId(), configuration.getApplicationUsageParameters());
                     }
@@ -309,6 +318,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
             final List<ApplicationSetting> appSettings = this.applicationSettingDAO.getApplicationSettingsByConfigurationId(id);
             configuration.setApplicationSettings(appSettings);
             configuration.setManagedAppPermissions(this.mapper.getManagedAppPermissions(id));
+            configuration.setManagedAppAccess(this.mapper.getManagedAppAccess(id));
 
             final List<ConfigurationApplicationParameters> applicationParameters = this.mapper.getApplicationParameters(id);
             configuration.setApplicationUsageParameters(applicationParameters);

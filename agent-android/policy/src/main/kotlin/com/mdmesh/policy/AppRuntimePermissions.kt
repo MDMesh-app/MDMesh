@@ -27,6 +27,8 @@ sealed interface AppPermissionOutcome {
     data object NotRequested : AppPermissionOutcome
     /** The configured app has not been installed yet; config.apply must be retried after app.install. */
     data object NotInstalled : AppPermissionOutcome
+    /** The app is installed but hidden (see [AppAccess]); the rule is applied when it is shown. */
+    data object Hidden : AppPermissionOutcome
     data class Failed(val reason: String) : AppPermissionOutcome
 }
 
@@ -51,7 +53,11 @@ class DeviceOwnerAppRuntimePermissions(
             context.packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
                 .requestedPermissions.orEmpty().contains(permission)
         } catch (_: NameNotFoundException) {
-            return AppPermissionOutcome.NotInstalled
+            return if (context.packageManager.installedInfo(packageName) != null) {
+                AppPermissionOutcome.Hidden
+            } else {
+                AppPermissionOutcome.NotInstalled
+            }
         } catch (e: SecurityException) {
             return AppPermissionOutcome.Failed(e.message ?: "package lookup failed")
         }

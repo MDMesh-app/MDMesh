@@ -220,8 +220,8 @@ chk "kiosk scenario configuration deleted" "$(curl -s -b "$CJ" -X DELETE "$BASE/
 echo "== configuration extensions: a save without them keeps them, with them replaces them, a copy copies them =="
 # A temporary configuration with no apps, made from the shared one's columns.
 XNAME="e2e-ext-$(date +%s)-$$"
-xcfg_body(){ # $1 = id or "" ; $2 = the extensions JSON, or - to leave the key out (an older client)
-  KCFG_SRC="$KCFG_SRC" XID="$1" XEXT="$2" XNAME="$XNAME" python3 -c '
+xcfg_body(){ # $1 = id or "" ; $2 = the extensions JSON, or - to leave the key out (an older client) ; $3 = managedAppAccess JSON, or - (default) to leave the key out
+  KCFG_SRC="$KCFG_SRC" XID="$1" XEXT="$2" XACC="${3:--}" XNAME="$XNAME" python3 -c '
 import json,os
 c=json.loads(os.environ["KCFG_SRC"])["data"]
 for k in ("id","qrCodeKey","selected","extensions"): c.pop(k,None)
@@ -229,8 +229,10 @@ if os.environ["XID"]: c["id"]=int(os.environ["XID"])
 c["name"]=os.environ["XNAME"]; c["description"]="agent-v1-e2e extensions (temporary)"
 c["applications"]=[]; c["kioskMode"]=False; c["mainAppId"]=None; c["contentAppId"]=None
 if os.environ["XEXT"]!="-": c["extensions"]=json.loads(os.environ["XEXT"])
+c.pop("managedAppAccess",None)
+if os.environ["XACC"]!="-": c["managedAppAccess"]=json.loads(os.environ["XACC"])
 print(json.dumps(c))'; }
-xput(){ curl -s -b "$CJ" -X PUT -H 'Content-Type: application/json' -d "$(xcfg_body "$1" "$2")" "$BASE/rest/private/configurations"; }
+xput(){ curl -s -b "$CJ" -X PUT -H 'Content-Type: application/json' -d "$(xcfg_body "$1" "$2" "${3:--}")" "$BASE/rest/private/configurations"; }
 xext(){ curl -s -b "$CJ" "$BASE/rest/private/configurations/$1" | field "json.dumps(d['data']['extensions'],sort_keys=True)"; }
 XNEW=$(xput "" '{"e2e":{"n":1}}')
 XCFG=$(echo "$XNEW" | field "d['data']['id']")
@@ -244,6 +246,40 @@ XCOPY=$(curl -s -b "$CJ" "$BASE/rest/private/configurations/search" | field "[c[
 chk "the copy has the extensions" "$(xext "$XCOPY")" '{"e2e.more": {"m": true}}'
 chk "extensions copy deleted" "$(curl -s -b "$CJ" -X DELETE "$BASE/rest/private/configurations/$XCOPY" | field "d['status']")" "OK"
 chk "extensions configuration deleted" "$(curl -s -b "$CJ" -X DELETE "$BASE/rest/private/configurations/$XCFG" | field "d['status']")" "OK"
+
+echo "== app access: a rule is saved, kept by a save without it, and sent only to an agent that advertises appAccess =="
+AACC='[{"packageName":"com.android.chrome","state":"hidden"},{"packageName":"com.example.listed","state":"allowed"}]'
+xacc(){ curl -s -b "$CJ" "$BASE/rest/private/configurations/$1" | field "json.dumps(d['data']['managedAppAccess'],sort_keys=True)"; }
+ANEW=$(xput "" - "$AACC")
+ACFG=$(echo "$ANEW" | field "d['data']['id']")
+chk "created with an app access list" "$(echo "$ANEW" | field "d['status']"):$(xacc "$ACFG" | python3 -c 'import json,sys; print(sorted(r["packageName"]+"="+r["state"] for r in json.load(sys.stdin)))')" "OK:['com.android.chrome=hidden', 'com.example.listed=allowed']"
+chk "a save without the list keeps it" "$(xput "$ACFG" - | field "d['status']"):$(xacc "$ACFG" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" "OK:2"
+ADEV=$(curl -s -b "$CJ" -X POST -H 'Content-Type: application/json' -d "{\"value\":\"$DID\",\"pageSize\":5,\"pageNum\":1}" "$BASE/rest/private/devices/search" | field "[x['id'] for x in d['data']['devices']['items'] if x['number']=='$DID'][0]")
+chk "device moved to the app access configuration" "$(curl -s -b "$CJ" -X PUT -H 'Content-Type: application/json' -d "{\"ids\":[$ADEV],\"configurationId\":$ACFG}" "$BASE/rest/private/devices" | field "d['status']")" "OK"
+ASTATE="\"state\":{\"battery\":77,\"charging\":true,\"locked\":false,\"kioskActive\":false,\"androidRelease\":\"14\",\"lastBootAt\":1000"
+C_A=$(curl -s -X POST -H "Authorization: Bearer $SEC" -H 'Content-Type: application/json' \
+  -d "{\"deviceId\":\"$DID\",\"capabilities\":{\"policy\":[\"wifi\"],\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\",\"appAccess\"]},$ASTATE,\"appliedConfigRevision\":\"$CUR_REV\"}}" \
+  "$BASE/rest/public/agent/v1/checkin")
+APAY="[c['payload'] for c in d['data']['commands'] if c['type']=='config.apply'][0]"
+chk "an agent with appAccess gets the section, hidden apps only" "$(echo "$C_A" | field "json.dumps($APAY['appAccess'],sort_keys=True)")" '[{"packageName": "com.android.chrome", "state": "hidden"}]'
+AREV=$(echo "$C_A" | field "$APAY['revision']")
+ACMD=$(echo "$C_A" | field "[c['commandId'] for c in d['data']['commands'] if c['type']=='config.apply'][0]")
+curl -s -X POST -H "Authorization: Bearer $SEC" -H 'Content-Type: application/json' \
+  -d "{\"deviceId\":\"$DID\",\"capabilities\":{\"policy\":[\"wifi\"],\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\",\"appAccess\"]},\"results\":[{\"commandId\":\"$ACMD\",\"status\":\"done\",\"detail\":\"{\\\"revision\\\":\\\"$AREV\\\",\\\"outcomes\\\":{\\\"appAccess.com.android.chrome\\\":\\\"applied\\\"}}\",\"completedAt\":\"2026-01-01T00:00:00Z\"}],$ASTATE,\"appliedConfigRevision\":\"$AREV\"}}" \
+  "$BASE/rest/public/agent/v1/checkin" >/dev/null
+chk "that agent is in sync after applying it" "$(curl -s -b "$CJ" "$BASE/rest/private/agent/v1/devices/$DID/configStatus" | field "str(d['data']['inSync'])+':'+str(d['data'].get('appAccessUnsupported'))")" "True:False"
+C_AOLD=$(curl -s -X POST -H "Authorization: Bearer $SEC" -H 'Content-Type: application/json' \
+  -d "{\"deviceId\":\"$DID\",\"capabilities\":{\"policy\":[\"wifi\"],\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"]},$ASTATE,\"appliedConfigRevision\":\"$AREV\"}}" \
+  "$BASE/rest/public/agent/v1/checkin")
+chk "an agent without appAccess gets the document without the section" "$(echo "$C_AOLD" | field "str('appAccess' in $APAY)+':'+str($APAY['revision']!='$AREV')")" "False:True"
+OREV=$(echo "$C_AOLD" | field "$APAY['revision']")
+OCMD=$(echo "$C_AOLD" | field "[c['commandId'] for c in d['data']['commands'] if c['type']=='config.apply'][0]")
+curl -s -X POST -H "Authorization: Bearer $SEC" -H 'Content-Type: application/json' \
+  -d "{\"deviceId\":\"$DID\",\"capabilities\":{\"policy\":[\"wifi\"],\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"]},\"results\":[{\"commandId\":\"$OCMD\",\"status\":\"done\",\"detail\":\"{\\\"revision\\\":\\\"$OREV\\\",\\\"outcomes\\\":{}}\",\"completedAt\":\"2026-01-01T00:00:00Z\"}],$ASTATE,\"appliedConfigRevision\":\"$OREV\"}}" \
+  "$BASE/rest/public/agent/v1/checkin" >/dev/null
+chk "having applied that, it is not in sync: its agent can't hide the app" "$(curl -s -b "$CJ" "$BASE/rest/private/agent/v1/devices/$DID/configStatus" | field "str(d['data']['inSync'])+':'+str(d['data'].get('appAccessUnsupported'))")" "False:True"
+chk "device restored to its configuration (app access)" "$(curl -s -b "$CJ" -X PUT -H 'Content-Type: application/json' -d "{\"ids\":[$ADEV],\"configurationId\":$CFG_ID}" "$BASE/rest/private/devices" | field "d['status']")" "OK"
+chk "app access configuration deleted" "$(curl -s -b "$CJ" -X DELETE "$BASE/rest/private/configurations/$ACFG" | field "d['status']")" "OK"
 
 echo "== command history (payload-free, 6.6) =="
 HIST=$(curl -s -b "$CJ" "$BASE/rest/private/agent/v1/devices/$DID/commands?since=0")

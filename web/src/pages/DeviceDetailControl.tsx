@@ -106,6 +106,8 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
 const configPanelMessages = defineMessages<{
   appPermissionsUnsupportedTitle: NoMessageValues;
   appPermissionsUnsupported: { name: string; b: MessageTag; updates: MessageTag };
+  appAccessUnsupportedTitle: NoMessageValues;
+  appAccessUnsupported: { name: string; b: MessageTag; updates: MessageTag };
 }>({
   appPermissionsUnsupportedTitle: {
     id: 'device.config.appPermissionsUnsupported.title',
@@ -115,6 +117,15 @@ const configPanelMessages = defineMessages<{
     id: 'device.config.appPermissionsUnsupported.text',
     defaultMessage:
       'The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then.',
+  },
+  appAccessUnsupportedTitle: {
+    id: 'device.config.appAccessUnsupported.title',
+    defaultMessage: 'App access not applied',
+  },
+  appAccessUnsupported: {
+    id: 'device.config.appAccessUnsupported.text',
+    defaultMessage:
+      'The device applied <b>{name}</b> except its app access list, which its agent can’t apply: it needs agent 0.7.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then.',
   },
 });
 
@@ -146,11 +157,11 @@ export function ConfigPanel({
   const verdict = summarizeStatus(status);
   const parsed = parseOutcomes(status?.lastCommand?.detail);
   const outcomes = useMemo(() => Object.entries(parsed?.outcomes ?? {}).map(([k, v]) => {
-    const outcome = classifyOutcome(k, String(v));
+    const outcome = classifyOutcome(intl, k, String(v));
     return outcome.kind === 'unsupported'
-      ? { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }) }
+      ? { ...outcome, reason: outcome.reason ?? unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }) }
       : outcome;
-  }), [parsed, androidSdkInt, isDeviceOwner]);
+  }), [intl, parsed, androidSdkInt, isDeviceOwner]);
   const cfgId = status?.configurationId ?? null;
   const name = configName ?? 'Its configuration';
   const strongName = <strong>{name}</strong>;
@@ -243,6 +254,8 @@ export function ConfigPanel({
 
   // Applied all but the app permission rules, which the agent can't apply: the next check-in changes nothing.
   const rulesGap = status.appPermissionsUnsupported === true && verdict.label === 'Out of sync' && failed === 0;
+  // The same for the app access list, which needs the newer agent: checked first.
+  const accessGap = status.appAccessUnsupported === true && verdict.label === 'Out of sync' && failed === 0;
   let tone: PanelTone = 'warn';
   let title = 'Configuration out of sync';
   let text: ReactNode = (
@@ -270,6 +283,13 @@ export function ConfigPanel({
         {strongName} failed to apply{status.lastCommand?.detail ? `: ${status.lastCommand.detail}` : '.'}
       </>
     );
+  } else if (accessGap) {
+    title = intl.formatMessage(configPanelMessages.appAccessUnsupportedTitle);
+    text = intl.formatMessage(configPanelMessages.appAccessUnsupported, {
+      name,
+      b: (chunks) => <strong>{chunks}</strong>,
+      updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
+    });
   } else if (rulesGap) {
     title = intl.formatMessage(configPanelMessages.appPermissionsUnsupportedTitle);
     text = intl.formatMessage(configPanelMessages.appPermissionsUnsupported, {
@@ -317,7 +337,11 @@ export function ConfigPanel({
   }
 
   const retryable =
-    status.supported && !status.inSync && !rulesGap && (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
+    status.supported &&
+    !status.inSync &&
+    !rulesGap &&
+    !accessGap &&
+    (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
   const icon = tone === 'idle' ? <IconDashSmall size={14} /> : <IconWarning size={17} />;
 
   return (
@@ -854,7 +878,7 @@ export function CommandsCard({
       header: 'Command',
       className: 'v2-device-cmds__cmd',
       cell: (c) => {
-        const detail = commandDetail(c);
+        const detail = commandDetail(intl, c);
         return (
           <>
             <span className="v2-device-cmds__name" title={c.type}>

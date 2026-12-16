@@ -24,6 +24,8 @@ data class ConfigApplyPayload(
     val connectivity: ConfigConnectivity? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
+    /** 1.13: the apps to hide or suspend. Absent or empty = nothing managed: what MDMesh hid or suspended is lifted. */
+    val appAccess: List<ConfigAppAccess>? = null,
 )
 
 @Serializable
@@ -38,6 +40,18 @@ data class ConfigAppPermissions(
     /** Exact Android runtime permission names mapped to `grant` or `deny`. */
     val permissions: Map<String, String> = emptyMap(),
 )
+
+@Serializable
+data class ConfigAppAccess(
+    val packageName: String,
+    /** [HIDDEN] or [SUSPENDED]; any other value is reported `unsupported`, so a newer server can add states. */
+    val state: String,
+) {
+    companion object {
+        const val HIDDEN = "hidden"
+        const val SUSPENDED = "suspended"
+    }
+}
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */
 @Serializable
@@ -54,5 +68,11 @@ object ConfigOutcome {
 
     /** 1.4: deliberately not applied now (e.g. Wi-Fi off while Wi-Fi is the only network); does not block. */
     fun deferred(reason: String): String = "deferred: $reason"
+    /** 1.13: the app isn't installed. Final, doesn't block: the rule is applied when the app is installed. */
+    const val NOT_INSTALLED = "not-installed"
+
+    /** 1.13: Android refused the change. Final, doesn't block: asked again at boot, a kiosk change or an update. */
+    fun refused(reason: String): String = "refused: $reason"
     fun isFailed(outcome: String): Boolean = outcome.startsWith("failed")
+    fun isDeferred(outcome: String): Boolean = outcome.startsWith("deferred")
 }

@@ -125,6 +125,57 @@ describe('Retry apply', () => {
     await settled();
   });
 
+  it('on a device that applied all but the app access list, says why instead of offering it', async () => {
+    const fetch = openControl();
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith(`/devices/${DEVICE.number}/configStatus`)) return base(input, init);
+      const status = {
+        configurationId: 3, currentRevision: 'b'.repeat(64), appliedRevision: 'a'.repeat(64), inSync: false, supported: true,
+        appAccessUnsupported: true, lastCommand: { id: 5, status: 'done', completedAt: Date.now() },
+      };
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: status }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    expect(await screen.findByText('App access not applied', undefined, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.getByText(/except its app access list, which its agent can’t apply: it needs agent 0\.7\.0 or later/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Settings → Updates' })).toBeTruthy();
+    expect(screen.queryByText('Configuration out of sync')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry apply' })).toBeNull();
+    await settled();
+  });
+
+  it('names the app access list before the permission rules when the agent can apply neither', async () => {
+    const fetch = openControl();
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith(`/devices/${DEVICE.number}/configStatus`)) return base(input, init);
+      const status = {
+        configurationId: 3, currentRevision: 'b'.repeat(64), appliedRevision: 'a'.repeat(64), inSync: false, supported: true,
+        appPermissionsUnsupported: true, appAccessUnsupported: true,
+        lastCommand: { id: 5, status: 'done', completedAt: Date.now() },
+      };
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: status }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    expect(await screen.findByText('App access not applied', undefined, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.queryByText('App permission rules not applied')).toBeNull();
+    await settled();
+  });
+
+  it('says when sending it again would change nothing for the app access list', async () => {
+    openControl({ failed: true, retry: { result: 'appAccessUnsupported', connected: true } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));
+    await waitFor(() => expect(toastText()).toContain('all but the app access list, which its agent can’t apply. Sending it again changes nothing.'));
+    expect(toastText()).not.toContain('Already applied');
+    expect(toasts()[0].classList.contains('warn')).toBe(true);
+    await settled();
+  });
+
   it('says when there was nothing to send', async () => {
     openControl({ failed: true, retry: { result: 'inSync', connected: true } });
     fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));
@@ -148,6 +199,48 @@ describe('Install configuration apps', () => {
     await waitFor(() => expect(toastText()).toContain('1 app wasn’t queued'));
     expect(toastText()).toContain('2 install commands queued');
     expect(toasts()[0].classList.contains('warn')).toBe(true);
+    await settled();
+  });
+});
+
+describe('App access outcomes', () => {
+  /** The panel for a device in sync whose last apply left these outcomes. */
+  function openWithOutcomes(outcomes: Record<string, string>) {
+    const fetch = openControl();
+    const base = fetch.getMockImplementation()!;
+    const revision = 'a'.repeat(64);
+    fetch.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith(`/devices/${DEVICE.number}/configStatus`)) return base(input, init);
+      const status = {
+        configurationId: 3, currentRevision: revision, appliedRevision: revision, inSync: true, supported: true,
+        lastCommand: { id: 5, status: 'done', detail: JSON.stringify({ revision, outcomes }), completedAt: Date.now() },
+      };
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: status }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+  }
+
+  it('shows a rule Android refused as Refused by Android, with the reason, and the device still in sync', async () => {
+    openWithOutcomes({
+      'appAccess.com.android.vending': 'refused: Android doesn’t allow suspending this app',
+      'appAccess.com.android.chrome': 'applied',
+    });
+    expect(await screen.findByText('Some settings aren’t supported', undefined, { timeout: 10_000 })).toBeTruthy();
+    const row = screen.getByText('App access: com.android.vending').closest('li')!;
+    expect(row.textContent).toContain('Android doesn’t allow suspending this app');
+    expect(row.textContent).toContain('Refused by Android');
+    expect(row.textContent).not.toContain('Failed');
+    expect(screen.queryByRole('button', { name: 'Retry apply' })).toBeNull();
+    await settled();
+  });
+
+  it('shows an app that is not installed as Not installed, not as a failure', async () => {
+    openWithOutcomes({ 'appAccess.com.example.missing': 'not-installed' });
+    const row = (await screen.findByText('App access: com.example.missing', undefined, { timeout: 10_000 })).closest('li')!;
+    expect(row.textContent).toContain('Not installed');
+    expect(screen.queryByText('Configuration didn’t apply')).toBeNull();
     await settled();
   });
 });

@@ -8,6 +8,8 @@ import com.mdmesh.core.testing.noKiosk
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.policy.UnsupportedAppAccess
+import com.mdmesh.proto.ConfigAppAccess
 import com.mdmesh.proto.ConfigAppPermissions
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigConnectivity
@@ -92,9 +94,66 @@ class ConfigSectionContractTest {
         assertEquals(rules(camera, sms, mic), store.activeAppPermissions)
     }
 
-    @Test fun `the sections run as location, connectivity, then app permissions`() {
-        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
-        assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+    @Test fun `the sections run as location, connectivity, app access, then app permissions`() {
+        val sections = standardSections(
+            {}, {}, store, AppAccessSection(store, UnsupportedAppAccess, { emptyMap() }, { false }, PendingInstalls()),
+            permissions, PermissionGrantLock(), PendingInstalls(),
+        )
+        assertEquals(listOf("location", "connectivity", "appAccess", "appPermissions"), sections.map { it.name })
+    }
+
+    /** Sets each `appAccess` entry as `probe.<package>`; its release answers [releaseOutcome], the record is [kept]. */
+    private class Probe : KeyedSection<String>("probe") {
+        var kept: Map<String, String> = emptyMap()
+        var releaseOutcome: String? = null
+        val releases = mutableListOf<String>()
+        val packages = mutableListOf<Set<String>>()
+        override fun entries(doc: ConfigApplyPayload) =
+            doc.appAccess.orEmpty().associate { "probe.${it.packageName}" to it.state }
+        override fun set(key: String, entry: String) = ConfigOutcome.APPLIED
+        override fun release(key: String, entry: String?): String? { releases += key; return releaseOutcome }
+        override fun packageOf(key: String, entry: String) = key.removePrefix("probe.")
+        override fun record() = kept
+        override fun saveRecord(record: Map<String, String>) { kept = record }
+    }
+
+    private fun access(vararg pkgs: String) = ConfigApplyPayload(
+        revision = "a", appAccess = pkgs.map { ConfigAppAccess(it, ConfigAppAccess.HIDDEN) },
+    )
+
+    @Test fun `a deferred release stays in the record and isn't reported, until it is lifted`() = runTest {
+        val probe = Probe()
+        val applier = ConfigApplier(fixedToggles(), noKiosk(), store, listOf(probe))
+        applier.apply(access("org.a"))
+        assertEquals(setOf("probe.org.a"), probe.kept.keys)
+
+        probe.releaseOutcome = ConfigOutcome.deferred("kept: Settings")
+        val r = applier.apply(ConfigApplyPayload(revision = "b"))
+        assertEquals(listOf("probe.org.a"), probe.releases)
+        assertEquals(emptyMap<String, String>(), r.outcomes)
+        assertEquals(setOf("probe.org.a"), probe.kept.keys)
+        assertEquals(emptySet<String>(), store.unreleased)
+
+        probe.releaseOutcome = null
+        applier.apply(ConfigApplyPayload(revision = "c"))
+        assertEquals(emptyMap<String, String>(), probe.kept)
+    }
+
+    @Test fun `a failed release is still reported and kept, as before`() = runTest {
+        val probe = Probe()
+        val applier = ConfigApplier(fixedToggles(), noKiosk(), store, listOf(probe))
+        applier.apply(access("org.a"))
+        probe.releaseOutcome = ConfigOutcome.failed("boom")
+        val r = applier.apply(ConfigApplyPayload(revision = "b"))
+        assertEquals(ConfigOutcome.failed("boom"), r.outcomes["probe.org.a"])
+        assertEquals(setOf("probe.org.a"), probe.kept.keys)
+    }
+
+    @Test fun `applyPackages sets the rules of several apps at once and no others`() {
+        val probe = Probe()
+        val outcomes = probe.applyPackages(access("org.a", "org.b", "org.c"), setOf("org.a", "org.c"))
+        assertEquals(mapOf("probe.org.a" to ConfigOutcome.APPLIED, "probe.org.c" to ConfigOutcome.APPLIED), outcomes)
+        assertEquals(emptyMap<String, String>(), probe.applyPackages(access("org.a"), emptySet()))
     }
 
     @Test fun `the sections run after the kiosk`() = runTest {

@@ -98,6 +98,7 @@ public class AgentCheckInConfigResyncTest {
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer configurationId) {
             return Collections.emptyList();
         }
+        @Override public java.util.List<com.hmdm.persistence.domain.ManagedAppAccess> getManagedAppAccess(Integer id) { return null; }
         @Override public List<Application> getPlainConfigurationApplications(Integer customerId, Integer id) {
             return apps;
         }

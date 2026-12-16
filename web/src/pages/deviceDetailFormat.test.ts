@@ -1,3 +1,4 @@
+import { createIntl } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import { DEVICE_RESET_REVISION } from '../api/configSync';
 import { LOCATION_HISTORY_LIMIT } from '../api/deviceLocations';
@@ -66,6 +67,6 @@ describe('an eventsDropped event', () => {
 describe('the enrollment hide’s events', () => {
   it.each(['appsNotHidden', 'launchersUnhidden'])('%s is a warning on the device page and the Overview', (type) => {
     expect(eventTone(type)).toBe('warn');
-    expect(eventView({ id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
+    expect(eventView(createIntl({ locale: 'en' }), { id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
   });
 });

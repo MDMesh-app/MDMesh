@@ -66,6 +66,11 @@ class KioskSwipeBarsTest : OfflineKioskRig("kiosk-swipe-bars") {
 
     @After
     fun tearDown() = runBlocking {
+        // A check that fails inside the power menu leaves it open, and the next test's kiosk could not start under it.
+        if (powerMenu().isNotEmpty()) {
+            shell("input keyevent KEYCODE_BACK")
+            awaitCondition({ " for the power menu to close" }) { powerMenu().isEmpty() }
+        }
         if (resized) {
             shell("wm size reset")
             shell("wm density reset")

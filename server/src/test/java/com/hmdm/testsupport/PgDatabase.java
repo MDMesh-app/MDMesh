@@ -156,6 +156,15 @@ public class PgDatabase extends ExternalResource {
                 + ") RETURNING id");
     }
 
+    /** An enrollment code of the customer; a null configuration uses the one for new devices. */
+    public int code(int customerId, Integer configurationId, int maxUses, int useCount, long expiresAt, Long revokedAt)
+            throws SQLException {
+        return scalar("INSERT INTO agentEnrollmentToken (token, customerId, used, createdAt, expiresAt, "
+                + "configurationId, maxUses, useCount, revokedAt) VALUES (md5(random()::text), " + customerId + ", "
+                + (useCount >= maxUses) + ", 0, " + expiresAt + ", " + configurationId + ", " + maxUses + ", "
+                + useCount + ", " + revokedAt + ") RETURNING id");
+    }
+
     /** A user who may use every configuration, and every device or none. */
     public int user(int customerId, int roleId, boolean allDevices) throws SQLException {
         String login = "u" + UUID.randomUUID().toString().substring(0, 8);

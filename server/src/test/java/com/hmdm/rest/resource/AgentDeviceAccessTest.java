@@ -122,8 +122,6 @@ public class AgentDeviceAccessTest {
         UnsecureDAO unsecureDAO = new UnsecureDAO(null, null, null, new FakeMapper<>(CommonMapper.class).mapper, null,
                 null, null, null, null, null, null, null, null, null, "files", 2, "launcher") {
             @Override public Device getDeviceByNumber(String number) { return devices.get(number); }
-            // So a code that names no configuration can be made
-            @Override public Integer newDeviceConfigurationId(int customerId) { return OWN_CONFIG; }
             @Override public Device getDeviceById(Integer id) {
                 return devices.values().stream().filter(d -> d.getId().equals(id)).findFirst().orElse(null);
             }
@@ -275,6 +273,8 @@ public class AgentDeviceAccessTest {
         deps.put(DeviceDAO.class, deviceDAO);
         deps.put(AgentEnrollmentTokenDAO.class, new AgentEnrollmentTokenDAO(null) {
             @Override public void insert(AgentEnrollmentToken t) { sideEffects.add("token " + t.getConfigurationId()); }
+            // So a code that names no configuration can be made
+            @Override public boolean insertForNewDevices(AgentEnrollmentToken t) { insert(t); return true; }
         });
         deps.put(UnsecureDAO.class, unsecureDAO);
         deps.put(AgentCommandDAO.class, commandDAO);

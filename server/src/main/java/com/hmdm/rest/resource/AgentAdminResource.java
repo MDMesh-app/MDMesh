@@ -175,9 +175,6 @@ public class AgentAdminResource {
                         SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
                 return Response.ERROR("error.configuration.not.found");
             }
-        } else if (unsecureDAO.newDeviceConfigurationId(customerId.get()) == null) {
-            // It would enroll nothing: the device would land in the configuration for new devices, and there is none.
-            return Response.ERROR("error.enrollment.no.default");
         }
 
         // How many devices, and for how long: one, for a day, unless the request says otherwise.
@@ -199,7 +196,12 @@ public class AgentAdminResource {
         token.setCreatedAt(now);
         token.setExpiresAt(now + EnrollmentTokenLimits.validMillis(validHours));
         try {
-            tokenDAO.insert(token);
+            if (configurationId != null) {
+                tokenDAO.insert(token);
+            } else if (!tokenDAO.insertForNewDevices(token)) {
+                // It would enroll nothing: the device would land in the configuration for new devices, and there is none.
+                return Response.ERROR("error.enrollment.no.default");
+            }
         } catch (RuntimeException e) {
             if (SqlErrors.violates(e, SqlErrors.FOREIGN_KEY_VIOLATION, TOKEN_CONFIGURATION_KEY)) {
                 return Response.ERROR("error.configuration.not.found");   // deleted since the check above

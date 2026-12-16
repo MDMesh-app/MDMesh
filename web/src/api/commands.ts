@@ -325,12 +325,28 @@ export async function listCommandHistory(
 }
 
 /**
- * Wake the device to check in now. `connected` is false when it has no live connection, so the wake goes nowhere
- * and it picks its commands up at its next check-in; undefined when the server does not say (an older one).
+ * Whether a wake reaches the device now. `connected` is false when it has no live connection, so the wake goes
+ * nowhere and it picks its commands up at its next check-in; `powerMode` is the connection mode it last reported
+ * ('adaptive' is Battery-saver). Each is undefined when the server does not say (an older one, or not known).
  */
-export async function forceSync(deviceId: number | string): Promise<{ connected?: boolean }> {
-  const res = await apiClient.post<{ connected?: unknown } | null>(`/private/agent/v1/devices/${deviceId}/sync`, {});
-  return typeof res?.connected === 'boolean' ? { connected: res.connected } : {};
+export interface Reach {
+  connected?: boolean;
+  powerMode?: string;
+}
+
+function reachOf(res: { connected?: unknown; powerMode?: unknown } | null): Reach {
+  return {
+    connected: typeof res?.connected === 'boolean' ? res.connected : undefined,
+    powerMode: typeof res?.powerMode === 'string' ? res.powerMode : undefined,
+  };
+}
+
+/** Wake the device to check in now, and say whether the wake reaches it ([Reach]). */
+export async function forceSync(deviceId: number | string): Promise<Reach> {
+  return reachOf(await apiClient.post<{ connected?: unknown; powerMode?: unknown } | null>(
+    `/private/agent/v1/devices/${deviceId}/sync`,
+    {},
+  ));
 }
 
 /** What Retry apply did (AgentAdminResource.retryConfig). */
@@ -349,8 +365,8 @@ export type RetryConfigResult =
  */
 export async function retryConfigApply(
   deviceId: number | string,
-): Promise<{ result?: RetryConfigResult; connected?: boolean }> {
-  const res = await apiClient.post<{ result?: unknown; connected?: unknown } | null>(
+): Promise<{ result?: RetryConfigResult } & Reach> {
+  const res = await apiClient.post<{ result?: unknown; connected?: unknown; powerMode?: unknown } | null>(
     `/private/agent/v1/devices/${deviceId}/retryConfig`,
     {},
   );
@@ -359,7 +375,7 @@ export async function retryConfigApply(
   ];
   return {
     result: known.includes(res?.result as RetryConfigResult) ? (res?.result as RetryConfigResult) : undefined,
-    connected: typeof res?.connected === 'boolean' ? res.connected : undefined,
+    ...reachOf(res),
   };
 }
 

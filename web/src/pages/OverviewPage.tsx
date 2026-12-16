@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useIntl } from 'react-intl';
 import { forceSync } from '../api/commands';
 import type { ConfigSyncSummary } from '../api/configSync';
 import type { ConfigurationLookup, DeviceView } from '../api/devices';
@@ -385,6 +386,7 @@ function NeedsAttention({
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
 }) {
+  const intl = useIntl();
   const toast = useToast();
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
@@ -393,8 +395,8 @@ function NeedsAttention({
   async function syncNow(d: DeviceView) {
     setBusy((b) => ({ ...b, [d.number]: true }));
     try {
-      const { connected } = await forceSync(d.number);
-      if (connected === false) toast.push('warn', ...notConnected(d.number, 'sync'));
+      const { connected, powerMode } = await forceSync(d.number);
+      if (connected === false) toast.push('warn', ...notConnected(intl, d.number, 'sync', powerMode));
       else toast.push('ok', 'Sync requested', `${d.number} checks in now and picks up its configuration.`);
     } catch (e) {
       toast.push('err', 'Sync failed', apiErrorText(e));

@@ -95,6 +95,9 @@ public class AgentDeviceAccessTest {
     private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
     private String deviceCapabilities;
     private String stateApplied;
+    /** The connection mode the device last reported; the device has no state row when {@link #noState}. */
+    private String statePowerMode;
+    private boolean noState;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
 
@@ -155,8 +158,10 @@ public class AgentDeviceAccessTest {
                 return true;
             }
             @Override public DeviceState getState(String n) {
+                if (noState) return null;
                 DeviceState state = new DeviceState();
                 state.setAppliedConfigRevision(stateApplied);
+                state.setPowerMode(statePowerMode);
                 return state;
             }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
@@ -421,6 +426,26 @@ public class AgentDeviceAccessTest {
             assertEquals(Collections.singletonMap("connected", open), r.getData());
         }
         assertEquals("the wake goes out either way", Arrays.asList("wake " + VISIBLE, "wake " + VISIBLE), sideEffects);
+    }
+
+    @Test
+    public void forceSyncAndRetryConfigSayTheConnectionModeTheDeviceLastReported() {
+        // Battery-saver holds the socket only while the screen is on or it charges: the console says so (#373).
+        socketOpen = false;
+        statePowerMode = "adaptive";
+        Map<String, Object> expected = new java.util.LinkedHashMap<>();
+        expected.put("connected", false);
+        expected.put("powerMode", "adaptive");
+        assertEquals(expected, resource.forceSync(VISIBLE).getData());
+
+        Map<String, Object> retried = new java.util.LinkedHashMap<>();
+        retried.put("result", "unsupported");
+        retried.putAll(expected);
+        assertEquals(retried, resource.retryConfig(VISIBLE).getData());
+
+        // No state row yet (a device that never reported): no mode, as before.
+        noState = true;
+        assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE).getData());
     }
 
     private final List<AgentCommand> inserted = new ArrayList<>();

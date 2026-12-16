@@ -34,11 +34,11 @@
 }
 @media (hover: hover) {
   .v2 .v2-table tbody tr:hover {
-    background: var(--hover);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
   }
 }
 .v2 .v2-table tbody tr.is-selected {
-  background: var(--row-selected);
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
 }
 .v2 .v2-table td {
   padding: var(--space-1) var(--space-2);

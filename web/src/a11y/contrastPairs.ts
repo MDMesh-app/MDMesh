@@ -87,11 +87,21 @@ export const PAIRS: ContrastPair[] = [
   ...grid('Status dot / bar fill', ['online', 'warn', 'alert', 'muted'], ['surface', 'app', 'row-selected', 'surface-2'], 'ui'),
   ...grid('Offline dot / bar fill', ['offline'], ['surface', 'app', 'row-selected'], 'ui'),
   ...grid('Bar fill on its track', ['online', 'warn', 'alert', 'offline', 'secondary'], ['line-soft'], 'ui'),
+  // A bar also sits off a card (a page summary, a hovered row): its track must stay opaque to keep the 3:1.
+  ...['app', 'surface-2'].flatMap((base) =>
+    grid(`Bar fill on its track (over ${base})`, ['online', 'warn', 'alert', 'offline'], ['line-soft'], 'ui').map((p) => ({ ...p, base })),
+  ),
   // The "not reported" segment is a light fill (--bar-idle) whose edge is a 1px --muted ring (Bars.css).
   ...grid('Not-reported bar segment ring', ['muted'], ['surface', 'app', 'line-soft'], 'ui'),
   { element: 'Sidebar update dot (ok) on its card', fg: 'online', bg: 'app', kind: 'ui' },
   // ---- icons that carry meaning ----
   ...grid('Icon in a button / nav item', ['text-2', 'secondary'], ['surface', 'surface-raised', 'hover', 'surface-2', 'fill', 'fill-hover'], 'ui'),
+  // Washes and tonal fills are translucent, so they are also checked on the page and on raised grounds, not only on
+  // a card: a bare button in a page header, a secondary button in a dialog's footer band.
+  ...['app', 'surface-raised', 'surface-2', 'surface-sunken'].flatMap((base) => [
+    ...grid(`Control label on a wash or fill (over ${base})`, ['text', 'text-2', 'ink'], ['hover', 'pressed', 'fill', 'fill-hover', 'fill-pressed'], 'text'),
+    ...grid(`Icon on a wash or fill (over ${base})`, ['secondary'], ['hover', 'pressed', 'fill', 'fill-hover'], 'ui'),
+  ].map((p) => ({ ...p, base }))),
   // ---- soft by design: exempt, recorded (1.4.11 asks no edge of a control its visible label identifies) ----
   { element: 'Secondary text button edge', fg: 'border-strong', bg: 'surface', kind: 'exempt' },
   { element: 'Subtle text button edge (remote-action tiles)', fg: 'border', bg: 'surface', kind: 'exempt' },

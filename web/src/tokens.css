@@ -32,7 +32,7 @@
   --surface-2: #eef0f3; /* current nav item, letter tiles */
   --surface-sunken: #f8f9fa; /* recessed panels inside a card, the dialog footer band */
   --field: #ffffff; /* the inside of a text field, a checkbox */
-  --row-selected: rgba(21, 24, 29, 0.045); /* selected table row */
+  --row-selected: rgba(21, 24, 29, 0.045); /* selected table row (translucent: on an opaque row, lay it over --surface) */
   --hover: rgba(21, 24, 29, 0.045); /* hover wash for rows and bare controls: works on any surface */
   --pressed: rgba(21, 24, 29, 0.08); /* pressed wash for bare controls */
   --fill: rgba(21, 24, 29, 0.06); /* secondary buttons, segmented tracks, neutral chips, disabled controls */
@@ -43,7 +43,7 @@
   /* ---- lines: nothing is outlined; a raised surface's edge is a shadow ring (--ring) ---- */
   --border: rgba(21, 24, 29, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
   --border-strong: #d6dae1; /* outline tags */
-  --line-soft: rgba(21, 24, 29, 0.07); /* dividers inside one surface, bar tracks */
+  --line-soft: #eef0f3; /* dividers inside one surface, bar tracks (opaque, so a bar is 3:1 on any ground) */
   --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
   --input-border-hover: #5b6474;
   --control-border: var(--input-border);
@@ -113,14 +113,15 @@
   --skeleton: #eceef2;
   --skeleton-shine: rgba(255, 255, 255, 0.6);
 
-  /* ---- elevation: one ring and one shadow per depth, no borders ---- */
+  /* ---- elevation: one shadow per depth. --ring is the edge drawn as a shadow; --elev-2 and --elev-3 leave it out
+     while their surfaces still have a border, so the edge is never doubled. ---- */
   --ring: 0 0 0 1px var(--border);
   --elev-field: inset 0 1px 2px rgba(20, 30, 55, 0.06); /* recessed: text fields */
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
   --elev-1: 0 1px 2px rgba(20, 30, 55, 0.16), 0 0 0 0.5px rgba(20, 30, 55, 0.06); /* raised segment, switch knob */
   --elev-card: var(--ring), 0 1px 2px rgba(20, 30, 55, 0.04); /* grounded: cards on the page */
-  --elev-2: var(--ring), 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
-  --elev-3: var(--ring), 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
+  --elev-2: 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
+  --elev-3: 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
 
   /* ---- type: Plex Sans for everything, Plex Mono only for copyable machine identifiers ---- */
   --font-sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, system-ui, sans-serif;
@@ -294,7 +295,7 @@
 
   --border: rgba(255, 255, 255, 0.075);
   --border-strong: #39404e;
-  --line-soft: rgba(255, 255, 255, 0.07);
+  --line-soft: #21262f;
   --input-border: #6b7484;
   --input-border-hover: #8b95a3;
 
@@ -353,8 +354,8 @@
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5);
   --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  --elev-2: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
-  --elev-3: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 32px 72px -12px rgba(0, 0, 0, 0.75);
+  --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
+  --elev-3: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 32px 72px -12px rgba(0, 0, 0, 0.75);
 
   color-scheme: dark;
 }

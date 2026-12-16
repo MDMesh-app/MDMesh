@@ -271,6 +271,8 @@ public final class DesiredConfigBuilder {
         k.setFeatures(f);
         k.setExitMode(Boolean.TRUE.equals(cfg.getKioskExit()) ? "visible" : "gesture");
         k.setPassword(cfg.getPassword());
+        // Mode and apps stay as they are: an agent before 1.13 ignores webUrl and runs them instead.
+        k.setWebUrl(KioskWebUrl.normalize(cfg.getKioskWebUrl()));
         DesiredKioskTheme t = new DesiredKioskTheme();
         t.setBackgroundColor(cfg.getBackgroundColor()); t.setTextColor(cfg.getTextColor());
         t.setIconSize(cfg.getIconSize() == null ? null : cfg.getIconSize().name());

@@ -1,6 +1,7 @@
 package com.mdmesh.proto
 
 import kotlinx.serialization.Serializable
+import java.net.URI
 
 /**
  * Payload of the `kiosk.enter` command (and the locally-persisted last-applied kiosk state).
@@ -14,6 +15,8 @@ import kotlinx.serialization.Serializable
  * @property exitMode `"gesture"` | `"visible"` | `"remote"` — how a technician leaves kiosk on device.
  * @property password admin password required by the on-device exit (gesture/visible).
  * @property theme launcher appearance.
+ * @property webUrl 1.13: an https website the kiosk shows full screen in the agent's own web view, instead of
+ *   [pinPackage] or the grid (see [webKioskUrl]). Older agents ignore it and run the kiosk's apps.
  */
 @Serializable
 data class KioskApplyPayload(
@@ -24,7 +27,19 @@ data class KioskApplyPayload(
     val exitMode: String = "gesture",
     val password: String? = null,
     val theme: KioskThemeDto = KioskThemeDto(),
+    val webUrl: String? = null,
 )
+
+/**
+ * The website this kiosk shows, or null for an app kiosk: [KioskApplyPayload.webUrl] when it is an absolute https
+ * address with a host (the agent allows no cleartext traffic). Anything else is ignored, and the kiosk runs its apps
+ * as an older agent would.
+ */
+fun KioskApplyPayload.webKioskUrl(): String? {
+    val url = webUrl?.trim()?.takeIf { it.isNotEmpty() }
+    val uri = url?.let { runCatching { URI(it) }.getOrNull() }
+    return url.takeIf { uri != null && uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrEmpty() }
+}
 
 /**
  * The same kiosk as [other], whatever either looks like: the apps, mode, exit settings and lock-task features match.

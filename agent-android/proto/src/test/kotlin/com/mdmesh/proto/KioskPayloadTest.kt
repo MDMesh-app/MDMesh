@@ -125,4 +125,24 @@ class KioskPayloadTest {
         val restyled = JsonObject(json + ("theme" to JsonObject(mapOf("backgroundColor" to JsonPrimitive("#FFFFFF")))))
         assertEquals("theme is appearance", true, base.sameKioskAs(decode(restyled)))
     }
+
+    @Test fun `a website is an https address with a host, as the server checks it`() {
+        val base = KioskApplyPayload()
+        for (ok in WEBSITES_OK) assertEquals(ok, base.copy(webUrl = ok).webKioskUrl())
+        assertEquals("https://example.com/", base.copy(webUrl = "  https://example.com/  ").webKioskUrl())
+        for (no in WEBSITES_NOT) org.junit.Assert.assertNull(no, base.copy(webUrl = no).webKioskUrl())
+    }
+
+    companion object {
+        /** The same cases as the server's KioskWebUrlTest and the console's configurationRules.test.ts. */
+        val WEBSITES_OK = listOf(
+            "https://example.com/", "https://example.com", "HTTPS://Example.COM/a?b=1#c", "https://127.0.0.1:8443/",
+            "https://[::1]:8443/", "https://xn--bcher-kva.example/",
+        )
+        val WEBSITES_NOT = listOf(
+            null, "", "   ", "http://example.com/", "example.com", "https://", "https:///start", "ftp://example.com/",
+            "javascript:alert(1)", "https://bücher.example/", "https://my_host.example/", "https://exa mple.com/",
+            "https://example.com/a b",
+        )
+    }
 }

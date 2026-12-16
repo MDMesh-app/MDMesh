@@ -66,6 +66,24 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.kiosk.webUrlMeta": {
+    "defaultMessage": "Check website"
+  },
+  "configEditor.kiosk.webUrlRule": {
+    "defaultMessage": "The website must be an https address with a host name, such as https://example.com/, at most {max} characters."
+  },
+  "configEditor.kiosk.webUrlToastTitle": {
+    "defaultMessage": "Check the website"
+  },
+  "configField.kioskWebUrl.help": {
+    "defaultMessage": "An https site the kiosk shows full screen instead of its apps."
+  },
+  "configField.kioskWebUrl.label": {
+    "defaultMessage": "Website"
+  },
+  "configField.kioskWebUrl.more": {
+    "defaultMessage": "The site keeps its sign-in on the device. Links to other sites do nothing, and Back stays on the site. Agents before 0.7.0 run the kiosk's apps instead. Leave it empty for an app kiosk."
+  },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

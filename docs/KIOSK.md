@@ -48,7 +48,8 @@ with a note that entering now covers the setup wizard.
 
 ### One app or a grid of apps
 
-You don't choose the kind of kiosk directly. It follows from the apps:
+You don't choose the kind of kiosk directly. It follows from the apps, unless the kiosk shows a
+[website](#a-website):
 
 - **One app.** When a main app is set and it is the only app shown in kiosk, the device pins that app full screen.
 - **Launcher grid.** Otherwise the device shows the **MDMesh Kiosk** launcher: a grid of the apps shown in kiosk,
@@ -58,6 +59,27 @@ If the pinned app is still downloading (a new device installs it right after the
 kiosk's loading screen and opens the app once it is installed (agent 0.7.0 or later). If the app isn't installed and
 no install of it is on its way (none was sent, or the last one sent failed), the device shows the grid with a notice
 and opens the app as soon as it is installed. Apps in the grid that aren't installed are left out.
+
+### A website
+
+To show one website instead of apps, set **Website** in **Kiosk** to its address (agent 0.7.0 or later). The device
+shows the site full screen in the agent's own web view, with no address bar, whatever apps the configuration has. It
+is pinned like a single app: Home and Recents bring it back, a restart opens it again, and the exit PIN and the
+console's **Exit kiosk** work as for any kiosk. If the page's renderer crashes, the device opens the site again.
+
+- The address starts with `https://` and names a host, such as `https://intranet.example.com/`. Write a name in
+  another script in its `xn--` form. Plain http isn't loaded.
+- The site stays on its own host and port: a link or form to another site, or to another scheme such as `tel:`, does
+  nothing. So does a sign-in page on another host, so the site must sign people in on its own host.
+- **Back** goes back in the site's history, and never leaves the site.
+- The site's sign-in, cookies and local storage stay on the device across restarts, in the agent's data. Reinstalling
+  the agent or enrolling the device again clears them.
+- While the site can't be reached (no network yet after a restart, or the site answering with an error 500 or
+  above), the device shows Android's error page and tries again every 10 seconds.
+- Alerts and confirm dialogs, `navigator.vibrate` and the Screen Wake Lock API work. Downloads, printing, file
+  pickers, and the camera and microphone don't.
+- The page runs in Android System WebView. Keep it updated (Google Play updates it).
+- An agent before 0.7.0 ignores the website and runs the kiosk's apps instead.
 
 ## Kiosk settings
 

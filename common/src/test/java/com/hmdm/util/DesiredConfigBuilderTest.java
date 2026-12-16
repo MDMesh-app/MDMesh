@@ -357,6 +357,23 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void kiosk_website_is_sent_trimmed_and_leaves_the_apps_for_older_agents() {
+        List<Application> apps = Arrays.asList(app(5, 505, "com.acme.pos", 1));
+        Configuration site = kioskConfig(); site.setKioskWebUrl("  https://example.com/start  ");
+        DesiredConfig d = build(site, apps);
+        assertEquals("https://example.com/start", d.getKiosk().getWebUrl());
+        // An agent before 1.13 ignores webUrl and runs the kiosk's apps as before.
+        assertEquals("single", d.getKiosk().getMode());
+        assertEquals("com.acme.pos", d.getKiosk().getPinPackage());
+
+        Configuration blank = kioskConfig(); blank.setKioskWebUrl("   ");
+        assertNull(build(blank, apps).getKiosk().getWebUrl());
+        // Existing configurations upgrade with a NULL column: the kiosk golden revision must not move.
+        assertEquals(resource("desired-config-kiosk.sha256"), build(blank, apps).getRevision());
+        assertNotEquals(resource("desired-config-kiosk.sha256"), d.getRevision());
+    }
+
+    @Test
     public void location_services_is_its_own_tri_state_policy_not_location_reporting() {
         Configuration legacy = policiesConfig();
         legacy.setRequestUpdates(RequestUpdatesType.GPS);

@@ -147,6 +147,7 @@ public interface ConfigurationMapper {
             "wifiRadio=#{wifiRadio}, " +
             "locationServices=#{locationServices}, " +
             "kioskLockVolume=#{kioskLockVolume}, " +
+            "kioskWebUrl=#{kioskWebUrl}, " +
             "connectivityMode=#{connectivityMode}, " +
             "backgroundImageFileId=#{backgroundImageFileId}, " +
             "backgroundImageSha256=#{backgroundImageSha256}, " +

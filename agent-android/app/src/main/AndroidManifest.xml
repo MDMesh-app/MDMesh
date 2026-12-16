@@ -36,6 +36,8 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- The kiosk HOME hides other apps' overlays while it shows (Window.setHideOverlayWindows, Android 12+). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Normal permission: a website kiosk's navigator.vibrate (WebView vibrates only for an app that holds it). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
         Package visibility. A Device-Owner fleet agent legitimately manages arbitrary
@@ -115,6 +117,17 @@
             android:excludeFromRecents="true"
             android:stateNotNeeded="true"
             android:lockTaskMode="if_whitelisted" />
+
+        <!-- A website kiosk's page, opened and reopened by the kiosk launcher like a single-app kiosk's app. Its own
+             task, as an app's would be. configChanges as the launcher's: a rotation, a font or display size, or a
+             keyboard or barcode scanner coming or going must not reload the page (and lose what is typed in it). -->
+        <activity
+            android:name=".WebKioskActivity"
+            android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|fontScale|density|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=":web"
+            android:excludeFromRecents="true" />
 
         <!-- HOME claim, disabled by default. kiosk.enter enables it + pins it as the persistent
              preferred HOME; kiosk.exit disables it so HOME falls back to the OEM launcher. -->

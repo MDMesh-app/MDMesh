@@ -53,6 +53,20 @@ export function exitPinProblem(pin: unknown, stored: unknown): string | null {
   return EXIT_PIN_RULE;
 }
 
+/** The longest kiosk website the server takes (KioskWebUrl), in characters. */
+export const KIOSK_WEB_URL_MAX = 2048;
+
+// The host as java.net.URI reads one (the agent's and the server's rule): ASCII labels of letters, digits and hyphens
+// (a name in another script in its xn-- form), or an IP address in brackets. Then a port, and a path, query or fragment
+// without spaces.
+const KIOSK_WEB_URL = /^https:\/\/(?:[^\s/?#@[\]]*@)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.?|\[[0-9a-f:.]+\])(?::[0-9]*)?(?:[/?#]\S*)?$/i;
+
+/** A configuration can be saved with the kiosk website `url`: none, or an https address with a host. */
+export function kioskWebUrlValid(url: unknown): boolean {
+  const u = url == null ? '' : String(url).trim();
+  return u === '' || (u.length <= KIOSK_WEB_URL_MAX && KIOSK_WEB_URL.test(u));
+}
+
 /**
  * The API uses an explicit action for Location services so a console which predates the field cannot silently
  * change a saved policy to "Not managed" when it round-trips a configuration. The action is intentionally separate

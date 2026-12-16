@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Configuration, ConfigApp } from '../api/configurations';
-import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, kioskTheme } from './kiosk';
+import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, configuredKioskSummary, kioskTheme } from './kiosk';
 import type { CommandHistoryItem } from '../api/commands';
 import { configuredKioskState, forgetConfiguredKioskIds, kioskWaitsForSetup } from './kiosk';
 
@@ -183,6 +183,14 @@ describe('the configured kiosk', () => {
     });
     expect(configuredKiosk({ ...cfg, password: '' }, apps)?.hasPin).toBe(false);
     expect(JSON.parse(CONFIGURED_KIOSK_COMMAND)).toEqual({ configured: true });
+  });
+
+  it('names the website it shows instead of its apps', () => {
+    const cfg = { id: 4, name: 'Warehouse', kioskMode: true, kioskWebUrl: ' https://example.com/start ' } as Configuration;
+    const kiosk = configuredKiosk(cfg, [])!;
+    expect(kiosk.webUrl).toBe('https://example.com/start');
+    expect(configuredKioskSummary(kiosk)).toBe('https://example.com/start');
+    expect(configuredKiosk({ ...cfg, kioskWebUrl: '  ' }, [])?.webUrl).toBeUndefined();
   });
 });
 

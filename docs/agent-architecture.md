@@ -76,7 +76,7 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 
 | Area | Fields |
 |------|--------|
-| Kiosk | `mainAppId`, `kioskMode`, `kioskExit`, `kioskHome`, `kioskRecents`, `kioskNotifications`, `kioskSystemInfo`, `kioskKeyguard`, `kioskLockButtons`, `kioskLockVolume`, `password` (exit PIN: 6 to 12 digits; one saved before 0.5.0 may be any text and is applied as stored) |
+| Kiosk | `mainAppId`, `kioskMode`, `kioskExit`, `kioskHome`, `kioskRecents`, `kioskNotifications`, `kioskSystemInfo`, `kioskKeyguard`, `kioskLockButtons`, `kioskLockVolume`, `kioskWebUrl`, `password` (exit PIN: 6 to 12 digits; one saved before 0.5.0 may be any text and is applied as stored) |
 | Launcher look | `backgroundColor`, `textColor`, `iconSize` (colours: see below); also the kiosk background image (`backgroundImageFileId`, set in the Kiosk section, agent 0.5.0; see below) |
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `modifyAccounts`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
 | Location | `requestUpdates` (location capture mode) |
@@ -107,6 +107,9 @@ agents use both colours as sent.
   - **`wifiRadio`** switches the radio; `wifi` still only locks the Wi-Fi settings. See below.
   - **`kioskLockVolume`** blocks volume in kiosk (`DISALLOW_ADJUST_VOLUME`). Android mutes the device along with it,
     so it's a separate opt-in. `kioskLockButtons` blocks only the power menu.
+  - **`kioskWebUrl`** (1.13) is sent as `kiosk.webUrl`: an https website the kiosk shows in the agent's web view
+    instead of its apps. The server stores it trimmed and refuses an address that isn't https with a host (the agent
+    reads it with the same `java.net.URI` rule). `mode` and the apps are sent as before, for older agents.
   - New columns are NULL on upgrade, so revisions only change for configurations that use them, and for
     Do-not-track configurations (whose devices get one `config.apply`).
 - **1.5:** the `connectivity` section (`connectivityMode`): `adaptive` (Battery-saver, the agent's default) holds the

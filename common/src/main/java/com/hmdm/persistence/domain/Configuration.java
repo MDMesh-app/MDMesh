@@ -129,6 +129,8 @@ public class Configuration implements CustomerData, Serializable {
     private Boolean disableSafeBoot;
     @ApiModelProperty("Block volume changes while in kiosk (Android mutes the device meanwhile); sent as kiosk.features.lockVolume")
     private Boolean kioskLockVolume;
+    @ApiModelProperty("An https website the kiosk shows instead of its apps (null: an app kiosk); sent as kiosk.webUrl")
+    private String kioskWebUrl;
     @ApiModelProperty("Wi-Fi radio: null = not managed, true = turn on, false = turn off (sent as policies.wifiRadio)")
     private Boolean wifiRadio;
     @ApiModelProperty("Location services: null = not managed, true = turn on, false = turn off (sent as policies.locationServices)")
@@ -1035,6 +1037,14 @@ public class Configuration implements CustomerData, Serializable {
         this.kioskLockVolume = kioskLockVolume;
     }
 
+    public String getKioskWebUrl() {
+        return kioskWebUrl;
+    }
+
+    public void setKioskWebUrl(String kioskWebUrl) {
+        this.kioskWebUrl = kioskWebUrl;
+    }
+
     public Boolean getWifiRadio() {
         return wifiRadio;
     }
@@ -1171,6 +1181,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setDisableFactoryReset(getDisableFactoryReset());
         copy.setDisableSafeBoot(getDisableSafeBoot());
         copy.setKioskLockVolume(getKioskLockVolume());
+        copy.setKioskWebUrl(getKioskWebUrl());
         copy.setWifiRadio(getWifiRadio());
         copy.setLocationServices(getLocationServices());
         copy.setConnectivityMode(getConnectivityMode());

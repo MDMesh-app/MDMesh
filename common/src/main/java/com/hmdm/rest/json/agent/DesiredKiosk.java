@@ -25,4 +25,6 @@ public class DesiredKiosk {
     private String exitMode;
     private String password;
     private DesiredKioskTheme theme;
+    /** 1.13: an https website shown full screen instead of the apps; older agents ignore it and run the apps. */
+    private String webUrl;
 }

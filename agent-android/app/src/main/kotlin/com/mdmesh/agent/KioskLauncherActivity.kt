@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -52,6 +53,7 @@ import com.mdmesh.kiosk.OverlayAccess
 import com.mdmesh.kiosk.OverlayHide
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.sameKioskAs
+import com.mdmesh.proto.webKioskUrl
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +66,7 @@ import javax.inject.Inject
  * [KioskApplyPayload] persisted in [KioskStateStore]:
  *
  *  - `mode == "single"` → launch + pin the single allowed app ([KioskApplyPayload.pinPackage]).
+ *  - a website ([webKioskUrl], whatever the mode) → launch + pin it in [WebKioskActivity], as a single app.
  *  - `mode == "launcher"` → a themed grid of [KioskApplyPayload.allowedPackages].
  *  - no payload → an idle "managed device" screen (the agent is not in kiosk).
  *
@@ -152,7 +155,8 @@ class KioskLauncherActivity : ComponentActivity() {
             val pkg = intent.data?.schemeSpecificPart ?: return
             val p = active ?: return
             val missing = (screen as? KioskScreen.Grid)?.missingApp
-            val pinnedOnSplash = p.mode == "single" && pkg == p.pinPackage && screen is KioskScreen.Splash
+            val pinnedOnSplash =
+                p.webKioskUrl() == null && p.mode == "single" && pkg == p.pinPackage && screen is KioskScreen.Splash
             val removed = intent.action == Intent.ACTION_PACKAGE_REMOVED
             when {
                 // The single-app kiosk's missing app is back: the kiosk resumes with it.
@@ -302,7 +306,7 @@ class KioskLauncherActivity : ComponentActivity() {
      */
     private fun onReturnedToFront() {
         val p = active ?: return
-        if (p.mode != "single") return
+        if (p.mode != "single" && p.webKioskUrl() == null) return
         when {
             returns.held -> hold(p)
             // Not launchable: nothing was opened, so nothing closed or crashed. Not installed yet, it waits on the
@@ -320,9 +324,12 @@ class KioskLauncherActivity : ComponentActivity() {
     /** [pkg] is installed, launchable or not. */
     private fun isInstalled(pkg: String): Boolean = runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
-    /** The single-app kiosk's app is installed and enabled (PackageManager has a launch intent for it). */
+    /**
+     * The single-app kiosk's app is installed and enabled (PackageManager has a launch intent for it); a website kiosk
+     * always opens.
+     */
     private fun pinnedLaunchable(p: KioskApplyPayload): Boolean =
-        drawn(p).pinPackage?.let(::launchIntentFor) != null
+        p.webKioskUrl() != null || drawn(p).pinPackage?.let(::launchIntentFor) != null
 
     /**
      * [p] as drawn and opened: the agent's own app is never shown or opened in its kiosk, as its status screen closes
@@ -417,11 +424,16 @@ class KioskLauncherActivity : ComponentActivity() {
 
     private fun show(p: KioskApplyPayload): LauncherScreen {
         holding = false
-        return if (p.mode == "single" && drawn(p).pinPackage != null) launchPinned(p) else showGrid(p)
+        val pinned = p.webKioskUrl() != null || p.mode == "single" && drawn(p).pinPackage != null
+        return if (pinned) launchPinned(p) else showGrid(p)
     }
 
+    /** Launch + show what the kiosk pins: its website, or its app (single mode). */
+    private fun launchPinned(p: KioskApplyPayload): LauncherScreen =
+        p.webKioskUrl()?.let { launchWebsite(p, it) } ?: launchPinnedApp(p)
+
     /** Launch + show the pinned app (single mode), with a themed splash behind it. */
-    private fun launchPinned(p: KioskApplyPayload): LauncherScreen {
+    private fun launchPinnedApp(p: KioskApplyPayload): LauncherScreen {
         val pkg = drawn(p).pinPackage
         // Resolved here, not in the background: the app opens in the same step that decided to open it.
         val intent = pkg?.let(::launchIntentFor)
@@ -447,11 +459,18 @@ class KioskLauncherActivity : ComponentActivity() {
      */
     private fun onPendingInstallsChanged() {
         val p = active ?: return
-        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" } ?: return
+        val pkg = drawn(p).pinPackage?.takeIf { p.mode == "single" && p.webKioskUrl() == null } ?: return
         val pending = pkg in pendingInstalls
         val ended = (screen as? KioskScreen.Splash)?.installing == true && !pending && launchIntentFor(pkg) == null
         val missingButComing = pending && !isInstalled(pkg) && (screen as? KioskScreen.Grid)?.missingApp == pkg
         if (ended || missingButComing) launchPinned(p)
+    }
+
+    /** A website kiosk: the agent's own [WebKioskActivity] is its pinned app, with the splash behind it. */
+    private fun launchWebsite(p: KioskApplyPayload, url: String): LauncherScreen {
+        render(KioskScreen.Splash(palette(p), exitFor(p), packageName, Uri.parse(url).host))
+        runCatching { startActivity(WebKioskActivity.intent(this, url)) }
+        return LauncherScreen.PINNED_APP
     }
 
     /** The splash, while the pinned app [pkg] is not installed yet ([launchPinned]). */

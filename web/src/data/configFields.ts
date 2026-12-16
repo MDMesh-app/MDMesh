@@ -15,6 +15,8 @@
 //            saving never turns null into false (that would change the config revision).
 //   app    → application version id selector (mainAppId / contentAppId)
 
+import { defineMessages, type MessageDescriptor } from 'react-intl';
+
 export type FieldType =
   | 'text' | 'textarea' | 'password' | 'int' | 'enum'
   | 'switch' | 'tri' | 'flag' | 'time' | 'color' | 'app';
@@ -61,7 +63,23 @@ export interface FieldDef {
   flagLabels?: [string, string];
   min?: number;
   max?: number;
+  /** The label, help and "Learn more" as messages, which the editor shows translated; `label`, `help` and `more`
+   * hold their English for the rest of the console. */
+  text?: { label: MessageDescriptor; help: MessageDescriptor; more?: MessageDescriptor };
 }
+
+const webUrlText = defineMessages({
+  label: { id: 'configField.kioskWebUrl.label', defaultMessage: 'Website' },
+  help: { id: 'configField.kioskWebUrl.help', defaultMessage: 'An https site the kiosk shows full screen instead of its apps.' },
+  more: {
+    id: 'configField.kioskWebUrl.more',
+    defaultMessage: 'The site keeps its sign-in on the device. Links to other sites do nothing, and Back stays on the ' +
+      "site. Agents before 0.7.0 run the kiosk's apps instead. Leave it empty for an app kiosk.",
+  },
+});
+
+/** A message's English, for the parts of the console that don't translate field text yet. */
+const english = (m: MessageDescriptor): string => String(m.defaultMessage);
 
 /** Policy where true = allowed, false = blocked. */
 const ALLOW_BLOCK: TriSegment[] = [
@@ -110,6 +128,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
 
   // ── Kiosk ─────────────────────────────────────────────────────────────────
   { key: 'kioskMode', wire: 'kiosk', label: 'Kiosk mode', type: 'switch', group: 'Kiosk', enforced: true, help: 'Lock the device to the main app, or to the apps shown in kiosk.' },
+  { key: 'kioskWebUrl', label: english(webUrlText.label), type: 'text', group: 'Kiosk', enforced: true, kioskOnly: true, help: english(webUrlText.help), more: english(webUrlText.more), text: webUrlText, agent: '0.7.0' },
   { key: 'kioskExit', label: 'Kiosk exit', type: 'flag', group: 'Kiosk', enforced: true, kioskOnly: true, flagLabels: ['Hidden gesture', 'Visible button'], help: 'How to reach the exit PIN prompt: a visible button, or 7 taps top-right.' },
   { key: 'password', label: 'Kiosk exit PIN', type: 'password', group: 'Kiosk', enforced: true, kioskOnly: true, help: '6 to 12 digits, asked for when someone leaves kiosk on the device.', more: 'Leave it empty and the device has no exit (end kiosk from the console; agents before 0.3.6 let anyone leave). With agent 0.5.0, 5 wrong PINs lock the exit for 1 minute, each further 3 for longer up to 1 hour, then every wrong PIN for another hour; Clear PIN lockout on the device page ends a lockout, and so does a new PIN. Administrators get an email if the server can send email (SMTP).' },
   { key: 'kioskHome', label: 'Home button', type: 'flag', group: 'Kiosk', enforced: true, kioskOnly: true, help: 'Allow the Home button in kiosk.' },
@@ -221,7 +240,7 @@ export const PRIMARY_FIELDS = CONFIG_FIELDS.filter((f) => f.enforced || f.metada
 export const LEGACY_FIELDS = CONFIG_FIELDS.filter((f) => !f.enforced && !f.metadata && !f.enrollQr);
 /** Changing any of these re-enters/exits kiosk on every device of the configuration. */
 export const KIOSK_AFFECTING_KEYS: ReadonlySet<string> = new Set([
-  'kioskMode', 'mainAppId', 'kioskExit', 'kioskHome', 'kioskRecents', 'kioskNotifications', 'kioskSystemInfo',
+  'kioskMode', 'mainAppId', 'kioskWebUrl', 'kioskExit', 'kioskHome', 'kioskRecents', 'kioskNotifications', 'kioskSystemInfo',
   'kioskKeyguard', 'kioskLockButtons', 'kioskLockVolume', 'password', 'backgroundColor', 'backgroundImageFileId', 'textColor', 'iconSize', 'applications',
 ]);
 

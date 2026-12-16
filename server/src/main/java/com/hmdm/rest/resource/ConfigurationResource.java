@@ -45,6 +45,7 @@ import com.hmdm.rest.resource.support.KioskBackgroundImageInfo;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.KioskExitPin;
+import com.hmdm.util.KioskWebUrl;
 import com.hmdm.util.FileUtil;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -240,7 +241,9 @@ public class ConfigurationResource {
                     "ordinary saves preserve the stored Location-services policy. " +
                     "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
                     "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
-                    "is refused with HTTP 400. Spaces at either end of the name are removed; a blank name or one " +
+                    "is refused with HTTP 400. kioskWebUrl (the website a kiosk shows instead of its apps) is an https " +
+                    "address with a host, at most 2048 characters, or empty for an app kiosk; spaces at either end " +
+                    "are removed, and another value is refused with HTTP 400. Spaces at either end of the name are removed; a blank name or one " +
                     "over 100 characters is refused with HTTP 400, and one the customer's other configurations " +
                     "use, ignoring case and spaces at either end, with error.duplicate.configuration (as on copy). " +
                     "Every 400 carries an ERROR whose message says why."
@@ -266,6 +269,7 @@ public class ConfigurationResource {
         }
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
+        validateKioskWebUrl(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
         KioskBackgroundImageAssets.Applied imageApplied = null;
         // The file the save chose, held from the image check until the save is written or fails.
@@ -418,6 +422,13 @@ public class ConfigurationResource {
     static void validateKioskPin(Configuration c, Configuration stored) {
         String problem = KioskExitPin.problem(c.getPassword(), stored == null ? null : stored.getPassword());
         if (problem != null) throw badRequest(problem);
+    }
+
+    /** The kiosk website is stored trimmed (null when blank), and must follow {@link KioskWebUrl}. */
+    static void validateKioskWebUrl(Configuration c) {
+        String problem = KioskWebUrl.problem(c.getKioskWebUrl());
+        if (problem != null) throw badRequest(problem);
+        c.setKioskWebUrl(KioskWebUrl.normalize(c.getKioskWebUrl()));
     }
 
     /** fit is fill, fit or null; a focal coordinate is null or a number from 0 to 1 (NaN and infinities refused). */

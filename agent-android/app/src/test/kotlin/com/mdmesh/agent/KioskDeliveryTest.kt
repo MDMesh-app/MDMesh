@@ -30,6 +30,17 @@ class KioskDeliveryTest {
         assertEquals(KioskDelivery.APPLY, KioskDelivery.of(grid, grid.copy()))
     }
 
+    @Test fun `the same website again only keeps the pin, whatever the mode`() {
+        val site = grid.copy(webUrl = "https://example.com/")
+        assertEquals(KioskDelivery.PIN_ONLY, KioskDelivery.of(site, site.copy()))
+        assertEquals(KioskDelivery.APPLY, KioskDelivery.of(site, site.copy(webUrl = "https://example.org/")))
+    }
+
+    @Test fun `a website the agent can't read runs the kiosk's apps, so a grid is applied again`() {
+        val http = grid.copy(webUrl = "http://example.com/")
+        assertEquals(KioskDelivery.APPLY, KioskDelivery.of(http, http.copy()))
+    }
+
     @Test fun `single mode without a package shows the grid, so it is applied again`() {
         val noPin = single.copy(pinPackage = null)
         assertEquals(KioskDelivery.APPLY, KioskDelivery.of(noPin, noPin.copy()))

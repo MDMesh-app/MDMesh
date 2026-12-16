@@ -3447,4 +3447,12 @@
         <rollback>ALTER TABLE configurations DROP COLUMN modifyAccounts;</rollback>
     </changeSet>
 
+    <changeSet id="26.12.16-configurations-kioskWebUrl" author="Medpus" context="common">
+        <comment>Column,new: configurations#kioskWebUrl (sent as kiosk.webUrl, protocol 1.13: an https website the kiosk
+            shows full screen instead of its apps). No DEFAULT: NULL = an app kiosk, so existing configurations keep
+            their revision.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN kioskWebUrl TEXT;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN kioskWebUrl;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

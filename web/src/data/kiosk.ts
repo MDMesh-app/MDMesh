@@ -101,6 +101,8 @@ export interface ConfiguredKiosk {
   hasPin: boolean;
   /** The configuration locks the volume buttons (kioskLockVolume). */
   lockVolume: boolean;
+  /** The website the kiosk shows instead of its apps (kioskWebUrl), on agents from 0.7.0. */
+  webUrl?: string;
   /** The kiosk's apps, main app first, with the names the configuration shows. */
   apps: { pkg: string; name: string }[];
   /** The configuration sets a main app, but it isn't an app set to Install and shown in kiosk, so the kiosk leaves it out. */
@@ -136,12 +138,14 @@ export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): Configur
   }
   const others = [...new Set(eligible.map((a) => a.pkg!.trim()))].filter((p) => p !== mainPkg).sort();
   const allowed = mainPkg ? [mainPkg, ...others] : others;
+  const webUrl = typeof cfg.kioskWebUrl === 'string' ? cfg.kioskWebUrl.trim() : '';
   return {
     mode: mainPkg && allowed.length === 1 ? 'single' : 'launcher',
     ...(mainPkg ? { pinPackage: mainPkg } : {}),
     exitMode: cfg.kioskExit === true ? 'visible' : 'gesture',
     hasPin: typeof cfg.password === 'string' && cfg.password !== '',
     lockVolume: cfg.kioskLockVolume === true,
+    ...(webUrl ? { webUrl } : {}),
     apps: allowed.map((pkg) => ({ pkg, name: names.get(pkg) ?? pkg })),
     mainAppLeftOut: mainAppId != null && !mainPkg,
   };
@@ -150,8 +154,9 @@ export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): Configur
 /** Return to configured kiosk: the server builds each device's kiosk from its configuration when it picks it up. */
 export const CONFIGURED_KIOSK_COMMAND = '{"configured":true}';
 
-/** "Pinned to Signage Player" / "Launcher grid with 3 apps": what the configured kiosk shows. */
+/** "Pinned to Signage Player" / "Launcher grid with 3 apps" / the website's address: what the configured kiosk shows. */
 export function configuredKioskSummary(k: ConfiguredKiosk): string {
+  if (k.webUrl) return k.webUrl;
   if (k.mode === 'single') return `Pinned to ${k.apps[0]?.name ?? k.pinPackage}`;
   const n = k.apps.length;
   return `Launcher grid with ${n} app${n === 1 ? '' : 's'}`;

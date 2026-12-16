@@ -36,6 +36,8 @@ import {
   hasLegacyPin,
   hasNoPin,
   isLocked,
+  KIOSK_WEB_URL_MAX,
+  kioskWebUrlValid,
   locationServicesAction,
 } from '../data/configurationRules';
 import { configuredKiosk } from '../data/kiosk';
@@ -107,6 +109,15 @@ import { devicesBlockingDelete, plural, usedByLine, wipedOnly, wipedOnlyLine } f
 import { WATCH_MS, type ConfigWatch } from './configurations/watch';
 import './ConfigEditorPage.css';
 import { apiErrorText } from '../api/errorText';
+
+const webUrlRule = defineMessage<{ max: number }>({
+  id: 'configEditor.kiosk.webUrlRule',
+  defaultMessage: 'The website must be an https address with a host name, such as https://example.com/, at most {max} characters.',
+});
+const webUrlMessages = defineMessages({
+  meta: { id: 'configEditor.kiosk.webUrlMeta', defaultMessage: 'Check website' },
+  toastTitle: { id: 'configEditor.kiosk.webUrlToastTitle', defaultMessage: 'Check the website' },
+});
 
 const qrInvalid = defineMessages({
   note: { id: 'configEditor.enrollment.qrInvalid', defaultMessage: 'Not one JSON object yet. Fix it to save.' },
@@ -331,6 +342,7 @@ type Item = { eyebrow: string; help?: string; kiosk?: boolean } | string;
 const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = {
   kiosk: [
     'kioskMode',
+    'kioskWebUrl',
     { eyebrow: 'Buttons and system screens', kiosk: true },
     'kioskHome',
     'kioskRecents',
@@ -530,6 +542,8 @@ function Editor({
   const qrEdited = norm(draft.qrParameters) !== norm(baseline.qrParameters);
   const pinProblem = readOnly ? null : exitPinProblem(draft.password, isNew ? null : baseline.password);
   const legacyPin = !pinProblem && hasLegacyPin(draft);
+  const webUrlProblem =
+    readOnly || kioskWebUrlValid(draft.kioskWebUrl) ? null : intl.formatMessage(webUrlRule, { max: KIOSK_WEB_URL_MAX });
 
   const deviceCount = isNew ? 0 : affectedDeviceCount(syncRow);
   const kioskKeys = isNew ? [] : kioskAffectingChanges(baseline, draft);
@@ -553,7 +567,9 @@ function Editor({
     kiosk: {
       meta: pinProblem
         ? 'Check PIN'
-        : kioskChanged
+        : webUrlProblem
+          ? intl.formatMessage(webUrlMessages.meta)
+          : kioskChanged
           ? changedLabel(kioskChanged)
           : defaultPin
             ? 'Default PIN'
@@ -562,7 +578,7 @@ function Editor({
               : legacyPin
                 ? 'Old PIN'
                 : '',
-      metaTone: pinProblem ? 'alert' : !kioskChanged && (defaultPin || noPin || legacyPin) ? 'warn' : 'default',
+      metaTone: pinProblem || webUrlProblem ? 'alert' : !kioskChanged && (defaultPin || noPin || legacyPin) ? 'warn' : 'default',
     },
     network: { meta: changedLabel(changedIn('network')) },
     security: { meta: changedLabel(changedIn('security')) },
@@ -641,6 +657,12 @@ function Editor({
       toast.push('err', 'Check the exit PIN', pinProblem);
       focusSection('kiosk');
       document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    if (webUrlProblem) {
+      toast.push('err', intl.formatMessage(webUrlMessages.toastTitle), webUrlProblem);
+      focusSection('kiosk');
+      document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-kioskWebUrl"]`)?.focus({ preventScroll: true });
       return;
     }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
@@ -723,9 +745,12 @@ function Editor({
   const row = (key: string, opts: { divider?: boolean } = {}) => {
     const def = FIELD[key];
     if (!def) return null;
-    // A PIN that stops the save stays editable with kiosk off, so it can be fixed or cleared without turning kiosk on.
-    const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null);
-    const help = HELP[key] ?? def.help;
+    // A PIN or website that stops the save stays editable with kiosk off, so it can be fixed or cleared without turning
+    // kiosk on.
+    const webUrlNote = key === 'kioskWebUrl' && webUrlProblem != null;
+    const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null) && !webUrlNote;
+    const help = HELP[key] ?? (def.text ? intl.formatMessage(def.text.help) : def.help);
+    const more = def.text?.more ? intl.formatMessage(def.text.more) : def.more;
     let qrNote: { tone: 'alert' | 'warn'; text: string } | null = null;
     if (key === 'qrParameters') {
       const parsed = parseExtraQrParameters(draft.qrParameters);
@@ -751,8 +776,8 @@ function Editor({
       <FieldRow
         key={key}
         id={`${ids}-${key}`}
-        label={def.label}
-        help={<FieldHelp text={help} more={def.more} />}
+        label={def.text ? intl.formatMessage(def.text.label) : def.label}
+        help={<FieldHelp text={help} more={more} />}
         adornment={
           def.agent || (changed.has(key) && !readOnly) ? (
             <>
@@ -763,11 +788,15 @@ function Editor({
         }
         disabled={off}
         divider={opts.divider}
-        className={def.type === 'textarea' ? 'v2-cfged-row--wide' : undefined}
+        className={def.type === 'textarea' || key === 'kioskWebUrl' ? 'v2-cfged-row--wide' : undefined}
         below={
           showPinWarn ? (
             <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
               {pinWarn}
+            </Callout>
+          ) : webUrlNote ? (
+            <Callout tone="alert" icon={<IconWarning size={16} />}>
+              {webUrlProblem}
             </Callout>
           ) : qrNote ? (
             <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
@@ -787,7 +816,7 @@ function Editor({
             helpId={helpId}
             apps={apps}
             assigned={allowed}
-            tone={showPinWarn ? (pinProblem ? 'invalid' : 'warn') : qrNote ? (qrNote.tone === 'alert' ? 'invalid' : 'warn') : undefined}
+            tone={showPinWarn ? (pinProblem ? 'invalid' : 'warn') : webUrlNote ? 'invalid' : qrNote ? (qrNote.tone === 'alert' ? 'invalid' : 'warn') : undefined}
           />
         )}
       </FieldRow>

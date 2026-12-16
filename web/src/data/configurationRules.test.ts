@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Configuration } from '../api/configurations';
-import { EXIT_PIN_RULE, exitPinProblem, exitPinValid, hasLegacyPin, locationServicesAction } from './configurationRules';
+import {
+  EXIT_PIN_RULE,
+  KIOSK_WEB_URL_MAX,
+  exitPinProblem,
+  exitPinValid,
+  hasLegacyPin,
+  kioskWebUrlValid,
+  locationServicesAction,
+} from './configurationRules';
 
 describe('locationServicesAction', () => {
   it('marks every explicit editor selection so the server can distinguish it from an older client omission', () => {
@@ -37,5 +45,24 @@ describe('the exit PIN rule (as the server checks it)', () => {
     expect(hasLegacyPin(c('482139'))).toBe(false);
     expect(hasLegacyPin(c(undefined))).toBe(false);
     expect(hasLegacyPin(c('4931', false))).toBe(false);
+  });
+});
+
+// The same cases as the server's KioskWebUrlTest and the agent's KioskPayloadTest.
+describe('the kiosk website rule (as the server and the agent read it)', () => {
+  it('takes an https address with a host, or none', () => {
+    for (const ok of [null, undefined, '', '   ', 'https://example.com/', 'https://example.com', 'HTTPS://Example.COM/a?b=1#c',
+      'https://127.0.0.1:8443/', 'https://[::1]:8443/', 'https://xn--bcher-kva.example/', '  https://example.com/  ']) {
+      expect(kioskWebUrlValid(ok), String(ok)).toBe(true);
+    }
+  });
+
+  it('refuses anything else', () => {
+    const tooLong = 'https://example.com/' + 'a'.repeat(KIOSK_WEB_URL_MAX);
+    for (const bad of ['http://example.com/', 'example.com', 'https://', 'https:///start', 'ftp://example.com/',
+      'javascript:alert(1)', 'https://bücher.example/', 'https://my_host.example/', 'https://exa mple.com/',
+      'https://example.com/a b', tooLong]) {
+      expect(kioskWebUrlValid(bad), bad).toBe(false);
+    }
   });
 });

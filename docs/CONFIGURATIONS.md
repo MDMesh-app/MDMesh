@@ -46,7 +46,7 @@ The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) 
 
 ### Kiosk
 
-Locks devices to the apps you choose. See [Kiosk mode](KIOSK.md).
+Locks devices to the apps you choose, or to one website (agent 0.7.0). See [Kiosk mode](KIOSK.md).
 
 ### Network and Security
 

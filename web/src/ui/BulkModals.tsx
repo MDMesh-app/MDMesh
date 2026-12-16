@@ -33,6 +33,7 @@ import {
   EXIT_PIN_HELP,
   EXIT_PIN_PLACEHOLDER,
   kioskBlocker,
+  kioskShowsSomething,
   kioskTheme,
   type ConfiguredKiosk,
   type KioskChoice,
@@ -130,7 +131,7 @@ async function loadKioskGroups(
     } else {
       const kiosk = configuredKiosk(cfg, await getConfigurationApps(cid));
       groups.push(
-        kiosk && kiosk.apps.length
+        kiosk && kioskShowsSomething(kiosk)
           ? { key, name: cfg.name, ids, kiosk }
           : { key, name: cfg.name, ids, kiosk: null, skip: 'no app is set to Install and shown in kiosk' },
       );

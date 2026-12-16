@@ -19,6 +19,8 @@ function openControl({
   agentVersion = '0.7.0',
   dynamic = { kioskActive, kioskWaitsFor } as Record<string, unknown>,
   tab = 'control',
+  config = CONFIG as Record<string, unknown>,
+  apps = APPS as unknown[],
 } = {}) {
   stubApi((path) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
@@ -34,8 +36,8 @@ function openControl({
         lastCommand: { id: 5, status: 'done', detail: JSON.stringify({ revision: 'a'.repeat(64), outcomes: { kiosk: kioskOutcome } }) },
       };
     }
-    if (p === `/configurations/${CONFIG.id}`) return CONFIG;
-    if (p === `/configurations/applications/${CONFIG.id}`) return APPS;
+    if (p === `/configurations/${CONFIG.id}`) return config;
+    if (p === `/configurations/applications/${CONFIG.id}`) return apps;
     if (p === `/agent/v1/devices/${DEVICE.number}/commands`) return [];
     return null;
   });
@@ -65,6 +67,18 @@ describe('a configured kiosk held for the setup wizard', () => {
     await settled();
     expect(screen.queryByText(WAITING)).toBeNull();
     expect(screen.queryByText(COVERS)).toBeNull();
+  });
+});
+
+describe('a website kiosk with no app shown in kiosk', () => {
+  it('offers Return to configured kiosk', async () => {
+    openControl({ kioskWaitsFor: null, config: { id: 3, name: 'Front desk', kioskMode: true, kioskWebUrl: 'https://example.com/' }, apps: [] });
+    await screen.findByRole('button', { name: 'Return to configured kiosk' });
+    await settled();
+    expect(screen.queryByText(/nothing to show/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to configured kiosk' }));
+    await screen.findByRole('dialog', { name: 'Return to configured kiosk?' });
+    await settled();
   });
 });
 

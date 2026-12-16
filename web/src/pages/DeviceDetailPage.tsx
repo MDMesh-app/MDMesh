@@ -84,6 +84,7 @@ import { DeviceProvider } from '../ext/useDevice';
 import {
   configuredKiosk,
   configuredKioskState,
+  kioskShowsSomething,
   kioskWaitsForSetup,
   setupWaitMessages,
 } from '../data/kiosk';
@@ -909,7 +910,7 @@ export function DeviceDetailPage() {
     };
   } else if (!kiosk) {
     kioskReturn = { offered: true, disabled: true, onReturn: openReturn, hint: `Loading the kiosk that ${cfgMid} defines…` };
-  } else if (kiosk.apps.length === 0) {
+  } else if (!kioskShowsSomething(kiosk)) {
     kioskReturn = {
       offered: true,
       disabled: true,

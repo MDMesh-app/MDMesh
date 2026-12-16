@@ -1,7 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONFIG_FIELDS } from './configFields';
+import { CONFIG_FIELDS, KIOSK_AFFECTING_KEYS } from './configFields';
+
+describe('Website field', () => {
+  const field = CONFIG_FIELDS.find((f) => f.key === 'kioskWebUrl');
+
+  // Sent as kiosk.webUrl inside the kiosk block, so a change re-applies the kiosk like a new main app.
+  it('is a kiosk setting that needs agent 0.7.0', () => {
+    expect(field?.type).toBe('text');
+    expect(field?.group).toBe('Kiosk');
+    expect(field?.kioskOnly).toBe(true);
+    expect(field?.agent).toBe('0.7.0');
+    expect(KIOSK_AFFECTING_KEYS.has('kioskWebUrl')).toBe(true);
+  });
+});
 
 describe('Factory reset field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'disableFactoryReset');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Configuration, ConfigApp } from '../api/configurations';
-import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, configuredKioskSummary, kioskTheme } from './kiosk';
+import { CONFIGURED_KIOSK_COMMAND, configuredKiosk, configuredKioskSummary, kioskShowsSomething, kioskTheme } from './kiosk';
 import type { CommandHistoryItem } from '../api/commands';
 import { configuredKioskState, forgetConfiguredKioskIds, kioskWaitsForSetup } from './kiosk';
 
@@ -191,6 +191,13 @@ describe('the configured kiosk', () => {
     expect(kiosk.webUrl).toBe('https://example.com/start');
     expect(configuredKioskSummary(kiosk)).toBe('https://example.com/start');
     expect(configuredKiosk({ ...cfg, kioskWebUrl: '  ' }, [])?.webUrl).toBeUndefined();
+  });
+
+  // Return to configured kiosk is offered for a website kiosk even with no app shown in kiosk.
+  it('has something to show with a website or an app, and nothing with neither', () => {
+    const cfg = { id: 4, name: 'Warehouse', kioskMode: true } as Configuration;
+    expect(kioskShowsSomething(configuredKiosk({ ...cfg, kioskWebUrl: 'https://example.com/' }, [])!)).toBe(true);
+    expect(kioskShowsSomething(configuredKiosk(cfg, [])!)).toBe(false);
   });
 });
 

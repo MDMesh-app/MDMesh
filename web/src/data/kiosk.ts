@@ -151,6 +151,11 @@ export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): Configur
   };
 }
 
+/** Whether the configured kiosk has something to show: its website, or an app shown in kiosk. */
+export function kioskShowsSomething(k: ConfiguredKiosk): boolean {
+  return k.apps.length > 0 || k.webUrl !== undefined;
+}
+
 /** Return to configured kiosk: the server builds each device's kiosk from its configuration when it picks it up. */
 export const CONFIGURED_KIOSK_COMMAND = '{"configured":true}';
 

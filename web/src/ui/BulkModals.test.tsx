@@ -53,6 +53,32 @@ describe('bulk Return to configured kiosk', () => {
     expect(sent).toEqual([{ deviceIds: [1, 2], command: { type: 'kiosk.enter', payload: '{"configured":true}' } }]);
   });
 
+  it('offers a website kiosk that has no app shown in kiosk', async () => {
+    const sent: unknown[] = [];
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/configurations/search') {
+        return [{ id: 3, name: 'Scanners', kioskMode: true, kioskWebUrl: 'https://example.com/' }];
+      }
+      if (p === '/private/configurations/applications/3') return [];
+      if (p === '/private/agent/v1/bulk/commands') {
+        sent.push(JSON.parse(String(init?.body)));
+        return { queued: 2, skipped: [] };
+      }
+      return null;
+    });
+    render(
+      <ToastProvider>
+        <RunActionModal deviceIds={[1, 2]} devices={DEVICES} onClose={() => undefined} onDone={() => undefined} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Return 2 devices to configured kiosk' }));
+    await settled();
+    expect(sent).toEqual([{ deviceIds: [1, 2], command: { type: 'kiosk.enter', payload: '{"configured":true}' } }]);
+  });
+
   it('says a refusal in words, as one sentence', async () => {
     const fetch = stubApi((path) => {
       const p = new URL(path, 'http://console').pathname.replace('/rest', '');

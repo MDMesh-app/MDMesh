@@ -19,10 +19,18 @@ import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Test;
 
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -30,13 +38,14 @@ import static org.junit.Assert.assertTrue;
  * The configuration for new devices (GET and PUT /private/settings/newDevices) on real PostgreSQL, on an install with
  * one customer: set and cleared with no other setting changed, only to a configuration the user may use, only with the
  * settings permission, and only cleared once there are several customers; and a code made without a configuration is
- * refused while there is none.
+ * refused while there is none. Clearing it while codes that name no configuration still work stops them, once asked.
  *
  * <p>Runs when MDMESH_TEST_PG_URL is set ({@link PgDatabase}).</p>
  */
 public class NewDevicesSettingPgTest {
 
     private static final int CUSTOMER = 1;
+    private static final String CODES = "ERROR error.enrollment.default.codes";
     private static final String SETTING = "SELECT coalesce(newDeviceConfigurationId::text, 'none') || ' '"
             + " || createNewDevices FROM settings WHERE customerId = " + CUSTOMER;
 
@@ -48,7 +57,8 @@ public class NewDevicesSettingPgTest {
 
     @Before
     public void setUp() throws Exception {
-        DB.sql("DELETE FROM settings WHERE customerId = " + CUSTOMER);
+        DB.sql("DELETE FROM settings WHERE customerId = " + CUSTOMER,
+                "DELETE FROM agentEnrollmentToken WHERE customerId = " + CUSTOMER);
         lobby = DB.configuration(CUSTOMER, "Lobby " + UUID.randomUUID());
         userId = DB.user(CUSTOMER, PgDatabase.ORG_ADMIN, true);
         as("settings", "edit_devices");
@@ -134,6 +144,107 @@ public class NewDevicesSettingPgTest {
 
         DB.sql("UPDATE settings SET createNewDevices = true WHERE customerId = " + CUSTOMER);
         assertEquals(Response.ResponseStatus.OK, admin().mintToken(new AgentEnrollmentToken()).getStatus());
+    }
+
+    @Test
+    public void clearingItCountsTheCodesThatUseItAndStopsOnlyThoseOnceAsked() throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        long until = System.currentTimeMillis() + 3_600_000L;
+        int[] usingIt = {DB.code(CUSTOMER, null, 1, 0, until, null), DB.code(CUSTOMER, null, 3, 1, until, null)};
+        int named = DB.code(CUSTOMER, lobby, 1, 0, until, null);
+        int expired = DB.code(CUSTOMER, null, 1, 0, 1L, null);
+        int usedUp = DB.code(CUSTOMER, null, 1, 1, until, null);
+        int stopped = DB.code(CUSTOMER, null, 1, 0, until, 5L);
+
+        Response refused = settings().updateNewDevices(newDevices(null));
+        assertEquals(CODES, answer(refused));
+        assertEquals("only live codes that name no configuration", 2, refused.getData());
+        assertEquals("nothing changed", lobby + " true", DB.text(SETTING));
+        assertEquals(1, DB.scalar("SELECT count(*) FROM agentEnrollmentToken WHERE revokedAt IS NOT NULL"));
+
+        // Another admin makes one before this one confirms: it is stopped too
+        int meanwhile = DB.code(CUSTOMER, null, 1, 0, until, null);
+        assertEquals("OK null", answer(settings().updateNewDevices(clear(true))));
+        assertEquals("none false", DB.text(SETTING));
+        for (int code : new int[] {usingIt[0], usingIt[1], meanwhile}) {
+            assertNotNull(DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = " + code));
+        }
+        for (int code : new int[] {named, expired, usedUp}) {
+            assertNull(DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = " + code));
+        }
+        assertEquals("5", DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = " + stopped));
+    }
+
+    @Test
+    public void withNoLiveCodeThatUsesItItClearsAtOnce() throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        long until = System.currentTimeMillis() + 3_600_000L;
+        int named = DB.code(CUSTOMER, lobby, 1, 0, until, null);
+        DB.code(CUSTOMER, null, 1, 0, 1L, null);
+
+        assertEquals("OK null", answer(settings().updateNewDevices(newDevices(null))));
+        assertEquals("none false", DB.text(SETTING));
+        assertNull(DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = " + named));
+    }
+
+    /** A code is being made, its settings read, when another admin clears them: the clear waits, then counts it. */
+    @Test
+    public void aCodeBeingMadeWhenItIsClearedIsCounted() throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection c = DB.connect(); Statement s = c.createStatement()) {
+            c.setAutoCommit(false);
+            s.execute("SELECT 1 FROM settings WHERE customerId = " + CUSTOMER + " FOR SHARE");  // as the mint does
+            s.execute("INSERT INTO agentEnrollmentToken (token, customerId, createdAt, expiresAt) VALUES "
+                    + "('being-made', " + CUSTOMER + ", 0, " + (System.currentTimeMillis() + 3_600_000L) + ")");
+            Future<Response> cleared = pool.submit(asUser(() -> settings().updateNewDevices(newDevices(null))));
+            DB.awaitLockWaits(1, cleared);
+            c.commit();
+            Response r = cleared.get(30, TimeUnit.SECONDS);
+            assertEquals(CODES, answer(r));
+            assertEquals(1, r.getData());
+            assertEquals(lobby + " true", DB.text(SETTING));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Another admin is clearing it when a code is made: the mint waits, then finds no configuration for new devices. */
+    @Test
+    public void aCodeMadeWhileItIsClearedIsRefused() throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection c = DB.connect(); Statement s = c.createStatement()) {
+            c.setAutoCommit(false);
+            s.execute("SELECT 1 FROM settings WHERE customerId = " + CUSTOMER + " FOR UPDATE");  // as the clear does
+            s.execute("UPDATE settings SET newDeviceConfigurationId = NULL, createNewDevices = false WHERE customerId = "
+                    + CUSTOMER);
+            Future<Response> minted = pool.submit(asUser(() -> admin().mintToken(new AgentEnrollmentToken())));
+            DB.awaitLockWaits(1, minted);
+            c.commit();
+            assertEquals("ERROR error.enrollment.no.default", answer(minted.get(30, TimeUnit.SECONDS)));
+            assertEquals(0, DB.scalar("SELECT count(*) FROM agentEnrollmentToken"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** {@code call} as the test's user, on whichever thread runs it. */
+    private <T> Callable<T> asUser(Callable<T> call) {
+        return () -> {
+            SecurityContext.init(Fakes.user(userId, CUSTOMER, "settings", "edit_devices"));
+            try {
+                return call.call();
+            } finally {
+                SecurityContext.release();
+            }
+        };
+    }
+
+    private static SettingsResource.NewDevices clear(boolean stopCodes) {
+        SettingsResource.NewDevices body = newDevices(null);
+        body.stopCodes = stopCodes;
+        return body;
     }
 
     private void as(String... permissions) {

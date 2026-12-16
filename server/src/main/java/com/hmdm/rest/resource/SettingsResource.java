@@ -95,6 +95,8 @@ public class SettingsResource {
         public Integer configurationId;
         /** Its name. */
         public String name;
+        /** PUT, clearing it: also stop the codes that name no configuration, which would no longer enroll. */
+        public boolean stopCodes;
     }
 
     // =================================================================================================================
@@ -134,7 +136,9 @@ public class SettingsResource {
             notes = "Sets it to {configurationId}, a configuration the user may use, and turns creating new devices "
                     + "on; null sets none and turns it off. No other setting changes. Needs settings; with several "
                     + "customers it can only be cleared. An unknown configuration is refused with "
-                    + "error.configuration.not.found."
+                    + "error.configuration.not.found. Clearing it while codes that name no configuration still work is "
+                    + "refused with error.enrollment.default.codes and their number as data, unless stopCodes is true: "
+                    + "then they are stopped with it."
     )
     @PUT
     @Path("/newDevices")
@@ -153,8 +157,8 @@ public class SettingsResource {
             return Response.ERROR("error.configuration.not.found");
         }
         try {
-            commonDAO.saveNewDeviceConfiguration(body.configurationId);
-            return Response.OK();
+            int codes = commonDAO.saveNewDeviceConfiguration(body.configurationId, body.stopCodes);
+            return codes > 0 ? Response.ERROR("error.enrollment.default.codes", codes) : Response.OK();
         } catch (RuntimeException e) {
             // Deleted since the check above
             if (SqlErrors.violates(e, SqlErrors.FOREIGN_KEY_VIOLATION, NEW_DEVICES_KEY)) {

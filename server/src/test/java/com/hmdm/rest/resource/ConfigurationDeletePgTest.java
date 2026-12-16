@@ -292,10 +292,7 @@ public class ConfigurationDeletePgTest {
     }
 
     private int token(int configurationId, int maxUses, int useCount, long expiresAt, Long revokedAt) throws Exception {
-        return DB.scalar("INSERT INTO agentEnrollmentToken (token, customerId, used, createdAt, expiresAt, "
-                + "configurationId, maxUses, useCount, revokedAt) VALUES (md5(random()::text), " + customer + ", "
-                + (useCount >= maxUses) + ", 0, " + expiresAt + ", " + configurationId + ", " + maxUses + ", "
-                + useCount + ", " + revokedAt + ") RETURNING id");
+        return DB.code(customer, configurationId, maxUses, useCount, expiresAt, revokedAt);
     }
 
     private static String answer(Response r) {

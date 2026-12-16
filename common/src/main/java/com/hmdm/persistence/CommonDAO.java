@@ -28,6 +28,7 @@ import com.hmdm.persistence.domain.*;
 import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
+import org.mybatis.guice.transactional.Transactional;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.SecurityException;
 
@@ -94,12 +95,31 @@ public class CommonDAO extends AbstractDAO<Settings> {
         });
     }
 
-    /** Sets the current customer's configuration for new devices (null: none), and creates new devices only with one. */
-    public void saveNewDeviceConfiguration(Integer configurationId) {
+    /**
+     * Sets the current customer's configuration for new devices (null: none), and creates new devices only with one.
+     * Clearing it while codes that name no configuration still work changes nothing and returns how many, unless
+     * {@code stopCodes} stops them in the same transaction. The settings are locked first, as code creation reads them,
+     * so a code made meanwhile is counted (and stopped), or refused for want of a configuration.
+     *
+     * @return 0 when saved, else the codes that keep it from being cleared
+     */
+    @Transactional
+    public int saveNewDeviceConfiguration(Integer configurationId, boolean stopCodes) {
+        if (configurationId == null) {
+            int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
+            long now = System.currentTimeMillis();
+            this.mapper.lockSettings(customerId);
+            int codes = this.mapper.countDefaultCodes(customerId, now);
+            if (codes > 0 && !stopCodes) {
+                return codes;
+            }
+            this.mapper.stopDefaultCodes(customerId, now);
+        }
         Settings settings = new Settings();
         settings.setNewDeviceConfigurationId(configurationId);
         settings.setCreateNewDevices(configurationId != null);
         insertRecord(settings, this.mapper::saveNewDeviceSettings);
+        return 0;
     }
 
     /**

@@ -162,6 +162,19 @@ public interface CommonMapper {
             "createNewDevices = EXCLUDED.createNewDevices, newDeviceConfigurationId = EXCLUDED.newDeviceConfigurationId"})
     void saveNewDeviceSettings(Settings settings);
 
+    /** Locks the customer's settings, which a code made without a configuration reads under a share lock. */
+    @Select({"SELECT customerId FROM settings WHERE customerId = #{customerId} FOR UPDATE"})
+    Integer lockSettings(@Param("customerId") int customerId);
+
+    /** The customer's codes that name no configuration (so use the one for new devices) and still work at now. */
+    String DEFAULT_CODES = "customerId = #{customerId} AND configurationId IS NULL AND " + AgentEnrollmentTokenMapper.LIVE;
+
+    @Select({"SELECT count(*) FROM agentEnrollmentToken WHERE " + DEFAULT_CODES})
+    int countDefaultCodes(@Param("customerId") int customerId, @Param("now") long now);
+
+    @Update({"UPDATE agentEnrollmentToken SET revokedAt = #{now} WHERE " + DEFAULT_CODES})
+    int stopDefaultCodes(@Param("customerId") int customerId, @Param("now") long now);
+
     @Select({"SELECT COUNT(*) FROM settings"})
     int getSettingsCount();
 

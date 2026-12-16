@@ -270,6 +270,17 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void modify_accounts_is_a_direct_allow_block_policy_and_null_is_unmanaged() {
+        Configuration c = policiesConfig();
+        c.setModifyAccounts(false);
+        assertEquals(Boolean.FALSE, build(c, Collections.emptyList()).getPolicies().get("modifyAccounts"));
+        c.setModifyAccounts(true);
+        assertEquals(Boolean.TRUE, build(c, Collections.emptyList()).getPolicies().get("modifyAccounts"));
+        c.setModifyAccounts(null);
+        assertFalse(build(c, Collections.emptyList()).getPolicies().containsKey("modifyAccounts"));
+    }
+
+    @Test
     public void factory_reset_alone_changes_the_revision() {
         // The whole point of the persisted column: toggling it must re-apply, so it must move the revision.
         DesiredConfig blocked = build(policiesConfig(), Collections.emptyList());

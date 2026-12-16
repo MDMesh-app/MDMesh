@@ -58,6 +58,9 @@ class EnrollmentHideOrderTest {
         var due = false
         var dialogs = "shown"
 
+        /** Launchers whose record can't be saved: the save of the list fails. */
+        var unsaved = emptyList<String>()
+
         /** The process dies during this restart: after it is done, before anything that follows. */
         var dieAtRestart = 0
 
@@ -67,6 +70,10 @@ class EnrollmentHideOrderTest {
             calls += "hide $pkg"
             if (pkg in hideable) hidden += pkg
             return pkg in hidden
+        }
+        override fun rememberLaunchers(targets: List<String>): List<String> {
+            calls += "remember $targets"
+            return targets.filter { it in unsaved }
         }
         override fun isHidden(pkg: String) = pkg in hidden
         override fun due() = due
@@ -115,7 +122,11 @@ class EnrollmentHideOrderTest {
     @Test fun `crash dialogs held back, then the hide, the wizard restarted until setup completes`() = runTest {
         val device = FakeDevice(installed = setOf("com.tblenovo.setup"))
         EnrollmentHiddenApps.start(lenovo, device, progress, this)
-        assertEquals("hidden before it returns", listOf("hold", "hide com.tblenovo.setup"), device.calls)
+        assertEquals(
+            "launchers saved, then hidden before it returns",
+            listOf("remember [com.tblenovo.setup]", "hold", "hide com.tblenovo.setup"),
+            device.calls,
+        )
         advanceTimeBy(5_001)
         assertEquals(1, device.restarts)
         device.due = true
@@ -123,6 +134,19 @@ class EnrollmentHideOrderTest {
         assertEquals(1, device.restarts)
         assertEquals("shown", device.dialogs)
         assertNull("nothing left to resume", progress.state)
+    }
+
+    @Test fun `a launcher whose record can't be saved isn't hidden, and the server is told why`() = runTest {
+        val device = FakeDevice(installed = lenovo.toSet())
+        device.unsaved = listOf("com.aura.oobe.lenovo")
+        EnrollmentHiddenApps.start(lenovo, device, progress, this)
+        device.due = true
+        advanceUntilIdle()
+        assertEquals(setOf("com.tblenovo.setup"), device.hidden)
+        assertEquals(
+            listOf("com.aura.oobe.lenovo: a launcher, and the agent couldn't save it to show again"),
+            device.reports,
+        )
     }
 
     @Test fun `nothing hidden after the retries, so no restart, and crash dialogs shown again`() = runTest {

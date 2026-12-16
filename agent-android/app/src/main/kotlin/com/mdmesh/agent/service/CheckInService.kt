@@ -45,8 +45,9 @@ import javax.inject.Inject
  *    heartbeat ([WakeKeepAlive]) for reconcile. Instant when you're using it, frugal when pocketed.
  *  - **alwaysOn**: keep the socket hot 24/7 for constant instant connectivity (higher battery cost).
  *
- * The socket decision is re-evaluated on screen/power changes and after each check-in (so a
- * `device.powerMode` command takes effect promptly).
+ * The socket decision is re-evaluated on screen, charger and network broadcasts, after a wake, when the start grace
+ * ends, when the credentials change, and when the power mode changes (a `device.powerMode` command or a configuration's
+ * Connectivity takes effect at once: [CredentialsFollower] follows [PowerModeStore.mode]).
  */
 @AndroidEntryPoint
 class CheckInService : LifecycleService() {
@@ -93,7 +94,9 @@ class CheckInService : LifecycleService() {
         // First, as the receivers below use it. For the service's lifetime, a check-in that saves new credentials (the
         // one that enrolls a device a start found unenrolled, or one that recovers the secret the server holds) moves
         // the wake socket onto them at once.
-        wake = CredentialsFollower(lifecycleScope, syncStatus.successes, identity, transport, ::socketWanted, ::onWake)
+        wake = CredentialsFollower(
+            lifecycleScope, syncStatus.successes, identity, transport, ::socketWanted, powerModeStore.mode, ::onWake,
+        )
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)

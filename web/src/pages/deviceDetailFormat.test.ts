@@ -63,9 +63,9 @@ describe('an eventsDropped event', () => {
   });
 });
 
-describe('an appsNotHidden event', () => {
-  it('is a warning on the device page and the Overview', () => {
-    expect(eventTone('appsNotHidden')).toBe('warn');
-    expect(eventView({ id: 1, type: 'appsNotHidden', ts: 0, detail: 'x' }, {}).tone).toBe('warn');
+describe('the enrollment hide’s events', () => {
+  it.each(['appsNotHidden', 'launchersUnhidden'])('%s is a warning on the device page and the Overview', (type) => {
+    expect(eventTone(type)).toBe('warn');
+    expect(eventView({ id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
   });
 });

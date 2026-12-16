@@ -102,6 +102,7 @@ describe('axe: every signed-in route', () => {
     fireEvent(details, new Event('toggle'));
     expect(await screen.findByRole('table', { name: 'Reported locations' })).toBeTruthy();
     expect(screen.getAllByRole('row')).toHaveLength(LOCATIONS.length + 1);
+    await settled();
     noLoadError();
     expect(await violations()).toEqual([]);
   });

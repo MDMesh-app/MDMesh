@@ -213,12 +213,14 @@ jobs:
         # old workflow's approach, from when no wrapper was committed), so this uses ./gradlew.
         # detekt runs in the same Gradle invocation (no second JVM start; ~5 s on the whole agent);
         # pre-existing findings are in agent-android/config/detekt/baseline.xml, new code must be clean.
+        # detektDebug runs one rule with types, in each Android module: device-policy setters go through DpmWrites
+        # (config/detekt/dpm-writes.yml).
         working-directory: agent-android
         # :proto is a plain JVM module, so testDebugUnitTest skips it; run its tests by name (release.yml does too).
         # assembleDebugAndroidTest builds every Android module's instrumented test APK (:proto has none): it compiles the
         # tests and resolves their dependencies, so neither a change to the classes they use nor a test-only dependency
         # conflict breaks them unseen. Running them needs an emulator (agent-android/README.md).
-        run: ./gradlew --no-daemon detekt assembleDebug lintDebug testDebugUnitTest assembleDebugAndroidTest :proto:test
+        run: ./gradlew --no-daemon detekt detektDebug assembleDebug lintDebug testDebugUnitTest assembleDebugAndroidTest :proto:test
       # As the server's: the APK's assets/licenses/ (docs/licenses/policy.md).
       - if: matrix.name == 'agent' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).agent)
         name: Licences in the APK
@@ -455,7 +457,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # setup-node directly (not ci-kit/setup-npm): the npm cache key covers both lock files.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version-file: web/package.json
           cache: npm

@@ -139,9 +139,9 @@ class KioskGuardTest : GuardTestBase() {
         assertNull(d.fixed[KioskGuard.pair("com.kiosk", bgLoc)])
     }
 
-    @Test fun `disarming after a device that asked puts it back and releases only the grants fixed in kiosk`() {
+    @Test fun `a disarm after a device that asked puts it back and frees all grants but the rules' and the agent's`() {
         val d = device()
-        d.fixed[KioskGuard.pair("com.other", camera)] = PERMISSION_GRANT_STATE_DENIED // fixed before kiosk: kept
+        d.fixed[KioskGuard.pair("com.other", camera)] = PERMISSION_GRANT_STATE_DENIED // fixed before kiosk: released
         d.fixed[KioskGuard.pair(AGENT, fine)] = PERMISSION_GRANT_STATE_GRANTED // the agent's own: kept
         val rule = KioskGuard.pair("com.kiosk", fine)
         val records = LoggedRecords(d)
@@ -154,7 +154,7 @@ class KioskGuardTest : GuardTestBase() {
         assertNull("released", d.fixed[KioskGuard.pair("com.kiosk", camera)])
         assertTrue("but still granted", KioskGuard.pair("com.kiosk", camera) in d.granted)
         assertEquals(PERMISSION_GRANT_STATE_GRANTED, d.fixed[rule])
-        assertEquals(PERMISSION_GRANT_STATE_DENIED, d.fixed[KioskGuard.pair("com.other", camera)])
+        assertNull(d.fixed[KioskGuard.pair("com.other", camera)])
         assertEquals(PERMISSION_GRANT_STATE_GRANTED, d.fixed[KioskGuard.pair(AGENT, fine)])
         assertTrue(d.uninstallBlocked.isEmpty())
         assertTrue("factory reset back to what it was (not blocked)", d.restrictions.isEmpty())
@@ -229,27 +229,25 @@ class KioskGuardTest : GuardTestBase() {
         assertEquals(emptyList<String>(), unlocked)
     }
 
-    @Test fun `a snapshot that can't be taken releases every grant after kiosk, as after an auto-grant`() {
-        for (fault in listOf("unlistable", "unreadable state")) {
-            val d = device()
-            d.fixed[KioskGuard.pair("com.other", camera)] = PERMISSION_GRANT_STATE_DENIED // fixed before kiosk
-            if (fault == "unlistable") {
-                d.unlistable = true
-            } else {
-                d.unreadableStates += KioskGuard.pair("com.other", camera)
-            }
-            val records = LoggedRecords(d)
-            val g = guard(d, records)
-            g.arm(setOf("com.kiosk"))
-            assertNull(fault, records.record?.fixedBefore)
-            d.unlistable = false
-            d.unreadableStates.clear()
-            d.requestUnderPolicy("com.kiosk", camera)
-            g.disarm()
-            assertNull(fault, d.fixed[KioskGuard.pair("com.other", camera)])
-            assertNull(fault, d.fixed[KioskGuard.pair("com.kiosk", camera)])
-            assertTrue("never revoked", KioskGuard.pair("com.kiosk", camera) in d.granted)
-        }
+    @Test fun `arming after a device that asked reads no app's grant state`() {
+        val d = device()
+        val records = LoggedRecords(d)
+        assertEquals(KioskResult.Ok, guard(d, records).arm(setOf("com.kiosk")))
+        assertEquals(0, d.stateReads)
+        assertEquals(0, d.installedListings)
+        assertNull(records.record?.fixedBefore)
+    }
+
+    @Test fun `a record an older agent saved with its snapshot still restores by it`() {
+        val d = device(PERMISSION_POLICY_AUTO_GRANT)
+        val before = KioskGuard.pair("com.other", camera)
+        d.fixed[before] = PERMISSION_GRANT_STATE_DENIED
+        val records = LoggedRecords(d)
+        records.record = GuardRecord(PERMISSION_POLICY_PROMPT, setOf("com.kiosk"), fixedBefore = setOf(before))
+        d.requestUnderPolicy("com.kiosk", camera)
+        assertEquals(KioskResult.Ok, guard(d, records).disarm())
+        assertEquals("in the snapshot: kept", PERMISSION_GRANT_STATE_DENIED, d.fixed[before])
+        assertNull("fixed in kiosk: released", d.fixed[KioskGuard.pair("com.kiosk", camera)])
     }
 
     @Test fun `a device that granted asks after kiosk, and the baseline releases what it fixed`() {

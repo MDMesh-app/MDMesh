@@ -1,6 +1,7 @@
 // Selecting on Devices: with nothing selected a click opens the device; once one is selected, a click on a row or card
 // toggles it, and Shift selects (or clears, to match the last one toggled) the range between, in the list's order.
-// Rendered through the real routes, against a stubbed API.
+// Rendered through the real routes, against a stubbed API. Each test waits for the load to finish (settled()) before it
+// acts: the list shows once the sync summary answers, before its per-device configStatus checks have.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -67,6 +68,7 @@ describe.each([
   it('once one is selected, a click toggles a device instead of opening it, and the count is announced', async () => {
     open(path);
     await main().findByText('Charlie', {}, LOAD);
+    await settled();
     fireEvent.click(box(1));
     clickDevice('Charlie');
     expect(checked()).toEqual([1, 3]);
@@ -79,6 +81,7 @@ describe.each([
   it('Shift+click selects the range forward from the last device toggled', async () => {
     open(path);
     await main().findByText('Charlie', {}, LOAD);
+    await settled();
     fireEvent.click(box(2));
     clickDevice('Delta', { shiftKey: true });
     expect(checked()).toEqual([2, 3, 4]);
@@ -119,6 +122,7 @@ describe.each([
   it('after Clear, Shift+click on a checkbox starts afresh and ticks just that one', async () => {
     open(path);
     await main().findByText('Charlie', {}, LOAD);
+    await settled();
     fireEvent.click(box(2));
     fireEvent.click(await screen.findByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(checked()).toEqual([]));

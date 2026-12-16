@@ -177,7 +177,7 @@ jobs:
   #   proxy-e2e     behind your own proxy: docs/proxies' nginx, Apache, Caddy and Traefik in front; sign-in, client
   #                 address, wake socket, uploads, the HTTPS origin; update and Roll back keep the mode.
   #   rollback-e2e  updates and rollbacks across a schema change: from v0.4.0 (its published images), from origin/main,
-  #                 and the by-hand restores the docs give.
+  #                 and the by-hand restores the docs give; from v0.6.4, the supervisor moving itself.
   lifecycle-e2e:
     name: ${{ matrix.suite }}
     needs: paths
@@ -249,6 +249,8 @@ jobs:
             imgs="$pg nginx:1.26-alpine httpd:2.4-alpine $caddy"
           else
             imgs="$pg postgres:14 postgres:16 ghcr.io/mdmesh-app/mdmesh-server:0.4.0 ghcr.io/mdmesh-app/mdmesh-web:0.4.0 ghcr.io/mdmesh-app/mdmesh-supervisor:0.4.0"
+            git show v0.6.4:docker-compose.release.yml > "$RUNNER_TEMP/v064.yml"
+            imgs="$imgs $(pinned_image postgres "$RUNNER_TEMP/v064.yml") ghcr.io/mdmesh-app/mdmesh-server:0.6.4 ghcr.io/mdmesh-app/mdmesh-web:0.6.4 ghcr.io/mdmesh-app/mdmesh-supervisor:0.6.4"
           fi
           for i in $imgs; do docker pull -q "$i"; done
           df -h /

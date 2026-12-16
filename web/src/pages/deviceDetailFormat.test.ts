@@ -3,6 +3,7 @@ import { DEVICE_RESET_REVISION } from '../api/configSync';
 import { LOCATION_HISTORY_LIMIT } from '../api/deviceLocations';
 import { EVENT_LABELS, EVENT_VERBS } from '../data/deviceActivity';
 import { LOCATION_RANGES, eventTone, fixesCount, locationSince, rangePhrase, shortRevision } from './deviceDetailFormat';
+import { eventView } from './overview/eventView';
 
 describe('the agent’s storage events (#220)', () => {
   it('are named and shown as warnings', () => {
@@ -59,5 +60,12 @@ describe('an eventsDropped event', () => {
     expect(eventTone('eventsDropped')).toBe('warn');
     expect(EVENT_LABELS.eventsDropped).toBe('Events dropped');
     expect(EVENT_VERBS.eventsDropped).toBe('dropped events it could not send');
+  });
+});
+
+describe('the enrollment hide’s events', () => {
+  it.each(['appsNotHidden', 'launchersUnhidden'])('%s is a warning on the device page and the Overview', (type) => {
+    expect(eventTone(type)).toBe('warn');
+    expect(eventView({ id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
   });
 });

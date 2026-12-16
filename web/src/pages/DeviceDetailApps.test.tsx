@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CommandHistoryItem } from '../api/commands';
 import { AppRoutes } from '../App';
-import { ROLES, renderInConsole, stubApi } from '../test/console';
+import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
 
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 
@@ -75,6 +75,7 @@ describe('the Apps tab', () => {
     expect(appNames()).toEqual(['Settings']);
     fireEvent.change(within(panel()).getByRole('searchbox', { name: 'Search apps' }), { target: { value: 'nothing' } });
     expect(within(panel()).getByText('No apps match.')).toBeTruthy();
+    await settled();
   });
 
   it('names an app the library has by its library name; a system record and an unknown app keep the device’s label', async () => {
@@ -86,6 +87,7 @@ describe('the Apps tab', () => {
     await within(await screen.findByRole('tabpanel')).findByText('Acme Scanner for Business');
     fireEvent.click(within(panel()).getByRole('checkbox', { name: 'Show system apps' }));
     expect(appNames()).toEqual(['Acme Scanner for Business', 'com.acme.nolabel', 'com.acme.odd', 'Settings']);
+    await settled();
   });
 
   it('lets a package name wrap after its dots, so a long one doesn’t widen the table', async () => {
@@ -99,6 +101,7 @@ describe('the Apps tab', () => {
     expect(within(panel()).getByText('Scanner').innerHTML).toBe('Scanner');
     // Both columns may also break inside a part too long for its line (overflow-wrap: anywhere, DeviceDetailPage.css).
     for (const c of [...nameless, cell]) expect(c.classList.contains('v2-device-apps__name')).toBe(true);
+    await settled();
   });
 
   it('says there is no recent scan rather than never scanned, offers Scan now to a role with edit_devices, and hides Export CSV', async () => {
@@ -107,6 +110,7 @@ describe('the Apps tab', () => {
     expect(within(panel()).getByRole('button', { name: 'Scan now' })).toBeTruthy();
     // Nothing to export yet: the button waits for a scan that lists apps.
     expect(within(panel()).queryByRole('button', { name: 'Export CSV' })).toBeNull();
+    await settled();
   });
 
   it('shows the list without Scan now to a role without edit_devices', async () => {
@@ -114,6 +118,7 @@ describe('the Apps tab', () => {
     await within(await screen.findByRole('tabpanel')).findByRole('table');
     expect(within(panel()).queryByRole('button', { name: 'Scan now' })).toBeNull();
     expect((within(panel()).getByRole('button', { name: 'Export CSV' }) as HTMLButtonElement).disabled).toBe(false);
+    await settled();
   });
 
   it('Scan now queues apps.scan and shows its result from the history', async () => {
@@ -122,6 +127,7 @@ describe('the Apps tab', () => {
     await waitFor(() => expect(appNames()).toEqual(['Fresh']));
     const posts = fetch.mock.calls.filter(([input, init]) => String(input).endsWith(`/devices/${DEVICE.number}/commands`) && init?.method === 'POST');
     expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ type: 'apps.scan' }]);
+    await settled();
   });
 
   it('Scan now shows why the device gave no list', async () => {
@@ -129,5 +135,6 @@ describe('the Apps tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Scan now' }));
     expect((await within(panel()).findByRole('alert')).textContent).toBe('Scan refused');
     expect(within(panel()).getByRole('button', { name: 'Scan now' })).toBeTruthy();
+    await settled();
   });
 });

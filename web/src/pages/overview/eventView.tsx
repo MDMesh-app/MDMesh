@@ -63,6 +63,8 @@ export function eventView(
     case 'storageRecovered':
     case 'configReapplyFailed':
     case 'eventsDropped':
+    case 'appsNotHidden':
+    case 'launchersUnhidden':
       return { icon: <IconAlert size={15} />, tone: 'warn', what, detail };
     default:
       return { icon: <IconInfo size={15} />, tone: 'idle', what, detail };

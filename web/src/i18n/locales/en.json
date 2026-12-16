@@ -120,6 +120,21 @@
   "device.configApps.someNotQueued": {
     "defaultMessage": "Some configuration apps weren’t queued"
   },
+  "device.connection.commandNext": {
+    "defaultMessage": "It gets the command at its next check-in."
+  },
+  "device.connection.commandNextBatterySaver": {
+    "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It gets the command at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
+  "device.connection.notConnected": {
+    "defaultMessage": "{number} isn’t connected right now"
+  },
+  "device.connection.syncsNext": {
+    "defaultMessage": "It syncs at its next check-in."
+  },
+  "device.connection.syncsNextBatterySaver": {
+    "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
   "device.kiosk.blocked.themeLoading": {
     "defaultMessage": "The configuration’s kiosk look is still loading."
   },
@@ -167,6 +182,12 @@
   },
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
+  },
+  "devices.event.appsNotHidden": {
+    "defaultMessage": "Apps not hidden at enrollment"
+  },
+  "devices.event.launchersUnhidden": {
+    "defaultMessage": "Hidden launchers shown again"
   },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"
@@ -235,6 +256,9 @@
   "settings.updates.manualIntro": {
     "defaultMessage": "This server doesn’t update itself from the console. Update it from the server’s shell, in the MDMesh folder:"
   },
+  "settings.updates.oldUpdater": {
+    "defaultMessage": "This install runs an updater from before 0.7.0, and updates don’t move it to newer versions. Move it once by hand: <link>Updating from 0.6.x</link>."
+  },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   },
@@ -249,6 +273,12 @@
   },
   "settings.updates.rolledBack": {
     "defaultMessage": "Rolled back from {from} to MDMesh {to} {ago}. Reload to use the {to} console."
+  },
+  "settings.updates.updaterUpdateFailed": {
+    "defaultMessage": "The updater couldn’t update itself from {from} to {to}: {error}. Its log is <mono>supervisor-update.log</mono> in the install directory."
+  },
+  "settings.updates.updaterUpdating": {
+    "defaultMessage": "The updater is updating itself to {version}."
   },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."

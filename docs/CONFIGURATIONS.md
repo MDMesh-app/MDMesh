@@ -80,7 +80,10 @@ not when a device enters or leaves kiosk by itself. The console's Wipe still wor
 
 **Location reporting** (Do not track, Last known (passive), GPS (fresh fix)) sets what location MDMesh collects;
 **Connectivity** (Battery-saver, Always-on, or **—** for not managed) sets how the device keeps its live connection
-to the server. Each setting's help text in the console explains the details.
+to the server. Each setting's help text in the console explains the details. In Battery-saver, the agent's default, a
+device connects only while its screen is on or it's charging. The rest of the time Sync now and new commands wait for
+its next check-in, usually within 10 minutes, and Sync now says so. Set Always-on here for devices that must take
+commands at once.
 
 ### Enrollment
 

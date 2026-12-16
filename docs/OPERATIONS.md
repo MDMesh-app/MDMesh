@@ -41,20 +41,21 @@ This needs `SMTP_HOST`; without it the lockout only shows in the device's events
 The wizard writes `SITE_ADDRESS`, `ACME_EMAIL` and `TUNNEL_TOKEN` for the hosting mode you choose, and behind your
 own proxy `MDMESH_BIND`, `TRUSTED_PROXIES` and `MDMESH_ORIGIN_TLS`
 ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)). `MDMESH_SITE_DIR` is the `site.d` directory
-of [your own edge rules](../DEPLOY.md#your-own-edge-rules).
+of [your own edge rules](../DEPLOY.md#your-own-edge-rules). `EDGE_ACCESS_LOG` and `EDGE_ACCESS_LOG_DAYS` turn on the
+edge's [access log](#access-log) and set how long it is kept.
 
 ### Updater (supervisor)
 
 | Setting | Where | Default | Meaning |
 |---------|-------|---------|---------|
 | `GITHUB_REPO` | `.env`; native env → `supervisor.env` | the clone's `origin` (quick start asks); native re-runs: the value you set, else the current `origin` | `owner/repo` to poll. Without it, there are no updates. On native, `GITHUB_REPO=` goes back to following `origin`. |
-| `UPDATE_CHANNEL` | `.env` (native: always `stable`) | `stable` | `beta` also offers prereleases. |
+| `UPDATE_CHANNEL` | `.env` (native: always `stable`) | `stable` | `beta` also offers release candidates, GitHub pre-releases for testing ([TESTING-RC.md](TESTING-RC.md)). |
 | `POLL_INTERVAL_HOURS` | `.env` (native: always `6`) | `6` | How often to check. |
 | `GITHUB_TOKEN` | `.env`; native env → `supervisor.env` | empty | Needed for a private repo; raises rate limits. See note. |
 | `IMAGE_OWNER` | `.env` | quick start `mdmesh-app`; from source `local` | GHCR owner (lowercase). `local` means built from the clone. |
 | `SERVER_VERSION`, `WEB_VERSION` | `.env` | the installed release | Image tags, without the `v` (`0.3.2`), or pinned by digest (`0.5.0@sha256:…`). Updates set them to the signed digests. |
 | `CURRENT_VERSION` | `.env`; native: `supervisor.env` | `0.0.0` | Running release, compared with GitHub's latest. Updates and rollbacks set it. |
-| `SUPERVISOR_VERSION` | `.env` | quick start: the installed release by digest | Supervisor image tag. When it is `latest` or a digest pin, each update moves it to the release's signed digest; `docker compose up -d` then starts that supervisor. Any other value is left alone. |
+| `SUPERVISOR_VERSION` | `.env` | quick start: the installed release by digest | Supervisor image tag. When it is `latest` or a digest pin, each update moves it to the release's signed digest, and from 0.7.0 the supervisor then moves itself to that image ([Upgrading](UPGRADING.md#quick-start-installs)). Any other value is left alone. |
 | `APPLY_SUPPORTED` | `.env` (native: always `0`) | `1` with a registry `IMAGE_OWNER`, else `0` | `1` shows one-click **Update**, `0` shows manual steps. |
 | `AUTO_UPDATE` | `.env` | `0` | `1` applies releases unattended ([details](UPGRADING.md#quick-start-installs)). |
 | `HEALTH_TIMEOUT` | `.env` (not on native) | `180` | Seconds a new server gets to answer after an update or a rollback before it counts as failed (an update is then rolled back). At least `30`: a smaller value, `0` included (it doesn't mean "no limit"), is ignored and the supervisor's log says so. Raise it when a release's database update may take longer on your data. Read from `.env` when an update starts, so adding a line there is enough; supervisors before 0.6.0 ignore it ([Upgrading](UPGRADING.md#v060)). |
@@ -148,7 +149,8 @@ stopped after the restart. After running 0.5.0 again without restoring its backu
 that makes the scrub take in what 0.5.0 wrote.
 
 The enrollment QR's key is part of its URL (`/rest/public/qr/<key>`), so the access logs of Tomcat and of a reverse
-proxy record it, and the key fetches the QR, Wi-Fi password included. Keep those logs as private as the database.
+proxy record it, and the key fetches the QR, Wi-Fi password included. Keep those logs as private as the database. The
+edge's own [access log](#access-log) replaces the key.
 
 While the account `admin` (or `superadmin`, on a multi-customer install) still has the password `admin`, the server
 logs a warning at every start.
@@ -184,6 +186,51 @@ A quick-start install made before v0.3.2 also needs `JAVA_OPTS: ${SERVER_JAVA_OP
 3. `systemctl restart mdmesh-server`
 
 Undo it afterwards: DEBUG logs every SQL statement.
+
+## Access log
+
+Docker installs only (a native install has no edge). The edge can log every request it answers: the time, the client's
+address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the status, the size,
+how long it took and the user agent. That includes what the server's logs never see: requests the edge answers
+itself, such as one [your own edge rules](../DEPLOY.md#your-own-edge-rules) refuse, and those for the recovery page
+and updates. It is off until you turn it on in `.env`, then run `docker compose up -d`:
+
+```bash
+EDGE_ACCESS_LOG=1
+EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
+```
+
+- **Where:** `/data/access-log/` in the edge's `caddy_data` volume, so an update, which recreates the edge, keeps it.
+  `access.log` holds one JSON line per request. A new file starts at 00:00 UTC, and at 100 MB; earlier ones are
+  gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 × `EDGE_ACCESS_LOG_DAYS` files are kept in all, so
+  a flood of requests shortens what is kept. That limits how long the log is
+  kept and how many files it has, not how much room they take under heavy traffic, and they share the volume with the
+  edge's certificates and CA: watch the free space on Docker's disk. Read it with
+  `docker compose exec caddy cat /data/access-log/access.log`; list the earlier files with
+  `docker compose exec caddy ls /data/access-log` and read one with `docker compose exec caddy zcat /data/access-log/<file>`.
+- **What it leaves out:** every header but the user agent (no cookie, `Authorization` or `Referer`). Secrets in a URL
+  are replaced with `REDACTED`: the QR key (`/rest/public/qr/<key>`), the password-reset token and login
+  (`/rest/public/passwordReset/…`), and the value of a query parameter named like a secret (`sig`, `key`, `code`,
+  `X-Amz-…`, `X-Goog-…`, or one with any name the audit log masks in it, such as `token`, `secret`, `password`, `pin`,
+  `apikey`, `credential` or `sessionid`) or with an encoded name. A path
+  that isn't written plainly, which the server may still read as one of those (an encoded letter, digit, dot, slash or
+  other ASCII sign, a `;`, `//`, or a `.` or `..` segment), is cut at that segment: `/rest/public/%71r/…` is logged as
+  `/rest/public/REDACTED`. An encoded space or non-ASCII letter stays readable. A request line in absolute form
+  (`GET http://host/… HTTP/1.1`, which only a forward proxy gets from a real client) is logged as
+  `http://host/REDACTED`, without any `user:password@`. The log still records who asked for
+  what: keep it as private as the database, and keep it no longer than your retention rules allow.
+- **When it can't be written:** a value in `.env` the edge doesn't take, or a file it can't open, and the edge starts
+  without the log, saying why in `docker compose logs caddy`. When the log is on, the edge says so there at each start
+  (`MDMesh edge: access log on: …`).
+- **Turning it off** (`EDGE_ACCESS_LOG=0`, then `docker compose up -d`) keeps what it wrote:
+  `docker compose exec caddy rm -rf /data/access-log` deletes it.
+- **A quick start set up before 0.7.0** keeps its compose file, which doesn't pass these settings to the edge. Under
+  `caddy:` → `environment:` in `docker-compose.yml`, add:
+
+  ```yaml
+      EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}
+      EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}
+  ```
 
 ## Health checks
 

@@ -62,6 +62,7 @@ const MANUAL_STEPS = [
 ] as const;
 
 const DONE_NOTICE_MS = 24 * 60 * 60 * 1000;
+const UPDATING_FROM_06 = 'https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#updating-from-06x';
 
 function releasedOn(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -311,6 +312,46 @@ export function UpdatesSection({
         <p className="v2-settings-muted" role="status">
           Can&rsquo;t reach the updater right now. Showing the last state it reported.
         </p>
+      ) : null}
+
+      {/* An updater before 0.7.0 sends no supervisorUpdate: updates never move it, so it is moved once by hand. */}
+      {s && canApply && !('supervisorUpdate' in s) ? (
+        <Callout tone="warn" icon={<IconAlert />}>
+          <FormattedMessage
+            id="settings.updates.oldUpdater"
+            defaultMessage="This install runs an updater from before 0.7.0, and updates don’t move it to newer versions. Move it once by hand: <link>Updating from 0.6.x</link>."
+            values={{
+              link: (chunks) => (
+                <a className="v2-settings-link" href={UPDATING_FROM_06} target="_blank" rel="noreferrer">
+                  {chunks}
+                </a>
+              ),
+            }}
+          />
+        </Callout>
+      ) : null}
+      {s?.supervisorUpdate?.state === 'running' ? (
+        <p className="v2-settings-muted" role="status">
+          <FormattedMessage
+            id="settings.updates.updaterUpdating"
+            defaultMessage="The updater is updating itself to {version}."
+            values={{ version: <span className="v2-num">{s.supervisorUpdate.to}</span> }}
+          />
+        </p>
+      ) : null}
+      {s?.supervisorUpdate?.state === 'failed' ? (
+        <Callout tone="warn" icon={<IconAlert />}>
+          <FormattedMessage
+            id="settings.updates.updaterUpdateFailed"
+            defaultMessage="The updater couldn’t update itself from {from} to {to}: {error}. Its log is <mono>supervisor-update.log</mono> in the install directory."
+            values={{
+              from: <span className="v2-num">{s.supervisorUpdate.from}</span>,
+              to: <span className="v2-num">{s.supervisorUpdate.to}</span>,
+              error: s.supervisorUpdate.error ?? '',
+              mono: (chunks) => <span className="v2-mono">{chunks}</span>,
+            }}
+          />
+        </Callout>
       ) : null}
 
       {checkMsg ? (

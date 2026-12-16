@@ -60,6 +60,14 @@ export interface UpdateStatus {
    *  when it is `blocked`), oldest first, from the verified manifest's securityReleases. Empty when nothing is skipped or the manifest isn't verified;
    *  absent from a supervisor before 0.5.0. */
   missedSecurity?: string[];
+  /** The updater updating itself to the release an update pinned: running, or the last attempt that failed (its error
+   *  says what it did then); pending while it decides whether to, right after an update or Roll back; null when there
+   *  is nothing to report. Absent from an updater before 0.7.0, which updates never move (docs/UPGRADING.md, Updating
+   *  from 0.6.x). */
+  supervisorUpdate?:
+    | { state: 'pending' }
+    | { state: 'running' | 'failed'; from: string; to: string; at: number; error?: string }
+    | null;
   /** Release notes / link / date for the picked release, or null when there's no release. */
   release: { notes: string | null; url: string | null; publishedAt: string | null } | null;
 }

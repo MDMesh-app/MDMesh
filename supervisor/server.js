@@ -58,8 +58,9 @@ function checkRollback(then = () => {}) {
 function finishRun(finish) {
   checkRollback(() => {
     finish();
+    saveJson(RUN_FILE, { ...apply, leftOn: currentVersion }, 'apply');
     refreshStatus(); // current + updateAvailable now, then ask GitHub
-    poll();
+    poll(true);
   });
 }
 
@@ -103,24 +104,74 @@ try {
   if (typeof j.auto === 'boolean') autoUpdate = j.auto;
   if (typeof j.skipVersion === 'string' && j.skipVersion) skipVersion = j.skipVersion;
 } catch { /* no saved state yet */ }
+// The last finished apply or rollback, kept beside AUTO_FILE so /update/status still says how it ended after a restart
+// (self-update.sh recreates the supervisor right after a run). Restored only when finished, readable and still true:
+// `leftOn`, the version the run left running, is the one running now (not after ./setup.sh or a restore by hand).
+const RUN_FILE = path.join(path.dirname(AUTO_FILE), 'last-run.json');
+try {
+  const { leftOn, ...run } = JSON.parse(fs.readFileSync(RUN_FILE, 'utf8'));
+  if (isTerminal(run.phase) && run.finishedAt && leftOn === currentVersion) apply = run;
+  else console.log('[apply] ignoring', RUN_FILE + `: not a finished run that left ${currentVersion} running`);
+} catch (e) { if (e.code !== 'ENOENT') console.log('[apply] ignoring', RUN_FILE + ':', String(e.message || e)); }
 // Wall-clock of the last completed poll() — used to rate-limit the on-demand /update/check route.
 let lastPollAt = 0;
-/** Persist {auto, skipVersion}: written to a temp file and renamed over AUTO_FILE (like ensureApk), so a crash mid-write
- *  never leaves a torn file (which would silently drop the skip at the next start). */
-function saveAuto() {
-  const tmp = AUTO_FILE + '.tmp';
+// The status, with self-update.sh's record of a supervisor update beside AUTO_FILE ({state, from, to, at, error}; null
+// when there is none). A supervisor before 0.7.0 doesn't send the key. While the self-update.sh a finished run started
+// is still deciding, it is {state: 'pending'}: published with the finished run, so the console keeps polling fast until
+// the record says whether the supervisor moves (self-update.sh records "running" before it starts the helper).
+const SUPERVISOR_UPDATE_FILE = path.join(path.dirname(AUTO_FILE), 'supervisor-update.json');
+let deciding = null;
+const readRecord = () => { try { return JSON.parse(fs.readFileSync(SUPERVISOR_UPDATE_FILE, 'utf8')); } catch { return null; } };
+const status = () => {
+  const record = readRecord();
+  const pending = deciding && !(record && record.state === 'running');
+  return { ...state, supervisorUpdate: pending ? { state: 'pending' } : record };
+};
+/** Moves this supervisor to the pin an update left in .env, through a helper container (self-update.sh). `afterRun`:
+ *  an apply or Roll back just finished, so the status says `pending` until it has decided. */
+function selfUpdate(afterRun = false) {
+  if (!APPLY_SUPPORTED) return;
+  const child = cp.execFile('bash', [path.join(__dirname, 'self-update.sh')], {
+    cwd: process.env.COMPOSE_PROJECT_DIR || '/project', env: process.env, timeout: 60000, killSignal: 'SIGKILL',
+  }, (err, out, errOut) => {
+    if (deciding === child) deciding = null;
+    const text = `${out || ''}${errOut || ''}`.trim();
+    if (text || err) console.log('[self-update]', text || String(err.message));
+    settleRecord();
+  });
+  if (afterRun) deciding = child;
+}
+/** A `running` record outlives its run when self-update.sh or its helper dies before writing how it ended. Once
+ *  self-update.sh has exited (this one, or the one the first poll after a start runs) and the helper is gone (docker
+ *  wait answers at once when there is none, else when it exits), a record still `running` is recorded failed. When
+ *  docker can't say, it is left. */
+const HELPER = `${process.env.COMPOSE_PROJECT_NAME || 'mdmesh'}-supervisor-update`;
+function settleRecord() {
+  if ((readRecord() || {}).state !== 'running') return;
+  cp.execFile('docker', ['wait', HELPER], (err, out, errOut) => {
+    const r = readRecord();
+    if ((err && !/No such container/.test(errOut)) || !r || r.state !== 'running') return;
+    saveJson(SUPERVISOR_UPDATE_FILE, { ...r, state: 'failed', at: Date.now(), error: 'the supervisor update stopped '
+      + 'before it finished; its log is supervisor-update.log in the install directory' }, 'self-update');
+  });
+}
+/** Write `value` as JSON to a temp file renamed over `file` (like ensureApk), so a crash mid-write never leaves a torn
+ *  file (a torn auto.json would silently drop the skip at the next start). `tag` names it in the log. */
+function saveJson(file, value, tag) {
+  const tmp = file + '.tmp';
   try {
-    fs.mkdirSync(path.dirname(AUTO_FILE), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify({ auto: autoUpdate, skipVersion }));
-    fs.renameSync(tmp, AUTO_FILE);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify(value));
+    fs.renameSync(tmp, file);
   } catch (e) {
-    console.log('[auto] persist failed:', String((e && e.message) || e));
+    console.log(`[${tag}] persist failed:`, String((e && e.message) || e));
     try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
   }
 }
+const saveAuto = () => saveJson(AUTO_FILE, { auto: autoUpdate, skipVersion }, 'auto');
 /** The skip only protects against auto-applying a version that is NOT running. Once it is the running version (applied
- *  by hand, or reached outside the supervisor) there is nothing left to protect, so it is forgotten — except while this
- *  process's last apply/rollback ended `failed`: then `current` can be the broken version the operator is about to roll
+ *  by hand, or reached outside the supervisor) there is nothing left to protect, so it is forgotten — except while the
+ *  last apply/rollback (RUN_FILE) ended `failed`: then `current` can be the broken version the operator is about to roll
  *  back by hand, and clearing the skip would let auto-apply re-apply it after that rollback and a restart. */
 function maybeClearSkip() {
   if (skipVersion && skipVersion === currentVersion && !(apply && apply.phase === 'failed')) clearAutoSkip();
@@ -140,7 +191,7 @@ function blockAuto(v) {
   console.log('[auto] will not auto-apply', v, 'again (apply failed or rolled back); Update still applies it by hand');
 }
 
-let state = { current: currentVersion, latest: null, updateAvailable: false, blocked: null, blockedCode: null, platform: hostPlatform(), verified: false, checkedAt: null, error: 'not polled yet', missedSecurity: [], apply: null, auto: autoUpdate, autoSkipped: skipVersion, applySupported: APPLY_SUPPORTED, refused: null };
+let state = { current: currentVersion, latest: null, updateAvailable: false, blocked: null, blockedCode: null, platform: hostPlatform(), verified: false, checkedAt: null, error: 'not polled yet', missedSecurity: [], apply, auto: autoUpdate, autoSkipped: skipVersion, applySupported: APPLY_SUPPORTED, refused: null };
 
 async function ghJson(url) {
   const headers = { 'User-Agent': 'mdmesh-updater', Accept: 'application/vnd.github+json' };
@@ -519,8 +570,9 @@ function maybeAutoApply() {
   if (!r.ok) console.log('[auto] not applying', version + ':', r.msg);
 }
 
-async function poll() {
+async function poll(afterRun = false) {
   lastPollAt = Date.now(); // stamp up-front so /update/check throttling also covers an in-flight poll
+  selfUpdate(afterRun); // first: it needs no GitHub, so it runs without GITHUB_REPO and when GitHub is down
   // A running version found unknown (404) or unverifiable is asked again: it may be published, or re-signed, since.
   for (const [version, result] of running) if (result.kind !== 'agent') running.delete(version);
   if (!REPO) { lastManifest = null; lastRelease = null; setStatus({ current: currentVersion, manifest: null, verified: false, checkedAt: Date.now(), error: 'GITHUB_REPO not set' }); return; }
@@ -745,7 +797,7 @@ function readJson(req) {
 http.createServer(async (req, res) => {
   try {
     if (req.url === '/healthz') { res.writeHead(200).end('ok'); return; }
-    if (req.url.startsWith('/update/status')) { json(res, 200, state); return; }
+    if (req.url.startsWith('/update/status')) { json(res, 200, status()); return; }
     if (req.url.startsWith('/update/agent.apk')) {
       // The mirrored agent APK, for enrollment (/files/agent.apk) and device rollouts. Public GET (the device fetches
       // it during an app.install). Every file served was just checked against the SHA-256 of a verified manifest
@@ -772,7 +824,7 @@ http.createServer(async (req, res) => {
       if (!(await authorizeApply(req))) { json(res, 401, { error: 'unauthorized (only an admin who may update this deployment)' }); return; }
       // Rate-limit so this can't be used to hammer the GitHub API; otherwise return the current state.
       if (Date.now() - lastPollAt > 15000) await poll();
-      json(res, 200, state);
+      json(res, 200, status());
       return;
     }
     if (req.method === 'POST' && req.url.startsWith('/update/apply')) {
@@ -821,3 +873,5 @@ if (running.has(currentVersion)) { setOffer(running.get(currentVersion)); refres
 checkRollback();
 poll();
 setInterval(poll, POLL_MS);
+// Node as PID 1 ignores docker stop's SIGTERM: without this, each stop (a recreate too) waits 10 s for the SIGKILL.
+process.on('SIGTERM', () => process.exit(0));

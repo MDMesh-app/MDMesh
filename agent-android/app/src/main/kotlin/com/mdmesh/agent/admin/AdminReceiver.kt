@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import android.os.UserManager
 import com.mdmesh.agent.StatusActivity
 import com.mdmesh.agent.service.CheckInService
 import com.mdmesh.agent.service.runAsync
@@ -15,6 +16,7 @@ import com.mdmesh.core.location.LocationPermissions
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.KioskGuardWorker
+import com.mdmesh.devicepolicy.DpmWrites
 
 /**
  * Device-admin / Device-Owner receiver — the component named when binding the DPC
@@ -106,12 +108,9 @@ class AdminReceiver : DeviceAdminReceiver() {
             val pkg = context.packageName
             if (!dpm.isDeviceOwnerApp(pkg)) return
             val admin = componentName(context)
+            val writes = DpmWrites(dpm, admin, context.getSystemService(UserManager::class.java))
             LocationPermissions.forThisDevice().forEach { perm ->
-                runCatching {
-                    dpm.setPermissionGrantState(
-                        admin, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                    )
-                }
+                runCatching { writes.grantState(pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 runCatching { dpm.setLocationEnabled(admin, true) }

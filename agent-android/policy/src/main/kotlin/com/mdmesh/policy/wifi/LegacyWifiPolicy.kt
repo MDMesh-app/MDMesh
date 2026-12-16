@@ -20,21 +20,13 @@ internal class LegacyWifiPolicy(
         handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
 
     override fun setEnabled(enabled: Boolean): PolicyOutcome = runCatching {
-        if (enabled) {
-            handle.dpm.clearUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
-        } else {
-            handle.dpm.addUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
-        }
+        handle.writes.restriction(UserRestrictions.DISALLOW_CONFIG_WIFI, !enabled)
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "legacy wifi setEnabled failed") }
 
     override fun setUserChangesBlocked(blocked: Boolean): PolicyOutcome = runCatching {
         // No lockdown API on this SDK; the user restriction is the strongest lever.
-        if (blocked) {
-            handle.dpm.addUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
-        } else {
-            handle.dpm.clearUserRestriction(handle.admin, UserRestrictions.DISALLOW_CONFIG_WIFI)
-        }
+        handle.writes.restriction(UserRestrictions.DISALLOW_CONFIG_WIFI, blocked)
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "legacy wifi lockdown failed") }
 }

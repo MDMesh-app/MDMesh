@@ -75,7 +75,8 @@ public class RolloutDAO {
         return mapper.isCanary(rolloutId, deviceNumber);
     }
 
-    /** Queues {@code cmd} unless the same command is already in flight for the device, recording who is acting
+    /** Queues {@code cmd} unless the same command, or an install of the same app, is already in flight for the
+     *  device ({@link com.hmdm.persistence.mapper.RolloutMapper#insertIfNotInFlight}), recording who is acting
      *  ({@link Actor#current}). @return true when queued.
      *  @throws DeviceGoneException the device was deleted meanwhile */
     public boolean insertIfNotInFlight(AgentCommand cmd) {

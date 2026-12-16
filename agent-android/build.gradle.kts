@@ -23,6 +23,20 @@ detekt {
     source.setFrom(files(subprojects.map { "${it.projectDir}/src" }))
 }
 
+// The DevicePolicyManager setters DpmWrites gates may be called from DpmWrites only. Finding a call needs its
+// receiver's type, so each Android module's detektDebug runs that one rule (config/detekt/dpm-writes.yml).
+subprojects {
+    pluginManager.withPlugin("com.android.base") {
+        apply(plugin = "io.gitlab.arturbosch.detekt")
+        extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+            config.setFrom(rootProject.file("config/detekt/dpm-writes.yml"))
+        }
+        tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach { jvmTarget = "17" }
+        tasks.named("detekt") { enabled = false } // without types the rule finds nothing; the root detekt runs the rest
+        tasks.named("check") { dependsOn("detektDebug") }
+    }
+}
+
 tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
     jvmTarget = "17"
     reports {

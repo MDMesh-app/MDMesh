@@ -15,6 +15,8 @@ COPY release/minisign.pub /app/minisign.pub
 COPY LICENSE NOTICE /usr/share/doc/mdmesh/
 RUN chmod +x /app/apply.sh /app/rollback.sh
 EXPOSE 9000
+# The helper that updates the supervisor (self-update.sh) waits for this before it counts the new one as started.
+HEALTHCHECK --interval=10s --start-period=30s --retries=3 CMD curl -fsS http://127.0.0.1:9000/healthz
 # Absolute on purpose (#27): older compose files (<= v0.3.0) set working_dir /project, and a relative path
 # would resolve against it. The entrypoint must not depend on the container's working directory.
 CMD ["node", "/app/server.js"]

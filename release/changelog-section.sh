@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # One release's section of CHANGELOG.md, as its tag annotation and GitHub release notes must read it.
 #   release/changelog-section.sh 1.2.3            print "v1.2.3", a blank line, then the body of "## v1.2.3 …"
-#   release/changelog-section.sh --check v1.2.3 [SHA]
+#   release/changelog-section.sh --check v1.2.3[-rc.N] [SHA]
 #       fail unless tag v1.2.3's annotation matches the CHANGELOG.md of the commit it tags, and (with SHA) that commit
-#       is SHA. release.yml runs this in the gate job, at the start of the release job and before publishing.
+#       is SHA. release.yml runs this in the gate job, at the start of the release job and before publishing. A release
+#       candidate has no section, so only its tag and SHA are checked (RELEASING.md, Release candidates).
 #   release/changelog-section.sh --history vX.Y.Z
 #       fail unless every v* tag older than X.Y.Z, back to CHANGELOG.md's oldest '## v' section, has exactly one section
 #       in CHANGELOG.md: a patch tagged from maint/vX.Y is merged forward before the next release. release.yml's gate.
@@ -115,14 +116,16 @@ if [ "${1:-}" = "--fragments" ]; then
 fi
 
 if [ "${1:-}" = "--check" ]; then
-  tag="${2:?usage: changelog-section.sh --check vX.Y.Z}"
-  v="${tag#v}"; valid "$v"; tag="v$v"
+  tag="${2:?usage: changelog-section.sh --check vX.Y.Z[-rc.N]}"
+  v="${tag#v}"; rc=${v#"${v%%-*}"}; v=${v%%-*}; valid "$v"; tag="v$v$rc"
+  [ -z "$rc" ] || printf '%s' "$rc" | grep -Eqx -- '-rc\.[0-9]+' || die "a release candidate is vX.Y.0-rc.N (got '$tag')"
   [ "$(git cat-file -t "refs/tags/$tag" 2>/dev/null)" = tag ] \
     || die "$tag is not an annotated tag here (git fetch --force origin refs/tags/$tag:refs/tags/$tag)"
   if [ -n "${3:-}" ]; then
     [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse "$3^{commit}")" ] \
       || die "$tag no longer points at $3, the commit this run checked out (the tag was moved)"
   fi
+  [ -z "$rc" ] || { echo "$tag is a release candidate: no CHANGELOG.md section to match"; exit 0; }
   want=$(git show "refs/tags/$tag^{commit}:CHANGELOG.md" 2>/dev/null) || die "the commit $tag tags has no CHANGELOG.md"
   want=$(printf '%s\n' "$want" | section "$v" | norm)
   got=$(git tag -l --format='%(contents)' "$tag" \

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { useIntl } from 'react-intl';
 import { forceSync } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
@@ -137,6 +138,7 @@ const errText = apiErrorText;
 /** Devices, table and cards. Classic: pages/DevicesPage.tsx. */
 export function DevicesPage() {
   const navigate = useNavigate();
+  const intl = useIntl();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const { devices, total, configurations, loading, error, known, query: serverQuery, reload } = useDevices();
@@ -521,8 +523,8 @@ export function DevicesPage() {
   async function syncNow(d: DeviceView) {
     setSyncing((s) => new Set(s).add(d.id));
     try {
-      const { connected } = await forceSync(d.number);
-      if (connected === false) toast.push('warn', ...notConnected(d.number, 'sync'));
+      const { connected, powerMode } = await forceSync(d.number);
+      if (connected === false) toast.push('warn', ...notConnected(intl, d.number, 'sync', powerMode));
       else toast.push('ok', 'Sync requested', d.number);
       refresh(d);
     } catch (e) {

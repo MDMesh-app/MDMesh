@@ -19,8 +19,8 @@ import java.io.IOException
  *
  * @property priorPolicy the runtime-permission policy the device had before the guard's first arm. Written once.
  * @property packages the kiosk apps the guard protects now.
- * @property fixedBefore the pairs that were fixed by policy before the first arm, taken only when [priorPolicy] was
- *   PROMPT (null otherwise): only pairs fixed since are released when kiosk ends.
+ * @property fixedBefore the pairs that were fixed by policy before the first arm, which older agents took when
+ *   [priorPolicy] was PROMPT: only pairs fixed since are released when kiosk ends. This agent saves null.
  * @property denied the pairs the guard itself denied (devices where the admin can't grant sensor permissions).
  * @property factoryResetBefore whether this admin blocked factory reset before the first arm.
  * @property releasing a disarm has put factory reset back and stopped holding it; the record stays only for steps a

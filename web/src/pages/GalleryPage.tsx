@@ -327,7 +327,7 @@ export default function GalleryPage() {
         </div>
       </Section>
 
-      <Section id="iconbuttons" title="IconButton" note="sm 30 r8 · md 32 r9 · lg 34 r9; strong border; disabled.">
+      <Section id="iconbuttons" title="IconButton" note="xs 28 · sm 32 · md 36 · lg 40; bare until hovered; filled beside text buttons; a dialog's close; disabled.">
         <Row>
           <IconButton size="sm" label="Remove">
             <Icons.IconClose />
@@ -346,6 +346,17 @@ export default function GalleryPage() {
           </IconButton>
           <IconButton size="md" label="More" disabled>
             <Icons.IconMore />
+          </IconButton>
+        </Row>
+        <Row label="filled / close">
+          <IconButton size="md" filled label="More actions">
+            <Icons.IconMore />
+          </IconButton>
+          <IconButton size="md" filled label="More actions" disabled>
+            <Icons.IconMore />
+          </IconButton>
+          <IconButton size="sm" className="v2-close" label="Close">
+            <Icons.IconClose />
           </IconButton>
         </Row>
       </Section>

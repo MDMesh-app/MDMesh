@@ -68,6 +68,7 @@ describe('LocationMap', () => {
       viewBox: el?.getAttribute('viewBox'),
       width: el?.getAttribute('width'),
       stroke: el?.getAttribute('stroke-width'),
+      cap: el?.getAttribute('stroke-linecap'),
       d: el?.querySelector('path')?.getAttribute('d'),
     });
     const markup = (html: string) => {

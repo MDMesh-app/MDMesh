@@ -140,7 +140,7 @@ export function ButtonAnchor({ variant, size, icon, iconEnd, strong, block, clas
   );
 }
 
-/** Square, ghost (no border, a hover fill), at the control heights: `xs` (inside table rows), `sm`, `md` (default), `lg`. */
+/** Square, bare (no fill until hovered), at the control heights: `xs` (inside table rows), `sm`, `md` (default), `lg`. */
 export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
@@ -149,12 +149,14 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   size?: IconButtonSize;
   /** @deprecated Icon buttons are ghost buttons now; `tone` changes nothing. Kept so existing callers compile. */
   tone?: 'default' | 'strong';
+  /** A tonal fill at rest, like a secondary button: for one that stands alone beside text buttons (a toolbar). */
+  filled?: boolean;
   children: ReactNode;
 }
 
 /** Square icon-only button. Pass the icon as children. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, size = 'md', className, type = 'button', children, ...props },
+  { label, size = 'md', filled, className, type = 'button', children, ...props },
   ref,
 ) {
   // `tone` is deprecated and does nothing; taken out here so it never reaches the DOM.
@@ -164,7 +166,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       ref={ref}
       type={type}
       aria-label={label}
-      className={cx('v2-iconbtn', `v2-iconbtn--${size}`, className)}
+      className={cx('v2-iconbtn', `v2-iconbtn--${size}`, filled && 'v2-iconbtn--filled', className)}
       {...rest}
     >
       {children}

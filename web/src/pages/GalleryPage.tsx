@@ -86,8 +86,8 @@ function Row({ label, children }: { label?: string; children: ReactNode }) {
 }
 
 const SWATCHES = [
-  'app', 'surface', 'surface-2', 'surface-sunken', 'row-selected', 'seg-selected',
-  'border', 'border-strong', 'line-soft', 'input-border',
+  'app', 'surface', 'surface-raised', 'field', 'surface-2', 'surface-sunken', 'row-selected', 'seg-selected', 'fill',
+  'border', 'border-strong', 'line-soft', 'input-border', 'focus',
   'ink', 'text', 'text-2', 'secondary', 'muted', 'faint',
   'online', 'ok-ink', 'ok-soft', 'ok-line', 'ok-wash',
   'warn', 'warn-ink', 'warn-soft', 'warn-line',

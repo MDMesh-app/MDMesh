@@ -5,8 +5,10 @@
    spacing, radii, shadows and motion values anywhere else. When a value is missing, add a token here.
 
    The system (the owner's comfortable density): 14px UI text, controls 32 / 36 / 40, 48px table rows, 16px card
-   padding, a 4px spacing grid, the website's radius family, three elevations and one easing. Colours are named by job, not hue. Every text colour reaches
-   4.5:1 on the surfaces it sits on, every control edge and icon 3:1, in light and dark.
+   padding, a 4px spacing grid, one radius per role, three depths and one easing. Colours are named by job, not hue.
+   Nothing is outlined: buttons are filled or bare, surfaces are told apart by tone and shadow. Ink is for doing
+   (actions, on, selection), the brand green for done (focus, success). Every text colour reaches 4.5:1 on the
+   surfaces it sits on, every control edge and icon 3:1, in light and dark.
 
    The `.v2` class sits on <body> (index.html): it is the console's namespace, and every component class is
    prefixed `v2-`. Extensions use these tokens as `var(--name)`; the names under "Deprecated aliases" still work
@@ -16,43 +18,50 @@
 /* Motion timing sits on the root, so the theme's view transition (drawn on <html>, outside .v2) uses it too. */
 :root {
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --dur-micro: 150ms; /* hover fills, tab indicator, switch */
-  --dur-enter: 180ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
-  --dur-exit: 120ms; /* the same closing */
+  --dur-press: 100ms; /* a button's press */
+  --dur-micro: 140ms; /* hover fills, tab indicator, switch */
+  --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
+  --dur-exit: 140ms; /* the same closing */
 }
 
 .v2 {
-  /* ---- surfaces ---- */
-  --app: #f6f7f9; /* page background */
-  --surface: #ffffff; /* cards, sidebar, inputs, menus, dialogs */
-  --surface-2: #f1f2f5; /* segmented track, current nav item, letter tiles */
-  --surface-sunken: #fafbfc; /* recessed panels inside a card */
-  --row-selected: #f4f6f9; /* selected table row */
-  --hover: #f3f4f7; /* hover fill for rows and quiet controls */
-  --pressed: #eceef2; /* pressed fill for quiet controls */
+  /* ---- surfaces: three depths. Fields sit below the card, cards on the page, bars and dialogs above it. ---- */
+  --app: #f5f6f8; /* page background */
+  --surface: #ffffff; /* cards, sidebar, menus */
+  --surface-raised: #ffffff; /* dialogs and floating bars (lighter than cards in dark) */
+  --surface-2: #eef0f3; /* current nav item, letter tiles */
+  --surface-sunken: #f8f9fa; /* recessed panels inside a card, the dialog footer band */
+  --field: #ffffff; /* the inside of a text field, a checkbox */
+  --row-selected: rgba(21, 24, 29, 0.045); /* selected table row */
+  --hover: rgba(21, 24, 29, 0.045); /* hover wash for rows and bare controls: works on any surface */
+  --pressed: rgba(21, 24, 29, 0.08); /* pressed wash for bare controls */
+  --fill: rgba(21, 24, 29, 0.06); /* secondary buttons, segmented tracks, neutral chips, disabled controls */
+  --fill-hover: rgba(21, 24, 29, 0.09);
+  --fill-pressed: rgba(21, 24, 29, 0.13);
   --seg-selected: #ffffff; /* raised segment */
 
-  /* ---- lines ---- */
-  --border: #e7e9ee; /* card and panel border, table rules (decorative) */
-  --border-strong: #d6dae1; /* text buttons, outline tags */
-  --line-soft: #eef0f3; /* row dividers inside cards, bar tracks */
-  --input-border: #838b99; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
+  /* ---- lines: nothing is outlined; a raised surface's edge is a shadow ring (--ring) ---- */
+  --border: rgba(21, 24, 29, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
+  --border-strong: #d6dae1; /* outline tags */
+  --line-soft: rgba(21, 24, 29, 0.07); /* dividers inside one surface, bar tracks */
+  --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
+  --input-border-hover: #5b6474;
   --control-border: var(--input-border);
 
-  /* ---- ink + text ---- */
+  /* ---- ink + text: ink is for doing (actions, on, selection) ---- */
   --ink: #15181d; /* primary button, current-state indicators, switch on */
   --on-ink: #ffffff;
-  --ink-hover: #2a2f38;
+  --ink-hover: #2c313a;
   --ink-pressed: #000000;
   --text: #1b2230;
   --text-2: #384152; /* labels in rows, subtitles, inactive nav */
-  --secondary: #4a5163; /* help, meta, table head: 7:1 on every neutral ground */
+  --secondary: #555e6e; /* help, meta, table head: 4.5:1 on every neutral ground */
   --muted: #6b7686; /* offline ring only: 4.30:1 on --app, never text off white */
   --faint: #9aa3b0; /* disabled text only */
 
-  /* ---- accent: Console blue. Two jobs only: the focus ring and the favicon. ---- */
-  --accent: #2f5597; /* 7.3:1 on white, 6.5:1 on --surface-2 */
-  --focus: var(--accent);
+  /* ---- focus: the website's green (done, where ink is doing), one step deeper so the ring reaches 3:1 ---- */
+  --focus: #13915a; /* 4.0:1 on white */
+  --accent: var(--focus); /* older name for the focus colour */
 
   /* ---- location map: drawn on the light map tiles in both themes, so the dark theme keeps these ---- */
   --map-trail: #1a3a7a; /* the path and its markers: 3:1 on every tile fill, dimmed too (mapContrast.test.ts) */
@@ -60,28 +69,29 @@
 
   /* ---- status: dot / ink / soft / line ---- */
   --online: #189c5f;
-  --ok-ink: #096139;
-  --ok-soft: #e6f6ee;
+  --ok-ink: #0b6e40;
+  --ok-soft: #e7f6ee;
   --ok-line: #bfe8d2;
   --ok-wash: #f7fcf9;
   --ok-mark: #8fd8b1;
 
   --warn: #c07922;
-  --warn-ink: #77450c;
+  --warn-ink: #7a470d;
   --warn-soft: #fcf1e3;
   --warn-line: #f1d3ad;
 
   --alert: #d64545;
-  --alert-ink: #902626;
-  --alert-soft: #fbe9e9;
+  --alert-ink: #a12a2a;
+  --alert-soft: #fcecec;
+  --alert-soft-hover: #f8dcdc;
   --alert-line: #f0d4d4;
   --danger: #c43838; /* solid destructive button: white text 5.2:1 */
-  --danger-hover: #a92e2e;
+  --danger-hover: #ab2f2f;
   --on-danger: #ffffff;
 
   --offline: #7e8a9c;
   --idle-ink: #4a5163;
-  --idle-soft: #f1f2f5;
+  --idle-soft: #eef0f3;
   --idle-line: #e7e9ee;
   --bar-idle: #d6dae1;
 
@@ -93,20 +103,24 @@
   /* ---- controls ---- */
   --switch-on: var(--ink);
   --switch-on-knob: #ffffff;
-  --switch-off: #d6dae1;
+  --switch-off: var(--input-border); /* a filled 3:1 track */
   --switch-off-knob: #ffffff;
   --switch-off-ring: var(--muted);
   --swatch-line: rgba(21, 24, 29, 0.15);
   --glyph-body: var(--surface);
   --glyph-screen: #d6dae1;
-  --backdrop: rgba(20, 30, 55, 0.32);
+  --backdrop: rgba(20, 26, 38, 0.36);
   --skeleton: #eceef2;
   --skeleton-shine: rgba(255, 255, 255, 0.6);
 
-  /* ---- elevation (3 levels; cards are flat: 1px border, no shadow) ---- */
-  --elev-1: 0 1px 2px rgba(20, 30, 55, 0.1); /* raised segment, switch knob */
-  --elev-2: 0 1px 2px rgba(20, 30, 55, 0.06), 0 8px 24px rgba(20, 30, 55, 0.12); /* menus, popovers, toasts, bars */
-  --elev-3: 0 2px 4px rgba(20, 30, 55, 0.06), 0 24px 48px rgba(20, 30, 55, 0.18); /* dialogs */
+  /* ---- elevation: one ring and one shadow per depth, no borders ---- */
+  --ring: 0 0 0 1px var(--border);
+  --elev-field: inset 0 1px 2px rgba(20, 30, 55, 0.06); /* recessed: text fields */
+  --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
+  --elev-1: 0 1px 2px rgba(20, 30, 55, 0.16), 0 0 0 0.5px rgba(20, 30, 55, 0.06); /* raised segment, switch knob */
+  --elev-card: var(--ring), 0 1px 2px rgba(20, 30, 55, 0.04); /* grounded: cards on the page */
+  --elev-2: var(--ring), 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
+  --elev-3: var(--ring), 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
 
   /* ---- type: Plex Sans for everything, Plex Mono only for copyable machine identifiers ---- */
   --font-sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, system-ui, sans-serif;
@@ -115,7 +129,8 @@
   --text-caps: 11px; /* caps meta, count badges */
   --text-meta: 13px; /* meta, help, table head, pills */
   --text-ui: 14px; /* UI and body */
-  --text-input: 15px; /* input text, emphasised values */
+  --text-input: 14px; /* text in a field: the UI size */
+  --text-lead: 15px; /* emphasised values, empty-state titles */
   --text-title: 16px; /* card titles */
   --text-page: 22px; /* page titles, stat values */
   --text-display: 28px; /* display numerals (fleet total) */
@@ -123,7 +138,8 @@
   --lh-caps: 16px;
   --lh-meta: 18px;
   --lh-ui: 20px;
-  --lh-input: 22px;
+  --lh-input: 20px;
+  --lh-lead: 22px;
   --lh-title: 24px;
   --lh-page: 28px;
   --lh-display: 32px;
@@ -132,6 +148,7 @@
   --weight-medium: 500; /* emphasis, labels, selected states, buttons */
   --weight-semibold: 600; /* page and card titles only */
 
+  --track-title: -0.006em; /* card and dialog titles */
   --track-tight: -0.015em; /* page titles, display numerals */
   --track-caps: 0.04em; /* 11px caps meta */
 
@@ -164,10 +181,11 @@
   --hairline: 1px;
   --indicator: 2px; /* tab underline, focus ring */
 
-  /* ---- radii: the website's family (6 / 10 / 16 / pill), by role. Nested: outer − inset (a 10 track, 4 in → 6). ---- */
-  --radius-chip: 6px; /* chips, tags, segments in a track, items in a menu or list, tooltips, small tiles */
-  --radius-control: 10px; /* buttons, inputs, selects, nav items; menus, popovers, callouts, toasts, notices */
-  --radius-card: 16px; /* cards, dialogs, the sign-in card */
+  /* ---- radii: one per role (5 / 8 / 12 / 16 / pill). Nested: outer − inset (an 8 track, 3 in → 5). ---- */
+  --radius-chip: 5px; /* chips, tags, segments in a track, items in a menu or list, tooltips, small tiles */
+  --radius-control: 8px; /* buttons, inputs, selects, nav items; menus, popovers, callouts, toasts, notices */
+  --radius-card: 12px; /* cards, floating bars, the sign-in card */
+  --radius-dialog: 16px; /* dialogs */
   --radius-check: 4px; /* checkbox: a 16px box (6 would read as a circle) */
   --radius-full: 999px; /* dots, pills, switches */
 
@@ -190,6 +208,7 @@
   /* ---- motion: one easing, transform and opacity only (the easing and durations are on :root, above) ---- */
   --lift: 4px; /* how far a popover travels in */
   --scale-in: 0.97; /* a dialog's starting scale */
+  --press-scale: 0.97; /* a pressed button sinks (transform only) */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
   --skeleton-sweep: 1600ms;
 
@@ -213,7 +232,7 @@
   --fs-title-lg: var(--text-title);
   --fs-title: var(--text-title);
   --fs-h2: var(--text-title);
-  --fs-lead: var(--text-input);
+  --fs-lead: var(--text-lead);
   --fs-body: var(--text-ui);
   --fs-control: var(--text-ui);
   --fs-sm: var(--text-ui);
@@ -261,29 +280,35 @@
 .v2[data-theme='dark'] {
   --app: #0f1115;
   --surface: #161922;
-  --surface-2: #1e222c;
-  --surface-sunken: #13161d;
-  --row-selected: #1b2030;
-  --hover: #1c2029;
-  --pressed: #232834;
-  --seg-selected: #2b313d;
+  --surface-raised: #1b1f28;
+  --surface-2: #20242e;
+  --surface-sunken: #13161c;
+  --field: #11141a; /* recessed: darker than the card */
+  --row-selected: rgba(255, 255, 255, 0.05);
+  --hover: rgba(255, 255, 255, 0.05);
+  --pressed: rgba(255, 255, 255, 0.09);
+  --fill: rgba(255, 255, 255, 0.075);
+  --fill-hover: rgba(255, 255, 255, 0.11);
+  --fill-pressed: rgba(255, 255, 255, 0.15);
+  --seg-selected: #2c313c;
 
-  --border: #272c37;
+  --border: rgba(255, 255, 255, 0.075);
   --border-strong: #39404e;
-  --line-soft: #21262f;
-  --input-border: #727b8b;
+  --line-soft: rgba(255, 255, 255, 0.07);
+  --input-border: #6b7484;
+  --input-border-hover: #8b95a3;
 
-  --ink: #e7ebf1; /* primary fill: off-white, not the brightest thing on screen */
-  --on-ink: #15181d;
-  --ink-hover: #d3d9e2;
-  --ink-pressed: #c4ccd7;
+  --ink: #eef1f5; /* primary fill: off-white */
+  --on-ink: #111319;
+  --ink-hover: #ffffff;
+  --ink-pressed: #d3d9e2;
   --text: #e7ebf1;
   --text-2: #c4ccd7;
-  --secondary: #aeb6c1;
+  --secondary: #a2abb8;
   --muted: #8b95a3;
   --faint: #6c7480;
 
-  --accent: #7fa2ea; /* 6.9:1 on --surface */
+  --focus: #2bb979; /* 6.9:1 on --surface */
 
   --online: #2bb979;
   --ok-ink: #4fd194;
@@ -299,34 +324,37 @@
 
   --alert: #e25757;
   --alert-ink: #f4a0a0;
-  --alert-soft: #2a1b1e;
+  --alert-soft: #331c20;
+  --alert-soft-hover: #43232a;
   --alert-line: #45292d;
   --danger: #c43838;
-  --danger-hover: #b83232;
+  --danger-hover: #d24242;
   --on-danger: #ffffff;
 
-  --offline: #667184;
+  --offline: #69748a; /* 3:1 on a bar track */
   --idle-ink: #aeb6c1;
-  --idle-soft: #1e222c;
+  --idle-soft: #20242e;
   --idle-line: #272c37;
   --bar-idle: #39404e;
 
   --disabled-bg: #272c37;
   --disabled-ink: #aeb6c1;
 
-  --switch-on-knob: #15181d;
-  --switch-off: #39404e;
+  --switch-on-knob: #111319;
+  --switch-off: #626b7b; /* 3:1 on --surface and --surface-raised */
   --switch-off-knob: #c4ccd7;
   --switch-off-ring: var(--muted);
   --swatch-line: rgba(242, 244, 248, 0.2);
   --glyph-screen: #39404e;
-  --backdrop: rgba(0, 0, 0, 0.55);
+  --backdrop: rgba(0, 0, 0, 0.6);
   --skeleton: #1e222c;
   --skeleton-shine: rgba(255, 255, 255, 0.04);
 
-  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --elev-2: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.5);
-  --elev-3: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 24px 48px rgba(0, 0, 0, 0.6);
+  --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --elev-2: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
+  --elev-3: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 32px 72px -12px rgba(0, 0, 0, 0.75);
 
   color-scheme: dark;
 }

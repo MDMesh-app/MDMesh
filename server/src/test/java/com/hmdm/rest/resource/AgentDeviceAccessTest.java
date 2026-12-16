@@ -85,6 +85,7 @@ public class AgentDeviceAccessTest {
     private boolean kioskMode = true;
     private Integer brokenConfiguration;
     private String insertFailsFor;
+    private boolean installQueuedMeanwhile;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
     /** What Sync apps' installer answers, or throws when set. */
@@ -147,6 +148,11 @@ public class AgentDeviceAccessTest {
                 c.recordActor(Actor.current());             // as the real insert does
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
+            }
+            @Override public boolean insertNewestInstall(AgentCommand c) {
+                if (installQueuedMeanwhile) return false;
+                insert(c);
+                return true;
             }
             @Override public DeviceState getState(String n) {
                 DeviceState state = new DeviceState();
@@ -771,6 +777,28 @@ public class AgentDeviceAccessTest {
         uninstall.setType("app.uninstall");
         uninstall.setPayload("{\"packageName\":\"com.example.pos\"}");
         assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, uninstall).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void anInstallLostToOneQueuedAtTheSameMomentSaysSo() {
+        login(true);
+        installQueuedMeanwhile = true;   // a check-in or a rollout queued an install of the app in between
+        AgentCommand install = new AgentCommand();
+        install.setType("app.install");
+        install.setPayload("{\"packageName\":\"com.example.pos\",\"url\":\"https://cdn.example/pos.apk\","
+                + "\"sha256\":\"" + String.join("", Collections.nCopies(64, "a")) + "\"}");
+
+        Response one = resource.queueCommand(VISIBLE, install);
+        assertEquals(Response.ResponseStatus.ERROR, one.getStatus());
+        assertEquals(AgentAdminResource.INSTALL_QUEUED_MEANWHILE, one.getMessage());
+
+        Response many = bulk(install, VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Response.ResponseStatus.OK, many.getStatus());
+        Map<String, Object> body = (Map<String, Object>) many.getData();
+        assertEquals(0, body.get("queued"));
+        assertEquals(Fakes.list(VISIBLE_ID, HIDDEN_ID), body.get("skipped"));
+        assertEquals("nothing queued or woken", Collections.emptyList(), sideEffects);
     }
 
     @Test

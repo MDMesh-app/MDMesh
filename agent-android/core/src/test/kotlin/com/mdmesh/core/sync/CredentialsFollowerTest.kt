@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -54,6 +55,8 @@ class CredentialsFollowerTest {
     private val saved = Saved()
     private val successes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private var hot = true
+    /** The power mode [hot] reads, as PowerModeStore.mode gives it. */
+    private val mode = MutableStateFlow("adaptive")
     private val transport = TransportManager(
         sockets = sockets,
         baseUrl = { "https://mdm.example" },
@@ -61,7 +64,8 @@ class CredentialsFollowerTest {
         env = TransportManager.Env(clock = { scope.currentTime }),
     )
 
-    private fun follower() = CredentialsFollower(scope, successes, saved, transport, hot = { hot }, onWake = {})
+    private fun follower() =
+        CredentialsFollower(scope, successes, saved, transport, hot = { hot }, powerMode = mode, onWake = {})
 
     /** What the service's start does after its first sync. */
     private fun CredentialsFollower.loadAndReevaluate() {
@@ -161,7 +165,8 @@ class CredentialsFollowerTest {
         // reevaluate() when it ends, which can be after onDestroy stopped the transport.
         saved.id = "dev-1"; saved.secret = "sek"
         val service = CoroutineScope(scope.coroutineContext + Job(scope.coroutineContext[Job]))
-        val follower = CredentialsFollower(service, successes, saved, transport, hot = { hot }, onWake = {})
+        val follower =
+            CredentialsFollower(service, successes, saved, transport, hot = { hot }, powerMode = mode, onWake = {})
         service.launch { follower.load(); follower.reevaluate() }
         scope.runCurrent()
         assertEquals(listOf("sek"), sockets.live)
@@ -174,5 +179,25 @@ class CredentialsFollowerTest {
         scope.runCurrent()
         assertEquals(emptyList<String?>(), sockets.live)
         assertEquals(1, sockets.opened.size)
+    }
+
+    @Test
+    fun `a power mode change opens or drops the socket at once, without a screen or charger event`() {
+        // A pocketed Battery-saver phone: no socket. A check-in delivers Always-on (a command or a configuration), and
+        // its success was recorded before the command ran, so only the mode itself can tell the socket.
+        saved.id = "dev-1"; saved.secret = "sek"
+        hot = false
+        follower().loadAndReevaluate()
+        assertEquals(emptyList<String?>(), sockets.live)
+
+        hot = true
+        mode.value = "alwaysOn"
+        scope.runCurrent()
+        assertEquals(listOf("sek"), sockets.live)
+
+        hot = false
+        mode.value = "adaptive"
+        scope.runCurrent()
+        assertEquals(emptyList<String?>(), sockets.live)
     }
 }

@@ -21,6 +21,10 @@ const DEFAULT_IDLE_MS = 30 * 60 * 1000;
 
 export const applyRunning = (s: UpdateStatus | null | undefined): boolean =>
   !!s?.apply && !isApplyTerminal(s.apply.phase);
+/** Something the console waits on is running: an apply or Roll back, or the supervisor updating itself (`pending`:
+ *  deciding whether to, right after a run). */
+const busy = (s: UpdateStatus | null): boolean =>
+  applyRunning(s) || ['pending', 'running'].includes(s?.supervisorUpdate?.state ?? '');
 
 export interface SupervisorState {
   /** Last good status (kept while the supervisor is briefly unreachable during an apply). */
@@ -29,7 +33,7 @@ export interface SupervisorState {
   loaded: boolean;
   /** The last request reached the supervisor. */
   reachable: boolean;
-  /** Re-fetch now (and re-arm the poll: fast while an apply runs). */
+  /** Re-fetch now (and re-arm the poll: fast while an apply runs or the supervisor updates itself). */
   refresh: () => Promise<void>;
   /** Replace the status with one a POST returned (/update/check). */
   setStatus: (s: UpdateStatus) => void;
@@ -66,8 +70,9 @@ export function SupervisorProvider({ children }: { children: ReactNode }) {
     clearTimeout(timer.current);
     if (!on.current) return;
     const idle = Math.min(DEFAULT_IDLE_MS, ...demands.current);
-    // While an apply runs the supervisor can drop a request or two (Caddy restarting): keep polling fast.
-    timer.current = setTimeout(() => void refreshRef.current(), applyRunning(last.current) ? APPLY_POLL_MS : idle);
+    // While an apply runs the supervisor can drop a request or two (Caddy restarting): keep polling fast. So while it
+    // updates itself, which ends within a minute or so.
+    timer.current = setTimeout(() => void refreshRef.current(), busy(last.current) ? APPLY_POLL_MS : idle);
   }, []);
 
   const refresh = useCallback(async () => {

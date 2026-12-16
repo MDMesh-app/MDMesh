@@ -1,0 +1,23 @@
+// Each way code could reach a setter that dpm-writes.yml forbids. The devicepolicy module's dpmWritesFixture task
+// checks that detekt reports exactly the lines ending in `// found`. Not compiled: detekt reads it on its own.
+package fixture
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+
+class Handle(val dpm: DevicePolicyManager, val admin: ComponentName)
+
+fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle, admin: ComponentName) {
+    dpm.addUserRestriction(admin, "k") // found
+    dpm.addUserRestrictionGlobally("k") // found
+    with(dpm) { clearUserRestriction(admin, "k") } // found
+    dpm.apply { setCameraDisabled(admin, true) } // found
+    handle.dpm.setScreenCaptureDisabled(handle.admin, true) // found
+    maybe?.setUninstallBlocked(admin, "p", true) // found
+    dpm.run { setLockTaskPackages(admin, arrayOf("p")) } // found
+    dpm.setLockTaskFeatures(admin, 0) // found
+    dpm.setPermissionGrantState(admin, "p", "q", 0) // found
+    dpm.setConfiguredNetworksLockdownState(admin, true) // found
+    val camera: (ComponentName, Boolean) -> Unit = dpm::setCameraDisabled // found
+    camera(admin, dpm.getCameraDisabled(admin))
+}

@@ -63,7 +63,7 @@ class DeviceOwnerAppRuntimePermissions(
             else -> return AppPermissionOutcome.Failed("invalid state")
         }
         return runCatching {
-            if (handle.dpm.setPermissionGrantState(handle.admin, packageName, permission, grantState)) {
+            if (handle.writes.grantState(packageName, permission, grantState)) {
                 AppPermissionOutcome.Applied
             } else AppPermissionOutcome.Failed("Android rejected the permission change")
         }.getOrElse { AppPermissionOutcome.Failed(it.message ?: "permission policy failed") }

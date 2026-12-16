@@ -8,6 +8,8 @@ import android.os.Process
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,6 +99,32 @@ class DpmWritesTest {
             super.clearPackagePersistentPreferredActivities(admin, pkg)
         }
 
+        @Implementation
+        override fun setPermissionGrantState(
+            admin: ComponentName,
+            pkg: String,
+            permission: String,
+            state: Int,
+        ): Boolean {
+            record("grant")
+            return !refuseGrants && super.setPermissionGrantState(admin, pkg, permission, state)
+        }
+
+        // Robolectric doesn't shadow the configured-networks lockdown either.
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setConfiguredNetworksLockdownState(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            on: Boolean,
+        ) {
+            record("lockdown")
+            lockdown = on
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun hasLockdownAdminConfiguredNetworks(@Suppress("UNUSED_PARAMETER") admin: ComponentName?) = lockdown
+
         private fun record(write: String) {
             writes += write
         }
@@ -108,6 +136,8 @@ class DpmWritesTest {
             var screenCapture = false
             var elsewhere = false
             var featuresRead: Int? = null
+            var lockdown = false
+            var refuseGrants = false
         }
     }
 
@@ -127,6 +157,8 @@ class DpmWritesTest {
         Recording.screenCapture = false
         Recording.elsewhere = false
         Recording.featuresRead = null
+        Recording.lockdown = false
+        Recording.refuseGrants = false
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -138,12 +170,14 @@ class DpmWritesTest {
             gate.uninstallBlocked("com.kiosk", true)
             gate.lockTaskPackages(if (round == 0) arrayOf("a", "b") else arrayOf("b", "a"))
             gate.lockTaskFeatures(DevicePolicyManager.LOCK_TASK_FEATURE_HOME)
+            gate.networksLockdown(true)
+            gate.grantState("com.kiosk", CAMERA, GRANTED)
         }
         return Recording.writes
     }
 
     @Test fun `an unverified level writes every value, set or not`() {
-        assertEquals(12, twice(gate(emptySet())).size)
+        assertEquals(16, twice(gate(emptySet())).size)
     }
 
     @Test fun `API 30 to 36 are verified`() {
@@ -152,7 +186,8 @@ class DpmWritesTest {
 
     @Test fun `a verified level skips a value already set`() {
         val writes = twice(gate(setOf(SDK)))
-        assertEquals(listOf("restriction", "camera", "screen", "uninstall", "packages", "features"), writes)
+        val verified = listOf("restriction", "camera", "screen", "uninstall", "packages", "features", "lockdown")
+        assertEquals(verified + "grant", writes)
     }
 
     /**
@@ -192,6 +227,16 @@ class DpmWritesTest {
         assertEquals(listOf("restriction", "restriction"), Recording.writes)
     }
 
+    @Test fun `a grant reports false when Android refuses it, and true when it is skipped`() {
+        val gate = gate(setOf(SDK))
+        Recording.refuseGrants = true
+        assertFalse(gate.grantState("com.kiosk", CAMERA, GRANTED))
+        Recording.refuseGrants = false
+        assertTrue(gate.grantState("com.kiosk", CAMERA, GRANTED))
+        assertTrue(gate.grantState("com.kiosk", CAMERA, GRANTED))
+        assertEquals(listOf("grant", "grant"), Recording.writes)
+    }
+
     @Test fun `leaving lock task always writes the allowlist, then the HOME claim, then the features`() {
         val gate = gate(setOf(SDK))
         repeat(2) { gate.clearLockTask(app.packageName) }
@@ -200,3 +245,5 @@ class DpmWritesTest {
 }
 
 private const val SDK = 35
+private const val CAMERA = android.Manifest.permission.CAMERA
+private const val GRANTED = DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED

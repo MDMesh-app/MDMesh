@@ -31,8 +31,8 @@ class NotificationPermissionAccess @Inject constructor(
                 PackageManager.PERMISSION_GRANTED
         },
         grant = {
-            handle.dpm.setPermissionGrantState(
-                handle.admin, context.packageName, Manifest.permission.POST_NOTIFICATIONS,
+            handle.writes.grantState(
+                context.packageName, Manifest.permission.POST_NOTIFICATIONS,
                 DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
             )
         },

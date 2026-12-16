@@ -85,6 +85,7 @@ public class AgentDeviceAccessTest {
     private boolean kioskMode = true;
     private Integer brokenConfiguration;
     private String insertFailsFor;
+    private boolean installQueuedMeanwhile;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
     /** What Sync apps' installer answers, or throws when set. */
@@ -94,6 +95,9 @@ public class AgentDeviceAccessTest {
     private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
     private String deviceCapabilities;
     private String stateApplied;
+    /** The connection mode the device last reported; the device has no state row when {@link #noState}. */
+    private String statePowerMode;
+    private boolean noState;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
 
@@ -148,9 +152,16 @@ public class AgentDeviceAccessTest {
                 inserted.add(c);
                 sideEffects.add("insert " + c.getDeviceNumber());
             }
+            @Override public boolean insertNewestInstall(AgentCommand c) {
+                if (installQueuedMeanwhile) return false;
+                insert(c);
+                return true;
+            }
             @Override public DeviceState getState(String n) {
+                if (noState) return null;
                 DeviceState state = new DeviceState();
                 state.setAppliedConfigRevision(stateApplied);
+                state.setPowerMode(statePowerMode);
                 return state;
             }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
@@ -415,6 +426,26 @@ public class AgentDeviceAccessTest {
             assertEquals(Collections.singletonMap("connected", open), r.getData());
         }
         assertEquals("the wake goes out either way", Arrays.asList("wake " + VISIBLE, "wake " + VISIBLE), sideEffects);
+    }
+
+    @Test
+    public void forceSyncAndRetryConfigSayTheConnectionModeTheDeviceLastReported() {
+        // Battery-saver holds the socket only while the screen is on or it charges: the console says so (#373).
+        socketOpen = false;
+        statePowerMode = "adaptive";
+        Map<String, Object> expected = new java.util.LinkedHashMap<>();
+        expected.put("connected", false);
+        expected.put("powerMode", "adaptive");
+        assertEquals(expected, resource.forceSync(VISIBLE).getData());
+
+        Map<String, Object> retried = new java.util.LinkedHashMap<>();
+        retried.put("result", "unsupported");
+        retried.putAll(expected);
+        assertEquals(retried, resource.retryConfig(VISIBLE).getData());
+
+        // No state row yet (a device that never reported): no mode, as before.
+        noState = true;
+        assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE).getData());
     }
 
     private final List<AgentCommand> inserted = new ArrayList<>();
@@ -771,6 +802,28 @@ public class AgentDeviceAccessTest {
         uninstall.setType("app.uninstall");
         uninstall.setPayload("{\"packageName\":\"com.example.pos\"}");
         assertEquals(Response.ResponseStatus.OK, resource.queueCommand(VISIBLE, uninstall).getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void anInstallLostToOneQueuedAtTheSameMomentSaysSo() {
+        login(true);
+        installQueuedMeanwhile = true;   // a check-in or a rollout queued an install of the app in between
+        AgentCommand install = new AgentCommand();
+        install.setType("app.install");
+        install.setPayload("{\"packageName\":\"com.example.pos\",\"url\":\"https://cdn.example/pos.apk\","
+                + "\"sha256\":\"" + String.join("", Collections.nCopies(64, "a")) + "\"}");
+
+        Response one = resource.queueCommand(VISIBLE, install);
+        assertEquals(Response.ResponseStatus.ERROR, one.getStatus());
+        assertEquals(AgentAdminResource.INSTALL_QUEUED_MEANWHILE, one.getMessage());
+
+        Response many = bulk(install, VISIBLE_ID, HIDDEN_ID);
+        assertEquals(Response.ResponseStatus.OK, many.getStatus());
+        Map<String, Object> body = (Map<String, Object>) many.getData();
+        assertEquals(0, body.get("queued"));
+        assertEquals(Fakes.list(VISIBLE_ID, HIDDEN_ID), body.get("skipped"));
+        assertEquals("nothing queued or woken", Collections.emptyList(), sideEffects);
     }
 
     @Test

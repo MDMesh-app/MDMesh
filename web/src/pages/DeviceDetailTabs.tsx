@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
@@ -44,7 +44,7 @@ import {
 } from '../ui';
 import { CommandsCard } from './DeviceDetailControl';
 import { LocationMap } from '../ui/LocationMap';
-import { EVENT_LABELS, eventDetail } from '../data/deviceActivity';
+import { eventDetail, eventLabel } from '../data/deviceActivity';
 import { setupWaitMessages } from '../data/kiosk';
 import {
   DASH,
@@ -170,7 +170,6 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
     title: 'State',
     rows: [
       { label: 'Screen', keys: [['dynamic', 'screenOn']], render: (s) => yesNo(s.dynamic.screenOn, 'On', 'Off') },
-      { label: 'Lock', keys: [['dynamic', 'locked']], render: (s) => yesNo(s.dynamic.locked, 'Locked', 'Unlocked') },
       { label: 'Kiosk', keys: [['dynamic', 'kioskActive'], ['dynamic', 'kioskWaitsFor']], render: (s) => (s.waitsForSetup ? <FormattedMessage {...setupWaitMessages.waiting} /> : yesNo(s.dynamic.kioskActive, 'Running', 'Off')) },
       { label: 'Foreground app', keys: [['dynamic', 'foregroundApp']], render: (s) => str(s.dynamic.foregroundApp), mono: true },
       { label: 'Uptime', keys: [['dynamic', 'uptimeMs']], render: (s) => (teleNum(s.dynamic.uptimeMs) != null ? duration(s.dynamic.uptimeMs as number) : undefined) },
@@ -366,6 +365,8 @@ export function EventIcon({ type }: { type: string }) {
     case 'storageRecovered':
     case 'configReapplyFailed':
     case 'eventsDropped':
+    case 'appsNotHidden':
+    case 'launchersUnhidden':
       return <IconAlert size={15} />;
     case 'kioskExit':
       return <IconExitKiosk size={15} />;
@@ -389,6 +390,7 @@ export function ActivityTab({
   commandsLoaded: boolean;
   now: number;
 }) {
+  const intl = useIntl();
   const titleId = useId();
   return (
     <>
@@ -410,7 +412,7 @@ export function ActivityTab({
                   key={e.id}
                   icon={<EventIcon type={e.type} />}
                   tone={eventTone(e.type)}
-                  who={EVENT_LABELS[e.type] ?? e.type}
+                  who={eventLabel(intl, e.type)}
                   what={detail ? <span className="v2-device-evdetail">{detail}</span> : ''}
                   when={<RelativeTime value={e.ts} />}
                 />

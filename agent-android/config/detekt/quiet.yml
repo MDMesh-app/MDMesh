@@ -1,0 +1,3 @@
+# For dpmWritesFixture: its findings are planted and it checks the XML report, so it prints nothing.
+console-reports:
+  active: false

@@ -3389,4 +3389,55 @@
         <rollback>ALTER TABLE device_state DROP COLUMN telemetryAt;</rollback>
     </changeSet>
 
+    <changeSet id="26.12.14-agentCommand-one-open-app-install" author="lunacy" context="common">
+        <comment>Index,new: at most one open (pending or delivered) app.install per device and app (the payload's
+            packageName), so check-ins, a rollout and the console racing to queue the same app never queue it twice.
+            Older duplicates are ended first, keeping the newest of each: 'expired' with the reason, as a newer install
+            from the console ends one from now on. The count is logged. mdmesh_install_package answers NULL for a
+            payload that is not JSON or whose packageName is not a string or is blank (the agent refuses these), and
+            for a package name longer than Android allows (which would not fit an index entry), so neither the update
+            nor a later insert fails on one.</comment>
+        <sql splitStatements="false"><![CDATA[
+            CREATE FUNCTION mdmesh_install_package(payload TEXT) RETURNS TEXT LANGUAGE plpgsql IMMUTABLE AS $$
+            DECLARE
+                pkg JSON;
+            BEGIN
+                pkg := payload::json -> 'packageName';
+                -- As CommandPayloads.packageNameOf: a string that isn't blank. And no longer than Android allows.
+                IF json_typeof(pkg) IS DISTINCT FROM 'string' OR pkg #>> '{}' ~ '^[\x01-\x20]*$'
+                        OR octet_length(pkg #>> '{}') > 255 THEN
+                    RETURN NULL;
+                END IF;
+                RETURN pkg #>> '{}';
+            EXCEPTION WHEN data_exception OR program_limit_exceeded THEN
+                RETURN NULL;
+            END;
+            $$;
+            DO $$
+            DECLARE
+                ended INT;
+            BEGIN
+                UPDATE agentCommand SET status = 'expired', completedAt = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+                    detail = 'superseded by a newer install of this app'
+                WHERE type = 'app.install' AND status IN ('pending', 'delivered')
+                AND EXISTS (SELECT 1 FROM agentCommand newer WHERE newer.deviceNumber = agentCommand.deviceNumber
+                    AND newer.type = 'app.install' AND newer.status IN ('pending', 'delivered')
+                    AND newer.id > agentCommand.id
+                    AND mdmesh_install_package(newer.payload) = mdmesh_install_package(agentCommand.payload));
+                GET DIAGNOSTICS ended = ROW_COUNT;
+                IF ended > 0 THEN
+                    RAISE NOTICE 'MDMesh: % duplicate open app installs ended as expired, superseded by a newer '
+                        'install of the same app on the same device', ended;
+                END IF;
+            END $$;
+            CREATE UNIQUE INDEX agentCommand_one_open_app_install
+                ON agentCommand (deviceNumber, mdmesh_install_package(payload))
+                WHERE type = 'app.install' AND status IN ('pending', 'delivered');
+        ]]></sql>
+        <rollback>
+            DROP INDEX agentCommand_one_open_app_install;
+            DROP FUNCTION mdmesh_install_package(TEXT);
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

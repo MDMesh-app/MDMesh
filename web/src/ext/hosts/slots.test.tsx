@@ -278,6 +278,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   it('keeps core’s columns, row menu and bulk bar as before without extensions', async () => {
     open('/devices', { registry: registryOf() });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Last seen ↓', 'Actions']);
     const menu = await openMenu('WH-1');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
@@ -311,6 +312,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     stubApi((path, init) => (path.endsWith('/users/current') ? current : api(path, init)));
     renderInConsole(<AppRoutes />, { path: '/devices', registry: registryOf(gated), user: ROLES.admin });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     fireEvent.click(table().getByRole('button', { name: 'Num' }));
     fireEvent.click(table().getByRole('button', { name: /Num/ }));
     expect(firstColumn('Num ↓')).toEqual(['WH-2', 'WH-1']);
@@ -409,6 +411,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     open('/devices', { registry: registryOf(broken) });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
     expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Delete', 'Throws', 'Rejects', 'Bad icon']);
@@ -449,6 +452,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   it('sends a command to several devices as one bulk request', async () => {
     const fetch = open('/devices', { registry: registryOf(pingAll()) });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
     fireEvent.click(await main().findByRole('button', { name: 'Ping all' }));
     expect(await screen.findByText('Queued for 2 devices.')).toBeTruthy();
@@ -522,6 +526,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     const fetch = open('/devices', { registry: registryOf(destructive) });
     await main().findByRole('link', { name: /Front desk/ });
+    await settled();
     fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Wipe now' }));
     expect(await screen.findByText('Wipe failed')).toBeTruthy();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));

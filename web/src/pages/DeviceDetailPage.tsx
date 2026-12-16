@@ -670,9 +670,9 @@ export function DeviceDetailPage() {
     if (!number) return;
     setBusy(true);
     try {
-      const { connected } = await forceSync(number);
+      const { connected, powerMode } = await forceSync(number);
       refresh();
-      if (connected === false) toast.push('warn', ...notConnected(number, 'sync'));
+      if (connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', powerMode));
       else toast.push('ok', 'Sync requested', '');
     } catch (e) {
       toast.push('err', 'Sync failed', apiErrorText(e));
@@ -690,7 +690,7 @@ export function DeviceDetailPage() {
     if (!number) return;
     setBusy(true);
     try {
-      const { result, connected } = await retryConfigApply(number);
+      const { result, connected, powerMode } = await retryConfigApply(number);
       refresh();
       if (result === 'inSync') toast.push('ok', 'Already applied', 'The device has the current configuration.');
       else if (result === 'unsupported' || result === 'noConfiguration')
@@ -699,7 +699,7 @@ export function DeviceDetailPage() {
         toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.appPermissionsUnsupported));
       else if (result === 'buildFailed')
         toast.push('err', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.buildFailed));
-      else if (connected === false) toast.push('warn', ...notConnected(number, 'command'));
+      else if (connected === false) toast.push('warn', ...notConnected(intl, number, 'command', powerMode));
       else toast.push('ok', 'Configuration sent again', result === 'alreadyQueued' ? 'It was already on its way; the device was woken.' : '');
     } catch (e) {
       toast.push('err', 'Retry failed', commandErrorText(e));
@@ -747,7 +747,7 @@ export function DeviceDetailPage() {
         else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
-        if (nudge?.connected === false) toast.push('warn', ...notConnected(number, 'command'));
+        if (nudge?.connected === false) toast.push('warn', ...notConnected(intl, number, 'command', nudge.powerMode));
         refresh();
         return true;
       } catch (e) {
@@ -929,7 +929,7 @@ export function DeviceDetailPage() {
     void forceSync(number) // nudge the device
       .catch(() => undefined)
       .then((nudge) => {
-        if (nudge?.connected === false) toast.push('warn', ...notConnected(number, 'command'));
+        if (nudge?.connected === false) toast.push('warn', ...notConnected(intl, number, 'command', nudge.powerMode));
         refresh();
       });
   }
@@ -1005,7 +1005,8 @@ export function DeviceDetailPage() {
 
   const statusItems: KeyValueItem[] = [
     { key: 'battery', label: 'Battery', value: batteryText },
-    { key: 'screen', label: 'Screen', value: ds ? (ds.locked ? 'Locked' : 'Unlocked') : DASH },
+    // The telemetry's screenOn, as of the last check-in: the compact state's `locked` is always false (#373).
+    { key: 'screen', label: 'Screen', value: dyn.screenOn === true ? 'On' : dyn.screenOn === false ? 'Off' : DASH },
     { key: 'kiosk', label: 'Kiosk', value: kioskText },
     { key: 'conn', label: 'Connection', value: connection },
   ];

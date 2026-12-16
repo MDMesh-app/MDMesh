@@ -5,6 +5,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { render } from '../test/render';
+import { TelemetryTab } from './DeviceDetailTabs';
 
 const LOAD = { timeout: 10_000 };
 const DEVICE = { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
@@ -99,4 +101,39 @@ describe('device header actions', () => {
     await settled();
   });
 
+  it('says why Sync now can’t reach a device in Battery-saver (#373)', async () => {
+    const battery = { connected: false, powerMode: 'adaptive' };
+    stubApi((path, init) => (String(path).endsWith('/sync') && init?.method === 'POST' ? battery : api(path, init)));
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
+    const toast = (await screen.findByText('WH-1 isn’t connected right now', undefined, LOAD)).closest('.toast');
+    expect(toast?.classList.contains('warn')).toBe(true);
+    expect(toast?.textContent).toContain(
+      'Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. ' +
+        'It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable.',
+    );
+    await settled();
+  });
+
+  it('shows the screen as the device last reported it, not the compact state’s locked (#373)', async () => {
+    for (const [screenOn, shown] of [[false, 'Off'], [true, 'On']] as const) {
+      stubApi((path, init) =>
+        String(path).endsWith('/telemetry') ? { dynamic: { screenOn } } : api(path, init),
+      );
+      const { unmount } = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+      const label = await screen.findByText('Screen', { selector: 'dt' }, LOAD);
+      await waitFor(() => expect(label.nextElementSibling?.textContent).toBe(shown), LOAD);
+      await settled();
+      unmount();
+    }
+  });
+
+  it('has no Lock row in the Telemetry tab: the agent’s locked is the kiosk lock task, the Kiosk row (#373)', () => {
+    render(<TelemetryTab telemetry={{ dynamic: { screenOn: false, locked: true, kioskActive: true } }} loaded />);
+    const state = within(screen.getByRole('region', { name: 'State' }));
+    expect(state.getByText('Kiosk', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Running');
+    expect(state.queryByText('Lock', { selector: 'dt' })).toBeNull();
+    expect(state.queryByText('Locked')).toBeNull();
+  });
 });

@@ -6,7 +6,8 @@
 # Checks that --history fails while a tag older than the release has no section (a patch not merged forward) or two,
 # and ignores tags older than the file's oldest section; and that --unchanged passes a new released section but fails
 # an edited, re-dated or dropped one, or a line under Unreleased (it belongs in changes/); and that --fragments passes
-# fragments but fails a file towncrier would render wrongly or not at all. Needs: bash, git.
+# fragments but fails a file towncrier would render wrongly or not at all; and that --check passes a release candidate's
+# tag only while it points at the run's commit. Needs: bash, git.
 set -euo pipefail
 HERE=$(cd -P -- "$(dirname -- "$0")" && pwd)
 S="$HERE/../../release/changelog-section.sh"
@@ -50,6 +51,14 @@ expect 1 'v1[.]0[.]0 section changed' 'a released section re-dated' --unchanged 
 notes "" | sed '/^## v1.0.0/,$d' > CHANGELOG.md
 expect 1 "no '## v1[.]0[.]0' section" 'a released section dropped' --unchanged HEAD
 
+git -c user.name=t -c user.email=t@example.com tag -a v1.2.0-rc.1 -m 'Testing: #1'
+expect 0 'release candidate: no CHANGELOG.md section' 'a release candidate on its commit' --check v1.2.0-rc.1 HEAD
+git -c user.name=t -c user.email=t@example.com tag -a v1.2.0-beta.1 -m x
+expect 1 'a release candidate is vX.Y.0-rc.N' 'a suffix other than -rc.N' --check v1.2.0-beta.1 HEAD
+git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m next
+expect 1 'v1[.]2[.]0-rc[.]1 no longer points at HEAD' 'a release candidate moved off the commit' --check v1.2.0-rc.1 HEAD
+expect 1 'not an annotated tag' 'a release candidate not fetched' --check v1.2.0-rc.2 HEAD
+
 mkdir -p frag
 printf '# x\n' > frag/README.md
 printf 'A fix.\n' > frag/401.fixes.md
@@ -68,4 +77,4 @@ expect 1 'changes/sub[.]fixes[.]md is not a fragment' 'a directory' --fragments 
 rmdir frag/sub.fixes.md
 
 [ "$FAILS" = 0 ] || { echo "$FAILS failed" >&2; exit 1; }
-echo "changelog-section --history, --unchanged and --fragments: ok"
+echo "changelog-section --history, --unchanged, --fragments and --check of a release candidate: ok"

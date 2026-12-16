@@ -242,13 +242,7 @@ object WifiRadioPolicyFactory {
         radio ?: return null
         return WifiRadioPolicy(
             radio = radio,
-            restrict = { key, add ->
-                if (add) {
-                    handle.dpm.addUserRestriction(handle.admin, key)
-                } else {
-                    handle.dpm.clearUserRestriction(handle.admin, key)
-                }
-            },
+            restrict = handle.writes::restriction,
             sdkInt = Build.VERSION.SDK_INT,
             isDeviceOwner = { handle.dpm.isDeviceOwnerApp(handle.admin.packageName) },
             state = state,

@@ -1,6 +1,7 @@
 /* Badges and chips: 20px (xs, sm) or 28px (md, lg) pills, 12px/500 text; the count badge is an 11px tabular pill.
    A pill is a soft fill with no line: status, quieter than a button. The transparent hairline keeps the size and
-   shows as the edge in forced colours. Outline (the default tag) and neutral are the same grey pill. */
+   shows as the edge in forced colours. Outline (the default tag) and neutral are the same grey pill; idle and quiet
+   are the translucent --fill too, so they stay a step darker than a hovered row or a grey panel under them. */
 .v2 .v2-badge {
   display: inline-flex;
   align-items: center;
@@ -55,19 +56,25 @@
   font-variant-numeric: tabular-nums;
 }
 .v2 .v2-badge--ok {
+  --pill-line: var(--ok-line);
+
   background: var(--ok-soft);
   color: var(--ok-ink);
 }
 .v2 .v2-badge--warn {
+  --pill-line: var(--warn-line);
+
   background: var(--warn-soft);
   color: var(--warn-ink);
 }
 .v2 .v2-badge--alert {
+  --pill-line: var(--alert-line);
+
   background: var(--alert-soft);
   color: var(--alert-ink);
 }
 .v2 .v2-badge--idle {
-  background: var(--idle-soft);
+  background: var(--fill);
   color: var(--idle-ink);
 }
 .v2 .v2-badge--ink {
@@ -75,8 +82,13 @@
   color: var(--on-ink);
 }
 .v2 .v2-badge--quiet {
-  background: transparent;
+  background: var(--fill);
   color: inherit;
+}
+/* On a ground tinted in a tone (a callout, the file panel, the update-ready card) a pill of that tone would vanish
+   into it, so pills there keep their tone line (--pill-line, set by each tone here and in Status.css). */
+.v2 :is(.v2-callout, .v2-filepanel, .v2-settings-upd--ready) :is(.v2-badge, .v2-spill) {
+  border-color: var(--pill-line, transparent);
 }
 .v2 a.v2-badge {
   text-decoration: none;

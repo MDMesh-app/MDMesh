@@ -69,19 +69,25 @@
   white-space: nowrap;
 }
 .v2 .v2-spill--ok {
+  --pill-line: var(--ok-line);
+
   background: var(--ok-soft);
   color: var(--ok-ink);
 }
 .v2 .v2-spill--warn {
+  --pill-line: var(--warn-line);
+
   background: var(--warn-soft);
   color: var(--warn-ink);
 }
 .v2 .v2-spill--alert {
+  --pill-line: var(--alert-line);
+
   background: var(--alert-soft);
   color: var(--alert-ink);
 }
 .v2 .v2-spill--idle {
-  background: var(--idle-soft);
+  background: var(--fill);
   color: var(--idle-ink);
 }
 

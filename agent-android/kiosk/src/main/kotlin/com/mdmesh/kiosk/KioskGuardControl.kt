@@ -121,7 +121,7 @@ class DpmKioskGuardControl(
         owner { dpm.getPermissionGrantState(admin, pkg, permission) }
 
     override fun setGrantState(pkg: String, permission: String, state: Int): Boolean =
-        owner { dpm.setPermissionGrantState(admin, pkg, permission, state) } == true &&
+        owner { writes.grantState(pkg, permission, state) } == true &&
             grantState(pkg, permission) == state
 
     override fun isGranted(pkg: String, permission: String): Boolean =

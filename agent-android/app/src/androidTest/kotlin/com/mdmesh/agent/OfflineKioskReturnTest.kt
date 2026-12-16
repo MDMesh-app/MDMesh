@@ -1,8 +1,6 @@
 package com.mdmesh.agent
 
 import android.Manifest
-import android.app.ActivityManager
-import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -10,39 +8,25 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.os.UserManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.mdmesh.agent.di.AgentModule
 import com.mdmesh.agent.service.BootReceiver
 import com.mdmesh.core.config.ConfigApplier
-import com.mdmesh.core.kiosk.AndroidKioskHomeSwitch
-import com.mdmesh.core.kiosk.KioskApplier
-import com.mdmesh.core.store.AgentDataStores
-import com.mdmesh.core.store.KioskStateStore
-import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.core.sync.ConfigReapplyWorker
-import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.kiosk.KioskResult
-import com.mdmesh.kiosk.LockTaskKioskController
-import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.KioskApplyPayload
 import com.mdmesh.proto.KioskFeaturesDto
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,24 +35,15 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Run on a disposable, offline Device Owner emulator (Wi-Fi and mobile data disabled). Exercises the real PIN UI,
- * persisted kiosk state, Settings access and return button against Android lock task, without an MDM server.
- * Saves the return screen to the app's external files directory for visual review.
+ * Exercises the real PIN UI, persisted kiosk state, Settings access and return button against Android lock task, on
+ * the [OfflineKioskRig]. Saves the return screen for visual review.
  * Manual only: CI builds it (t0-fast) but does not run it. Assumptions skip unsupported test environments.
  */
 @RunWith(AndroidJUnit4::class)
-class OfflineKioskReturnTest {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context get() = instrumentation.targetContext
-    private val ui get() = instrumentation.uiAutomation
-    private lateinit var store: KioskStateStore
-    private lateinit var applier: KioskApplier
-    private lateinit var config: SharedPrefsConfigStateStore
-    private lateinit var configApplier: ConfigApplier
+class OfflineKioskReturnTest : OfflineKioskRig("offline-kiosk") {
     private lateinit var oemHomePackage: String
     private val payload = KioskApplyPayload(
         allowedPackages = listOf("com.android.deskclock"), password = "test-staff-pin", exitMode = "visible",
@@ -76,38 +51,12 @@ class OfflineKioskReturnTest {
     )
 
     @Before
-    fun setUp() = runBlocking {
-        assumeTrue("Requires an Android emulator", Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        assumeTrue("Requires a disposable Device Owner emulator", dpm.isDeviceOwnerApp(context.packageName))
-        store = AgentDataStores.stores(context).kioskStateStore()
-        assumeTrue("Do not overwrite an existing kiosk", store.load() == null)
-        config = SharedPrefsConfigStateStore(context)
-        assumeTrue("Do not overwrite an existing configuration", config.load() == null && config.delivered == null)
+    fun setUp() {
         oemHomePackage = requireNotNull(
             context.packageManager.resolveActivity(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
             ),
         ).activityInfo.packageName
-        val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        assumeTrue("Disable emulator Wi-Fi and mobile data before this test", network.activeNetwork == null)
-        val home = ComponentName(context.packageName, "com.mdmesh.agent.KioskHomeAlias")
-        val controller = LockTaskKioskController(AgentModule.provideDpmHandle(context).writes)
-        // Queues the net as the app's applier does: an entry replaces a net an earlier one left queued.
-        applier = KioskApplier(
-            controller, store, AndroidKioskHomeSwitch(context, home), home,
-            queueNet = { KioskGuardWorker.queueNet(context) },
-        ) { controller.isLocked(context) }
-        configApplier = ConfigApplier({ ResolvedToggles(emptyMap()) }, applier, config, emptyList())
-    }
-
-    @After
-    fun tearDown() = runBlocking {
-        if (::configApplier.isInitialized) {
-            applier.exit(force = true)
-            config.delivered = null
-            config.clear()
-        }
     }
 
     @Test
@@ -245,9 +194,7 @@ class OfflineKioskReturnTest {
         val agent = EntryPointAccessors.fromApplication(context, BootReceiver.Kiosk::class.java).kioskApplier()
         val users = context.getSystemService(UserManager::class.java)
         fun blocked() = users.hasUserRestriction(UserManager.DISALLOW_CREATE_WINDOWS)
-        fun overlayAccess(mode: String) = ParcelFileDescriptor.AutoCloseInputStream(
-            ui.executeShellCommand("appops set $app SYSTEM_ALERT_WINDOW $mode"),
-        ).use { it.readBytes() }
+        fun overlayAccess(mode: String) = shell("appops set $app SYSTEM_ALERT_WINDOW $mode")
         overlayAccess("deny")
         try {
             openAgent()
@@ -328,58 +275,20 @@ class OfflineKioskReturnTest {
 
     /** The latest package changes and HOME announcements the system sent: a failure explains itself with these. */
     private fun homeHistory(): String =
-        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("dumpsys activity broadcasts history"))
-            .use { it.readBytes().decodeToString() }
+        shell("dumpsys activity broadcasts history")
             .split(Regex("\n(?=\\s*#\\d+: act=)"))
             .filter { "PACKAGE_" in it || "PREFERRED_ACTIVITY_CHANGED" in it }
             .take(HISTORY_RECORDS)
             .joinToString("\n", prefix = "\nrecent broadcasts:\n")
 
-    private fun openAgent() {
-        context.startActivity(Intent(context, StatusActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    private fun locked(): Boolean =
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).lockTaskModeState ==
-            ActivityManager.LOCK_TASK_MODE_LOCKED
-
     private fun node(text: String): AccessibilityNodeInfo? =
         findNode(ui.rootInActiveWindow) { it.text?.toString()?.equals(text, ignoreCase = true) == true }
-
-    private fun captureScreen(name: String) {
-        // Accessibility nodes can appear before the activity transition has finished drawing.
-        ui.waitForIdle(SCREEN_IDLE_MS, TIMEOUT_MS)
-        File(context.getExternalFilesDir(null), name).outputStream().use {
-            requireNotNull(ui.takeScreenshot()).compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-    }
-
-    private fun findNode(
-        root: AccessibilityNodeInfo?,
-        matches: (AccessibilityNodeInfo) -> Boolean,
-    ): AccessibilityNodeInfo? {
-        if (root == null || matches(root)) return root
-        return (0 until root.childCount).firstNotNullOfOrNull { findNode(root.getChild(it), matches) }
-    }
 
     private fun click(text: String) {
         assertTrue("Cannot click $text", requireNotNull(node(text)).performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private suspend fun awaitCondition(explain: () -> String = { "" }, condition: suspend () -> Boolean) {
-        val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (condition()) return
-            SystemClock.sleep(POLL_MS)
-        }
-        captureScreen("offline-kiosk-failure.png")
-        error("Timed out waiting for kiosk UI/state${explain()}")
-    }
-
     private companion object {
-        const val TIMEOUT_MS = 15_000L
-        const val POLL_MS = 100L
-        const val SCREEN_IDLE_MS = 500L
         const val RE_ENTRIES = 5
         const val GRANT_FLIPS = 3
         const val SETTLE_MS = 1_500L

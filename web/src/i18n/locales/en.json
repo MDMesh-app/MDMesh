@@ -135,6 +135,21 @@
   "device.configApps.someNotQueued": {
     "defaultMessage": "Some configuration apps weren’t queued"
   },
+  "device.connection.commandNext": {
+    "defaultMessage": "It gets the command at its next check-in."
+  },
+  "device.connection.commandNextBatterySaver": {
+    "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It gets the command at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
+  "device.connection.notConnected": {
+    "defaultMessage": "{number} isn’t connected right now"
+  },
+  "device.connection.syncsNext": {
+    "defaultMessage": "It syncs at its next check-in."
+  },
+  "device.connection.syncsNextBatterySaver": {
+    "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
   "device.kiosk.blocked.themeLoading": {
     "defaultMessage": "The configuration’s kiosk look is still loading."
   },
@@ -185,6 +200,9 @@
   },
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
+  },
+  "devices.event.launchersUnhidden": {
+    "defaultMessage": "Hidden launchers shown again"
   },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"

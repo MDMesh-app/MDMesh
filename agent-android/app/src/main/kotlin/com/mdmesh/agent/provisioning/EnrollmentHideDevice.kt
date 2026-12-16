@@ -7,7 +7,9 @@ import android.os.Build
 import android.util.Log
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.core.apps.EssentialPackages
+import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.EnrollmentHiddenApps
+import com.mdmesh.core.kiosk.HomeRecovery
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.kiosk.SetupWizardRestart
 import com.mdmesh.core.telemetry.EventLog
@@ -30,6 +32,7 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
         dpm.setApplicationHidden(admin, pkg, true)
         return isHidden(pkg)
     }
+    override fun rememberLaunchers(targets: List<String>) = homeRecovery(ctx).rememberLaunchers(targets)
     override fun isHidden(pkg: String) = runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
     override fun due() = quiet.due()
     override fun restartWizard() = wizard.restart()
@@ -51,6 +54,19 @@ class EnrollmentHideDevice(private val ctx: Context, private val quiet: SetupQui
             EnrollmentHiddenApps.PrefsProgress(
                 ctx.getSharedPreferences(EnrollmentHiddenApps.PrefsProgress.PREFS, Context.MODE_PRIVATE),
             )
+
+        /** The launchers this hide hid, shown again if no other is left after setup: process start and heartbeat. */
+        fun homeRecovery(ctx: Context): HomeRecovery {
+            val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+            val admin = AdminReceiver.componentName(ctx)
+            return HomeRecovery(
+                ctx,
+                setupComplete = AndroidUserSetup(ctx)::isComplete,
+                isHidden = { dpm.isApplicationHidden(admin, it) },
+                unhide = { dpm.setApplicationHidden(admin, it, false) },
+                report = { EventLog(ctx).record(EventType.LAUNCHERS_UNHIDDEN, it) },
+            )
+        }
 
         /** At process start: a hide sequence a process death cut short goes on (Android 12+ only ever starts one). */
         fun resume(ctx: Context, quiet: SetupQuiet, scope: CoroutineScope) {

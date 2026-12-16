@@ -123,10 +123,7 @@ class AdminPolicyComplianceActivity : Activity() {
                     )
             ).forEach { perm ->
                 runCatching {
-                    dpm.setPermissionGrantState(
-                        handle.admin, ctx.packageName, perm,
-                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                    )
+                    handle.writes.grantState(ctx.packageName, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
                 }
             }
             // Enable location services (DO) so Wi-Fi SSID telemetry is readable on Android 10+.

@@ -151,6 +151,7 @@ describe('what a sync says', () => {
     expect(await screen.findByText('Lock queued', undefined, LOAD)).toBeTruthy();
     expect(await screen.findByText('WH-3 isn’t connected right now', undefined, LOAD)).toBeTruthy();
     expect(screen.getByText('It gets the command at its next check-in.')).toBeTruthy();
+    await settled();
   }, SLOW);
 
   it('on the Overview’s Sync now', async () => {
@@ -317,6 +318,7 @@ describe('a wiped device’s page', () => {
       expect(await screen.findByText('No recent scan', undefined, LOAD)).toBeTruthy();
       expect(within(screen.getByRole('tabpanel')).queryByRole('button', { name: 'Scan now' })).toBeNull();
       expect(posts(fetch, '/commands')).toHaveLength(0);
+      await settled();
     },
     SLOW,
   );

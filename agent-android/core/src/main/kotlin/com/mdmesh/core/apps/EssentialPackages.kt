@@ -31,8 +31,7 @@ class EssentialPackages(context: Context) {
         val found = LinkedHashMap<String, String>()
         fun add(reason: String, packages: Iterable<String>) = packages.forEach { found.putIfAbsent(it, reason) }
         add("the agent", listOf(context.packageName))
-        // As Android finds it (PackageManagerService.getSetupWizardPackageName): MAIN + SETUP_WIZARD, on or off.
-        val wizards = activities(Intent(Intent.ACTION_MAIN).addCategory(CATEGORY_SETUP_WIZARD))
+        val wizards = wizards()
         add("the setup wizard", wizards)
         val launchers = activities(home()).filter { it in requested }
         if (wizards.isEmpty()) add("a launcher, and the setup wizard isn't known", launchers)
@@ -50,6 +49,15 @@ class EssentialPackages(context: Context) {
         add("a device admin", dpm?.activeAdmins.orEmpty().map { it.packageName })
         return found
     }
+
+    /** Whether [pkg] is a system app with a HOME activity, on or off. Ask before hiding it: hidden, it has none. */
+    fun isLauncher(pkg: String) = pkg in activities(home())
+
+    /** Whether a system launcher other than [hidden] is left, by the rule of [noOtherLauncher]. */
+    fun launcherLeft(hidden: Collection<String>) = !noOtherLauncher(hidden, wizards())
+
+    // As Android finds it (PackageManagerService.getSetupWizardPackageName): MAIN + SETUP_WIZARD, on or off.
+    private fun wizards() = activities(Intent(Intent.ACTION_MAIN).addCategory(CATEGORY_SETUP_WIZARD))
 
     /**
      * Whether hiding [requested] would leave no other system launcher, so those with a HOME activity (on or off) must

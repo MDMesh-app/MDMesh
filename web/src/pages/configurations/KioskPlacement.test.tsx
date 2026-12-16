@@ -2,7 +2,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import axe from 'axe-core';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FitMode, FocalPoint } from '../../data/kioskScrim';
 import { KioskPlacement } from './KioskPlacement';
 import { render } from '../../test/render';
@@ -70,6 +70,25 @@ describe('KioskPlacement', () => {
     expect(seen[seen.length - 1]).toEqual({ x: 0.25, y: 0.2 });
     fireEvent.click(screen.getByRole('button', { name: 'Centre' }));
     expect(seen[seen.length - 1]).toEqual({ x: 0.5, y: 0.5 });
+  });
+
+  it('keeps the point when the browser refuses pointer capture, and starts no drag', () => {
+    const capture = vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation((id) => {
+      throw new DOMException(`No active pointer with the given id (${id}) is found.`, 'NotFoundError');
+    });
+    try {
+      const seen: FocalPoint[] = [];
+      render(<Harness onChange={(f) => seen.push(f)} />);
+      const area = picker();
+      area.getBoundingClientRect = () => ({ left: 100, top: 50, width: 200, height: 150, right: 300, bottom: 200, x: 100, y: 50, toJSON: () => ({}) });
+      fireEvent.pointerDown(area, { clientX: 150, clientY: 80, pointerId: 3 });
+      expect(capture).toHaveBeenCalledWith(3);
+      expect(seen).toEqual([{ x: 0.25, y: 0.2 }]);
+      fireEvent.pointerMove(area, { clientX: 300, clientY: 200, pointerId: 3 });
+      expect(seen).toEqual([{ x: 0.25, y: 0.2 }]);
+    } finally {
+      capture.mockRestore();
+    }
   });
 
   it('switches to Fit, where the focal point is not used', () => {

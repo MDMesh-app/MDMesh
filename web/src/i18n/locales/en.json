@@ -2,6 +2,9 @@
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
+  "api.error.defaultCodes": {
+    "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
+  },
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
   },
@@ -206,6 +209,18 @@
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
+  },
+  "settings.newDevices.clear": {
+    "defaultMessage": "Clear and stop these codes"
+  },
+  "settings.newDevices.clear.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "settings.newDevices.clear.codes": {
+    "defaultMessage": "{codes, plural, one {# live code uses} other {# live codes use}} the default and will stop working."
+  },
+  "settings.newDevices.clear.title": {
+    "defaultMessage": "Clear the configuration for new devices?"
   },
   "settings.newDevices.failed": {
     "defaultMessage": "Couldn’t load it."

@@ -16,7 +16,13 @@ const CONFIGS = [
 ];
 const OLD_PICK = 'mdmesh-default-config';
 
-afterEach(() => localStorage.removeItem(OLD_PICK));
+/** Live codes made with the server default: clearing it without stopping them is refused. */
+let liveCodes = 0;
+
+afterEach(() => {
+  localStorage.removeItem(OLD_PICK);
+  liveCodes = 0;
+});
 
 /** The server's configuration for new devices starts as `setting`; a PUT changes it. `held` holds its reads. */
 function open(path: string, setting: Partial<NewDevicesSetting> | null, user: AuthUser = ROLES.admin, held?: Promise<void>) {
@@ -33,13 +39,15 @@ function open(path: string, setting: Partial<NewDevicesSetting> | null, user: Au
     if (p === '/agent/v1/token' && init?.method === 'POST') return { token: 'tok', expiresAt: Date.now() + 3600_000 };
     return null;
   });
-  if (held) {
-    const base = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) => {
-      if (String(input).includes('/settings/newDevices')) await held;
-      return base(input, init);
-    });
-  }
+  const base = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (input, init) => {
+    if (String(input).includes('/settings/newDevices')) await held;
+    const put = init?.method === 'PUT' && (JSON.parse(String(init.body)) as { configurationId: number | null; stopCodes?: boolean });
+    if (put && put.configurationId == null && !put.stopCodes && liveCodes > 0) {
+      return new Response(JSON.stringify({ status: 'ERROR', message: 'error.enrollment.default.codes', data: liveCodes }));
+    }
+    return base(input, init);
+  });
   renderInConsole(<AppRoutes />, { path, user });
   return fetch;
 }
@@ -58,6 +66,38 @@ describe('Settings: the configuration for new devices', () => {
     chooseOption(box, 'None (codes must name a configuration)');
     await waitFor(() => expect(puts(fetch)).toEqual([{ configurationId: null }]));
     await waitFor(() => expect(selectValue(box)).toBe(''));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await settled();
+  });
+
+  it('cleared while live codes use it, it asks first, then clears it and stops them', async () => {
+    liveCodes = 2;
+    const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
+    const box = await select();
+    await waitFor(() => expect(selectValue(box)).toBe('7'));
+    chooseOption(box, 'None (codes must name a configuration)');
+    const ask = await screen.findByRole('alertdialog', { name: 'Clear the configuration for new devices?' });
+    expect(within(ask).getByText('2 live codes use the default and will stop working.')).toBeTruthy();
+    expect(selectValue(box)).toBe('7');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Clear and stop these codes' }));
+    await waitFor(() => expect(selectValue(box)).toBe(''));
+    expect(puts(fetch)).toEqual([{ configurationId: null }, { configurationId: null, stopCodes: true }]);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await settled();
+  });
+
+  it('Cancel on that question changes nothing', async () => {
+    liveCodes = 1;
+    const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
+    const box = await select();
+    await waitFor(() => expect(selectValue(box)).toBe('7'));
+    chooseOption(box, 'None (codes must name a configuration)');
+    const ask = await screen.findByRole('alertdialog');
+    expect(within(ask).getByText('1 live code uses the default and will stop working.')).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(selectValue(box)).toBe('7');
+    expect(puts(fetch)).toEqual([{ configurationId: null }]);
     await settled();
   });
 

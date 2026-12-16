@@ -8,10 +8,11 @@ import {
   type ConfigurationSummary,
   type NewDevicesSetting,
 } from '../../api/configurations';
+import { ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/errorText';
 import { CORE_ACTION_ACCESS } from '../../ext/core/access';
 import { usePermission } from '../../ext/permissions';
-import { LinkButton, Select, Skeleton } from '../../ui';
+import { Button, LinkButton, Modal, Select, Skeleton } from '../../ui';
 
 /**
  * What earlier consoles kept in this browser as Enroll's pre-selected configuration. The server's configuration for
@@ -33,6 +34,17 @@ const messages = defineMessages({
   failed: { id: 'settings.newDevices.failed', defaultMessage: 'Couldn’t load it.' },
   retry: { id: 'settings.newDevices.retry', defaultMessage: 'Retry' },
   dismiss: { id: 'settings.newDevices.oldPick.dismiss', defaultMessage: 'Dismiss' },
+  clearTitle: { id: 'settings.newDevices.clear.title', defaultMessage: 'Clear the configuration for new devices?' },
+  clear: { id: 'settings.newDevices.clear', defaultMessage: 'Clear and stop these codes' },
+  cancel: { id: 'settings.newDevices.clear.cancel', defaultMessage: 'Cancel' },
+});
+
+const codesText = defineMessages<{ codes: { codes: number } }>({
+  codes: {
+    id: 'settings.newDevices.clear.codes',
+    defaultMessage:
+      '{codes, plural, one {# live code uses} other {# live codes use}} the default and will stop working.',
+  },
 });
 
 const oldPickText = defineMessages<{ said: { name: string }; use: { name: string } }>({
@@ -66,6 +78,8 @@ export function NewDevicesPref() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [oldPick, setOldPick] = useState(readOldPick);
+  // Live codes made with the default that clearing it would stop, while that is asked.
+  const [codes, setCodes] = useState<number | null>(null);
 
   useEffect(() => {
     if (!canSet && !canEnroll) return;
@@ -100,15 +114,20 @@ export function NewDevicesPref() {
     if (setting && oldPick && !oldName) forgetOldPick();
   }, [setting, oldPick, oldName, forgetOldPick]);
 
-  async function choose(value: string) {
+  async function choose(value: string, stopCodes = false) {
     setSaving(true);
     setError(null);
     try {
-      await setNewDevicesConfiguration(value ? Number(value) : null);
+      await setNewDevicesConfiguration(value ? Number(value) : null, stopCodes);
+      setCodes(null);
       setSetting(await getNewDevicesSetting());
       if (value === oldPick) forgetOldPick();
     } catch (e) {
-      setError(apiErrorText(e));
+      if (e instanceof ApiError && e.message === 'error.enrollment.default.codes') setCodes(Number(e.data));
+      else {
+        setCodes(null);
+        setError(apiErrorText(e));
+      }
     } finally {
       setSaving(false);
     }
@@ -175,6 +194,24 @@ export function NewDevicesPref() {
           ))}
         </Select>
       )}
+      <Modal
+        open={codes != null}
+        onClose={() => !saving && setCodes(null)}
+        role="alertdialog"
+        size="sm"
+        title={intl.formatMessage(messages.clearTitle)}
+        description={intl.formatMessage(codesText.codes, { codes: codes ?? 0 })}
+        footer={
+          <>
+            <Button size="lg" onClick={() => setCodes(null)} disabled={saving}>
+              {intl.formatMessage(messages.cancel)}
+            </Button>
+            <Button size="lg" variant="danger" onClick={() => void choose('', true)} pending={saving}>
+              {intl.formatMessage(messages.clear)}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

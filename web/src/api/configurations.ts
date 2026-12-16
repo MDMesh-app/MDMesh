@@ -259,9 +259,12 @@ export async function getNewDevicesSetting(signal?: AbortSignal): Promise<NewDev
   return apiClient.get<NewDevicesSetting>('/private/settings/newDevices', signal);
 }
 
-/** Sets it (null: none, and codes must name a configuration). */
-export async function setNewDevicesConfiguration(configurationId: number | null): Promise<void> {
-  await apiClient.put('/private/settings/newDevices', { configurationId });
+/**
+ * Sets it (null: none, and codes must name a configuration). Clearing it while codes made with the server default still
+ * work is refused with `error.enrollment.default.codes` and their number as data, unless `stopCodes` stops them too.
+ */
+export async function setNewDevicesConfiguration(configurationId: number | null, stopCodes = false): Promise<void> {
+  await apiClient.put('/private/settings/newDevices', stopCodes ? { configurationId, stopCodes } : { configurationId });
 }
 
 export async function copyConfiguration(

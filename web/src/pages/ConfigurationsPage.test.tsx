@@ -270,6 +270,20 @@ describe('the Delete dialog says what still uses the configuration', () => {
     await loaded();
   });
 
+  it('the configuration for new devices: None while codes use it says to clear it on Settings', async () => {
+    const { fetch, dialog } = await ask({ newDevices: true });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.enrollment.default.codes', data: 1 }))
+        : base(input, init),
+    );
+    chooseOption(dialog.getByLabelText('Configuration for new devices'), 'None (codes must name a configuration)');
+    expect(await dialog.findByText(/Clear it on Settings → Enrollment/)).toBeTruthy();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    await loaded();
+  });
+
   it('the configuration for new devices: says who may change it, and that it is the only one', async () => {
     const { dialog } = await ask({ newDevices: true }, ROLES.user, [WAREHOUSE]);
     expect(dialog.getByText('Someone with Settings access can change it.')).toBeTruthy();

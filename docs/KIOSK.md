@@ -257,6 +257,7 @@ admin ends it from the console.
 
 | What you see | What to check |
 |---|---|
+| Kiosk takes more than 10 seconds to start | A known limit on a device under heavy load, such as slow storage writes: entry can take longer than 10 seconds, and occasionally over a minute. The agent does less work while a kiosk starts from 0.7.0, and work on this continues in 0.7.x. |
 | Kiosk doesn't start | The device page's configuration panel: the device must be in sync and Device Owner. The device's agent must support configuration sync (**Agent too old** means it doesn't). |
 | Kiosk **Waiting for setup to finish** (agent 0.6.2: **deferred: setup wizard not finished**) | Finish setup on the device; the kiosk starts by itself, or after the wait. With an agent 0.6.2 the message stays after the kiosk starts, until the next configuration change: check whether the **Kiosk** row says **Running**. |
 | The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk**, finish setup on the device, then select **Return to configured kiosk** or restart the device. After an exit, each restart while setup reads unfinished runs the wait again. |

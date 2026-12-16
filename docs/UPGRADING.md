@@ -66,6 +66,9 @@ update ([v0.5.0](#v050)); every update from then on is pinned. If you set `SUPER
 A supervisor from before 0.7.0 can't update itself. A one-click update to 0.7.0 moves the server and the console, and
 only pins the new supervisor in `.env`. Settings → Updates then says the install runs an updater from before 0.7.0.
 
+The 0.6.x supervisor pins the new one only when `SUPERVISOR_VERSION` in `.env` is empty, `latest` or a digest. A plain
+version you set by hand stays as it is: bump it yourself before you start the supervisor.
+
 Start the pinned supervisor once. The preferred way is to move the database to [PostgreSQL 18](#postgresql-18) now:
 its last step starts the whole stack, the new supervisor included. To move the database later, start only the new
 supervisor now, in the install directory:
@@ -75,6 +78,10 @@ docker compose up -d supervisor
 ```
 
 From then on, each update moves the supervisor too.
+
+A from-source install that updated from the console starts the new supervisor with `./setup.sh --update`, once its
+database is on PostgreSQL 18. A native install needs no step: `sudo ./setup.sh --update --native` restarts its
+supervisor.
 
 ## From-source Docker installs
 
@@ -444,12 +451,31 @@ sends again the ones the server didn't take, and it reports how many a full buff
 server, which takes the first 100 of a check-in's events: the agent then sends at most 100 at a time
 ([VERSIONING](../proto/VERSIONING.md)).
 
+Agent 0.7.0 speaks protocol 1.13: it reports when a configured kiosk waits for the setup wizard. A kiosk held for the
+setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the new
+report ([VERSIONING](../proto/VERSIONING.md)).
+
 Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
 exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
 ### Unreleased
+
+Update the server, then roll out agent 0.7.0 from **Settings → Agent rollout**. Older agents keep working
+([Agent compatibility](#agent-compatibility)).
+
+From 0.6.x, in this order:
+
+1. Make configuration names unique within each customer (the check is below). Each install type's update stops on
+   duplicate names.
+2. Update the server:
+   - **Quick start:** select **Update** in the console. Then start the new supervisor once
+     ([Updating from 0.6.x](#updating-from-06x)), or move to PostgreSQL 18, whose last step starts it.
+   - **From source:** run `./setup.sh --update`. It stops until the database is on PostgreSQL 18: run
+     `scripts/pg-upgrade-18.sh`, then `./setup.sh --update` again ([PostgreSQL 18](#postgresql-18)).
+   - **Native:** run `sudo ./setup.sh --update --native`.
+3. Roll out agent 0.7.0.
 
 - **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
   no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
@@ -497,6 +523,10 @@ exited or credentials cleared while the older agent ran.
 
   On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
   configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
+- **What the update changes in the database.** Configuration names get a unique index per customer. Commands and
+  enrollment codes get columns for who made them; earlier rows stay *not recorded*. Commands also get columns for
+  Return to configured kiosk, and devices a column for when telemetry was last reported. Where a device has more than
+  one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.

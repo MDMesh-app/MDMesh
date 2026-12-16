@@ -267,8 +267,10 @@ class DevicePolicyEffectTest {
     fun appAccessHidesShowsSuspendsAndUnsuspendsAnInstalledApp() {
         val pm = context.packageManager
         val access = DeviceOwnerAppAccess(context, handle)
-        val app = harmlessApps.firstOrNull { access.installed(it) && !access.isHidden(it) }
-        assumeTrue("No harmless preinstalled app on this image to hide: nothing was verified", app != null)
+        val app = harmlessApps.firstOrNull {
+            access.installed(it) && !access.isHidden(it) && !dpm.isPackageSuspended(handle.admin, it)
+        }
+        assumeTrue("No harmless unrestricted preinstalled app on this image: nothing was verified", app != null)
         requireNotNull(app)
         assertTrue("a Device Owner supports app access", access.supported)
         try {

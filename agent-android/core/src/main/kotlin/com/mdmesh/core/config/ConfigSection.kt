@@ -41,6 +41,11 @@ interface ConfigSection {
      * returns nothing.
      */
     fun applyPackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> = emptyMap()
+    /**
+     * Releases what is still on record for the apps [pkgs] and [doc] no longer has (a release that was deferred), as
+     * the outcome keys tried to outcomes.
+     */
+    fun releasePackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> = emptyMap()
     /** Sets [doc]'s entries for [keys] only, as [applyPackages] does; keys it doesn't own are skipped. */
     fun applyKeys(doc: ConfigApplyPayload, keys: Set<String>): Map<String, String> = emptyMap()
 }
@@ -50,7 +55,8 @@ interface ConfigSection {
  * entry a previous document, the [record] or a failed release had and this document doesn't. A released entry leaves
  * the record at once ([releasing]). Only a failed release is reported: it stays in `unreleased` and in the record, so
  * the next document retries it. A release that is deferred is neither: the entry stays in the record, unreported.
- * A permission rule released while its app is hidden is one, so it stays on record until the next apply.
+ * A permission rule released while its app is hidden is one, so it stays on record until the next apply, or until a
+ * recheck shows the app ([releasePackages]).
  */
 // Every hook is one small question a section answers; together they are the whole contract.
 @Suppress("TooManyFunctions")
@@ -83,20 +89,26 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
         run.released += releases.keys
         val kept = LinkedHashMap<String, E>(desired)
         releases.forEach { (key, entry) -> if (entry != null) kept[key] = entry }
-        releases.forEach { (key, entry) ->
-            releasing {
-                val outcome = section(key) { release(key, entry) }
-                val failed = outcome?.takeIf(ConfigOutcome::isFailed)
-                val deferred = outcome?.let(ConfigOutcome::isDeferred) == true
-                if (failed != null) {
-                    run.outcomes[key] = failed
-                } else if (!deferred && kept.remove(key) != null) {
-                    saveRecord(kept)
-                }
-            }
-        }
+        run.outcomes += releaseEach(releases, kept).filterValues(ConfigOutcome::isFailed)
         saveRecord(kept)
     }
+
+    override fun releasePackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> {
+        val desired = entries(doc) ?: return emptyMap()
+        val kept = LinkedHashMap(record())
+        return releaseEach(kept.filter { (key, entry) -> key !in desired && packageOf(key, entry) in pkgs }, kept)
+    }
+
+    /** Releases each of [releases]; one neither failed nor deferred leaves [kept] and the record. Returns outcomes. */
+    private fun releaseEach(releases: Map<String, E?>, kept: MutableMap<String, E>): Map<String, String> =
+        releases.mapValues { (key, entry) ->
+            releasing {
+                val outcome = section(key) { release(key, entry) } ?: ConfigOutcome.APPLIED
+                val done = !ConfigOutcome.isFailed(outcome) && !ConfigOutcome.isDeferred(outcome)
+                if (done && kept.remove(key) != null) saveRecord(kept)
+                outcome
+            }
+        }
 
     override fun applyPackages(doc: ConfigApplyPayload, pkgs: Set<String>): Map<String, String> =
         applyKeys(doc, entries(doc).orEmpty().filter { (key, entry) -> packageOf(key, entry) in pkgs }.keys)

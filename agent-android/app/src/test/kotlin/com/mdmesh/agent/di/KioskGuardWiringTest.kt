@@ -5,18 +5,23 @@ import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.stress.AdminRestrictionsShadow
 import com.mdmesh.core.kiosk.GuardRecord
 import com.mdmesh.core.kiosk.InMemoryGuardRecordStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.core.store.InMemoryKioskStateStore
 import com.mdmesh.core.store.reportedRevision
+import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.KioskApplyPayload
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +59,33 @@ class KioskGuardWiringTest {
             am.setLockTaskModeState(state)
             assertEquals("lock task $state", state == ActivityManager.LOCK_TASK_MODE_LOCKED, guard.held())
         }
+    }
+
+    /** Lock task stays on from one kiosk to the next, so no lock-task change queues the run that shows its apps. */
+    @Test
+    @Config(shadows = [AdminRestrictionsShadow::class])
+    fun `each kiosk entered queues a guard run, also one that replaces another`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        shadowOf(app.getSystemService(DevicePolicyManager::class.java))
+            .setDeviceOwner(AdminReceiver.componentName(app))
+        val handle = AgentModule.provideDpmHandle(app)
+        val controller = AgentModule.provideKioskController(handle)
+        val store = InMemoryConfigStateStore()
+        val guard = AgentModule.provideKioskGuard(
+            app, handle, store, FactoryResetWipeHold(), PermissionGrantLock(), InMemoryGuardRecordStore(), controller,
+        )
+        val kiosk = AgentModule.provideKioskApplier(
+            controller, InMemoryKioskStateStore(), store, app, guard, AgentModule.provideUserSetup(app),
+        )
+        val work = WorkManager.getInstance(app)
+        shadowOf(app.getSystemService(ActivityManager::class.java))
+            .setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        val runs = listOf("com.a", "com.b").map { pkg ->
+            assertEquals(KioskResult.Ok, runBlocking { kiosk.enter(KioskApplyPayload(pinPackage = pkg)) })
+            work.getWorkInfosForUniqueWork(KioskGuardWorker.NAME).get().map { it.id }.toSet()
+        }
+        assertEquals("the first entry queued a run", false, runs[0].isEmpty())
+        assertEquals("the switch queued another", false, (runs[1] - runs[0]).isEmpty())
     }
 
     @Test

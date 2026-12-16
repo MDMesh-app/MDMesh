@@ -176,17 +176,22 @@ class AppAccessSectionTest {
         assertEquals(emptySet<String>(), access.requests)
     }
 
-    @Test fun `a withdrawal that throws is ignored, the entry dropped and the document saved`() =
+    @Test fun `a withdrawal that throws keeps its entry for the next apply, and the document is saved`() =
         runTest {
             apply("r1", APP to HIDDEN)
             access.uninstall(APP)
             access.throwOn += "show $APP"
             val r = apply("r2", APP to HIDDEN)
             assertEquals(ConfigOutcome.NOT_INSTALLED, r.outcomes[key()])
-            assertEquals(emptySet<String>(), record)
+            assertEquals(setOf("hidden $APP"), record)
             assertEquals("r2", store.revision())
             assertNotEquals(ConfigStateStore.STALE_REVISION, store.revision())
             assertTrue(ConfigApplier.succeeded(r))
+
+            access.throwOn.clear()
+            apply("r3")
+            assertEquals(emptySet<String>(), record)
+            assertEquals(emptySet<String>(), access.requests)
         }
 
     @Test fun `an app reinstalled before the agent noticed is hidden again, its old request withdrawn first`() =

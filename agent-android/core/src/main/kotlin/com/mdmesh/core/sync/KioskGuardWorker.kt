@@ -28,9 +28,11 @@ import java.util.concurrent.TimeUnit
  * guard could stay on for minutes after a kiosk ends. Boot, an agent update, `config.apply` and every lock-task change
  * run it again.
  *
+ * Scheduled after a kiosk entry too: a switch from one kiosk to another keeps lock task on, so it isn't a change.
+ *
  * Each run then claims the kiosk's HOME once lock task is on ([KioskApplier.homeOnceLocked]), and sets the
  * configuration's app access rules again ([ConfigApplier.recheckAppAccess]), since the kiosk's apps stay available.
- * Queued with a delay under its own name, the same worker is the net ([KioskApplier.homeNet]) for a kiosk whose
+ * Queued with a delay under its own name, the same worker is instead the net ([KioskApplier.homeNet]) for a kiosk whose
  * launcher never locks.
  */
 @HiltWorker

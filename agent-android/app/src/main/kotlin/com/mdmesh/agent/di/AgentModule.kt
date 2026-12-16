@@ -427,6 +427,8 @@ object AgentModule {
             onEntered = { p ->
                 // Entered (kiosk.enter, Return, a configuration): nothing waits for the setup wizard any more.
                 runCatching { userSetup.endWait() }
+                // Its apps are shown: a switch from another kiosk is no lock-task change, so nothing else asks.
+                runCatching { KioskGuardWorker.schedule(context) }
                 KioskBackgroundPrefetchWorker.follow(context, p.theme.backgroundImage)
             },
             onExited = {

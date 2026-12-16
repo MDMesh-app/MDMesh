@@ -98,26 +98,22 @@ class AppAccessSection(
     }
 
     private fun refused(pkg: String, state: String, added: Boolean, liftedOther: Boolean): String {
-        withdraw(pkg, state)
-        if (added) drop(pkg, listOf(state))
+        if (withdraw(pkg, state) && added) drop(pkg, listOf(state))
         val what = if (state == ConfigAppAccess.HIDDEN) "hiding" else "suspending"
         val shown = if (liftedOther) " (it is no longer restricted)" else ""
         return ConfigOutcome.refused("Android doesn't allow $what this app$shown")
     }
 
     /**
-     * Takes back the request for [state], best effort: a failure never blocks the document or causes a retry. Android
-     * 15 and 16 keep a request on file after a refusal and after an uninstall, and apply it at the next restart.
+     * Takes back the request for [state]. Android 15 and 16 keep a request on file after a refusal and after an
+     * uninstall, and apply it at the next restart. False when the call threw, so the request may still be there: the
+     * entry then stays, and the next apply tries again. Never fails the document.
      */
-    private fun withdraw(pkg: String, state: String) {
-        runCatching { write(state, pkg, on = false) }
-    }
+    private fun withdraw(pkg: String, state: String): Boolean =
+        runCatching { write(state, pkg, on = false) }.isSuccess // its answer is false for an app that is gone
 
-    /** Withdraws each of [states] and drops their entries: the app is gone, so nothing is left to lift. */
-    private fun forget(pkg: String, states: List<String>) {
-        states.forEach { withdraw(pkg, it) }
-        drop(pkg, states)
-    }
+    /** Withdraws each of [states] and drops the entries that were: the app is gone, so nothing is left to lift. */
+    private fun forget(pkg: String, states: List<String>) = drop(pkg, states.filter { withdraw(pkg, it) })
 
     /** Lifts what this section did to the app, once the document no longer asks for it. Null: nothing to report. */
     override fun release(key: String, entry: ConfigAppAccess?): String? {

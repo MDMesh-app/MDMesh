@@ -145,10 +145,12 @@ agents use both colours as sent.
   hidden or suspended, which Android usually refuses for suspending (`refused: <reason>`, final); the agent never
   suspends it below Android 9. While HOME is the agent's (a kiosk), no launcher is newly restricted: the one in use
   can't be told. An app that isn't installed is `not-installed`, and its request to Android is withdrawn (Android 15
-  and 16 keep one after an uninstall). A failed package lookup is `failed`, not `not-installed`. Rules are set again
+  and 16 keep one after an uninstall); a withdrawal that throws keeps its record for the next apply. A failed package lookup is `failed`, not `not-installed`. Rules are set again
   when the app is installed or reinstalled (a runtime `PACKAGE_ADDED` receiver, `app.install`), at boot, and when a
-  kiosk starts or ends (`KioskGuardWorker`). A permission rule for a hidden app is `deferred: app is hidden`. Only agents that advertise `app.appAccess` get the section; the others get the document
-  without it, under that document's revision.
+  kiosk starts, gives way to another or ends (`KioskGuardWorker`). A permission rule for a hidden app is
+  `deferred: app is hidden`, and is set, or released if the document dropped it, once the app is shown. Only agents
+  that advertise `app.appAccess` get the section; the others get the document without it, under that document's
+  revision.
 
 **Kiosk background image.** A configuration's managed image is an uploaded file (`backgroundImageFileId`). On
 save the server refuses anything but a PNG, JPEG or WebP of at most 10 MB and 16 megapixels (read from the header),

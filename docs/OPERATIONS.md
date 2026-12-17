@@ -276,10 +276,11 @@ and drops any `CF-Connecting-IP` a device sends.
   right. From anyone else the request's own address counts
   ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)).
 
-**Native installs:** keep Tomcat's port (`HTTP_PORT`, default `8080`) reachable only by your proxy. A device on a
-private network that reaches it directly is trusted like a proxy, so it can set its own address. Either firewall the
-port, or bind it to loopback: in `/opt/mdmesh-tc/conf/server.xml`, add `address="127.0.0.1"` to the HTTP connector,
-after `protocol="HTTP/1.1"` (installer re-runs keep it there), then run `systemctl restart mdmesh-server`.
+**Native installs:** Tomcat's port (`HTTP_PORT`, default `8080`) serves plain HTTP on every network interface. Keep it
+reachable only by your proxy. A device on a private network that reaches it directly is trusted like a proxy, so it can
+set its own address. Either firewall the port, or bind it to loopback: in `/opt/mdmesh-tc/conf/server.xml`, add
+`address="127.0.0.1"` to the HTTP connector, after `protocol="HTTP/1.1"` (installer re-runs keep it there), then run
+`systemctl restart mdmesh-server`.
 
 Your proxy must also set the headers itself and not pass on what the device sent:
 

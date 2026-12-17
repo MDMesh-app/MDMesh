@@ -1093,14 +1093,16 @@ else
 fi
 rm -rf "$CATALINA"/.tc-new.??????; [ -L "$RUNTIME_DIR" ] || rm -rf "$RUNTIME_DIR"/apache-tomcat-*   # this run's copy, or a killed run's
 # Point Tomcat's HTTP connector at the chosen port. Idempotent across re-runs: rewrite whatever numeric
-# port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched).
+# port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched). The same pass adds the
+# error-page valve without Tomcat's version (install/tomcat-server.sed, as in the Docker image; sed -z: the whole file).
 # The file is read first, as $SVC_USER (svc_cat: root never opens a file in that account's tree), unless root unpacked
 # this Tomcat just above (then the file is root's own, mode 600, and no $SVC_USER process has run since). tc_write then
 # refuses a link there and replaces the file without following one.
 if [ "$TC_FRESH" = 1 ]; then _server_xml=$(cat -- "$CATALINA/conf/server.xml")
 else _server_xml=$(svc_cat "$CATALINA/conf/server.xml" 2>>"$LOGFILE"); fi \
   || _fail "Could not read $CATALINA/conf/server.xml as $SVC_USER: if it is a symbolic link, remove it; if root owns it (a run that stopped before handing the tree over), run chown -R $SVC_USER:$SVC_USER $CATALINA. Then re-run."
-tc_write conf/server.xml sed -E "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#" <<< "$_server_xml"
+tc_write conf/server.xml sed -E -z -e "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#g" \
+  -f "$REPO/install/tomcat-server.sed" <<< "$_server_xml"
 info "HTTP port set to ${HTTP_PORT}"
 # bin/setenv.sh, as in the Docker image: catalina.sh adds its JVM flags (-XX:-UseBASE64Intrinsics) however Tomcat is
 # started, the unit's CATALINA_OPTS or a catalina.sh run by hand. Written when there is none and rewritten when it is
@@ -1485,7 +1487,8 @@ if [ "$SEED" = yes ]; then
 else
   printf '  %sLogin%s          %syour existing admin credentials (unchanged)%s\n' "$c_dim" "$c_reset" "$c_dim" "$c_reset"
 fi
-printf '  %sTomcat%s         %s (serving on :%s — front it with your TLS reverse proxy)\n' "$c_dim" "$c_reset" "$CATALINA" "$HTTP_PORT"
+printf '  %sTomcat%s         %s (plain HTTP on :%s — front it with your TLS reverse proxy)\n' "$c_dim" "$c_reset" "$CATALINA" "$HTTP_PORT"
+printf '  %sReachable%s      :%s listens on every network interface unless you bound it: firewall it, or bind it to loopback, so only your proxy reaches it (docs/OPERATIONS.md#device-public-address)\n' "$c_dim" "$c_reset" "$HTTP_PORT"
 printf '  %sLocal URL%s      http://localhost:%s/\n' "$c_dim" "$c_reset" "$HTTP_PORT"
 printf '  %sUpdater%s        Settings -> Updates in the console (supervisor on loopback :9000; recovery page: curl 127.0.0.1:9000)\n' "$c_dim" "$c_reset"
 printf '  %sWebSockets%s     your TLS proxy MUST forward WebSocket upgrades for /agent/ws (instant commands; otherwise ~10 min polling)\n' "$c_dim" "$c_reset"

@@ -100,6 +100,9 @@ jobs:
           echo "E2E_SECRETS_FILE=$RUNNER_TEMP/t1-secrets" >> "$GITHUB_ENV"   # the canary's list (outside e2e-logs)
           DEV_ADMIN_PASSWORD=$ADMIN_PW scripts/dev-seed.sh
 
+      - name: Tomcat's error pages leave out its version
+        run: scripts/tomcat-error-pages.sh "http://$(docker compose --env-file docker/dev.env port server 8080)"
+
       - name: Agent v1 end-to-end suite
         id: suite
         run: |

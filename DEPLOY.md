@@ -394,8 +394,11 @@ systemctl restart mdmesh-server       # after editing conf/Catalina/localhost/RO
 journalctl -u mdmesh-server -f        # follow Tomcat's stdout/stderr
 ```
 
-The installer doesn't open ports 80/443, so put your own TLS proxy in front. If the chosen port is held by a process
-the installer didn't start, it stops rather than kill that process.
+The installer doesn't open ports 80/443, so put your own TLS proxy in front. Tomcat serves plain HTTP on its port, on
+every network interface, and the installer leaves it that way because a proxy on another machine must reach it. Let
+only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
+([how](docs/OPERATIONS.md#device-public-address)). If the chosen port is held by a process the installer didn't start,
+it stops rather than kill that process.
 
 To upgrade, run the same command again ([Upgrading](docs/UPGRADING.md#native-installs)). A clone from 0.4.x has no
 `--update` yet: move it to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`.

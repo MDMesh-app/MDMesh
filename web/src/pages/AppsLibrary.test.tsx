@@ -1,5 +1,6 @@
 // The Library's row actions: a role whose only entry is Remove from library keeps it in the row's "…" (a lone
-// destructive action is never a bare button), and removing an app moves focus to the next row, not to the page.
+// destructive action is never a bare button), and removing an app moves focus to the next row, not to the page. An app
+// a configuration uses says where in place of Remove. A failed "Used in" is one line with Retry, not a reason per row.
 // Rendered through the real routes, against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -20,12 +21,15 @@ const REMOVER: AuthUser = {
 
 afterEach(() => vi.restoreAllMocks());
 
-function open() {
+const link = (id: number, configurationName: string) => ({ id, configurationId: id, configurationName });
+
+/** `links(appId)`: the app's configuration links, as the server answers them; a throw fails that call. */
+function open(links: (appId: number) => unknown = () => []) {
   let library = [SCANNER, LEGACY];
   stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     if (p === '/applications/search') return library;
-    if (p.startsWith('/applications/configurations/')) return [];
+    if (p.startsWith('/applications/configurations/')) return links(Number(p.split('/').pop()));
     if (p === '/applications/1' && init?.method === 'DELETE') library = library.filter((a) => a.id !== 1);
     return null;
   });
@@ -71,5 +75,42 @@ describe('Library row actions', () => {
     await waitFor(() => expect(legacyRow.contains(document.activeElement)).toBe(true));
     expect(await screen.findByText('Removed from Library', undefined, LOAD)).toBeTruthy();
     await settled();
+  });
+
+  it.each([
+    [[link(4, 'Field Ops')], 'Used in Field Ops: remove it there first'],
+    [[link(4, 'Field Ops'), link(5, 'Front desk')], 'Used in Field Ops and Front desk: remove it there first'],
+    [[link(4, 'Field Ops'), link(5, 'Front desk'), link(6, 'Kiosk')], 'Used in 3 configurations: remove it there first'],
+  ])('an app a configuration uses says where in place of Remove, and can’t be picked (%#)', async (used, text) => {
+    open((id) => (id === 1 ? used : []));
+    await loaded();
+    fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
+    const item = within(await screen.findByRole('menu')).getByRole('menuitem');
+    expect(item.textContent).toBe(text);
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(item);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('Library “Used in” failing to load', () => {
+  it('says so once above the table, and Retry loads it', async () => {
+    let fail = true;
+    open((id) => {
+      if (fail) throw new Error('down');
+      return id === 1 ? [link(4, 'Field Ops')] : [];
+    });
+    const alert = await main().findByRole('alert', undefined, LOAD);
+    expect(alert.textContent).toContain('Couldn’t load which configurations use these apps.');
+    expect(main().getAllByRole('alert')).toHaveLength(1);
+    // Until it loads, Remove stays on offer: the server's own check still refuses an app in use.
+    fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
+    expect(within(await screen.findByRole('menu')).getByRole('menuitem').getAttribute('aria-disabled')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fail = false;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await main().findByText('Field Ops', undefined, LOAD)).toBeTruthy();
+    await settled();
+    expect(main().queryByRole('alert')).toBeNull();
   });
 });

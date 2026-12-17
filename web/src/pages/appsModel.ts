@@ -134,9 +134,13 @@ export type UsedIn = Record<number, string[] | 'error' | undefined>;
  * which apps are used at all (`deletionProhibited`), so unused apps cost no request. Answers are kept for the
  * life of the Apps page (across tab switches and library reloads): only apps not asked about yet, or whose last
  * answer failed, are probed (at most 4 at a time), and `invalidate(id)` drops one app's answer after a change that
- * affects its links. `active` false (another tab) starts no probes.
+ * affects its links; `retry()` asks again for every app whose answer failed. `active` false (another tab) starts no
+ * probes.
  */
-export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn: UsedIn; invalidate: (id: number) => void } {
+export function useUsedIn(
+  apps: Application[] | null,
+  active: boolean,
+): { usedIn: UsedIn; invalidate: (id: number) => void; retry: () => void } {
   const [answers, setAnswers] = useState<Record<number, string[] | 'error'>>({});
   // Mirrors `answers` for the effect (which must not re-run on every answer), plus the ids being asked now.
   const known = useRef<Record<number, string[] | 'error'>>({});
@@ -197,9 +201,15 @@ export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn
     setGeneration((g) => g + 1);
   }, []);
 
+  const retry = useCallback(() => {
+    known.current = Object.fromEntries(Object.entries(known.current).filter(([, answer]) => answer !== 'error'));
+    setAnswers(known.current);
+    setGeneration((g) => g + 1);
+  }, []);
+
   const usedIn: UsedIn = {};
   for (const a of apps ?? []) usedIn[a.id] = a.deletionProhibited === false ? [] : answers[a.id];
-  return { usedIn, invalidate };
+  return { usedIn, invalidate, retry };
 }
 
 /** "41.0 MB" (1 decimal under 100, none above). */

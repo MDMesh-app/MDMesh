@@ -294,9 +294,10 @@ public class SettingsResource {
     // =================================================================================================================
     @ApiOperation(
             value = "Save misc settings",
-            notes = "Save the misc settings for MDM web application. Turning creating new devices off, or leaving no "
-                    + "configuration for new devices, while codes that name no configuration still work is refused "
-                    + "with error.enrollment.default.codes and their number as data; nothing changes.",
+            notes = "Save the misc settings for MDM web application. Taking away a working configuration for new "
+                    + "devices, by turning creating new devices off or leaving none, while codes that name no "
+                    + "configuration still work is refused with error.enrollment.default.codes and their number as "
+                    + "data; nothing changes. Kept off or none, it saves.",
             response = Settings.class
     )
     @POST

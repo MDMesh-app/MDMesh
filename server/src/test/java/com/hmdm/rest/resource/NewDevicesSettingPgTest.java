@@ -207,6 +207,31 @@ public class NewDevicesSettingPgTest {
         assertEquals(lobby + " false", DB.text(SETTING));
     }
 
+    /**
+     * /misc saves every misc setting at once, so a legacy client changing another one sends new devices back as they
+     * are. Already off, or with no configuration, they stay so and the save goes through: the codes from before, made
+     * when it was on, already can't enroll.
+     */
+    @Test
+    public void aLegacyMiscSaveThatKeepsItOffGoesThrough() throws Exception {
+        int code = oldDefaultCode("createNewDevices = false");
+
+        assertEquals("OK null", answer(settings().updateMiscSettings(misc(false, lobby))));
+        assertEquals(lobby + " false", DB.text(SETTING));
+        assertNull("the code is left as it was", DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = "
+                + code));
+    }
+
+    @Test
+    public void aLegacyMiscSaveThatKeepsNoConfigurationGoesThrough() throws Exception {
+        int code = oldDefaultCode("createNewDevices = false, newDeviceConfigurationId = NULL");
+
+        assertEquals("OK null", answer(settings().updateMiscSettings(misc(false, null))));
+        assertEquals("none false", DB.text(SETTING));
+        assertNull("the code is left as it was", DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = "
+                + code));
+    }
+
     /** A code is being made, its settings read, when another admin clears them: the clear waits, then counts it. */
     @Test
     public void aCodeBeingMadeWhenItIsClearedIsCounted() throws Exception {
@@ -276,6 +301,14 @@ public class NewDevicesSettingPgTest {
         SettingsResource.NewDevices body = new SettingsResource.NewDevices();
         body.configurationId = configurationId;
         return body;
+    }
+
+    /** A live code made without a configuration while Lobby was the default; then {@code set}, as /misc could. */
+    private int oldDefaultCode(String set) throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        int code = DB.code(CUSTOMER, null, 1, 0, System.currentTimeMillis() + 3_600_000L, null);
+        DB.sql("UPDATE settings SET " + set + " WHERE customerId = " + CUSTOMER);
+        return code;
     }
 
     private static Settings misc(boolean createNewDevices, Integer configurationId) {

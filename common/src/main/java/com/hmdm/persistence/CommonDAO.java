@@ -80,15 +80,18 @@ public class CommonDAO extends AbstractDAO<Settings> {
     }
 
     /**
-     * Saves the misc settings. Leaving no configuration for new devices, or creating new devices off, is refused as
-     * {@link #saveNewDeviceConfiguration} refuses clearing it: nothing changes while codes that name no configuration
-     * still work.
+     * Saves the misc settings. Taking away a configuration for new devices that works now, by leaving none or turning
+     * creating new devices off, is refused as {@link #saveNewDeviceConfiguration} refuses clearing it: nothing changes
+     * while codes that name no configuration still work. Kept off or none, as a save of other settings sends it back,
+     * it saves: such codes already can't enroll.
      *
      * @return 0 when saved, else the codes that keep it from being cleared
      */
     @Transactional
     public int saveMiscSettings(Settings settings) {
-        if (!settings.isCreateNewDevices() || settings.getNewDeviceConfigurationId() == null) {
+        int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
+        if ((!settings.isCreateNewDevices() || settings.getNewDeviceConfigurationId() == null)
+                && this.mapper.lockUsableNewDeviceConfiguration(customerId) != null) {
             int codes = clearNewDeviceConfiguration(false);
             if (codes > 0) {
                 return codes;

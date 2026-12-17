@@ -48,8 +48,6 @@ async function page(opts = {}, setup) {
   check('by config', /Retail Kiosk\s*3\s*1 in sync · 1 out of sync · 1 agent too old/.test(text) && /Default\s*3\s*2 in sync · 1 not reported/.test(text));
   check('config link', (await p.getByRole('link', { name: 'Retail Kiosk' }).getAttribute('href')) === '/configurations/5');
   check('manage', (await p.getByRole('link', { name: 'Manage' }).getAttribute('href')) === '/configurations');
-  check('server', /Running 0\.1\.14/.test(text) && /0\.1\.15 is available/.test(text) && /Signature verified · stable channel/.test(text));
-  check('review update', (await p.locator('#v2-main').getByRole('link', { name: 'Review update' }).getAttribute('href')) === '/settings#updates');
   check('enroll', (await p.getByRole('link', { name: 'Enroll device' }).getAttribute('href')) === '/enroll');
 
   // Activity filter
@@ -151,6 +149,7 @@ async function page(opts = {}, setup) {
   const main = await p.locator('#v2-main').innerText();
   const card = p.locator('.v2-sidebar .v2-updcard');
   check('update shows in the sidebar card', (await card.count()) === 1 && /Update 0\.1\.15/.test(await card.innerText()));
+  check('the card opens Settings → Updates', (await card.getAttribute('href')) === '/settings#updates');
   check('no Server card on the Overview', !/Review update|Up to date/.test(main), main.replace(/\n/g, ' | ').slice(0, 300));
   await ctx.close();
 }

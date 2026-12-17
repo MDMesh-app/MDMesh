@@ -31,7 +31,7 @@ IconLock default 15px; size 20 strokeWidth 2 -> 2.5px line, scales with size, cl
 IconLockSmall default 11px; size 20 strokeWidth 2 -> 2.5px line, scales with size, class "plugin"
 IconMenu default 16px; size 20 strokeWidth 2 -> 2.5px line, scales with size, class "plugin"
 IconMoon default 16px; size 20 strokeWidth 2 -> 2.5px line, scales with size, class "plugin"
-IconMore default 15px; size 20 strokeWidth 2 -> 2.5px line, scales with size, class "plugin"
+IconMore default 15px; size 20 strokeWidth 2 -> no line (filled), class "plugin"
 IconNetwork default 15px; size 20 strokeWidth 2 -> 2.5px line, scales with size, class "plugin"
 IconOverview default 18px; size 20 strokeWidth 2 -> 2.222px line, scales with size, class "plugin"
 IconPencil default 13px; size 20 strokeWidth 2 -> 2.857px line, scales with size, class "plugin"

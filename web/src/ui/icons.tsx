@@ -18,9 +18,9 @@
 //   WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE
 //   USE OR PERFORMANCE OF THIS SOFTWARE.
 //
-//   Lucide's icons derived from the Feather project (here: check, chevron-down, clock, download, info, key, lock,
-//   log-in, log-out, minus, moon, plus, power, search, smartphone, trash, trash-2, upload, x) are also under the MIT
-//   License:
+//   Lucide's icons derived from the Feather project (here: check, chevron-down, clock, download, ellipsis (Feather's
+//   more-horizontal), info, key, lock, log-in, log-out, minus, moon, plus, power, search, smartphone, trash,
+//   triangle-alert (Feather's alert-triangle), upload, x) are also under the MIT License:
 //
 //   The MIT License (MIT)
 //
@@ -64,7 +64,7 @@ function onLucideGrid(width: StrokeWidth, grid: number): StrokeWidth {
  * An icon on Lucide's 24 grid. Unless the caller sets strokeWidth, its line is --icon-line at every size (.v2-icon,
  * tokens.css); a caller's strokeWidth scales with the icon as it did in 0.6 (onLucideGrid).
  */
-function lucide(defaultSize: number, body: ReactNode, grid = 16) {
+function lucide(defaultSize: number, body: ReactNode, grid = 16, extra: SVGProps<SVGSVGElement> = {}) {
   return function Icon({ size = defaultSize, ...rest }: IconProps) {
     const own = rest.strokeWidth === undefined && rest.style?.strokeWidth === undefined;
     return (
@@ -78,6 +78,7 @@ function lucide(defaultSize: number, body: ReactNode, grid = 16) {
         strokeLinejoin="round"
         aria-hidden="true"
         focusable="false"
+        {...extra}
         {...rest}
         strokeWidth={onLucideGrid(rest.strokeWidth, grid)}
         style={rest.style?.strokeWidth === undefined ? rest.style : { ...rest.style, strokeWidth: onLucideGrid(rest.style.strokeWidth, grid) }}
@@ -188,12 +189,15 @@ export const IconSync = lucide(15, <>
   <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
   <path d="M8 16H3v5" />
 </>);
-/** Lucide `ellipsis`. */
+/**
+ * Lucide `ellipsis` as filled dots (r 1 plus its 2-unit line), unstroked as in 0.6, so a strokeWidth doesn't grow
+ * them.
+ */
 export const IconMore = lucide(15, <>
-  <circle cx="12" cy="12" r="1" />
-  <circle cx="19" cy="12" r="1" />
-  <circle cx="5" cy="12" r="1" />
-</>);
+  <circle cx="12" cy="12" r="2" />
+  <circle cx="19" cy="12" r="2" />
+  <circle cx="5" cy="12" r="2" />
+</>, 16, { fill: 'currentColor', stroke: 'none' });
 /** Lucide `play`. */
 export const IconPlay = lucide(15, <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />);
 /** Lucide `sliders-horizontal`. */
@@ -216,13 +220,10 @@ export const IconTrash = lucide(15, <>
   <path d="M3 6h18" />
   <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
 </>);
-/** Lucide `trash-2`. */
+/** Lucide `rotate-ccw`: turned back, so a reset doesn't look like Delete's bin. */
 export const IconFactoryReset = lucide(16, <>
-  <path d="M10 11v6" />
-  <path d="M14 11v6" />
-  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-  <path d="M3 6h18" />
-  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
 </>);
 /** Lucide `key`. */
 export const IconKey = lucide(16, <>

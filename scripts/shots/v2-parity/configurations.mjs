@@ -525,7 +525,7 @@ await test('editor: Duplicate is the server copy and opens it (unsaved edits not
   await dlg.getByRole('textbox', { name: 'New name' }).fill('Field Ops South');
   await dlg.getByRole('button', { name: 'Duplicate' }).click();
   // Escape while the copy runs does not close the dialog
-  await dlg.getByRole('button', { name: 'Duplicating…' }).waitFor();
+  await dlg.getByRole('button', { name: 'Duplicating', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await dlg.isVisible(), true);
   const leave = page.getByRole('alertdialog', { name: 'Leave without saving?' });

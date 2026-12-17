@@ -342,7 +342,7 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
   await p.goto(`${base}/apps`);
   await p.locator('table[aria-label="Library"] tbody tr').first().waitFor();
   await p.getByRole('button', { name: 'Deploy Chrome' }).click();
-  // An icon button now: "Opening…" is its tooltip and aria-busy (it stays enabled so focus can come back to it).
+  // An icon button now: "Opening" is its tooltip and aria-busy (it stays enabled so focus can come back to it).
   check('slow deploy: button says it is opening (aria-busy)', (await p.getByRole('button', { name: 'Deploy Chrome' }).getAttribute('aria-busy')) === 'true');
   await p.getByRole('link', { name: /Custom APK/ }).click();
   await p.waitForTimeout(2000);

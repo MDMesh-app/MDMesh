@@ -64,7 +64,8 @@ await dlg.getByRole('button', { name: 'Send' }).click();
 ok(await toast(p, 'Send alert queued'), 'alert toast');
 const alertPost = p.posts.find((x) => x.body && x.body.includes('device.alert'));
 ok(alertPost && JSON.parse(JSON.parse(alertPost.body).payload).body === 'Please return to desk', 'alert payload');
-// factory reset
+// factory reset, in the closed Reset and wipe group
+await p.getByText('Reset and wipe', { exact: true }).click();
 await p.getByRole('button', { name: 'Factory reset' }).click();
 const wipe = p.getByRole('alertdialog', { name: 'Factory reset?' });
 await wipe.waitFor();
@@ -117,7 +118,7 @@ ok(await kd.getByPlaceholder('Empty: no exit on the device (agent 0.3.6+)').isVi
 ok((await kd.textContent()).includes('A one-time kiosk with apps you pick now') && (await kd.textContent()).includes('Default doesn’t define it.'), 'custom kiosk says it is one-time and not the configuration’s');
 await kd.getByRole('checkbox', { name: /Field Ops/ }).check();
 await kd.getByRole('radio', { name: 'Pin a single app' }).click();
-ok((await kd.getByRole('button', { name: /^Enter kiosk/ }).textContent()) === 'Enter kiosk with 1 app', 'kiosk count');
+ok((await kd.getByRole('button', { name: 'Enter kiosk with 1 app', exact: true }).count()) === 1, 'kiosk count');
 await kd.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
 ok(await kd.getByText('No apps match.').isVisible(), 'kiosk no match');
 await kd.getByRole('searchbox', { name: 'Search apps' }).fill('');
@@ -129,8 +130,8 @@ ok(await toast(p, 'Custom kiosk queued'), 'kiosk toast');
 const kp = p.posts.find((x) => x.body && x.body.includes('kiosk.enter'));
 ok(kp && JSON.parse(JSON.parse(kp.body).payload).pinPackage === 'com.acme.fieldops', 'kiosk payload single pin');
 // tabs
-await p.getByRole('button', { name: 'View all activity' }).click();
-ok((await p.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')) === 'true', 'View all activity opens Activity tab');
+await p.getByRole('tab', { name: /Activity/ }).click();
+ok((await p.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')) === 'true', 'Activity tab opens');
 ok(await p.getByText('Low battery').isVisible(), 'events listed');
 ok(await p.getByRole('heading', { name: 'Commands' }).isVisible(), 'full command history');
 // Tabs: Control, Telemetry, Apps, Activity, Location.
@@ -250,6 +251,7 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
   ok((await heading(c)) === 'Numbered twelve', 'collision: /devices/12 opens the device numbered 12, not id 12');
   ok((await sub(c)).startsWith('12'), 'collision: header shows the device number under the name');
   ok((await c.locator('.v2-breadcrumb, nav[aria-label="Breadcrumb"]').first().textContent()).includes('12'), 'collision: breadcrumb shows the number');
+  await c.getByText('Reset and wipe', { exact: true }).click();
   await c.getByRole('button', { name: 'Factory reset' }).click();
   const wipe = c.getByRole('alertdialog', { name: 'Factory reset?' });
   await wipe.waitFor();
@@ -643,21 +645,17 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   // The queued command (id 413) is waiting for the device.
   hist = [{ id: 413, type: 'kiosk.enter', status: 'pending', configured: true, createdAt: Date.now() }, ...hist];
   await kioskHint(k).getByText('Waiting for the device to enter the kiosk that Default defines.').waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled() && (await kioskHint(k).textContent()).includes('Waiting for the device'), 'while it waits: disabled with the reason');
-  const describedBy = await returnBtn(k).getAttribute('aria-describedby');
-  const hintIdAttr = await kioskHint(k).getAttribute('id');
-  // Its tooltip, while open (focus came back to it), adds its own id to the list.
-  ok(!!hintIdAttr && (describedBy ?? '').split(/\s+/).includes(hintIdAttr), `disabled button points at its reason (aria-describedby ${describedBy}, hint id ${hintIdAttr})`);
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent()).includes('Waiting for the device'), 'while it waits: left out, the reason shown');
   // Done, and the device reports kiosk on: already in the configured kiosk (also in another browser: the history says so).
   hist = [{ ...hist[0], status: 'done', completedAt: Date.now() }, ...hist.slice(1)];
   kioskActive = true;
   await kioskHint(k).getByText('The device is already in the kiosk that Default defines.').waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled() && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in the configured kiosk: disabled with the reason');
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in the configured kiosk: left out, the reason shown');
   await k.evaluate(() => localStorage.clear());
   await k.reload();
   await heading(k);
   await kioskHint(k).getByText('already in the kiosk', { exact: false }).waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled().catch(() => false), 'in any browser: known from the history alone');
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in any browser: known from the history alone');
   // The user leaves the kiosk on the device: offered again.
   kioskActive = false;
   await returnEnabled(k);
@@ -722,7 +720,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await k.goto(`${base}/devices/WH-SCAN-07`);
   await heading(k);
   await kioskHint(k).getByText('Couldn’t load the apps of Default', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled().catch(() => false) && (await kioskHint(k).textContent().catch(() => '')).includes('Couldn’t load the apps of Default'), 'apps load error: disabled, error shown');
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent().catch(() => '')).includes('Couldn’t load the apps of Default'), 'apps load error: left out, error shown');
   fail = false;
   await kioskHint(k).getByRole('button', { name: 'Retry' }).click();
   await returnEnabled(k);
@@ -735,7 +733,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await n.goto(`${base}/devices/WH-SCAN-07`);
   await heading(n);
   await kioskHint(n).getByText('no app is set to Install', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
-  ok(await returnBtn(n).isDisabled() && (await kioskHint(n).textContent()).includes('Default has kiosk mode on, but no app is set to Install and shown in kiosk'), 'no kiosk app: disabled with the reason');
+  ok((await returnBtn(n).count()) === 0 && (await kioskHint(n).textContent()).includes('Default has kiosk mode on, but no app is set to Install and shown in kiosk'), 'no kiosk app: left out, the reason shown');
   await n.context().close();
 
   // Already in the configured kiosk through config.apply (in sync, its kiosk outcome applied, kiosk running).
@@ -752,7 +750,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await a.goto(`${base}/devices/WH-SCAN-07`);
   await heading(a);
   await kioskHint(a).getByText('already in the kiosk', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
-  ok(await returnBtn(a).isDisabled() && (await kioskHint(a).textContent()).includes('The device is already in the kiosk that Default defines.'), 'config.apply kiosk running: disabled with the reason');
+  ok((await returnBtn(a).count()) === 0 && (await kioskHint(a).textContent()).includes('The device is already in the kiosk that Default defines.'), 'config.apply kiosk running: left out, the reason shown');
   await a.context().close();
 
   // No configuration at all.

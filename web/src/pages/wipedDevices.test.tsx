@@ -200,8 +200,15 @@ describe('wiped devices on the Overview', () => {
 
 describe('a configuration with only wiped devices', () => {
   const WIPED_ONLY = [{ configurationId: 3, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0, wiped: 1 }];
-  const WHOLE = /1 device still uses this configuration, so the server will refuse to delete it/;
   const FILTER = /That includes 1 wiped device, listed under the Wiped filter on Devices/;
+
+  /** The dialog Delete opens while devices use the configuration: no delete the server would refuse, a link to them. */
+  async function refusal(title: string, href: string) {
+    const dialog = await screen.findByRole('dialog', { name: title });
+    expect(within(dialog).queryByRole('button', { name: 'Delete configuration' })).toBeNull();
+    expect(within(dialog).getByRole('link', { name: 'Show the devices' }).getAttribute('href')).toBe(href);
+    return dialog;
+  }
 
   /** The fleet's answers, with `summary` as the sync summary and the one wiped device as the whole fleet. */
   function openWith(path: string, summary: unknown) {
@@ -213,18 +220,17 @@ describe('a configuration with only wiped devices', () => {
     renderInConsole(<AppRoutes />, { path });
   }
 
-  it('says so on its card, and Delete warns before the server refuses', async () => {
+  it('says so on its card, and Delete says to move it first instead of offering a delete the server refuses', async () => {
     openWith('/configurations', WIPED_ONLY);
     await main().findByText('Used only by 1 wiped device', undefined, LOAD);
     expect(main().queryByText('Not used by any device yet')).toBeNull();
     fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toMatch(WHOLE);
+    const dialog = await refusal('Move 1 device first', '/devices?status=wiped&config=3');
     expect(dialog.textContent).toMatch(FILTER);
   }, SLOW);
 
-  it('says so in the editor, links to the wiped device, and Delete warns there too', async () => {
+  it('says so in the editor, links to the wiped device, and Delete says to move it there too', async () => {
     openWith('/configurations/3', WIPED_ONLY);
     const link = await main().findByRole('link', { name: '1 wiped device' }, LOAD);
     expect(link.getAttribute('href')).toBe('/devices?status=wiped&config=3');
@@ -234,18 +240,16 @@ describe('a configuration with only wiped devices', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: 'Unsaved changes' }).textContent).toMatch(/Used only by 1 wiped device\./), LOAD);
     expect(screen.queryByText(/No device uses this configuration yet/)).toBeNull();
     fireEvent.click(await main().findByRole('button', { name: 'Delete' }, LOAD));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toMatch(WHOLE);
+    const dialog = await refusal('Move 1 device first', '/devices?status=wiped&config=3');
     expect(dialog.textContent).toMatch(FILTER);
   }, SLOW);
 
-  it('counts wiped devices alongside live ones in the Delete warning', async () => {
+  it('counts wiped devices alongside live ones when Delete says to move them', async () => {
     openWith('/configurations', [{ ...WIPED_ONLY[0], total: 2, inSync: 2 }]);
     await main().findByText('All 2 in sync', undefined, LOAD);
     fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toMatch(/3 devices still use this configuration/);
+    const dialog = await refusal('Move 3 devices first', '/devices?config=3');
     expect(dialog.textContent).toMatch(FILTER);
   }, SLOW);
 

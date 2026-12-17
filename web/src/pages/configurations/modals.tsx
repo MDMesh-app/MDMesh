@@ -260,7 +260,7 @@ export function DeleteConfigModal({
           </>
         }
       >
-        {wiped > 0 && wiped < used ? (
+        {wiped > 0 ? (
           <p className="v2-configs-modalnote">
             That includes {plural(wiped, 'wiped device')}, listed under the Wiped filter on Devices.
           </p>

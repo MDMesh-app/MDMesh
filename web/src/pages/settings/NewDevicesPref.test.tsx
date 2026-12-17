@@ -18,10 +18,13 @@ const OLD_PICK = 'mdmesh-default-config';
 
 /** Live codes made with the server default: clearing it without stopping them is refused. */
 let liveCodes = 0;
+/** A configuration deleted since the list was read: choosing it is refused. */
+let gone: number | null = null;
 
 afterEach(() => {
   localStorage.removeItem(OLD_PICK);
   liveCodes = 0;
+  gone = null;
 });
 
 /** The server's configuration for new devices starts as `setting`; a PUT changes it. `held` holds its reads. */
@@ -43,6 +46,9 @@ function open(path: string, setting: Partial<NewDevicesSetting> | null, user: Au
   fetch.mockImplementation(async (input, init) => {
     if (String(input).includes('/settings/newDevices')) await held;
     const put = init?.method === 'PUT' && (JSON.parse(String(init.body)) as { configurationId: number | null; stopCodes?: boolean });
+    if (put && put.configurationId != null && put.configurationId === gone) {
+      return new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.not.found', data: null }));
+    }
     if (put && put.configurationId == null && !put.stopCodes && liveCodes > 0) {
       return new Response(JSON.stringify({ status: 'ERROR', message: 'error.enrollment.default.codes', data: liveCodes }));
     }
@@ -98,6 +104,24 @@ describe('Settings: the configuration for new devices', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(selectValue(box)).toBe('7');
     expect(puts(fetch)).toEqual([{ configurationId: null }]);
+    await settled();
+  });
+
+  it('says in words when the configuration chosen was deleted meanwhile', async () => {
+    gone = 8;
+    open('/settings', { configurationId: 7, name: 'Warehouse' });
+    const box = await select();
+    await waitFor(() => expect(selectValue(box)).toBe('7'));
+    chooseOption(box, 'Lobby');
+    expect(
+      await screen.findByText(
+        'The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page.',
+        undefined,
+        LOAD,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('error.configuration.not.found')).toBeNull();
+    expect(selectValue(box)).toBe('7');
     await settled();
   });
 

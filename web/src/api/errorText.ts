@@ -26,6 +26,12 @@ const common = defineMessages({
     id: 'api.error.deviceNotFound',
     defaultMessage: 'The server has no such device. It may have been deleted. Reload the page.',
   },
+  // Deleted meanwhile, or one the user's account may not use.
+  'error.configuration.not.found': {
+    id: 'api.error.configurationNotFound',
+    defaultMessage:
+      'The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page.',
+  },
   'error.enrollment.default.codes': {
     id: 'api.error.defaultCodes',
     defaultMessage: 'Enrollment codes made with the server default still work. Clear it on Settings → Enrollment.',

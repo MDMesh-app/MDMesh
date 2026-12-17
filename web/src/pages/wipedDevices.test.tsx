@@ -210,14 +210,15 @@ describe('a configuration with only wiped devices', () => {
     return dialog;
   }
 
-  /** The fleet's answers, with `summary` as the sync summary and the one wiped device as the whole fleet. */
+  /** The fleet's answers, with `summary` as the sync summary (read at each request) and the one wiped device as the whole fleet. */
   function openWith(path: string, summary: unknown) {
     const base = api(null, DEVICES.filter((d) => d.wipedAt != null));
-    stubApi((p, init) => {
-      if (p.includes('/configurations/syncSummary')) return summary;
+    const fetch = stubApi((p, init) => {
+      if (p.includes('/configurations/syncSummary')) return typeof summary === 'function' ? summary() : summary;
       return p.includes('/configurations/applications/') ? [] : base(p, init);
     });
     renderInConsole(<AppRoutes />, { path });
+    return fetch;
   }
 
   it('says so on its card, and Delete says to move it first instead of offering a delete the server refuses', async () => {
@@ -242,6 +243,19 @@ describe('a configuration with only wiped devices', () => {
     fireEvent.click(await main().findByRole('button', { name: 'Delete' }, LOAD));
     const dialog = await refusal('Move 1 device first', '/devices?status=wiped&config=3');
     expect(dialog.textContent).toMatch(FILTER);
+  }, SLOW);
+
+  it('counts the devices again when the editor’s Delete opens, so a move made elsewhere counts', async () => {
+    let summary: unknown = WIPED_ONLY;
+    const fetch = openWith('/configurations/3', () => summary);
+    await main().findByRole('link', { name: '1 wiped device' }, LOAD);
+    summary = []; // the device moved to another configuration in another tab
+    const reads = () => fetch.mock.calls.filter(([u]) => String(u).includes('/configurations/syncSummary')).length;
+    const before = reads();
+    fireEvent.click(main().getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete configuration?' }, LOAD);
+    expect(within(dialog).getByRole('button', { name: 'Delete configuration' })).toBeTruthy();
+    expect(reads()).toBe(before + 1);
   }, SLOW);
 
   it('counts wiped devices alongside live ones when Delete says to move them', async () => {

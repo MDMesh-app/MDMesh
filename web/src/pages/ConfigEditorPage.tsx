@@ -179,10 +179,25 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   const [syncFailed, setSyncFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  // A failed read leaves the counts unknown, not the last ones: Delete then asks, and the server has the final say.
+  const loadSync = useCallback(
+    () =>
+      getSyncSummary().then(
+        (s) => {
+          setSync(s);
+          setSyncFailed(false);
+        },
+        () => {
+          setSync(null);
+          setSyncFailed(true);
+        },
+      ),
+    [],
+  );
   useEffect(() => {
     if (!location.hash) window.scrollTo(0, 0);
-    getSyncSummary().then(setSync, () => setSyncFailed(true));
-  }, []);
+    void loadSync();
+  }, [loadSync]);
 
   useEffect(() => {
     let cancelled = false;
@@ -290,6 +305,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
       onRetryLibrary={() => setLibraryAttempt((n) => n + 1)}
       syncRow={syncRow}
       syncKnown={sync != null && !syncFailed}
+      refreshSync={loadSync}
       crumbs={crumbs}
     />
   );
@@ -438,6 +454,7 @@ function Editor({
   onRetryLibrary,
   syncRow,
   syncKnown,
+  refreshSync,
   crumbs,
 }: {
   initial: Configuration;
@@ -447,6 +464,8 @@ function Editor({
   onRetryLibrary: () => void;
   syncRow: ConfigSyncSummary | undefined;
   syncKnown: boolean;
+  /** Reads the device counts again (Delete does, so they are current when it opens). */
+  refreshSync: () => Promise<void>;
   crumbs: (label: string) => ReactNode;
 }) {
   const toast = useToast();
@@ -463,6 +482,7 @@ function Editor({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmKeys, setConfirmKeys] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [checkingDelete, setCheckingDelete] = useState(false);
   const [copying, setCopying] = useState(false);
   // Duplicate (PUT /configurations/copy) and Delete both need copy_config (ext/core/access.ts).
   const canCopy = usePermission(CORE_ACTION_ACCESS.copyConfig);
@@ -1017,7 +1037,19 @@ function Editor({
       <Button icon={<IconCopy />} onClick={() => setCopying(true)}>
         Duplicate
       </Button>
-      <Button variant="danger" icon={<IconTrash />} onClick={() => setDeleting(true)}>
+      <Button
+        variant="danger"
+        icon={<IconTrash />}
+        pending={checkingDelete}
+        onClick={() => {
+          // Devices may have moved since the page loaded (another tab): count them again first.
+          setCheckingDelete(true);
+          void refreshSync().finally(() => {
+            setCheckingDelete(false);
+            setDeleting(true);
+          });
+        }}
+      >
         Delete
       </Button>
     </>

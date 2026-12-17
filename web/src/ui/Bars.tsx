@@ -38,23 +38,27 @@ export function StackedBar({ segments, label, variant = 'config', track, classNa
   const seen: Record<string, number> = {};
   const keys = shown.map((s) => s.tone + ((seen[s.tone] = (seen[s.tone] ?? 0) + 1) > 1 ? seen[s.tone] : ''));
   const ref = useRef<HTMLDivElement>(null);
-  const boxes = useRef(new Map<string, { left: number; width: number }>());
+  const shares = useRef(new Map<string, { left: number; width: number }>());
   // FLIP: each segment starts where it was drawn last and moves to its new place by transform alone (no layout
-  // animates); the transition is in Bars.css, so reduced motion makes it instant.
+  // animates); the transition is in Bars.css, so reduced motion makes it instant. Places are layout (offset*, which
+  // ignore a glide in flight) as shares of the bar, so a resize or a re-render with the same numbers doesn't glide.
   useLayoutEffect(() => {
     const bar = ref.current;
-    if (!bar) return;
-    const before = boxes.current;
-    const origin = bar.getBoundingClientRect().left;
-    boxes.current = new Map();
-    for (const seg of Array.from(bar.children) as HTMLElement[]) {
-      const r = seg.getBoundingClientRect();
-      const now = { left: r.left - origin, width: r.width };
-      boxes.current.set(seg.dataset.key!, now);
-      const was = before.get(seg.dataset.key!);
-      if (!grow || before.size === 0 || !now.width || (was && was.left === now.left && was.width === now.width)) continue;
+    if (!grow || !bar) return;
+    const segs = Array.from(bar.children) as HTMLElement[];
+    const total = bar.clientWidth;
+    if (!total || !segs.length) return;
+    const before = shares.current;
+    const origin = segs[0].offsetLeft;
+    shares.current = new Map();
+    for (const seg of segs) {
+      const now = { left: (seg.offsetLeft - origin) / total, width: seg.offsetWidth / total };
+      shares.current.set(seg.dataset.key!, now);
+      const was = before.get(seg.dataset.key!) ?? { left: now.left, width: 0 };
+      // Less than a pixel either way is the same place (offset* round to whole pixels).
+      if (before.size === 0 || !now.width || (Math.abs(was.left - now.left) * total < 1 && Math.abs(was.width - now.width) * total < 1)) continue;
       seg.style.transition = 'none';
-      seg.style.transform = `translateX(${(was?.left ?? now.left) - now.left}px) scaleX(${(was?.width ?? 0) / now.width})`;
+      seg.style.transform = `translateX(${(was.left - now.left) * total}px) scaleX(${was.width / now.width})`;
       void seg.offsetWidth;
       seg.style.transition = '';
       seg.style.transform = '';

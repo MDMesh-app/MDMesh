@@ -52,9 +52,14 @@ type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
 
-/** A cell's text, wrapped in full when its column is narrow: an address breaks after its @ and before a dot first. */
+/**
+ * A cell's text, wrapped in full when its column is narrow. One long word (an email, a login, a host) breaks after its
+ * @ and before a dot first; text with spaces wraps at them, so a sentence's dot never starts a line.
+ */
 function CellText({ text, sub }: { text: string; sub?: boolean }) {
-  const parts = text.split(/(?<=@)|(?=\.)/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+  const parts = /\s/.test(text)
+    ? [text]
+    : text.split(/(?<=@)|(?=\.)/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
   return <span className={sub ? 'v2-users-cell v2-users-cell--sub' : 'v2-users-cell'}>{parts}</span>;
 }
 

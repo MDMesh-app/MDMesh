@@ -37,7 +37,8 @@
 }
 
 /* Kiosk mode off: the kiosk rows fold into one line. Two grid-rows wrappers move together, the line closing as the
-   rows open, so the cards below glide: 280ms to open, 200ms to fold. Reduced motion makes it instant (tokens.css). */
+   rows open, so the cards below glide in one move: 280ms as the rows open, 200ms as they fold, both wrappers alike.
+   Reduced motion makes it instant (tokens.css). */
 .v2 .v2-cfged-grow {
   display: grid;
   grid-template-rows: 0fr;
@@ -45,6 +46,9 @@
 }
 .v2 .v2-cfged-grow.is-open {
   grid-template-rows: 1fr;
+}
+.v2 .v2-cfged-kx.is-open,
+.v2 .v2-cfged-fold:not(.is-open) {
   transition-duration: var(--dur-expand);
 }
 .v2 .v2-cfged-grow__in {

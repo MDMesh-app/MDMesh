@@ -9,8 +9,9 @@ const WAREHOUSE = { id: 7, name: 'Warehouse', description: 'Scanners and shared 
 const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
-function open(configs: Array<Record<string, unknown>>, listed: Promise<void> = Promise.resolve()) {
-  let list = configs;
+/** Renders the list page; `configs` null: the list answers a 500 (an HTML page, as a proxy in front would). */
+function open(configs: Array<Record<string, unknown>> | null, listed: Promise<void> = Promise.resolve()) {
+  let list = configs ?? [];
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest', '');
     if (init?.method === 'DELETE') {
@@ -31,7 +32,10 @@ function open(configs: Array<Record<string, unknown>>, listed: Promise<void> = P
   });
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (input, init) => {
-    if (String(input).includes('/configurations/search')) await listed;
+    if (String(input).includes('/configurations/search')) {
+      await listed;
+      if (!configs) return new Response('<html>Internal Server Error</html>', { status: 500 });
+    }
     return base(input, init);
   });
   renderInConsole(<AppRoutes />, { path: '/configurations' });
@@ -52,11 +56,8 @@ async function askDelete(name: string) {
 
 describe('configurations list', () => {
   it('says why the list didn’t load, in words and without the HTTP status', async () => {
-    const fetch = open([WAREHOUSE]);
-    const base = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) =>
-      String(input).includes('/configurations/search') ? new Response('<html>Internal Server Error</html>', { status: 500 }) : base(input, init),
-    );
+    // The 500 is in place before the page renders: swapped in after, it can lose the race with the first request.
+    open(null);
     const alert = await screen.findByRole('alert');
     expect(alert.querySelector('.v2-errorstate__text')?.textContent).toBe(
       'Couldn’t load configurations. The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',

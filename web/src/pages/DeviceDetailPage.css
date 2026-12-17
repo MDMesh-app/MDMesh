@@ -337,6 +337,13 @@
 .v2 .v2-device-actions__row:last-child {
   padding-bottom: 0;
 }
+/* Reset and wipe: a closed row at the end. */
+.v2 .v2-device-actions__reset {
+  display: block;
+}
+.v2 .v2-device-actions__reset > .v2-device-actions__tiles {
+  padding-top: var(--space-3);
+}
 .v2 .v2-device-actions__head {
   flex: 0 0 180px;
   min-height: var(--control-md);
@@ -437,11 +444,6 @@
 .v2 .v2-device-evdetail {
   color: var(--secondary);
   overflow-wrap: anywhere;
-}
-/* Control: the quiet way to the full history. */
-.v2 .v2-device-allact {
-  display: flex;
-  justify-content: flex-end;
 }
 
 /* ---- apps tab ---- */

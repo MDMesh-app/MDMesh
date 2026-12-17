@@ -531,8 +531,8 @@ From 0.6.x, in this order:
   configuration for new devices get a key to their configuration (see the next bullet). Where a device has more than
   one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
 - **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a
-  configuration are then refused, and the launcher creates no devices, until you choose one on **Settings**. Devices
-  an earlier version left on a deleted configuration stay on it. **Devices** doesn't list them and a save of them
+  configuration are then refused, and the legacy launcher creates no devices without a configuration, until you choose
+  one on **Settings**. Devices an earlier version left on a deleted configuration stay on it. **Devices** doesn't list them and a save of them
   changes nothing. To list them on a quick start:
 
   ```sh

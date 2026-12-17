@@ -79,7 +79,21 @@ public class CommonDAO extends AbstractDAO<Settings> {
         insertRecord(settings, this.mapper::saveLanguageSettings);
     }
 
-    public void saveMiscSettings(Settings settings) {
+    /**
+     * Saves the misc settings. Leaving no configuration for new devices, or creating new devices off, is refused as
+     * {@link #saveNewDeviceConfiguration} refuses clearing it: nothing changes while codes that name no configuration
+     * still work.
+     *
+     * @return 0 when saved, else the codes that keep it from being cleared
+     */
+    @Transactional
+    public int saveMiscSettings(Settings settings) {
+        if (!settings.isCreateNewDevices() || settings.getNewDeviceConfigurationId() == null) {
+            int codes = clearNewDeviceConfiguration(false);
+            if (codes > 0) {
+                return codes;
+            }
+        }
         insertRecord(settings, s -> {
             // New devices may only be placed into a configuration of this customer
             if (s.getNewDeviceConfigurationId() != null
@@ -93,6 +107,7 @@ public class CommonDAO extends AbstractDAO<Settings> {
             }
             this.mapper.saveMiscSettings(s);
         });
+        return 0;
     }
 
     /**
@@ -106,19 +121,33 @@ public class CommonDAO extends AbstractDAO<Settings> {
     @Transactional
     public int saveNewDeviceConfiguration(Integer configurationId, boolean stopCodes) {
         if (configurationId == null) {
-            int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
-            long now = System.currentTimeMillis();
-            this.mapper.lockSettings(customerId);
-            int codes = this.mapper.countDefaultCodes(customerId, now);
-            if (codes > 0 && !stopCodes) {
+            int codes = clearNewDeviceConfiguration(stopCodes);
+            if (codes > 0) {
                 return codes;
             }
-            this.mapper.stopDefaultCodes(customerId, now);
         }
         Settings settings = new Settings();
         settings.setNewDeviceConfigurationId(configurationId);
         settings.setCreateNewDevices(configurationId != null);
         insertRecord(settings, this.mapper::saveNewDeviceSettings);
+        return 0;
+    }
+
+    /**
+     * Before the configuration for new devices is cleared, in the caller's transaction: locks the settings, then
+     * counts the live codes that name no configuration, and stops them if {@code stopCodes}.
+     *
+     * @return those codes when they keep it from being cleared, else 0
+     */
+    private int clearNewDeviceConfiguration(boolean stopCodes) {
+        int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
+        long now = System.currentTimeMillis();
+        this.mapper.lockSettings(customerId);
+        int codes = this.mapper.countDefaultCodes(customerId, now);
+        if (codes > 0 && !stopCodes) {
+            return codes;
+        }
+        this.mapper.stopDefaultCodes(customerId, now);
         return 0;
     }
 

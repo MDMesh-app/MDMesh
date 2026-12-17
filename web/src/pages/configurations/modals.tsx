@@ -1,11 +1,19 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
+import { Link } from 'react-router';
 import {
   copyConfiguration,
   deleteConfiguration,
   getConfigurations,
+  getConfigurationUsage,
+  listConfigurationNames,
+  setNewDevicesConfiguration,
   type Configuration,
+  type ConfigurationUsage,
 } from '../../api/configurations';
+import { CORE_ACTION_ACCESS } from '../../ext/core/access';
+import { usePermission } from '../../ext/permissions';
+import { paths } from '../../routes';
 import { appCategory, type AppCategory, type Application } from '../../api/applications';
 import { CONFIG_FIELDS } from '../../data/configFields';
 import {
@@ -19,6 +27,7 @@ import {
   Modal,
   SearchInput,
   Segmented,
+  Select,
   useStickyValue,
   useToast,
 } from '../../ui';
@@ -211,7 +220,44 @@ function CopyForm({
   );
 }
 
-/** Delete confirmation (classic: window.confirm). */
+const deleteText = defineMessages({
+  newDevices: {
+    id: 'configurations.delete.newDevices',
+    defaultMessage: 'New devices get this configuration, so the server will refuse to delete it.',
+  },
+  newDevicesChoose: { id: 'configurations.delete.newDevices.choose', defaultMessage: 'Configuration for new devices' },
+  none: { id: 'configurations.delete.newDevices.none', defaultMessage: 'None (codes must name a configuration)' },
+  newDevicesAsk: {
+    id: 'configurations.delete.newDevices.ask',
+    defaultMessage: 'Someone with Settings access can change it.',
+  },
+  onlyOne: {
+    id: 'configurations.delete.newDevices.onlyOne',
+    defaultMessage: 'It is the only configuration: set Configuration for new devices to None, or create another configuration first.',
+  },
+  stopCodes: { id: 'configurations.delete.codes.stop', defaultMessage: 'Stop these codes' },
+  codesAsk: {
+    id: 'configurations.delete.codes.ask',
+    defaultMessage: 'Someone who can enroll devices can stop them on Enroll.',
+  },
+  devicesLink: { id: 'configurations.delete.devices.link', defaultMessage: 'Show them on Devices' },
+  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting…' },
+});
+
+const codesText = defineMessages<{ codes: { codes: number; until: string } }>({
+  codes: {
+    id: 'configurations.delete.codes',
+    defaultMessage:
+      '{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}.',
+  },
+});
+
+/**
+ * Delete confirmation. It asks the server what still uses the configuration (devices, the configuration for new
+ * devices, enrollment codes that still work) and says so above a disabled Delete, with the fix where the user may make
+ * it: another configuration for new devices, or stopping the codes. Without that answer (an older server, a failed
+ * read) it warns with the devices the page counted, and the server decides.
+ */
 export function DeleteConfigModal({
   target,
   deviceCount,
@@ -229,53 +275,168 @@ export function DeleteConfigModal({
 }) {
   const intl = useIntl();
   const toast = useToast();
+  const canSetNewDevices = usePermission(CORE_ACTION_ACCESS.setNewDevices);
+  const canStopCodes = usePermission(CORE_ACTION_ACCESS.editDevices);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [usage, setUsage] = useState<ConfigurationUsage | null>(null);
+  const [others, setOthers] = useState<{ id: number; name: string }[]>([]);
+  const [stopCodes, setStopCodes] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
   const shown = useStickyValue(target);
+  const id = target?.id;
+
+  // One load at a time: a newer one, another configuration's dialog or closing it drops an older answer.
+  const loading = useRef<AbortController | null>(null);
+  const load = useCallback(() => {
+    loading.current?.abort();
+    if (id == null) return;
+    const ctl = new AbortController();
+    loading.current = ctl;
+    getConfigurationUsage(id, ctl.signal)
+      .then(async (u) => {
+        const known = u && typeof u.devices === 'number' ? u : null;
+        // The configurations it could hand new devices to.
+        const rest = known?.newDevices ? ((await listConfigurationNames()) ?? []).filter((c) => c.id !== id) : [];
+        if (ctl.signal.aborted) return;
+        setOthers(rest);
+        setUsage(known);
+      })
+      .catch(() => !ctl.signal.aborted && setUsage(null));
+  }, [id]);
+
+  useEffect(() => {
+    setUsage(null);
+    setStopCodes(false);
+    setError(null);
+    load();
+    return () => loading.current?.abort();
+  }, [load]);
+
+  async function moveNewDevices(value: string) {
+    setMoving(true);
+    setError(null);
+    try {
+      await setNewDevicesConfiguration(value ? Number(value) : null);
+    } catch (e) {
+      setError(errMessage(e));
+    } finally {
+      setMoving(false);
+      load();
+    }
+  }
 
   async function go() {
     if (!target || target.id == null) return;
     setBusy(true);
+    setError(null);
     try {
-      await deleteConfiguration(target.id);
+      await deleteConfiguration(target.id, stopCodes && !!usage?.codes);
       toast.push('ok', 'Configuration deleted', target.name);
       onDeleted(target);
     } catch (e) {
+      // Something started using it meanwhile: the dialog stays open and says what.
       const msg = errMessage(e);
       const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, msg)
         ? deleteRefusals[msg as keyof typeof deleteRefusals]
         : null;
-      toast.push('err', 'Delete failed', refusal ? intl.formatMessage(refusal) : msg);
-      onClose();
+      setError(refusal ? intl.formatMessage(refusal) : msg);
+      if (refusal) load();
     } finally {
       setBusy(false);
     }
   }
 
+  const devices = usage ? usage.devices : (deviceCount ?? 0);
+  const wiped = usage ? usage.wiped : wipedCount;
+  const blocked = !!usage && (usage.devices > 0 || usage.newDevices || (usage.codes > 0 && !stopCodes));
+
   return (
     <Modal
       open={target != null}
-      onClose={busy ? () => undefined : onClose}
+      onClose={busy || moving ? () => undefined : onClose}
       role="alertdialog"
       size="sm"
       title="Delete configuration?"
       description={shown ? `“${shown.name}” and its settings are deleted for good.` : undefined}
       footer={
         <>
-          <Button size="lg" onClick={onClose} disabled={busy}>
+          <Button size="lg" onClick={onClose} disabled={busy || moving}>
             Cancel
           </Button>
-          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting…">
+          <Button
+            size="lg"
+            variant="danger-primary"
+            onClick={() => void go()}
+            disabled={blocked || moving}
+            pending={busy}
+            pendingLabel={intl.formatMessage(deleteText.deleting)}
+          >
             Delete configuration
           </Button>
         </>
       }
     >
-      {deviceCount ? (
+      {devices ? (
         <p className="v2-configs-modalnote">
-          {plural(deviceCount, 'device')} still {deviceCount === 1 ? 'uses' : 'use'} this configuration, so the server
-          will refuse to delete it. Move {deviceCount === 1 ? 'it' : 'them'} to another configuration first.
-          {wipedCount > 0 ? ` That includes ${plural(wipedCount, 'wiped device')}, listed under the Wiped filter on Devices.` : null}
+          {plural(devices, 'device')} still {devices === 1 ? 'uses' : 'use'} this configuration, so the server
+          will refuse to delete it. Move {devices === 1 ? 'it' : 'them'} to another configuration first.
+          {wiped > 0 ? ` That includes ${plural(wiped, 'wiped device')}, listed under the Wiped filter on Devices.` : null}
+          {usage && shown?.id != null ? (
+            <>
+              {' '}
+              <Link to={`${paths.devices}?${wiped === devices ? 'status=wiped&' : ''}config=${shown.id}`}>{intl.formatMessage(deleteText.devicesLink)}</Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {usage?.newDevices ? (
+        <div className="v2-configs-modalnote">
+          <p>{intl.formatMessage(deleteText.newDevices)}</p>
+          {others.length === 0 ? <p>{intl.formatMessage(deleteText.onlyOne)}</p> : null}
+          {canSetNewDevices ? (
+            <Field label={intl.formatMessage(deleteText.newDevicesChoose)}>
+              <Select value={String(id)} disabled={busy || moving} onChange={(e) => void moveNewDevices(e.target.value)}>
+                <option value={String(id)} disabled>
+                  {shown?.name}
+                </option>
+                {others.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </option>
+                ))}
+                <option value="">{intl.formatMessage(deleteText.none)}</option>
+              </Select>
+            </Field>
+          ) : (
+            <p>{intl.formatMessage(deleteText.newDevicesAsk)}</p>
+          )}
+        </div>
+      ) : null}
+      {usage?.codes ? (
+        <div className="v2-configs-modalnote">
+          <p>
+            {intl.formatMessage(codesText.codes, {
+              codes: usage.codes,
+              until: intl.formatDate(usage.codesUntil ?? undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+            })}
+          </p>
+          {canStopCodes ? (
+            <Checkbox
+              label={intl.formatMessage(deleteText.stopCodes)}
+              checked={stopCodes}
+              disabled={busy}
+              onChange={(e) => setStopCodes(e.target.checked)}
+            />
+          ) : (
+            <p>{intl.formatMessage(deleteText.codesAsk)}</p>
+          )}
+        </div>
+      ) : null}
+      {error ? (
+        <p className="v2-configs-modalnote" role="alert">
+          {error}
         </p>
       ) : null}
     </Modal>

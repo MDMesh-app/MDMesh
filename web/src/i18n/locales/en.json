@@ -2,6 +2,9 @@
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
+  "api.error.defaultCodes": {
+    "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
+  },
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
   },
@@ -77,6 +80,36 @@
   },
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
+  },
+  "configurations.delete.codes": {
+    "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
+  },
+  "configurations.delete.codes.ask": {
+    "defaultMessage": "Someone who can enroll devices can stop them on Enroll."
+  },
+  "configurations.delete.codes.stop": {
+    "defaultMessage": "Stop these codes"
+  },
+  "configurations.delete.deleting": {
+    "defaultMessage": "Deleting…"
+  },
+  "configurations.delete.devices.link": {
+    "defaultMessage": "Show them on Devices"
+  },
+  "configurations.delete.newDevices": {
+    "defaultMessage": "New devices get this configuration, so the server will refuse to delete it."
+  },
+  "configurations.delete.newDevices.ask": {
+    "defaultMessage": "Someone with Settings access can change it."
+  },
+  "configurations.delete.newDevices.choose": {
+    "defaultMessage": "Configuration for new devices"
+  },
+  "configurations.delete.newDevices.none": {
+    "defaultMessage": "None (codes must name a configuration)"
+  },
+  "configurations.delete.newDevices.onlyOne": {
+    "defaultMessage": "It is the only configuration: set Configuration for new devices to None, or create another configuration first."
   },
   "configurations.delete.refused.codes": {
     "defaultMessage": "Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire."
@@ -198,6 +231,15 @@
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
   },
+  "enroll.config.noServerDefault": {
+    "defaultMessage": "No server default"
+  },
+  "enroll.config.serverDefault": {
+    "defaultMessage": "Server default: {name}"
+  },
+  "enroll.config.serverSetting": {
+    "defaultMessage": "Use the server default"
+  },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"
   },
@@ -252,6 +294,45 @@
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
+  },
+  "settings.newDevices.clear": {
+    "defaultMessage": "Clear and stop these codes"
+  },
+  "settings.newDevices.clear.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "settings.newDevices.clear.codes": {
+    "defaultMessage": "{codes, plural, one {# live code uses} other {# live codes use}} the default and will stop working."
+  },
+  "settings.newDevices.clear.title": {
+    "defaultMessage": "Clear the configuration for new devices?"
+  },
+  "settings.newDevices.failed": {
+    "defaultMessage": "Couldn’t load it."
+  },
+  "settings.newDevices.help": {
+    "defaultMessage": "Codes made with the server default on Enroll, including ones already shared, enroll into this."
+  },
+  "settings.newDevices.label": {
+    "defaultMessage": "Configuration for new devices"
+  },
+  "settings.newDevices.none": {
+    "defaultMessage": "None (codes must name a configuration)"
+  },
+  "settings.newDevices.oldPick": {
+    "defaultMessage": "This browser used to pre-select {name} on Enroll."
+  },
+  "settings.newDevices.oldPick.dismiss": {
+    "defaultMessage": "Dismiss"
+  },
+  "settings.newDevices.oldPick.use": {
+    "defaultMessage": "Use {name} for new devices"
+  },
+  "settings.newDevices.retry": {
+    "defaultMessage": "Retry"
+  },
+  "settings.newDevices.several": {
+    "defaultMessage": "An install with several customers has none: codes must name a configuration."
   },
   "settings.server.updatesFromConsole": {
     "defaultMessage": "From the console (Docker)"

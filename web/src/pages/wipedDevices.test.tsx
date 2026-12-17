@@ -223,6 +223,7 @@ describe('a configuration with only wiped devices', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(WHOLE);
     expect(dialog.textContent).toMatch(FILTER);
+    await settled();
   }, SLOW);
 
   it('says so in the editor, links to the wiped device, and Delete warns there too', async () => {
@@ -238,6 +239,7 @@ describe('a configuration with only wiped devices', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(WHOLE);
     expect(dialog.textContent).toMatch(FILTER);
+    await settled();
   }, SLOW);
 
   it('counts wiped devices alongside live ones in the Delete warning', async () => {
@@ -248,6 +250,7 @@ describe('a configuration with only wiped devices', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(/3 devices still use this configuration/);
     expect(dialog.textContent).toMatch(FILTER);
+    await settled();
   }, SLOW);
 
   it('leaves the Delete dialog without a warning when nothing uses it, and on an older server', async () => {
@@ -257,6 +260,7 @@ describe('a configuration with only wiped devices', () => {
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).not.toMatch(/refuse/);
+    await settled();
   }, SLOW);
 
   it('says in words why the server refused the delete', async () => {
@@ -275,6 +279,7 @@ describe('a configuration with only wiped devices', () => {
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete configuration' }));
     expect(await screen.findByText(/It is the configuration for new devices/, undefined, LOAD)).toBeTruthy();
+    await settled();
   }, SLOW);
 
   it('is not "All in sync" on the Overview', async () => {

@@ -24,8 +24,9 @@ export interface SectionNavProps {
 }
 
 /**
- * Tracks which section's top has passed `offset`; the last one wins, and the final one when a scrolling page is
- * scrolled to its end. A page too short to scroll never jumps to the final section.
+ * Tracks which section's top has passed `offset`; the last one wins. Scrolled to the end of a scrolling page, where a
+ * lower section's top may never get that far, the section taking up most of the window wins instead. A page too
+ * short to scroll keeps the top rule.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string | undefined {
@@ -42,8 +43,16 @@ export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string |
       }
       const doc = document.documentElement;
       const scrolls = doc.scrollHeight > window.innerHeight + 2;
-      if (scrolls && window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2 && ids.length) {
-        current = ids[ids.length - 1];
+      if (scrolls && window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+        let most = 0;
+        for (const id of ids) {
+          const r = document.getElementById(id)?.getBoundingClientRect();
+          const shown = r ? Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0) : 0;
+          if (shown > 0 && shown >= most) {
+            most = shown;
+            current = id;
+          }
+        }
       }
       setActive(current);
     };
@@ -68,8 +77,8 @@ const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'
 
 /**
  * The section the user jumped to (a side-nav click, or a link to the page's #section) stays current until they
- * scroll by hand. The scroll-spy alone would mark the last section whenever the page is scrolled to its end, which
- * is where a jump to one of the lower sections lands on a tall screen.
+ * scroll by hand. The scroll-spy alone would mark the section taking up most of the window whenever the page is
+ * scrolled to its end, which is where a jump to one of the lower sections lands on a tall screen.
  */
 function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: string | null) => void] {
   const { hash, key } = useLocation();

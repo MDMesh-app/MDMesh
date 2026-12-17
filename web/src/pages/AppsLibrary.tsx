@@ -340,13 +340,13 @@ export function AppsLibrary({
   let body: ReactNode;
   if (apps === null) {
     // A failed first load: the error and its Retry say it all.
-    body = error ? null : (
+    body = error !== null ? null : (
       <Card padding="none" clip aria-busy="true">
         <SkeletonRows count={6} label="Loading apps…" />
       </Card>
     );
   } else if (apps.length === 0) {
-    body = error ? null : (
+    body = error !== null ? null : (
       <Card>
         <EmptyState
           icon={<IconApps />}
@@ -446,7 +446,7 @@ export function AppsLibrary({
         ) : null}
       </div>
 
-      {error ? <ErrorState thing="the app library" onRetry={reload} /> : null}
+      {error !== null ? <ErrorState thing="the app library" detail={error || undefined} onRetry={reload} /> : null}
 
       {first ? (
         <Notice

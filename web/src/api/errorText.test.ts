@@ -69,6 +69,13 @@ describe('apiErrorText', () => {
     expect(apiErrorText('error.internal.server')).toBe('');
   });
 
+  it('says a key it has no words for as a plain sentence, never the key', () => {
+    expect(apiErrorText(refused('error.something.new'))).toBe('The server couldn’t do this.');
+    expect(apiErrorText(refused('error.agent.token-maxUses'))).toBe('The server couldn’t do this.');
+    // A sentence that happens to start with "error" stays as it is.
+    expect(apiErrorText(refused('error in line 3'))).toBe('error in line 3');
+  });
+
   it('speaks the console’s language once IntlRoot sets it', () => {
     setErrorTextLocale('xx', { 'api.error.permissionDenied': 'Nicht erlaubt.' });
     expect(apiErrorText(refused('error.permission.denied'))).toBe('Nicht erlaubt.');

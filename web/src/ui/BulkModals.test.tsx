@@ -173,8 +173,8 @@ describe('bulk results say what happened', () => {
   });
 
   it.each([
-    ['no answer came', () => Promise.reject(new TypeError('Failed to fetch')), 'Network error contacting the server: Failed to fetch.'],
-    ['a proxy answered 502', () => Promise.resolve(new Response('Bad Gateway', { status: 502 })), 'Request failed with HTTP 502.'],
+    ['no answer came', () => Promise.reject(new TypeError('Failed to fetch')), 'The server can’t be reached.'],
+    ['a proxy answered 502', () => Promise.resolve(new Response('Bad Gateway', { status: 502 })), 'The server can’t be reached.'],
   ])('a Custom kiosk whose answer is lost (%s) counts that request’s devices as unconfirmed, not as not sent', async (_, lost, reason) => {
     let calls = 0;
     const fetch = openBulk((p) => {

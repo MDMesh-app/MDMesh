@@ -51,6 +51,20 @@ async function askDelete(name: string) {
 }
 
 describe('configurations list', () => {
+  it('says why the list didn’t load, in words and without the HTTP status', async () => {
+    const fetch = open([WAREHOUSE]);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      String(input).includes('/configurations/search') ? new Response('<html>Internal Server Error</html>', { status: 500 }) : base(input, init),
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert.querySelector('.v2-errorstate__text')?.textContent).toBe(
+      'Couldn’t load configurations. The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',
+    );
+    expect(alert.textContent).not.toMatch(/HTTP|500/);
+    await settled();
+  });
+
   it('lists configurations as cards, with their description and actions', async () => {
     open([WAREHOUSE]);
     const list = await screen.findByRole('list', { name: 'Configurations' });

@@ -1,0 +1,135 @@
+// The shared "can the console reach its server" answer (connection.ts), as the REST client (client.ts) feeds it, and
+// the plain reasons the client gives for a failure the server didn't explain.
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiClient, isUnreachable } from './client';
+import { useOnReconnect, useServerReach } from './connection';
+import { apiErrorText } from './errorText';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const OK = () => json({ status: 'OK', message: null, data: null });
+const noAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
+
+/** Each fetch answers with the next of `answers`; the last one repeats. */
+function serve(...answers: (() => Response | Promise<Response>)[]) {
+  let i = 0;
+  const fetch = vi.fn(async (_input: RequestInfo | URL) => answers[Math.min(i++, answers.length - 1)]());
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+const failure = (path = '/private/x') => apiClient.get(path).then(() => null, (e: unknown) => e);
+
+function reach() {
+  return renderHook(() => useServerReach());
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe('the client’s reasons', () => {
+  it('names no HTTP status or browser error, and keeps the status for code', async () => {
+    serve(noAnswer);
+    const lost = await failure();
+    expect(isUnreachable(lost)).toBe(true);
+    expect(apiErrorText(lost)).toBe('The server can’t be reached.');
+
+    for (const [answer, text, status] of [
+      [() => new Response('<html>oops</html>', { status: 500 }), 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.', 500],
+      [() => new Response('', { status: 404 }), 'The server turned the request down.', 404],
+      [() => new Response('<html>hi</html>', { status: 200 }), 'The server’s answer couldn’t be read.', 200],
+    ] as const) {
+      serve(answer);
+      const e = await failure();
+      expect(apiErrorText(e)).toBe(text);
+      expect(apiErrorText(e)).not.toMatch(/HTTP|\d{3}/);
+      expect(e).toMatchObject({ httpStatus: status });
+    }
+  });
+
+  it('counts a proxy’s 502, 503 or 504 as the server being unreachable', async () => {
+    for (const status of [502, 503, 504]) {
+      serve(() => new Response('Bad Gateway', { status }));
+      const e = await failure();
+      expect(isUnreachable(e), String(status)).toBe(true);
+      expect(e).toMatchObject({ httpStatus: status });
+    }
+  });
+});
+
+describe('whether the server can be reached', () => {
+  it('is lost after two requests in a row get no answer, not after one', async () => {
+    const { result } = reach();
+    serve(noAnswer);
+    await act(failure);
+    expect(result.current.reachable).toBe(true);
+    await act(failure);
+    expect(result.current.reachable).toBe(false);
+  });
+
+  it('is lost after one when the browser says it is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { result } = reach();
+    serve(noAnswer);
+    await act(failure);
+    expect(result.current.reachable).toBe(false);
+  });
+
+  it('isn’t lost by requests the console cancelled, or by error answers', async () => {
+    const { result } = reach();
+    serve(() => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')));
+    await act(failure);
+    await act(failure);
+    expect(result.current.reachable).toBe(true);
+
+    // An answer in between starts the count again.
+    serve(noAnswer, () => new Response('', { status: 500 }), noAnswer);
+    await act(failure);
+    await act(failure);
+    await act(failure);
+    expect(result.current.reachable).toBe(true);
+    expect(result.current.lastAnswerAt).not.toBeNull();
+  });
+
+  it('checks again every 5 seconds while lost, and retries what waited once when it answers', async () => {
+    vi.useFakeTimers();
+    const retry = vi.fn();
+    renderHook(() => useOnReconnect(retry));
+    const { result } = reach();
+    const fetch = serve(noAnswer);
+    await act(failure);
+    await act(failure);
+    expect(result.current.reachable).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(String(fetch.mock.calls[2][0])).toContain('/public/auth/options');
+    expect(result.current.reachable).toBe(false);
+
+    serve(OK);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(result.current.reachable).toBe(true);
+    expect(retry).toHaveBeenCalledTimes(1);
+
+    // Back for good: no more checks, and the next answer retries nothing.
+    const after = serve(OK);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(after).not.toHaveBeenCalled();
+    await act(failure);
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks at once when the browser comes back online', async () => {
+    const { result } = reach();
+    serve(noAnswer);
+    await act(failure);
+    await act(failure);
+    const fetch = serve(OK);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    });
+    expect(result.current.reachable).toBe(true);
+  });
+});

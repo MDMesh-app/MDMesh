@@ -38,7 +38,7 @@ const messages = defineMessages({
 
 /** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
 export const duplicateName = (intl: IntlShape, e: unknown) =>
-  errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
+  e instanceof Error && e.message === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
 /**
  * A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. A scan

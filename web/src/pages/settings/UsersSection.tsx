@@ -52,13 +52,10 @@ type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
 
-/** Text kept to one line, ending in "…" when its column is narrow (the full text on hover). */
-function Clip({ text, sub }: { text: string; sub?: boolean }) {
-  return (
-    <span className={sub ? 'v2-users-clip v2-users-clip--sub' : 'v2-users-clip'} title={text}>
-      {text}
-    </span>
-  );
+/** A cell's text, wrapped in full when its column is narrow: an address breaks after its @ and before a dot first. */
+function CellText({ text, sub }: { text: string; sub?: boolean }) {
+  const parts = text.split(/(?<=@)|(?=\.)/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+  return <span className={sub ? 'v2-users-cell v2-users-cell--sub' : 'v2-users-cell'}>{parts}</span>;
 }
 
 /** Row actions, shown at rest on every row: a "…" menu, or its one safe action as a visible button (loneButtonItem). */
@@ -246,7 +243,7 @@ export function UsersSection({
           cell: (u) => (
             <span className="v2-users-who">
               <span className="v2-users-who__line">
-                <Clip text={u.name || u.login} />
+                <CellText text={u.name || u.login} />
                 {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
                 {beyondReach(u) ? (
                   <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
@@ -254,18 +251,18 @@ export function UsersSection({
                   </Badge>
                 ) : null}
               </span>
-              {u.name ? <Clip text={u.login} sub /> : null}
+              {u.name ? <CellText text={u.login} sub /> : null}
             </span>
           ),
         },
-        { key: 'email', header: 'Email', className: 'v2-users-col', cell: (u) => (u.email ? <Clip text={u.email} /> : '—') },
-        { key: 'role', header: 'Role', className: 'v2-users-col', cell: (u) => <Clip text={u.userRole?.name || '—'} /> },
+        { key: 'email', header: 'Email', className: 'v2-users-col', cell: (u) => (u.email ? <CellText text={u.email} /> : '—') },
+        { key: 'role', header: 'Role', className: 'v2-users-col', cell: (u) => <CellText text={u.userRole?.name || '—'} /> },
         {
           key: 'access',
           header: 'Access',
           className: 'v2-users-col v2-users-col--wide',
           cell: (u) => (
-            <Clip
+            <CellText
               text={`${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
                 u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
               }`}
@@ -294,12 +291,12 @@ export function UsersSection({
       rows={data.roles.filter((r) => `${r.name} ${r.description ?? ''}`.toLowerCase().includes(needle))}
       onRowClick={(r) => editRole(r)}
       columns={[
-        { key: 'name', header: 'Role', className: 'v2-users-col', cell: (r) => <Clip text={r.name} /> },
+        { key: 'name', header: 'Role', className: 'v2-users-col', cell: (r) => <CellText text={r.name} /> },
         {
           key: 'description',
           header: 'Description',
           className: 'v2-users-col v2-users-col--wide',
-          cell: (r) => (r.description ? <Clip text={r.description} /> : '—'),
+          cell: (r) => (r.description ? <CellText text={r.description} /> : '—'),
         },
         {
           key: 'permissions',

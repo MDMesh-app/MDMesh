@@ -104,6 +104,16 @@ async function fillNewUser() {
 }
 
 describe('Users & roles administration', () => {
+  it('shows an address in full, breaking it after the @ and before a dot rather than cutting it', async () => {
+    open({ others: [{ ...account, email: 'margriet.vandenberg@warehouse-north.example.org' }] });
+    const section = await screen.findByRole('region', { name: 'Users & roles' });
+    const table = await within(section).findByRole('table', { name: 'Users' });
+    const cell = within(table).getByText('margriet.vandenberg@warehouse-north.example.org');
+    expect(cell.querySelectorAll('wbr')).toHaveLength(4);
+    expect(cell.closest('[title]')).toBeNull();
+    await settled();
+  });
+
   it('places administration inside Settings without adding a main navigation item', async () => {
     open();
     const settings = await screen.findByRole('heading', { name: 'Settings' });

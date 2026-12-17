@@ -64,6 +64,12 @@ describe('@mdmesh/console icons', () => {
     },
   );
 
+  it('passes a strokeWidth it cannot convert (a percentage) through unchanged', () => {
+    const svg = render(<icons.IconPlus strokeWidth="10%" />).container.querySelector('svg')!;
+    expect(svg.getAttribute('stroke-width')).toBe('10%');
+    expect(svg.classList.contains('v2-icon')).toBe(false);
+  });
+
   // A change here means a plugin's icons draw differently. Keep 0.6's meaning for what plugins pass; only the
   // console's own look (no strokeWidth given) may change freely, and that isn't recorded here.
   it('matches the plugin contract snapshot (sdk/surface.icons.txt)', async () => {

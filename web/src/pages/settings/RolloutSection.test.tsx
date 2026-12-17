@@ -170,6 +170,9 @@ describe('Agent rollout: a rollout newer than the server', () => {
     expect(fleetStep.querySelector('.v2-rollout__state.is-alert')?.textContent).toBe('Stalled');
     expect(fleetStep.textContent).toMatch(/1 updated · 2 waiting on a newer server/);
     expect(fleetStep.textContent).not.toMatch(/installing/);
+    // Its bar has no amber "installing" part for the one pending device: done and the track only.
+    expect(fleetStep.querySelector('.v2-stack__seg.v2-bar--ok')).toBeTruthy();
+    expect(fleetStep.querySelector('.v2-stack__seg.v2-bar--warn')).toBeNull();
     const finish = main().getByRole('button', { name: 'Finish rollout' });
     expect(note.compareDocumentPosition(finish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(main().queryByRole('button', { name: 'Cancel rollout' })).toBeNull();

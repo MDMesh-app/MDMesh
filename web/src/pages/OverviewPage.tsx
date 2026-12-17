@@ -346,12 +346,19 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
 
 /** While an agent rollout runs: devices updated in its current stage (Settings → Agent rollout has the controls). */
 function RolloutStat({ rollout, update }: { rollout: ActiveRollout; update: UpdateStatus | null }) {
+  const intl = useIntl();
   const fleet = rollout.stage === 'fleet' ? rollout.progress.fleet : null;
   const c = fleet ?? rollout.progress.canary;
   // Stalled, nothing installs, so the reason replaces the stage and counts.
   const stalledOn = rolloutStalledOn(rollout, update);
   const notes: StatNote[] = [];
-  if (stalledOn) notes.push({ text: `Stalled: newer than the server (${stalledOn})`, tone: 'alert' });
+  if (stalledOn) {
+    const text = intl.formatMessage(
+      { id: 'overview.rollout.stalled', defaultMessage: 'Stalled: newer than the server ({server})' },
+      { server: stalledOn },
+    );
+    notes.push({ text, tone: 'alert' });
+  }
   else {
     notes.push({ text: fleet ? 'Rolling out to the fleet' : 'Canary devices first' });
     if (c.pending > 0) notes.push({ text: `${c.pending} installing`, tone: 'warn' });

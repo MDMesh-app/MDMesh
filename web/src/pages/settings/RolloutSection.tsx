@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { searchDevices, type DeviceView } from '../../api/devices';
 import {
   cancelRollout,
@@ -461,9 +462,16 @@ export function RolloutSection({
       {active && stalledOn ? (
         <>
           <Callout tone="alert" role="status" icon={<IconAlert />}>
-            This rollout is stalled: agent <span className="v2-num">{active.targetVersion}</span> is newer than the server
-            (<span className="v2-num">{stalledOn}</span>), so the updater won&rsquo;t give it to devices.{' '}
-            {finishing ? 'Finish' : 'Cancel'} the rollout, or update the server to <span className="v2-num">{active.targetVersion}</span>.
+            {/* It names the button that follows: Finish in the fleet stage or a canary of every device. */}
+            <FormattedMessage
+              id="rollout.stalled"
+              defaultMessage="This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
+              values={{
+                version: <span className="v2-num">{active.targetVersion}</span>,
+                server: <span className="v2-num">{stalledOn}</span>,
+                finishing: String(finishing),
+              }}
+            />
           </Callout>
           {stopButton ? <div className="v2-settings-promote">{stopButton}</div> : null}
         </>

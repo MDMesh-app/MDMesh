@@ -26,7 +26,7 @@ const STRONG_EDGES: Array<[what: string, file: string, selector: string, token: 
   ['selected tab indicator', 'ui/Tabs.css', '.v2 .v2-tabs::after {', 'ink'],
   ['kiosk background focal point picker', 'pages/configurations/KioskPlacement.css', '.v2 .v2-kbp__area {', 'control-border'],
   ['selected kiosk preview thumbnail (ring around the device)', 'pages/configurations/KioskPreview.css', ".v2 .v2-kbg__thumb-button[aria-pressed='true'] .v2-kbg__device {", 'ink'],
-  ['toggle (off) track', 'ui/Toggle.css', '.v2 .v2-toggle__track {', 'switch-off-ring'],
+  ['toggle (off) track, filled', 'ui/Toggle.css', '.v2 .v2-toggle__track {', 'switch-off'],
   ['focus ring', 'tokens.css', '.v2 :focus-visible {', 'focus'],
   ['not-reported bar segment', 'ui/Bars.css', '.v2 .v2-bar--pending {', 'muted'],
 ];
@@ -52,7 +52,7 @@ const SOFT_BY_DESIGN: Array<[what: string, file: string, selector: string, token
   ['secondary text button (tonal fill, no edge)', 'ui/Button.css', '.v2 .v2-btn--secondary,', 'fill'],
   ['danger text button (red tint, no edge)', 'ui/Button.css', '.v2 .v2-btn--danger,', 'alert-soft'],
   ['read-only input', 'ui/Input.css', ".v2 .v2-input[readonly] {", 'border'],
-  ['disabled input', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'border'],
+  ['disabled input (recessed, a quieter edge)', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'border-strong'],
   // Icon-only buttons are ghost buttons: the icon itself (--text-2, ≥ 3:1, "Icon in a button" pairs) identifies them.
   ['icon-only button (no edge; its icon is 3:1)', 'ui/Button.css', '.v2 .v2-iconbtn {', 'text-2'],
   // Selected segment and current nav item: a fill plus the label's 500 weight and ink, never colour alone.

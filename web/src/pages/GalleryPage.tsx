@@ -442,7 +442,7 @@ export default function GalleryPage() {
         </Row>
       </Section>
 
-      <Section id="toggle" title="Toggle" note="role=switch; the off track carries a 1px ring (contrast).">
+      <Section id="toggle" title="Toggle" note="role=switch; the off track is a filled 3:1 grey, the on track ink.">
         <Row>
           <Toggle aria-label="Kiosk mode" checked={on} onChange={setOn} />
           <Toggle aria-label="Install updates automatically" checked={off} onChange={setOff} />

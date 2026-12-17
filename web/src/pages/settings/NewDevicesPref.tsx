@@ -43,7 +43,7 @@ const codesText = defineMessages<{ codes: { codes: number } }>({
   codes: {
     id: 'settings.newDevices.clear.codes',
     defaultMessage:
-      '{codes, plural, one {# live code uses} other {# live codes use}} the default and will stop working.',
+      '{codes, plural, one {# live code uses} other {# live codes use}} the server default and will stop working.',
   },
 });
 
@@ -182,8 +182,11 @@ export function NewDevicesPref() {
           aria-labelledby="v2-settings-new-devices"
           aria-describedby="v2-settings-new-devices-help"
           value={current == null ? '' : String(current)}
-          onChange={(e) => void choose(e.target.value)}
-          disabled={!canSet || saving}
+          // Not disabled while a choice saves, only deaf to another: focus must stay on it so the question about live
+          // codes can return it there, and a disabled control would drop it to the page.
+          onChange={(e) => !saving && void choose(e.target.value)}
+          aria-busy={saving || undefined}
+          disabled={!canSet}
         >
           <option value="">{intl.formatMessage(messages.none)}</option>
           {hidden ? <option value={String(current)}>{setting?.name ?? String(current)}</option> : null}

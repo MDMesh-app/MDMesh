@@ -1,8 +1,7 @@
-// Wording and rules for the supervisor's update status, shared by the Overview server card, the sidebar's update
-// card and Settings → Updates.
+// Wording and rules for the supervisor's update status, shared by the sidebar's update card and Settings → Updates.
 import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { isApplyTerminal, type ApplyState, type UpdateStatus } from '../api/updates';
-import { compareVersions } from './releaseNotes';
+import { compareVersions, parseReleaseEntries } from './releaseNotes';
 
 /** The live line for each apply phase (the v0.3 console's UpdateBanner wording). */
 export const APPLY_PHASE_LABEL: Readonly<Record<string, string>> = {
@@ -43,7 +42,7 @@ export function applyOutcome(apply: ApplyState | null | undefined): ApplyOutcome
 export const outcomeFailed = (o: ApplyOutcome | null): boolean =>
   o === 'updateRolledBack' || o === 'updateFailed' || o === 'rollbackFailed';
 
-/** The sidebar's update card and the Overview's Server card, for a Roll back. */
+/** The sidebar's update card, for a Roll back. */
 export const rollbackCardMessages = defineMessages<{ running: { version: string }; failed: NoMessageValues }>({
   running: { id: 'updates.card.rollbackRunning', defaultMessage: 'Roll back from {version}' },
   failed: { id: 'updates.card.rollbackFailed', defaultMessage: 'Roll back failed' },
@@ -94,6 +93,16 @@ export function updateOffer(s: UpdateStatus | null | undefined): UpdateOffer | n
     ? s.missedSecurity.filter((v): v is string => typeof v === 'string' && RELEASE_VERSION.test(v))
     : [];
   return { kind, latest: s.latest, missed };
+}
+
+/**
+ * The verified release on offer has security fixes of its own: its notes have a Security section (Settings → Updates
+ * badges it "Security fixes"). `missedSecurity` names only the releases an update skips over, not the offered one.
+ */
+export function offerHasSecurityNotes(s: UpdateStatus | null | undefined): boolean {
+  if (!s?.verified || !s.latest || !s.release?.notes) return false;
+  const offered = s.latest.replace(/^v/i, '');
+  return parseReleaseEntries(s.release.notes, s.latest).some((e) => e.version === offered && e.security);
 }
 
 /** The security releases this server is missing while a newer release is shown (updateOffer), oldest first. */
@@ -154,7 +163,7 @@ export function rolloutAheadOfServer(targetVersion: string | null | undefined, s
 export const serverFirstText = (version: string): string =>
   `Agent ${version} comes with server ${version}: update the server first, then roll it out here.`;
 
-/** A blocked release, in a few words for the sidebar and the Overview (its cause, unless security comes first). */
+/** A blocked release, in a few words for the sidebar's card (its cause, unless security comes first). */
 export function blockedShort(s: UpdateStatus, missed: readonly string[]): string {
   if (missed.length > 0) return `This server is missing security fixes from ${joinVersions(missed)}, and can’t install them itself.`;
   switch (s.blockedCode) {
@@ -189,7 +198,7 @@ export function joinVersions(vs: readonly string[]): string {
   return `${vs.slice(0, -1).join(', ')} and ${vs[vs.length - 1]}`;
 }
 
-/** The line under an update that skips security releases (the sidebar card, the Overview's Server card). */
+/** The sidebar card's line under an update that skips security releases. */
 export const missedSecurityShort = (vs: readonly string[]): string =>
   `Includes security fixes from ${joinVersions(vs)} that this server is missing.`;
 

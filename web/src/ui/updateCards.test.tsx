@@ -1,11 +1,10 @@
-// The sidebar's update card and the Overview's Server card when the offered update skips security releases: both
-// amber, in the same words, and the plain "verified" wording otherwise.
+// The sidebar's update card: which state it shows for the updater's status, in which words, and when it counts as a
+// security update (security releases skipped, or a Security section in the offered release's own notes).
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UpdateStatus } from '../api/updates';
+import type { ApplyState, UpdateStatus } from '../api/updates';
 import { SupervisorProvider } from '../data/useSupervisor';
-import { ServerCard } from '../pages/overview/ServerCard';
-import { ROLES, renderInConsole } from '../test/console';
+import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
 import { rollbackStatus } from '../test/rollbackStatus';
 import { Sidebar } from './Sidebar';
 
@@ -15,113 +14,124 @@ const STATUS: UpdateStatus = {
   release: { notes: null, url: 'https://github.com/MDMesh-app/MDMesh/releases/tag/v0.1.15', publishedAt: null },
 };
 const LINE = 'Includes security fixes from 0.1.13 that this server is missing.';
+const ROUTINE: UpdateStatus = { ...STATUS, missedSecurity: [] };
+const withNotes = (notes: string, s: UpdateStatus = ROUTINE): UpdateStatus => ({ ...s, release: { ...s.release!, notes } });
+const run = (a: Partial<ApplyState>): ApplyState => ({
+  phase: 'pull', fromVersion: '0.1.12', toVersion: '0.1.15', trigger: 'manual', startedAt: 1, finishedAt: null, error: null, ...a,
+});
+const BLOCKED: UpdateStatus = { ...STATUS, updateAvailable: false, blocked: 'r', blockedCode: 'owner', missedSecurity: [] };
+const UNVERIFIED_NEWER: UpdateStatus = { ...ROUTINE, updateAvailable: false, verified: false,
+  error: 'manifest not verified: minisign signature check failed (details in the supervisor log)' };
 
+/** The supervisor answers `status`; every other call gets an empty OK. */
 function stub(status: UpdateStatus) {
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-    const body = String(input).includes('/update/status') ? status : { status: 'OK', message: null, data: null };
-    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  }));
+  const fetch = stubApi();
+  const rest = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (input, init) =>
+    String(input).includes('/update/status') ? new Response(JSON.stringify(status)) : rest(input, init),
+  );
 }
 const sidebar = (status: UpdateStatus, user = ROLES.superAdmin) => {
   stub(status);
   renderInConsole(<SupervisorProvider><Sidebar /></SupervisorProvider>, { user });
 };
+const shownCard = () => document.querySelector<HTMLElement>('.v2-sidebar .v2-updcard');
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('sidebar update card', () => {
-  it('is amber and names the skipped release, without calling the offered one a security release', async () => {
-    sidebar(STATUS);
-    const card = (await screen.findByText(LINE)).closest('.v2-updcard') as HTMLElement;
-    expect(card.querySelector('.v2-updcard__title')?.textContent).toBe('Update 0.1.15');
-    expect(card.querySelector('.v2-updcard__dot.is-warn')).toBeTruthy();
+interface Shown {
+  title: string;
+  text: string | null;
+  action: string;
+  href: string;
+  /** The card's variant: the amber security card, a running update or Roll back, a failed one; null for the plain card. */
+  tone: 'sec' | 'busy' | 'alert' | null;
+  dot: 'ok' | 'warn' | 'idle' | 'busy' | 'alert';
+  tag: boolean;
+}
+const card = (c: Partial<Shown> & Pick<Shown, 'title' | 'text'>): Shown => ({
+  action: 'Review update', href: '/settings#updates', tone: null, dot: 'ok', tag: false, ...c,
+});
+const security = (text: string): Shown => card({ title: 'Update 0.1.15', text, tone: 'sec', dot: 'warn', tag: true });
+const ROUTINE_CARD = card({ title: 'Server update 0.1.15', text: 'Verified release. About 2 minutes to apply.' });
+const UNVERIFIED_CARD = card({ title: 'Server update 0.1.15', text: 'Signature not verified. About 2 minutes to apply.', dot: 'warn' });
+
+const TABLE: Array<[string, UpdateStatus, Shown | null]> = [
+  ['a routine verified update', ROUTINE, ROUTINE_CARD],
+  ['an unverified one', { ...ROUTINE, verified: false }, UNVERIFIED_CARD],
+  ['one that skips a security release', STATUS, security(LINE)],
+  ['one whose own notes have a Security section', withNotes('Fixes a token leak.\n\n### Security\n- Tokens no longer reach the log.'),
+    security('Includes security fixes.')],
+  ['a Security section in a skipped release’s notes only (that one is in missedSecurity)',
+    withNotes('## 0.1.15\n### Fixes\n- A fix.\n\n## 0.1.14\n### Security\n- A security fix.'), ROUTINE_CARD],
+  ['"security" only as a word in a feature note', withNotes('### New\n- Wi-Fi security settings per network.'), ROUTINE_CARD],
+  ['a Security section in an unverified release’s notes', withNotes('### Security\n- A fix.', { ...ROUTINE, verified: false }),
+    UNVERIFIED_CARD],
+  ['both: the skipped releases are named', withNotes('### Security\n- A fix.', STATUS), security(LINE)],
+  ['notes security, updated from the shell', withNotes('### Security\n- A fix.', { ...ROUTINE, applySupported: false }),
+    security('Includes security fixes. Update from the server shell.')],
+  ['an update running', { ...ROUTINE, apply: run({}) },
+    card({ title: 'Updating to 0.1.15', text: 'Downloading the new images…', action: 'View progress', tone: 'busy', dot: 'busy' })],
+  ['a Roll back running', { ...ROUTINE, latest: '0.6.2', ...rollbackStatus('running') },
+    card({ title: 'Roll back from 0.6.1', text: 'Rolling back…', action: 'View progress', tone: 'busy', dot: 'busy' })],
+  ['an update that failed', { ...ROUTINE, apply: run({ phase: 'failed', finishedAt: 2, error: 'pull failed' }) },
+    card({ title: 'Update failed', text: 'pull failed', action: 'Open recovery', href: '/recovery', tone: 'alert', dot: 'alert' })],
+  ['an update rolled back', { ...ROUTINE, apply: run({ phase: 'rolled_back', finishedAt: 2 }) },
+    card({ title: 'Update rolled back', text: null, action: 'Open recovery', href: '/recovery', tone: 'alert', dot: 'alert' })],
+  ['a release this server can’t install', BLOCKED,
+    card({ title: '0.1.15 can’t be installed', text: 'Its images are published under another owner.', action: 'See why', dot: 'idle' })],
+  ['one that leaves security fixes missing', { ...BLOCKED, missedSecurity: ['0.1.13', '0.1.15'] },
+    card({ title: '0.1.15 can’t be installed', action: 'See why', dot: 'warn',
+      text: 'This server is missing security fixes from 0.1.13 and 0.1.15, and can’t install them itself.' })],
+  ['up to date', { ...ROUTINE, latest: '0.1.12', updateAvailable: false }, null],
+  ['a newer release whose signature didn’t verify', UNVERIFIED_NEWER, null],
+  ['a failed check', { ...ROUTINE, latest: null, updateAvailable: false, verified: false, error: 'github 500' }, null],
+];
+
+describe('sidebar update card, state by state', () => {
+  it.each(TABLE)('%s', async (_name, status, want) => {
+    sidebar(status);
+    await settled();
+    const el = shownCard();
+    if (!want) {
+      expect(el).toBeNull();
+      return;
+    }
+    expect(el).toBeTruthy();
+    const titleRow = el!.querySelector('.v2-updcard__title')!;
+    const tag = titleRow.querySelector('.v2-updcard__tag');
+    // The title without the tag and the separator only a screen reader hears.
+    const title = titleRow.cloneNode(true) as HTMLElement;
+    title.querySelectorAll('.v2-updcard__tag, .v2-visually-hidden').forEach((n) => n.remove());
+    const dot = el!.querySelector('.v2-updcard__dot')!;
+    const tones = (['sec', 'busy', 'alert'] as const).filter((t) => el!.classList.contains(`v2-updcard--${t}`));
+    expect({
+      title: title.textContent,
+      text: el!.querySelector('.v2-updcard__text')?.textContent ?? null,
+      action: el!.querySelector('.v2-updcard__action')?.textContent,
+      href: el!.getAttribute('href'),
+      tone: tones.join() || null,
+      dot: (['ok', 'warn', 'idle', 'busy', 'alert'] as const).filter((d) => dot.classList.contains(`is-${d}`)).join(),
+      tag: !!tag,
+    }).toEqual(want);
+    if (tag) expect(titleRow.textContent).toBe(`${want.title}, Security`);
   });
+});
+
+describe('sidebar update card', () => {
   it('still tells someone who can’t apply it who can', async () => {
     sidebar(STATUS, ROLES.user);
     expect(await screen.findByText(`${LINE} An admin can apply it.`)).toBeTruthy();
+    await settled();
   });
-  it('reads as before when nothing is skipped', async () => {
-    sidebar({ ...STATUS, missedSecurity: [] });
-    const card = (await screen.findByText(/Verified release/)).closest('.v2-updcard') as HTMLElement;
-    expect(card.querySelector('.v2-updcard__title')?.textContent).toBe('Server update 0.1.15');
-    expect(card.querySelector('.v2-updcard__dot.is-ok')).toBeTruthy();
-  });
-});
-
-describe('Overview Server card', () => {
-  it('says the same in amber instead of the green verified line', () => {
-    stub(STATUS);
-    renderInConsole(<ServerCard status={STATUS} />);
-    const line = screen.getByText(LINE).closest('.v2-ov-srv__line') as HTMLElement;
-    expect(line.classList.contains('is-warn')).toBe(true);
-    expect(screen.queryByText(/Signature verified/)).toBeNull();
-  });
-  it('keeps the verified line when nothing is skipped', () => {
-    stub(STATUS);
-    renderInConsole(<ServerCard status={{ ...STATUS, missedSecurity: undefined }} />);
-    expect(screen.getByText(/Signature verified/)).toBeTruthy();
-    expect(screen.queryByText(LINE)).toBeNull();
+  it('says who can apply a release whose notes have security fixes', async () => {
+    sidebar(withNotes('### Security\n- A fix.'), ROLES.user);
+    expect(await screen.findByText('Includes security fixes. An admin can apply it.')).toBeTruthy();
+    await settled();
   });
 });
 
-describe('a release this server can’t install (blocked)', () => {
-  const BLOCKED: UpdateStatus = { ...STATUS, updateAvailable: false, blocked: 'r', blockedCode: 'owner', missedSecurity: [] };
-  const SEC = 'This server is missing security fixes from 0.1.13 and 0.1.15, and can’t install them itself.';
-  it('sidebar: quiet with its cause, amber when security fixes are missing', async () => {
-    sidebar(BLOCKED);
-    const card = (await screen.findByText('Its images are published under another owner.')).closest('.v2-updcard') as HTMLElement;
-    expect(card.querySelector('.v2-updcard__title')?.textContent).toBe('0.1.15 can’t be installed');
-    // Neutral, not the green of a verified update nor amber.
-    const dot = card.querySelector('.v2-updcard__dot') as HTMLElement;
-    expect(dot.classList.contains('is-idle')).toBe(true);
-    expect(dot.classList.contains('is-warn') || dot.classList.contains('is-ok')).toBe(false);
-    vi.unstubAllGlobals();
-  });
-  it('sidebar: says which security fixes are missing, in amber', async () => {
-    sidebar({ ...BLOCKED, missedSecurity: ['0.1.13', '0.1.15'] });
-    const card = (await screen.findByText(SEC)).closest('.v2-updcard') as HTMLElement;
-    expect(card.querySelector('.v2-updcard__dot.is-warn')).toBeTruthy();
-  });
-  it('Overview: "can’t be installed here", quiet or amber the same way', () => {
-    stub(BLOCKED);
-    const { unmount } = renderInConsole(<ServerCard status={BLOCKED} />);
-    expect(screen.getByText('0.1.15 can’t be installed here')).toBeTruthy();
-    const line = screen.getByText('Its images are published under another owner.').closest('.v2-ov-srv__line') as HTMLElement;
-    expect(line.classList.contains('is-warn')).toBe(false);
-    expect(screen.queryByText(/Up to date/)).toBeNull();
-    unmount();
-    renderInConsole(<ServerCard status={{ ...BLOCKED, missedSecurity: ['0.1.13', '0.1.15'] }} />);
-    expect((screen.getByText(SEC).closest('.v2-ov-srv__line') as HTMLElement).classList.contains('is-warn')).toBe(true);
-  });
-});
-
-describe('Overview Server card: no "Up to date" while a newer release can’t be trusted or the check failed', () => {
-  it('says a newer unverified release was found', () => {
-    // As the supervisor sends it: a manifest that didn't verify sets the check's error too.
-    const st: UpdateStatus = { ...STATUS, updateAvailable: false, verified: false, missedSecurity: [],
-      error: 'manifest not verified: minisign signature check failed (details in the supervisor log)' };
-    stub(st);
-    renderInConsole(<ServerCard status={st} />);
-    expect(screen.getByText('0.1.15 was found, but its signature couldn’t be verified.')).toBeTruthy();
-    expect(screen.queryByText(/The last update check failed/)).toBeNull();
-    expect(screen.queryByText(/Up to date/)).toBeNull();
-  });
-  it('an unverified release older than the running one is just a failed check', () => {
-    const st: UpdateStatus = { ...STATUS, current: '0.1.16', updateAvailable: false, verified: false, missedSecurity: [],
-      error: 'manifest not verified: minisign signature check failed (details in the supervisor log)' };
-    stub(st);
-    renderInConsole(<ServerCard status={st} />);
-    expect(screen.getByText('The last update check failed.')).toBeTruthy();
-  });
-  it('a plain check failure still says so', () => {
-    const st: UpdateStatus = { ...STATUS, latest: null, updateAvailable: false, verified: false, missedSecurity: [], error: 'github 500' };
-    stub(st);
-    renderInConsole(<ServerCard status={st} />);
-    expect(screen.getByText('The last update check failed.')).toBeTruthy();
-  });
-});
-
-describe('a Roll back (from /recovery) on the sidebar card and the Overview Server card', () => {
+describe('a Roll back (from /recovery) on the sidebar card', () => {
   // Back on 0.6.0 after a Roll back from 0.6.1; 0.6.2 is on offer and has 0.6.1's security fixes.
   const at = (state: 'running' | 'worked' | 'failed'): UpdateStatus => ({
     ...STATUS,
@@ -131,39 +141,26 @@ describe('a Roll back (from /recovery) on the sidebar card and the Overview Serv
   });
   const OFFER = 'Includes security fixes from 0.6.1 that this server is missing.';
 
-  it('that worked is no failed update: the cards show the update on offer, not "rolled back" or recovery', async () => {
-    const st = at('worked');
-    sidebar(st);
+  it('that worked is no failed update: the card shows the update on offer, not "rolled back" or recovery', async () => {
+    sidebar(at('worked'));
     await screen.findByText(OFFER);
     expect(screen.queryByText(/Update rolled back|Update failed|Open recovery/)).toBeNull();
-    vi.unstubAllGlobals();
-    stub(st);
-    renderInConsole(<ServerCard status={st} />);
-    expect(screen.getAllByText(OFFER)).toHaveLength(2);
-    expect(screen.queryByText(/Update rolled back|Update failed|Open recovery/)).toBeNull();
+    await settled();
   });
 
   it('that failed says the Roll back failed, with the way to recovery', async () => {
-    const st = at('failed');
-    sidebar(st);
-    const card = (await screen.findByText('Roll back failed')).closest('.v2-updcard') as HTMLElement;
-    expect(card.getAttribute('href')).toBe('/recovery');
-    vi.unstubAllGlobals();
-    stub(st);
-    renderInConsole(<ServerCard status={st} />);
-    expect(screen.getAllByText('Roll back failed')).toHaveLength(2);
+    sidebar(at('failed'));
+    const el = (await screen.findByText('Roll back failed')).closest('.v2-updcard') as HTMLElement;
+    expect(el.getAttribute('href')).toBe('/recovery');
+    expect(el.classList.contains('v2-updcard--alert')).toBe(true);
     expect(screen.queryByText(/Update rolled back|Update failed/)).toBeNull();
+    await settled();
   });
 
   it('while it runs names the version it rolls back from, not an update to no version', async () => {
-    const st = at('running');
-    sidebar(st);
+    sidebar(at('running'));
     await screen.findByText('Roll back from 0.6.1');
-    vi.unstubAllGlobals();
-    stub(st);
-    renderInConsole(<ServerCard status={st} />);
-    expect(screen.getAllByText('Roll back from 0.6.1')).toHaveLength(2);
-    expect(screen.getAllByText('Rolling back…')).toHaveLength(2);
     expect(screen.queryByText(/Updating to/)).toBeNull();
+    await settled();
   });
 });

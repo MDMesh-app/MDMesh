@@ -13,6 +13,7 @@ import {
   missedSecurityLink,
   missedSecurityShort,
   missedSecurityText,
+  offerHasSecurityNotes,
   unverifiedRelease,
   updatesNavMeta,
   updateOffer,
@@ -191,6 +192,22 @@ describe('upToDate / unverifiedRelease: failed checks and older releases', () =>
     const b = status({ updateAvailable: false, blocked: 'r', blockedCode: 'platform', platform: 'linux/arm64' });
     expect(blockedShort(b, [])).toBe('Its images don’t include this server’s platform (linux/arm64).');
     expect(blockedText(b)).toMatch(/^Its images don’t include this server’s platform \(linux\/arm64\)\. /);
+  });
+});
+
+describe('offerHasSecurityNotes', () => {
+  const notes = (n: string | null, over: Partial<UpdateStatus> = {}) =>
+    status({ release: { notes: n, url: null, publishedAt: null }, ...over });
+  it('reads the offered release’s own Security section, whatever its tag looks like', () => {
+    expect(offerHasSecurityNotes(notes('### Security\n- A fix.'))).toBe(true);
+    expect(offerHasSecurityNotes(notes('## v0.1.15\n### Security\n- A fix.', { latest: 'v0.1.15' }))).toBe(true);
+    expect(offerHasSecurityNotes(notes('## 0.1.15\n### Fixes\n- A fix.\n## 0.1.14\n### Security\n- A fix.'))).toBe(false);
+  });
+  it('not for an unverified release, missing notes or no offer', () => {
+    expect(offerHasSecurityNotes(notes('### Security\n- A fix.', { verified: false }))).toBe(false);
+    expect(offerHasSecurityNotes(notes(null))).toBe(false);
+    expect(offerHasSecurityNotes(notes('### Security\n- A fix.', { latest: null }))).toBe(false);
+    expect(offerHasSecurityNotes(null)).toBe(false);
   });
 });
 

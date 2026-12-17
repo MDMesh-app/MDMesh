@@ -179,7 +179,8 @@
   --touch: 44px; /* minimum target in the phone layout */
   --icon-sm: 14px;
   --icon-md: 16px;
-  --icon-nav: 18px; /* sidebar nav icons */
+  --icon-nav: 20px; /* sidebar nav icons (16px also works: the line below keeps their weight) */
+  --icon-line: 1.25px; /* every icon's line (ui/icons.tsx), at any size: between Plex's 400 and 500 stems at 14px */
   --check: 16px; /* checkbox and radio */
   --dot-sm: 6px; /* sync marks */
   --dot: 7px; /* status marks */
@@ -481,6 +482,14 @@ body,
   .v2 summary:not([class]) {
     min-height: var(--touch);
   }
+}
+
+/* Icons (ui/icons.tsx): one line width at every rendered size, unless the caller sets strokeWidth. */
+.v2-icon:not([stroke-width]) {
+  stroke-width: var(--icon-line);
+}
+.v2-icon * {
+  vector-effect: non-scaling-stroke;
 }
 
 /* Utility classes page code may use alongside the components. */

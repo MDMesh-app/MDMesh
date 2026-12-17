@@ -55,8 +55,9 @@ describe('LocationMap', () => {
     const zoomOut = container.querySelector('a.leaflet-control-zoom-out')!;
     expect(zoomIn.getAttribute('aria-label')).toBe('Zoom in');
     expect(zoomOut.getAttribute('aria-label')).toBe('Zoom out');
-    expect(zoomIn.querySelector('svg path')?.getAttribute('d')).toBe('M8 2.5v11M2.5 8h11');
-    expect(zoomOut.querySelector('svg path')?.getAttribute('d')).toBe('M2.5 8h11');
+    const paths = (el: Element) => [...el.querySelectorAll('svg path')].map((p) => p.getAttribute('d'));
+    expect(paths(zoomIn)).toEqual(['M5 12h14', 'M12 5v14']);
+    expect(paths(zoomOut)).toEqual(['M5 12h14']);
     const credit = container.querySelector('.leaflet-control-attribution')!;
     expect(credit.textContent).toBe('© OpenStreetMap contributors');
     expect(credit.querySelector('a')?.getAttribute('href')).toBe('https://www.openstreetmap.org/copyright');
@@ -69,7 +70,9 @@ describe('LocationMap', () => {
       width: el?.getAttribute('width'),
       stroke: el?.getAttribute('stroke-width'),
       cap: el?.getAttribute('stroke-linecap'),
-      d: el?.querySelector('path')?.getAttribute('d'),
+      join: el?.getAttribute('stroke-linejoin'),
+      className: el?.getAttribute('class'),
+      d: [...(el?.querySelectorAll('path') ?? [])].map((p) => p.getAttribute('d')),
     });
     const markup = (html: string) => {
       const box = document.createElement('div');
@@ -81,7 +84,7 @@ describe('LocationMap', () => {
     expect(shape(markup(MAP_ICONS.close))).toEqual(shape(rendered(<IconClose />)));
     // The minus is the plus without its upright, on the same grid and stroke.
     const plus = shape(rendered(<IconPlus />));
-    expect({ ...shape(markup(MAP_ICONS.zoomOut)), d: plus.d }).toEqual(plus);
+    expect(shape(markup(MAP_ICONS.zoomOut))).toEqual({ ...plus, d: plus.d.slice(0, 1) });
   });
 
   it('puts className on the outer box, around the map and its key', () => {

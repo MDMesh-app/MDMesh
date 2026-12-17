@@ -11,7 +11,7 @@ import {
   applyPhaseLabel,
   blockedShort,
   missedSecurityShort,
-  offerHasSecurityNotes,
+  offerHasSecurity,
   outcomeFailed,
   rollbackCardMessages,
   updateOffer,
@@ -86,7 +86,7 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
   // Only the admin who runs the install may update; anyone else is told so instead of how long it takes.
   const canUpdate = useMayManageDeployment();
   const intl = useIntl();
-  const notesSecurity = useMemo(() => offerHasSecurityNotes(status), [status]);
+  const security = useMemo(() => offerHasSecurity(status), [status]);
   if (!status) return null;
   const apply = status.apply;
   // A Roll back that worked is no failure: the card goes on to what is on offer.
@@ -135,7 +135,7 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
     return (
       <Link to={UPDATES_HREF} className={cardClass('plain')} onClick={onNavigate}>
         <UpdateCardBody
-          dot={offer.missed.length > 0 ? 'warn' : 'idle'}
+          dot={security ? 'warn' : 'idle'}
           title={<>{offer.latest} can&rsquo;t be installed</>}
           text={blockedShort(status, offer.missed)}
           action="See why"
@@ -152,7 +152,7 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
   // Security fixes (verified releases only): the ones it skips over by name, else the offered release's own. Who can
   // apply it, or how, still shows where it isn't this admin's one click.
   const missed = offer.missed;
-  if (missed.length > 0 || notesSecurity) {
+  if (security) {
     return (
       <Link to={UPDATES_HREF} className={cardClass('sec')} onClick={onNavigate}>
         <UpdateCardBody

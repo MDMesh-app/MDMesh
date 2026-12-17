@@ -209,6 +209,13 @@ describe('offerHasSecurityNotes', () => {
     expect(offerHasSecurityNotes(notes('### Security\n- A fix.', { latest: null }))).toBe(false);
     expect(offerHasSecurityNotes(null)).toBe(false);
   });
+  it('fails safe: notes it can’t read are no Security section', () => {
+    for (const junk of [{ body: 1 }, 42, ['### Security']]) {
+      expect(offerHasSecurityNotes(notes(junk as unknown as string))).toBe(false);
+    }
+    const release = { url: null, publishedAt: null, get notes(): string { throw new Error('bad answer'); } };
+    expect(offerHasSecurityNotes(status({ release }))).toBe(false);
+  });
 });
 
 describe('agentUnavailable (Enroll warns instead of showing a QR code)', () => {

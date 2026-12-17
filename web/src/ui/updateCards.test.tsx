@@ -1,8 +1,10 @@
 // The sidebar's update card: which state it shows for the updater's status, in which words, and when it counts as a
 // security update (security releases skipped, or a Security section in the offered release's own notes).
 import { screen } from '@testing-library/react';
+import { createIntl } from 'react-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApplyState, UpdateStatus } from '../api/updates';
+import { updatesNavMeta } from '../data/updateStatus';
 import { SupervisorProvider } from '../data/useSupervisor';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
 import { rollbackStatus } from '../test/rollbackStatus';
@@ -65,6 +67,9 @@ const TABLE: Array<[string, UpdateStatus, Shown | null]> = [
   ['a Security section in a skipped release’s notes only (that one is in missedSecurity)',
     withNotes('## 0.1.15\n### Fixes\n- A fix.\n\n## 0.1.14\n### Security\n- A security fix.'), ROUTINE_CARD],
   ['"security" only as a word in a feature note', withNotes('### New\n- Wi-Fi security settings per network.'), ROUTINE_CARD],
+  // The sidebar sits outside the page's error boundary: notes it can't read must not take the console down.
+  ['notes that aren’t text (a broken updater answer)', { ...ROUTINE, release: { ...ROUTINE.release!, notes: { body: 1 } as unknown as string } },
+    ROUTINE_CARD],
   ['a Security section in an unverified release’s notes', withNotes('### Security\n- A fix.', { ...ROUTINE, verified: false }),
     UNVERIFIED_CARD],
   ['both: the skipped releases are named', withNotes('### Security\n- A fix.', STATUS), security(LINE)],
@@ -115,6 +120,17 @@ describe('sidebar update card, state by state', () => {
       tag: !!tag,
     }).toEqual(want);
     if (tag) expect(titleRow.textContent).toBe(`${want.title}, Security`);
+  });
+});
+
+// Settings' section list said "1 ready" in green while the sidebar was amber for a release with its own Security section.
+describe('Settings’ section list agrees with the card', () => {
+  const intl = createIntl({ locale: 'en' });
+  // A running or failed update comes first in both, in its own words.
+  const offers = TABLE.filter(([, , want]) => want?.tone !== 'busy' && want?.tone !== 'alert');
+  it.each(offers)('%s', (_name, status, want) => {
+    const securityCard = want?.tone === 'sec' || (want?.action === 'See why' && want.dot === 'warn');
+    expect(updatesNavMeta(status, intl).meta === 'Security fixes').toBe(securityCard);
   });
 });
 

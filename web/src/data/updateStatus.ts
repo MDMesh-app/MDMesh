@@ -98,11 +98,28 @@ export function updateOffer(s: UpdateStatus | null | undefined): UpdateOffer | n
 /**
  * The verified release on offer has security fixes of its own: its notes have a Security section (Settings → Updates
  * badges it "Security fixes"). `missedSecurity` names only the releases an update skips over, not the offered one.
+ * Notes it can't read count as none: the sidebar reads this outside any page's error boundary.
  */
 export function offerHasSecurityNotes(s: UpdateStatus | null | undefined): boolean {
-  if (!s?.verified || !s.latest || !s.release?.notes) return false;
-  const offered = s.latest.replace(/^v/i, '');
-  return parseReleaseEntries(s.release.notes, s.latest).some((e) => e.version === offered && e.security);
+  try {
+    const notes = s?.release?.notes;
+    if (!s?.verified || !s.latest || typeof notes !== 'string' || !notes) return false;
+    const offered = s.latest.replace(/^v/i, '');
+    return parseReleaseEntries(notes, s.latest).some((e) => e.version === offered && e.security);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The update shown brings security fixes: security releases it skips over (or, for one this server can't install,
+ * leaves missing), or a Security section in the offered release's own notes. The sidebar's card and Settings' section
+ * list both read this, so they always agree.
+ */
+export function offerHasSecurity(s: UpdateStatus | null | undefined): boolean {
+  const offer = updateOffer(s);
+  if (!offer) return false;
+  return offer.missed.length > 0 || (offer.kind === 'ready' && offerHasSecurityNotes(s));
 }
 
 /** The security releases this server is missing while a newer release is shown (updateOffer), oldest first. */
@@ -233,8 +250,9 @@ export function missedSecurityLink(
     : { href: `${repo}/releases`, label: 'Release notes' };
 }
 
-/** Settings' section list: the Updates entry's meta. An apply running or failed comes first; then missing security
- *  fixes in amber ("Security fixes"), then a release this server can't install (quiet), then a plain ready update. */
+/** Settings' section list: the Updates entry's meta. An apply running or failed comes first; then security fixes in
+ *  amber ("Security fixes", when the sidebar's card is amber: offerHasSecurity), then a release this server can't
+ *  install (quiet), then a plain ready update. */
 export function updatesNavMeta(
   s: UpdateStatus | null | undefined,
   intl: IntlShape,
@@ -244,7 +262,7 @@ export function updatesNavMeta(
   if (outcome === 'updating') return { meta: 'Updating', metaTone: 'warn' };
   if (outcomeFailed(outcome)) return { meta: 'Failed', metaTone: 'alert' };
   const offer = updateOffer(s);
-  if (offer && offer.missed.length > 0) return { meta: 'Security fixes', metaTone: 'warn' };
+  if (offerHasSecurity(s)) return { meta: 'Security fixes', metaTone: 'warn' };
   if (offer?.kind === 'blocked') return { meta: 'Can’t install' };
   return offer ? { meta: '1 ready', metaTone: 'ok' } : {};
 }

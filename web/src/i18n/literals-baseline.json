@@ -60,7 +60,7 @@
   "src/pages/configurations/controls.tsx": 10,
   "src/pages/configurations/modals.tsx": 49,
   "src/pages/configurations/sync.ts": 5,
-  "src/pages/deviceDetailFormat.ts": 9,
+  "src/pages/deviceDetailFormat.ts": 5,
   "src/pages/devicesStatus.ts": 1,
   "src/pages/overview/ServerCard.tsx": 16,
   "src/pages/overview/useOverviewData.ts": 2,

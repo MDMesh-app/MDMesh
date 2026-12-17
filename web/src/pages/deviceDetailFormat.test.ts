@@ -30,8 +30,12 @@ describe('the location history range', () => {
 
   it('names each range in a sentence, and none for All', () => {
     expect(LOCATION_RANGES.map((r) => rangePhrase(r.value))).toEqual([
+      'the last 30 minutes',
       'the last hour',
+      'the last 6 hours',
+      'the last 12 hours',
       'the last 24 hours',
+      'the last 3 days',
       'the last 7 days',
       undefined,
     ]);

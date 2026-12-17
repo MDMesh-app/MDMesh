@@ -127,14 +127,16 @@
 
 /* ---- Listbox popover (Select's list) ---- */
 .v2 .v2-listbox {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: var(--radix-select-trigger-width);
   max-height: min(360px, var(--radix-select-content-available-height));
   overflow: hidden;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   transform-origin: var(--radix-select-content-transform-origin);
 }
 .v2 .v2-listbox[data-state='open'] {

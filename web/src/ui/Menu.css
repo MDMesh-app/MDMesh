@@ -7,14 +7,16 @@
   padding-inline: var(--space-2);
 }
 .v2 .v2-menu__popup {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: 200px;
   max-width: min(320px, calc(100vw - 16px));
   padding: var(--space-1);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
 .v2 .v2-menu__popup[data-state='open'] {

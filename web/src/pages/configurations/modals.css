@@ -98,7 +98,7 @@
   flex-direction: column;
   max-height: min(420px, 50dvh);
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-configs-picker__row {

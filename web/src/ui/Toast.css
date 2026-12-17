@@ -31,15 +31,17 @@
   display: none;
 }
 .v2 .toast-more {
+  --surface: var(--surface-raised);
+
   display: flex;
   align-self: flex-end;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-full);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   color: var(--text-2);
   animation: v2-fade-in var(--dur-enter) var(--ease) both;
 }
@@ -61,6 +63,8 @@
 }
 /* Rises in from below (--pop-from) and drops out the same way (toast.tsx keeps a leaving one for its exit). */
 .v2 .toast {
+  --surface: var(--surface-raised);
+
   --pop-from: var(--lift);
 
   display: flex;
@@ -68,9 +72,9 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   color: var(--text);
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
 }

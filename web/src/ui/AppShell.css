@@ -57,7 +57,8 @@
 }
 .v2 .v2-pageskel__card {
   overflow: hidden;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-card);
   background: var(--surface);
 }

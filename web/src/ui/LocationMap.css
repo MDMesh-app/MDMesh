@@ -188,12 +188,14 @@
 
 /* A fix's popup: the console's popover (Overlay.css .v2-popover): hairline edge, control radius, no tip. */
 .v2 .v2-locmap .leaflet-popup-content-wrapper {
+  --surface: var(--surface-raised);
+
   padding: 0;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
 }
 .v2 .v2-locmap .leaflet-popup-content {
   margin: var(--space-2) var(--space-8) var(--space-2) var(--space-3); /* room for the close button */

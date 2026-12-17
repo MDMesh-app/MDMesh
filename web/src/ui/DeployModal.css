@@ -30,7 +30,7 @@
   padding: 0;
   max-height: 300px;
   overflow-y: auto;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-deploy__list > li + li {

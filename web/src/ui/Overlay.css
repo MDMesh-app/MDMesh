@@ -19,14 +19,16 @@
   animation: v2-fade-out var(--dur-exit) var(--ease);
 }
 .v2 .v2-popover {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: 240px;
   max-width: min(360px, calc(100vw - 16px));
   padding: var(--space-3);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   outline: none;
   transform-origin: var(--radix-popover-content-transform-origin);
 }

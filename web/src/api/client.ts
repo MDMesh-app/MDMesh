@@ -7,8 +7,27 @@
 // token to attach, so every request must be sent with credentials so the
 // cookie rides along.
 
+import { reportAnswer, reportNetworkFailure, requestMark, setConnectionProbe } from './connection';
+
 export const API_BASE: string =
   (import.meta.env.VITE_API_BASE ?? '/rest').replace(/\/$/, '');
+
+// Keys for a failure the server didn't explain, like the server's own (`error.permission.denied`); apiErrorText
+// (api/errorText.ts) says them in words. No raw HTTP code or browser error reaches the screen: ApiError.httpStatus
+// keeps the code for the code that needs it.
+export const UNREACHABLE = 'error.network.unreachable';
+export const SERVER_FAILED = 'error.internal.server';
+export const REFUSED = 'error.request.refused';
+export const UNREADABLE = 'error.response.unreadable';
+
+/** The request got no answer from the server (none at all, or a proxy's while the server is down). */
+export const isUnreachable = (e: unknown): boolean => e instanceof ApiError && e.message === UNREACHABLE;
+
+/**
+ * A proxy's answer while the server behind it is down or restarting: unreachable, not a server error. 520 to 530 are
+ * Cloudflare's, when the tunnel or the host behind it is down. The server itself sends none of these.
+ */
+const PROXY_DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
 
 export type ResponseStatus = 'OK' | 'ERROR' | string;
 
@@ -88,15 +107,21 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   }
 
   let res: globalThis.Response;
+  const mark = requestMark();
   try {
     res = await fetch(url, init);
   } catch (e) {
-    throw new ApiError(
-      `Network error contacting the server: ${(e as Error).message}`,
-      'ERROR',
-      0,
-    );
+    if ((e as Error).name !== 'AbortError') reportNetworkFailure(mark);
+    throw new ApiError(UNREACHABLE, 'ERROR', 0);
   }
+  // While the server is down, the Docker edge hands every path to the supervisor, which answers with its recovery
+  // page (supervisor/server.js): a 200 HTML page where the REST API answers JSON is the server being away.
+  const recoveryPage = res.ok && /^text\/html/i.test(res.headers.get('content-type') ?? '');
+  if (PROXY_DOWN.has(res.status) || recoveryPage) {
+    reportNetworkFailure(mark);
+    throw new ApiError(UNREACHABLE, 'ERROR', res.status);
+  }
+  reportAnswer();
 
   if (res.status === 401 || res.status === 403) {
     notifySessionExpired();
@@ -105,7 +130,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 
   if (!res.ok) {
     throw new ApiError(
-      (res.status === 400 && (await badRequestMessage(res))) || `Request failed with HTTP ${res.status}`,
+      (res.status === 400 && (await badRequestMessage(res))) || (res.status >= 500 ? SERVER_FAILED : REFUSED),
       'ERROR',
       res.status,
     );
@@ -122,11 +147,11 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     envelope = JSON.parse(text) as ApiEnvelope<T>;
   } catch {
     // e.g. an HTML error page from a proxy — surface it as an API error, not a crash.
-    throw new ApiError('Unexpected non-JSON response from server', 'ERROR', res.status);
+    throw new ApiError(UNREADABLE, 'ERROR', res.status);
   }
   if (envelope.status && envelope.status !== 'OK') {
     throw new ApiError(
-      envelope.message ?? 'The server returned an error',
+      envelope.message ?? SERVER_FAILED,
       envelope.status,
       res.status,
       envelope.data ?? undefined,
@@ -162,3 +187,7 @@ export const apiClient = {
 /** A DELETE with a JSON body (deleting an account sends the caller's current password). Not part of the SDK. */
 export const deleteWithBody = <T>(path: string, body: unknown, signal?: AbortSignal) =>
   request<T>(path, { method: 'DELETE', body, signal });
+
+// While the server is unreachable, this checks again: public, cheap and needs no session. A check that hangs (packets
+// dropped on the way) gives up after 10 seconds, which counts as a failure, so the next one runs.
+setConnectionProbe(() => request('/public/auth/options', { signal: AbortSignal.timeout(10_000) }));

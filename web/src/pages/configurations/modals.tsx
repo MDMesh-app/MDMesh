@@ -38,7 +38,7 @@ const messages = defineMessages({
 
 /** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
 export const duplicateName = (intl: IntlShape, e: unknown) =>
-  errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
+  e instanceof Error && e.message === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
 /**
  * A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. A scan
@@ -223,8 +223,9 @@ export function DeleteConfigModal({
       toast.push('ok', 'Configuration deleted', target.name);
       onDeleted(target);
     } catch (e) {
-      const msg = errMessage(e);
-      toast.push('err', 'Delete failed', /device/i.test(msg) ? 'Devices still use this configuration.' : msg);
+      // The server refuses with error.configuration.device.use while devices use it.
+      const key = e instanceof Error ? e.message : '';
+      toast.push('err', 'Delete failed', /device/i.test(key) ? 'Devices still use this configuration.' : errMessage(e));
       onClose();
     } finally {
       setBusy(false);

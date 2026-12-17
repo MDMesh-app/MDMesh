@@ -102,6 +102,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           />
         );
       }
+      const unset = def.options?.find((o) => o.value === def.unsetAs);
       return (
         <Select
           {...aria}
@@ -110,7 +111,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           disabled={disabled}
           onChange={(e) => onChange(e.target.value === '' ? null : numeric ? Number(e.target.value) : e.target.value)}
         >
-          <option value="">—</option>
+          <option value="">{unset ? `${unset.label} (default)` : '—'}</option>
           {def.options?.map((o) => (
             <option key={String(o.value)} value={String(o.value)}>
               {o.label}

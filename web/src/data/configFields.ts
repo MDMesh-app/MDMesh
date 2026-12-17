@@ -55,6 +55,8 @@ export interface FieldDef {
   /** Configuration metadata (name, description): always shown, never sent to devices, not "Enforced". */
   metadata?: boolean;
   options?: FieldOption[];
+  /** enum: the option an unset value acts as. The empty choice is named after it, "WPA/WPA2 (default)", not "—". */
+  unsetAs?: string | number;
   /** tri: the segments in display order. Default: Not managed / On / Off. */
   segments?: TriSegment[];
   /** flag: [label for off/null, label for true]; renders two segments instead of a checkbox. */
@@ -160,7 +162,8 @@ export const CONFIG_FIELDS: FieldDef[] = [
   // ── Enrollment (provisioning Wi-Fi for the console's QR) ───────────────────
   { key: 'wifiSSID', label: 'Setup Wi-Fi name (SSID)', type: 'text', group: 'Enrollment', enrollQr: true, help: 'Wi-Fi network a new device joins during setup.' },
   { key: 'wifiPassword', label: 'Setup Wi-Fi password', type: 'password', group: 'Enrollment', enrollQr: true, help: 'Embedded in the enrollment QR in plain text.' },
-  { key: 'wifiSecurityType', label: 'Setup Wi-Fi security', type: 'enum', group: 'Enrollment', enrollQr: true, help: 'Security type of the setup Wi-Fi network.', options: [
+  // Unset, both enrollment QRs say WPA (EnrollPage, QRCodeResource).
+  { key: 'wifiSecurityType', label: 'Setup Wi-Fi security', type: 'enum', group: 'Enrollment', enrollQr: true, help: 'Security type of the setup Wi-Fi network.', unsetAs: 'WPA', options: [
     { value: 'NONE', label: 'Open' }, { value: 'WPA', label: 'WPA/WPA2' }, { value: 'WEP', label: 'WEP' }, { value: 'EAP', label: 'Enterprise (EAP)' },
   ] },
 

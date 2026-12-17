@@ -20,11 +20,14 @@ const OLD_PICK = 'mdmesh-default-config';
 let liveCodes = 0;
 /** A configuration deleted since the list was read: choosing it is refused. */
 let gone: number | null = null;
+/** While set, a PUT waits for it: a choice still saving. */
+let saving: Promise<void> | undefined;
 
 afterEach(() => {
   localStorage.removeItem(OLD_PICK);
   liveCodes = 0;
   gone = null;
+  saving = undefined;
 });
 
 /** The server's configuration for new devices starts as `setting`; a PUT changes it. `held` holds its reads. */
@@ -45,6 +48,7 @@ function open(path: string, setting: Partial<NewDevicesSetting> | null, user: Au
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (input, init) => {
     if (String(input).includes('/settings/newDevices')) await held;
+    if (init?.method === 'PUT') await saving;
     const put = init?.method === 'PUT' && (JSON.parse(String(init.body)) as { configurationId: number | null; stopCodes?: boolean });
     if (put && put.configurationId != null && put.configurationId === gone) {
       return new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.not.found', data: null }));
@@ -83,7 +87,7 @@ describe('Settings: the configuration for new devices', () => {
     await waitFor(() => expect(selectValue(box)).toBe('7'));
     chooseOption(box, 'None (codes must name a configuration)');
     const ask = await screen.findByRole('alertdialog', { name: 'Clear the configuration for new devices?' });
-    expect(within(ask).getByText('2 live codes use the default and will stop working.')).toBeTruthy();
+    expect(within(ask).getByText('2 live codes use the server default and will stop working.')).toBeTruthy();
     expect(selectValue(box)).toBe('7');
     fireEvent.click(within(ask).getByRole('button', { name: 'Clear and stop these codes' }));
     await waitFor(() => expect(selectValue(box)).toBe(''));
@@ -99,7 +103,7 @@ describe('Settings: the configuration for new devices', () => {
     await waitFor(() => expect(selectValue(box)).toBe('7'));
     chooseOption(box, 'None (codes must name a configuration)');
     const ask = await screen.findByRole('alertdialog');
-    expect(within(ask).getByText('1 live code uses the default and will stop working.')).toBeTruthy();
+    expect(within(ask).getByText('1 live code uses the server default and will stop working.')).toBeTruthy();
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(selectValue(box)).toBe('7');
@@ -122,6 +126,41 @@ describe('Settings: the configuration for new devices', () => {
     ).toBeTruthy();
     expect(screen.queryByText('error.configuration.not.found')).toBeNull();
     expect(selectValue(box)).toBe('7');
+    await settled();
+  });
+
+  it('gives focus back to the choice when that question closes, cleared or not', async () => {
+    liveCodes = 1;
+    open('/settings', { configurationId: 7, name: 'Warehouse' });
+    const box = await select();
+    await waitFor(() => expect(selectValue(box)).toBe('7'));
+    for (const answer of ['Cancel', 'Clear and stop these codes']) {
+      box.focus();
+      chooseOption(box, 'None (codes must name a configuration)');
+      const ask = await screen.findByRole('alertdialog');
+      fireEvent.click(within(ask).getByRole('button', { name: answer }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(box));
+    }
+    await waitFor(() => expect(selectValue(box)).toBe(''));
+    await settled();
+  });
+
+  it('keeps focus on the choice while it saves, and ignores another one then', async () => {
+    let release!: () => void;
+    saving = new Promise<void>((r) => (release = r));
+    const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
+    const box = await select();
+    await waitFor(() => expect(selectValue(box)).toBe('7'));
+    box.focus();
+    chooseOption(box, 'None (codes must name a configuration)');
+    await waitFor(() => expect(box.getAttribute('aria-busy')).toBe('true'));
+    expect(document.activeElement).toBe(box);
+    chooseOption(box, 'Lobby');
+    release();
+    await waitFor(() => expect(selectValue(box)).toBe(''));
+    expect(box.getAttribute('aria-busy')).toBeNull();
+    expect(puts(fetch)).toEqual([{ configurationId: null }]);
     await settled();
   });
 

@@ -34,6 +34,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { cx } from '../ui/cx';
 import { DASH } from '../ui/format';
 import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
 import { CopyConfigModal, DeleteConfigModal, NewConfigChooser } from './configurations/modals';
@@ -76,6 +77,10 @@ export function ConfigurationsPage() {
     const w = (location.state as { watch?: ConfigWatch } | null)?.watch;
     return w && Date.now() < w.until ? w : null;
   });
+  // The card just saved settles into place once as the list first shows it, and its sync bar glides as its devices
+  // report, the last one too (the poll that sees them all in sync also ends the watch).
+  const [savedId] = useState(watch?.id ?? null);
+  const [settled, setSettled] = useState(false);
 
   const applySync = (rows: ConfigSyncSummary[]) => setSync(Object.fromEntries(rows.map((r) => [r.configurationId, r])));
 
@@ -274,6 +279,9 @@ export function ConfigurationsPage() {
                 sync={c.id != null ? sync[c.id] : undefined}
                 syncFailed={syncFailed}
                 syncLoaded={syncLoaded}
+                watched={c.id != null && c.id === savedId}
+                settle={c.id != null && c.id === savedId && !settled}
+                onSettled={() => setSettled(true)}
                 onCopy={canCopy ? () => setCopyOf(c) : undefined}
                 onDelete={
                   canCopy
@@ -448,12 +456,12 @@ function MainApp({
 }
 
 /** The sync bar and its line: how many of the configuration's devices run it. */
-function SyncCell({ row, failed, loaded }: { row?: ConfigSyncSummary; failed: boolean; loaded: boolean }) {
+function SyncCell({ row, failed, loaded, grow }: { row?: ConfigSyncSummary; failed: boolean; loaded: boolean; grow?: boolean }) {
   if (!loaded) return <Skeleton width="60%" />;
   const line = syncLine(row, failed);
   return (
     <div className="v2-configs-sync">
-      <StackedBar segments={line.segments} track />
+      <StackedBar segments={line.segments} track grow={grow} />
       <span className={`v2-configs-sync__text is-${line.tone}`}>{line.text}</span>
     </div>
   );
@@ -515,6 +523,9 @@ function ConfigCard({
   syncLoaded,
   onCopy,
   onDelete,
+  watched,
+  settle,
+  onSettled,
 }: {
   c: Configuration;
   apps: Application[];
@@ -526,12 +537,22 @@ function ConfigCard({
   /** Duplicate and Delete, left out for a role without copy_config. */
   onCopy?: () => void;
   onDelete?: () => void;
+  /** Just saved: its sync bar glides as its devices report. */
+  watched?: boolean;
+  /** Just saved and back on the list: the card settles into place once. */
+  settle?: boolean;
+  onSettled?: () => void;
 }) {
   const locked = isLocked(c);
   const to = paths.configuration(c.id ?? '');
   const devices = sync?.total ?? (syncFailed ? '—' : syncLoaded ? 0 : undefined);
   return (
-    <Card as="article" aria-label={c.name} className="v2-configs-card">
+    <Card
+      as="article"
+      aria-label={c.name}
+      className={cx('v2-configs-card', settle && 'v2-configs-card--settle')}
+      onAnimationEnd={settle ? (e) => e.target === e.currentTarget && onSettled?.() : undefined}
+    >
       <div className="v2-configs-card__top">
         <ConfigIdentity c={c} />
         <RowMenu c={c} onDelete={onDelete} />
@@ -550,7 +571,7 @@ function ConfigCard({
           { key: 'devices', label: FACTS.devices, value: devices === undefined ? <Skeleton width="2ch" /> : devices },
         ]}
       />
-      <SyncCell row={sync} failed={syncFailed} loaded={syncLoaded} />
+      <SyncCell row={sync} failed={syncFailed} loaded={syncLoaded} grow={watched} />
       <div className="v2-configs-card__foot">
         <ButtonLink to={to} size="sm" icon={locked ? undefined : <IconPencil />}>
           {locked ? 'View' : 'Edit'}

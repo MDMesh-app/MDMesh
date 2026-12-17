@@ -511,8 +511,9 @@ export interface StackedBarProps {
     variant?: StackedBarVariant;
     track?: boolean;
     className?: string;
+    grow?: boolean;
 }
-export declare function StackedBar({ segments, label, variant, track, className }: StackedBarProps): import("react").JSX.Element;
+export declare function StackedBar({ segments, label, variant, track, className, grow }: StackedBarProps): import("react").JSX.Element;
 export interface ProgressBarProps {
     value: number;
     tone?: BarTone;

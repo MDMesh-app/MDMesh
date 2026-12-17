@@ -233,9 +233,9 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   );
 
   if (state.kind !== 'ready') {
-    // The name comes with the configuration: until then a placeholder, and after a failure the id from the URL.
-    const num = isNew ? null : parseId(id);
-    const title = isNew ? NEW_TITLE : num != null ? `Configuration ${num}` : 'Configuration';
+    // The name comes with the configuration: until then a placeholder, and after a failure just "Configuration" (an id
+    // from the URL reads like a name it doesn't have).
+    const title = isNew ? NEW_TITLE : 'Configuration';
     return (
       <>
         <PageHeader

@@ -40,7 +40,8 @@
   outline-offset: calc(var(--hairline) * -1);
   border-color: var(--focus);
 }
-/* Read-only and disabled are not recessed: nothing to type into. Disabled is the buttons' quiet fill, no edge. */
+/* Read-only is not recessed: nothing to type into. Disabled stays a recessed field, dimmed: the sunken ground, the
+   quieter --border-strong edge (not 3:1: nothing to operate) and dimmed text, so it never reads as a tonal button. */
 .v2 .v2-input[readonly] {
   background: var(--app);
   border-color: var(--border);
@@ -48,9 +49,8 @@
 }
 .v2 .v2-input:disabled,
 .v2 .v2-input[data-disabled] {
-  background: var(--fill);
-  border-color: transparent;
-  box-shadow: none;
+  background: var(--surface-sunken);
+  border-color: var(--border-strong);
   color: var(--disabled-ink);
   cursor: default;
 }

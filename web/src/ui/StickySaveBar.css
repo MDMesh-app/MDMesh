@@ -31,8 +31,11 @@
   border-radius: var(--radius-full);
   background: var(--ink);
 }
+/* The sentence takes what is left and wraps inside it, so the buttons stay beside it on a narrow content column
+   instead of dropping under a lone count (a 280px basis did that at 1100-1240px with the section nav beside). */
 .v2 .v2-savebar__msg {
-  flex: 1 1 280px;
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--text-2);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
@@ -40,6 +43,7 @@
 .v2 .v2-savebar__actions {
   display: flex;
   gap: var(--space-2);
+  margin-left: auto; /* right-aligned with or without a sentence */
 }
 
 /* Phones: full-width bar on the bottom edge, sentence hidden, buttons stretch. */

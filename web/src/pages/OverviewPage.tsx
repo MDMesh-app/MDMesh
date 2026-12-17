@@ -47,7 +47,6 @@ import {
   type StatNote,
 } from '../ui';
 import { eventView } from './overview/eventView';
-import { ServerCard } from './overview/ServerCard';
 import type { SyncCheck } from '../data/fleetHealth';
 import { wipedOnlyLine } from './configurations/sync';
 import { bucketOf, reasonFor, topReason, type ConfigIssue } from './overview/attention';
@@ -136,7 +135,6 @@ export function OverviewPage() {
       />
     ),
     recentActivity: <RecentActivity activity={unknown ? null : data.activity} appNames={data.appNames} unknown={unknown} />,
-    server: data.update ? <ServerCard status={data.update} /> : null,
   };
 
   return (

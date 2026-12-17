@@ -6,7 +6,8 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { coreComponent, type OverviewCardContribution } from '../types';
 import { ORDER } from './order';
 
-type CoreCard = keyof typeof ORDER.overviewCard;
+/** `server` is only a place now: no core card is there (ORDER). */
+type CoreCard = Exclude<keyof typeof ORDER.overviewCard, 'server'>;
 type CoreStat = keyof typeof ORDER.overviewStat;
 type CoreParts = Record<CoreCard | CoreStat, ReactNode>;
 
@@ -47,5 +48,4 @@ export const CORE_OVERVIEW_CARDS: readonly OverviewCardContribution[] = [
   card('needs-attention', 'needsAttention', 'main'),
   card('by-configuration', 'byConfiguration', 'aside'),
   card('recent-activity', 'recentActivity', 'main'),
-  card('server', 'server', 'aside'),
 ];

@@ -1,6 +1,6 @@
 // Supervisor (decoupled updater) status, one source for the whole signed-in console: the sidebar's update card,
-// the Overview server card and Settings → Updates read the same state, so a "Check now", an "Update now" or an
-// automatic update seen on one of them shows on the others at once.
+// Settings → Updates and What's new read the same state, so a "Check now", an "Update now" or an automatic update
+// seen on one of them shows on the others at once.
 import {
   createContext,
   createElement,
@@ -51,7 +51,7 @@ const Ctx = createContext<SupervisorCtx | null>(null);
 /**
  * Owns the `/update/status` poll (served at the origin, up even while the Java server restarts): fast while an
  * apply runs, otherwise at the fastest idle cadence a mounted consumer asked for (30 min with just the sidebar,
- * 5 min while Settings or the Overview is open).
+ * 5 min while Settings is open).
  */
 export function SupervisorProvider({ children }: { children: ReactNode }) {
   const [status, setStatusState] = useState<UpdateStatus | null>(null);

@@ -1,5 +1,5 @@
 /* Overview. Shared parts (fleet card, stat cells, attention rows, activity feed, cards) come from ui/; the layout is
-   the page Grid. This file holds the aside column and the By configuration / Server card bodies. */
+   the page Grid. This file holds the aside column and the By configuration card body. */
 
 /* "● Updated 20s ago" beside Enroll device. */
 .v2 .v2-ov-updated {
@@ -81,58 +81,6 @@
   color: var(--warn-ink);
 }
 .v2 .v2-ov-cfg__note.is-muted {
-  color: var(--secondary);
-}
-
-/* ---- Server card: the running version, then an update as an inset callout with its action ---- */
-.v2 .v2-ov-srv__run {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.v2 .v2-ov-srv__panel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: var(--hairline) solid var(--line-soft);
-  border-radius: var(--radius-control);
-  background: var(--surface-sunken);
-}
-.v2 .v2-ov-srv__title {
-  font-weight: var(--weight-medium);
-}
-.v2 .v2-ov-srv__line {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-meta);
-  line-height: var(--lh-meta);
-}
-/* A sentence that may wrap: its icon stays on the first line. */
-.v2 .v2-ov-srv__line--long {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  text-wrap: pretty;
-}
-.v2 .v2-ov-srv__icon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  height: var(--lh-meta);
-}
-.v2 .v2-ov-srv__line.is-ok {
-  color: var(--ok-ink);
-}
-.v2 .v2-ov-srv__line.is-warn {
-  color: var(--warn-ink);
-}
-.v2 .v2-ov-srv__line.is-alert {
-  color: var(--alert-ink);
-}
-.v2 .v2-ov-srv__meta {
   color: var(--secondary);
 }
 

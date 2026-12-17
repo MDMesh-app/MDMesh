@@ -119,7 +119,7 @@ async function page(opts = {}, setup) {
   const t = await p.locator('#v2-main').innerText();
   check('empty subtitle', /No devices enrolled yet/.test(t));
   check('empty states', (t.match(/No devices yet/g) ?? []).length === 2 && /No recent events/.test(t));
-  check('server card hidden', !/Running/.test(t));
+  check('no update card without a supervisor', (await p.locator('.v2-updcard').count()) === 0);
   await ctx.close();
 }
 
@@ -145,15 +145,13 @@ async function page(opts = {}, setup) {
   await ctx.close();
 }
 
-// 6. Update status: the supervisor's 'not polled yet' (just restarted) is not a failed check
-for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', false], ['real error', 'GitHub API rate limited', true]]) {
-  const status = { ...fx.updateStatus, latest: '0.1.14', updateAvailable: false, error, checkedAt: null };
-  const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/update/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }));
-  });
-  // The Server card (the old .v2-ov-side column is now part of the page grid).
-  const t = await p.locator('[aria-labelledby="v2-ov-srv"]').innerText();
-  check(`server card, ${name}`, /The last update check failed\./.test(t) === failedShown && /Up to date/.test(t) === !failedShown, t.replace(/\n/g, ' | '));
+// 6. An update on offer: the sidebar's card says so; the Overview has no Server card of its own.
+{
+  const { ctx, p } = await page();
+  const main = await p.locator('#v2-main').innerText();
+  const card = p.locator('.v2-sidebar .v2-updcard');
+  check('update shows in the sidebar card', (await card.count()) === 1 && /Server update 0\.1\.15/.test(await card.innerText()));
+  check('no Server card on the Overview', !/Review update|Up to date/.test(main), main.replace(/\n/g, ' | ').slice(0, 300));
   await ctx.close();
 }
 

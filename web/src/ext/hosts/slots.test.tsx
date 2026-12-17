@@ -174,7 +174,7 @@ describe('overview.card', () => {
     await main().findByText('Configuration in sync');
     await settled();
     expect(statLabels()).toEqual(['Configuration in sync']);
-    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg']]]]);
   });
 
   it('stacks an aside card under the core card ahead of it, and places a stat tile among core’s', async () => {
@@ -183,7 +183,7 @@ describe('overview.card', () => {
     await main().findByText('Demo stat');
     await settled();
     expect(statLabels()).toEqual(['Configuration in sync', 'Demo stat']);
-    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'Demo card', 'v2-ov-srv']]]);
+    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'Demo card']]]);
   });
 
   it('keeps By configuration’s column width when an extension aside heads that column', async () => {
@@ -193,7 +193,7 @@ describe('overview.card', () => {
     open('/', { registry: registryOf(ahead) });
     await main().findByRole('heading', { name: 'Demo card' });
     await settled();
-    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg', 'v2-ov-srv']]]);
+    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg']]]);
   });
 
   it('drops a core card when it leaves the registry', async () => {

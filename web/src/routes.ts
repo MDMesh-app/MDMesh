@@ -14,7 +14,7 @@ export const paths = {
   gallery: '/_gallery',
 } as const;
 
-/** Settings → Updates: where every server-update link goes (the sidebar's card, the Overview's Server card). */
+/** Settings → Updates: where every server-update link goes (the sidebar's card). */
 export const UPDATES_HREF = `${paths.settings}#updates`;
 
 /**

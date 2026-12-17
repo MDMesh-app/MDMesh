@@ -548,6 +548,10 @@ From 0.6.x, in this order:
 
   On a native install, run the same commands with `sudo -u postgres psql mdmesh`. Going back to 0.6.x keeps these
   rules: deleting the configuration for new devices there fails with a general error.
+- **API clients: the legacy `POST /rest/private/settings/misc` can be refused.** A save that turns creating new devices
+  off, or leaves no configuration for new devices, while enrollment codes made without a configuration still work
+  answers `error.enrollment.default.codes` with their number, and nothing changes. To clear it and stop those codes in
+  one step, send `PUT /rest/private/settings/newDevices` with `{"configurationId": null, "stopCodes": true}`.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.

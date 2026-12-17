@@ -357,7 +357,7 @@ try {
     check('sidebar has no update card while up to date', (await p.locator('.v2-sidebar .v2-updcard').count()) === 0);
     await p.click('#updates button:has-text("Check now")');
     await p.waitForSelector('.v2-sidebar .v2-updcard', { timeout: 3000 }).catch(() => {});
-    check('Check now shows the new release in the sidebar card too', (await p.locator('.v2-sidebar .v2-updcard >> text=Server update 0.1.15').count()) === 1);
+    check('Check now shows the new release in the sidebar card too', (await p.locator('.v2-sidebar .v2-updcard', { hasText: /Update 0\.1\.15/ }).count()) === 1);
     await ctx.close();
   }
 

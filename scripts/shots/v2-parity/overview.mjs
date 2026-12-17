@@ -150,7 +150,7 @@ async function page(opts = {}, setup) {
   const { ctx, p } = await page();
   const main = await p.locator('#v2-main').innerText();
   const card = p.locator('.v2-sidebar .v2-updcard');
-  check('update shows in the sidebar card', (await card.count()) === 1 && /Server update 0\.1\.15/.test(await card.innerText()));
+  check('update shows in the sidebar card', (await card.count()) === 1 && /Update 0\.1\.15/.test(await card.innerText()));
   check('no Server card on the Overview', !/Review update|Up to date/.test(main), main.replace(/\n/g, ' | ').slice(0, 300));
   await ctx.close();
 }

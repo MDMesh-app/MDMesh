@@ -679,7 +679,9 @@ function Editor({
       // unreadable text for the Enroll page to leave out and say so.
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
-      await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
+      // Omit an unchanged selection on updates so the server keeps any selections saved since this editor loaded.
+      const existingKioskApps = isNew || changed.has('existingKioskApps') ? draft.existingKioskApps : undefined;
+      await saveConfiguration({ ...draft, name, qrParameters, existingKioskApps, extensions: baseline.extensions }, host.changed);
       toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
       const watch: ConfigWatch | undefined =
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;

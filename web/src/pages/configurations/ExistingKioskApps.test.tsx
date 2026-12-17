@@ -47,10 +47,18 @@ describe('existing kiosk apps', () => {
     await settled();
   });
 
-  it('saves the scanned package through the configuration editor', async () => {
-    const meet = 'com.google.android.apps.tachyon';
+  const meet = 'com.google.android.apps.tachyon';
+  const meetSelection = { [meet]: 'Meet' };
+
+  it.each([
+    { scenario: 'adds a selection', initial: null, add: true, remove: false, expected: meetSelection },
+    { scenario: 'omits an undone edit', initial: null, add: true, remove: true, expected: undefined },
+    { scenario: 'omits an unchanged empty selection', initial: {}, add: false, remove: false, expected: undefined },
+    { scenario: 'omits an unchanged non-empty selection', initial: meetSelection, add: false, remove: false, expected: undefined },
+    { scenario: 'sends an empty map for an intentional clear', initial: meetSelection, add: false, remove: true, expected: {} },
+  ])('$scenario when saving the configuration', async ({ initial, add, remove, expected }) => {
     const fetch = stubApi((url, request) => {
-      if (url.endsWith('/private/configurations/2')) return { id: 2, name: 'Addison', kioskMode: true };
+      if (url.endsWith('/private/configurations/2')) return { id: 2, name: 'Addison', kioskMode: true, existingKioskApps: initial };
       if (url.endsWith('/private/configurations/applications/2')) return [];
       if (url.endsWith('/devices/search')) {
         return { devices: { items: [{ id: 9, number: 'nord', configurationId: 2 }], totalItemsCount: 1 } };
@@ -69,19 +77,29 @@ describe('existing kiosk apps', () => {
       </Routes>,
       { path: '/configurations/2' },
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Add from device scan' }));
-    const picker = await screen.findByRole('dialog');
-    fireEvent.click(await within(picker).findByRole('button', { name: 'Add Meet to kiosk' }));
-    fireEvent.click(within(picker).getByRole('button', { name: 'Done' }));
-    const sections = screen.getByRole('navigation', { name: 'Sections' });
-    expect(within(sections).getByRole('link', { name: /^Apps\s*1 changed$/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save and apply' }));
+    if (add) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Add from device scan' }));
+      const picker = await screen.findByRole('dialog');
+      fireEvent.click(await within(picker).findByRole('button', { name: 'Add Meet to kiosk' }));
+      fireEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+      const sections = screen.getByRole('navigation', { name: 'Sections' });
+      expect(within(sections).getByRole('link', { name: /^Apps\s*1 changed$/ })).toBeTruthy();
+    }
+    if (remove) fireEvent.click(await screen.findByRole('button', { name: 'Remove Meet from kiosk' }));
+    fireEvent.change(await screen.findByDisplayValue('Addison'), { target: { value: 'Addison renamed' } });
+    const saveButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+    fireEvent.click(saveButton);
     const confirm = screen.queryByRole('dialog');
     if (confirm) fireEvent.click(within(confirm).getByRole('button', { name: 'Save and apply' }));
     await waitFor(() => {
       const save = fetch.mock.calls.find(([url, request]) =>
         String(url).endsWith('/private/configurations') && request?.method === 'PUT');
-      expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ existingKioskApps: { [meet]: 'Meet' } });
+      expect(save).toBeDefined();
+      const payload = JSON.parse(String(save?.[1]?.body));
+      expect(payload.name).toBe('Addison renamed');
+      if (expected === undefined) expect(payload).not.toHaveProperty('existingKioskApps');
+      else expect(payload.existingKioskApps).toEqual(expected);
     });
     await settled();
   });

@@ -505,7 +505,7 @@ Surfaces differ by tone and shadow, and buttons are filled or bare.
 | A text field | `--field` | `--elev-field`, with an `--input-border` border |
 
 The `--elev-card`, `--elev-float` and `--elev-dialog` shadows draw the surface's edge as a ring. `--elev-2` and
-`--elev-3` have no edge, so use them only on a surface that has a border of its own. Core gives each surface a
+`--elev-3` have no ring, so use them only on a surface that has a border of its own. Core gives each surface a
 transparent `var(--hairline)` border as well, so forced colours mode still draws an edge.
 
 `--hover`, `--pressed`, `--row-selected`, `--fill`, `--fill-hover`, `--fill-pressed` and `--border` are translucent,

@@ -511,8 +511,8 @@ exited or credentials cleared while the older agent ran.
 - **Console extensions: `--hover`, `--pressed` and `--row-selected` are translucent.** Whatever is under them shows
   through. Where an extension paints one on a sticky or overlapping element, lay it over `--surface`
   ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
-  `--elev-3` no longer draw a 1px edge. A floating surface with no border of its own takes `--elev-float` or
-  `--elev-dialog` instead.
+  `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
+  `--elev-float` or `--elev-dialog` instead.
 
 ### v0.6.4
 

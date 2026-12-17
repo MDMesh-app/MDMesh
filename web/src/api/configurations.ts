@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from './client';
+import { defineMessages, type NoMessageValues } from 'react-intl';
 
 // Configurations list — see com.hmdm.rest.resource.ConfigurationResource#getAllConfigurations
 //   GET /rest/private/configurations/search  ->  ConfigurationView[]
@@ -14,6 +15,33 @@ export interface ConfigurationSummary {
   qrCodeKey?: string;
   description?: string;
 }
+
+/**
+ * When a configuration change reaches its devices, said where the console makes one. A save, or an app added to the
+ * configuration, wakes each device with a live connection 1.5 s later (AgentConfigUpdatedListener.WAKE_DELAY_MS);
+ * the others pick it up at their next check-in, the agent's 10-minute heartbeat (WakeKeepAlive.INTERVAL_MS).
+ */
+export const configReachMessages = defineMessages<{
+  saved: { name: string };
+  appAdded: { name: string };
+  appWillReach: NoMessageValues;
+}>({
+  saved: {
+    id: 'configuration.saved.reach',
+    defaultMessage:
+      '{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+  appAdded: {
+    id: 'apps.deploy.added',
+    defaultMessage:
+      '{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+  appWillReach: {
+    id: 'apps.deploy.configuration.help',
+    defaultMessage:
+      'Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+});
 
 export async function listConfigurations(): Promise<ConfigurationSummary[]> {
   return apiClient.get<ConfigurationSummary[]>('/private/configurations/search');

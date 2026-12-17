@@ -1,4 +1,4 @@
-/* Deploy dialog (DeployModal.tsx): push an app to devices now, or add it to a configuration. */
+/* Deploy dialog (DeployModal.tsx): add an app to a configuration, or install it once on devices. */
 .v2 .v2-deploy {
   display: flex;
   flex-direction: column;

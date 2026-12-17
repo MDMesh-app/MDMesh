@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
+  configReachMessages,
   extensionErrorsOf,
   getConfiguration,
   getConfigurationApps,
@@ -677,7 +678,9 @@ function Editor({
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
       await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
-      toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
+      // A new configuration has no devices yet.
+      if (isNew) toast.push('ok', 'Configuration created', name);
+      else toast.push('ok', 'Configuration saved', intl.formatMessage(configReachMessages.saved, { name }));
       const watch: ConfigWatch | undefined =
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
       guard.exit(paths.configurations, watch ? { watch } : undefined);

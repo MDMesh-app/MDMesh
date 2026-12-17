@@ -225,9 +225,9 @@ const custom = (permissions: string[]): AuthUser => ({
 // fills, which checks no permission. Deploy offers the modes the role may use.
 describe('Deploy offers only the modes the role may use', () => {
   it.each([
-    ['edit_devices alone: push to devices', ['applications', 'edit_devices'], ['Push to devices']],
+    ['edit_devices alone: install once', ['applications', 'edit_devices'], ['Install once']],
     ['edit_applications alone: add to a configuration', ['applications', 'edit_applications'], ['Add to a configuration']],
-    ['both', ['applications', 'edit_devices', 'edit_applications'], ['Push to devices', 'Add to a configuration']],
+    ['both', ['applications', 'edit_devices', 'edit_applications'], ['Add to a configuration', 'Install once']],
   ])('%s', async (_, permissions, modes) => {
     open('/apps', custom(permissions));
     fireEvent.click(await main().findByRole('button', { name: 'Deploy Scanner' }));
@@ -245,7 +245,12 @@ describe('Deploy offers only the modes the role may use', () => {
 
   // A role refresh (on tab focus) can take a mode away while the dialog is open.
   it.each([
-    ['push to devices: Add to a configuration stays, its picker shown', ['applications', 'edit_applications'], ['Add to a configuration'], true],
+    [
+      'install once: Add to a configuration stays, its picker shown',
+      ['applications', 'edit_applications'],
+      ['Add to a configuration'],
+      true,
+    ],
     ['both: the dialog closes', ['applications'], [], false],
   ])('drops a mode a role refresh takes away, %s', async (_, after, modes, open_) => {
     let current = custom(['applications', 'edit_devices', 'edit_applications']);
@@ -253,7 +258,9 @@ describe('Deploy offers only the modes the role may use', () => {
     renderInConsole(<AppRoutes />, { path: '/apps', user: current });
     fireEvent.click(await main().findByRole('button', { name: 'Deploy Scanner' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Deploy Scanner' }));
-    expect(dialog.getByRole('tab', { name: 'Push to devices' }).getAttribute('aria-selected')).toBe('true');
+    // A library app opens on Add to a configuration: pick Install once, the mode the refresh takes away.
+    fireEvent.click(dialog.getByRole('tab', { name: 'Install once' }));
+    expect(dialog.getByRole('tab', { name: 'Install once' }).getAttribute('aria-selected')).toBe('true');
 
     current = custom(after);
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
@@ -384,7 +391,7 @@ describe.each([
     if (!tabs.includes('F-Droid')) expect(main().queryByText(/from F-Droid/)).toBeNull();
     // Deploy goes with the F-Droid tab in these roles: the empty library speaks of deploying only to one that can.
     const empty = within(main().getByText('No apps in the library yet').parentElement!);
-    expect(empty.queryAllByText(/pushed straight to devices/).length > 0).toBe(tabs.includes('F-Droid'));
+    expect(empty.queryAllByText(/installed once on chosen devices/).length > 0).toBe(tabs.includes('F-Droid'));
   });
 });
 

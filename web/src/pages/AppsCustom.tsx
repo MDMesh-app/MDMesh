@@ -292,6 +292,7 @@ export function AppsCustom({
         packageName: pkg.trim() || bundle.packageName,
         url: '', // no single URL for a bundle; parts carry the hosted splits
         versionCode: vc ? Number(vc) : bundle.versionCode,
+        versionName: version.trim() || bundle.version || undefined,
         parts: bundle.parts.map((p) => ({ url: p.url, sha256: p.sha256 })),
         applicationId,
       };
@@ -301,6 +302,7 @@ export function AppsCustom({
       packageName: pkg.trim(),
       url: effectiveUrl,
       versionCode: vc ? Number(vc) : undefined,
+      versionName: version.trim() || undefined,
       sha256: checked,
       applicationId, // present once the APK is in the Library: enables "Add to a configuration"
     };

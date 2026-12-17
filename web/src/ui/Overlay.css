@@ -18,12 +18,17 @@
 .v2 .v2-tooltip[data-state='closed'] {
   animation: v2-fade-out var(--dur-exit) var(--ease);
 }
-/* Opened by the pointer, the tip trails it: useFollowPointer sets its transform, so Radix's placement steps aside. */
+/* Opened by the pointer, the tip trails it: useFollowPointer sets its transform, so Radix's placement steps aside.
+   Radix writes both inline (Popper the wrapper's transform; DismissableLayer pointer-events: auto on the tip inside a
+   dialog), hence !important. Neither takes the pointer: the wrapper, set aside at the window's top-left, would be an
+   invisible box there, and a trailing tip under the pointer would close itself. Don't give the tip a transform
+   animation: it would beat the inline transform while it runs. */
 .v2 [data-radix-popper-content-wrapper]:has(> .v2-tooltip--follow) {
   transform: none !important;
+  pointer-events: none !important;
 }
 .v2 .v2-tooltip--follow {
-  pointer-events: none;
+  pointer-events: none !important;
   will-change: transform;
 }
 .v2 .v2-popover {

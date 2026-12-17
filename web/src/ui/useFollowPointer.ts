@@ -18,17 +18,25 @@ const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min)
 
 /**
  * Makes a fixed element trail the pointer on a spring while `active`, writing only its `transform`. The window and the
- * element's size are read once, when it starts; a pointer move only stores the target and wakes the frame loop, which
- * stops once the element comes to rest. Returns the ref for the element.
+ * element's size are read when it starts and again only when they change (a window resize, a ResizeObserver on the
+ * element), never per frame; a pointer move only stores the target and wakes the frame loop, which stops once the
+ * element comes to rest. Returns the ref for the element.
  */
 export function useFollowPointer(active: boolean, pointer: RefObject<PointerAt>) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!active || !el) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
+    let vw = 0;
+    let vh = 0;
+    let w = 0;
+    let h = 0;
+    const measure = () => {
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      w = el.offsetWidth;
+      h = el.offsetHeight;
+    };
+    measure();
     let { x: px, y: py } = pointer.current;
     const target = (): [number, number] => [
       clamp(px + RIGHT, PAD, vw - w - PAD),
@@ -59,17 +67,29 @@ export function useFollowPointer(active: boolean, pointer: RefObject<PointerAt>)
       }
       put();
     };
-    const onMove = (e: PointerEvent) => {
-      px = e.clientX;
-      py = e.clientY;
+    const wake = () => {
       if (frame) return;
       last = performance.now();
       frame = requestAnimationFrame(step);
     };
+    const onMove = (e: PointerEvent) => {
+      px = e.clientX;
+      py = e.clientY;
+      wake();
+    };
+    const onResize = () => {
+      measure();
+      wake();
+    };
     put();
     document.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+    ro?.observe(el);
     return () => {
       document.removeEventListener('pointermove', onMove);
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
       cancelAnimationFrame(frame);
     };
   }, [active, el, pointer]);

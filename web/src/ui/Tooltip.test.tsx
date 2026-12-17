@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { useState } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import { Tooltip } from './Tooltip';
@@ -132,6 +134,146 @@ describe('Tooltip placement', () => {
       expect(tip()!.style.transform).toBe('');
     } finally {
       restore();
+    }
+  });
+
+  /** Overlay.css's declarations for `selector`, with their priority, as a CSS parser reads them. */
+  function overlayRule(selector: string) {
+    // Read from disk: Vitest hands CSS imports (even ?raw) to its CSS pipeline, which empties them.
+    const style = document.createElement('style');
+    style.textContent = readFileSync(resolve(import.meta.dirname, 'Overlay.css'), 'utf8');
+    document.head.append(style);
+    try {
+      const rules = [...style.sheet!.cssRules] as CSSStyleRule[];
+      const decls: Record<string, string> = {};
+      for (const { style: s } of rules.filter((r) => r.selectorText === selector)) {
+        for (const prop of s) decls[prop] = `${s.getPropertyValue(prop)} ${s.getPropertyPriority(prop)}`.trim();
+      }
+      return decls;
+    } finally {
+      style.remove();
+    }
+  }
+  const WRAPPER = '.v2 [data-radix-popper-content-wrapper]:has(> .v2-tooltip--follow)';
+
+  it('trails inside Radix’s placed wrapper, which Overlay.css sets aside and keeps off the pointer', async () => {
+    render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50);
+    await screen.findByRole('tooltip');
+    // Radix's side of the contract: the tip's parent is its wrapper, placed by an inline transform.
+    const wrapper = tip()!.parentElement!;
+    expect(wrapper.hasAttribute('data-radix-popper-content-wrapper')).toBe(true);
+    expect(wrapper.style.transform).not.toBe('');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(true);
+    // Ours: the wrapper's transform set aside, and neither it nor the tip takes the pointer, over inline styles too.
+    expect(overlayRule(WRAPPER)).toMatchObject({ transform: 'none important', 'pointer-events': 'none important' });
+  });
+
+  it('keeps off the pointer in a dialog, where Radix gives the tip pointer-events: auto inline', async () => {
+    render(
+      <Modal open onClose={() => {}} title="Run action">
+        <Tooltip content="Reboots the device">
+          <button type="button">Reboot</button>
+        </Tooltip>
+      </Modal>,
+    );
+    hover(await screen.findByRole('button', { name: 'Reboot' }), 100, 50);
+    await screen.findByRole('tooltip');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(true);
+    expect(tip()!.style.pointerEvents).toBe('auto');
+    expect(overlayRule('.v2 .v2-tooltip--follow')).toMatchObject({ 'pointer-events': 'none important' });
+  });
+
+  it('stops its frame and its listeners when it closes, and when it unmounts', async () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame');
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    // The pointer and resize listeners still attached, on the document and the window.
+    const live = new Set<unknown>();
+    for (const [target, type] of [
+      [document, 'pointermove'],
+      [window, 'resize'],
+    ] as const) {
+      const add = target.addEventListener.bind(target);
+      const remove = target.removeEventListener.bind(target);
+      vi.spyOn(target, 'addEventListener').mockImplementation((t, fn, opts) => {
+        if (t === type) live.add(fn);
+        add(t, fn, opts);
+      });
+      vi.spyOn(target, 'removeEventListener').mockImplementation((t, fn, opts) => {
+        if (t === type) live.delete(fn);
+        remove(t, fn, opts);
+      });
+    }
+    /** Opens the tip, then moves the pointer so a frame is waiting; returns that frame. */
+    const openMoving = async () => {
+      const glyph = screen.getByRole('button', { name: 'Glyph' });
+      fireEvent.pointerLeave(glyph, { pointerType: 'mouse' });
+      hover(glyph, 100, 50);
+      await screen.findByRole('tooltip');
+      expect(live.size).toBeGreaterThan(0);
+      hover(glyph, 140, 60);
+      return raf.mock.results[raf.mock.results.length - 1].value as number;
+    };
+    const { unmount } = render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    let frame = await openMoving();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(tip()).toBeNull());
+    expect(cancel).toHaveBeenCalledWith(frame);
+    expect(live.size).toBe(0);
+
+    frame = await openMoving();
+    unmount();
+    expect(cancel).toHaveBeenCalledWith(frame);
+    expect(live.size).toBe(0);
+  });
+
+  it('measures again when the window or the tip changes size, so it stays inside', async () => {
+    const observed: Array<[Element, ResizeObserverCallback, ResizeObserver]> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly cb: ResizeObserverCallback) {}
+        observe(el: Element) {
+          observed.push([el, this.cb, this as unknown as ResizeObserver]);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const size = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
+    let width = 80;
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => width });
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 24 });
+    const innerWidth = window.innerWidth;
+    try {
+      render(
+        <Tooltip content="Kiosk">
+          <button type="button">Glyph</button>
+        </Tooltip>,
+      );
+      hover(screen.getByRole('button', { name: 'Glyph' }), 500, 50);
+      await screen.findByRole('tooltip');
+      expect(tip()!.style.transform).toBe('translate3d(512px, 70px, 0px)');
+      // The window narrows to 560: the tip (80) moves in to 8px from its edge.
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 560 });
+      fireEvent(window, new Event('resize'));
+      await waitFor(() => expect(tip()!.style.transform).toBe('translate3d(472px, 70px, 0px)'));
+      // Its text grows to 200 wide: it moves in again.
+      width = 200;
+      act(() => observed.filter(([el]) => el === tip()).forEach(([, cb, ro]) => cb([], ro)));
+      await waitFor(() => expect(tip()!.style.transform).toBe('translate3d(352px, 70px, 0px)'));
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: innerWidth });
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', size.offsetWidth);
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', size.offsetHeight);
     }
   });
 

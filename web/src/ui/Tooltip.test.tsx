@@ -137,24 +137,29 @@ describe('Tooltip placement', () => {
     }
   });
 
-  /** Overlay.css's declarations for `selector`, with their priority, as a CSS parser reads them. */
-  function overlayRule(selector: string) {
+  /** Overlay.css's style rules, as a CSS parser reads them. */
+  function overlayRules() {
     // Read from disk: Vitest hands CSS imports (even ?raw) to its CSS pipeline, which empties them.
     const style = document.createElement('style');
     style.textContent = readFileSync(resolve(import.meta.dirname, 'Overlay.css'), 'utf8');
     document.head.append(style);
     try {
-      const rules = [...style.sheet!.cssRules] as CSSStyleRule[];
-      const decls: Record<string, string> = {};
-      for (const { style: s } of rules.filter((r) => r.selectorText === selector)) {
-        for (const prop of s) decls[prop] = `${s.getPropertyValue(prop)} ${s.getPropertyPriority(prop)}`.trim();
-      }
-      return decls;
+      return ([...style.sheet!.cssRules] as CSSStyleRule[]).filter((r) => r.selectorText);
     } finally {
       style.remove();
     }
   }
-  const WRAPPER = '.v2 [data-radix-popper-content-wrapper]:has(> .v2-tooltip--follow)';
+  /** The declarations, with their priority, of Overlay.css's rule that matches `el` and sets `prop`. */
+  function overlayRule(el: Element, prop: string) {
+    document.body.classList.add('v2'); // as in index.html, where the portals land
+    const rules = overlayRules().filter((r) => r.style.getPropertyValue(prop) && el.matches(r.selectorText));
+    document.body.classList.remove('v2');
+    expect(rules).toHaveLength(1);
+    const { style: s } = rules[0];
+    const decls: Record<string, string> = {};
+    for (const p of s) decls[p] = `${s.getPropertyValue(p)} ${s.getPropertyPriority(p)}`.trim();
+    return decls;
+  }
 
   it('trails inside Radix’s placed wrapper, which Overlay.css sets aside and keeps off the pointer', async () => {
     render(
@@ -170,7 +175,10 @@ describe('Tooltip placement', () => {
     expect(wrapper.style.transform).not.toBe('');
     expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(true);
     // Ours: the wrapper's transform set aside, and neither it nor the tip takes the pointer, over inline styles too.
-    expect(overlayRule(WRAPPER)).toMatchObject({ transform: 'none important', 'pointer-events': 'none important' });
+    expect(overlayRule(wrapper, 'transform')).toMatchObject({
+      transform: 'none important',
+      'pointer-events': 'none important',
+    });
   });
 
   it('keeps off the pointer in a dialog, where Radix gives the tip pointer-events: auto inline', async () => {
@@ -185,9 +193,10 @@ describe('Tooltip placement', () => {
     await screen.findByRole('tooltip');
     expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(true);
     expect(tip()!.style.pointerEvents).toBe('auto');
-    expect(overlayRule('.v2 .v2-tooltip--follow')).toMatchObject({ 'pointer-events': 'none important' });
+    expect(overlayRule(tip()!, 'pointer-events')).toMatchObject({ 'pointer-events': 'none important' });
   });
 
+  // The spies and stubbed globals below are undone after each test by the shared teardown (test/dom.ts).
   it('stops its frame and its listeners when it closes, and when it unmounts', async () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame');
     const cancel = vi.spyOn(window, 'cancelAnimationFrame');

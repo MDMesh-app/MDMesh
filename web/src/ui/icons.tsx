@@ -110,12 +110,12 @@ export const IconSun = lucide(16, <>
 </>);
 
 /* ---- navigation (sidebar) ---- */
-/** Lucide `layout-dashboard`. */
+/** Lucide `layout-grid`. */
 export const IconOverview = lucide(18, <>
-  <rect width="7" height="9" x="3" y="3" rx="1" />
-  <rect width="7" height="5" x="14" y="3" rx="1" />
-  <rect width="7" height="9" x="14" y="12" rx="1" />
-  <rect width="7" height="5" x="3" y="16" rx="1" />
+  <rect width="7" height="7" x="3" y="3" rx="1" />
+  <rect width="7" height="7" x="14" y="3" rx="1" />
+  <rect width="7" height="7" x="14" y="14" rx="1" />
+  <rect width="7" height="7" x="3" y="14" rx="1" />
 </>, 18);
 /** Lucide `smartphone`. */
 export const IconDevices = lucide(18, <>

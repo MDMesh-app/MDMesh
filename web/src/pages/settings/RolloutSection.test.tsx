@@ -140,6 +140,18 @@ describe('Agent rollout: a rollout newer than the server', () => {
       'This rollout is stalled: agent 0.5.0 is newer than the server (0.4.9), so the updater won’t give it to devices. Cancel the rollout, or update the server to 0.5.0.',
     );
   });
+  it('says Stalled in the section list and on the canary, with Cancel rollout after the reason', async () => {
+    open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null), { ...STATUS, current: '0.4.9', apk: { ...STATUS.apk, version: '0.4.9', of: 'running' } });
+    const note = await main().findByText(/This rollout is stalled/);
+    await settled();
+    const navItem = within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Agent rollout/ });
+    expect(navItem.textContent).toBe('Agent rolloutStalled');
+    expect(navItem.querySelector('.v2-secnav__meta.is-alert')).toBeTruthy();
+    const canaryStep = main().getByText('Canary').closest('li')!;
+    expect(canaryStep.querySelector('.v2-rollout__state')?.textContent).toBe('Stalled');
+    const cancel = main().getByRole('button', { name: 'Cancel rollout' });
+    expect(note.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it('is not marked on a server that runs the rollout’s release', async () => {
     const fetch = open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null));
     await main().findByText(/Updating the agent to/);
@@ -147,5 +159,8 @@ describe('Agent rollout: a rollout newer than the server', () => {
     await settled();
     expect(fetch.mock.calls.some(([u]) => String(u).startsWith('/update/status'))).toBe(true);
     expect(main().queryByText(/This rollout is stalled/)).toBeNull();
+    const navItem = within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Agent rollout/ });
+    expect(navItem.textContent).toBe('Agent rolloutRunning');
+    expect(main().getByText('Canary').closest('li')!.querySelector('.v2-rollout__state')?.textContent).toBe('In progress');
   });
 });

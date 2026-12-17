@@ -15,7 +15,7 @@
   background: var(--surface-raised);
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-card);
-  box-shadow: var(--ring), var(--elev-2);
+  box-shadow: var(--elev-bar);
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
 }
 .v2 .v2-savebar__count {

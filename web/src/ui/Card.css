@@ -36,10 +36,10 @@
 }
 /* A tone card's ring takes the tone (laid over the default ring). */
 .v2 .v2-card--alert {
-  box-shadow: 0 0 0 var(--hairline) var(--alert-line), var(--elev-card);
+  box-shadow: var(--elev-card-alert);
 }
 .v2 .v2-card--warn {
-  box-shadow: 0 0 0 var(--hairline) var(--warn-line), var(--elev-card);
+  box-shadow: var(--elev-card-warn);
 }
 /* A placeholder ("add one"): a dashed border can't be a shadow, so it keeps the border and drops the ring. */
 .v2 .v2-card--dashed {

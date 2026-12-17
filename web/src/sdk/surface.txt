@@ -235,8 +235,12 @@ token --ease
 token --elev-1
 token --elev-2
 token --elev-3
+token --elev-bar
 token --elev-card
+token --elev-card-alert
+token --elev-card-warn
 token --elev-ctl
+token --elev-dialog
 token --elev-field
 token --fade-both
 token --fade-end

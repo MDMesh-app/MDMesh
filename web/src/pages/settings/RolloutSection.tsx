@@ -80,7 +80,7 @@ function promoteHint(c: RolloutCounts): string {
 /** A canary-stage rollout whose canary is every device: there is nobody to promote to, so it can only be finished. */
 const wholeFleetCanary = (r: ActiveRollout) => r.stage === 'canary' && r.progress.others === 0;
 
-/** `stalled`: the updater won't hand out the agent, so the step in progress says Stalled instead. */
+/** `stalled`: the updater won't hand out the agent, so the step in progress says Stalled, in the alert tone. */
 function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): RolloutStep[] {
   const c = r.progress.canary;
   const f = r.progress.fleet;
@@ -91,7 +91,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       step: 'Step 1',
       name: 'Canary',
       state: canaryOk ? 'Done' : eligibleOf(c) === 0 ? 'Blocked' : stalled ? 'Stalled' : 'In progress',
-      stateTone: canaryOk ? 'ok' : 'warn',
+      stateTone: canaryOk ? 'ok' : eligibleOf(c) === 0 ? 'warn' : stalled ? 'alert' : 'warn',
       active: r.stage === 'canary',
       done: c.updated,
       busy: c.pending,
@@ -107,7 +107,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       step: 'Step 2',
       name: 'Everyone else',
       state: done ? 'Done' : stalled ? 'Stalled' : 'In progress',
-      stateTone: done ? 'ok' : 'warn',
+      stateTone: done ? 'ok' : stalled ? 'alert' : 'warn',
       active: true,
       done: f.updated,
       busy: f.pending,
@@ -462,8 +462,8 @@ export function RolloutSection({
         <>
           <Callout tone="alert" role="status" icon={<IconAlert />}>
             This rollout is stalled: agent <span className="v2-num">{active.targetVersion}</span> is newer than the server
-            (<span className="v2-num">{stalledOn}</span>), so the updater won&rsquo;t give it to devices. Cancel the
-            rollout, or update the server to <span className="v2-num">{active.targetVersion}</span>.
+            (<span className="v2-num">{stalledOn}</span>), so the updater won&rsquo;t give it to devices.{' '}
+            {finishing ? 'Finish' : 'Cancel'} the rollout, or update the server to <span className="v2-num">{active.targetVersion}</span>.
           </Callout>
           {stopButton ? <div className="v2-settings-promote">{stopButton}</div> : null}
         </>

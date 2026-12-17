@@ -5,6 +5,8 @@ import { forceSync } from '../api/commands';
 import type { ConfigSyncSummary } from '../api/configSync';
 import type { ConfigurationLookup, DeviceView } from '../api/devices';
 import type { ActiveRollout } from '../api/rollout';
+import type { UpdateStatus } from '../api/updates';
+import { rolloutStalledOn } from '../data/rollout';
 import { isOnline, notConnected } from '../data/presence';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
@@ -113,7 +115,7 @@ export function OverviewPage() {
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
   const core = {
     sync: <SyncStat summary={data.summary} failed={data.summaryFailed} />,
-    rollout: data.rollout ? <RolloutStat rollout={data.rollout} /> : null,
+    rollout: data.rollout ? <RolloutStat rollout={data.rollout} update={data.update} /> : null,
     needsAttention: (
       <NeedsAttention
         loading={firstLoad}
@@ -343,13 +345,19 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
 }
 
 /** While an agent rollout runs: devices updated in its current stage (Settings → Agent rollout has the controls). */
-function RolloutStat({ rollout }: { rollout: ActiveRollout }) {
+function RolloutStat({ rollout, update }: { rollout: ActiveRollout; update: UpdateStatus | null }) {
   const fleet = rollout.stage === 'fleet' ? rollout.progress.fleet : null;
   const c = fleet ?? rollout.progress.canary;
-  const notes: StatNote[] = [{ text: fleet ? 'Rolling out to the fleet' : 'Canary devices first' }];
-  if (c.pending > 0) notes.push({ text: `${c.pending} installing`, tone: 'warn' });
-  else if (c.outstanding > 0) notes.push({ text: `${c.outstanding} queued` });
-  else if (c.ineligible > 0) notes.push({ text: `${c.ineligible} too old to update` });
+  // Stalled, nothing installs, so the reason replaces the stage and counts.
+  const stalledOn = rolloutStalledOn(rollout, update);
+  const notes: StatNote[] = [];
+  if (stalledOn) notes.push({ text: `Stalled: newer than the server (${stalledOn})`, tone: 'alert' });
+  else {
+    notes.push({ text: fleet ? 'Rolling out to the fleet' : 'Canary devices first' });
+    if (c.pending > 0) notes.push({ text: `${c.pending} installing`, tone: 'warn' });
+    else if (c.outstanding > 0) notes.push({ text: `${c.outstanding} queued` });
+    else if (c.ineligible > 0) notes.push({ text: `${c.ineligible} too old to update` });
+  }
   return (
     <StatCell
       label={

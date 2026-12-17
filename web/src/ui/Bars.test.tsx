@@ -1,5 +1,6 @@
-// A StackedBar with `grow` glides only when its shares change: not when the bar is resized or re-rendered with the
-// same numbers. Without `grow` it reads no layout at all.
+// A StackedBar with `grow` glides only when its numbers' shares change: not when the bar is resized or re-rendered
+// with the same shares, and then it reads no layout at all (so gaps and rounding can't start a glide). Without `grow`
+// it never reads layout.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
 import { StackedBar, type BarSegment } from './Bars';
@@ -73,13 +74,19 @@ describe('StackedBar grow', () => {
     expect(bar(HALF).glides([{ value: 15, tone: 'ok' }, { value: 5, tone: 'warn' }])).toBe(true);
   });
 
-  it('does not glide when the shares are unchanged, even after a resize', () => {
+  it('does not glide, or read layout, when the shares are unchanged, even after a resize', () => {
     const b = bar(HALF);
+    reads = 0;
     expect(b.glides([...HALF])).toBe(false);
     barW = 600;
     expect(b.glides([...HALF])).toBe(false);
     // Twice the devices, the same split.
     expect(b.glides([{ value: 10, tone: 'ok' }, { value: 10, tone: 'warn' }])).toBe(false);
+    expect(reads).toBe(0);
+  });
+
+  it('glides a segment in from nothing when it first appears', () => {
+    expect(bar(HALF).glides([...HALF, { value: 5, tone: 'idle' }])).toBe(true);
   });
 
   it('reads no layout without grow', () => {

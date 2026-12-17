@@ -31,6 +31,24 @@ export interface StackedBarProps {
   grow?: boolean;
 }
 
+function sameShares(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (!b.has(k) || Math.abs(b.get(k)! - v) > 1e-9) return false;
+  return true;
+}
+
+/** Where flex puts each segment: its share of the width left after the gaps, in order, a gap apart. */
+function places(shares: ReadonlyMap<string, number>, width: number, gap: number) {
+  const free = width - gap * (shares.size - 1);
+  const out = new Map<string, { left: number; width: number }>();
+  let x = 0;
+  for (const [k, share] of shares) {
+    out.set(k, { left: x, width: share * free });
+    x += share * free + gap;
+  }
+  return out;
+}
+
 /** Proportional segments. With `label` it is `role="img"`; without, it is hidden from assistive tech. */
 export function StackedBar({ segments, label, variant = 'config', track, className, grow }: StackedBarProps) {
   const shown = segments.filter((s) => s.value > 0);
@@ -38,27 +56,32 @@ export function StackedBar({ segments, label, variant = 'config', track, classNa
   const seen: Record<string, number> = {};
   const keys = shown.map((s) => s.tone + ((seen[s.tone] = (seen[s.tone] ?? 0) + 1) > 1 ? seen[s.tone] : ''));
   const ref = useRef<HTMLDivElement>(null);
-  const shares = useRef(new Map<string, { left: number; width: number }>());
-  // FLIP: each segment starts where it was drawn last and moves to its new place by transform alone (no layout
-  // animates); the transition is in Bars.css, so reduced motion makes it instant. Places are layout (offset*, which
-  // ignore a glide in flight) as shares of the bar, so a resize or a re-render with the same numbers doesn't glide.
+  // Each segment's share of the total, from the numbers: whether to glide is decided by the data, never by layout.
+  const shares = useRef<Map<string, number> | null>(null);
+  // FLIP: when the numbers change, each segment starts where it was drawn and moves to its new place by transform
+  // alone (no layout animates); the transition is in Bars.css, so reduced motion makes it instant. A resize or a
+  // re-render with the same shares does nothing, and reads no layout.
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!grow || !bar) return;
-    const segs = Array.from(bar.children) as HTMLElement[];
-    const total = bar.clientWidth;
-    if (!total || !segs.length) return;
+    const sum = shown.reduce((a, s) => a + s.value, 0);
+    const now = new Map(keys.map((k, i) => [k, shown[i].value / sum]));
     const before = shares.current;
-    const origin = segs[0].offsetLeft;
-    shares.current = new Map();
-    for (const seg of segs) {
-      const now = { left: (seg.offsetLeft - origin) / total, width: seg.offsetWidth / total };
-      shares.current.set(seg.dataset.key!, now);
-      const was = before.get(seg.dataset.key!) ?? { left: now.left, width: 0 };
-      // Less than a pixel either way is the same place (offset* round to whole pixels).
-      if (before.size === 0 || !now.width || (Math.abs(was.left - now.left) * total < 1 && Math.abs(was.width - now.width) * total < 1)) continue;
+    shares.current = now;
+    if (!before || sameShares(before, now)) return;
+    // Both layouts on the bar as it is now: flex shares of its width less the gaps between segments.
+    const cs = getComputedStyle(bar);
+    const inner = bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const was = places(before, inner, gap);
+    const is = places(now, inner, gap);
+    for (const seg of Array.from(bar.children) as HTMLElement[]) {
+      const key = seg.dataset.key!;
+      const to = is.get(key);
+      if (!to?.width) continue;
+      const from = was.get(key) ?? { left: to.left, width: 0 };
       seg.style.transition = 'none';
-      seg.style.transform = `translateX(${(was.left - now.left) * total}px) scaleX(${was.width / now.width})`;
+      seg.style.transform = `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`;
       void seg.offsetWidth;
       seg.style.transition = '';
       seg.style.transform = '';

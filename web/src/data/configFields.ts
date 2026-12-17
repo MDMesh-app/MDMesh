@@ -94,8 +94,8 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Network:
     'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Wi-Fi settings and Bluetooth (agent 0.7.0+: switching from Block lifts the block).',
   Restrictions:
-    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots and Factory reset (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode (see its setting).',
-  Enrollment: 'Not sent to devices: the Enroll page can put this Wi-Fi in the enrollment QR.',
+    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots, Factory reset and Accounts (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode (see its setting).',
+  Enrollment: 'Not sent to devices: the Enroll page puts these in the enrollment QR.',
 };
 
 export const CONFIG_FIELDS: FieldDef[] = [
@@ -151,6 +151,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'disableScreenshots', wire: 'screenshots', label: 'Screenshots', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK_INVERTED, help: 'Block prevents screenshots and screen recording.', more: NOT_MANAGED_LIFTS_MORE },
   { key: 'usbStorage', label: 'USB storage', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops USB file transfer and mounting external storage.', more: NOT_MANAGED_LIFTS_MORE },
   { key: 'camera', label: 'Camera', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops every app using the camera hardware.', more: 'It does not hide camera apps, install one, or remove photos. On agent 0.5.0 or later, Not managed restores access after MDMesh blocked it. On older agents, choose Allow to lift a block.' },
+  { key: 'modifyAccounts', label: 'Accounts', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops adding and removing accounts, a second Google account included.', more: 'Accounts already on the device stay, and their apps keep working. Block also stops signing in to a new account in apps such as the Play Store. An app that manages its own accounts can still add them itself. Not managed lifts a block this configuration set. Device Owner only.', agent: '0.7.0' },
   { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Legacy launcher covered the status bar.' },
   { key: 'lockVolume', label: 'Lock volume (legacy)', type: 'tri', group: 'Restrictions', help: 'Legacy launcher blocked volume changes.' },
   { key: 'allowedClasses', label: 'Allowed app classes', type: 'text', group: 'Restrictions', help: 'Legacy launcher allowlist of settings screens.' },
@@ -210,7 +211,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'timeZone', label: 'Time zone', type: 'text', group: 'Advanced', help: "Olson time zone (e.g. America/New_York) or 'auto', set by the legacy launcher." },
   { key: 'newServerUrl', label: 'Migrate to server URL', type: 'text', group: 'Advanced', help: 'Legacy launcher moved itself to this server.' },
   { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'package/class that received legacy launcher broadcasts.' },
-  { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Advanced', help: "Extra fields for the legacy launcher's server QR. The MDMesh enrollment QR ignores them." },
+  { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Enrollment', enrollQr: true, help: 'Other Android provisioning entries for the enrollment QR, as one JSON object, for example {"android.app.extra.PROVISIONING_LOCALE": "fr_FR"}. The legacy launcher\'s server QR reads them too.' },
   { key: 'adminExtras', label: 'QR admin extras', type: 'textarea', group: 'Advanced', help: 'Extra admin-extras entries for the legacy launcher\'s server QR. MDMesh\'s QR ignores them.' },
 ];
 

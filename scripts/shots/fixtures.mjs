@@ -267,7 +267,7 @@ export function configurationsFixtures(fx) {
     type: 0, pushOptions: 'mqttWorker', appPermissions: 'GRANTALL', downloadUpdates: 'UNLIMITED',
     desktopHeader: 'NO_HEADER', defaultFilePath: '/', systemUpdateType: 0, useDefaultDesignSettings: true,
     kioskMode: false, password: '', defaultKioskPin: false, iconSize: 'SMALL', requestUpdates: 'DONOTTRACK',
-    wifi: null, wifiRadio: null, bluetooth: null, camera: null, usbStorage: null, disableScreenshots: null,
+    wifi: null, wifiRadio: null, bluetooth: null, camera: null, modifyAccounts: null, usbStorage: null, disableScreenshots: null,
     disableFactoryReset: null, disableSafeBoot: null, mainAppId: null, baseUrl: 'https://mdm.acme.example',
   };
   const seed = (description) => ({ description, mainAppId: null, eventReceivingComponent: 'com.hmdm.launcher.AdminReceiver' });
@@ -441,6 +441,8 @@ export function buildEnrollFixtures(fx, now = Date.now()) {
     n += 1;
     return { id: n, token: `5f0c9a2e-7b41-4d8e-9c3a-${String(n).padStart(12, '0')}`, used: false, createdAt: now, expiresAt: now + 24 * 3_600_000 };
   };
-  return { configs, token, wifi };
+  // The server's configuration for new devices: Default, as a fresh install sets it.
+  const newDevices = { available: true, configurationId: 4, name: 'Default' };
+  return { configs, token, wifi, newDevices };
 }
 // --- end v2 enroll fixtures ---

@@ -27,6 +27,7 @@ import java.util.List;
 import com.hmdm.persistence.domain.ApplicationSetting;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.domain.ConfigurationFile;
+import com.hmdm.persistence.domain.ConfigurationUsage;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import org.apache.ibatis.annotations.*;
 import com.hmdm.persistence.domain.Application;
@@ -108,6 +109,7 @@ public interface ConfigurationMapper {
             "gps=#{gps}, " +
             "bluetooth=#{bluetooth}, " +
             "camera=#{camera}, " +
+            "modifyAccounts=#{modifyAccounts}, " +
             "wifi=#{wifi}, " +
             "mobileData=#{mobileData}, " +
             "usbStorage=#{usbStorage}, " +
@@ -280,8 +282,31 @@ public interface ConfigurationMapper {
     void upgradeConfigurationApplication(@Param("configId") Integer configurationId,
                                          @Param("appId") Integer applicationId);
 
-    @Select("SELECT COUNT(*) FROM devices WHERE configurationId = #{id}")
-    long countDevices(@Param("id") Integer id);
+    /** What uses the configuration ({@link ConfigurationUsage}); codes count when they still work at {@code now}. */
+    @Select({"SELECT (SELECT count(*) FROM devices WHERE configurationId = #{id}) AS devices, " +
+            "(SELECT count(*) FROM devices WHERE configurationId = #{id} AND wipedAt IS NOT NULL) AS wiped, " +
+            "EXISTS (SELECT 1 FROM settings WHERE newDeviceConfigurationId = #{id} AND createNewDevices) AS newDevices, " +
+            "count(*) AS codes, max(expiresAt) AS codesUntil " +
+            "FROM agentEnrollmentToken WHERE configurationId = #{id} AND " + AgentEnrollmentTokenMapper.LIVE})
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    ConfigurationUsage getUsage(@Param("id") int id, @Param("now") long now);
+
+    /** Locks the enrollment codes that name the configuration, in id order (as enrollment locks its code first). */
+    @Select({"SELECT id FROM agentEnrollmentToken WHERE configurationId = #{id} ORDER BY id FOR UPDATE"})
+    List<Integer> lockEnrollmentTokens(@Param("id") int id);
+
+    /** Stops the enrollment codes that name the configuration and still work at {@code now}. */
+    @Update({"UPDATE agentEnrollmentToken SET revokedAt = #{now} WHERE configurationId = #{id} AND " +
+            AgentEnrollmentTokenMapper.LIVE})
+    int stopEnrollmentTokens(@Param("id") int id, @Param("now") long now);
+
+    @Select({"SELECT id FROM configurations WHERE id = #{id} FOR UPDATE"})
+    Integer lockConfiguration(@Param("id") int id);
+
+    /** Clears it where it is set for new devices with creating new devices off, so unused (as /misc can leave it). */
+    @Update({"UPDATE settings SET newDeviceConfigurationId = NULL WHERE newDeviceConfigurationId = #{id} AND " +
+            "NOT createNewDevices"})
+    int clearUnusedNewDeviceConfiguration(@Param("id") int id);
 
     void insertConfigurationFiles(@Param("id") Integer configurationId,
                                   @Param("files") List<ConfigurationFile> files);

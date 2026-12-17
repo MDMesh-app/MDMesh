@@ -12,6 +12,9 @@ reset clears it.
 
 ## Get the release candidate
 
+Before you update an existing server, follow the steps for the release in [Upgrading](UPGRADING.md#version-notes),
+under **Unreleased** until the release is out: the release candidate needs them too.
+
 - **Quick start (Docker), existing server:** first turn off **Install updates automatically** in Settings → Updates.
   The updater checks for updates as it starts, and on beta it would install the release candidate, and each one after
   it, unattended. Then set `UPDATE_CHANNEL=beta` in `.env`, run `docker compose up -d supervisor` (`restart` keeps the

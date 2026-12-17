@@ -366,7 +366,7 @@ export function ConfigurationsPage() {
         deviceCount={devicesBlockingDelete(deleting?.id != null ? sync[deleting.id] : undefined)}
         wipedCount={deleting?.id != null ? sync[deleting.id]?.wiped : undefined}
         onClose={() => {
-          // Cancelled, or the delete failed: the card stays.
+          // Cancelled: the card stays.
           deleteFocus.forget();
           setDeleting(null);
         }}

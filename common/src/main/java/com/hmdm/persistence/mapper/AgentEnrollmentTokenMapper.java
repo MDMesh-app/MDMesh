@@ -31,6 +31,16 @@ public interface AgentEnrollmentTokenMapper {
             before = false, resultType = int.class)
     void insert(AgentEnrollmentToken token);
 
+    /**
+     * The customer's configuration for new devices, as UnsecureDAO.newDeviceConfigurationId answers, read under a share
+     * lock on its settings: clearing them (CommonDAO.saveNewDeviceConfiguration) waits for the code being made, or this
+     * waits for the clear and finds none. Null when there is none.
+     */
+    @Select({"SELECT s.newDeviceConfigurationId FROM settings s JOIN configurations c ON c.id = " +
+            "s.newDeviceConfigurationId AND c.customerId = s.customerId " +
+            "WHERE s.customerId = #{customerId} AND s.createNewDevices FOR SHARE OF s"})
+    Integer lockNewDeviceConfiguration(@Param("customerId") int customerId);
+
     @Select({"SELECT * FROM agentEnrollmentToken WHERE token = #{token}"})
     AgentEnrollmentToken findByToken(@Param("token") String token);
 

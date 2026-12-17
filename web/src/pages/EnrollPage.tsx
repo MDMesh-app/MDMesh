@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
-import { getConfigurations, type Configuration } from '../api/configurations';
+import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDevicesSetting } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
+import { defineMessage, defineMessages, useIntl, type IntlShape } from 'react-intl';
 import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
-import { agentApkUrl, buildProvisioningPayload, serverBaseUrl, type WifiSecurity } from '../enroll/provisioning';
+import {
+  agentApkUrl,
+  buildProvisioningPayload,
+  extrasInCode,
+  extrasLeftOut,
+  extrasUnchecked,
+  parseExtraQrParameters,
+  summarizeQrExtras,
+  serverBaseUrl,
+  type WifiSecurity,
+} from '../enroll/provisioning';
 import {
   Button,
   Callout,
@@ -43,15 +54,12 @@ import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
 import { apiErrorText } from '../api/errorText';
 
-/** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
-const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 const SECURITY_VALUES: WifiSecurity[] = ['WPA', 'WEP', 'NONE', 'EAP'];
 /**
  * The installers bake a verified release's signing checksum into the build. Without it, enroll/provisioning.ts
  * falls back to the debug agent's package and checksum (we only read the flag here; the payload is built there).
  */
 const RELEASE_BUILD = !!(import.meta.env as Record<string, string | undefined>).VITE_AGENT_CHECKSUM;
-const SERVER_SETTING = 'Use the server default';
 const METHOD_TABS = 'v2-enroll-method';
 const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
@@ -65,6 +73,8 @@ interface Minted {
   maxUses: number;
   /** The server applied the chosen devices and validity; false: it predates them, and made a single-use 24 h code. */
   limitsApplied: boolean;
+  /** The configuration choice it was made for: the code shows only with that configuration's setup entries. */
+  cfgId: string;
 }
 
 /**
@@ -110,16 +120,22 @@ function revokeError(err: unknown): string {
   return "Couldn't stop the codes.";
 }
 
-function readDefault(): string {
-  try {
-    return localStorage.getItem(DEFAULT_CONFIG_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
+const messages = defineMessages({
+  noDefault: {
+    id: 'enroll.token.noDefault',
+    defaultMessage:
+      'This server has no configuration for new devices. Choose a configuration above, or set one on Settings.',
+  },
+  serverSetting: { id: 'enroll.config.serverSetting', defaultMessage: 'Use the server default' },
+  noServerDefault: { id: 'enroll.config.noServerDefault', defaultMessage: 'No server default' },
+});
+
+const serverDefaultText = defineMessages<{ named: { name: string } }>({
+  named: { id: 'enroll.config.serverDefault', defaultMessage: 'Server default: {name}' },
+});
 
 /** Sentences for the token errors the server is known to send; anything else is shown as it comes (classic). */
-function tokenError(err: unknown): string {
+function tokenError(err: unknown, intl: IntlShape): string {
   if (err instanceof ApiError && err.httpStatus === 0) return 'Cannot reach the server.';
   if (err instanceof ApiError) {
     if (err.message === 'error.configuration.not.found')
@@ -128,6 +144,7 @@ function tokenError(err: unknown): string {
       return "Your account can't enroll devices: it needs permission to edit devices.";
     if (err.message === 'error.agent.token.maxUses') return 'A code can enroll 1 to 1000 devices.';
     if (err.message === 'error.agent.token.validHours') return 'A code can be valid for 1 hour to 30 days.';
+    if (err.message === 'error.enrollment.no.default') return intl.formatMessage(messages.noDefault);
     return apiErrorText(err) || 'Couldn’t make a code.';
   }
   return 'Couldn’t make a code.';
@@ -222,14 +239,66 @@ function useArrivalNews(arrivals: Arrival[], active: boolean, watching: boolean)
   return { news, clear };
 }
 
+/** The Setup fact: what the chosen configuration's Extra QR parameters add to the code. */
+const setupMessages = defineMessages({
+  label: { id: 'enroll.setup.label', defaultMessage: 'Setup' },
+  mobileData: { id: 'enroll.setup.mobileData', defaultMessage: 'mobile data' },
+  hiddenWifi: { id: 'enroll.setup.hiddenWifi', defaultMessage: 'hidden Wi-Fi' },
+  nothing: { id: 'enroll.setup.nothing', defaultMessage: 'Nothing added' },
+  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations…' },
+});
+const setupWifiLeftOut = defineMessage<{ count: number }>({
+  id: 'enroll.setup.wifiLeftOut',
+  defaultMessage:
+    '{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration\'s setup Wi-Fi)',
+});
+const setupNotKnown = defineMessages({
+  serverDefault: {
+    id: 'enroll.setup.serverDefault',
+    defaultMessage: "Not added: choose a configuration to add its setup entries (the page can't tell which one is the server default)",
+  },
+  notLoaded: {
+    id: 'enroll.setup.notLoaded',
+    defaultMessage: "Not added: the configurations didn't load, so the code has no configuration's setup entries",
+  },
+});
+const setupUnsupported = defineMessage<{ count: number }>({
+  id: 'enroll.setup.unsupported',
+  defaultMessage:
+    "{count, plural, one {# entry left out} other {# entries left out}}: not a provisioning entry's name, or a value the entry doesn't take",
+});
+const setupOthers = defineMessage<{ count: number; unchecked: number }>({
+  id: 'enroll.setup.others',
+  defaultMessage:
+    '{count, plural, one {# other entry} other {# other entries}}{unchecked, plural, =0 {} other { (# not checked by MDMesh)}}',
+});
+const setupProtectedLeftOut = defineMessage<{ summary: string; count: number }>({
+  id: 'enroll.setup.protectedLeftOut',
+  defaultMessage: '{summary} ({count} protected left out)',
+});
+const setupUnreadable = defineMessage<{ summary: string }>({
+  id: 'enroll.setup.unreadable',
+  defaultMessage: '{summary} (Extra QR parameters left out: they are not one JSON object)',
+});
+
 /** Enroll. Classic: pages/EnrollPage.tsx. */
+const wifiMessages = defineMessages({
+  securityHelp: {
+    id: 'enroll.wifi.securityHelp',
+    defaultMessage: 'WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.',
+    description: 'Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)',
+  },
+});
+
 export function EnrollPage() {
+  const intl = useIntl();
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
 
   const [method, setMethod] = useState<Method>('qr');
-  const [defaultId] = useState(readDefault);
-  const [cfgId, setCfgId] = useState(defaultId);
+  const [cfgId, setCfgId] = useState('');
+  /** The configuration for new devices; undefined while loading, null when unknown (an older server, a failure). */
+  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(undefined);
   const [uses, setUses] = useState(1);
   const [validHours, setValidHours] = useState(24);
   /** null while loading. */
@@ -245,7 +314,7 @@ export function EnrollPage() {
 
   const [token, setToken] = useState<Minted | null>(null);
   const [minting, setBusy] = useState(false);
-  /** The first code waits for the configuration list, so a stored default that is gone is never minted for. */
+  /** The first code waits for the configuration list and the server default, so it is never minted for none. */
   const [mintReady, setMintReady] = useState(false);
   const busy = minting || !mintReady;
   const [tokError, setTokError] = useState<string | null>(null);
@@ -301,22 +370,21 @@ export function EnrollPage() {
 
   const selected = useMemo(() => configs?.find((c) => String(c.id) === cfgId) ?? null, [configs, cfgId]);
 
-  // A stored default that is no longer in the list (deleted, or not usable by this account) falls back to the
-  // server setting instead of minting against a dead id, and is forgotten so the next visit doesn't fall back again.
-  const stale = !!configs && !configsFailed && !!cfgId && !selected;
   useEffect(() => {
-    if (!stale) return;
-    try {
-      if (localStorage.getItem(DEFAULT_CONFIG_KEY) === cfgId) localStorage.removeItem(DEFAULT_CONFIG_KEY);
-    } catch {
-      /* storage unavailable */
-    }
-    setCfgId('');
-  }, [stale, cfgId]);
-  // Once the list has answered (or failed) and the choice is a real one, codes can be minted.
+    const ctl = new AbortController();
+    getNewDevicesSetting(ctl.signal).then(
+      (d) => setServerDefault(d ?? null),
+      () => !ctl.signal.aborted && setServerDefault(null),
+    );
+    return () => ctl.abort();
+  }, []);
+  // With no server default, the first code is for the first configuration instead.
+  const noServerDefault = serverDefault != null && serverDefault.configurationId == null;
   useEffect(() => {
-    if (configs && !stale) setMintReady(true);
-  }, [configs, stale]);
+    if (!configs || serverDefault === undefined) return;
+    if (noServerDefault && configs.length) setCfgId((id) => id || String(configs[0].id));
+    setMintReady(true);
+  }, [configs, serverDefault, noServerDefault]);
 
   // Choosing a configuration fills the Wi-Fi fields from its saved enrollment Wi-Fi (still editable). The server
   // setting keeps what is there, but it no longer came from a configuration.
@@ -362,17 +430,17 @@ export function EnrollPage() {
       const devices = typeof res.maxUses === 'number' ? res.maxUses : 1;
       if (res.token) {
         const createdAt = typeof res.createdAt === 'number' ? res.createdAt : undefined;
-        const next = { value: res.token, expiresAt: res.expiresAt, createdAt, maxUses: devices, limitsApplied: applied };
+        const next = { value: res.token, expiresAt: res.expiresAt, createdAt, maxUses: devices, limitsApplied: applied, cfgId: id };
         shown.current = next;
         setToken(next);
         if (createdAt != null) setSince((s) => s ?? createdAt);
       } else setTokError('The server did not return a token.');
     } catch (err) {
-      if (seq === mintSeq.current) setTokError(tokenError(err));
+      if (seq === mintSeq.current) setTokError(tokenError(err, intl));
     } finally {
       if (seq === mintSeq.current) setBusy(false);
     }
-  }, []);
+  }, [intl]);
 
   // The token binds the device to the configuration and its limits server-side: mint again whenever a choice changes.
   // The first code is minted at once; a later choice waits until it settles, so arrowing through a select mints one
@@ -447,15 +515,38 @@ export function EnrollPage() {
   );
   const address = useMemo(() => addressProblem(serverBaseUrl(), serverSetting), [serverSetting]);
   const expired = !!token?.expiresAt && token.expiresAt <= now;
+  // The chosen configuration's Extra QR parameters (Enrollment section): added to the code, protected entries aside.
+  const qrExtras = useMemo(() => parseExtraQrParameters(selected?.qrParameters), [selected]);
+  const extrasText = useMemo(() => {
+    // What goes in the code (Wi-Fi entries only with the page's own network), as buildProvisioningPayload adds it.
+    const sum = summarizeQrExtras(extrasInCode(qrExtras.entries, wifiInCode));
+    const leftOut = extrasLeftOut(qrExtras.entries, wifiInCode);
+    const wifiLeftOut = leftOut.wifi.length;
+    const unsupported = leftOut.unsupported.length + leftOut.invalid.length;
+    const unchecked = extrasUnchecked(qrExtras.entries, wifiInCode).length;
+    const parts = [
+      sum.locale,
+      sum.timeZone,
+      sum.mobileData ? intl.formatMessage(setupMessages.mobileData) : null,
+      sum.hiddenWifi ? intl.formatMessage(setupMessages.hiddenWifi) : null,
+      sum.others > 0 ? intl.formatMessage(setupOthers, { count: sum.others, unchecked }) : null,
+      wifiLeftOut > 0 ? intl.formatMessage(setupWifiLeftOut, { count: wifiLeftOut }) : null,
+      unsupported > 0 ? intl.formatMessage(setupUnsupported, { count: unsupported }) : null,
+    ].filter((x): x is string => !!x);
+    return parts.join(' · ');
+  }, [qrExtras, intl, wifiInCode]);
+  // A code goes only with the setup entries of the configuration it was made for: right after another configuration is
+  // chosen, the old code is still here for a render while the new configuration's entries already are.
   const payload = useMemo(
     () =>
-      token
+      token && token.cfgId === cfgId
         ? buildProvisioningPayload(
             token.value,
             wifiInCode ? { ssid: wifiSsid, password: wifiPass, security: wifiSec } : undefined,
+            qrExtras.entries,
           )
         : null,
-    [token, wifiInCode, wifiSsid, wifiPass, wifiSec],
+    [token, cfgId, wifiInCode, wifiSsid, wifiPass, wifiSec, qrExtras],
   );
 
   let expiresValue: ReactNode = busy ? (
@@ -473,11 +564,36 @@ export function EnrollPage() {
       `${fmtExpiry(token.expiresAt)} (${untilText(token.expiresAt, now)})`
     );
   }
-  const facts = (withWifi: boolean): KeyValueItem[] => [
+  // `forQr`: the facts about the QR code only (its Wi-Fi, its setup entries); a token alone carries neither.
+  const facts = (forQr: boolean): KeyValueItem[] => [
     // What the code carries, named plainly (the picker's "Use the server default" is an instruction, not a name).
     { key: 'configuration', label: 'Configuration', value: givesName },
-    ...(withWifi && wifiOn
+    ...(forQr && wifiOn
       ? [{ key: 'wifi', label: 'Joins Wi-Fi', value: wifiIssue ? 'Not in the code (see Wi-Fi above)' : ssid || 'No network name yet' }]
+      : []),
+    // Without the chosen configuration (server default, or the list didn't load), the code has none of its entries: say so.
+    ...(forQr && !selected
+      ? [{
+          key: 'qrExtras',
+          label: intl.formatMessage(setupMessages.label),
+          value: intl.formatMessage(
+            configs === null ? setupMessages.loading : configsFailed ? setupNotKnown.notLoaded : setupNotKnown.serverDefault,
+          ),
+        }]
+      : []),
+    ...(forQr && selected
+      ? [{
+          key: 'qrExtras',
+          label: intl.formatMessage(setupMessages.label),
+          value: qrExtras.error
+            ? intl.formatMessage(setupUnreadable, { summary: extrasText || intl.formatMessage(setupMessages.nothing) })
+            : qrExtras.ignored.length
+              ? intl.formatMessage(setupProtectedLeftOut, {
+                  summary: extrasText || intl.formatMessage(setupMessages.nothing),
+                  count: qrExtras.ignored.length,
+                })
+              : extrasText || intl.formatMessage(setupMessages.nothing),
+        }]
       : []),
     { key: 'use', label: 'Use', value: usesText(token?.maxUses ?? uses) },
     { key: 'expires', label: 'Expires', value: expiresValue },
@@ -507,12 +623,15 @@ export function EnrollPage() {
             <option value={cfgId}>Loading configurations…</option>
           ) : (
             <>
-              <option value="">{SERVER_SETTING}</option>
+              <option value="" disabled={noServerDefault}>
+                {serverDefault?.configurationId != null && serverDefault.name
+                  ? intl.formatMessage(serverDefaultText.named, { name: serverDefault.name })
+                  : intl.formatMessage(noServerDefault ? messages.noServerDefault : messages.serverSetting)}
+              </option>
               {configsFailed && cfgId ? <option value={cfgId}>{`Configuration #${cfgId}`}</option> : null}
               {configs.map((c) => (
                 <option key={String(c.id)} value={String(c.id)}>
                   {c.name}
-                  {String(c.id) === defaultId ? ' (default)' : ''}
                 </option>
               ))}
             </>
@@ -571,7 +690,10 @@ export function EnrollPage() {
                   spellCheck={false}
                 />
               </Field>
-              <Field label="Security">
+              <Field
+                label="Security"
+                help={intl.formatMessage(wifiMessages.securityHelp)}
+              >
                 <Select
                   value={wifiSec}
                   aria-describedby={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}

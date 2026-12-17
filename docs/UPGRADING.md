@@ -451,9 +451,10 @@ sends again the ones the server didn't take, and it reports how many a full buff
 server, which takes the first 100 of a check-in's events: the agent then sends at most 100 at a time
 ([VERSIONING](../proto/VERSIONING.md)).
 
-Agent 0.7.0 speaks protocol 1.13: it reports when a configured kiosk waits for the setup wizard. A kiosk held for the
-setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the new
-report ([VERSIONING](../proto/VERSIONING.md)).
+Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, and reports
+when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported. A kiosk held
+for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the
+new report ([VERSIONING](../proto/VERSIONING.md)).
 
 Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
 exited or credentials cleared while the older agent ran.
@@ -525,11 +526,38 @@ From 0.6.x, in this order:
   configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
 - **What the update changes in the database.** Configuration names get a unique index per customer. Commands and
   enrollment codes get columns for who made them; earlier rows stay *not recorded*. Commands also get columns for
-  Return to configured kiosk, and devices a column for when telemetry was last reported. Where a device has more than
+  Return to configured kiosk, and devices a column for when telemetry was last reported. Configurations get a column
+  for blocking accounts (`modifyAccounts`); existing configurations leave accounts unmanaged. Devices and the
+  configuration for new devices get a key to their configuration (see the next bullet). Where a device has more than
   one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
+- **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a
+  configuration are then refused, and the launcher creates no devices, until you choose one on **Settings**. Devices
+  an earlier version left on a deleted configuration stay on it. **Devices** doesn't list them and a save of them
+  changes nothing. To list them on a quick start:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT id, number FROM devices d WHERE configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
+  ```
+
+  To move them to a configuration, here the one with id 4 (only the devices of its customer move):
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE devices d SET configurationId = 4 WHERE customerId = (SELECT customerId FROM configurations WHERE id = 4) AND configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
+  ```
+
+  On a native install, run the same commands with `sudo -u postgres psql mdmesh`. Going back to 0.6.x keeps these
+  rules: deleting the configuration for new devices there fails with a general error.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
+- **The enrollment QR now uses a configuration's Extra QR parameters.** A configuration carried over from the upstream
+  project may hold entries there that the Enroll page's code ignored until now. Open its Enrollment section before
+  making codes: the editor says which entries go in the code, which are left out and which it can't check.
+- **Extra QR parameters are saved as one JSON object.** A configuration saved in this release keeps the field as an
+  object instead of members without braces. This release's legacy launcher QR (`LEGACY_DEVICE_API=1`) reads both
+  forms, an earlier release's reads only the members: after going back to an earlier release without restoring its
+  database, remove the outer braces from the field of each configuration saved since, or its legacy QR is not valid
+  JSON. The MDMesh agent's enrollment is not affected.
 
 ### v0.6.4
 

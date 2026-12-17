@@ -15,7 +15,8 @@ import { ThemeProvider } from '../ui/theme';
 import { ToastProvider } from '../ui/toast';
 import { newCallCount, pendingCalls } from './pending';
 
-function role(id: number, permissions: string[], superAdmin = false, deploymentAdmin = false): AuthUser {
+/** A signed-in user of a role with `permissions` (custom roles: ids other than the seeded ones). */
+export function role(id: number, permissions: string[], superAdmin = false, deploymentAdmin = false): AuthUser {
   return {
     id: 10 + id,
     login: `role-${id}`,

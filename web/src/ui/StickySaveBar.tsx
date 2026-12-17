@@ -4,11 +4,12 @@ import { cx } from './cx';
 import './StickySaveBar.css';
 
 /**
- * A sentence longer than this is "long": it moves to its own row at a wider bar (StickySaveBar.css). The config
- * editor's short sentences run up to about 90 characters (kiosk), its long ones from about 140 (agents too old).
- * A sentence that isn't plain text counts as long, so it never runs past two lines.
+ * A sentence longer than this is "long": it moves to its own row at a wider bar (StickySaveBar.css). Beside the count
+ * and buttons at the narrowest bar that keeps a short one there (43.5rem, about 39ch), two lines hold about 90
+ * characters of ordinary text; 80 leaves room for long words and wide digits. A sentence that isn't plain text counts
+ * as long, so it never runs past two lines.
  */
-const LONG_MESSAGE = 100;
+const LONG_MESSAGE = 80;
 
 export interface StickySaveBarProps {
   /** Number of changed fields; the bar renders nothing at 0. */

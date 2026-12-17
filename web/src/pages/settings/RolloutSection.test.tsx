@@ -152,6 +152,8 @@ describe('Agent rollout: a rollout newer than the server', () => {
     expect(navItem.querySelector('.v2-secnav__meta.is-alert')).toBeTruthy();
     const canaryStep = main().getByText('Canary').closest('li')!;
     expect(canaryStep.querySelector('.v2-rollout__state.is-alert')?.textContent).toBe('Stalled');
+    expect(canaryStep.textContent).toMatch(/1 updated · 1 waiting on a newer server/);
+    expect(canaryStep.textContent).not.toMatch(/waiting to check in|installing/);
     const cancel = main().getByRole('button', { name: 'Cancel rollout' });
     expect(note.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -166,6 +168,8 @@ describe('Agent rollout: a rollout newer than the server', () => {
     expect(note.textContent).toMatch(/Finish the rollout, or update the server to 0\.5\.0\.$/);
     const fleetStep = main().getByText('Everyone else').closest('li')!;
     expect(fleetStep.querySelector('.v2-rollout__state.is-alert')?.textContent).toBe('Stalled');
+    expect(fleetStep.textContent).toMatch(/1 updated · 2 waiting on a newer server/);
+    expect(fleetStep.textContent).not.toMatch(/installing/);
     const finish = main().getByRole('button', { name: 'Finish rollout' });
     expect(note.compareDocumentPosition(finish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(main().queryByRole('button', { name: 'Cancel rollout' })).toBeNull();

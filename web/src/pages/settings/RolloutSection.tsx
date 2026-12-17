@@ -60,11 +60,16 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const eligibleOf = (c: RolloutCounts) => Math.max(0, c.total - c.ineligible);
 const cohortDone = (c: RolloutCounts) => eligibleOf(c) > 0 && c.pending === 0 && c.outstanding === 0;
 
-/** "1 updated · 1 installing · 2 waiting to check in · 1 too old to update itself". */
-function cohortNote(c: RolloutCounts): string {
+/** "1 updated · 1 installing · 2 waiting to check in · 1 too old to update itself". Stalled, nothing installs, so
+ *  the devices not yet updated are "waiting on a newer server". */
+function cohortNote(c: RolloutCounts, stalled = false): string {
   const parts = [`${c.updated} updated`];
-  if (c.pending > 0) parts.push(`${c.pending} installing`);
-  if (c.outstanding > 0) parts.push(`${c.outstanding} waiting to check in`);
+  if (stalled) {
+    if (c.pending + c.outstanding > 0) parts.push(`${c.pending + c.outstanding} waiting on a newer server`);
+  } else {
+    if (c.pending > 0) parts.push(`${c.pending} installing`);
+    if (c.outstanding > 0) parts.push(`${c.outstanding} waiting to check in`);
+  }
   if (c.ineligible > 0) parts.push(`${c.ineligible} too old to update ${c.ineligible === 1 ? 'itself' : 'themselves'}`);
   return parts.join(' · ');
 }
@@ -86,6 +91,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
   const c = r.progress.canary;
   const f = r.progress.fleet;
   const canaryOk = cohortDone(c) || r.stage === 'fleet';
+  const canaryStalled = stalled && r.stage === 'canary';
   const out: RolloutStep[] = [
     {
       key: 'canary',
@@ -95,9 +101,9 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       stateTone: canaryOk ? 'ok' : eligibleOf(c) === 0 ? 'warn' : stalled ? 'alert' : 'warn',
       active: r.stage === 'canary',
       done: c.updated,
-      busy: c.pending,
+      busy: canaryStalled ? 0 : c.pending,
       total: eligibleOf(c),
-      note: cohortNote(c),
+      note: cohortNote(c, canaryStalled),
     },
   ];
   if (r.stage === 'fleet' && f) {
@@ -111,9 +117,9 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       stateTone: done ? 'ok' : stalled ? 'alert' : 'warn',
       active: true,
       done: f.updated,
-      busy: f.pending,
+      busy: stalled ? 0 : f.pending,
       total: fe,
-      note: f.total === 0 ? 'No other devices.' : cohortNote(f),
+      note: f.total === 0 ? 'No other devices.' : cohortNote(f, stalled),
     });
   } else if (wholeFleet) {
     out.push({

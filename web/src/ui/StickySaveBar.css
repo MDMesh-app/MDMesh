@@ -19,6 +19,10 @@
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
   container: v2-savebar / inline-size;
 }
+/* The bar's place while it isn't there, so the page keeps its height when it goes (a one-row bar until one was drawn). */
+.v2 .v2-savebar-space {
+  height: calc(var(--control-lg) + 2 * var(--space-3) + 2 * var(--hairline));
+}
 /* Saved or discarded: it drops back the way it came (useExit unmounts it after). */
 .v2 .v2-savebar--leaving {
   pointer-events: none;

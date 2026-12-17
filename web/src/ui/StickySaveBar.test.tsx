@@ -99,6 +99,26 @@ describe('StickySaveBar', () => {
     });
   });
 
+  // Scrolled to the bottom of the editor, Discard took the bar's 114px out of the page, so the page jumped up.
+  it('holds its place at the end of the page while it is gone, at the height it was drawn', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('v2-savebar') ? 98 : 0;
+    });
+    const { rerender, container } = render(<StickySaveBar count={0} onDiscard={noop} onSave={noop} />);
+    const space = () => container.querySelector<HTMLElement>('.v2-savebar-space');
+    // Before any change: a one-row bar's height, from the stylesheet.
+    expect(space()?.getAttribute('aria-hidden')).toBe('true');
+    expect(space()?.style.height).toBe('');
+    rerender(<StickySaveBar count={1} onDiscard={noop} onSave={noop} />);
+    expect(space()).toBeNull();
+    rerender(<StickySaveBar count={0} onDiscard={noop} onSave={noop} />);
+    expect(container.querySelector('.v2-savebar')).toBeNull();
+    expect(space()?.style.height).toBe('98px');
+  });
+
   // Discard took focus to the page body as the bar went inert, so the next Tab started over at "Skip to content".
   describe('focus on Discard', () => {
     const motion = (on: boolean) =>

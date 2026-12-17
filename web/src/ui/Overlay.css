@@ -18,6 +18,14 @@
 .v2 .v2-tooltip[data-state='closed'] {
   animation: v2-fade-out var(--dur-exit) var(--ease);
 }
+/* Opened by the pointer, the tip trails it: useFollowPointer sets its transform, so Radix's placement steps aside. */
+.v2 [data-radix-popper-content-wrapper]:has(> .v2-tooltip--follow) {
+  transform: none !important;
+}
+.v2 .v2-tooltip--follow {
+  pointer-events: none;
+  will-change: transform;
+}
 .v2 .v2-popover {
   --surface: var(--surface-raised);
 

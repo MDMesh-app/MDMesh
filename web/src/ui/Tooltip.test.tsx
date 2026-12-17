@@ -56,3 +56,93 @@ describe('Tooltip around a control that can be disabled', () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
   });
 });
+
+describe('Tooltip placement', () => {
+  const tip = () => document.querySelector<HTMLElement>('.v2-tooltip');
+  const hover = (el: Element, x: number, y: number, pointerType = 'mouse') =>
+    fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerType });
+  /** Answers `matches` for the queries given, as a browser with those settings would. */
+  function mediaMatching(...queries: string[]) {
+    const plain = window.matchMedia;
+    const set = (value: typeof plain) => Object.defineProperty(window, 'matchMedia', { configurable: true, value });
+    set((query: string) => ({ ...plain(query), matches: queries.includes(query) }));
+    return () => set(plain);
+  }
+
+  it('opened by the pointer, starts below-right of it and follows it', async () => {
+    render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50);
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Kiosk');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(true);
+    expect(tip()!.style.transform).toBe('translate3d(112px, 70px, 0px)');
+    hover(screen.getByRole('button', { name: 'Glyph' }), 140, 60);
+    await waitFor(() => expect(tip()!.style.transform).toBe('translate3d(152px, 80px, 0px)'));
+  });
+
+  it('keeps inside the window, and goes above the pointer when there is no room below', async () => {
+    const size = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 80 });
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 24 });
+    try {
+      render(
+        <Tooltip content="Kiosk">
+          <button type="button">Glyph</button>
+        </Tooltip>,
+      );
+      hover(screen.getByRole('button', { name: 'Glyph' }), window.innerWidth - 4, window.innerHeight - 8);
+      await screen.findByRole('tooltip');
+      // x: the window less the tip and 8px; y: the tip's height and 10px above the pointer.
+      expect(tip()!.style.transform).toBe(
+        `translate3d(${window.innerWidth - 88}px, ${window.innerHeight - 8 - 34}px, 0px)`,
+      );
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', size.offsetWidth);
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', size.offsetHeight);
+    }
+  });
+
+  it('opened by keyboard focus, sits beside the control and stays put', async () => {
+    render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => screen.getByRole('button', { name: 'Glyph' }).focus());
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Kiosk');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(false);
+    expect(tip()!.style.transform).toBe('');
+  });
+
+  it('with reduced motion, sits beside the control even when the pointer opened it', async () => {
+    const restore = mediaMatching('(prefers-reduced-motion: reduce)');
+    try {
+      render(
+        <Tooltip content="Kiosk">
+          <button type="button">Glyph</button>
+        </Tooltip>,
+      );
+      hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50);
+      await screen.findByRole('tooltip');
+      expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(false);
+      expect(tip()!.style.transform).toBe('');
+    } finally {
+      restore();
+    }
+  });
+
+  it('opens none for touch', async () => {
+    render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50, 'touch');
+    await act(() => new Promise((r) => setTimeout(r, 600)));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});

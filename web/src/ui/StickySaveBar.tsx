@@ -3,6 +3,13 @@ import { Button } from './Button';
 import { cx } from './cx';
 import './StickySaveBar.css';
 
+/**
+ * A sentence longer than this is "long": it moves to its own row at a wider bar (StickySaveBar.css). The config
+ * editor's short sentences run up to about 90 characters (kiosk), its long ones from about 140 (agents too old).
+ * A sentence that isn't plain text counts as long, so it never runs past two lines.
+ */
+const LONG_MESSAGE = 100;
+
 export interface StickySaveBarProps {
   /** Number of changed fields; the bar renders nothing at 0. */
   count: number;
@@ -64,8 +71,14 @@ export function StickySaveBar({
   }, [visible]);
 
   if (!visible) return null;
+  const long = message ? typeof message !== 'string' || message.length > LONG_MESSAGE : false;
   return (
-    <div ref={ref} role="region" aria-label="Unsaved changes" className={cx('v2-savebar', className)}>
+    <div
+      ref={ref}
+      role="region"
+      aria-label="Unsaved changes"
+      className={cx('v2-savebar', long && 'v2-savebar--long', className)}
+    >
       <span className="v2-savebar__count" aria-live="polite">
         <span className="v2-savebar__dot" aria-hidden="true" />
         {count === 1 ? '1 unsaved change' : `${count} unsaved changes`}

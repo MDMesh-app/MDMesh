@@ -7,7 +7,9 @@ import './Button.css';
 /**
  * - `primary`: the one main action of a page, card or dialog (ink fill)
  * - `secondary`: every other action (a tonal fill). `subtle` is the same (the device's remote-action tiles).
- * - `ghost`: quiet text action (toolbars, card headers): bare until hovered
+ * - `ghost`: quiet text action (toolbars, card headers, row actions): the same tonal fill, so it reads as a button
+ *   at rest. In a dialog footer, the save bar or a notice's actions, beside a filled button, every quiet button
+ *   (Cancel, Discard, Later) goes bare (Button.css).
  * - `danger`: a destructive action that opens a confirmation ("Delete"): red text on a red tint
  * - `danger-primary`: the confirmation of an irreversible action ("Factory reset", "Delete configuration"): red fill
  */

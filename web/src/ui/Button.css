@@ -1,6 +1,6 @@
 /* Buttons: three heights (32 / 36 / 40) set by `height`, UI-size 500 labels. Filled or bare, never outlined: primary is
-   ink with a lit top edge, secondary and subtle a tonal fill, ghost bare until hovered, danger a red tint and
-   danger-primary red. One hover (a step darker), one press (a short sink) and one disabled fill for every variant.
+   ink with a lit top edge, secondary, subtle and ghost a tonal fill, danger a red tint and danger-primary red. A quiet
+   button goes bare only beside a filled one (Cancel, Discard; see the end of the variants). One hover (a step darker), one press (a short sink) and one disabled fill for every variant.
    The transparent hairline keeps every size as it was and shows as an edge in forced colours. See Button.tsx. */
 .v2 .v2-btn {
   display: inline-flex;
@@ -76,14 +76,11 @@
 .v2 .v2-btn--secondary,
 .v2 .v2-btn--secondary:hover,
 .v2 .v2-btn--subtle,
-.v2 .v2-btn--subtle:hover {
-  background: var(--fill);
-  color: var(--ink);
-}
+.v2 .v2-btn--subtle:hover,
 .v2 .v2-btn--ghost,
 .v2 .v2-btn--ghost:hover {
-  background: transparent;
-  color: var(--text-2);
+  background: var(--fill);
+  color: var(--ink);
 }
 .v2 .v2-btn--danger,
 .v2 .v2-btn--danger:hover {
@@ -103,12 +100,8 @@
   .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):hover {
     background: var(--danger-hover);
   }
-  .v2 :is(.v2-btn--secondary, .v2-btn--subtle):not(:disabled, [aria-disabled='true']):hover {
+  .v2 :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):hover {
     background: var(--fill-hover);
-  }
-  .v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):hover {
-    background: var(--hover);
-    color: var(--ink);
   }
   .v2 .v2-btn--danger:not(:disabled, [aria-disabled='true']):hover {
     background: var(--alert-soft-hover);
@@ -125,12 +118,8 @@
 .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):active {
   background: var(--danger-hover);
 }
-.v2 :is(.v2-btn--secondary, .v2-btn--subtle):not(:disabled, [aria-disabled='true']):active {
+.v2 :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):active {
   background: var(--fill-pressed);
-}
-.v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):active {
-  background: var(--pressed);
-  color: var(--ink);
 }
 .v2 .v2-btn--danger:not(:disabled, [aria-disabled='true']):active {
   background: var(--alert-soft-hover);
@@ -144,14 +133,28 @@
   box-shadow: none;
   cursor: default;
 }
-.v2 .v2-btn--ghost:is(:disabled, [aria-disabled='true']) {
-  background: transparent;
-}
 .v2 .v2-btn:is(:disabled, [aria-disabled='true']) .v2-btn__icon {
   color: inherit;
 }
 .v2 .v2-btn.is-pending {
   cursor: progress;
+}
+
+/* ---- beside a filled button, a quiet one is its alternative and goes bare: Cancel in a dialog, Discard in the save
+   bar, Later in a notice. Alone it keeps its fill, so it reads as a button at rest. ---- */
+.v2 :is(.v2-modal__foot, .v2-savebar__actions, .v2-notice__action):has(.v2-btn:is(.v2-btn--primary, .v2-btn--danger-primary, .v2-btn--danger))
+  :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost) {
+  background: transparent;
+}
+@media (hover: hover) {
+  .v2 :is(.v2-modal__foot, .v2-savebar__actions, .v2-notice__action):has(.v2-btn:is(.v2-btn--primary, .v2-btn--danger-primary, .v2-btn--danger))
+    :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):hover {
+    background: var(--hover);
+  }
+}
+.v2 :is(.v2-modal__foot, .v2-savebar__actions, .v2-notice__action):has(.v2-btn:is(.v2-btn--primary, .v2-btn--danger-primary, .v2-btn--danger))
+  :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):active {
+  background: var(--pressed);
 }
 
 /* ---- a pending label: both labels in one cell, the other one hidden, so the width never changes ---- */

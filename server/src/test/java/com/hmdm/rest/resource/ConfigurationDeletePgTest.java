@@ -4,6 +4,7 @@
 package com.hmdm.rest.resource;
 
 import com.hmdm.event.EventService;
+import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.notification.PushService;
 import com.hmdm.persistence.AgentEnrollmentDAO;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
@@ -23,6 +24,7 @@ import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
+import com.hmdm.rest.json.LookupItem;
 import com.hmdm.rest.json.Response;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
@@ -198,6 +200,35 @@ public class ConfigurationDeletePgTest {
     }
 
     @Test
+    public void aSaveOfADeviceLeftOnADeletedConfigurationIsNotFoundAndChangesNothing() throws Exception {
+        // As an earlier version left it: the key came later, NOT VALID, so the device still names the configuration
+        int gone = DB.configuration(customer, "Gone");
+        int stranded = device("stranded", gone);
+        int front = DB.scalar("INSERT INTO groups (name, customerId) VALUES ('Front', " + customer + ") RETURNING id");
+        DB.sql("ALTER TABLE devices DROP CONSTRAINT devices_configurationid_fkey",
+                "DELETE FROM configurations WHERE id = " + gone,
+                "ALTER TABLE devices ADD CONSTRAINT devices_configurationid_fkey FOREIGN KEY (configurationId) "
+                        + "REFERENCES configurations (id) NOT VALID");
+        Device save = new Device();
+        save.setId(stranded);
+        save.setNumber("stranded-" + customer);
+        save.setDescription("edited");
+        save.setConfigurationId(gone);
+        save.setGroups(Collections.singletonList(new LookupItem(front, "Front")));
+
+        String refused = answer(asUser(() -> devices().updateDevice(save)).call());
+        assertEquals("its groups unchanged", 0, DB.scalar("SELECT count(*) FROM deviceGroups WHERE deviceId = "
+                + stranded));
+        assertEquals("null", DB.text("SELECT coalesce(description, 'null') FROM devices WHERE id = " + stranded));
+        assertEquals(NOT_FOUND, refused);
+
+        save.setConfigurationId(lobby);   // moved to a configuration, it saves
+        assertEquals("OK null", answer(asUser(() -> devices().updateDevice(save)).call()));
+        assertEquals(1, DB.scalar("SELECT count(*) FROM deviceGroups WHERE deviceId = " + stranded));
+        assertEquals(lobby, DB.scalar("SELECT configurationId FROM devices WHERE id = " + stranded));
+    }
+
+    @Test
     public void aCodeForADeletedConfigurationIsNotFound() throws Exception {
         AgentEnrollmentToken body = new AgentEnrollmentToken();
         body.setConfigurationId(lobby);
@@ -308,7 +339,7 @@ public class ConfigurationDeletePgTest {
     private static DeviceResource devices() {
         return new DeviceResource(DB.get(DeviceDAO.class), DB.get(ConfigurationDAO.class),
                 new PushService(null, null, null, null, false), null, DB.get(CommonDAO.class),
-                DB.get(UnsecureDAO.class), null);
+                DB.get(UnsecureDAO.class), new AgentWakeHub(null));   // no agent connected: wakes no one
     }
 
     private static AgentAdminResource admin() {

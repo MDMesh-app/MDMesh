@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
 import { cx } from './cx';
+import { useExit } from './useExit';
 import './StickySaveBar.css';
 
 /**
@@ -33,7 +34,8 @@ export interface StickySaveBarProps {
 /**
  * Unsaved-changes bar: sticky 16px above the viewport bottom inside the content column, a floating bar (--elev-2,
  * --radius-control). `role="region"` named "Unsaved changes". While mounted it sets
- * scroll-padding-bottom so a focused field never hides under it (WCAG 2.4.11).
+ * scroll-padding-bottom so a focused field never hides under it (WCAG 2.4.11). On Save or Discard it pops out as it
+ * was, hidden from assistive tech and input, rather than vanishing mid-frame.
  */
 export function StickySaveBar({
   count,
@@ -50,6 +52,10 @@ export function StickySaveBar({
 }: StickySaveBarProps) {
   const ref = useRef<HTMLDivElement>(null);
   const visible = count > 0;
+  const { mounted, leaving, onAnimationEnd } = useExit(visible);
+  // What the bar last said, kept while it leaves (the count is 0 by then).
+  const last = useRef({ count, message, busy });
+  if (visible) last.current = { count, message, busy };
 
   useEffect(() => {
     if (!visible || !ref.current) return;
@@ -71,22 +77,26 @@ export function StickySaveBar({
     };
   }, [visible]);
 
-  if (!visible) return null;
-  const long = message ? typeof message !== 'string' || message.length > LONG_MESSAGE : false;
+  if (!mounted) return null;
+  const shown = last.current;
+  const long = shown.message ? typeof shown.message !== 'string' || shown.message.length > LONG_MESSAGE : false;
   return (
     <div
       ref={ref}
-      role="region"
-      aria-label="Unsaved changes"
-      className={cx('v2-savebar', long && 'v2-savebar--long', className)}
+      role={leaving ? undefined : 'region'}
+      aria-label={leaving ? undefined : 'Unsaved changes'}
+      aria-hidden={leaving || undefined}
+      inert={leaving}
+      onAnimationEnd={onAnimationEnd}
+      className={cx('v2-savebar', long && 'v2-savebar--long', leaving && 'v2-savebar--leaving', className)}
     >
-      <span className="v2-savebar__count" aria-live="polite">
+      <span className="v2-savebar__count" aria-live={leaving ? undefined : 'polite'}>
         <span className="v2-savebar__dot" aria-hidden="true" />
-        {count === 1 ? '1 unsaved change' : `${count} unsaved changes`}
+        {shown.count === 1 ? '1 unsaved change' : `${shown.count} unsaved changes`}
       </span>
-      {message ? <span className="v2-savebar__msg">{message}</span> : null}
+      {shown.message ? <span className="v2-savebar__msg">{shown.message}</span> : null}
       <div className="v2-savebar__actions">
-        <Button size="lg" onClick={onDiscard} disabled={busy}>
+        <Button size="lg" onClick={onDiscard} disabled={shown.busy}>
           {discardLabel}
         </Button>
         <Button
@@ -96,7 +106,7 @@ export function StickySaveBar({
           onClick={onSave}
           disabled={saveDisabled}
           disabledReason={saveDisabledReason}
-          pending={busy}
+          pending={shown.busy}
           pendingLabel={busyLabel}
         >
           {saveLabel}

@@ -19,6 +19,11 @@
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
   container: v2-savebar / inline-size;
 }
+/* Saved or discarded: it drops back the way it came (useExit unmounts it after). */
+.v2 .v2-savebar--leaving {
+  pointer-events: none;
+  animation: v2-pop-out var(--dur-exit) var(--ease) both;
+}
 .v2 .v2-savebar__count {
   display: inline-flex;
   align-items: center;

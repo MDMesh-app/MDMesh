@@ -322,8 +322,8 @@
   padding-bottom: var(--space-3);
 }
 
-/* Narrow screens: each assigned app is a stacked row (name and Remove, then its On devices select and Show in
-   kiosk), so the controls stay on screen instead of scrolling inside a 600 px table. */
+/* Narrow screens: each assigned app is a stacked row (the name, its On devices select and Remove on one line, Show in
+   kiosk under the select), so the controls stay on screen instead of scrolling inside a 600 px table. */
 @media (max-width: 640px) {
   .v2 .v2-cfged-appsbar__search {
     flex-basis: 100%;
@@ -345,10 +345,8 @@
   }
   .v2 .v2-cfged-apps .v2-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'app rm'
-      'action kiosk';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'app action rm';
     align-items: center;
     gap: var(--space-2) var(--space-3);
     height: auto;
@@ -358,6 +356,11 @@
     display: block;
     width: auto;
     padding: 0;
+  }
+  .v2 .v2-cfged-apps .v2-table tbody tr:has(> .v2-cfged-apps__kiosk) {
+    grid-template-areas:
+      'app action rm'
+      'app kiosk kiosk';
   }
   .v2 .v2-cfged-apps .v2-table td.v2-table__empty {
     grid-column: 1 / -1;
@@ -375,7 +378,6 @@
   }
   .v2 .v2-cfged-apps__kiosk {
     grid-area: kiosk;
-    justify-self: end;
   }
   .v2 .v2-cfged-apps__rm {
     grid-area: rm;

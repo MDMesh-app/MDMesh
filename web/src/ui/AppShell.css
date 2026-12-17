@@ -1,4 +1,4 @@
-/* Shell: a sticky 220px sidebar and a left-anchored page column (max 1440, 24px gutters). */
+/* Shell: a sticky --sidebar-w sidebar and a left-anchored page column (max 1440, 24px gutters). */
 .v2 .v2-shell {
   min-height: 100vh;
   display: flex;
@@ -14,8 +14,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border-right: var(--hairline) solid var(--border);
+  background: var(--app); /* on the page tone, no rule beside it: the page's cards carry the depth */
   z-index: var(--z-sticky);
 }
 .v2 .v2-shell__mainwrap {

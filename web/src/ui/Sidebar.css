@@ -1,12 +1,14 @@
-/* Sidebar: --sidebar-w wide, --nav-item rows at the UI size with --icon-nav icons; footer = update card + account row. */
+/* Sidebar: --sidebar-w wide on the page tone, --nav-item rows at the UI size with --icon-nav icons, in labelled groups;
+   footer = update card + account row. One 4px scale: 12 outside and 12 inside, so every left edge (mark, label, icon,
+   avatar) is at 24; items 4 apart; 20 above a group label and 4 below it; the mark row (36) level with the page title. */
 .v2 .v2-sidebar {
   height: 100%;
   min-height: 100%;
-  padding: var(--space-3) var(--space-2);
+  /* The mark row's middle is level with the page title's (both start at the page gutter). */
+  padding: calc(var(--page-gutter) + (var(--lh-page) - var(--control-md)) / 2) var(--space-3) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  background: var(--surface);
+  background: var(--app);
   color: var(--text);
 }
 
@@ -14,7 +16,8 @@
   display: flex;
   align-items: center;
   height: var(--control-md);
-  padding: 0 var(--space-2);
+  margin-bottom: calc(var(--space-4) + var(--space-1));
+  padding: 0 var(--space-3);
   border-radius: var(--radius-control);
   text-decoration: none;
   color: var(--ink);
@@ -52,7 +55,29 @@
 .v2 .v2-sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: var(--hairline);
+}
+/* A group's quiet name: mono caps on the icon edge; it names its list (aria-labelledby). */
+.v2 .v2-sidebar__label {
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+.v2 .v2-sidebar__group + .v2-sidebar__label {
+  margin-top: calc(var(--space-4) + var(--space-1));
+}
+.v2 .v2-sidebar__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .v2 .v2-navitem {
   display: flex;
@@ -67,7 +92,7 @@
   background: transparent;
   color: var(--text-2);
   font-weight: var(--weight-regular);
-  transition-property: background-color, color;
+  transition-property: background-color, color, box-shadow;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
@@ -92,9 +117,10 @@
 .v2 .v2-navitem:not(.is-active):active {
   background: var(--pressed);
 }
-/* The current page: a fill, ink text and icon, and the medium weight (no outline). */
+/* The current page: raised like a selected segment (so it differs from hover), ink text and icon, the medium weight. */
 .v2 .v2-navitem.is-active {
-  background: var(--surface-2);
+  background: var(--seg-selected);
+  box-shadow: var(--elev-1);
   color: var(--ink);
   font-weight: var(--weight-medium);
 }
@@ -104,7 +130,11 @@
 .v2 .v2-navitem__label {
   flex: 1 1 auto;
 }
+/* In the phone drawer there is no page title beside it, and every row is a full touch target. */
 @media (max-width: 860px) {
+  .v2 .v2-sidebar {
+    padding-top: var(--space-6);
+  }
   .v2 .v2-navitem {
     min-height: var(--touch);
   }
@@ -118,9 +148,10 @@
 
 .v2 .v2-sidebar__foot {
   margin-top: auto;
+  padding-top: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 /* Server-update card: a compact inset card above the account row. */
@@ -129,7 +160,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
-  margin: 0 var(--space-1) var(--space-2);
+  margin: 0;
   padding: var(--space-3);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
@@ -201,34 +232,37 @@
   background: var(--pressed);
 }
 
-/* Account row: avatar initial, login, chevron; its menu holds the theme switch and Sign out. */
+/* Account row: a filled control (the secondary button's fill and press), so it reads as pressable at rest without an
+   outline: avatar initial, name over role, chevron. Its menu holds the server, the theme, Change password and Sign out.
+   The transparent hairline is its edge in forced colours, as on Button. */
 .v2 .v2-account {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   width: 100%;
-  height: var(--control-md);
-  padding: 0 var(--space-2) 0 var(--space-1);
-  border: 0;
+  height: calc(var(--space-6) * 2); /* 48: the avatar, or two lines, with room around them */
+  padding: 0 calc(var(--space-3) - var(--hairline)); /* the avatar's edge at 24, with the hairline */
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-2);
+  background: var(--fill);
+  color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease);
-}
-.v2 .v2-account[data-state='open'] {
-  background: var(--hover);
-  color: var(--ink);
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-account:hover {
-    background: var(--hover);
-    color: var(--ink);
+    background: var(--fill-hover);
   }
 }
 .v2 .v2-account:active {
-  background: var(--pressed);
+  background: var(--fill-pressed);
+  transform: scale(var(--press-scale));
+}
+.v2 .v2-account[data-state='open'] {
+  background: var(--fill-pressed);
 }
 .v2 .v2-account__avatar {
   flex: 0 0 auto;
@@ -238,26 +272,104 @@
   width: var(--control-xs);
   height: var(--control-xs);
   border-radius: var(--radius-full);
-  background: var(--surface-2);
-  border: var(--hairline) solid var(--border);
-  color: var(--text-2);
+  background: var(--ink);
+  color: var(--on-ink);
   font-size: var(--text-caps);
   line-height: var(--lh-caps);
   font-weight: var(--weight-medium);
 }
-.v2 .v2-account__name {
+.v2 .v2-account__who {
   flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+.v2 .v2-account__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--ink);
+  font-size: var(--text-ui);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-account__role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
 }
 .v2 .v2-account > svg {
   flex: 0 0 auto;
-  color: var(--secondary);
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-2);
 }
-@media (max-width: 860px) {
-  .v2 .v2-account {
-    min-height: var(--touch);
+
+/* Its menu: the server line, then the theme as a segmented track (the choice shows at once, the menu stays open). */
+.v2 .v2-acctmenu {
+  min-width: var(--radix-dropdown-menu-trigger-width);
+}
+.v2 .v2-acctmenu__who {
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.v2 .v2-acctmenu__theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: 0 var(--space-2);
+  color: var(--text);
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+}
+.v2 .v2-acctmenu__seg {
+  display: inline-flex;
+  gap: var(--hairline);
+  padding: calc(var(--space-1) / 2 - var(--hairline));
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--fill);
+}
+.v2 .v2-acctmenu__segitem {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-xs);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-chip);
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition-property: background-color, color, box-shadow;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
+}
+.v2 .v2-acctmenu__segitem[data-highlighted] {
+  color: var(--ink);
+}
+.v2 .v2-acctmenu__segitem:focus-visible {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: calc(var(--indicator) * -1);
+}
+.v2 .v2-acctmenu__segitem[data-state='checked'] {
+  background: var(--seg-selected);
+  box-shadow: var(--elev-1);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+@media (forced-colors: active) {
+  .v2 .v2-acctmenu__segitem[data-state='checked'] {
+    outline: var(--indicator) solid Highlight;
+    outline-offset: calc(var(--indicator) * -1);
   }
 }

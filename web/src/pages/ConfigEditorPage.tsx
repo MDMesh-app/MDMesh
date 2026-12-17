@@ -541,7 +541,7 @@ function Editor({
   const changedIn = (sec: SectionId) => {
     let n = 0;
     for (const k of changed) {
-      if (k === 'applications') n += sec === 'apps' ? 1 : 0;
+      if (k === 'applications' || k === 'existingKioskApps') n += sec === 'apps' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }

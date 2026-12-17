@@ -195,6 +195,9 @@
   "configurations.existingApps.scanError": {
     "defaultMessage": "The device did not return a scan. Check that it is connected and try again."
   },
+  "configurations.existingApps.scanPermission": {
+    "defaultMessage": "You need permission to edit devices to request a new scan."
+  },
   "configurations.existingApps.scanning": {
     "defaultMessage": "Scanning…"
   },

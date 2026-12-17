@@ -26,8 +26,11 @@ public class ExistingKioskAppsPgTest {
 
         Configuration copy = configurations.getConfigurationById(config.getId()).newCopy();
         copy.setName("Existing apps copy");
+        copy.setExtensions(null);
         configurations.insertConfiguration(copy);
-        assertEquals("Meet", configurations.getConfigurationById(copy.getId()).getExistingKioskApps().path(meet).asText());
+        Configuration savedCopy = configurations.getConfigurationById(copy.getId());
+        assertEquals("Meet", savedCopy.getExistingKioskApps().path(meet).asText());
+        assertEquals(JsonNodeFactory.instance.objectNode(), savedCopy.getExtensions());
 
         config.setExistingKioskApps(null);
         configurations.updateConfiguration(config);

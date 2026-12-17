@@ -2,12 +2,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { renderInConsole, settled, stubApi } from '../../test/console';
+import { renderInConsole, role, settled, stubApi } from '../../test/console';
 import { ConfigEditorPage } from '../ConfigEditorPage';
 import { ExistingKioskApps } from './ExistingKioskApps';
 
 describe('existing kiosk apps', () => {
-  it('adds the exact package from a device scan and removes only the configuration entry', async () => {
+  it.each([true, false])('adds from saved scans with edit_devices=%s', async (canScan) => {
     const meet = 'com.google.android.apps.tachyon';
     const fetch = stubApi((url) => {
       if (url.endsWith('/devices/search')) {
@@ -26,12 +26,15 @@ describe('existing kiosk apps', () => {
       return <ExistingKioskApps configurationId={2} selected={selected}
         managedPackages={new Set(['com.google.android.apps.meetings'])} readOnly={false} onChange={setSelected} />;
     }
-    renderInConsole(<Editor />);
+    renderInConsole(<Editor />, { user: role(16, canScan ? ['configurations', 'edit_devices'] : ['configurations']) });
 
     fireEvent.click(screen.getByRole('button', { name: 'Add from device scan' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(meet)).toBeTruthy();
     expect(within(dialog).queryByText('Background only')).toBeNull();
+    const scanButton = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Scan now' });
+    expect(scanButton.disabled).toBe(!canScan);
+    if (!canScan) expect(within(dialog).getByText(/need permission to edit devices/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Meet to kiosk' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
@@ -70,6 +73,8 @@ describe('existing kiosk apps', () => {
     const picker = await screen.findByRole('dialog');
     fireEvent.click(await within(picker).findByRole('button', { name: 'Add Meet to kiosk' }));
     fireEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+    const sections = screen.getByRole('navigation', { name: 'Sections' });
+    expect(within(sections).getByRole('link', { name: /^Apps\s*1 changed$/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save and apply' }));
     const confirm = screen.queryByRole('dialog');
     if (confirm) fireEvent.click(within(confirm).getByRole('button', { name: 'Save and apply' }));

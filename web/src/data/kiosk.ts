@@ -115,6 +115,7 @@ const kioskApp = (a: ConfigApp) => typeof a.pkg === 'string' && a.pkg.trim() !==
  * The kiosk a configuration defines, or null when its kiosk mode is off. Follows the server's DesiredConfigBuilder.kiosk
  * (common/src/main/java/com/hmdm/util/DesiredConfigBuilder.java) for what the dialogs show:
  * - the main app is the app whose usedVersionId equals mainAppId (an applicationVersions.id, not an applications.id);
+ * - scanned apps join the list unless a managed app controls that package, even if the managed app is hidden;
  * - the apps: the main app first, then every other kiosk app by package name, de-duplicated, in Java's TreeSet order
  *   (UTF-16 code units, which is also what Array.prototype.sort does);
  * - single (pinned) when the main app is the only app, otherwise the launcher grid;
@@ -134,7 +135,11 @@ export function configuredKiosk(cfg: Configuration, apps: ConfigApp[]): Configur
     const pkg = a.pkg!.trim();
     if (!names.has(pkg)) names.set(pkg, a.name || pkg);
   }
-  const others = [...new Set(eligible.map((a) => a.pkg!.trim()))].filter((p) => p !== mainPkg).sort();
+  const managedPackages = new Set(apps.map((a) => a.pkg?.trim()));
+  for (const [pkg, label] of Object.entries(cfg.existingKioskApps ?? {})) {
+    if (!managedPackages.has(pkg)) names.set(pkg, label);
+  }
+  const others = [...names.keys()].filter((p) => p !== mainPkg).sort();
   const allowed = mainPkg ? [mainPkg, ...others] : others;
   return {
     mode: mainPkg && allowed.length === 1 ? 'single' : 'launcher',

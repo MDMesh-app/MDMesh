@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { getLatestScan, scanApps, type ScanSnapshot } from '../../api/deviceApps';
 import { searchDevices, type DeviceView } from '../../api/devices';
+import { CORE_ACTION_ACCESS } from '../../ext/core/access';
+import { usePermission } from '../../ext/permissions';
 import { Button, Callout, Field, Input, Modal, Select } from '../../ui';
 import { fmtDateTime } from '../../ui/format';
 
@@ -84,6 +86,7 @@ function ExistingAppsPicker({ configurationId, selected, managedPackages, onClos
   onAdd: (pkg: string, label: string) => void;
 }) {
   const intl = useIntl();
+  const canScan = usePermission(CORE_ACTION_ACCESS.editDevices);
   const [page, setPage] = useState(1);
   const [devices, setDevices] = useState<DeviceView[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -130,7 +133,7 @@ function ExistingAppsPicker({ configurationId, selected, managedPackages, onClos
 
   async function runScan() {
     const signal = scanRequest.current?.signal;
-    if (!device || !signal || signal.aborted) return;
+    if (!canScan || !device || !signal || signal.aborted) return;
     setScanError(false);
     setScanning(true);
     try {
@@ -183,11 +186,12 @@ function ExistingAppsPicker({ configurationId, selected, managedPackages, onClos
             {loadingScan ? <p><FormattedMessage id="configurations.existingApps.loadingScan" defaultMessage="Loading saved scan…" /></p>
               : scan?.scannedAt ? <p><FormattedMessage id="configurations.existingApps.scanDate" defaultMessage="Saved scan from {date}" values={{ date: fmtDateTime(scan.scannedAt) }} /></p>
                 : !scan && <p><FormattedMessage id="configurations.existingApps.noScan" defaultMessage="No saved app scan for this device." /></p>}
-            <Button size="sm" onClick={() => void runScan()} disabled={loadingScan || scanning}>
+            <Button size="sm" onClick={() => void runScan()} disabled={!canScan || loadingScan || scanning}>
               {scanning ? <FormattedMessage id="configurations.existingApps.scanning" defaultMessage="Scanning…" />
                 : <FormattedMessage id="configurations.existingApps.scan" defaultMessage="Scan now" />}
             </Button>
           </div>
+          {!canScan && <p><FormattedMessage id="configurations.existingApps.scanPermission" defaultMessage="You need permission to edit devices to request a new scan." /></p>}
           {scanError && <Callout tone="alert"><FormattedMessage id="configurations.existingApps.scanError" defaultMessage="The device did not return a scan. Check that it is connected and try again." /></Callout>}
         </>
       )}

@@ -1,5 +1,6 @@
-/* Dialog (Radix): an r12 panel on the --elev-3 shadow, centred over the scrim. A header and footer that stay put
-   while a tall body scrolls between them. Scale-and-fade in (--dur-enter) and out (--dur-exit). */
+/* Dialog (Radix): a raised r16 panel, its edge the shadow ring on --elev-3, centred over the scrim. A header and a
+   footer band that stay put while a tall body scrolls between them. Scale-and-fade in (--dur-enter) and out
+   (--dur-exit). */
 .v2 .v2-modal__scrim {
   position: fixed;
   inset: 0;
@@ -12,7 +13,11 @@
 .v2 .v2-modal__scrim[data-state='closed'] {
   animation: v2-fade-out var(--dur-exit) var(--ease);
 }
+/* Inside a dialog, --surface is the raised surface, so what paints itself the card colour (a sticky tab row, a row
+   wash laid over --surface) matches the dialog (they differ in dark only). */
 .v2 .v2-modal {
+  --surface: var(--surface-raised);
+
   position: fixed;
   top: 50%;
   left: 50%;
@@ -21,11 +26,11 @@
   flex-direction: column;
   width: calc(100% - var(--space-8));
   max-height: calc(100dvh - var(--space-12));
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-dialog);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--elev-3);
+  box-shadow: var(--ring), var(--elev-3);
   transform: translate(-50%, -50%);
   outline: none;
 }
@@ -50,6 +55,9 @@
   height: 100dvh;
   max-height: none;
   border: 0;
+  border-radius: 0;
+}
+.v2 .v2-modal--full .v2-modal__foot {
   border-radius: 0;
 }
 .v2 .v2-modal--full .v2-modal__panel {
@@ -133,8 +141,12 @@
   justify-content: flex-end;
   gap: var(--space-2);
   margin-inline: calc(var(--modal-pad-x) * -1);
-  padding: var(--space-4) var(--modal-pad-x) 0;
+  /* A sunken band across the bottom: it takes over the panel's bottom padding and rounds with the dialog. */
+  margin-bottom: calc(var(--space-4) * -1);
+  padding: var(--space-4) var(--modal-pad-x);
   border-top: var(--hairline) solid var(--line-soft);
+  border-radius: 0 0 calc(var(--radius-dialog) - var(--hairline)) calc(var(--radius-dialog) - var(--hairline));
+  background: var(--surface-sunken);
 }
 
 @media (max-width: 640px) {

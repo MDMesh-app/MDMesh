@@ -17,6 +17,7 @@
   border-radius: var(--radius-card);
   box-shadow: var(--elev-float);
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
+  container: v2-savebar / inline-size;
 }
 .v2 .v2-savebar__count {
   display: inline-flex;
@@ -31,8 +32,7 @@
   border-radius: var(--radius-full);
   background: var(--ink);
 }
-/* The sentence takes what is left and wraps inside it, so the buttons stay beside it on a narrow content column
-   instead of dropping under a lone count (a 280px basis did that at 1100-1240px with the section nav beside). */
+/* Beside the count and buttons, the sentence takes the space between them. */
 .v2 .v2-savebar__msg {
   flex: 1 1 0;
   min-width: 0;
@@ -44,6 +44,15 @@
   display: flex;
   gap: var(--space-2);
   margin-left: auto; /* right-aligned with or without a sentence */
+}
+/* Too narrow for that, the sentence gets its own full-width row on top, with the count and buttons on one line
+   below. 55rem leaves the sentence about 63ch beside them (the count and buttons take about 23rem), so the longest
+   sentence (about 150 characters) still fits on two lines; at 40ch it wrapped to three. */
+@container v2-savebar (width < 55rem) {
+  .v2 .v2-savebar__msg {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 
 /* Phones: full-width bar on the bottom edge, sentence hidden, buttons stretch. */

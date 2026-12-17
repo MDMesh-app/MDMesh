@@ -102,7 +102,7 @@ export function Tooltip({
       <T.Trigger
         asChild
         onPointerMove={(e) => {
-          if (e.pointerType === 'touch') return;
+          // A touch moves here too, harmlessly: Radix opens no tooltip for touch, and keyboard focus resets this.
           via.current = 'pointer';
           pointer.current = { x: e.clientX, y: e.clientY };
         }}

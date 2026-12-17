@@ -8,9 +8,11 @@ import {
 } from '../../api/configurations';
 import { appCategory, type AppCategory, type Application } from '../../api/applications';
 import { CONFIG_FIELDS } from '../../data/configFields';
+import { paths } from '../../routes';
 import {
   AppTile,
   Button,
+  ButtonLink,
   Checkbox,
   EmptyState,
   Field,
@@ -194,7 +196,11 @@ function CopyForm({
   );
 }
 
-/** Delete confirmation (classic: window.confirm). */
+/**
+ * Delete confirmation (classic: window.confirm). While devices use the configuration the server refuses the delete, so
+ * the dialog offers none: it says to move them first and links to them. With the count stale or unknown, the server's
+ * refusal comes back as a toast.
+ */
 export function DeleteConfigModal({
   target,
   deviceCount,
@@ -213,7 +219,8 @@ export function DeleteConfigModal({
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
-  const shown = useStickyValue(target);
+  const shown = useStickyValue(target ? { target, deviceCount, wipedCount } : null);
+  const used = shown?.deviceCount ?? 0;
 
   async function go() {
     if (!target || target.id == null) return;
@@ -231,6 +238,37 @@ export function DeleteConfigModal({
     }
   }
 
+  if (shown && used > 0) {
+    const wiped = shown.wipedCount;
+    // The Devices list shows wiped devices only under its Wiped filter.
+    const to = `${paths.devices}?${wiped === used ? 'status=wiped&' : ''}config=${shown.target.id}`;
+    return (
+      <Modal
+        open={target != null}
+        onClose={onClose}
+        size="sm"
+        title={`Move ${plural(used, 'device')} first`}
+        description={`“${shown.target.name}” can’t be deleted while devices use it. Move them to another configuration, then delete it.`}
+        footer={
+          <>
+            <Button size="lg" onClick={onClose}>
+              Close
+            </Button>
+            <ButtonLink size="lg" variant="primary" to={to}>
+              Show the devices
+            </ButtonLink>
+          </>
+        }
+      >
+        {wiped > 0 && wiped < used ? (
+          <p className="v2-configs-modalnote">
+            That includes {plural(wiped, 'wiped device')}, listed under the Wiped filter on Devices.
+          </p>
+        ) : null}
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={target != null}
@@ -238,7 +276,7 @@ export function DeleteConfigModal({
       role="alertdialog"
       size="sm"
       title="Delete configuration?"
-      description={shown ? `“${shown.name}” and its settings are deleted for good.` : undefined}
+      description={shown ? `“${shown.target.name}” and its settings are deleted for good.` : undefined}
       footer={
         <>
           <Button size="lg" onClick={onClose} disabled={busy}>
@@ -249,15 +287,7 @@ export function DeleteConfigModal({
           </Button>
         </>
       }
-    >
-      {deviceCount ? (
-        <p className="v2-configs-modalnote">
-          {plural(deviceCount, 'device')} still {deviceCount === 1 ? 'uses' : 'use'} this configuration, so the server
-          will refuse to delete it. Move {deviceCount === 1 ? 'it' : 'them'} to another configuration first.
-          {wipedCount > 0 ? ` That includes ${plural(wipedCount, 'wiped device')}, listed under the Wiped filter on Devices.` : null}
-        </p>
-      ) : null}
-    </Modal>
+    />
   );
 }
 

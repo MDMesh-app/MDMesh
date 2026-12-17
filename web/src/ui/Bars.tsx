@@ -49,6 +49,14 @@ function places(shares: ReadonlyMap<string, number>, width: number, gap: number)
   return out;
 }
 
+/** Where a segment is drawn now: its box, moved and scaled by a glide it may still be in (Bars.css: origin left). */
+function drawn(seg: HTMLElement, box: { left: number; width: number }) {
+  const m = /^matrix\(([^)]+)\)$/.exec(getComputedStyle(seg).transform);
+  if (!m) return box;
+  const [a, , , , e] = m[1].split(',').map(Number);
+  return { left: box.left + e, width: box.width * a };
+}
+
 /** Proportional segments. With `label` it is `role="img"`; without, it is hidden from assistive tech. */
 export function StackedBar({ segments, label, variant = 'config', track, className, grow }: StackedBarProps) {
   const shown = segments.filter((s) => s.value > 0);
@@ -75,11 +83,16 @@ export function StackedBar({ segments, label, variant = 'config', track, classNa
     const gap = parseFloat(cs.columnGap) || 0;
     const was = places(before, inner, gap);
     const is = places(now, inner, gap);
-    for (const seg of Array.from(bar.children) as HTMLElement[]) {
+    // Where each segment is drawn now, all read before any is moved: a poll mid-glide starts the next glide from
+    // there, not from the box the running one is leaving.
+    const glides = (Array.from(bar.children) as HTMLElement[]).flatMap((seg) => {
       const key = seg.dataset.key!;
       const to = is.get(key);
-      if (!to?.width) continue;
-      const from = was.get(key) ?? { left: to.left, width: 0 };
+      if (!to?.width) return [];
+      const box = was.get(key);
+      return [{ seg, to, from: box ? drawn(seg, box) : { left: to.left, width: 0 } }];
+    });
+    for (const { seg, to, from } of glides) {
       seg.style.transition = 'none';
       seg.style.transform = `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`;
       void seg.offsetWidth;

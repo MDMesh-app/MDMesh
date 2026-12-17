@@ -49,19 +49,23 @@ afterEach(() => {
   barW = 1000;
 });
 
-/** Renders the bar, and reports whether the next render starts a glide (a segment given a FLIP transform). */
+/** Renders the bar, and reports the glides the next render starts (the FLIP transform each segment is given). */
 function bar(segments: BarSegment[], grow = true) {
   const view = render(<StackedBar segments={segments} grow={grow} />);
   const el = view.container.querySelector('.v2-stack')!;
   const seen = new MutationObserver(() => {});
   seen.observe(el, { subtree: true, attributes: true, attributeFilter: ['style'], attributeOldValue: true });
-  return {
-    glides(next: BarSegment[]) {
-      seen.takeRecords();
-      view.rerender(<StackedBar segments={next} grow={grow} />);
-      return seen.takeRecords().some((r) => (r.oldValue ?? '').includes('translateX'));
-    },
+  const starts = (next: BarSegment[]) => {
+    seen.takeRecords();
+    view.rerender(<StackedBar segments={next} grow={grow} />);
+    const out: Record<string, string> = {};
+    for (const r of seen.takeRecords()) {
+      const t = /transform: (translateX[^;]+)/.exec(r.oldValue ?? '');
+      if (t) out[(r.target as HTMLElement).dataset.key!] = t[1];
+    }
+    return out;
   };
+  return { starts, glides: (next: BarSegment[]) => Object.keys(starts(next)).length > 0 };
 }
 
 const HALF: BarSegment[] = [
@@ -87,6 +91,24 @@ describe('StackedBar grow', () => {
 
   it('glides a segment in from nothing when it first appears', () => {
     expect(bar(HALF).glides([...HALF, { value: 5, tone: 'idle' }])).toBe(true);
+  });
+
+  it('starts a glide from where a running one has the segment now, so it never jumps', () => {
+    const b = bar(HALF);
+    // ok goes from half the bar to a quarter of it (250px), and is caught at the start of that glide: still drawn
+    // 500px wide (scaleX 2 on its 250px box) when the next numbers make it three quarters (750px).
+    b.starts([{ value: 1, tone: 'ok' }, { value: 3, tone: 'warn' }]);
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const cs = real(el, pseudo);
+      if ((el as HTMLElement).dataset?.key !== 'ok') return cs;
+      return new Proxy(cs, { get: (t, k) => (k === 'transform' ? 'matrix(2, 0, 0, 1, 0, 0)' : Reflect.get(t, k)) });
+    });
+    const from = b.starts([{ value: 3, tone: 'ok' }, { value: 1, tone: 'warn' }]);
+    // From 500 to 750px wide, not from the 250px box it was gliding away from.
+    const [, x, scale] = /translateX\((.+)px\) scaleX\((.+)\)/.exec(from.ok)!;
+    expect(Number(x)).toBe(0);
+    expect(Number(scale)).toBeCloseTo(500 / 750, 5);
   });
 
   it('reads no layout without grow', () => {

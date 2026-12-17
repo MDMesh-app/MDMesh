@@ -179,7 +179,7 @@
   --touch: 44px; /* minimum target in the phone layout */
   --icon-sm: 14px;
   --icon-md: 16px;
-  --icon-nav: 20px; /* sidebar nav icons (16px also works: the line below keeps their weight) */
+  --icon-nav: 18px; /* sidebar nav icons; the line below keeps their weight at any size */
   --icon-line: 1.25px; /* every icon's line (ui/icons.tsx), at any size: between Plex's 400 and 500 stems at 14px */
   --check: 16px; /* checkbox and radio */
   --dot-sm: 6px; /* sync marks */

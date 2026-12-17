@@ -1,6 +1,6 @@
 // Icon set: Lucide's icons (https://lucide.dev, lucide-static 1.94.0), their SVG paths copied in. Every icon draws on
 // Lucide's 24 grid with round caps and joins; `size` sets the rendered box, and the line is --icon-line wide at every
-// size (tokens.css), so a 12px chevron and a 20px nav icon weigh the same as the text beside them. A strokeWidth a
+// size (tokens.css), so a 12px chevron and an 18px nav icon weigh the same as the text beside them. A strokeWidth a
 // caller passes keeps its 0.6 meaning (onLucideGrid). Enroll is ours, drawn on the same grid.
 //
 // Lucide's licence, which its paths keep (docs/licenses/policy.md, "Code copied from elsewhere"):

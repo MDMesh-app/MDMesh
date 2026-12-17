@@ -50,8 +50,9 @@
     padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
     border-radius: 0;
     border-width: var(--hairline) 0 0;
-    border-top-color: var(--border);
-    box-shadow: var(--elev-2);
+    /* Pinned to the bottom, its shadow falls off-screen, so the top edge carries the separation. */
+    border-top-color: var(--border-strong);
+    box-shadow: none;
   }
   .v2 .v2-savebar__msg {
     display: none;

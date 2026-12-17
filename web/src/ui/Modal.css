@@ -26,7 +26,8 @@
   flex-direction: column;
   width: calc(100% - var(--space-8));
   max-height: calc(100dvh - var(--space-12));
-  border: var(--hairline) solid transparent;
+  /* No border: the footer band reaches the edge. The ring is the edge; forced colours get a border (below). */
+  border: 0;
   border-radius: var(--radius-dialog);
   background: var(--surface);
   color: var(--text);
@@ -145,7 +146,7 @@
   margin-bottom: calc(var(--space-4) * -1);
   padding: var(--space-4) var(--modal-pad-x);
   border-top: var(--hairline) solid var(--line-soft);
-  border-radius: 0 0 calc(var(--radius-dialog) - var(--hairline)) calc(var(--radius-dialog) - var(--hairline));
+  border-radius: 0 0 var(--radius-dialog) var(--radius-dialog);
   background: var(--surface-sunken);
 }
 
@@ -157,5 +158,11 @@
   }
   .v2 .v2-modal__foot > * {
     flex: 1 1 auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .v2 .v2-modal {
+    border: var(--hairline) solid CanvasText;
   }
 }

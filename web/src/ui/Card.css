@@ -50,6 +50,12 @@
 .v2 .v2-card--selected {
   box-shadow: 0 0 0 calc(var(--hairline) * 2) var(--ink);
 }
+/* Forced colours drop the ring: a Highlight outline marks the selected card instead. */
+@media (forced-colors: active) {
+  .v2 .v2-card--selected {
+    outline: calc(var(--hairline) * 2) solid Highlight;
+  }
+}
 
 /* ---- header ---- */
 .v2 .v2-cardhead {

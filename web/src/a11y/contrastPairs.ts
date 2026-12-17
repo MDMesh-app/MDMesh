@@ -66,7 +66,7 @@ export const PAIRS: ContrastPair[] = [
   // ---- non-text: control boundaries ----
   // A field's edge against the field inside it and the ground around it (a card, the page, a dialog, a track).
   ...grid('Text input / select / checkbox border, at rest and hovered', ['input-border', 'input-border-hover'],
-    ['field', 'surface', 'surface-raised', 'app', 'surface-2'], 'ui'),
+    ['field', 'surface', 'surface-raised', 'app', 'surface-2', 'surface-sunken'], 'ui'),
   // Owner's rule, "inputs strong, buttons soft": the colour picker takes --control-border; icon-only buttons and the
   // password toggle are bare buttons whose icon carries the 3:1 ("Icon in a button" below); text buttons are filled
   // or bare, with no edge (exempt rows below).
@@ -76,7 +76,7 @@ export const PAIRS: ContrastPair[] = [
   // The selected tab's 2px indicator sits on the page or a card.
   ...grid('Selected tab indicator', ['ink'], ['surface', 'app'], 'ui'),
   // A checked checkbox is an ink box (a focused field's edge is the focus ring, below).
-  ...grid('Checked checkbox', ['ink'], ['field', 'surface', 'surface-raised'], 'ui'),
+  ...grid('Checked checkbox', ['ink'], ['field', 'surface', 'surface-raised', 'surface-sunken'], 'ui'),
   // ---- non-text: focus ring (2px brand-green outline, offset onto the ground) ----
   ...grid('Focus ring', ['focus'], [...NEUTRAL, 'ok-soft', 'warn-soft', 'alert-soft'], 'ui'),
   // ---- non-text: toggle ----

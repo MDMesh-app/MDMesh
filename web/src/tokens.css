@@ -204,6 +204,7 @@
   --section-gap: var(--space-6); /* page header to content */
   --card-pad: var(--space-4);
   --topbar-h: 56px;
+  --z-below: -1; /* a wash behind its control's label (the control sets isolation: isolate) */
   --z-sticky: 10;
   --z-drawer: 40;
   --z-overlay: 50;

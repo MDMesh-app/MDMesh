@@ -172,7 +172,7 @@
   color: var(--ok-ink);
 }
 .v2 .v2-device-cfg.is-idle .v2-device-cfg__tile {
-  background: var(--idle-soft);
+  background: var(--fill);
   color: var(--idle-ink);
 }
 .v2 .v2-device-cfg__body {
@@ -192,10 +192,13 @@
   font-size: var(--text-title);
   line-height: var(--lh-title);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--track-title);
+  color: var(--ink);
 }
 .v2 .v2-device-cfg__text {
   max-width: 68ch;
   color: var(--text-2);
+  text-wrap: pretty;
 }
 .v2 .v2-device-cfg__text strong {
   font-weight: var(--weight-medium);
@@ -266,7 +269,7 @@
   color: var(--warn-ink);
 }
 .v2 .v2-device-cfg__outcomes .is-idle .v2-device-cfg__oicon {
-  background: var(--idle-soft);
+  background: var(--fill);
   color: var(--idle-ink);
 }
 .v2 .v2-device-cfg__outcomes .is-idle .v2-device-cfg__oval {

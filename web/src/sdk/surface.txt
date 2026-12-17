@@ -400,6 +400,7 @@ token --warn-soft
 token --weight-medium
 token --weight-regular
 token --weight-semibold
+token --z-below
 token --z-drawer
 token --z-overlay
 token --z-skip

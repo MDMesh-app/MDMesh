@@ -26,11 +26,13 @@ describe('StickySaveBar', () => {
   it('marks a long sentence, or one that is not plain text, as long', () => {
     const long =
       'All 12 devices using this configuration have agents too old for configuration sync, so they do not pick up changes until the agent is updated.';
-    const kiosk = 'Kiosk settings change on the devices that use this configuration, at their next check-in.';
     const cases: [ReactNode, boolean][] = [
       [undefined, false],
       ['No device uses this configuration yet.', false],
-      [kiosk, false],
+      ['Kiosk settings change on 12 devices. They re-apply kiosk at the next check-in.', false], // 78
+      // 89 and 91: up to three lines beside the buttons at 43.5rem, so they count as long.
+      ['Kiosk settings change on the devices that use this configuration, at their next check-in.', true],
+      ['Kiosk settings change on 1,234 devices of this configuration. They re-apply it at check-in.', true],
       [long, true],
       [<b key="b">Saving is off.</b>, true],
     ];

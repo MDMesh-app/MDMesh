@@ -1,4 +1,17 @@
 {
+  "account.role.admin": {
+    "defaultMessage": "Admin"
+  },
+  "account.role.custom": {
+    "defaultMessage": "Custom role",
+    "description": "A role whose name can’t be shown"
+  },
+  "account.role.superAdmin": {
+    "defaultMessage": "Super admin"
+  },
+  "account.role.user": {
+    "defaultMessage": "User"
+  },
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
@@ -283,6 +296,40 @@
   },
   "settings.updates.updaterUpdating": {
     "defaultMessage": "The updater is updating itself to {version}."
+  },
+  "sidebar.account": {
+    "defaultMessage": "Account:",
+    "description": "Read before the user’s name"
+  },
+  "sidebar.account.changePassword": {
+    "defaultMessage": "Change password"
+  },
+  "sidebar.account.signOut": {
+    "defaultMessage": "Sign out"
+  },
+  "sidebar.account.signedInTo": {
+    "defaultMessage": "Signed in to {host}"
+  },
+  "sidebar.account.theme": {
+    "defaultMessage": "Theme"
+  },
+  "sidebar.account.theme.dark": {
+    "defaultMessage": "Dark"
+  },
+  "sidebar.account.theme.light": {
+    "defaultMessage": "Light"
+  },
+  "sidebar.account.theme.system": {
+    "defaultMessage": "System",
+    "description": "Follow the computer’s setting"
+  },
+  "sidebar.group.admin": {
+    "defaultMessage": "Admin",
+    "description": "Sidebar group: people and the server"
+  },
+  "sidebar.group.fleet": {
+    "defaultMessage": "Fleet",
+    "description": "Sidebar group: the devices and what runs on them"
   },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."

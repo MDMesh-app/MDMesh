@@ -10,6 +10,18 @@
 export const API_BASE: string =
   (import.meta.env.VITE_API_BASE ?? '/rest').replace(/\/$/, '');
 
+/** The address admins use: the API base when it is absolute (split deployments), else this page's origin. */
+export function serverAddress(): string {
+  if (/^https?:\/\//i.test(API_BASE)) {
+    try {
+      return new URL(API_BASE).origin;
+    } catch {
+      return API_BASE;
+    }
+  }
+  return window.location.origin;
+}
+
 export type ResponseStatus = 'OK' | 'ERROR' | string;
 
 export interface ApiEnvelope<T> {

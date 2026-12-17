@@ -76,7 +76,7 @@ const REQUIRED_FIELDS: Record<SlotId, Record<string, FieldKind>> = {
 
 /** Fields a slot may leave out, checked when given: a text `badge` would render as an unknown DOM element. */
 const OPTIONAL_FIELDS: Partial<Record<SlotId, Record<string, FieldKind>>> = {
-  'nav.item': { badge: 'component' },
+  'nav.item': { badge: 'component', group: ['fleet', 'admin'] },
   'device.tab': { icon: 'component', count: 'function' },
   'config.section': { subtitle: 'text', validate: 'function', changes: 'function' },
   'list.column': { sortValue: 'function', mono: 'boolean', align: ['left', 'right'] },

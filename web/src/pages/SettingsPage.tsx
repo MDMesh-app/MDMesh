@@ -3,7 +3,8 @@ import { defineMessages, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
-import { API_BASE } from '../api/client';
+import { serverAddress } from '../api/client';
+import { roleLabel } from '../auth/roleLabel';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
@@ -62,35 +63,12 @@ const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = 
   { value: 'system', label: 'Match system' },
 ];
 
-function roleLabel(u: AuthUser | null): string {
-  if (!u) return '—';
-  if (u.superAdmin || u.userRole?.superAdmin) return 'Super admin';
-  if (u.userRole?.id === 2) return 'Admin';
-  if (u.userRole?.id === 3) return 'User';
-  // A custom role keeps its name when it is plain text; the seeded names are Russian (Headwind's seed).
-  const name = u.userRole?.name?.trim();
-  if (name && /^[\x20-\x7E]+$/.test(name)) return name;
-  return u.userRole ? 'Custom role' : '—';
-}
-
 function readDefaultConfig(): string {
   try {
     return localStorage.getItem(DEFAULT_CONFIG_KEY) ?? '';
   } catch {
     return '';
   }
-}
-
-/** The address admins use: the API base when it is absolute (split deployments), else this page's origin. */
-function serverAddress(): string {
-  if (/^https?:\/\//i.test(API_BASE)) {
-    try {
-      return new URL(API_BASE).origin;
-    } catch {
-      return API_BASE;
-    }
-  }
-  return window.location.origin;
 }
 
 /** "0.3.3" when server and console agree; both when they differ (a console reload pending, or a dev build). */
@@ -256,7 +234,7 @@ export function SettingsPage() {
             { key: 'name', label: 'Name', value: user?.name || user?.login || '—' },
             { key: 'login', label: 'Login', value: user?.login || '—' },
             { key: 'email', label: 'Email', value: user?.email || '—' },
-            { key: 'role', label: 'Role', value: roleLabel(user) },
+            { key: 'role', label: 'Role', value: roleLabel(intl, user) ?? '—' },
           ]}
         />
       </Card>

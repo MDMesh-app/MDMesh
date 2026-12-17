@@ -1,4 +1,6 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
   bundleErrorText,
   commitUpload,
@@ -36,6 +38,22 @@ import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes } from './appsModel';
 import { apiErrorText } from '../api/errorText';
 
 type Mode = 'upload' | 'link';
+/** What stops a save, in the form's order: no file read, a read file MDMesh couldn't host, no link, and so on. */
+type Problem = 'file' | 'host' | 'url' | 'pkg' | 'sha';
+
+const messages = defineMessages<{
+  uploading: { name: string };
+  reading: { name: string };
+  needFile: NoMessageValues;
+  needLink: NoMessageValues;
+  needPackage: NoMessageValues;
+}>({
+  uploading: { id: 'apps.custom.upload.sending', defaultMessage: 'Uploading {name}' },
+  reading: { id: 'apps.custom.upload.reading', defaultMessage: 'Reading {name}…' },
+  needFile: { id: 'apps.custom.error.file', defaultMessage: 'Choose an APK or a split bundle first.' },
+  needLink: { id: 'apps.custom.error.link', defaultMessage: 'Enter the link to the APK.' },
+  needPackage: { id: 'apps.custom.error.package', defaultMessage: 'Enter the package name, like com.example.app.' },
+});
 
 interface FileInfo {
   name: string;
@@ -65,6 +83,7 @@ export function AppsCustom({
   onLibraryChanged: () => void;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const headId = useId();
   // Uploading needs edit_files and adding to the library edit_applications (ext/core/access.ts). Without edit_files
   // only the link is offered; without edit_applications, an upload is hosted but not added.
@@ -88,6 +107,18 @@ export function AppsCustom({
   const [uploading, setUploading] = useState(false);
   const [savingToLibrary, setSavingToLibrary] = useState(false);
   const [file, setFile] = useState<FileInfo | null>(null);
+  /** The fraction of the file sent, while uploading. */
+  const [progress, setProgress] = useState<number | undefined>(undefined);
+  const upload = useRef<AbortController | null>(null);
+  // Leaving the page stops an upload, so nothing is hosted or added to the library after the admin has gone.
+  useEffect(() => () => upload.current?.abort(), []);
+  /** Set by a click on Add or Deploy: from then on, each field says what it is missing. */
+  const [tried, setTried] = useState(false);
+  const fileButton = useRef<HTMLButtonElement>(null);
+  const useLinkButton = useRef<HTMLButtonElement>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const pkgInput = useRef<HTMLInputElement>(null);
+  const shaInput = useRef<HTMLInputElement>(null);
 
   const isMultiPart = !!bundle && bundle.parts.length > 1;
   /** The single URL this app installs from: the hosted upload, a single-part bundle's part, or the typed link. */
@@ -103,6 +134,29 @@ export function AppsCustom({
   const ready = hasInstallable && pkg.trim() !== '' && !shaInvalid && !shaMissing;
   const step = savedAppId ? 3 : !hasSource ? 0 : ready ? 2 : 1;
   const hostFailed = mode === 'upload' && fileRead && !bundle && !hostedUrl;
+  /** Still sending the file: shows its percentage, and Cancel. Once sent, the server reads it and can't be stopped. */
+  const sending = uploading && (progress ?? 0) < 1;
+  const problems: Problem[] = [];
+  if (mode === 'upload' && !fileRead) problems.push('file');
+  else {
+    if (!hasInstallable) problems.push(mode === 'upload' ? 'host' : 'url');
+    if (!pkg.trim()) problems.push('pkg');
+    if (shaInvalid || shaMissing) problems.push('sha');
+  }
+  const shows = (p: Problem) => tried && problems.includes(p);
+
+  /** Shows what each field is missing and moves focus to the first; true when there is nothing missing. */
+  function check(): boolean {
+    flushSync(() => {
+      setTried(true);
+      setShaTouched(true);
+    });
+    const first = problems[0];
+    if (!first) return true;
+    const target = { file: fileButton, host: useLinkButton, url: linkInput, pkg: pkgInput, sha: shaInput }[first];
+    target.current?.focus();
+    return false;
+  }
 
   function resetFileState() {
     setSavedAppId(undefined);
@@ -141,7 +195,25 @@ export function AppsCustom({
       setShaTouched(false);
       setVersion('');
     }
+    setTried(false);
     setMode(next);
+  }
+
+  /** Starts an upload: its signal, and progress shown from 0. */
+  function startUpload(f: File) {
+    upload.current?.abort();
+    upload.current = new AbortController();
+    setTried(false);
+    setUploading(true);
+    setProgress(undefined);
+    setFile({ name: f.name, size: f.size, read: false });
+    return { onProgress: setProgress, signal: upload.current.signal };
+  }
+
+  function endUpload() {
+    upload.current = null;
+    setUploading(false);
+    setProgress(undefined);
   }
 
   async function onFile(f: File) {
@@ -159,10 +231,9 @@ export function AppsCustom({
       return;
     }
     setBundle(null);
-    setUploading(true);
-    setFile({ name: f.name, size: f.size, read: false });
+    const options = startUpload(f);
     try {
-      const up = await uploadApk(f);
+      const up = await uploadApk(f, options);
       const fd = up.fileDetails;
       setVersion(fd?.version ?? ''); // per file: never carry the previous file's version over (#69)
       if (fd) {
@@ -213,20 +284,19 @@ export function AppsCustom({
         toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
       }
     } catch (e) {
-      toast.push('err', 'Upload failed', errorText(e));
+      if (!options.signal.aborted) toast.push('err', 'Upload failed', errorText(e));
       setFile(null);
     } finally {
-      setUploading(false);
+      endUpload();
     }
   }
 
   // Split bundles (.xapk/.apks/.apkm/.zip): the server unpacks and hosts every part. There's no single URL, so we
   // hold the parts and deploy them together.
   async function onBundle(f: File) {
-    setUploading(true);
-    setFile({ name: f.name, size: f.size, read: false });
+    const options = startUpload(f);
     try {
-      const b = await uploadBundle(f);
+      const b = await uploadBundle(f, options);
       setBundle(b);
       setUrl('');
       setSha('');
@@ -263,29 +333,18 @@ export function AppsCustom({
       const splits = `${b.parts.length} split${b.parts.length === 1 ? '' : 's'} hosted`;
       toast.push('ok', 'Bundle ready', canAdd ? `${splits} — added to your Library.` : `${splits}.`);
     } catch (e) {
-      toast.push('err', 'Bundle upload failed', bundleErrorText(e));
+      if (!options.signal.aborted) toast.push('err', 'Bundle upload failed', bundleErrorText(e));
       setFile(null);
     } finally {
-      setUploading(false);
+      endUpload();
     }
   }
 
-  /** The SHA-256 rule; returns the hash to send (undefined for a hosted file), or null after a toast. */
-  function checkedSha(): string | undefined | null {
-    setShaTouched(true);
-    if (shaInvalid) {
-      toast.push('err', 'Invalid SHA-256', 'Enter the APK’s SHA-256 as 64 hex characters.');
-      return null;
-    }
-    if (shaMissing) {
-      toast.push('err', 'SHA-256 required', 'This APK isn’t hosted by MDMesh: enter its SHA-256 so devices can verify it, or upload the file.');
-      return null;
-    }
-    return shaTrim ? shaTrim.toLowerCase() : undefined;
-  }
+  /** The hash to send, once check() passed: none for a hosted file or a bundle. */
+  const checkedSha = isMultiPart || !shaTrim ? undefined : shaTrim.toLowerCase();
 
-  /** The deploy subject for the form, or null after a toast. */
-  function subjectFor(applicationId: number | undefined, checked: string | undefined): DeploySubject {
+  /** The deploy subject for the form. */
+  function subjectFor(applicationId: number | undefined): DeploySubject {
     if (bundle) {
       return {
         label: name.trim() || bundle.name || 'Split bundle',
@@ -301,40 +360,23 @@ export function AppsCustom({
       packageName: pkg.trim(),
       url: effectiveUrl,
       versionCode: vc ? Number(vc) : undefined,
-      sha256: checked,
+      sha256: checkedSha,
       applicationId, // present once the APK is in the Library: enables "Add to a configuration"
     };
-  }
-
-  /** Validate for deploy; returns the checked hash (undefined = none needed) or null after a toast. */
-  function validateDeploy(): { sha: string | undefined } | null {
-    if (bundle) return { sha: undefined };
-    if (!effectiveUrl || !pkg.trim()) {
-      toast.push('err', 'Missing fields', 'APK URL and package name are required.');
-      return null;
-    }
-    const checked = checkedSha();
-    if (checked === null) return null;
-    return { sha: checked };
   }
 
   // The manual path for links, and the retry for a failed automatic registration. Never creates a second Library
   // row after the upload has already supplied an id. Returns the library id, or undefined.
   async function saveToLibrary(): Promise<number | undefined> {
     if (savedAppId) return savedAppId;
-    if (!pkg.trim() || (!effectiveUrl && !isMultiPart)) {
-      toast.push('err', 'Missing fields', 'A package name and an APK URL (or a bundle) are required to add it to your Library.');
-      return undefined;
-    }
-    const checked = isMultiPart ? undefined : checkedSha();
-    if (checked === null) return undefined;
+    if (!check()) return undefined;
     setSavingToLibrary(true);
     try {
       const saved = await saveAndroidApplication({
         name: name.trim() || pkg.trim(),
         pkg: pkg.trim(),
         url: isMultiPart ? undefined : effectiveUrl,
-        sha256: checked,
+        sha256: checkedSha,
         version: version.trim() || undefined,
         versionCode: vc ? Number(vc) : undefined,
         type: 'app',
@@ -362,11 +404,10 @@ export function AppsCustom({
   }
 
   async function addAndDeploy() {
-    const v = validateDeploy();
-    if (!v) return;
+    if (!check()) return;
     // Not in the library yet: add it first, if the role may. Without it, the dialog still opens for pushing to devices.
     const id = savedAppId ?? (canAdd ? await saveToLibrary() : undefined);
-    onDeploy?.(subjectFor(id, v.sha));
+    onDeploy?.(subjectFor(id));
   }
 
   const chooseAnother = (choose: () => void) => (
@@ -387,8 +428,9 @@ export function AppsCustom({
 
   const versionText = [version, vc ? `(code ${vc})` : ''].filter(Boolean).join(' ') || '—';
   const saved = !!savedAppId;
-  const addDisabled = uploading || saved || !pkg.trim() || !hasInstallable;
-  const deployDisabled = uploading || savingToLibrary || !hasSource;
+  // Missing details don't disable these: a click says what is missing, under the field (check()).
+  const addDisabled = uploading || saved;
+  const deployDisabled = uploading || savingToLibrary;
 
   return (
     <>
@@ -424,7 +466,13 @@ export function AppsCustom({
                   accept={FILE_ACCEPT}
                   onFile={(f) => void onFile(f)}
                   busy={uploading}
-                  busyLabel={`Reading ${file?.name ?? 'the file'}…`}
+                  busyLabel={intl.formatMessage(sending ? messages.uploading : messages.reading, {
+                    name: file?.name ?? '',
+                  })}
+                  progress={sending ? progress : undefined}
+                  onCancel={sending ? () => upload.current?.abort() : undefined}
+                  error={shows('file') ? intl.formatMessage(messages.needFile) : undefined}
+                  buttonRef={fileButton}
                   title="Drop an APK or a split bundle here, or choose one"
                   hint="MDMesh reads the package name, version and checksum from the file."
                   buttonLabel="Choose a file"
@@ -443,7 +491,7 @@ export function AppsCustom({
                   <Callout tone="warn" icon={<IconWarning size={16} />}>
                     <span className="v2-apps-calloutline">
                       MDMesh read the file but couldn’t host it. Use a link to the APK to deploy it.
-                      <Button size="sm" onClick={() => switchMode('link')}>
+                      <Button ref={useLinkButton} size="sm" onClick={() => switchMode('link')}>
                         Use a link
                       </Button>
                     </span>
@@ -459,8 +507,10 @@ export function AppsCustom({
                     className="v2-apps-custom__wide"
                     label="Link to the APK"
                     help="Devices download the file from this address, so it must be reachable from them."
+                    error={shows('url') ? intl.formatMessage(messages.needLink) : undefined}
                   >
                     <Input
+                      ref={linkInput}
                       type="url"
                       value={url}
                       placeholder="https://…/app.apk"
@@ -475,8 +525,13 @@ export function AppsCustom({
                 <Field label="Display name" help={saved ? 'In the library under this name.' : 'What admins see in MDMesh.'}>
                   <Input value={name} readOnly={saved} onChange={(e) => setName(e.target.value)} placeholder={pkg || 'Optional'} />
                 </Field>
-                <Field label="Package name" help={pkgFromFile ? 'Read from the file.' : 'Required, e.g. com.example.app.'}>
+                <Field
+                  label="Package name"
+                  help={pkgFromFile ? 'Read from the file.' : 'Required, e.g. com.example.app.'}
+                  error={shows('pkg') ? intl.formatMessage(messages.needPackage) : undefined}
+                >
                   <Input
+                    ref={pkgInput}
                     mono
                     value={pkg}
                     readOnly={pkgFromFile || saved}
@@ -524,6 +579,7 @@ export function AppsCustom({
                     }
                   >
                     <Input
+                      ref={shaInput}
                       mono
                       value={sha}
                       readOnly={saved}

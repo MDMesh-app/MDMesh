@@ -27,6 +27,21 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.custom.error.file": {
+    "defaultMessage": "Choose an APK or a split bundle first."
+  },
+  "apps.custom.error.link": {
+    "defaultMessage": "Enter the link to the APK."
+  },
+  "apps.custom.error.package": {
+    "defaultMessage": "Enter the package name, like com.example.app."
+  },
+  "apps.custom.upload.reading": {
+    "defaultMessage": "Reading {name}…"
+  },
+  "apps.custom.upload.sending": {
+    "defaultMessage": "Uploading {name}"
+  },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
@@ -295,6 +310,9 @@
   },
   "ui.discard.keep": {
     "defaultMessage": "Keep editing"
+  },
+  "ui.fileDrop.cancel": {
+    "defaultMessage": "Cancel"
   },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"

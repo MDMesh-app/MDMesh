@@ -91,28 +91,32 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   try {
     res = await fetch(url, init);
   } catch (e) {
-    throw new ApiError(
-      `Network error contacting the server: ${(e as Error).message}`,
-      'ERROR',
-      0,
-    );
+    throw networkError((e as Error).message);
   }
+  if (res.status === 401 || res.status === 403) return answer<T>(res.status, '');
+  return answer<T>(res.status, await res.text());
+}
 
-  if (res.status === 401 || res.status === 403) {
+function networkError(detail: string): ApiError {
+  return new ApiError(`Network error contacting the server: ${detail}`, 'ERROR', 0);
+}
+
+/** The data of an answer with this HTTP status and body, or the ApiError it stands for. */
+function answer<T>(status: number, text: string): T {
+  if (status === 401 || status === 403) {
     notifySessionExpired();
-    throw new ApiError('Not authenticated', 'ERROR', res.status);
+    throw new ApiError('Not authenticated', 'ERROR', status);
   }
 
-  if (!res.ok) {
+  if (status < 200 || status > 299) {
     throw new ApiError(
-      (res.status === 400 && (await badRequestMessage(res))) || `Request failed with HTTP ${res.status}`,
+      (status === 400 && badRequestMessage(text)) || `Request failed with HTTP ${status}`,
       'ERROR',
-      res.status,
+      status,
     );
   }
 
   // Most endpoints return the JSON envelope. Some (logout) return no body.
-  const text = await res.text();
   if (!text) {
     return undefined as unknown as T;
   }
@@ -122,13 +126,13 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     envelope = JSON.parse(text) as ApiEnvelope<T>;
   } catch {
     // e.g. an HTML error page from a proxy — surface it as an API error, not a crash.
-    throw new ApiError('Unexpected non-JSON response from server', 'ERROR', res.status);
+    throw new ApiError('Unexpected non-JSON response from server', 'ERROR', status);
   }
   if (envelope.status && envelope.status !== 'OK') {
     throw new ApiError(
       envelope.message ?? 'The server returned an error',
       envelope.status,
-      res.status,
+      status,
       envelope.data ?? undefined,
     );
   }
@@ -136,13 +140,47 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 }
 
 /** The message of a 400 that carries the usual envelope (a refused configuration save says why), or null. */
-async function badRequestMessage(res: globalThis.Response): Promise<string | null> {
+function badRequestMessage(text: string): string | null {
   try {
-    const body = JSON.parse(await res.text()) as Partial<ApiEnvelope<unknown>>;
+    const body = JSON.parse(text) as Partial<ApiEnvelope<unknown>>;
     return typeof body.message === 'string' && body.message.trim() ? body.message : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * POST a form with XMLHttpRequest, which reports how much of the body has been sent (fetch can't). `onProgress`
+ * gets the fraction sent, 0 to 1. The answer is read as `request`'s is; an abort rejects with a network error, so a
+ * caller that aborted checks its own signal.
+ */
+export function postFormWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (sent: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      try {
+        resolve(answer<T>(xhr.status, xhr.responseText));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    xhr.onerror = () => reject(networkError('the upload did not finish'));
+    xhr.onabort = () => reject(networkError('the upload was cancelled'));
+    if (signal?.aborted) return reject(networkError('the upload was cancelled'));
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
 }
 
 export const apiClient = {

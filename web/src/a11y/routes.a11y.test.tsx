@@ -38,6 +38,7 @@ function api(path: string, init?: RequestInit): unknown {
   if (/^\/private\/configurations\/applications\/\d+$/.test(p)) return [];
   if (p.startsWith('/private/applications/search')) return APPS;
   if (/^\/private\/applications\/\d+\/versions$/.test(p)) return [];
+  if (/^\/private\/applications\/configurations\/\d+$/.test(p)) return [];
   if (p.startsWith('/private/fdroid/search')) return [];
   if (p.endsWith('/syncSummary')) return [{ configurationId: 3, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0 }];
   if (p.endsWith('/configStatus')) return { configurationId: 3, currentRevision: 'a', appliedRevision: 'a', inSync: true, supported: true };

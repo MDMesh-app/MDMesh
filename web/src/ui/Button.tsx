@@ -64,7 +64,7 @@ export type ButtonProps = CommonProps &
      * to the page, unlike `disabled`.
      */
     pending?: boolean;
-    /** The label while pending ("Saving…"). Both labels take one cell, so the button keeps the wider one's width. */
+    /** The label while pending ("Saving"). Both labels take one cell, so the button keeps the wider one's width. */
     pendingLabel?: ReactNode;
     /**
      * Why it is disabled: shown on hover and read with the button. Pass it (undefined when there is none) wherever the

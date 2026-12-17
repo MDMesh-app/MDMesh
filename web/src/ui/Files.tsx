@@ -38,7 +38,7 @@ export function FileDropZone({
   buttonLabel = 'Choose a file',
   disabled,
   busy,
-  busyLabel = 'Reading the file…',
+  busyLabel = 'Reading the file',
   result,
   className,
 }: FileDropZoneProps) {
@@ -103,7 +103,7 @@ export function FileDropZone({
     />
   );
 
-  // Announces "Reading app.apk…". Keyed and in both layouts, so it stays the same node (the root div is reused)
+  // Announces "Reading app.apk". Keyed and in both layouts, so it stays the same node (the root div is reused)
   // when a file chosen from the result panel turns it back into the busy zone.
   const live = (
     <span key="live" className="v2-visually-hidden" aria-live="polite">

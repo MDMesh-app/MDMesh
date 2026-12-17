@@ -62,7 +62,7 @@ describe('Enroll: what a screen reader hears about arrivals', () => {
     expect(main.getByRole('heading', { level: 2, name: 'Enrolled while this page is open' })).toBeTruthy();
     await waitFor(
       () =>
-        expect(main.getAllByRole('status').some((s) => s.textContent === 'new-1: Enrolled, getting its configuration….')).toBe(
+        expect(main.getAllByRole('status').some((s) => s.textContent === 'new-1: Enrolled, getting its configuration.')).toBe(
           true,
         ),
       LOAD,

@@ -19,7 +19,7 @@ function SaveForm({ onSubmit }: { onSubmit: () => void }) {
       }}
     >
       <input aria-label="Name" />
-      <Button type="submit" pending={busy} pendingLabel="Saving…">
+      <Button type="submit" pending={busy} pendingLabel="Saving">
         Save
       </Button>
       <Button onClick={() => setBusy(false)}>Done</Button>
@@ -41,9 +41,9 @@ describe('Button pending', () => {
   it('names itself by the label it shows: the pending one while pending', () => {
     render(<SaveForm onSubmit={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    const pending = screen.getByRole('button', { name: 'Saving…' });
+    const pending = screen.getByRole('button', { name: 'Saving' });
     // Both labels stay in the button (one hidden), so it keeps the wider one's width.
-    expect(pending.textContent).toBe('SaveSaving…');
+    expect(pending.textContent).toBe('SaveSaving');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('button', { name: 'Save' })).toBe(pending);
   });

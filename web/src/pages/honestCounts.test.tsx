@@ -78,7 +78,7 @@ describe('the Overview’s Configuration in sync', () => {
     stubFailing(/\/devices\/search|\/syncSummary/);
     renderInConsole(<AppRoutes />, { path: '/' });
     expect(await main().findByText('Could not be checked')).toBeTruthy();
-    expect(main().queryByText('Checking…')).toBeNull();
+    expect(main().queryByText('Checking')).toBeNull();
     await settled();
   });
 });

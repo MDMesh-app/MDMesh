@@ -195,7 +195,7 @@ export function AppsLibrary({
         canRemove(a)
           ? {
               key: 'remove',
-              label: removing === a.id ? 'Removing…' : 'Remove from library',
+              label: removing === a.id ? 'Removing' : 'Remove from library',
               textValue: 'Remove from library',
               danger: true,
               disabled: removing != null,
@@ -218,7 +218,7 @@ export function AppsLibrary({
     return (
       <div className="v2-rowactions">
         {onDeploy ? (
-          <Tooltip content={busy ? 'Opening…' : 'Deploy'}>
+          <Tooltip content={busy ? 'Opening' : 'Deploy'}>
             <IconButton
               label={`Deploy ${a.name}`}
               size={size}
@@ -237,7 +237,7 @@ export function AppsLibrary({
             icon={single.icon}
             disabled={single.disabled}
             onClick={single.onSelect}
-            // The visible words first ("Removing…" while busy), then the app (one such button per row; 2.5.3).
+            // The visible words first ("Removing" while busy), then the app (one such button per row; 2.5.3).
             aria-label={`${typeof single.label === 'string' ? single.label : (single.textValue ?? '')} ${a.name}`.trim()}
           >
             {single.label}
@@ -342,7 +342,7 @@ export function AppsLibrary({
     // A failed first load: the error and its Retry say it all.
     body = error ? null : (
       <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={6} label="Loading apps…" />
+        <SkeletonRows count={6} label="Loading apps" />
       </Card>
     );
   } else if (apps.length === 0) {
@@ -584,7 +584,7 @@ function Sha256Dialog({
               <FormattedMessage id="apps.library.sha.invalid" defaultMessage="Enter the 64-character hexadecimal checksum." />
             }
             pending={busy}
-            pendingLabel="Saving…"
+            pendingLabel="Saving"
           >
             Save
           </Button>

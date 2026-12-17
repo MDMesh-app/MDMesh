@@ -6,12 +6,12 @@ import { compareVersions } from './releaseNotes';
 
 /** The live line for each apply phase (the v0.3 console's UpdateBanner wording). */
 export const APPLY_PHASE_LABEL: Readonly<Record<string, string>> = {
-  authorizing: 'Authorizing…',
-  backup: 'Backing up the database…',
-  pull: 'Downloading the new images…',
-  recreate: 'Restarting services…',
-  healthcheck: 'Checking health…',
-  rollback: 'Rolling back…',
+  authorizing: 'Authorizing',
+  backup: 'Backing up the database',
+  pull: 'Downloading the new images',
+  recreate: 'Restarting services',
+  healthcheck: 'Checking health',
+  rollback: 'Rolling back',
 };
 
 export const applyPhaseLabel = (phase: string): string => APPLY_PHASE_LABEL[phase] ?? phase;

@@ -203,7 +203,7 @@ export function AppsTab({
               </Tooltip>
             ) : null}
             {scan ? (
-              <Button size="sm" icon={<IconSync />} pending={scan.scanning} pendingLabel="Scanning…" onClick={scan.start}>
+              <Button size="sm" icon={<IconSync />} pending={scan.scanning} pendingLabel="Scanning" onClick={scan.start}>
                 Scan now
               </Button>
             ) : null}
@@ -219,7 +219,7 @@ export function AppsTab({
           ) : null}
           {scan?.scanning ? (
             <p className="v2-device-meta" role="status">
-              Asking the device for its apps…
+              Asking the device for its apps
             </p>
           ) : null}
           {all.length ? (

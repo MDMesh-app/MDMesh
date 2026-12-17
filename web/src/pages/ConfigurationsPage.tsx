@@ -216,7 +216,7 @@ export function ConfigurationsPage() {
   if (configs === null) {
     body = error ? null : (
       <div role="status">
-        <span className="v2-visually-hidden">Loading configurations…</span>
+        <span className="v2-visually-hidden">Loading configurations</span>
         <Grid stretch aria-hidden="true" className="v2-configs__grid">
           {[0, 1, 2].map((i) => (
             <GridCell span={4} key={i}>

@@ -34,7 +34,7 @@
     "defaultMessage": "Pick at least one device."
   },
   "apps.deploy.pending": {
-    "defaultMessage": "Deploying…"
+    "defaultMessage": "Deploying"
   },
   "apps.library.sha.invalid": {
     "defaultMessage": "Enter the 64-character hexadecimal checksum."
@@ -196,7 +196,7 @@
     "defaultMessage": "Setup"
   },
   "enroll.setup.loading": {
-    "defaultMessage": "Loading the configurations…"
+    "defaultMessage": "Loading the configurations"
   },
   "enroll.setup.mobileData": {
     "defaultMessage": "mobile data"

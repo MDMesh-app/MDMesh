@@ -45,7 +45,7 @@ export function StickySaveBar({
   saveLabel = 'Save and apply',
   discardLabel = 'Discard',
   busy,
-  busyLabel = 'Saving…',
+  busyLabel = 'Saving',
   saveDisabled,
   saveDisabledReason,
   className,

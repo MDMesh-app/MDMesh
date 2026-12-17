@@ -255,7 +255,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
         />
         {state.kind === 'loading' ? (
           <Card aria-busy="true">
-            <SkeletonFacts count={6} label="Loading configuration…" />
+            <SkeletonFacts count={6} label="Loading configuration" />
           </Card>
         ) : state.kind === 'error' ? (
           <ErrorState thing="this configuration" onRetry={() => setAttempt((n) => n + 1)} />
@@ -1004,7 +1004,7 @@ function Editor({
       disabled={!appsReady || backgroundUploading}
       disabledReason={saveBlocked}
       pending={busy}
-      pendingLabel="Creating…"
+      pendingLabel="Creating"
     >
       Create configuration
     </Button>
@@ -1026,7 +1026,7 @@ function Editor({
   // ---- save bar sentence ----
   let message: ReactNode;
   if (appsError && !appsReady) message = 'Saving is off until the assigned apps load.';
-  else if (!appsReady) message = 'Loading the assigned apps…';
+  else if (!appsReady) message = 'Loading the assigned apps';
   else if (kioskKeys.length > 0 && deviceCount != null && deviceCount > 0)
     message = `Kiosk settings change on ${plural(deviceCount, 'device')}. ${deviceCount === 1 ? 'It re-applies' : 'They re-apply'} kiosk at the next check-in.`;
   else if (kioskKeys.length > 0 && deviceCount == null)
@@ -1263,7 +1263,7 @@ function Editor({
             onSave={requestSave}
             saveLabel={isNew ? 'Create configuration' : 'Save and apply'}
             busy={busy}
-            busyLabel={isNew ? 'Creating…' : 'Saving…'}
+            busyLabel={isNew ? 'Creating' : 'Saving'}
             saveDisabled={!appsReady || backgroundUploading}
             saveDisabledReason={saveBlocked}
           />

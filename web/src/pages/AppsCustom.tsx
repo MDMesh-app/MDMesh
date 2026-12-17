@@ -424,7 +424,7 @@ export function AppsCustom({
                   accept={FILE_ACCEPT}
                   onFile={(f) => void onFile(f)}
                   busy={uploading}
-                  busyLabel={`Reading ${file?.name ?? 'the file'}…`}
+                  busyLabel={`Reading ${file?.name ?? 'the file'}`}
                   title="Drop an APK or a split bundle here, or choose one"
                   hint="MDMesh reads the package name, version and checksum from the file."
                   buttonLabel="Choose a file"
@@ -545,7 +545,7 @@ export function AppsCustom({
                   icon={saved ? <IconCheck size={16} /> : <IconPlus size={16} />}
                   disabled={addDisabled}
                   pending={savingToLibrary}
-                  pendingLabel="Adding…"
+                  pendingLabel="Adding"
                   onClick={() => void saveToLibrary()}
                 >
                   {saved ? 'In library' : 'Add to library'}

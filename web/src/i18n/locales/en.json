@@ -2,6 +2,9 @@
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
+  "api.error.configurationNotFound": {
+    "defaultMessage": "The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page."
+  },
   "api.error.defaultCodes": {
     "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
   },

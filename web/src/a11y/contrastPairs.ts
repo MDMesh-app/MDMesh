@@ -44,7 +44,8 @@ export const PAIRS: ContrastPair[] = [
   ...grid('Status text (Status.tsx stext, Field ok/error)', ['ok-ink', 'warn-ink', 'alert-ink', 'idle-ink'], NEUTRAL, 'text'),
   { element: 'Placeholder text', fg: 'secondary', bg: 'field', kind: 'text' },
   ...grid('Secondary button label, hovered and pressed', ['ink', 'text-2'], ['fill-hover', 'fill-pressed'], 'text'),
-  { element: 'Placeholder in a read-only/disabled input', fg: 'secondary', bg: 'app', kind: 'text' },
+  { element: 'Placeholder in a read-only input', fg: 'secondary', bg: 'app', kind: 'text' },
+  { element: 'Placeholder in a disabled input', fg: 'secondary', bg: 'surface-sunken', kind: 'text' },
   // ---- tone text on its own soft fill (Badge, StatusPill, Callout, Toast icon) ----
   { element: 'OK badge / pill / callout', fg: 'ok-ink', bg: 'ok-soft', kind: 'text' },
   { element: 'OK success panel', fg: 'ok-ink', bg: 'ok-wash', kind: 'text' },
@@ -118,5 +119,6 @@ export const PAIRS: ContrastPair[] = [
   // ---- disabled: exempt, recorded ----
   { element: 'Disabled text (faint)', fg: 'faint', bg: 'surface', kind: 'exempt' },
   { element: 'Disabled button, any variant (faint on the quiet fill)', fg: 'faint', bg: 'fill', kind: 'exempt' },
-  { element: 'Disabled input (the quiet fill, no edge)', fg: 'disabled-ink', bg: 'fill', kind: 'exempt' },
+  { element: 'Disabled input text (on the sunken ground)', fg: 'disabled-ink', bg: 'surface-sunken', kind: 'exempt' },
+  { element: 'Disabled input edge (quieter than 3:1)', fg: 'border-strong', bg: 'surface', kind: 'exempt' },
 ];

@@ -223,8 +223,9 @@ export function DeleteConfigModal({
       toast.push('ok', 'Configuration deleted', target.name);
       onDeleted(target);
     } catch (e) {
-      const msg = errMessage(e);
-      toast.push('err', 'Delete failed', /device/i.test(msg) ? 'Devices still use this configuration.' : msg);
+      // The server refuses with error.configuration.device.use while devices use it.
+      const key = e instanceof Error ? e.message : '';
+      toast.push('err', 'Delete failed', /device/i.test(key) ? 'Devices still use this configuration.' : errMessage(e));
       onClose();
     } finally {
       setBusy(false);

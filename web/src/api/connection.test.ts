@@ -55,6 +55,14 @@ describe('the client’s reasons', () => {
       expect(e).toMatchObject({ httpStatus: status });
     }
   });
+
+  it('counts the recovery page the Docker edge answers with while the server is down as unreachable', async () => {
+    const { result } = reach();
+    serve(() => new Response('<!doctype html><title>MDMesh recovery</title>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+    expect(isUnreachable(await act(failure))).toBe(true);
+    await act(failure);
+    expect(result.current.reachable).toBe(false);
+  });
 });
 
 describe('whether the server can be reached', () => {
@@ -118,6 +126,17 @@ describe('whether the server can be reached', () => {
     expect(after).not.toHaveBeenCalled();
     await act(failure);
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks again 5 seconds after a single failure, so a page that makes one request learns soon', async () => {
+    vi.useFakeTimers();
+    const { result } = reach();
+    const fetch = serve(noAnswer);
+    await act(failure);
+    expect(result.current.reachable).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(result.current.reachable).toBe(false);
   });
 
   it('checks at once when the browser comes back online', async () => {

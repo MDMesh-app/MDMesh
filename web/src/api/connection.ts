@@ -1,8 +1,9 @@
 // Whether the console can reach its server, as one shared answer fed by every REST request (api/client.ts), so a
 // lost connection is said once instead of by every card. One failed request isn't enough: the server counts as
-// unreachable after two network failures in a row, or one while the browser itself says it's offline. Any HTTP
-// answer, an error too, means it's reachable. While it isn't, a cheap public request checks again every few seconds
-// and when the browser comes back online; when one gets through, everything waiting for the server retries once.
+// unreachable after two network failures in a row, or one while the browser itself says it's offline. Any answer
+// from the server, an error too, means it's reachable (a proxy's 502 to 504 or the recovery page isn't one). After a
+// failure, a cheap public request checks again every few seconds, and at once when the browser comes back online;
+// when one gets through after the server was lost, everything waiting for it retries once.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 const PROBE_MS = 5000;
@@ -30,10 +31,18 @@ function scheduleProbe() {
   timer = setTimeout(checkNow, PROBE_MS);
 }
 
+let probing = false;
+
 function checkNow() {
   clearTimeout(timer);
+  if (probing || !probe) return;
+  probing = true;
   // The probe's own answer or failure is reported by the client like any request; a failure schedules the next one.
-  void probe?.().catch(() => undefined);
+  void probe()
+    .catch(() => undefined)
+    .finally(() => {
+      probing = false;
+    });
 }
 
 /** The request the client makes to check again while the server is unreachable. */
@@ -56,7 +65,7 @@ export function reportNetworkFailure(): void {
   failures++;
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   if (state.reachable && (failures >= 2 || offline)) set({ ...state, reachable: false });
-  if (!state.reachable) scheduleProbe();
+  scheduleProbe();
 }
 
 if (typeof window !== 'undefined') {
@@ -93,5 +102,6 @@ export function useOnReconnect(retry: (() => void) | undefined): void {
 export function resetConnectionForTests(): void {
   clearTimeout(timer);
   failures = 0;
+  probing = false;
   state = { reachable: true, lastAnswerAt: null };
 }

@@ -110,7 +110,10 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     if ((e as Error).name !== 'AbortError') reportNetworkFailure();
     throw new ApiError(UNREACHABLE, 'ERROR', 0);
   }
-  if (PROXY_DOWN.has(res.status)) {
+  // While the server is down, the Docker edge hands every path to the supervisor, which answers with its recovery
+  // page (supervisor/server.js): a 200 HTML page where the REST API answers JSON is the server being away.
+  const recoveryPage = res.ok && /^text\/html/i.test(res.headers.get('content-type') ?? '');
+  if (PROXY_DOWN.has(res.status) || recoveryPage) {
     reportNetworkFailure();
     throw new ApiError(UNREACHABLE, 'ERROR', res.status);
   }
@@ -181,5 +184,6 @@ export const apiClient = {
 export const deleteWithBody = <T>(path: string, body: unknown, signal?: AbortSignal) =>
   request<T>(path, { method: 'DELETE', body, signal });
 
-// While the server is unreachable, this checks again: public, cheap and needs no session.
-setConnectionProbe(() => request('/public/auth/options'));
+// While the server is unreachable, this checks again: public, cheap and needs no session. A check that hangs (packets
+// dropped on the way) gives up after 10 seconds, which counts as a failure, so the next one runs.
+setConnectionProbe(() => request('/public/auth/options', { signal: AbortSignal.timeout(10_000) }));

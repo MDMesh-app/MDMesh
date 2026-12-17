@@ -196,6 +196,22 @@ describe('configurations list', () => {
     expect(await screen.findByText('Configuration deleted')).toBeTruthy();
     await loaded();
   });
+  it('says devices still use a configuration the server won’t delete for that reason', async () => {
+    const fetch = open([WAREHOUSE]);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.use', data: null }))
+        : base(input, init),
+    );
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    const { dialog } = await askDelete('Warehouse');
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete configuration' }));
+    expect(await screen.findByText('Devices still use this configuration.')).toBeTruthy();
+    await loaded();
+  });
+
   it('says in words why a Duplicate failed when the server answers with a key', async () => {
     const fetch = stubApi((path) => {
       const p = new URL(path, 'http://console').pathname.replace('/rest', '');

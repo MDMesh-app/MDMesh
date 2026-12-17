@@ -180,8 +180,8 @@ export function AppsLibrary({
       toast.push('ok', 'Removed from Library', `${app.name} — devices keep the installed app.`);
     } catch (e) {
       removeFocus.forget();
-      const msg = errorText(e);
-      toast.push('err', 'Remove failed', /config\.reference\.exists/.test(msg) ? 'A configuration still uses this app.' : msg);
+      const key = e instanceof Error ? e.message : '';
+      toast.push('err', 'Remove failed', /config\.reference\.exists/.test(key) ? 'A configuration still uses this app.' : errorText(e));
     } finally {
       setRemoving(null);
     }

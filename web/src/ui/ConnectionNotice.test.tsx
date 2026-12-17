@@ -52,6 +52,13 @@ describe('ConnectionNotice', () => {
 });
 
 describe('ErrorState while the server can’t be reached', () => {
+  it('keeps its reason when it can’t load again by itself', () => {
+    render(<ErrorState thing="the library" detail="The server can’t be reached." />);
+    lose();
+    expect(screen.getByRole('alert').textContent).toBe('Couldn’t load the library. The server can’t be reached.');
+  });
+
+
   it('waits without a reason or Retry, and retries once by itself when the server answers', () => {
     const retry = vi.fn();
     render(<ErrorState thing="devices" detail="The server can’t be reached." onRetry={retry} />);

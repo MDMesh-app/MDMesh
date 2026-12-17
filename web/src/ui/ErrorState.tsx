@@ -28,7 +28,8 @@ export function ErrorState({
 }) {
   const { reachable } = useServerReach();
   useOnReconnect(onRetry);
-  if (!reachable)
+  // Only a card that can load again waits quietly: one without Retry keeps its reason.
+  if (!reachable && onRetry)
     return (
       <Callout tone="info" className={cx('v2-errorstate', className)}>
         <FormattedMessage

@@ -10,6 +10,7 @@ import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.UserRoleSettingsDAO;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
+import com.hmdm.persistence.domain.Settings;
 import com.hmdm.rest.json.Response;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
@@ -39,6 +40,7 @@ import static org.junit.Assert.assertTrue;
  * one customer: set and cleared with no other setting changed, only to a configuration the user may use, only with the
  * settings permission, and only cleared once there are several customers; and a code made without a configuration is
  * refused while there is none. Clearing it while codes that name no configuration still work stops them, once asked.
+ * The legacy POST /settings/misc can't turn it off while they work.
  *
  * <p>Runs when MDMESH_TEST_PG_URL is set ({@link PgDatabase}).</p>
  */
@@ -187,6 +189,49 @@ public class NewDevicesSettingPgTest {
         assertNull(DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = " + named));
     }
 
+    /** The legacy POST /settings/misc turns it off only as the PUT above clears it: not while codes use it. */
+    @Test
+    public void theLegacyMiscSaveDoesNotTurnItOffWhileCodesUseIt() throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        int code = DB.code(CUSTOMER, null, 1, 0, System.currentTimeMillis() + 3_600_000L, null);
+
+        Response off = settings().updateMiscSettings(misc(false, lobby));
+        assertEquals(CODES, answer(off));
+        assertEquals(1, off.getData());
+        assertEquals(CODES, answer(settings().updateMiscSettings(misc(true, null))));
+        assertEquals("nothing changed", lobby + " true", DB.text(SETTING));
+        assertNull(DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = " + code));
+
+        DB.sql("UPDATE agentEnrollmentToken SET revokedAt = 1 WHERE id = " + code);
+        assertEquals("OK null", answer(settings().updateMiscSettings(misc(false, lobby))));
+        assertEquals(lobby + " false", DB.text(SETTING));
+    }
+
+    /**
+     * /misc saves every misc setting at once, so a legacy client changing another one sends new devices back as they
+     * are. Already off, or with no configuration, they stay so and the save goes through: the codes from before, made
+     * when it was on, already can't enroll.
+     */
+    @Test
+    public void aLegacyMiscSaveThatKeepsItOffGoesThrough() throws Exception {
+        int code = oldDefaultCode("createNewDevices = false");
+
+        assertEquals("OK null", answer(settings().updateMiscSettings(misc(false, lobby))));
+        assertEquals(lobby + " false", DB.text(SETTING));
+        assertNull("the code is left as it was", DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = "
+                + code));
+    }
+
+    @Test
+    public void aLegacyMiscSaveThatKeepsNoConfigurationGoesThrough() throws Exception {
+        int code = oldDefaultCode("createNewDevices = false, newDeviceConfigurationId = NULL");
+
+        assertEquals("OK null", answer(settings().updateMiscSettings(misc(false, null))));
+        assertEquals("none false", DB.text(SETTING));
+        assertNull("the code is left as it was", DB.text("SELECT revokedAt FROM agentEnrollmentToken WHERE id = "
+                + code));
+    }
+
     /** A code is being made, its settings read, when another admin clears them: the clear waits, then counts it. */
     @Test
     public void aCodeBeingMadeWhenItIsClearedIsCounted() throws Exception {
@@ -256,6 +301,21 @@ public class NewDevicesSettingPgTest {
         SettingsResource.NewDevices body = new SettingsResource.NewDevices();
         body.configurationId = configurationId;
         return body;
+    }
+
+    /** A live code made without a configuration while Lobby was the default; then {@code set}, as /misc could. */
+    private int oldDefaultCode(String set) throws Exception {
+        settings().updateNewDevices(newDevices(lobby));
+        int code = DB.code(CUSTOMER, null, 1, 0, System.currentTimeMillis() + 3_600_000L, null);
+        DB.sql("UPDATE settings SET " + set + " WHERE customerId = " + CUSTOMER);
+        return code;
+    }
+
+    private static Settings misc(boolean createNewDevices, Integer configurationId) {
+        Settings misc = new Settings();
+        misc.setCreateNewDevices(createNewDevices);
+        misc.setNewDeviceConfigurationId(configurationId);
+        return misc;
     }
 
     private static String answer(Response r) {

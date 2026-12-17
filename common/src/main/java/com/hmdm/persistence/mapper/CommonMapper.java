@@ -166,6 +166,15 @@ public interface CommonMapper {
     @Select({"SELECT customerId FROM settings WHERE customerId = #{customerId} FOR UPDATE"})
     Integer lockSettings(@Param("customerId") int customerId);
 
+    /**
+     * Locks the customer's settings, as {@link #lockSettings}, and reads the configuration for new devices that codes
+     * naming none use now: AgentEnrollmentTokenMapper.lockNewDeviceConfiguration's rule. Null when there is none.
+     */
+    @Select({"SELECT CASE WHEN s.createNewDevices THEN c.id END FROM settings s LEFT JOIN configurations c " +
+            "ON c.id = s.newDeviceConfigurationId AND c.customerId = s.customerId " +
+            "WHERE s.customerId = #{customerId} FOR UPDATE OF s"})
+    Integer lockUsableNewDeviceConfiguration(@Param("customerId") int customerId);
+
     /** The customer's codes that name no configuration (so use the one for new devices) and still work at now. */
     String DEFAULT_CODES = "customerId = #{customerId} AND configurationId IS NULL AND " + AgentEnrollmentTokenMapper.LIVE;
 

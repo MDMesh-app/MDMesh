@@ -294,7 +294,10 @@ public class SettingsResource {
     // =================================================================================================================
     @ApiOperation(
             value = "Save misc settings",
-            notes = "Save the misc settings for MDM web application",
+            notes = "Save the misc settings for MDM web application. Taking away a working configuration for new "
+                    + "devices, by turning creating new devices off or leaving none, while codes that name no "
+                    + "configuration still work is refused with error.enrollment.default.codes and their number as "
+                    + "data; nothing changes. Kept off or none, it saves.",
             response = Settings.class
     )
     @POST
@@ -314,8 +317,8 @@ public class SettingsResource {
                 settings.setNewDeviceGroupId(null);
                 settings.setNewDeviceConfigurationId(null);
             }
-            this.commonDAO.saveMiscSettings(settings);
-            return Response.OK();
+            int codes = this.commonDAO.saveMiscSettings(settings);
+            return codes > 0 ? Response.ERROR("error.enrollment.default.codes", codes) : Response.OK();
         } catch (Exception e) {
             log.error("Unexpected error when saving misc settings", e);
             return Response.INTERNAL_ERROR();

@@ -36,6 +36,23 @@ const messages = defineMessages({
   },
 });
 
+/** Why the server refused a delete, by its key: what still uses the configuration. */
+const deleteRefusals = defineMessages({
+  'error.configuration.device.use': {
+    id: 'configurations.delete.refused.devices',
+    defaultMessage: 'Devices still use this configuration.',
+  },
+  'error.configuration.new.device.default': {
+    id: 'configurations.delete.refused.newDevices',
+    defaultMessage: 'It is the configuration for new devices. Choose another one first.',
+  },
+  'error.configuration.enrollment.codes': {
+    id: 'configurations.delete.refused.codes',
+    defaultMessage:
+      'Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire.',
+  },
+});
+
 /** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
 export const duplicateName = (intl: IntlShape, e: unknown) =>
   errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
@@ -210,6 +227,7 @@ export function DeleteConfigModal({
   onClose: () => void;
   onDeleted: (c: Configuration) => void;
 }) {
+  const intl = useIntl();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
@@ -224,7 +242,10 @@ export function DeleteConfigModal({
       onDeleted(target);
     } catch (e) {
       const msg = errMessage(e);
-      toast.push('err', 'Delete failed', /device/i.test(msg) ? 'Devices still use this configuration.' : msg);
+      const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, msg)
+        ? deleteRefusals[msg as keyof typeof deleteRefusals]
+        : null;
+      toast.push('err', 'Delete failed', refusal ? intl.formatMessage(refusal) : msg);
       onClose();
     } finally {
       setBusy(false);

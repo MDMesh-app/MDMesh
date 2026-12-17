@@ -78,6 +78,15 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configurations.delete.refused.codes": {
+    "defaultMessage": "Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire."
+  },
+  "configurations.delete.refused.devices": {
+    "defaultMessage": "Devices still use this configuration."
+  },
+  "configurations.delete.refused.newDevices": {
+    "defaultMessage": "It is the configuration for new devices. Choose another one first."
+  },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
@@ -224,6 +233,9 @@
   },
   "enroll.setup.wifiLeftOut": {
     "defaultMessage": "{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration's setup Wi-Fi)"
+  },
+  "enroll.token.noDefault": {
+    "defaultMessage": "This server has no configuration for new devices. Choose a configuration above, or set one on Settings."
   },
   "enroll.wifi.securityHelp": {
     "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",

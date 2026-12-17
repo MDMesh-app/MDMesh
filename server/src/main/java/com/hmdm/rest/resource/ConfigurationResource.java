@@ -556,6 +556,9 @@ public class ConfigurationResource {
             return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
         } else {
             dbConfiguration = this.getConfiguration(configuration.getId());
+            if (dbConfiguration == null) {
+                return Response.ERROR("error.configuration.not.found");
+            }
             List<Application> configurationApplications = this.configurationDAO.getPlainConfigurationApplications(configuration.getId());
             Configuration copy = dbConfiguration.newCopy();
             copy.setName(configuration.getName());
@@ -592,27 +595,49 @@ public class ConfigurationResource {
     // =================================================================================================================
     @ApiOperation(
             value = "Delete configuration",
-            notes = "Deletes a configuration referenced by the specified ID."
+            notes = "Deletes a configuration referenced by the specified ID. Refused, with the usage (as GET "
+                    + "/{id}/usage answers) as data, while devices use it (error.configuration.device.use), while it is "
+                    + "the configuration for new devices (error.configuration.new.device.default), or while enrollment "
+                    + "codes that still work name it (error.configuration.enrollment.codes). With stopCodes=true (needs "
+                    + "the edit_devices permission) those codes are stopped first, unless the delete is refused."
     )
     @DELETE
     @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response removeConfiguration(@PathParam("id") @ApiParam("Configuration ID") Integer id) {
+    public Response removeConfiguration(@PathParam("id") @ApiParam("Configuration ID") Integer id,
+                                        @QueryParam("stopCodes") @ApiParam("Stop the codes that name it") boolean stopCodes) {
         if (!SecurityContext.get().hasPermission("copy_config") ||
+                (stopCodes && !SecurityContext.get().hasPermission("edit_devices")) ||
                 !configurationDAO.hasConfigurationAccess(id)) {
             log.error("Unauthorized attempt to delete the configuration " + id);
             return Response.PERMISSION_DENIED();
         }
         try {
-            this.configurationDAO.removeConfigurationById(id);
+            this.configurationDAO.removeConfigurationById(id, stopCodes);
             return Response.OK();
         } catch (ConfigurationReferenceExistsException e) {
-            log.error("Failed to delete configuration #{}", id, e);
-            return Response.CONFIGURATION_DEVICE_REFERENCE_EXISTS();
+            log.info("Configuration #{} not deleted: {}", id, e.getUsage().refusal());
+            return Response.ERROR(e.getUsage().refusal(), e.getUsage());
         } catch (Exception e) {
             log.error("Failed to delete configuration #{}", id, e);
             return Response.INTERNAL_ERROR();
         }
+    }
+
+    @ApiOperation(
+            value = "Get configuration usage",
+            notes = "What keeps the configuration from being deleted: devices on it (wiped ones included), whether it "
+                    + "is the configuration for new devices, and the enrollment codes that name it and still work.",
+            response = ConfigurationUsage.class
+    )
+    @GET
+    @Path("/{id}/usage")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getConfigurationUsage(@PathParam("id") @ApiParam("Configuration ID") Integer id) {
+        if (!SecurityContext.get().hasPermission("configurations") || !configurationDAO.hasConfigurationAccess(id)) {
+            return Response.PERMISSION_DENIED();
+        }
+        return Response.OK(this.configurationDAO.getUsage(id));
     }
 
     @ApiOperation(value = "", hidden = true)

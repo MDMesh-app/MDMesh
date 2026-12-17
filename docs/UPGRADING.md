@@ -497,6 +497,23 @@ exited or credentials cleared while the older agent ran.
 
   On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
   configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
+- **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a
+  configuration are then refused, and the launcher creates no devices, until you choose one on **Settings**. Devices
+  an earlier version left on a deleted configuration stay on it. **Devices** doesn't list them and a save of them
+  changes nothing. To list them on a quick start:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT id, number FROM devices d WHERE configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
+  ```
+
+  To move them to a configuration, here the one with id 4 (only the devices of its customer move):
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE devices d SET configurationId = 4 WHERE customerId = (SELECT customerId FROM configurations WHERE id = 4) AND configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
+  ```
+
+  On a native install, run the same commands with `sudo -u postgres psql mdmesh`. Going back to 0.6.x keeps these
+  rules: deleting the configuration for new devices there fails with a general error.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.

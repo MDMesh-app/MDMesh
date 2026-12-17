@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.DELETE;
@@ -66,6 +67,8 @@ public class DeviceResource {
     static final String APP_SETTINGS_PERMISSION = "edit_device_app_settings";
 
     private static final Logger log = LoggerFactory.getLogger(DeviceResource.class);
+    /** The foreign key from a device to its configuration (26.12.15-configuration-references). */
+    private static final Set<String> CONFIGURATION_KEY = Collections.singleton("devices_configurationid_fkey");
 
     /** A bulk configuration change names no configuration. */
     static final String BULK_CONFIGURATION_REQUIRED = "error.device.configuration.required";
@@ -302,6 +305,10 @@ public class DeviceResource {
             log.warn("Device {} not renamed: {}", device.getId(), e.getMessage());
             return Response.ERROR(DeviceDAO.AgentDeviceRenameException.ERROR_KEY);
         } catch (Exception e) {
+            if (SqlErrors.violates(e, SqlErrors.FOREIGN_KEY_VIOLATION, CONFIGURATION_KEY)) {
+                // The configuration was deleted since it was checked: nothing was saved
+                return Response.ERROR("error.configuration.not.found");
+            }
             log.error("Unexpected error when saving/creating device", e);
             return Response.ERROR();
         }

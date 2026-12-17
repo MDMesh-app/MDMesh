@@ -6,7 +6,7 @@ import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
-import { defineMessage, defineMessages, useIntl } from 'react-intl';
+import { defineMessage, defineMessages, useIntl, type IntlShape } from 'react-intl';
 import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
 import {
@@ -131,8 +131,16 @@ function readDefault(): string {
   }
 }
 
+const messages = defineMessages({
+  noDefault: {
+    id: 'enroll.token.noDefault',
+    defaultMessage:
+      'This server has no configuration for new devices. Choose a configuration above, or set one on Settings.',
+  },
+});
+
 /** Sentences for the token errors the server is known to send; anything else is shown as it comes (classic). */
-function tokenError(err: unknown): string {
+function tokenError(err: unknown, intl: IntlShape): string {
   if (err instanceof ApiError && err.httpStatus === 0) return 'Cannot reach the server.';
   if (err instanceof ApiError) {
     if (err.message === 'error.configuration.not.found')
@@ -141,6 +149,7 @@ function tokenError(err: unknown): string {
       return "Your account can't enroll devices: it needs permission to edit devices.";
     if (err.message === 'error.agent.token.maxUses') return 'A code can enroll 1 to 1000 devices.';
     if (err.message === 'error.agent.token.validHours') return 'A code can be valid for 1 hour to 30 days.';
+    if (err.message === 'error.enrollment.no.default') return intl.formatMessage(messages.noDefault);
     return apiErrorText(err) || 'Couldn’t make a code.';
   }
   return 'Couldn’t make a code.';
@@ -432,11 +441,11 @@ export function EnrollPage() {
         if (createdAt != null) setSince((s) => s ?? createdAt);
       } else setTokError('The server did not return a token.');
     } catch (err) {
-      if (seq === mintSeq.current) setTokError(tokenError(err));
+      if (seq === mintSeq.current) setTokError(tokenError(err, intl));
     } finally {
       if (seq === mintSeq.current) setBusy(false);
     }
-  }, []);
+  }, [intl]);
 
   // The token binds the device to the configuration and its limits server-side: mint again whenever a choice changes.
   // The first code is minted at once; a later choice waits until it settles, so arrowing through a select mints one

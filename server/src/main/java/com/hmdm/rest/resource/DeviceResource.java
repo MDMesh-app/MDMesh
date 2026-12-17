@@ -220,7 +220,9 @@ public class DeviceResource {
     // =================================================================================================================
     @ApiOperation(
             value = "Create or update device",
-            notes = "Create a new device (if id is not provided) or update existing one otherwise."
+            notes = "Create a new device (if id is not provided) or update existing one otherwise. A device whose "
+                    + "configuration no longer exists, as an earlier version could leave one, is refused with "
+                    + "error.configuration.not.found and nothing changes, until the save moves it to another one."
     )
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -304,6 +306,9 @@ public class DeviceResource {
         } catch (DeviceDAO.AgentDeviceRenameException e) {
             log.warn("Device {} not renamed: {}", device.getId(), e.getMessage());
             return Response.ERROR(DeviceDAO.AgentDeviceRenameException.ERROR_KEY);
+        } catch (DeviceDAO.ConfigurationNotFoundException e) {
+            log.warn("Device {} not saved: {}; nothing changed", device.getId(), e.getMessage());
+            return Response.ERROR(DeviceDAO.ConfigurationNotFoundException.ERROR_KEY);
         } catch (Exception e) {
             if (SqlErrors.violates(e, SqlErrors.FOREIGN_KEY_VIOLATION, CONFIGURATION_KEY)) {
                 // The configuration was deleted since it was checked: nothing was saved

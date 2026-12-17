@@ -532,8 +532,9 @@ From 0.6.x, in this order:
   one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
 - **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a
   configuration are then refused, and the legacy launcher creates no devices without a configuration, until you choose
-  one on **Settings**. Devices an earlier version left on a deleted configuration stay on it. **Devices** doesn't list them and a save of them
-  changes nothing. To list them on a quick start:
+  one on **Settings**. Devices an earlier version left on a deleted configuration stay on it. **Devices** doesn't list
+  them, and an API save of one is refused with `error.configuration.not.found` and changes nothing, unless it moves the
+  device to another configuration. To list them on a quick start:
 
   ```sh
   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT id, number FROM devices d WHERE configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"

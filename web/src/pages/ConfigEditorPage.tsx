@@ -739,8 +739,8 @@ function Editor({
   const row = (key: string, opts: { divider?: boolean } = {}) => {
     const def = FIELD[key];
     if (!def) return null;
-    // A PIN that stops the save stays editable with kiosk off, so it can be fixed or cleared without turning kiosk on.
-    const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null);
+    // A PIN kept out of the fold stays editable with kiosk off, so it can be fixed, cleared or retyped key by key.
+    const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinOut);
     const help = HELP[key] ?? def.help;
     let qrNote: { tone: 'alert' | 'warn'; text: string } | null = null;
     if (key === 'qrParameters') {

@@ -862,8 +862,9 @@ describe('configuration editor: the exit PIN', () => {
     const row = () => field.closest('fieldset')!;
     expect(row().disabled).toBe(false);
     expect(within(kioskCard()).getByText(/The exit PIN must be 6 to 12 digits/)).toBeTruthy();
+    // Cleared, it stays editable (kiosk off keeps it out of the fold), so a new PIN can still be typed.
     fireEvent.change(field, { target: { value: '' } });
-    expect(row().disabled).toBe(true);
+    expect(row().disabled).toBe(false);
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].password ?? '').toBe('');
@@ -955,6 +956,22 @@ describe('configuration editor: kiosk mode off', () => {
     fireEvent.change(field, { target: { value: '' } });
     expect(folded(field)).toBe(false);
     expect((await foldLine()).textContent).toContain('11 kiosk settings');
+  });
+});
+
+describe('configuration editor: typing an exit PIN with kiosk mode off', () => {
+  it('keeps the field editable and focused key by key, past the 6 digits that make it valid', async () => {
+    open({ config: { kioskMode: false, password: '12' } }, { path: '/configurations/new?from=7' });
+    const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
+    field.focus();
+    for (const typed of ['123', '1234', '12345', '123456', '1234567', '12345678']) {
+      expect(field.closest('fieldset')!.disabled).toBe(false);
+      fireEvent.change(field, { target: { value: typed } });
+    }
+    expect(field.closest('fieldset')!.disabled).toBe(false);
+    expect(field.value).toBe('12345678');
+    expect(document.activeElement).toBe(field);
+    await settled();
   });
 });
 

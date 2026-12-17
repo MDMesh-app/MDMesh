@@ -33,9 +33,10 @@ function open(
     user = ROLES.admin,
     manageUsers = true,
     manageRoles = true,
-    path = '/settings',
+    path = '/users',
     others = [account],
     current = null,
+    managementFails = 0,
   } = {} as {
     user?: AuthUser;
     manageUsers?: boolean;
@@ -44,6 +45,8 @@ function open(
     others?: ManagedUser[];
     /** What GET /users/current answers: the caller as the server has them now. */
     current?: AuthUser | null;
+    /** How many GET /users/management calls fail (offline) before one answers. */
+    managementFails?: number;
   },
 ) {
   const fetch = stubApi((path) => {
@@ -51,6 +54,7 @@ function open(
       case '/users/current':
         return current;
       case '/users/management':
+        if (managementFails-- > 0) throw new TypeError('Failed to fetch');
         return { users: manageUsers, roles: manageRoles };
       case '/users/all':
         return [{ ...account, id: user.id, login: 'myself' }, ...others];
@@ -104,47 +108,65 @@ async function fillNewUser() {
 }
 
 describe('Users & roles administration', () => {
-  it('places administration inside Settings without adding a main navigation item', async () => {
-    open();
-    const settings = await screen.findByRole('heading', { name: 'Settings' });
-    const section = await screen.findByRole('region', { name: 'Users & roles' });
-    expect(settings).toBeTruthy();
-    expect(await within(section).findByRole('table', { name: 'Users' })).toBeTruthy();
-    expect(
-      within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Users & roles' }),
-    ).toBeNull();
+  it('has its own page under Admin, just above Settings', async () => {
+    open({ path: '/' });
+    const admin = within(await screen.findByRole('list', { name: 'Admin' }));
+    expect(admin.getAllByRole('link').map((a) => a.textContent)).toEqual(['Users & roles', 'Settings']);
+    fireEvent.click(admin.getByRole('link', { name: 'Users & roles' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Users & roles' })).toBeTruthy();
+    expect(await screen.findByRole('table', { name: 'Users' })).toBeTruthy();
+    // The page's header names it, so the card doesn't again; its New button moves to the toolbar.
+    expect(screen.getAllByRole('heading', { name: 'Users & roles' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'New user' })).toBeTruthy();
+  });
+
+  it('leaves a link in Settings, where an old /settings#users bookmark lands', async () => {
+    const fetch = open({ path: '/settings#users' });
+    const card = await screen.findByRole('region', { name: 'Users & roles' });
+    await waitFor(() => expect(document.activeElement).toBe(card));
     expect(
       within(screen.getByRole('navigation', { name: 'Settings sections' }))
         .getByRole('link', { name: 'Users & roles' })
         .getAttribute('href'),
     ).toBe('#users');
+    // Settings no longer reads the accounts: the page does, once opened.
+    await settled();
+    expect(fetch.mock.calls.some(([p]) => /\/users\/(management|all)$/.test(String(p)))).toBe(false);
+    fireEvent.click(within(card).getByRole('link', { name: 'Manage users' }));
+    expect(await screen.findByRole('table', { name: 'Users' })).toBeTruthy();
   });
 
-  it('keeps Settings available without exposing administration to roles without settings', async () => {
+  it('keeps the page, its item and Settings’ link from a role without settings, and asks nothing', async () => {
     const fetch = open({ user: ROLES.observer });
+    expect(await screen.findByText('You don’t have access to this page')).toBeTruthy();
+    const main = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(main.queryByRole('link', { name: 'Users & roles' })).toBeNull();
+    fireEvent.click(main.getByRole('link', { name: 'Settings' }));
     await screen.findByRole('heading', { name: 'Account' });
     await settled();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users & roles' })).toBeNull());
-    expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/users/all'))).toBe(false);
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' })).queryByRole('link', {
-        name: 'Users & roles',
-      }),
-    ).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Users & roles' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Users & roles' })).toBeNull();
+    expect(fetch.mock.calls.some(([p]) => /\/users\/(management|all)$/.test(String(p)))).toBe(false);
   });
 
-  it('hides the section and its anchor when the server denies administration', async () => {
+  it('says so, and reads no accounts, when the server says this account manages no users', async () => {
     const fetch = open({ manageUsers: false });
-    await screen.findByRole('heading', { name: 'Account' });
+    expect(await screen.findByText('Your account doesn’t manage users on this server')).toBeTruthy();
+    expect(screen.getByText(/^An org admin or a super-admin can add accounts/)).toBeTruthy();
     await settled();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users & roles' })).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New user' })).toBeNull();
     expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/users/all'))).toBe(false);
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' })).queryByRole('link', {
-        name: 'Users & roles',
-      }),
-    ).toBeNull();
+  });
+
+  it('offers Retry, not the no-access line, when it can’t ask the server', async () => {
+    open({ managementFails: 1 });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^Couldn’t load users and roles\./);
+    expect(screen.queryByText('Your account doesn’t manage users on this server')).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('table', { name: 'Users' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps role management out of a tenant admin’s page and never requests global roles', async () => {
@@ -278,7 +300,7 @@ describe('Users & roles administration', () => {
   });
 
   it('names the Enrollment choice as this browser’s pick on Enroll', async () => {
-    open();
+    open({ path: '/settings' });
     const select = await screen.findByRole('combobox', { name: 'Pre-selected on Enroll' });
     expect(select.getAttribute('aria-describedby')).toBe('v2-settings-default-config-help');
     expect(await screen.findByText(/This browser’s pick when you open Enroll/)).toBeTruthy();

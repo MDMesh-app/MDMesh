@@ -1,0 +1,78 @@
+// Users & roles (/users): console accounts and their roles. Who reaches it follows `settings` (ext/core/access.ts);
+// whether this account administers users is the server's call (a super-admin or an org admin), asked here.
+import { useEffect, useState } from 'react';
+import { useIntl } from 'react-intl';
+import { useAuth } from '../auth/AuthContext';
+import type { AuthUser } from '../api/auth';
+import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
+import { Card } from '../ui/Card';
+import { EmptyState } from '../ui/EmptyState';
+import { ErrorState } from '../ui/ErrorState';
+import { IconLock } from '../ui/icons';
+import { PageHeader } from '../ui/PageHeader';
+import { SkeletonRows } from '../ui/Skeleton';
+import { usersMessages as m } from './users/messages';
+import { UsersSection } from './settings/UsersSection';
+
+type Answer = { user: AuthUser; capabilities: ManagementCapabilities | null; error: string };
+
+export function UsersPage() {
+  const intl = useIntl();
+  const { user } = useAuth();
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    getManagementCapabilities(controller.signal).then(
+      (capabilities) => {
+        if (!controller.signal.aborted) setAnswer({ user, capabilities, error: '' });
+      },
+      (error) => {
+        if (!controller.signal.aborted) setAnswer({ user, capabilities: null, error: managementError(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [user, retry]);
+  // An answer for an earlier sign-in is no answer.
+  const current = answer?.user === user ? answer : null;
+
+  let body;
+  if (current?.capabilities?.users) {
+    body = <UsersSection capabilities={current.capabilities} anchorId="users" headingId="users-title" titled={false} />;
+  } else if (current?.error) {
+    body = (
+      <Card>
+        <ErrorState
+          thing={intl.formatMessage(m.failed)}
+          detail={current.error}
+          onRetry={() => {
+            setAnswer(null);
+            setRetry((r) => r + 1);
+          }}
+        />
+      </Card>
+    );
+  } else if (current) {
+    body = (
+      <Card>
+        <EmptyState icon={<IconLock size={18} />} title={intl.formatMessage(m.notAdmin)}>
+          {intl.formatMessage(m.notAdminBody)}
+        </EmptyState>
+      </Card>
+    );
+  } else {
+    body = (
+      <Card>
+        <SkeletonRows count={3} label={intl.formatMessage(m.loading)} />
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title={intl.formatMessage(m.title)} subtitle={intl.formatMessage(m.subtitle)} />
+      {body}
+    </>
+  );
+}

@@ -361,6 +361,29 @@
   "users.editor.blocked.role": {
     "defaultMessage": "Pick a role."
   },
+  "users.page.failed": {
+    "defaultMessage": "users and roles",
+    "description": "Completes \"Couldn’t load {thing}.\" when the page can’t ask the server what this account manages"
+  },
+  "users.page.loading": {
+    "defaultMessage": "Loading users and roles"
+  },
+  "users.page.notAdmin": {
+    "defaultMessage": "Your account doesn’t manage users on this server"
+  },
+  "users.page.notAdminBody": {
+    "defaultMessage": "An org admin or a super-admin can add accounts and change what they may do."
+  },
+  "users.page.open": {
+    "defaultMessage": "Manage users",
+    "description": "Settings → Users & roles: the link to the Users & roles page"
+  },
+  "users.page.subtitle": {
+    "defaultMessage": "Console accounts, what they may do, and which devices they reach."
+  },
+  "users.page.title": {
+    "defaultMessage": "Users & roles"
+  },
   "whatsNew.dialog.since": {
     "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."
   },

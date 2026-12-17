@@ -2,19 +2,16 @@ import { useEffect, useState } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import type { AuthUser } from '../api/auth';
 import { serverAddress } from '../api/client';
 import { roleLabel } from '../auth/roleLabel';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
-import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
 import { THEME_PREFERENCES, themeMessages, useTheme } from '../ui/theme';
 import { paths } from '../routes';
 import {
   Button,
   Card,
   CardHeader,
-  ErrorState,
   KeyValueList,
   PageHeader,
   SectionLayout,
@@ -24,7 +21,7 @@ import {
   LinkButton,
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
-import { UsersSection } from './settings/UsersSection';
+import { usersMessages } from './users/messages';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -114,29 +111,6 @@ export function SettingsPage() {
   const [defaultConfig, setDefaultConfig] = useState<string>(readDefaultConfig);
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
-  // Users & roles shows once the server says this account administers users (ext/core/access.ts manageUsers).
-  const mayAdminister = usePermission(CORE_ACTION_ACCESS.manageUsers);
-  const [management, setManagement] = useState<{
-    user: AuthUser;
-    capabilities: ManagementCapabilities | null;
-    error: string;
-  } | null>(null);
-  const [managementRetry, setManagementRetry] = useState(0);
-  useEffect(() => {
-    if (!mayAdminister || !user) return;
-    const controller = new AbortController();
-    getManagementCapabilities(controller.signal).then(
-      (capabilities) => {
-        if (!controller.signal.aborted) setManagement({ user, capabilities, error: '' });
-      },
-      (error) => {
-        if (!controller.signal.aborted) setManagement({ user, capabilities: null, error: managementError(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [mayAdminister, user, managementRetry]);
-  const administration = management?.user === user && mayAdminister ? management : null;
-  const showUsers = administration?.capabilities?.users === true || !!administration?.error;
 
   useEffect(() => {
     let on = true;
@@ -173,13 +147,10 @@ export function SettingsPage() {
   const s = sup.status;
   const updMeta: SectionMeta = updatesNavMeta(s, intl);
   // Core's sections and extensions' come from the registry (ext/core/settings.tsx); the page builds core's bodies.
-  const { nav, sections } = useSettingsSections(
-    {
-      [S.updates]: updMeta,
-      [S.agentRollout]: rolloutActive(ro.rollout) ? { meta: 'Running', metaTone: 'warn' } : {},
-    },
-    showUsers ? [] : [S.users],
-  );
+  const { nav, sections } = useSettingsSections({
+    [S.updates]: updMeta,
+    [S.agentRollout]: rolloutActive(ro.rollout) ? { meta: 'Running', metaTone: 'warn' } : {},
+  });
   const sideNav = <SectionNav items={nav} aria-label="Settings sections" />;
 
   // A stored pick whose configuration is gone shows as "None".
@@ -233,18 +204,17 @@ export function SettingsPage() {
         />
       </Card>
     ),
-    users: administration?.capabilities?.users ? (
-      <UsersSection capabilities={administration.capabilities} anchorId={S.users} headingId={`${S.users}-title`} />
-    ) : administration?.error ? (
-      <Card id={S.users} aria-labelledby={`${S.users}-title`} gap={12} className="v2-settings-card">
-        <CardHeader title="Users & roles" titleId={`${S.users}-title`} />
-        <ErrorState
-          thing="users and roles"
-          detail={administration.error}
-          onRetry={() => setManagementRetry((r) => r + 1)}
+    // Its own page now; old links to /settings#users still land here.
+    users: (
+      <Card id={S.users} aria-labelledby={`${S.users}-title`} className="v2-settings-card">
+        <CardHeader
+          title={intl.formatMessage(usersMessages.title)}
+          titleId={`${S.users}-title`}
+          subtitle={intl.formatMessage(usersMessages.subtitle)}
+          actions={<Link to={paths.users}>{intl.formatMessage(usersMessages.open)}</Link>}
         />
       </Card>
-    ) : null,
+    ),
     server: (
       <Card id={S.server} aria-labelledby={`${S.server}-title`} padding="rows" className="v2-settings-card">
         <CardHeader title="Server" titleId={`${S.server}-title`} spacing={8} />

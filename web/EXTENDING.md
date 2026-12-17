@@ -431,11 +431,11 @@ when the browser tab is shown again.
 
 ## Placing items: ORDER
 
-`ORDER` holds the order of core's items in each slot, with gaps of 100: `ORDER.navItem`, `deviceTab`,
+`ORDER` holds the order of core's items in each slot, mostly with gaps of 100: `ORDER.navItem`, `deviceTab`,
 `deviceRailGroup`, `configSection`, `settingsSection`, `overviewCard`, `overviewStat`, `devicesColumn`, `appsColumn`,
-`devicesRowAction`, `devicesBulkAction` and `appsRowAction`. Place an item relative to core's
-(`ORDER.deviceTab.telemetry + 50`), so it keeps its place when core reorders. On an equal order core's item comes
-first, then extensions by `<extension id>/<contribution id>`.
+`devicesRowAction`, `devicesBulkAction` and `appsRowAction`. Users & roles sits at 550 in the sidebar, before Settings.
+Place an item relative to core's (`ORDER.deviceTab.telemetry + 50`), so it keeps its place when core reorders. On an
+equal order core's item comes first, then extensions by `<extension id>/<contribution id>`.
 
 ## When something breaks
 

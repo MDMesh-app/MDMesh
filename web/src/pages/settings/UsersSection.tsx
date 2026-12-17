@@ -82,10 +82,13 @@ export function UsersSection({
   capabilities,
   anchorId,
   headingId,
+  titled = true,
 }: {
   capabilities: ManagementCapabilities;
   anchorId: string;
   headingId: string;
+  /** False on its own page, whose header names it: the card keeps its New button, in the toolbar. */
+  titled?: boolean;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -320,21 +323,28 @@ export function UsersSection({
     />
   ) : null;
 
+  const create = data ? (
+    <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
+      {rolesTab ? 'New role' : 'New user'}
+    </Button>
+  ) : undefined;
+
   return (
-    <Card id={anchorId} aria-labelledby={headingId} padding="list" className="v2-settings-card v2-users">
-      <CardHeader
-        inset
-        titleId={headingId}
-        title="Users & roles"
-        subtitle="Console accounts, what they may do, and which devices they reach."
-        actions={
-          data ? (
-            <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
-              {rolesTab ? 'New role' : 'New user'}
-            </Button>
-          ) : undefined
-        }
-      />
+    <Card
+      id={anchorId}
+      aria-labelledby={titled ? headingId : undefined}
+      padding="list"
+      className={titled ? 'v2-settings-card v2-users' : 'v2-settings-card v2-users v2-users--untitled'}
+    >
+      {titled ? (
+        <CardHeader
+          inset
+          titleId={headingId}
+          title="Users & roles"
+          subtitle="Console accounts, what they may do, and which devices they reach."
+          actions={create}
+        />
+      ) : null}
       {error ? (
         <div className="v2-users-pad">
           <ErrorState thing="users and roles" detail={error} onRetry={() => setRevision((r) => r + 1)} />
@@ -369,6 +379,7 @@ export function UsersSection({
               placeholder={rolesTab ? 'Search roles' : 'Search users'}
               aria-label={rolesTab ? 'Search roles' : 'Search users'}
             />
+            {titled ? null : create}
           </div>
           {data.capabilities.roles ? (
             <TabPanel idBase={TABS_ID} tabKey={tab} className="v2-users-panel">

@@ -208,5 +208,5 @@ Where to look:
 ## Who can edit configurations
 
 Roles decide who can open, create, copy and delete configurations, and who can move devices. An account can also be
-limited to selected configurations in **Settings → Users & roles**
+limited to selected configurations in **Users & roles**
 ([users and roles](USER_MANAGEMENT.md)).

@@ -8,6 +8,7 @@ export const paths = {
   configuration: (id: string | number) => `/configurations/${encodeURIComponent(String(id))}`,
   apps: '/apps',
   enroll: '/enroll',
+  users: '/users',
   settings: '/settings',
   login: '/login',
   setPassword: '/set-password',

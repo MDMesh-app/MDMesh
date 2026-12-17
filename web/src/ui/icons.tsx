@@ -20,7 +20,7 @@
 //
 //   Lucide's icons derived from the Feather project (here: check, chevron-down, clock, download, ellipsis (Feather's
 //   more-horizontal), info, key, lock, log-in, log-out, minus, moon, plus, power, search, smartphone, trash,
-//   triangle-alert (Feather's alert-triangle), upload, x) are also under the MIT License:
+//   triangle-alert (Feather's alert-triangle), upload, users, x) are also under the MIT License:
 //
 //   The MIT License (MIT)
 //
@@ -146,6 +146,13 @@ export const IconEnroll = lucide(18, <>
   <path d="M13 22H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9" />
   <path d="M19 16v6" />
   <path d="M16 19h6" />
+</>, 18);
+/** Lucide `users`. */
+export const IconUsers = lucide(18, <>
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+  <circle cx="9" cy="7" r="4" />
 </>, 18);
 /** Lucide `settings`. */
 export const IconSettings = lucide(18, <>

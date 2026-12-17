@@ -1,8 +1,12 @@
-/* Settings → Users & roles, and its user and role dialogs (pages/users). Every selector is scoped `.v2 .v2-users…`. */
+/* Users & roles (pages/UsersPage) and its user and role dialogs. Every selector is scoped `.v2 .v2-users…`. */
 
 /* The card: header, toolbar and callouts on the card padding; the table runs edge to edge. */
 .v2 .v2-users {
   padding-bottom: var(--space-2);
+}
+/* On its own page the header is the page's: the toolbar starts the card, as high as the header would. */
+.v2 .v2-users--untitled {
+  padding-top: var(--space-3);
 }
 .v2 .v2-users-pad {
   padding: 0 var(--card-pad) var(--space-3);

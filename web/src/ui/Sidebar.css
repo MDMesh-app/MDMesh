@@ -319,6 +319,11 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
+/* The host is an address you might copy, so it is mono, as identifiers are elsewhere. */
+.v2 .v2-acctmenu__host {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+}
 .v2 .v2-acctmenu__theme {
   display: flex;
   align-items: center;

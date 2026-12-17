@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { defineMessages, type NoMessageValues } from 'react-intl';
 
 /** The theme actually applied (data-theme on <html>). */
 export type Theme = 'light' | 'dark';
@@ -20,9 +21,20 @@ interface ThemeApi {
   /** Pin a fixed theme (same as setPreference with 'light' | 'dark'). */
   setTheme: (t: Theme) => void;
   setPreference: (p: ThemePreference) => void;
-  /** Flip the resolved theme and pin it. */
-  toggleTheme: () => void;
 }
+
+/** The theme choices' names, one set for Settings and the account menu. */
+export const themeMessages = defineMessages<Record<ThemePreference, NoMessageValues>>({
+  light: { id: 'theme.light', defaultMessage: 'Light' },
+  dark: { id: 'theme.dark', defaultMessage: 'Dark' },
+  system: {
+    id: 'theme.system',
+    defaultMessage: 'Match system',
+    description: 'Follow the computer’s light or dark setting',
+  },
+});
+/** The theme choices, in the order both places show them. */
+export const THEME_PREFERENCES = ['light', 'dark', 'system'] as const satisfies readonly ThemePreference[];
 
 const Ctx = createContext<ThemeApi | null>(null);
 const THEME_KEY = 'mdmesh-theme';
@@ -112,12 +124,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback((t: Theme) => setPreference(t), [setPreference]);
 
-  const toggleTheme = useCallback(() => {
-    setPreference(theme === 'dark' ? 'light' : 'dark');
-  }, [theme, setPreference]);
-
   return (
-    <Ctx.Provider value={{ theme, preference, setTheme, setPreference, toggleTheme }}>
+    <Ctx.Provider value={{ theme, preference, setTheme, setPreference }}>
       {children}
     </Ctx.Provider>
   );

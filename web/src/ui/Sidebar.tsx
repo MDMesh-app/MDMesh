@@ -1,5 +1,5 @@
 import { createElement, Fragment, useId, useRef, useState } from 'react';
-import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
@@ -7,7 +7,7 @@ import { serverAddress } from '../api/client';
 import { roleLabel } from '../auth/roleLabel';
 import type { NavItemContribution } from '../ext/types';
 import { ChangePasswordModal } from '../pages/settings/ChangePasswordModal';
-import { useTheme, type ThemePreference } from './theme';
+import { THEME_PREFERENCES, themeMessages, useTheme, type ThemePreference } from './theme';
 import type { UpdateStatus } from '../api/updates';
 import { useSupervisor } from '../data/useSupervisor';
 import {
@@ -143,21 +143,12 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
   );
 }
 
-const accountMessages = defineMessages<
-  Record<'account' | 'theme' | 'light' | 'dark' | 'system' | 'changePassword' | 'signOut', NoMessageValues> & {
-    signedInTo: { host: string };
-  }
->({
+const accountMessages = defineMessages<Record<'account' | 'theme' | 'changePassword' | 'signOut', NoMessageValues>>({
   account: { id: 'sidebar.account', defaultMessage: 'Account:', description: 'Read before the user’s name' },
-  signedInTo: { id: 'sidebar.account.signedInTo', defaultMessage: 'Signed in to {host}' },
   theme: { id: 'sidebar.account.theme', defaultMessage: 'Theme' },
-  light: { id: 'sidebar.account.theme.light', defaultMessage: 'Light' },
-  dark: { id: 'sidebar.account.theme.dark', defaultMessage: 'Dark' },
-  system: { id: 'sidebar.account.theme.system', defaultMessage: 'System', description: 'Follow the computer’s setting' },
   changePassword: { id: 'sidebar.account.changePassword', defaultMessage: 'Change password' },
   signOut: { id: 'sidebar.account.signOut', defaultMessage: 'Sign out' },
 });
-const THEMES = ['light', 'dark', 'system'] as const satisfies readonly ThemePreference[];
 
 function hostOf(address: string): string {
   try {
@@ -169,7 +160,7 @@ function hostOf(address: string): string {
 
 /**
  * The signed-in user's row (name and role), and its menu: the server you are signed in to, the theme (Light, Dark,
- * or System, as in Settings), Change password and Sign out.
+ * or Match system, as in Settings), Change password and Sign out.
  */
 function AccountMenu() {
   const intl = useIntl();
@@ -184,6 +175,7 @@ function AccountMenu() {
   const pwNext = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const themeLabel = useId();
+  const whoId = useId();
   return (
     <>
       <DM.Root modal={false} open={open} onOpenChange={setOpen}>
@@ -220,6 +212,8 @@ function AccountMenu() {
             sideOffset={8}
             collisionPadding={8}
             loop
+            // The server is said with the menu: arrow keys never land on it.
+            aria-describedby={whoId}
             onCloseAutoFocus={(e) => {
               if (!pwNext.current) return;
               pwNext.current = false;
@@ -229,8 +223,12 @@ function AccountMenu() {
               setPwOpen(true);
             }}
           >
-            <DM.Label className="v2-acctmenu__who">
-              {intl.formatMessage(accountMessages.signedInTo, { host: hostOf(serverAddress()) })}
+            <DM.Label id={whoId} className="v2-acctmenu__who">
+              <FormattedMessage
+                id="sidebar.account.signedInTo"
+                defaultMessage="Signed in to {host}"
+                values={{ host: <code className="v2-acctmenu__host">{hostOf(serverAddress())}</code> }}
+              />
             </DM.Label>
             <div className="v2-acctmenu__theme">
               <span id={themeLabel}>{intl.formatMessage(accountMessages.theme)}</span>
@@ -240,10 +238,10 @@ function AccountMenu() {
                 value={preference}
                 onValueChange={(v) => setPreference(v as ThemePreference)}
               >
-                {THEMES.map((t) => (
+                {THEME_PREFERENCES.map((t) => (
                   // The menu stays open, so the choice shows at once, as on a segmented control.
                   <DM.RadioItem key={t} value={t} className="v2-acctmenu__segitem" onSelect={(e) => e.preventDefault()}>
-                    {intl.formatMessage(accountMessages[t])}
+                    {intl.formatMessage(themeMessages[t])}
                   </DM.RadioItem>
                 ))}
               </DM.RadioGroup>

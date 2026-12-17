@@ -85,26 +85,30 @@ describe('account row and menu', () => {
   it('says which server you are signed in to, and offers the theme, Change password and Sign out', async () => {
     render();
     const menu = open();
-    expect(menu.getByText(`Signed in to ${window.location.host}`)).toBeTruthy();
+    // Arrow keys never reach the server line, so the menu is described by it.
+    const who = document.getElementById(screen.getByRole('menu').getAttribute('aria-describedby') ?? '');
+    expect(who?.textContent).toBe(`Signed in to ${window.location.host}`);
+    expect(who?.querySelector('code')?.textContent).toBe(window.location.host);
+    // The same names as Settings → Appearance.
     expect(menu.getAllByRole('menuitemradio').map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([
       ['Light', 'false'],
       ['Dark', 'false'],
-      ['System', 'true'],
+      ['Match system', 'true'],
     ]);
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Change password', 'Sign out']);
     await settled();
   });
 
-  it('keeps "System" as a choice, and stays open so each pick shows at once', async () => {
+  it('keeps "Match system" as a choice, and stays open so each pick shows at once', async () => {
     render();
     const menu = open();
     fireEvent.click(menu.getByRole('menuitemradio', { name: 'Dark' }));
     await waitFor(() => expect(document.documentElement.getAttribute('data-theme')).toBe('dark'));
     expect(localStorage.getItem('mdmesh-theme')).toBe('dark');
     expect(menu.getByRole('menuitemradio', { name: 'Dark' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(menu.getByRole('menuitemradio', { name: 'System' }));
+    fireEvent.click(menu.getByRole('menuitemradio', { name: 'Match system' }));
     await waitFor(() => expect(localStorage.getItem('mdmesh-theme')).toBe('system'));
-    expect(menu.getByRole('menuitemradio', { name: 'System' }).getAttribute('aria-checked')).toBe('true');
+    expect(menu.getByRole('menuitemradio', { name: 'Match system' }).getAttribute('aria-checked')).toBe('true');
     await settled();
   });
 

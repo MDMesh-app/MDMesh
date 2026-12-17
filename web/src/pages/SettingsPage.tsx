@@ -8,7 +8,7 @@ import { roleLabel } from '../auth/roleLabel';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
-import { useTheme, type ThemePreference } from '../ui/theme';
+import { THEME_PREFERENCES, themeMessages, useTheme } from '../ui/theme';
 import { paths } from '../routes';
 import {
   Button,
@@ -56,12 +56,6 @@ const messages = defineMessages({
 const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 /** Build-time console version (Docker images set it; source and dev builds don't). */
 const CONSOLE_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) || null;
-
-const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'Match system' },
-];
 
 function readDefaultConfig(): string {
   try {
@@ -347,7 +341,7 @@ export function SettingsPage() {
             className="v2-settings-pref__control"
             aria-labelledby="v2-settings-theme"
             aria-describedby="v2-settings-theme-help"
-            options={THEME_OPTIONS}
+            options={THEME_PREFERENCES.map((t) => ({ value: t, label: intl.formatMessage(themeMessages[t]) }))}
             value={preference}
             onChange={(v) => setPreference(v)}
           />

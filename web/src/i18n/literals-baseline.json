@@ -49,7 +49,7 @@
   "src/pages/LoginPage.tsx": 11,
   "src/pages/OverviewPage.tsx": 86,
   "src/pages/SetPasswordPage.tsx": 16,
-  "src/pages/SettingsPage.tsx": 35,
+  "src/pages/SettingsPage.tsx": 32,
   "src/pages/appsModel.ts": 5,
   "src/pages/authCommon.ts": 1,
   "src/pages/configurations/AssignedApps.tsx": 27,

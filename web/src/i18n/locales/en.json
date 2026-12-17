@@ -313,16 +313,6 @@
   "sidebar.account.theme": {
     "defaultMessage": "Theme"
   },
-  "sidebar.account.theme.dark": {
-    "defaultMessage": "Dark"
-  },
-  "sidebar.account.theme.light": {
-    "defaultMessage": "Light"
-  },
-  "sidebar.account.theme.system": {
-    "defaultMessage": "System",
-    "description": "Follow the computer’s setting"
-  },
   "sidebar.group.admin": {
     "defaultMessage": "Admin",
     "description": "Sidebar group: people and the server"
@@ -330,6 +320,16 @@
   "sidebar.group.fleet": {
     "defaultMessage": "Fleet",
     "description": "Sidebar group: the devices and what runs on them"
+  },
+  "theme.dark": {
+    "defaultMessage": "Dark"
+  },
+  "theme.light": {
+    "defaultMessage": "Light"
+  },
+  "theme.system": {
+    "defaultMessage": "Match system",
+    "description": "Follow the computer’s light or dark setting"
   },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."

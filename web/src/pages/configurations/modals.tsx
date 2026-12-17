@@ -31,6 +31,7 @@ import {
   useStickyValue,
   useToast,
 } from '../../ui';
+import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
 import { plural } from './sync';
 import './modals.css';
 import { apiErrorText } from '../../api/errorText';
@@ -283,6 +284,8 @@ export function DeleteConfigModal({
   const [others, setOthers] = useState<{ id: number; name: string }[]>([]);
   const [stopCodes, setStopCodes] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Moving new devices away drops their choice from the dialog: focus then moves on to its next control.
+  const moveFocus = useRefocusAfterRemove();
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
   const shown = useStickyValue(target);
   const id = target?.id;
@@ -315,10 +318,13 @@ export function DeleteConfigModal({
   }, [load]);
 
   async function moveNewDevices(value: string) {
+    if (moving) return;
     setMoving(true);
     setError(null);
     try {
       await setNewDevicesConfiguration(value ? Number(value) : null);
+      // Taken once it is saved, when focus is back on the choice from its listbox; the reload then drops the choice.
+      moveFocus.remember();
     } catch (e) {
       setError(errMessage(e));
     } finally {
@@ -397,7 +403,13 @@ export function DeleteConfigModal({
           {others.length === 0 ? <p>{intl.formatMessage(deleteText.onlyOne)}</p> : null}
           {canSetNewDevices ? (
             <Field label={intl.formatMessage(deleteText.newDevicesChoose)}>
-              <Select value={String(id)} disabled={busy || moving} onChange={(e) => void moveNewDevices(e.target.value)}>
+              {/* Not disabled while it saves (aria-busy): focus must stay on it to move on from it. */}
+              <Select
+                value={String(id)}
+                disabled={busy}
+                aria-busy={moving || undefined}
+                onChange={(e) => void moveNewDevices(e.target.value)}
+              >
                 <option value={String(id)} disabled>
                   {shown?.name}
                 </option>

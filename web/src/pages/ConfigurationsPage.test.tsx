@@ -328,12 +328,40 @@ describe('the Delete dialog says what still uses the configuration', () => {
       if (init?.method === 'PUT') await held;
       return base(input, init);
     });
-    chooseOption(dialog.getByLabelText('Configuration for new devices'), 'Lobby');
+    const choice = dialog.getByLabelText('Configuration for new devices');
+    choice.focus();
+    chooseOption(choice, 'Lobby');
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true));
     expect(deleteButton(dialog).getAttribute('aria-disabled')).toBeNull();   // not pending: it isn't deleting
     expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    // The choice keeps focus (busy, not disabled) and takes no other one meanwhile.
+    expect(choice.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(choice);
+    chooseOption(choice, 'None (codes must name a configuration)');
     release();
     await waitFor(() => expect(deleteButton(dialog)).toHaveProperty('disabled', false));
+    await loaded();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('once new devices are moved, focus moves on to the dialog’s next control, not out of it', async () => {
+    const { dialog } = await ask({ newDevices: true });
+    const choice = dialog.getByLabelText('Configuration for new devices');
+    choice.focus();
+    chooseOption(choice, 'Lobby');
+    await waitFor(() => expect(dialog.queryByLabelText('Configuration for new devices')).toBeNull());
+    // Nothing left in the body: the footer's first, the safe Cancel, as when the dialog opens.
+    await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole('button', { name: 'Cancel' })));
+    await loaded();
+  });
+
+  it('once new devices are moved, focus moves on to what still blocks the delete', async () => {
+    const { dialog } = await ask({ newDevices: true, codes: 1, codesUntil: Date.now() + 3600_000 });
+    const choice = dialog.getByLabelText('Configuration for new devices');
+    choice.focus();
+    chooseOption(choice, 'Lobby');
+    await waitFor(() => expect(dialog.queryByLabelText('Configuration for new devices')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(dialog.getByLabelText('Stop these codes')));
     await loaded();
   });
 

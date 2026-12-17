@@ -70,7 +70,7 @@ export function StickySaveBar({
         <span className="v2-savebar__dot" aria-hidden="true" />
         {count === 1 ? '1 unsaved change' : `${count} unsaved changes`}
       </span>
-      {message ? <span className="v2-savebar__msg">{message}</span> : <span className="v2-savebar__msg" />}
+      {message ? <span className="v2-savebar__msg">{message}</span> : null}
       <div className="v2-savebar__actions">
         <Button size="lg" onClick={onDiscard} disabled={busy}>
           {discardLabel}

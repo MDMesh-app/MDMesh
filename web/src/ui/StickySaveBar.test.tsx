@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MOTION_QUERY } from './useMediaQuery';
@@ -96,6 +96,57 @@ describe('StickySaveBar', () => {
       const { rerender, container } = render(bar(1));
       rerender(bar(0));
       expect(container.querySelector('.v2-savebar')).toBeNull();
+    });
+  });
+
+  // Discard took focus to the page body as the bar went inert, so the next Tab started over at "Skip to content".
+  describe('focus on Discard', () => {
+    const motion = (on: boolean) =>
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (q: string) => ({ matches: on && q === MOTION_QUERY, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+      );
+    function Editor() {
+      const [name, setName] = useState('Warehouse');
+      return (
+        <>
+          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <StickySaveBar count={name === 'Warehouse' ? 0 : 1} onDiscard={() => setName('Warehouse')} onSave={noop} />
+        </>
+      );
+    }
+    const discardFromName = () => {
+      render(<Editor />);
+      const name = screen.getByRole('textbox', { name: 'Name' });
+      name.focus();
+      fireEvent.change(name, { target: { value: 'Warehouse 2' } });
+      const discard = screen.getByRole('button', { name: 'Discard' });
+      discard.focus();
+      fireEvent.click(discard);
+      return name;
+    };
+
+    it('goes back to the field it came from', () => {
+      motion(true);
+      const name = discardFromName();
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('goes back to the field with reduced motion too', () => {
+      motion(false);
+      const name = discardFromName();
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('stays where it is when the bar goes without holding focus', () => {
+      motion(true);
+      render(<Editor />);
+      const name = screen.getByRole('textbox', { name: 'Name' });
+      name.focus();
+      fireEvent.change(name, { target: { value: 'Warehouse 2' } });
+      screen.getByRole('button', { name: 'Discard' }).focus();
+      name.focus();
+      fireEvent.change(name, { target: { value: 'Warehouse' } });
+      expect(document.activeElement).toBe(name);
     });
   });
 });

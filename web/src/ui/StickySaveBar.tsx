@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
 import { cx } from './cx';
+import { focusMain, focusPlace, placeOf, type FocusPlace } from './focusPlace';
 import { useExit } from './useExit';
 import './StickySaveBar.css';
 
@@ -35,7 +36,8 @@ export interface StickySaveBarProps {
  * Unsaved-changes bar: sticky 16px above the viewport bottom inside the content column, a floating bar (--elev-2,
  * --radius-control). `role="region"` named "Unsaved changes". While mounted it sets
  * scroll-padding-bottom so a focused field never hides under it (WCAG 2.4.11). On Save or Discard it pops out as it
- * was, hidden from assistive tech and input, rather than vanishing mid-frame.
+ * was, hidden from assistive tech and input, rather than vanishing mid-frame. If it held focus as it went, focus goes
+ * back to where it came from, not to the page body, where the next Tab would start over at the skip link.
  */
 export function StickySaveBar({
   count,
@@ -56,6 +58,19 @@ export function StickySaveBar({
   // What the bar last said, kept while it leaves (the count is 0 by then).
   const last = useRef({ count, message, busy });
   if (visible) last.current = { count, message, busy };
+  // Where focus came into the bar from, and whether it is still in the bar (a removed bar fires no blur).
+  const from = useRef<FocusPlace | null>(null);
+  const holds = useRef(false);
+  useLayoutEffect(() => {
+    if (visible || !holds.current) return;
+    holds.current = false;
+    const active = document.activeElement;
+    // Focus that moved on by itself (a field typed back to its saved value) stays put.
+    if (active && active !== document.body && !ref.current?.contains(active)) return;
+    if (active instanceof HTMLElement && active !== document.body) active.blur();
+    if (from.current) focusPlace(from.current);
+    else focusMain();
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || !ref.current) return;
@@ -88,6 +103,14 @@ export function StickySaveBar({
       aria-hidden={leaving || undefined}
       inert={leaving}
       onAnimationEnd={onAnimationEnd}
+      onFocus={(e) => {
+        holds.current = true;
+        const was = e.relatedTarget;
+        if (was instanceof HTMLElement && !e.currentTarget.contains(was)) from.current = placeOf(was);
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) holds.current = false;
+      }}
       className={cx('v2-savebar', long && 'v2-savebar--long', leaving && 'v2-savebar--leaving', className)}
     >
       <span className="v2-savebar__count" aria-live={leaving ? undefined : 'polite'}>

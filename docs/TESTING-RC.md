@@ -34,6 +34,9 @@ starts. On native, run `sudo ./setup.sh --update --native`.
 
 ## What to check
 
+A way out of the kiosk, or any other security problem, doesn't go in the testing issue, which is public: report it
+privately, as [SECURITY.md](../SECURITY.md#reporting) says.
+
 1. QR enrollment after a factory reset.
 2. An agent rollout from the previous release.
 3. A one-app kiosk holds against Home, Recents, Back, the notification shade and the power menu, and comes back after

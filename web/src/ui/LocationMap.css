@@ -133,13 +133,13 @@
   justify-content: center;
   width: var(--control-sm);
   height: var(--control-sm);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent; /* the ring is the edge; forced colours draw this border */
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text-2);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--elev-map-control);
   text-indent: 0;
-  transition-property: background-color, border-color, color;
+  transition-property: background-color, color;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
@@ -156,7 +156,6 @@
 }
 @media (hover: hover) {
   .v2 .v2-locmap .leaflet-bar a:not(.leaflet-disabled):hover {
-    border-color: var(--border-strong);
     background: linear-gradient(var(--hover), var(--hover)), var(--surface);
     color: var(--ink);
   }

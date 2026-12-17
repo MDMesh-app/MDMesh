@@ -120,6 +120,7 @@
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
   --elev-1: 0 1px 2px rgba(20, 30, 55, 0.16), 0 0 0 0.5px rgba(20, 30, 55, 0.06); /* raised segment, switch knob */
   --elev-card: var(--ring), 0 1px 2px rgba(20, 30, 55, 0.04); /* grounded: cards on the page */
+  --elev-map-control: var(--ring), var(--elev-1); /* the map's zoom buttons, over the tiles */
   --elev-2: 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
   --elev-3: 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
   /* Borderless floating surfaces take their edge from the ring; a toned card draws its tone line as the ring. */

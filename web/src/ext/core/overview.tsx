@@ -40,14 +40,11 @@ const stat = (id: string, key: CoreStat): OverviewCardContribution => ({
   component: corePart(key),
 });
 
-/** Needs attention's id: the Overview takes it out of the rows to lead the page while a device needs attention. */
-export const NEEDS_ATTENTION_CARD = 'needs-attention';
-
 /** Every role sees them: the Overview's reads need no permission (core/access.ts). */
 export const CORE_OVERVIEW_CARDS: readonly OverviewCardContribution[] = [
   stat('sync', 'sync'),
   stat('rollout', 'rollout'),
-  card(NEEDS_ATTENTION_CARD, 'needsAttention', 'main'),
+  card('needs-attention', 'needsAttention', 'main'),
   card('by-configuration', 'byConfiguration', 'aside'),
   card('recent-activity', 'recentActivity', 'main'),
   card('server', 'server', 'aside'),

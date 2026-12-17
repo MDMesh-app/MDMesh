@@ -46,26 +46,16 @@ export function useHasExtensionStats(): boolean {
   return statEntries(useContributions('overview.card'), true).length > 0;
 }
 
-/** Whether the entry is core's card `id`. */
-const isCore = (entry: Entry, id?: string) => entry.extension.core && entry.contribution.id === id;
-
-/** Core's card `id` on its own, to lead the page above the fleet summary; nothing when the registry has none. */
-export function OverviewLead({ id }: { id: string }) {
-  const entry = useContributions('overview.card').find((e) => isCore(e, id));
-  return entry ? <OverviewCard entry={entry} /> : null;
-}
-
 /**
  * The cards under the fleet summary, in two columns of the Overview's 12-column grid: the `main` cards stacked in the
  * wide one (8), the `aside` cards in the narrow one (4), each in contribution order. Each card is as tall as its
  * content and each column as tall as its cards, so neither column holds a stretched, half-empty card. With no asides
- * the main column takes the full width (and the other way round). `without`: core's card that leads the page instead.
+ * the main column takes the full width (and the other way round).
  */
-export function OverviewRows({ without }: { without?: string }) {
+export function OverviewRows() {
   const mains: Entry[] = [];
   const asides: Entry[] = [];
   for (const entry of useContributions('overview.card')) {
-    if (isCore(entry, without)) continue;
     if (entry.contribution.placement === 'main') mains.push(entry);
     else if (entry.contribution.placement === 'aside') asides.push(entry);
   }

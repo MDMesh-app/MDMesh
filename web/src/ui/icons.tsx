@@ -1,7 +1,7 @@
 // Icon set: Lucide's icons (https://lucide.dev, lucide-static 1.94.0), their SVG paths copied in. Every icon draws on
 // Lucide's 24 grid with round caps and joins; `size` sets the rendered box, and the line is --icon-line wide at every
-// size (tokens.css), so a 12px chevron and a 20px nav icon weigh the same as the text beside them. Enroll is ours,
-// drawn on the same grid.
+// size (tokens.css), so a 12px chevron and a 20px nav icon weigh the same as the text beside them. A strokeWidth a
+// caller passes keeps its 0.6 meaning (onLucideGrid). Enroll is ours, drawn on the same grid.
 //
 // Lucide's licence, which its paths keep (docs/licenses/policy.md, "Code copied from elsewhere"):
 //
@@ -47,9 +47,26 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   size?: number;
 }
 
-/** An icon on Lucide's 24 grid. Its line width comes from .v2-icon (tokens.css) unless the caller sets strokeWidth. */
-function lucide(defaultSize: number, body: ReactNode) {
+type StrokeWidth = SVGProps<SVGSVGElement>['strokeWidth'];
+
+/**
+ * A strokeWidth a caller passes keeps its meaning from 0.6: units of the grid the icon was drawn on then (`grid`),
+ * scaling with the icon. Plugins pass it (sdk/), so their icons keep their line. Numbers and px lengths convert;
+ * anything else (a percentage, a calc()) passes through unchanged.
+ */
+function onLucideGrid(width: StrokeWidth, grid: number): StrokeWidth {
+  if (width === undefined) return undefined;
+  const m = /^\s*(\d*\.?\d+)(px)?\s*$/.exec(String(width));
+  return m ? (Number(m[1]) * 24) / grid : width;
+}
+
+/**
+ * An icon on Lucide's 24 grid. Unless the caller sets strokeWidth, its line is --icon-line at every size (.v2-icon,
+ * tokens.css); a caller's strokeWidth scales with the icon as it did in 0.6 (onLucideGrid).
+ */
+function lucide(defaultSize: number, body: ReactNode, grid = 16) {
   return function Icon({ size = defaultSize, ...rest }: IconProps) {
+    const own = rest.strokeWidth === undefined && rest.style?.strokeWidth === undefined;
     return (
       <svg
         width={size}
@@ -62,7 +79,9 @@ function lucide(defaultSize: number, body: ReactNode) {
         aria-hidden="true"
         focusable="false"
         {...rest}
-        className={cx('v2-icon', rest.className)}
+        strokeWidth={onLucideGrid(rest.strokeWidth, grid)}
+        style={rest.style?.strokeWidth === undefined ? rest.style : { ...rest.style, strokeWidth: onLucideGrid(rest.style.strokeWidth, grid) }}
+        className={cx(own && 'v2-icon', rest.className)}
       >
         {body}
       </svg>
@@ -97,12 +116,12 @@ export const IconOverview = lucide(18, <>
   <rect width="7" height="5" x="14" y="3" rx="1" />
   <rect width="7" height="9" x="14" y="12" rx="1" />
   <rect width="7" height="5" x="3" y="16" rx="1" />
-</>);
+</>, 18);
 /** Lucide `smartphone`. */
 export const IconDevices = lucide(18, <>
   <rect x="6" y="2" width="12" height="20" rx="2" ry="2" />
   <path d="M12 18h.01" />
-</>);
+</>, 18);
 /** Lucide `sliders-horizontal`. */
 export const IconConfigurations = lucide(18, <>
   <path d="M10 5H3" />
@@ -114,24 +133,24 @@ export const IconConfigurations = lucide(18, <>
   <path d="M21 5h-7" />
   <path d="M8 10v4" />
   <path d="M8 12H3" />
-</>);
+</>, 18);
 /** Lucide `box`. */
 export const IconApps = lucide(18, <>
   <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
   <path d="m3.3 7 8.7 5 8.7-5" />
   <path d="M12 22V12" />
-</>);
+</>, 18);
 /** Enroll: a phone with a plus at its corner (ours, on Lucide's grid and line). */
 export const IconEnroll = lucide(18, <>
   <path d="M13 22H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9" />
   <path d="M19 16v6" />
   <path d="M16 19h6" />
-</>);
+</>, 18);
 /** Lucide `settings`. */
 export const IconSettings = lucide(18, <>
   <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
   <circle cx="12" cy="12" r="3" />
-</>);
+</>, 24);
 
 /* ---- sidebar footer ---- */
 /** Lucide `moon`. */
@@ -215,7 +234,7 @@ export const IconKey = lucide(16, <>
 export const IconPencil = lucide(13, <>
   <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
   <path d="m15 5 4 4" />
-</>);
+</>, 14);
 /** Lucide `copy`. */
 export const IconCopy = lucide(14, <>
   <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
@@ -235,9 +254,9 @@ export const IconLockSmall = lucide(11, <>
 export const IconClose = lucide(16, <>
   <path d="M18 6 6 18" />
   <path d="m6 6 12 12" />
-</>);
+</>, 12);
 /** Lucide `chevron-down`. */
-export const IconChevronDown = lucide(12, <path d="m6 9 6 6 6-6" />);
+export const IconChevronDown = lucide(12, <path d="m6 9 6 6 6-6" />, 12);
 /** Lucide `eye`. */
 export const IconEye = lucide(15, <>
   <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
@@ -284,7 +303,7 @@ export const IconWarning = lucide(17, <>
   <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
   <path d="M12 9v4" />
   <path d="M12 17h.01" />
-</>);
+</>, 18);
 /** Lucide `info`. */
 export const IconInfo = lucide(15, <>
   <circle cx="12" cy="12" r="10" />
@@ -303,14 +322,14 @@ export const IconClock = lucide(16, <>
   <path d="M12 6v6l4 2" />
 </>);
 /** Lucide `check`. */
-export const IconCheckSmall = lucide(10, <path d="M20 6 9 17l-5-5" />);
+export const IconCheckSmall = lucide(10, <path d="M20 6 9 17l-5-5" />, 12);
 /** Lucide `x`. */
 export const IconCrossSmall = lucide(12, <>
   <path d="M18 6 6 18" />
   <path d="m6 6 12 12" />
-</>);
+</>, 12);
 /** Lucide `minus`. */
-export const IconDashSmall = lucide(12, <path d="M5 12h14" />);
+export const IconDashSmall = lucide(12, <path d="M5 12h14" />, 12);
 
 /* ---- device detail: tabs and remote actions ---- */
 /** Lucide `sliders-vertical`. */

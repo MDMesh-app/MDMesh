@@ -484,8 +484,8 @@ body,
   }
 }
 
-/* Icons (ui/icons.tsx): one line width at every rendered size, unless the caller sets strokeWidth. */
-.v2-icon:not([stroke-width]) {
+/* Icons (ui/icons.tsx): one line width at every rendered size. An icon given a strokeWidth doesn't get the class. */
+.v2-icon {
   stroke-width: var(--icon-line);
 }
 .v2-icon * {

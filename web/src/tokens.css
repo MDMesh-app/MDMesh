@@ -22,6 +22,7 @@
   --dur-micro: 140ms; /* hover fills, tab indicator, switch */
   --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
   --dur-exit: 140ms; /* the same closing */
+  --dur-expand: 280ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
 }
 
 .v2 {
@@ -571,5 +572,6 @@ body,
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
   }
 }

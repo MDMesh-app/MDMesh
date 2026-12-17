@@ -886,6 +886,78 @@ describe('configuration editor: the exit PIN', () => {
   });
 });
 
+describe('configuration editor: kiosk mode off', () => {
+  const kioskCard = () => document.getElementById('kiosk')!;
+  const foldLine = () => screen.findByText(/^Kiosk mode is off, so \d+ kiosk settings don’t apply$/);
+  const kioskSwitch = () => within(kioskCard()).getByRole('switch', { name: 'Kiosk mode' });
+  const homeRow = () => within(kioskCard()).getByText('Home button').closest('.v2-fieldrow')!;
+  /** Folded: inside a wrapper that keyboard and screen reader skip. */
+  const folded = (el: Element) => el.closest('[inert]') != null;
+  const button = (name: string) => within(kioskCard()).getByRole('button', { name });
+
+  it('folds the 12 kiosk rows into one line, said once, and Show them opens them disabled', async () => {
+    open();
+    expect((await foldLine()).textContent).toContain('12 kiosk settings');
+    expect(within(kioskCard()).queryByText(/Turn on kiosk mode to change|Only applies in kiosk mode/)).toBeNull();
+    expect(folded(homeRow())).toBe(true);
+    expect(folded(kioskSwitch())).toBe(false);
+
+    fireEvent.click(button('Show them'));
+    expect(button('Hide them').getAttribute('aria-expanded')).toBe('true');
+    expect(folded(homeRow())).toBe(false);
+    expect(homeRow().querySelector('fieldset')!.disabled).toBe(true);
+
+    fireEvent.click(button('Hide them'));
+    expect(folded(homeRow())).toBe(true);
+  });
+
+  it('opens the rows when kiosk mode is turned on, with focus left on the switch, and folds them again when it is off', async () => {
+    open();
+    await foldLine();
+    fireEvent.click(button('Show them'));
+    kioskSwitch().focus();
+    fireEvent.click(kioskSwitch());
+    expect(document.activeElement).toBe(kioskSwitch());
+    expect(folded(homeRow())).toBe(false);
+    expect(homeRow().querySelector('fieldset')!.disabled).toBe(false);
+    expect(folded(await foldLine())).toBe(true);
+
+    // Off again folds them, Show them included: it was for kiosk mode off.
+    fireEvent.click(kioskSwitch());
+    expect(document.activeElement).toBe(kioskSwitch());
+    expect(folded(homeRow())).toBe(true);
+    expect(folded(await foldLine())).toBe(false);
+    expect(button('Show them').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Turn on kiosk mode turns it on and puts focus on the switch, as the line folds away', async () => {
+    open();
+    await foldLine();
+    fireEvent.click(button('Turn on kiosk mode'));
+    expect(kioskSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(kioskSwitch());
+    expect(folded(homeRow())).toBe(false);
+    expect(saveBar()).not.toBeNull();
+  });
+
+  it('offers no Turn on kiosk mode on a configuration that can’t be edited', async () => {
+    open({ config: { id: 2, name: 'MIUI (Xiaomi Redmi)' } });
+    await foldLine();
+    expect(within(kioskCard()).queryByRole('button', { name: 'Turn on kiosk mode' })).toBeNull();
+    expect(button('Show them')).toBeTruthy();
+  });
+
+  it('keeps a PIN that stops the save out of the fold, and there once it is fixed', async () => {
+    open({ config: { kioskMode: false, password: '4931' } }, { path: '/configurations/new?from=7' });
+    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+    const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
+    expect(folded(field)).toBe(false);
+    fireEvent.change(field, { target: { value: '' } });
+    expect(folded(field)).toBe(false);
+    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+  });
+});
+
 describe('Extra QR parameters', () => {
   const LOCALE = '"android.app.extra.PROVISIONING_LOCALE"';
   const field = async () => (await screen.findByRole('textbox', { name: 'Extra QR parameters' })) as HTMLTextAreaElement;

@@ -141,11 +141,13 @@ export const IconApps = lucide(18, <>
   <path d="m3.3 7 8.7 5 8.7-5" />
   <path d="M12 22V12" />
 </>, 18);
-/** Enroll: a phone with a plus at its corner (ours, on Lucide's grid and line). */
+/** Enroll: 0.6's QR mark, three corner squares and two dots (ours, redrawn on Lucide's grid and line). */
 export const IconEnroll = lucide(18, <>
-  <path d="M13 22H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9" />
-  <path d="M19 16v6" />
-  <path d="M16 19h6" />
+  <rect width="7" height="7" x="3" y="3" rx="1" />
+  <rect width="7" height="7" x="14" y="3" rx="1" />
+  <rect width="7" height="7" x="3" y="14" rx="1" />
+  <path d="M14 14h3v3h-3z" />
+  <path d="M18 18h3v3h-3z" />
 </>, 18);
 /** Lucide `users`. */
 export const IconUsers = lucide(18, <>
@@ -304,12 +306,11 @@ export const IconTable = lucide(15, <>
   <path d="M21 9H3" />
   <path d="M21 15H3" />
 </>);
-/** Lucide `layout-grid`. */
+/** Lucide `gallery-vertical-end`. */
 export const IconCards = lucide(15, <>
-  <rect width="7" height="7" x="3" y="3" rx="1" />
-  <rect width="7" height="7" x="14" y="3" rx="1" />
-  <rect width="7" height="7" x="14" y="14" rx="1" />
-  <rect width="7" height="7" x="3" y="14" rx="1" />
+  <path d="M7 2h10" />
+  <path d="M5 6h14" />
+  <rect width="18" height="12" x="3" y="10" rx="2" />
 </>);
 
 /* ---- status / notices ---- */

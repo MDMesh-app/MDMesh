@@ -220,10 +220,12 @@ export const IconTrash = lucide(15, <>
   <path d="M3 6h18" />
   <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
 </>);
-/** Lucide `rotate-ccw`: turned back, so a reset doesn't look like Delete's bin. */
+/** Lucide `brush-cleaning`: a wipe, so a reset doesn't look like Delete's bin. */
 export const IconFactoryReset = lucide(16, <>
-  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-  <path d="M3 3v5h5" />
+  <path d="m16 22-1-4" />
+  <path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1" />
+  <path d="M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973-1.233z" />
+  <path d="m8 22 1-4" />
 </>);
 /** Lucide `key`. */
 export const IconKey = lucide(16, <>

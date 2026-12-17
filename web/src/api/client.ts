@@ -7,7 +7,7 @@
 // token to attach, so every request must be sent with credentials so the
 // cookie rides along.
 
-import { reportAnswer, reportNetworkFailure, setConnectionProbe } from './connection';
+import { reportAnswer, reportNetworkFailure, requestMark, setConnectionProbe } from './connection';
 
 export const API_BASE: string =
   (import.meta.env.VITE_API_BASE ?? '/rest').replace(/\/$/, '');
@@ -23,8 +23,11 @@ export const UNREADABLE = 'error.response.unreadable';
 /** The request got no answer from the server (none at all, or a proxy's while the server is down). */
 export const isUnreachable = (e: unknown): boolean => e instanceof ApiError && e.message === UNREACHABLE;
 
-/** A proxy's answer while the server behind it is down or restarting: unreachable, not a server error. */
-const PROXY_DOWN = new Set([502, 503, 504]);
+/**
+ * A proxy's answer while the server behind it is down or restarting: unreachable, not a server error. 520 to 530 are
+ * Cloudflare's, when the tunnel or the host behind it is down. The server itself sends none of these.
+ */
+const PROXY_DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
 
 export type ResponseStatus = 'OK' | 'ERROR' | string;
 
@@ -104,17 +107,18 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   }
 
   let res: globalThis.Response;
+  const mark = requestMark();
   try {
     res = await fetch(url, init);
   } catch (e) {
-    if ((e as Error).name !== 'AbortError') reportNetworkFailure();
+    if ((e as Error).name !== 'AbortError') reportNetworkFailure(mark);
     throw new ApiError(UNREACHABLE, 'ERROR', 0);
   }
   // While the server is down, the Docker edge hands every path to the supervisor, which answers with its recovery
   // page (supervisor/server.js): a 200 HTML page where the REST API answers JSON is the server being away.
   const recoveryPage = res.ok && /^text\/html/i.test(res.headers.get('content-type') ?? '');
   if (PROXY_DOWN.has(res.status) || recoveryPage) {
-    reportNetworkFailure();
+    reportNetworkFailure(mark);
     throw new ApiError(UNREACHABLE, 'ERROR', res.status);
   }
   reportAnswer();

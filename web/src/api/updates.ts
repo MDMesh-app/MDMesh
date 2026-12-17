@@ -100,15 +100,24 @@ export async function checkForUpdates(): Promise<UpdateStatus | null> {
   }
 }
 
+/**
+ * The updater's own reason for a refusal, if it gave one. Without one (or with no answer at all) the caller says its
+ * plain sentence, never an HTTP status or a browser error.
+ */
+async function updaterReason(r: Response): Promise<string | undefined> {
+  const body: unknown = await r.json().catch(() => null);
+  const error = (body as { error?: unknown } | null)?.error;
+  return typeof error === 'string' && error ? error : undefined;
+}
+
 /** Kick off a one-click apply. credentials:'include' forwards JSESSIONID for the supervisor's authz. */
 export async function applyUpdate(): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await fetch('/update/apply', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json', 'X-MDMesh-Console': '1' } });
     if (r.status === 202) return { ok: true };
-    const body = await r.json().catch(() => ({}));
-    return { ok: false, error: (body as { error?: string }).error || `HTTP ${r.status}` };
-  } catch (e) {
-    return { ok: false, error: String((e as Error)?.message || e) };
+    return { ok: false, error: await updaterReason(r) };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -121,9 +130,8 @@ export async function setAutoUpdate(auto: boolean): Promise<{ ok: boolean; error
       body: JSON.stringify({ auto }),
     });
     if (r.ok) return { ok: true };
-    const body = await r.json().catch(() => ({}));
-    return { ok: false, error: (body as { error?: string }).error || `HTTP ${r.status}` };
-  } catch (e) {
-    return { ok: false, error: String((e as Error)?.message || e) };
+    return { ok: false, error: await updaterReason(r) };
+  } catch {
+    return { ok: false };
   }
 }

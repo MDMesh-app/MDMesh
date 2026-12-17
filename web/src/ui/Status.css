@@ -54,14 +54,14 @@
   background: var(--offline);
 }
 
-/* ---- pill ---- */
+/* ---- pill: the tone's soft fill, no line (status, never an action); the mark keeps its shape ---- */
 .v2 .v2-spill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   height: var(--control-xs);
   padding: 0 var(--space-2);
-  border: var(--hairline) solid;
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-full);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
@@ -69,23 +69,25 @@
   white-space: nowrap;
 }
 .v2 .v2-spill--ok {
+  --pill-line: var(--ok-line);
+
   background: var(--ok-soft);
-  border-color: var(--ok-line);
   color: var(--ok-ink);
 }
 .v2 .v2-spill--warn {
+  --pill-line: var(--warn-line);
+
   background: var(--warn-soft);
-  border-color: var(--warn-line);
   color: var(--warn-ink);
 }
 .v2 .v2-spill--alert {
+  --pill-line: var(--alert-line);
+
   background: var(--alert-soft);
-  border-color: var(--alert-line);
   color: var(--alert-ink);
 }
 .v2 .v2-spill--idle {
-  background: var(--idle-soft);
-  border-color: var(--idle-line);
+  background: var(--fill);
   color: var(--idle-ink);
 }
 

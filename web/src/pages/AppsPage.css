@@ -101,7 +101,8 @@
   min-width: 0;
   overflow: hidden;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-card);
 }
 .v2 .v2-apps-libcard__top {
@@ -223,7 +224,8 @@
   min-width: 0;
   overflow: hidden;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-card);
 }
 .v2 .v2-apps-fd__body {

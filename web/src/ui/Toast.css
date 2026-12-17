@@ -30,7 +30,10 @@
 .v2 .toast-region:empty {
   display: none;
 }
+/* Toasts keep a real border: the toast list scrolls and would clip a ring drawn outside the box. */
 .v2 .toast-more {
+  --surface: var(--surface-raised);
+
   display: flex;
   align-self: flex-end;
   align-items: center;
@@ -61,6 +64,8 @@
 }
 /* Rises in from below (--pop-from) and drops out the same way (toast.tsx keeps a leaving one for its exit). */
 .v2 .toast {
+  --surface: var(--surface-raised);
+
   --pop-from: var(--lift);
 
   display: flex;

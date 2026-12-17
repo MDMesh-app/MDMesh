@@ -46,10 +46,17 @@
   margin-left: auto; /* right-aligned with or without a sentence */
 }
 /* Too narrow for that, the sentence gets its own full-width row on top, with the count and buttons on one line
-   below. 55rem leaves the sentence about 63ch beside them (the count and buttons take about 23rem), so the longest
-   sentence (about 150 characters) still fits on two lines; at 40ch it wrapped to three. */
-@container v2-savebar (width < 55rem) {
+   below. The count and buttons take about 23rem. A short sentence (StickySaveBar.tsx) stays beside them down to
+   43.5rem, about 40ch for it, two lines at most; a long one (up to about 150 characters) moves below 55rem, about
+   63ch beside, where it still fits on two lines (at 40ch it wrapped to three). */
+@container v2-savebar (width < 43.5rem) {
   .v2 .v2-savebar__msg {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+@container v2-savebar (width < 55rem) {
+  .v2 .v2-savebar--long .v2-savebar__msg {
     order: -1;
     flex-basis: 100%;
   }

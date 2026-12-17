@@ -313,6 +313,7 @@
 /* The header menu's "All actions" scrolls here and moves focus here. From the keyboard the card shows the focus ring
    (:focus-visible, tokens.css), so the reader sees where they landed; after a pointer it shows none. */
 .v2 .v2-device-actions {
+  container: v2-device-actions / inline-size;
   scroll-margin-top: var(--space-6);
 }
 .v2 .v2-device-actions:focus:not(:focus-visible) {
@@ -597,11 +598,11 @@
   gap: var(--space-3) var(--space-4);
 }
 
-/* ---- narrow screens: the label column goes above the buttons ---- */
-@media (max-width: 860px) {
-  .v2 .v2-device-actions__head {
-    flex-basis: 100%;
-    min-height: 0;
+/* ---- a narrow card: the buttons stay beside the label column while they fit there, and go under it when they don't.
+   Below 516px (the label column, the gap and 320) a 320px basis never fits beside it, so they take their own width. */
+@container v2-device-actions (width < 516px) {
+  .v2 .v2-device-actions__tiles {
+    flex-basis: auto;
   }
 }
 

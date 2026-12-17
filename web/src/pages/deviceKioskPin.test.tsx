@@ -85,6 +85,32 @@ describe('Reset and wipe', () => {
     }
     expect(within(actions).queryByText('Destructive')).toBeNull();
   });
+
+  it('asks before Reset passcode and Factory reset, and sends nothing until confirmed', async () => {
+    const fetch = openControl();
+    await screen.findByRole('region', { name: 'Remote actions' });
+    await settled();
+    const commands = () => posts(fetch, `/devices/${DEVICE.number}/commands`);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset passcode', hidden: true }));
+    let dialog = await screen.findByRole('alertdialog', { name: 'Reset passcode?' });
+    within(dialog).getByText('WH-1');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(commands()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Factory reset', hidden: true }));
+    dialog = await screen.findByRole('alertdialog', { name: 'Factory reset?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Factory reset' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'WIPE' } });
+    expect(confirm.disabled).toBe(false);
+    expect(commands()).toHaveLength(0);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(commands()).toHaveLength(1));
+    expect(JSON.parse(String(commands()[0][1]?.body))).toMatchObject({ type: 'device.wipe' });
+    await settled();
+  });
 });
 
 describe('Retry apply', () => {

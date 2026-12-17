@@ -986,13 +986,22 @@ function Editor({
                 {intl.formatMessage(kioskFold.turnOn)}
               </Button>
             )}
-            <Button size="sm" aria-expanded={kioskShown} aria-controls={`${ids}-kioskrows`} onClick={() => setKioskShown(!kioskShown)}>
+            <Button
+              size="sm"
+              aria-expanded={kioskShown}
+              aria-controls={`${ids}-kioskrows`}
+              onClick={() => setKioskShown(!kioskShown)}
+            >
               {intl.formatMessage(kioskShown ? kioskFold.hide : kioskFold.show)}
             </Button>
           </div>
         </div>
       </div>
-      <div id={`${ids}-kioskrows`} className={`v2-cfged-grow v2-cfged-kx${kioskOpen ? ' is-open' : ''}`} inert={!kioskOpen}>
+      <div
+        id={`${ids}-kioskrows`}
+        className={`v2-cfged-grow v2-cfged-kx${kioskOpen ? ' is-open' : ''}`}
+        inert={!kioskOpen}
+      >
         <div className="v2-cfged-grow__in">
           {renderItems(kioskRows)}
           {backgroundImageRow}

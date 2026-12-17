@@ -497,7 +497,7 @@ describe('the open tab lives in the URL', () => {
     renderInConsole(<AppRoutes />, { registry: registryOf(plugExtension(ORDER.deviceTab.control - 50)), path: '/devices/WH-1' });
     await screen.findByRole('tab', { name: 'Control' });
     await answer([]);
-    expect((await within(await screen.findByRole('tabpanel')).findAllByRole('heading', { level: 2 })).length).toBeGreaterThan(0);
+    await within(await screen.findByRole('tabpanel')).findAllByRole('heading', { level: 2 });
     expect(selectedTab()).toBe('Control');
   });
 });

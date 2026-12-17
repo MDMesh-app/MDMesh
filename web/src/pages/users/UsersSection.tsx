@@ -18,7 +18,6 @@ import {
   Button,
   Callout,
   Card,
-  CardHeader,
   EmptyState,
   ErrorState,
   Field,
@@ -36,8 +35,8 @@ import {
 } from '../../ui';
 import { loneButtonItem } from '../../ui/loneAction';
 import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
-import { UserEditor } from '../users/UserEditor';
-import { RoleEditor } from '../users/RoleEditor';
+import { UserEditor } from './UserEditor';
+import { RoleEditor } from './RoleEditor';
 import './UsersSection.css';
 
 type Snapshot = {
@@ -78,18 +77,8 @@ function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
   );
 }
 
-export function UsersSection({
-  capabilities,
-  anchorId,
-  headingId,
-  titled = true,
-}: {
-  capabilities: ManagementCapabilities;
-  anchorId: string;
-  headingId: string;
-  /** False on its own page, whose header names it: the card keeps its New button, in the toolbar. */
-  titled?: boolean;
-}) {
+/** The Users & roles page's card (pages/UsersPage): the page's header names it, so the card starts at its toolbar. */
+export function UsersSection({ capabilities }: { capabilities: ManagementCapabilities }) {
   const { user } = useAuth();
   const toast = useToast();
   const [data, setData] = useState<Snapshot | null>(null);
@@ -323,28 +312,8 @@ export function UsersSection({
     />
   ) : null;
 
-  const create = data ? (
-    <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
-      {rolesTab ? 'New role' : 'New user'}
-    </Button>
-  ) : undefined;
-
   return (
-    <Card
-      id={anchorId}
-      aria-labelledby={titled ? headingId : undefined}
-      padding="list"
-      className={titled ? 'v2-settings-card v2-users' : 'v2-settings-card v2-users v2-users--untitled'}
-    >
-      {titled ? (
-        <CardHeader
-          inset
-          titleId={headingId}
-          title="Users & roles"
-          subtitle="Console accounts, what they may do, and which devices they reach."
-          actions={create}
-        />
-      ) : null}
+    <Card padding="list" className="v2-users">
       {error ? (
         <div className="v2-users-pad">
           <ErrorState thing="users and roles" detail={error} onRetry={() => setRevision((r) => r + 1)} />
@@ -372,14 +341,18 @@ export function UsersSection({
                 ]}
               />
             ) : null}
-            <SearchInput
-              className="v2-users-search"
-              value={q}
-              onChange={setQ}
-              placeholder={rolesTab ? 'Search roles' : 'Search users'}
-              aria-label={rolesTab ? 'Search roles' : 'Search users'}
-            />
-            {titled ? null : create}
+            <div className="v2-users-tools">
+              <SearchInput
+                className="v2-users-search"
+                value={q}
+                onChange={setQ}
+                placeholder={rolesTab ? 'Search roles' : 'Search users'}
+                aria-label={rolesTab ? 'Search roles' : 'Search users'}
+              />
+              <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
+                {rolesTab ? 'New role' : 'New user'}
+              </Button>
+            </div>
           </div>
           {data.capabilities.roles ? (
             <TabPanel idBase={TABS_ID} tabKey={tab} className="v2-users-panel">

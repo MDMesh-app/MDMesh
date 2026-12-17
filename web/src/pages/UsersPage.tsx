@@ -12,7 +12,7 @@ import { IconLock } from '../ui/icons';
 import { PageHeader } from '../ui/PageHeader';
 import { SkeletonRows } from '../ui/Skeleton';
 import { usersMessages as m } from './users/messages';
-import { UsersSection } from './settings/UsersSection';
+import { UsersSection } from './users/UsersSection';
 
 type Answer = { user: AuthUser; capabilities: ManagementCapabilities | null; error: string };
 
@@ -39,7 +39,7 @@ export function UsersPage() {
 
   let body;
   if (current?.capabilities?.users) {
-    body = <UsersSection capabilities={current.capabilities} anchorId="users" headingId="users-title" titled={false} />;
+    body = <UsersSection capabilities={current.capabilities} />;
   } else if (current?.error) {
     body = (
       <Card>

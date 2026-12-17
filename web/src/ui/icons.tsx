@@ -120,7 +120,7 @@ export const IconLockSmall = make('0 0 16 16', 11, 1.8, <>
   <rect x="3" y="7" width="10" height="7" rx="1.6" />
   <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
 </>);
-export const IconClose = make('0 0 12 12', 12, 1.6, <path d="M3 3l6 6M9 3l-6 6" />);
+export const IconClose = make('0 0 16 16', 16, 1.6, <path d="M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5" />, { strokeLinecap: 'round' });
 export const IconChevronDown = make('0 0 12 12', 12, 1.6, <path d="M3 4.5l3 3 3-3" />);
 export const IconEye = make('0 0 16 16', 15, 1.5, <>
   <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" />

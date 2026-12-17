@@ -1,5 +1,7 @@
-/* Buttons: three heights (28 / 32 / 36) set by `height`, 13px/500 labels, r6, one hover, one pressed and one
-   disabled language for every variant. See Button.tsx for the size and variant map. */
+/* Buttons: three heights (32 / 36 / 40) set by `height`, UI-size 500 labels. Filled or bare, never outlined: primary is
+   ink with a lit top edge, secondary, subtle and ghost a tonal fill, danger a red tint and danger-primary red. A quiet
+   button goes bare only beside a filled one (Cancel, Discard; see the end of the variants). One hover (a step darker), one press (a short sink) and one disabled fill for every variant.
+   The transparent hairline keeps every size as it was and shows as an edge in forced colours. See Button.tsx. */
 .v2 .v2-btn {
   display: inline-flex;
   align-items: center;
@@ -16,9 +18,11 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition-property: background-color, border-color, color, opacity;
-  transition-duration: var(--dur-micro);
-  transition-timing-function: var(--ease);
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    color var(--dur-micro) var(--ease),
+    box-shadow var(--dur-micro) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 .v2 .v2-btn__icon {
   display: inline-flex;
@@ -55,53 +59,33 @@
   width: 100%;
 }
 
-/* ---- variants ---- */
+/* ---- variants. Each colour is set at rest and on :hover, so a ButtonLink outranks the global link hover. ---- */
 .v2 .v2-btn--primary,
 .v2 .v2-btn--primary:hover {
   background: var(--ink);
-  border-color: var(--ink);
   color: var(--on-ink);
+  box-shadow: var(--elev-ctl);
 }
-@media (hover: hover) {
-  .v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):hover {
-    background: var(--ink-hover);
-    border-color: var(--ink-hover);
-  }
-}
-.v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):active {
-  background: var(--ink-pressed);
-  border-color: var(--ink-pressed);
-}
-
 .v2 .v2-btn--danger-primary,
 .v2 .v2-btn--danger-primary:hover {
   background: var(--danger);
-  border-color: var(--danger);
   color: var(--on-danger);
+  box-shadow: var(--elev-ctl);
 }
-@media (hover: hover) {
-  .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):hover {
-    background: var(--danger-hover);
-    border-color: var(--danger-hover);
-  }
-}
-.v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):active {
-  background: var(--danger-hover);
-  border-color: var(--danger-hover);
-}
-
-/* Text buttons keep a soft edge: the visible label identifies them (1.4.11 asks no 3:1 edge of a labelled button). */
+/* Text buttons have no edge: the visible label identifies them (1.4.11 asks no 3:1 edge of a labelled button). */
 .v2 .v2-btn--secondary,
 .v2 .v2-btn--secondary:hover,
 .v2 .v2-btn--subtle,
-.v2 .v2-btn--subtle:hover {
-  background: var(--surface);
-  border-color: var(--border-strong);
+.v2 .v2-btn--subtle:hover,
+.v2 .v2-btn--ghost,
+.v2 .v2-btn--ghost:hover {
+  background: var(--fill);
   color: var(--ink);
 }
-.v2 .v2-btn--subtle,
-.v2 .v2-btn--subtle:hover {
-  border-color: var(--border);
+.v2 .v2-btn--danger,
+.v2 .v2-btn--danger:hover {
+  background: var(--alert-soft);
+  color: var(--alert-ink);
 }
 .v2 .v2-btn--secondary .v2-btn__icon,
 .v2 .v2-btn--subtle .v2-btn__icon,
@@ -109,56 +93,68 @@
   color: var(--text-2);
 }
 
-.v2 .v2-btn--danger,
-.v2 .v2-btn--danger:hover {
-  background: var(--surface);
-  border-color: var(--border-strong);
-  color: var(--alert-ink);
-}
-
-.v2 .v2-btn--ghost {
-  /* Quiet, but still a button at rest: a soft fill, no edge. */
-  background: var(--surface-2);
-  border-color: transparent;
-  color: var(--text);
-  padding-inline: var(--space-3);
-}
-/* Hover changes colour only, never layout (it outranks the global link hover). */
-.v2 .v2-btn--ghost:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
 @media (hover: hover) {
-  .v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):hover,
-  .v2 .v2-btn--subtle:not(:disabled, [aria-disabled='true']):hover {
-    background: var(--hover);
-    color: var(--ink);
+  .v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--ink-hover);
   }
-  .v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):hover {
-    background: var(--pressed);
-    color: var(--ink);
+  .v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--danger-hover);
+  }
+  .v2 :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):hover {
+    background: var(--fill-hover);
   }
   .v2 .v2-btn--danger:not(:disabled, [aria-disabled='true']):hover {
-    background: var(--alert-soft);
-    border-color: var(--alert-line);
+    background: var(--alert-soft-hover);
   }
 }
-.v2 .v2-btn--secondary:not(:disabled, [aria-disabled='true']):active,
-.v2 .v2-btn--subtle:not(:disabled, [aria-disabled='true']):active,
-.v2 .v2-btn--ghost:not(:disabled, [aria-disabled='true']):active {
-  background: var(--pressed);
-  border-color: var(--border-strong);
+
+/* ---- press: a short sink (transform only), one step darker ---- */
+.v2 .v2-btn:not(:disabled, [aria-disabled='true']):active {
+  transform: scale(var(--press-scale));
+}
+.v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):active {
+  background: var(--ink-pressed);
+}
+.v2 .v2-btn--danger-primary:not(:disabled, [aria-disabled='true']):active {
+  background: var(--danger-hover);
+}
+.v2 :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):active {
+  background: var(--fill-pressed);
+}
+.v2 .v2-btn--danger:not(:disabled, [aria-disabled='true']):active {
+  background: var(--alert-soft-hover);
 }
 
-/* ---- disabled: the same variant, faded ---- */
+/* ---- disabled (and pending): every variant becomes the same quiet fill; colour is only for what you can do ---- */
 .v2 .v2-btn:disabled,
 .v2 .v2-btn[aria-disabled='true'] {
+  background: var(--fill);
+  color: var(--faint);
+  box-shadow: none;
   cursor: default;
-  opacity: var(--disabled-opacity);
+}
+.v2 .v2-btn:is(:disabled, [aria-disabled='true']) .v2-btn__icon {
+  color: inherit;
 }
 .v2 .v2-btn.is-pending {
   cursor: progress;
+}
+
+/* ---- beside a filled button, a quiet one is its alternative and goes bare: Cancel in a dialog, Discard in the save
+   bar, Later in a notice. Alone it keeps its fill, so it reads as a button at rest. ---- */
+.v2 :is(.v2-modal__foot, .v2-savebar__actions, .v2-notice__action):has(.v2-btn:is(.v2-btn--primary, .v2-btn--danger-primary, .v2-btn--danger))
+  :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost) {
+  background: transparent;
+}
+@media (hover: hover) {
+  .v2 :is(.v2-modal__foot, .v2-savebar__actions, .v2-notice__action):has(.v2-btn:is(.v2-btn--primary, .v2-btn--danger-primary, .v2-btn--danger))
+    :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):hover {
+    background: var(--hover);
+  }
+}
+.v2 :is(.v2-modal__foot, .v2-savebar__actions, .v2-notice__action):has(.v2-btn:is(.v2-btn--primary, .v2-btn--danger-primary, .v2-btn--danger))
+  :is(.v2-btn--secondary, .v2-btn--subtle, .v2-btn--ghost):not(:disabled, [aria-disabled='true']):active {
+  background: var(--pressed);
 }
 
 /* ---- a pending label: both labels in one cell, the other one hidden, so the width never changes ---- */
@@ -173,8 +169,8 @@
   visibility: hidden;
 }
 
-/* ---- icon buttons: squares at the control heights. At rest a hairline edge on the surface (it reads as a button,
-   not a bare icon); hovered, a fill and a stronger edge. ---- */
+/* ---- icon buttons: squares at the control heights. Bare by default (rows, headers): a wash under the pointer.
+   `--filled` where one stands alone beside text buttons; `v2-close` is a dialog's filled close. ---- */
 .v2 .v2-iconbtn {
   display: inline-flex;
   flex: 0 0 auto;
@@ -183,14 +179,15 @@
   width: var(--control-md);
   height: var(--control-md);
   padding: 0;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: transparent;
   color: var(--text-2);
   cursor: pointer;
-  transition-property: background-color, border-color, color, opacity;
-  transition-duration: var(--dur-micro);
-  transition-timing-function: var(--ease);
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    color var(--dur-micro) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 .v2 .v2-iconbtn--xs {
   width: var(--control-xs);
@@ -205,24 +202,41 @@
   width: var(--control-lg);
   height: var(--control-lg);
 }
+.v2 .v2-iconbtn--filled {
+  background: var(--fill);
+  color: var(--ink);
+}
+.v2 .v2-close {
+  background: var(--fill);
+  color: var(--text-2);
+}
 .v2 .v2-iconbtn[aria-expanded='true'] {
-  border-color: var(--border-strong);
   background: var(--hover);
   color: var(--ink);
 }
+.v2 :is(.v2-iconbtn--filled, .v2-close)[aria-expanded='true'] {
+  background: var(--fill-hover);
+}
 @media (hover: hover) {
   .v2 .v2-iconbtn:not(:disabled, [aria-disabled='true']):hover {
-    border-color: var(--border-strong);
     background: var(--hover);
     color: var(--ink);
+  }
+  .v2 :is(.v2-iconbtn--filled, .v2-close):not(:disabled, [aria-disabled='true']):hover {
+    background: var(--fill-hover);
   }
 }
 .v2 .v2-iconbtn:not(:disabled, [aria-disabled='true']):active {
   background: var(--pressed);
+  color: var(--ink);
+  transform: scale(var(--press-scale));
+}
+.v2 :is(.v2-iconbtn--filled, .v2-close):not(:disabled, [aria-disabled='true']):active {
+  background: var(--fill-pressed);
 }
 .v2 .v2-iconbtn:disabled,
 .v2 .v2-iconbtn[aria-disabled='true'] {
-  opacity: var(--disabled-opacity);
+  color: var(--faint);
   cursor: default;
 }
 
@@ -247,6 +261,11 @@
   .v2 .v2-btn,
   .v2 .v2-iconbtn {
     border: var(--hairline) solid ButtonText;
+  }
+  /* Disabled is told by colour now, not by fading, and forced colours replace that colour. */
+  .v2 :is(.v2-btn, .v2-iconbtn):is(:disabled, [aria-disabled='true']) {
+    border-color: GrayText;
+    color: GrayText;
   }
 }
 

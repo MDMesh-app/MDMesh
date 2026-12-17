@@ -124,7 +124,8 @@
 }
 
 /* Server-update card above the account row: a raised card; the whole card is the link, its action is drawn as a
-   filled v7 button (never outlined). The line and the action hang under the title, past the dot. */
+   filled v7 button (never outlined). The line and the action hang under the title, past the dot. The card, the action
+   and the tag keep a transparent hairline, as Card and Button do: their edge in forced colours. */
 .v2 .v2-updcard {
   --updcard-indent: calc(var(--dot) + var(--space-2));
 
@@ -132,6 +133,7 @@
   gap: var(--space-1);
   margin: 0 var(--space-1) var(--space-2);
   padding: var(--space-3);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--elev-card);
@@ -181,11 +183,12 @@
 .v2 .v2-updcard__tag {
   margin-left: auto;
   padding: 0 var(--space-2);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-full);
   background: var(--warn-ink);
   color: var(--on-ink);
   font-size: var(--text-meta);
-  line-height: var(--lh-ui);
+  line-height: calc(var(--lh-ui) - 2 * var(--hairline)); /* the title row's height, edge included */
 }
 .v2 .v2-updcard__text {
   padding-left: var(--updcard-indent);
@@ -200,6 +203,7 @@
   height: var(--control-sm);
   margin: var(--space-2) 0 0 var(--updcard-indent);
   padding: 0 var(--space-3);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--fill);
   color: var(--ink);

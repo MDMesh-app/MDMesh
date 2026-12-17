@@ -9,8 +9,8 @@ import { isOnline, notConnected } from '../data/presence';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
-import { CoreOverviewProvider } from '../ext/core/overview';
-import { OverviewRows, OverviewStats, useHasExtensionStats } from '../ext/hosts/OverviewCards';
+import { CoreOverviewProvider, NEEDS_ATTENTION_CARD } from '../ext/core/overview';
+import { OverviewLead, OverviewRows, OverviewStats, useHasExtensionStats } from '../ext/hosts/OverviewCards';
 import { useCurrentUser, usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import {
@@ -109,6 +109,8 @@ export function OverviewPage() {
   const user = useCurrentUser();
   const firstRun = !firstLoad && !unknown && data.total === 0 && canEnroll && !!user?.allDevices;
   const extensionStats = useHasExtensionStats();
+  // One focus: Needs attention leads the page while a device needs it; the fleet summary leads otherwise.
+  const lead = !firstRun && needsAttention.length > 0 ? NEEDS_ATTENTION_CARD : undefined;
 
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
   const core = {
@@ -191,6 +193,7 @@ export function OverviewPage() {
           </div>
         </Card>
       ) : null}
+      {lead ? <OverviewLead id={lead} /> : null}
       {/* First run hides the fleet and core's stats (all zeros), not an extension's: those may be about anything. */}
       {firstRun && extensionStats ? (
         <Card aria-label="Fleet status" className="v2-ov-stats">
@@ -251,7 +254,7 @@ export function OverviewPage() {
           </GridCell>
         </Grid>
       )}
-      <OverviewRows />
+      <OverviewRows without={lead} />
     </CoreOverviewProvider>
   );
 }

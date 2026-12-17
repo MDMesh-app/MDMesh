@@ -196,6 +196,33 @@ describe('overview.card', () => {
     expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg', 'v2-ov-srv']]]);
   });
 
+  /** The fleet with Back office silent for 3 days, so it needs attention. */
+  const silent = (path: string, init?: RequestInit): unknown =>
+    new URL(path, 'http://console').pathname.endsWith('/devices/search')
+      ? {
+          devices: { items: [{ ...DEVICES[0], lastUpdate: NOW - 3 * 24 * 3600_000 }, DEVICES[1]], totalItemsCount: 2 },
+          configurations: { 3: { id: 3, name: 'Warehouse' } },
+        }
+      : api(path, init);
+
+  it('takes Needs attention out of the rows to lead the page, above the fleet, while a device needs it', async () => {
+    open('/', { registry: registryOf(), server: silent });
+    await main().findByRole('link', { name: /Back office/ });
+    await settled();
+    const attention = document.querySelector('[aria-labelledby="v2-ov-att"]')!;
+    const fleet = document.getElementById('v2-ov-fleet')!;
+    expect(attention.compareDocumentPosition(fleet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+  });
+
+  it('leads with the fleet when the registry has no Needs attention, a device needing it or not', async () => {
+    open('/', { registry: coreWithout('overview.card:needs-attention'), server: silent });
+    await main().findByText('Configuration in sync');
+    await settled();
+    expect(document.querySelector('[aria-labelledby="v2-ov-att"]')).toBeNull();
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+  });
+
   it('drops a core card when it leaves the registry', async () => {
     open('/', { registry: coreWithout('overview.card:recent-activity') });
     await main().findByText('Configuration in sync');

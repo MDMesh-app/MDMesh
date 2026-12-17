@@ -52,7 +52,7 @@ const SOFT_BY_DESIGN: Array<[what: string, file: string, selector: string, token
   ['secondary text button (tonal fill, no edge)', 'ui/Button.css', '.v2 .v2-btn--secondary,', 'fill'],
   ['danger text button (red tint, no edge)', 'ui/Button.css', '.v2 .v2-btn--danger,', 'alert-soft'],
   ['read-only input', 'ui/Input.css', ".v2 .v2-input[readonly] {", 'border'],
-  ['disabled input (the quiet fill, no edge)', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'fill'],
+  ['disabled input (recessed, a quieter edge)', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'border-strong'],
   // Icon-only buttons are ghost buttons: the icon itself (--text-2, ≥ 3:1, "Icon in a button" pairs) identifies them.
   ['icon-only button (no edge; its icon is 3:1)', 'ui/Button.css', '.v2 .v2-iconbtn {', 'text-2'],
   // Selected segment and current nav item: a fill plus the label's 500 weight and ink, never colour alone.

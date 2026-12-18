@@ -681,7 +681,9 @@ mdm_mode_questions() {
   mdm_check_base_url BASE_URL || { err "Check the hostname you entered (the name only, e.g. mdm.example.com), then re-run."; exit 1; }
   case "$MODE" in
     1) while :; do
-         mdm_answered tunnel-token || read -rp "Cloudflare Tunnel token (Zero Trust → Tunnels → your tunnel): " TUNNEL_TOKEN   # answer: tunnel-token
+         # Read without echo (a secret: screen shares and recordings show the terminal), then the line ended and the paste
+         # confirmed by its length.
+         mdm_answered tunnel-token || { read -rsp "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " TUNNEL_TOKEN; printf '\n' >&2; [ -z "$TUNNEL_TOKEN" ] || printf '(token received, %s characters)\n' "${#TUNNEL_TOKEN}" >&2; }   # answer: tunnel-token
          mdm_prompt_ok tunnel-token TUNNEL_TOKEN && break
        done ;;
     2) while :; do
@@ -872,6 +874,13 @@ mdm_mode_env() {
 
 # One stack per Docker project name (install/lib/stack.sh): a verbatim copy, like the ones above.
 # >>> stack.sh functions (quickstart.sh keeps a verbatim copy) >>>
+# mdm_docker_down WHAT COMMAND: stops the installer when COMMAND, run to WHAT, failed, with the two usual causes.
+mdm_docker_down() {
+  err "Could not $1 ($2 failed, above): not starting anything. Nothing was changed."
+  err "Is Docker running? Start it (sudo systemctl start docker, or open Docker Desktop). If it said permission denied,"
+  err "add yourself to the docker group (sudo usermod -aG docker \"\$USER\"), log out and back in, then re-run."
+  exit 1
+}
 # mdm_stack_guard PROJECT NEW: stops the installer when Docker already has a stack of PROJECT that is not this
 # directory's. Its containers' com.docker.compose.project.working_dir labels name their directory: any other than this
 # one is refused, naming it. (Containers the updater recreated say /project, its own mount of the install directory:
@@ -883,7 +892,7 @@ mdm_stack_guard() {
   here=$(pwd -P)
   dirs=$(docker ps -a --filter "label=com.docker.compose.project=$project" \
     --format 'dir:{{.Label "com.docker.compose.project.working_dir"}}') \
-    || { err "Could not list Docker's containers (docker ps failed, above): not starting anything. Nothing was changed."; exit 1; }
+    || mdm_docker_down "list Docker's containers" "docker ps"
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     n=$((n + 1)); d=${d#dir:}
@@ -917,7 +926,7 @@ EOF
   fi
   [ "$new" = 1 ] || return 0
   vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$project") \
-    || { err "Could not list Docker's volumes (docker volume ls failed, above): not starting anything. Nothing was changed."; exit 1; }
+    || mdm_docker_down "list Docker's volumes" "docker volume ls"
   vols=$(printf '%s' "$vols" | tr '\n' ' ' | sed 's/ *$//')
   if [ -n "$vols" ]; then
     err "Docker still has the data of an MDMesh install (volumes: $vols), with none of its containers. Its database"
@@ -1117,7 +1126,7 @@ else   # no flock (macOS): refused while the PID in it is a quick start still ru
   esac
   echo "$$" > .quickstart.lock
 fi
-RESUME_HINT="Fix it, then run the quick start again with MDMESH_DIR=$(pwd): it finishes this install with the same .env. Keep .env: the database has its password."
+RESUME_HINT="Fix it, then run the quick start again with MDMESH_DIR=$(pwd): it finishes this install with the same .env. Keep .env: it holds the database's password."
 # verify_release: RELEASE of GH_REPO, checked against its signed manifest (see "What the quick start trusts" above):
 # the signature, the version, and the image digests under IMAGE_OWNER. Sets MANIFEST, SERVER_TAG, WEB_TAG,
 # SUPERVISOR_TAG and RAW. Stops the quick start when anything does not verify.
@@ -1301,7 +1310,11 @@ finish_install() {
     unset COMPOSE_ENV_FILES
   fi
   say "Pulling images…"
-  docker compose pull || { err "Could not pull the v${RELEASE} images from ghcr.io/${IMAGE_OWNER} (pinned by digest in .env). Has a release been published? (to cut one, see RELEASING.md)"; err "$RESUME_HINT"; exit 1; }
+  docker compose pull || { err "Could not pull the v${RELEASE} images from ghcr.io/${IMAGE_OWNER} (Docker's reason is above)."
+    err "Check that this host reaches ghcr.io (a firewall, or an HTTP proxy Docker isn't set up for) and has free disk space (df -h)."
+    err "If it said denied or unauthorized, an old ghcr.io login may be in the way: run docker logout ghcr.io as the user"
+    err "running this. If it said manifest unknown, ghcr.io/${IMAGE_OWNER} has no v${RELEASE} images (not published, or private)."
+    err "$RESUME_HINT"; exit 1; }
   # The init marker the wait below reads is on the server's data volume, and the server writes it only when it is absent.
   # The entrypoint removes the previous start's marker only in images after v0.3.1, and this script (the latest
   # release's, or main's) may be installing v0.3.1 or older, so a re-run over an existing volume would read the last run's result. Remove it here:

@@ -154,8 +154,8 @@ shown quiet
 # --- native: the native installer's apt steps on a terminal (python3 missing, everything else stubbed), all three held.
 N=/work/clone-native
 cp -R "$C" "$N"
-grep -q '^exec 3>&-$' "$N/install/install-native.sh" || { echo "FAIL: install-native.sh no longer closes fd 3 after its apt steps" >&2; exit 1; }
-sed -i 's/^exec 3>&-$/exec 3>\&-; echo "APT STEPS DONE"; exit 0/' "$N/install/install-native.sh"
+grep -q '^mdm_apt install -y minisign ' "$N/install/install-native.sh" || { echo "FAIL: install-native.sh no longer ends its apt steps with the minisign install" >&2; exit 1; }
+sed -i 's/^\(mdm_apt install -y minisign .*\)$/\1; echo "APT STEPS DONE"; exit 0/' "$N/install/install-native.sh"
 mkdir -p /work/stubs /work/jdk/bin
 for c in psql pg_ctlcluster mvn aapt; do printf '#!/bin/sh\nexit 0\n' > "/work/stubs/$c"; done
 printf '#!/bin/sh\necho "javac 17.0.99"\n' > /work/jdk/bin/javac

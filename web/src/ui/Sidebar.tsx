@@ -1,4 +1,4 @@
-import { createElement, Fragment, useId, useRef, useState } from 'react';
+import { createElement, Fragment, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
@@ -15,6 +15,7 @@ import {
   applyPhaseLabel,
   blockedShort,
   missedSecurityShort,
+  offerHasSecurity,
   outcomeFailed,
   rollbackCardMessages,
   updateOffer,
@@ -41,16 +42,55 @@ export function Wordmark({ size = 17, className }: { size?: 17 | 18; className?:
   );
 }
 
+const cardMessages = defineMessages<{ securityTag: NoMessageValues; securityFixes: NoMessageValues }>({
+  securityTag: { id: 'updates.card.securityTag', defaultMessage: 'Security' },
+  securityFixes: { id: 'updates.card.securityFixes', defaultMessage: 'Includes security fixes.' },
+});
+
+/** The card's look: plain (raised), amber for missing security fixes, a running update or Roll back, a failed one. */
+type CardTone = 'plain' | 'sec' | 'busy' | 'alert';
+
+/** The card's title row (status dot, title, the Security tag), its one line and its action, drawn as a button. */
+function UpdateCardBody({ dot, title, text, action, security = false }: {
+  dot: 'ok' | 'warn' | 'idle' | 'busy' | 'alert';
+  title: ReactNode;
+  text: ReactNode;
+  action: string;
+  security?: boolean;
+}) {
+  const intl = useIntl();
+  return (
+    <>
+      <span className="v2-updcard__title">
+        <span className={`v2-updcard__dot is-${dot}`} aria-hidden="true" />
+        {title}
+        {security ? (
+          <>
+            {/* The link's name reads "Update 0.1.15, Security", not "0.1.15Security". */}
+            <span className="v2-visually-hidden">, </span>
+            <span className="v2-updcard__tag">{intl.formatMessage(cardMessages.securityTag)}</span>
+          </>
+        ) : null}
+      </span>
+      {text ? <span className="v2-updcard__text">{text}</span> : null}
+      <span className="v2-updcard__action">{action}</span>
+    </>
+  );
+}
+
+const cardClass = (tone: CardTone) => cx('v2-updcard', tone !== 'plain' && `v2-updcard--${tone}`);
+
 /**
- * The sidebar's server-update card, above the account row: a status dot and "Server update 0.1.15", one short line,
- * and the action. When the update brings security fixes from releases this server skipped, the dot is amber, the
- * title "Update 0.1.15" and the line says which. The Overview's Server card says the same in the same words; both
- * lead to Settings → Updates. Hidden when there is nothing to say.
+ * The sidebar's server-update card, above the account row: the whole card is the link to Settings → Updates (or to
+ * /recovery after a failed update), with a status dot, the title, one short line and the action. An update with
+ * security fixes (releases it skips over, or a Security section in its own notes) turns the card amber, with a
+ * Security tag and an ink button. Hidden when there is nothing to say.
  */
 function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNavigate?: () => void }) {
   // Only the admin who runs the install may update; anyone else is told so instead of how long it takes.
   const canUpdate = useMayManageDeployment();
   const intl = useIntl();
+  const security = useMemo(() => offerHasSecurity(status), [status]);
   if (!status) return null;
   const apply = status.apply;
   // A Roll back that worked is no failure: the card goes on to what is on offer.
@@ -60,48 +100,50 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
 
   if (active && apply) {
     return (
-      <Link to={UPDATES_HREF} className="v2-updcard" onClick={onNavigate}>
-        <span className="v2-updcard__title">
-          <span className="v2-updcard__dot is-warn" aria-hidden="true" />
-          {outcome === 'rollingBack' ? (
-            intl.formatMessage(rollbackCardMessages.running, { version: apply.fromVersion })
-          ) : (
-            <>Updating to {apply.toVersion}</>
-          )}
-        </span>
-        <span className="v2-updcard__text">{applyPhaseLabel(apply.phase)}</span>
-        <span className="v2-updcard__action">View progress</span>
+      <Link to={UPDATES_HREF} className={cardClass('busy')} onClick={onNavigate}>
+        <UpdateCardBody
+          dot="busy"
+          title={
+            outcome === 'rollingBack'
+              ? intl.formatMessage(rollbackCardMessages.running, { version: apply.fromVersion })
+              : `Updating to ${apply.toVersion}`
+          }
+          text={applyPhaseLabel(apply.phase)}
+          action="View progress"
+        />
       </Link>
     );
   }
   if (failed && apply) {
     return (
-      <a href="/recovery" className="v2-updcard">
-        <span className="v2-updcard__title">
-          <span className="v2-updcard__dot is-alert" aria-hidden="true" />
-          {outcome === 'rollbackFailed'
-            ? intl.formatMessage(rollbackCardMessages.failed)
-            : outcome === 'updateRolledBack'
-              ? 'Update rolled back'
-              : 'Update failed'}
-        </span>
-        {apply.error ? <span className="v2-updcard__text">{apply.error}</span> : null}
-        <span className="v2-updcard__action">Open recovery</span>
+      <a href="/recovery" className={cardClass('alert')}>
+        <UpdateCardBody
+          dot="alert"
+          title={
+            outcome === 'rollbackFailed'
+              ? intl.formatMessage(rollbackCardMessages.failed)
+              : outcome === 'updateRolledBack'
+                ? 'Update rolled back'
+                : 'Update failed'
+          }
+          text={apply.error}
+          action="Open recovery"
+        />
       </a>
     );
   }
   const offer = updateOffer(status);
   if (!offer) return null;
-  // Found but not installable here: quiet, unless it leaves security fixes missing (amber, and it says so).
+  // Found but not installable here: quiet, unless it leaves security fixes missing (amber dot, and it says so).
   if (offer.kind === 'blocked') {
     return (
-      <Link to={UPDATES_HREF} className="v2-updcard" onClick={onNavigate}>
-        <span className="v2-updcard__title">
-          <span className={cx('v2-updcard__dot', offer.missed.length > 0 ? 'is-warn' : 'is-idle')} aria-hidden="true" />
-          {offer.latest} can&rsquo;t be installed
-        </span>
-        <span className="v2-updcard__text">{blockedShort(status, offer.missed)}</span>
-        <span className="v2-updcard__action">See why</span>
+      <Link to={UPDATES_HREF} className={cardClass('plain')} onClick={onNavigate}>
+        <UpdateCardBody
+          dot={security ? 'warn' : 'idle'}
+          title={<>{offer.latest} can&rsquo;t be installed</>}
+          text={blockedShort(status, offer.missed)}
+          action="See why"
+        />
       </Link>
     );
   }
@@ -111,34 +153,35 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
       : canUpdate
         ? 'About 2 minutes to apply.'
         : 'An admin can apply it.';
-  // The update skips over security releases (verified manifest only): amber, and the card says which. Who can apply
-  // it, or how, still shows where it isn't this admin's one click.
+  // Security fixes (verified releases only): the ones it skips over by name, else the offered release's own. Who can
+  // apply it, or how, still shows where it isn't this admin's one click.
   const missed = offer.missed;
-  if (missed.length > 0) {
+  if (security) {
     return (
-      <Link to={UPDATES_HREF} className="v2-updcard" onClick={onNavigate}>
-        <span className="v2-updcard__title">
-          <span className="v2-updcard__dot is-warn" aria-hidden="true" />
-          Update {status.latest}
-        </span>
-        <span className="v2-updcard__text">
-          {missedSecurityShort(missed)}
-          {status.applySupported === false || !canUpdate ? ` ${how}` : null}
-        </span>
-        <span className="v2-updcard__action">Review update</span>
+      <Link to={UPDATES_HREF} className={cardClass('sec')} onClick={onNavigate}>
+        <UpdateCardBody
+          dot="warn"
+          security
+          title={`Update ${offer.latest}`}
+          text={
+            <>
+              {missed.length > 0 ? missedSecurityShort(missed) : intl.formatMessage(cardMessages.securityFixes)}
+              {status.applySupported === false || !canUpdate ? ` ${how}` : null}
+            </>
+          }
+          action="Review update"
+        />
       </Link>
     );
   }
   return (
-    <Link to={UPDATES_HREF} className="v2-updcard" onClick={onNavigate}>
-      <span className="v2-updcard__title">
-        <span className={cx('v2-updcard__dot', status.verified ? 'is-ok' : 'is-warn')} aria-hidden="true" />
-        Server update {status.latest}
-      </span>
-      <span className="v2-updcard__text">
-        {status.verified ? 'Verified release.' : 'Signature not verified.'} {how}
-      </span>
-      <span className="v2-updcard__action">Review update</span>
+    <Link to={UPDATES_HREF} className={cardClass('plain')} onClick={onNavigate}>
+      <UpdateCardBody
+        dot={status.verified ? 'ok' : 'warn'}
+        title={`Server update ${offer.latest}`}
+        text={`${status.verified ? 'Verified release.' : 'Signature not verified.'} ${how}`}
+        action="Review update"
+      />
     </Link>
   );
 }

@@ -735,6 +735,12 @@
   "updates.card.rollbackRunning": {
     "defaultMessage": "Roll back from {version}"
   },
+  "updates.card.securityFixes": {
+    "defaultMessage": "Includes security fixes."
+  },
+  "updates.card.securityTag": {
+    "defaultMessage": "Security"
+  },
   "users.editor.blocked.currentPassword": {
     "defaultMessage": "Enter your current password."
   },

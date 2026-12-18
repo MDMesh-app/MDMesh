@@ -61,7 +61,6 @@
   "src/pages/configurations/sync.ts": 5,
   "src/pages/deviceDetailFormat.ts": 9,
   "src/pages/devicesStatus.ts": 1,
-  "src/pages/overview/ServerCard.tsx": 16,
   "src/pages/overview/useOverviewData.ts": 1,
   "src/pages/settings/ChangePasswordModal.tsx": 21,
   "src/pages/settings/RolloutSection.tsx": 77,

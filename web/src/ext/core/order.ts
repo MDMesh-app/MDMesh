@@ -48,6 +48,8 @@ export const ORDER = Object.freeze({
     needsAttention: 100,
     byConfiguration: 200,
     recentActivity: 300,
+    /** @deprecated Core's Server card left the Overview in 0.7.0 (the sidebar's update card says the same); kept so an
+     *  order relative to it still places, until 0.8.0. */
     server: 400,
   }),
   /** The Overview's `stat` tiles, a sequence of their own. */

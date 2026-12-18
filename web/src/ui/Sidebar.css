@@ -154,36 +154,33 @@
   gap: var(--space-2);
 }
 
-/* Server-update card: a compact inset card above the account row. */
+/* Server-update card above the account row: a raised card; the whole card is the link, its action is drawn as a
+   filled v7 button (never outlined). The line and the action hang under the title, past the dot. The card, the action
+   and the tag keep a transparent hairline, as Card and Button do: their edge in forced colours. */
 .v2 .v2-updcard {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  --updcard-indent: calc(var(--dot) + var(--space-2));
+
+  display: grid;
   gap: var(--space-1);
   margin: 0;
   padding: var(--space-3);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-sunken);
-  color: var(--text);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--elev-card);
+  color: var(--text-2);
   text-decoration: none;
-  transition: border-color var(--dur-micro) var(--ease);
 }
 /* Hover changes colour only, never layout (it outranks the global link hover). */
 .v2 .v2-updcard:hover {
-  background: var(--surface-sunken);
-  color: var(--text);
+  color: var(--text-2);
   text-decoration: none;
-}
-@media (hover: hover) {
-  .v2 .v2-updcard:hover {
-    border-color: var(--border-strong);
-  }
 }
 .v2 .v2-updcard__title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  color: var(--ink);
   font-weight: var(--weight-medium);
 }
 .v2 .v2-updcard__dot {
@@ -203,33 +200,84 @@
 .v2 .v2-updcard__dot.is-alert {
   background: var(--alert);
 }
+/* An update or Roll back running: a still ring, the size of the dot plus its line. */
+.v2 .v2-updcard__dot.is-busy {
+  box-sizing: content-box;
+  width: calc(var(--dot) - 2px);
+  height: calc(var(--dot) - 2px);
+  border: 2px solid var(--fill-pressed);
+  border-top-color: var(--ink);
+  margin: -1px;
+  background: transparent;
+}
+/* The Security tag: amber ink, solid, at the title's far end. */
+.v2 .v2-updcard__tag {
+  margin-left: auto;
+  padding: 0 var(--space-2);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--warn-ink);
+  color: var(--on-ink);
+  font-size: var(--text-meta);
+  line-height: calc(var(--lh-ui) - 2 * var(--hairline)); /* the title row's height, edge included */
+}
 .v2 .v2-updcard__text {
+  padding-left: var(--updcard-indent);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
-  color: var(--secondary);
   text-wrap: pretty;
 }
-/* The card is the link; its action is drawn as a small secondary button. */
 .v2 .v2-updcard__action {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   height: var(--control-sm);
-  margin-top: var(--space-1);
+  margin: var(--space-2) 0 0 var(--updcard-indent);
   padding: 0 var(--space-3);
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--fill);
   color: var(--ink);
   font-weight: var(--weight-medium);
-  transition: background-color var(--dur-micro) var(--ease);
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-updcard:hover .v2-updcard__action {
-    background: var(--hover);
+    background: var(--fill-hover);
   }
 }
 .v2 .v2-updcard:active .v2-updcard__action {
-  background: var(--pressed);
+  background: var(--fill-pressed);
+  transform: scale(var(--press-scale));
+}
+
+/* Security fixes: an amber card, with an ink button. */
+.v2 .v2-updcard--sec {
+  background: var(--warn-soft);
+  box-shadow: var(--elev-card-warn);
+}
+.v2 .v2-updcard--sec,
+.v2 .v2-updcard--sec:hover,
+.v2 .v2-updcard--sec .v2-updcard__title {
+  color: var(--warn-ink);
+}
+.v2 .v2-updcard--sec .v2-updcard__action {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--elev-ctl);
+}
+@media (hover: hover) {
+  .v2 .v2-updcard--sec:hover .v2-updcard__action {
+    background: var(--ink-hover);
+  }
+}
+.v2 .v2-updcard--sec:active .v2-updcard__action {
+  background: var(--ink-pressed);
+}
+.v2 .v2-updcard--alert .v2-updcard__title {
+  color: var(--alert-ink);
 }
 
 /* Account row: a filled control (the secondary button's fill and press), so it reads as pressable at rest without an

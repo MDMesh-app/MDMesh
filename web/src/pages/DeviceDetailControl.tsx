@@ -714,6 +714,8 @@ export function ActionDialog({
   const submit = () => {
     if (open && !busy && canSend) onSend(values);
   };
+  // Escape asks before typed input is lost. While a send runs the dialog can't close: closing would hide its outcome.
+  const typed = confirmText !== '' || Object.values(values).some(Boolean);
 
   return (
     <Modal
@@ -722,8 +724,9 @@ export function ActionDialog({
       role={t.danger ? 'alertdialog' : 'dialog'}
       title={t.title ?? t.label}
       description={t.description}
-      onClose={onCancel}
+      onClose={busy ? () => undefined : onCancel}
       dismissOnBackdrop={!hasInputs}
+      dirty={typed && !busy}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onCancel}>

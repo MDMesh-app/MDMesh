@@ -1,7 +1,8 @@
 // The configuration editor's assigned-apps table, with search, an "On devices" filter and a sort once the list is
 // long. The controls only choose which rows show and in what order: every edit goes to the editor's draft by app id,
 // so what is saved, the changed count and the leave guard never depend on them.
-import { useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import type { ConfigApp } from '../../api/configurations';
 import {
   AppTile,
@@ -32,9 +33,15 @@ const ACTION: Record<Exclude<StateFilter, 'all'>, number> = { install: 1, skip: 
 const STATE_RANK: Record<number, number> = { 1: 0, 0: 1, 2: 2 };
 
 const SORT_LABEL: Record<SortKey, string> = { name: 'Name', pkg: 'Package', state: 'On devices' };
-/** The column headers that a stacked row (a narrow column) shows over their controls. */
-const ACTION_HEADER = 'On devices';
-const KIOSK_HEADER = 'Show in kiosk';
+const text = defineMessages<{ actionColumn: NoMessageValues; kioskColumn: NoMessageValues; control: { column: string; app: string } }>({
+  actionColumn: { id: 'configEditor.apps.actionColumn', defaultMessage: 'On devices' },
+  kioskColumn: { id: 'configEditor.apps.kioskColumn', defaultMessage: 'Show in kiosk' },
+  control: {
+    id: 'configEditor.apps.controlName',
+    defaultMessage: '{column}, {app}',
+    description: 'The name of a control in an app\'s row: its column header, then the app, e.g. "On devices, Chrome".',
+  },
+});
 
 const actionOf = (a: ConfigApp) => a.action ?? 1;
 const nameOf = (a: ConfigApp) => a.name ?? a.pkg ?? `#${a.id}`;
@@ -74,6 +81,9 @@ export function AssignedApps({
   const [filter, setFilter] = useState<StateFilter>('all');
   const [sort, setSort] = useState<SortKey>('name');
   const searchRef = useRef<HTMLInputElement>(null);
+  const intl = useIntl();
+  const actionHeader = intl.formatMessage(text.actionColumn);
+  const kioskHeader = intl.formatMessage(text.kioskColumn);
 
   // Each app's state when the view last changed (search, filter, sort, Discard). Rows are filtered and sorted by it,
   // so a row edited to a state the filter hides stays where it is until the view changes; an app added since has
@@ -141,12 +151,12 @@ export function AssignedApps({
     { key: 'app', header: 'App', className: 'v2-cfged-apps__app', cell: (a) => <AppCell app={a} details={renderAppDetails?.(a)} /> },
     {
       key: 'action',
-      header: ACTION_HEADER,
+      header: actionHeader,
       shrink: true,
       className: 'v2-cfged-apps__action',
       cell: (a) => (
-        <StackedControl header={ACTION_HEADER}>
-          <ActionCell app={a} {...edit} />
+        <StackedControl header={actionHeader}>
+          <ActionCell app={a} column={actionHeader} {...edit} />
         </StackedControl>
       ),
     },
@@ -154,12 +164,12 @@ export function AssignedApps({
       ? [
           {
             key: 'kiosk',
-            header: KIOSK_HEADER,
+            header: kioskHeader,
             shrink: true,
             className: 'v2-cfged-apps__kiosk',
             cell: (a: ConfigApp) => (
-              <StackedControl header={KIOSK_HEADER}>
-                <KioskCell app={a} {...edit} />
+              <StackedControl header={kioskHeader}>
+                <KioskCell app={a} column={kioskHeader} {...edit} />
               </StackedControl>
             ),
           },
@@ -254,8 +264,8 @@ export function AssignedApps({
 }
 
 /**
- * A cell's control, with its column's header over it when the row stacks and the header row is hidden. The header
- * shows for sighted users only: the control's own name already says what it is.
+ * A cell's control, with its column's header over it when the row stacks and the header row is hidden. The header is
+ * hidden from screen readers: the control's name starts with it already, so it would be read twice.
  */
 function StackedControl({ header, children }: { header: string; children: ReactNode }) {
   return (
@@ -287,11 +297,16 @@ function AppCell({ app: a, details }: { app: ConfigApp; details?: ReactNode }) {
   );
 }
 
-function ActionCell({ app: a, readOnly, onAction }: { app: ConfigApp } & EditProps) {
+/** A row control's name: the column header the user sees, then the app (WCAG 2.5.3, the visible label first). */
+function useControlName(column: string, a: ConfigApp) {
+  return useIntl().formatMessage(text.control, { column, app: nameOf(a) });
+}
+
+function ActionCell({ app: a, column, readOnly, onAction }: { app: ConfigApp; column: string } & EditProps) {
   return (
     <Select
       size="sm"
-      aria-label={`What happens to ${nameOf(a)}`}
+      aria-label={useControlName(column, a)}
       value={actionOf(a)}
       disabled={readOnly}
       onChange={(e) => onAction(a.id, Number(e.target.value))}
@@ -303,21 +318,22 @@ function ActionCell({ app: a, readOnly, onAction }: { app: ConfigApp } & EditPro
   );
 }
 
-/** Show in kiosk: whether this installed app appears and launches in kiosk mode. */
-function KioskCell({ app: a, readOnly, onKioskVisibility }: { app: ConfigApp } & EditProps) {
-  const name = nameOf(a);
+/**
+ * Show in kiosk: whether this installed app appears and launches in kiosk mode. The box is named by its column; the
+ * word beside it (Shown, Hidden, or why it can't be changed) is its description.
+ */
+function KioskCell({ app: a, column, readOnly, onKioskVisibility }: { app: ConfigApp; column: string } & EditProps) {
+  const statusId = useId();
+  const name = useControlName(column, a);
   const action = actionOf(a);
   const shown = a.showIcon !== false;
   const kioskText = action !== 1 ? (action === 2 ? 'Removed' : 'Not installed') : shown ? 'Shown' : 'Hidden';
   return (
     <Checkbox
       className={`v2-cfged-app__kiosk is-${action !== 1 ? 'off' : shown ? 'on' : 'hidden'}`}
-      label={
-        <>
-          {kioskText}
-          <span className="v2-visually-hidden"> in kiosk: {name}</span>
-        </>
-      }
+      aria-label={name}
+      aria-describedby={statusId}
+      label={<span id={statusId}>{kioskText}</span>}
       checked={action === 1 && shown}
       disabled={readOnly || action !== 1}
       onChange={(e) => onKioskVisibility(a.id, e.target.checked)}

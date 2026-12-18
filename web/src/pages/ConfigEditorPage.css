@@ -282,15 +282,21 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* the rows share the body's columns (subgrid), so each row's controls start at the same x whatever its status
+     word; the app spans the kiosk column too, so a long status word doesn't narrow it */
   .v2 .v2-cfged-apps .v2-table tbody {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-3);
   }
   .v2 .v2-cfged-apps .v2-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto auto; /* without subgrid: the same columns, sized per row */
+    grid-template-columns: subgrid;
     grid-template-areas:
-      'app rm'
-      'action kiosk';
+      'app app rm'
+      'action kiosk kiosk';
     align-items: center;
     gap: var(--space-2) var(--space-3);
     height: auto;
@@ -317,7 +323,6 @@
   }
   .v2 .v2-cfged-apps__kiosk {
     grid-area: kiosk;
-    justify-self: end;
   }
   .v2 .v2-cfged-apps__rm {
     grid-area: rm;
@@ -335,6 +340,12 @@
     line-height: var(--lh-meta);
     color: var(--secondary);
     white-space: nowrap;
+  }
+  /* phones draw the box inset in its 44px target (Input.css): pull the target out so the box starts under the label */
+  @media (max-width: 860px) {
+    .v2 .v2-cfged-apps__kiosk .v2-checklabel {
+      margin-inline-start: calc((var(--control-xs) - var(--touch)) / 2);
+    }
   }
 }
 

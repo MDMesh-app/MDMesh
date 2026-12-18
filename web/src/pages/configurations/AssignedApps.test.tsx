@@ -71,10 +71,10 @@ const search = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Se
 const filter = () => screen.getByRole('radiogroup', { name: 'On devices' });
 const pick = (name: RegExp) => fireEvent.click(within(filter()).getByRole('radio', { name }));
 const sortBy = (label: string) => chooseOption(screen.getByRole('combobox', { name: 'Sort' }), label);
-const actionOf = (name: string) => screen.getByRole('combobox', { name: `What happens to ${name}` });
+const actionOf = (name: string) => screen.getByRole('combobox', { name: `On devices, ${name}` });
 const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
 const live = () => document.querySelector('.v2-cfged-appsbar [aria-live="polite"]')!;
-const loaded = () => screen.findByRole('combobox', { name: 'What happens to Chrome' });
+const loaded = () => screen.findByRole('combobox', { name: 'On devices, Chrome' });
 
 async function save() {
   const button = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
@@ -359,26 +359,35 @@ describe('assigned apps table width', () => {
     document.body.classList.remove('v2');
   });
 
-  // The header row is hidden while the rows stack, so each control shows its column's header over it instead.
-  it('shows each column header over its control only while the row stacks, for sighted users only', async () => {
+  // The header row is hidden while the rows stack, so each control shows its column's header over it instead. Either
+  // way, the column text the user sees starts the control's name, so they can say it to voice control (WCAG 2.5.3).
+  it('names each control by the column text the user sees, shown over it while the row stacks and read once', async () => {
     open(assigned(), { kioskMode: true });
     await loaded();
     document.body.classList.add('v2');
-    const headers = [...table().querySelectorAll('thead th')].map((th) => th.textContent);
-    const labels = [...table().querySelectorAll('tbody tr:first-child .v2-cfged-apps__label')];
-    expect(labels.map((l) => l.textContent)).toEqual(['On devices', 'Show in kiosk']);
-    expect(labels.every((l) => headers.includes(l.textContent))).toBe(true);
+    const row = table().querySelector('tbody tr')!;
+    const app = row.querySelector('.v2-cfged-app__name')!.firstChild!.textContent!;
+    const cells = [row.querySelector<HTMLElement>('.v2-cfged-apps__action')!, row.querySelector<HTMLElement>('.v2-cfged-apps__kiosk')!];
+    const headers = [...table().querySelectorAll('thead th')];
+    const header = (cell: HTMLElement) => headers[[...row.children].indexOf(cell)];
+    const label = (cell: HTMLElement) => cell.querySelector('.v2-cfged-apps__label')!;
     for (const [win, column] of [[390, 324], [1000, 518], [1100, 618], [1440, 958]]) {
       const sheet = applyCssAt(CSS, win, { 'v2-cfged-apps': column });
-      const shown = labels.map((l) => getComputedStyle(l).display !== 'none');
-      expect(shown, `${column}px column`).toEqual([column < 600, column < 600]);
+      const stacked = column < 600;
+      for (const [cell, role] of [[cells[0], 'combobox'], [cells[1], 'checkbox']] as const) {
+        // What the user sees as the control's column: its label while stacked, else the header row.
+        expect(getComputedStyle(label(cell)).display !== 'none', `${column}px column`).toBe(stacked);
+        expect(label(cell).textContent).toBe(header(cell).textContent);
+        const seen = (stacked ? label(cell) : header(cell)).textContent;
+        expect(within(cell).getByRole(role, { name: `${seen}, ${app}` })).toBeTruthy();
+      }
       sheet.remove();
     }
     document.body.classList.remove('v2');
-    // The controls keep their own names: the header isn't read out twice.
-    expect(labels.every((l) => l.getAttribute('aria-hidden') === 'true')).toBe(true);
-    expect(actionOf('Chrome')).toBeTruthy();
-    // (The test DOM's name computation drops the space before the visually hidden part.)
-    expect(screen.getByRole('checkbox', { name: /^Shown ?in kiosk: Chrome$/ })).toBeTruthy();
+    // The stacked label is hidden from screen readers: the name starts with it already.
+    expect(cells.map((c) => label(c).getAttribute('aria-hidden'))).toEqual(['true', 'true']);
+    // The word beside the box says its state, or why it can't change, as its description.
+    const box = within(cells[1]).getByRole('checkbox');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe(box.matches(':disabled') ? 'Removed' : 'Shown');
   });
 });

@@ -33,7 +33,8 @@ public class ConfigurationMapperExtensionsTest {
         InputStream in = ConfigurationMapper.class.getResourceAsStream("ConfigurationMapper.xml");
         String xml = squash(new Scanner(in, StandardCharsets.UTF_8.name()).useDelimiter("\\A").next());
         String insert = xml.substring(xml.indexOf("<insert id=\"insertConfiguration\""), xml.indexOf("</insert>"));
-        assertTrue(insert, insert.contains(", extensions) VALUES"));
-        assertTrue(insert, insert.contains(", COALESCE(CAST(#{extensions} AS jsonb), '{}'::jsonb))"));
+        String columns = insert.substring(0, insert.indexOf(" VALUES"));
+        assertTrue(insert, columns.matches(".*, extensions[,)].*"));
+        assertTrue(insert, insert.contains("COALESCE(CAST(#{extensions} AS jsonb), '{}'::jsonb)"));
     }
 }

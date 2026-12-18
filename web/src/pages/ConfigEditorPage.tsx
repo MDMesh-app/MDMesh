@@ -87,6 +87,7 @@ import { KioskBackgroundPreview } from './configurations/KioskPreview';
 import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
+import { ExistingKioskApps } from './configurations/ExistingKioskApps';
 import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
 import {
   extrasUnchecked,
@@ -404,6 +405,8 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     || norm(before.backgroundImageFocalX) !== norm(after.backgroundImageFocalX)
     || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
+  if (JSON.stringify(Object.entries(before.existingKioskApps ?? {}).sort())
+    !== JSON.stringify(Object.entries(after.existingKioskApps ?? {}).sort())) out.add('existingKioskApps');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
   return out;
 }
@@ -538,7 +541,7 @@ function Editor({
   const changedIn = (sec: SectionId) => {
     let n = 0;
     for (const k of changed) {
-      if (k === 'applications') n += sec === 'apps' ? 1 : 0;
+      if (k === 'applications' || k === 'existingKioskApps') n += sec === 'apps' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
@@ -676,7 +679,9 @@ function Editor({
       // unreadable text for the Enroll page to leave out and say so.
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
-      await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
+      // Omit an unchanged selection on updates so the server keeps any selections saved since this editor loaded.
+      const existingKioskApps = isNew || changed.has('existingKioskApps') ? draft.existingKioskApps : undefined;
+      await saveConfiguration({ ...draft, name, qrParameters, existingKioskApps, extensions: baseline.extensions }, host.changed);
       toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
       const watch: ConfigWatch | undefined =
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
@@ -1164,6 +1169,13 @@ function Editor({
               </details>
             );
           }}
+        />
+        <ExistingKioskApps
+          configurationId={initial.id}
+          selected={draft.existingKioskApps ?? {}}
+          managedPackages={new Set(allowed.flatMap(({ pkg }) => pkg ? [pkg] : []))}
+          readOnly={readOnly || !canSave}
+          onChange={(next) => set('existingKioskApps', next)}
         />
         <details className="v2-cfged-apps__note">
           <summary>What On devices does</summary>

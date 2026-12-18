@@ -18,6 +18,9 @@ export function kioskAffectingChanges(before: Configuration, after: Configuratio
     if (k === 'applications') { if (appsKey(before) !== appsKey(after)) changed.push(k); continue; }
     if ((before[k] ?? null) !== (after[k] ?? null)) changed.push(k);
   }
+  const beforeExisting = Object.keys(before.existingKioskApps ?? {}).sort().join(',');
+  const afterExisting = Object.keys(after.existingKioskApps ?? {}).sort().join(',');
+  if (beforeExisting !== afterExisting) changed.push('existingKioskApps');
   // Only kiosk-relevant when kiosk is/was on.
   return before.kioskMode || after.kioskMode ? changed : [];
 }

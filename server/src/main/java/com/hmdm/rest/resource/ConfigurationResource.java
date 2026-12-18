@@ -60,6 +60,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Api(tags = {"Configuration"}, authorizations = {@Authorization("Bearer Token")})
@@ -71,6 +72,7 @@ public class ConfigurationResource {
     /** Names are unique within a customer, ignoring upper and lower case and spaces at either end. */
     static final Set<String> NAME_KEY = java.util.Collections.singleton("configurations_customer_name_key");
     static final String DUPLICATE_NAME = "error.duplicate.configuration";
+    private static final Pattern ANDROID_PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*");
 
     private ConfigurationDAO configurationDAO;
     private ApplicationDAO applicationDAO;
@@ -266,6 +268,7 @@ public class ConfigurationResource {
         }
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
+        validateExistingKioskApps(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
         KioskBackgroundImageAssets.Applied imageApplied = null;
         // The file the save chose, held from the image check until the save is written or fails.
@@ -358,6 +361,23 @@ public class ConfigurationResource {
             throw badRequest("name must be at most " + MAX_NAME_LENGTH + " characters");
         }
         configuration.setName(name);
+    }
+
+    private static void validateExistingKioskApps(Configuration configuration) {
+        ObjectNode apps = configuration.getExistingKioskApps();
+        if (apps == null) return;
+        if (apps.size() > 100) throw badRequest("Choose at most 100 existing kiosk apps.");
+        apps.fields().forEachRemaining(app -> {
+            String pkg = app.getKey();
+            if (pkg.length() > 255 || !ANDROID_PACKAGE.matcher(pkg).matches() || !app.getValue().isTextual()) {
+                throw badRequest("Each existing kiosk app needs a valid Android package and label.");
+            }
+            String label = app.getValue().textValue();
+            if (label.trim().isEmpty() || label.length() > 160 || label.codePoints().anyMatch(c ->
+                    Character.isISOControl(c) || c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
+                throw badRequest("Existing kiosk app labels must be 1 to 160 characters without control characters.");
+            }
+        });
     }
 
     /** The longest permission name a rule may carry (Android's are under 60 characters). */

@@ -179,6 +179,7 @@ export interface Configuration {
     description?: string;
     qrCodeKey?: string;
     applications?: ConfigApp[] | null;
+    existingKioskApps?: Record<string, string>;
     extensions?: Record<string, unknown>;
     [key: string]: unknown;
 }

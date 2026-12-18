@@ -64,8 +64,8 @@ export interface ScanSnapshot {
  * durably stored per device in the command's detail). Returns null if the device was never scanned,
  * so the picker can show the saved list instantly instead of re-scanning every time.
  */
-export async function getLatestScan(deviceId: number | string): Promise<ScanSnapshot | null> {
-  const hist = await listCommandHistory(deviceId).catch(() => []); // newest-first (id DESC)
+export async function getLatestScan(deviceId: number | string, signal?: AbortSignal): Promise<ScanSnapshot | null> {
+  const hist = await listCommandHistory(deviceId, 0, signal).catch(() => []); // newest-first (id DESC)
   const scan = hist.find((c) => c.type === 'apps.scan' && c.status === 'done' && !!c.detail);
   if (!scan?.detail) return null;
   try {

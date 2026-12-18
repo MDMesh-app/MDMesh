@@ -148,6 +148,9 @@ public class Configuration implements CustomerData, Serializable {
             + "stored; with it, replaces it whole. Only one configuration's GET returns it: the lists leave it out")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private ObjectNode extensions;
+    @ApiModelProperty("Already-installed kiosk apps, keyed by Android package with a display label. Null keeps the saved list.")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private ObjectNode existingKioskApps;
     @ApiModelProperty("Flag indicating if auto-started apps should be kept in the foreground")
     private Boolean autostartForeground;
     @ApiModelProperty("Time zone settings: null for using default settings, auto for automatic time zone, or Olson time zone string")
@@ -1075,12 +1078,21 @@ public class Configuration implements CustomerData, Serializable {
         this.extensions = extensions;
     }
 
+    public ObjectNode getExistingKioskApps() {
+        return existingKioskApps;
+    }
+
+    public void setExistingKioskApps(ObjectNode existingKioskApps) {
+        this.existingKioskApps = existingKioskApps;
+    }
+
     public Configuration newCopy() {
         Configuration copy = new Configuration();
 
         copy.setDescription(getDescription());
         copy.setName(getName());
         copy.setApplications(getApplications());
+        copy.setExistingKioskApps(existingKioskApps == null ? null : existingKioskApps.deepCopy());
         copy.setApplicationSettings(getApplicationSettings());
         // Same applications, so the same app ids: a copy keeps the app permission rules.
         copy.setManagedAppPermissions(getManagedAppPermissions() == null ? null

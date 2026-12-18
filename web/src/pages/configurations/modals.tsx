@@ -554,7 +554,11 @@ export function KioskConfirmModal({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const intl = useIntl();
   const shown = useStickyValue(keys);
+  const installedAppsLabel = intl.formatMessage({
+    id: 'configurations.existingApps.confirmLabel', defaultMessage: 'Already-installed apps',
+  });
   return (
     <Modal
       open={keys != null}
@@ -572,7 +576,7 @@ export function KioskConfirmModal({
       }
     >
       <p className="v2-configs-modalnote">
-        This edit changes kiosk settings ({(shown ?? []).map((k) => FIELD_LABEL[k] ?? k).join(', ')}). Every device
+        This edit changes kiosk settings ({(shown ?? []).map((k) => k === 'existingKioskApps' ? installedAppsLabel : FIELD_LABEL[k] ?? k).join(', ')}). Every device
         assigned to this configuration will re-apply kiosk at its next check-in, usually within seconds. Turning kiosk
         off lifts it only on devices that entered kiosk through this configuration.
       </p>

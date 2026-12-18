@@ -233,22 +233,23 @@ public final class DesiredConfigBuilder {
      */
     public static DesiredKiosk kiosk(Configuration cfg, List<Application> apps) {
         String mainPkg = null;
+        Set<String> managedPackages = new TreeSet<>();
+        Set<String> distinctOthers = new TreeSet<>();
         for (Application a : apps) {
-            if (a == null || a.getPkg() == null || a.getPkg().trim().isEmpty()
-                    || a.getAction() != ACTION_INSTALL || !a.getShowIcon()) continue;
-            if (cfg.getMainAppId() != null && cfg.getMainAppId().equals(a.getUsedVersionId())) mainPkg = a.getPkg().trim();
-        }
-        // Dedupe by package name (not row id): another Application row can carry the same pkg as
-        // the main app under a different id, and must not appear twice in allowedPackages or
-        // spuriously flip mode from "single" to "launcher".
-        Set<String> distinctOthers = new TreeSet<String>();
-        for (Application a : apps) {
-            if (a == null || a.getPkg() == null || a.getPkg().trim().isEmpty()
-                    || a.getAction() != ACTION_INSTALL || !a.getShowIcon()) continue;
+            if (a == null || a.getPkg() == null || a.getPkg().trim().isEmpty()) continue;
             String pkg = a.getPkg().trim();
-            if (mainPkg != null && mainPkg.equals(pkg)) continue;
+            managedPackages.add(pkg);
+            if (a.getAction() != ACTION_INSTALL || !a.getShowIcon()) continue;
             distinctOthers.add(pkg);
+            if (cfg.getMainAppId() != null && cfg.getMainAppId().equals(a.getUsedVersionId())) mainPkg = pkg;
         }
+        // Existing apps supply only kiosk access. Where both sources name a package, the managed app controls it.
+        if (cfg.getExistingKioskApps() != null) {
+            cfg.getExistingKioskApps().fieldNames().forEachRemaining(pkg -> {
+                if (!managedPackages.contains(pkg)) distinctOthers.add(pkg);
+            });
+        }
+        if (mainPkg != null) distinctOthers.remove(mainPkg);
         List<String> allowed = new ArrayList<String>(distinctOthers);
         if (mainPkg != null) allowed.add(0, mainPkg);
 

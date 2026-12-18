@@ -41,6 +41,26 @@ public class DesiredConfigBuilderTest {
         return c;
     }
 
+    @Test
+    public void existingKioskAppsUsePackageIdentityAndRespectManagedVisibility() {
+        Configuration c = kioskConfig();
+        ObjectNode scanned = new ObjectMapper().createObjectNode();
+        scanned.put("com.google.android.apps.tachyon", "Meet");
+        scanned.put("com.example.hidden", "Hidden app");
+        c.setExistingKioskApps(scanned);
+        Application hidden = app(2, 506, "com.example.hidden", 1);
+        hidden.setShowIcon(false);
+        Application placeholder = app(3, 507, "com.google.android.apps.meetings", 2);
+        assertEquals(Collections.singletonList("com.google.android.apps.tachyon"),
+                build(c, Arrays.asList(hidden, placeholder)).getKiosk().getAllowedPackages());
+        assertEquals("launcher", DesiredConfigBuilder.kiosk(c, Arrays.asList(hidden, placeholder)).getMode());
+
+        Application managedMeet = app(4, 505, "com.google.android.apps.tachyon", 1);
+        assertEquals(Collections.singletonList("com.google.android.apps.tachyon"),
+                build(c, Arrays.asList(hidden, managedMeet)).getKiosk().getAllowedPackages());
+        assertEquals("single", DesiredConfigBuilder.kiosk(c, Arrays.asList(hidden, managedMeet)).getMode());
+    }
+
     /**
      * Every policy key managed: the kiosk counterpart of {@link #kioskConfig()} for the flat policy block.
      * disableFactoryReset is a "block the wipe" flag, so the wire key factoryReset is its INVERSE;

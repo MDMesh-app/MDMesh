@@ -166,6 +166,39 @@ describe('kioskTheme fit and focal point (protocol 1.10)', () => {
 });
 
 describe('the configured kiosk', () => {
+  it('shows scanned apps even when there are no managed apps', () => {
+    const cfg = configuration({ existingKioskApps: { 'com.acme.calendar': 'Calendar' } });
+    expect(configuredKiosk(cfg, [])).toMatchObject({
+      mode: 'launcher',
+      apps: [{ pkg: 'com.acme.calendar', name: 'Calendar' }],
+    });
+  });
+
+  it('puts the managed main app first and honors managed visibility for duplicate packages', () => {
+    const cfg = configuration({
+      mainAppId: 11,
+      existingKioskApps: {
+        'com.acme.calendar': 'Calendar',
+        'com.acme.hidden': 'Hidden from scan',
+        'com.acme.removed': 'Removed from scan',
+        'com.acme.player': 'Player from scan',
+      },
+    });
+    const apps: ConfigApp[] = [
+      { id: 1, pkg: 'com.acme.player', name: 'Player', action: 1, usedVersionId: 11 },
+      { id: 2, pkg: 'com.acme.hidden', name: 'Hidden', action: 1, showIcon: false },
+      { id: 3, pkg: 'com.acme.removed', name: 'Removed', action: 2 },
+    ];
+    expect(configuredKiosk(cfg, apps)).toMatchObject({
+      mode: 'launcher',
+      pinPackage: 'com.acme.player',
+      apps: [
+        { pkg: 'com.acme.player', name: 'Player' },
+        { pkg: 'com.acme.calendar', name: 'Calendar' },
+      ],
+    });
+  });
+
   it('is only what the dialogs show: the server builds the kiosk and its PIN for each device', () => {
     const cfg = {
       id: 3, name: 'Lobby', kioskMode: true, kioskExit: true, kioskLockVolume: true, kioskHome: true, password: '4931',

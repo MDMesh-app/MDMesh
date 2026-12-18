@@ -330,6 +330,8 @@
   min-height: var(--control-md);
   padding-block: var(--space-1);
   white-space: normal;
+  /* two even lines ("Promote to / everyone else"), never one word left alone */
+  text-wrap: balance;
   text-align: center;
 }
 /* Cancel's label is short: only Promote's wraps. */

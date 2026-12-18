@@ -272,6 +272,7 @@ export declare const ORDER: Readonly<{
         needsAttention: 100;
         byConfiguration: 200;
         recentActivity: 300;
+        /** @deprecated */
         server: 400;
     }>;
     overviewStat: Readonly<{

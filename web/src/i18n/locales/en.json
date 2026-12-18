@@ -238,6 +238,74 @@
   "kiosk.custom.blocked.pin": {
     "defaultMessage": "Fix the exit PIN."
   },
+  "overview.fresh.check": {
+    "defaultMessage": "Configuration check",
+    "description": "Freshness card row"
+  },
+  "overview.fresh.checkComplete": {
+    "defaultMessage": "Complete",
+    "description": "Configuration check"
+  },
+  "overview.fresh.checkFailed": {
+    "defaultMessage": "Couldn’t check",
+    "description": "Configuration check"
+  },
+  "overview.fresh.checkPartial": {
+    "defaultMessage": "Partial",
+    "description": "Configuration check: some devices were not checked (too many, or a check failed)"
+  },
+  "overview.fresh.checkPending": {
+    "defaultMessage": "Checking",
+    "description": "Configuration check"
+  },
+  "overview.fresh.dataFrom": {
+    "defaultMessage": "Showing data from",
+    "description": "Freshness card row, failed: how old the data on screen is"
+  },
+  "overview.fresh.devices": {
+    "defaultMessage": "Devices",
+    "description": "Freshness card row label"
+  },
+  "overview.fresh.devicesFailed": {
+    "defaultMessage": "{loaded, number}, from that load",
+    "description": "Freshness card, failed: the devices on screen come from the last good load"
+  },
+  "overview.fresh.devicesLive": {
+    "defaultMessage": "{loaded, number} loaded, {online, number} online",
+    "description": "Freshness card: devices in the last load, and how many of them are online"
+  },
+  "overview.fresh.error": {
+    "defaultMessage": "Error",
+    "description": "Freshness card row, failed"
+  },
+  "overview.fresh.failed": {
+    "defaultMessage": "Refresh failed",
+    "description": "Overview pill"
+  },
+  "overview.fresh.inSeconds": {
+    "defaultMessage": "in {seconds, number}s",
+    "description": "Next refresh: in how many seconds"
+  },
+  "overview.fresh.live": {
+    "defaultMessage": "Live",
+    "description": "Overview pill: the latest refresh worked"
+  },
+  "overview.fresh.nextRefresh": {
+    "defaultMessage": "Next refresh",
+    "description": "Freshness card row"
+  },
+  "overview.fresh.nextTry": {
+    "defaultMessage": "Next try",
+    "description": "Freshness card row, failed"
+  },
+  "overview.fresh.now": {
+    "defaultMessage": "Now",
+    "description": "Next refresh: it is due"
+  },
+  "overview.fresh.updated": {
+    "defaultMessage": "Updated",
+    "description": "Freshness card row label"
+  },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
   },

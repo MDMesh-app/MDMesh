@@ -6,7 +6,8 @@ import { cx } from './cx';
 
 /**
  * The console's one load-failure state: "Couldn't load {thing}." (plus an optional detail) and a Retry button at the
- * right. Numbers that failed to load show as "—" beside it, never as 0.
+ * right, beside the first line however narrow. A detail that doesn't fit beside the sentence starts a line of its own.
+ * Numbers that failed to load show as "—" beside it, never as 0.
  */
 export function ErrorState({
   thing,
@@ -25,7 +26,13 @@ export function ErrorState({
   return (
     <Callout tone="alert" role="alert" icon={<IconAlert />} className={cx('v2-errorstate', className)}>
       <span className="v2-errorstate__text">
-        Couldn’t load {thing}.{detail ? <> {detail}</> : null}
+        Couldn’t load {thing}.
+        {detail ? (
+          <>
+            {' '}
+            <span className="v2-errorstate__detail">{detail}</span>
+          </>
+        ) : null}
       </span>
       {onRetry ? (
         <Button size="sm" onClick={onRetry} pending={retrying} pendingLabel="Retrying…">

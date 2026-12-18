@@ -1,14 +1,6 @@
 /* Overview. Shared parts (fleet card, stat cells, attention rows, activity feed, cards) come from ui/; the layout is
    the page Grid. This file holds the aside column and the By configuration / Server card bodies. */
 
-/* "● Updated 20s ago" beside Enroll device. */
-.v2 .v2-ov-updated {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--secondary);
-}
-
 /* The two card columns: each stacks its cards on the grid gutter, each card as tall as its content. */
 .v2 .v2-ov-main,
 .v2 .v2-ov-aside {

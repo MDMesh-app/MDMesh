@@ -1,0 +1,54 @@
+/* The freshness pill beside the Overview title (Freshness.tsx): a Toggletip around a status pill. */
+.v2 .v2-ov-fresh {
+  cursor: pointer;
+}
+
+/* The live dot dims as the data ages: full when loaded, .7 when the next refresh is due, .4 a whole wait overdue.
+   Freshness.tsx sets the duration (twice the wait) and a negative delay (the data's age when the dot mounts); a
+   refresh mounts a new dot at full. Opacity only, one animation, no timer. */
+.v2 .v2-ov-fresh__fade {
+  display: inline-flex;
+  animation: v2-ov-fresh-fade var(--fade-dur) var(--ease-clock) var(--fade-delay) forwards;
+}
+@keyframes v2-ov-fresh-fade {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0.4;
+  }
+}
+/* Reduced motion: the same three levels, stepped at due and at overdue instead of eased (tokens.css cuts every
+   animation short there, so this one keeps its real duration). */
+@media (prefers-reduced-motion: reduce) {
+  .v2 .v2-ov-fresh__fade {
+    animation-duration: var(--fade-dur) !important;
+    animation-timing-function: var(--ease-step);
+  }
+}
+
+/* The card: label and value rows. */
+.v2 .v2-ov-fresh__card {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 216px;
+  margin: 0;
+  padding: var(--space-1) 0;
+}
+.v2 .v2-ov-fresh__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+.v2 .v2-ov-fresh__row dt {
+  opacity: 0.78;
+}
+.v2 .v2-ov-fresh__row dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

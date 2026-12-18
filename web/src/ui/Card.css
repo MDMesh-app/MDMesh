@@ -269,18 +269,25 @@
   color: var(--ok-ink);
 }
 
-/* ---- error state: text, then Retry at the right ---- */
+/* ---- error state: text, then Retry at the right, centred on the first line, never wrapped under the text ---- */
 .v2 .v2-errorstate {
-  align-items: center;
+  padding-block: var(--space-3);
 }
 .v2 .v2-errorstate .v2-callout__body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-4);
 }
-.v2 .v2-errorstate .v2-callout__icon {
-  align-self: flex-start;
-  height: var(--control-sm);
+.v2 .v2-errorstate__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* What failed leads; a detail that doesn't fit beside it moves under it whole, rather than breaking mid-sentence. */
+.v2 .v2-errorstate__detail {
+  display: inline-block;
+}
+.v2 .v2-errorstate .v2-btn {
+  flex: none;
+  margin-block: calc((var(--lh-ui) - var(--control-sm)) / 2);
 }

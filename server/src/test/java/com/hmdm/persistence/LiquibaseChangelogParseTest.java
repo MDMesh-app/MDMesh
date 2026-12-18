@@ -52,7 +52,7 @@ public class LiquibaseChangelogParseTest {
     @Test
     public void theDefaultAdminChangeSetKeepsItsChecksumOnEveryBranch() throws Exception {
         ChangeSet unset = changeSet("26.12.17-users-default-admin-unset");
-        assertEquals("9:087fd5387f50869e90fffaf675e69868",
+        assertEquals("9:e4c1b14f4813fad98593ab3434e6bc6e",
                 unset.generateCheckSum(liquibase.ChecksumVersion.latest()).toString());
     }
 

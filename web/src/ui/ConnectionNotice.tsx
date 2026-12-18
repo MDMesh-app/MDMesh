@@ -29,22 +29,17 @@ export function ConnectionNotice() {
       </div>
       {down ? (
         <Notice tone="warn" icon={<IconAlert size={16} />}>
-          {/* The body's first line is a flex box, which drops the spaces around the time: one span keeps them. */}
-          <span>
-            <span>
-              {said}{' '}
-              {lastAnswerAt !== null ? (
-                <>
-                  <FormattedMessage
-                    id="connection.down.since"
-                    defaultMessage="It last answered {when}."
-                    values={{ when: <RelativeTime value={lastAnswerAt} style="long" /> }}
-                  />{' '}
-                </>
-              ) : null}
-              {trying}
-            </span>
-          </span>
+          {said}{' '}
+          {lastAnswerAt !== null ? (
+            <>
+              <FormattedMessage
+                id="connection.down.since"
+                defaultMessage="It last answered {when}."
+                values={{ when: <RelativeTime value={lastAnswerAt} style="long" /> }}
+              />{' '}
+            </>
+          ) : null}
+          {trying}
         </Notice>
       ) : null}
     </>

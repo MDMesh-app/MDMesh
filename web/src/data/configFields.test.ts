@@ -36,6 +36,15 @@ describe('Accounts field', () => {
   });
 });
 
+describe('Content app field', () => {
+  // The legacy launcher's kiosk app was Content app. MDMesh's kiosk opens Main app, so the help sends people there.
+  it('names the Main app field', () => {
+    const mainApp = CONFIG_FIELDS.find((f) => f.key === 'mainAppId')?.label;
+    expect(mainApp).toBe('Main app');
+    expect(CONFIG_FIELDS.find((f) => f.key === 'contentAppId')?.help).toContain(mainApp);
+  });
+});
+
 describe('wire keys', () => {
   const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../proto/payloads/config-apply.schema.json'), 'utf8')) as {
     properties: Record<string, { properties?: Record<string, unknown> }>;

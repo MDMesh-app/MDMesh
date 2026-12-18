@@ -2,9 +2,9 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md) · **Moving from the legacy launcher**</sub>
 
-This page is for operators whose devices ran the legacy launcher, the Headwind MDM launcher app
-(`com.hmdm.launcher`), or whose configurations came from the upstream project's database. It lists what to set
-again, what MDMesh applies differently, what isn't there yet, what isn't planned and what is gone. For the settings
+This page is for operators whose devices ran the legacy launcher (`com.hmdm.launcher`), the app devices ran before
+the MDMesh agent, or whose configurations came from the upstream project's database. It lists what to set again,
+what MDMesh applies differently, what isn't there yet, what isn't planned and what is gone. For the settings
 themselves, start at [Configurations](CONFIGURATIONS.md).
 
 The MDMesh agent doesn't apply the settings in a configuration's collapsed **Legacy launcher settings** section. They

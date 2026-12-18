@@ -193,7 +193,8 @@ describe('Settings → Updates: a failed update', () => {
 
   it('points to Roll back in recovery while the updater has a backup for it', async () => {
     await render({ apply, rollback: { to: '0.3.7', from: '0.3.8', takenAt: 1 } });
-    expect(await screen.findByText(/Recovery can roll back to the backup or retry/)).toBeTruthy();
+    // Roll back is all recovery offers (supervisor/recovery.html): no retry.
+    expect(await screen.findByText(/Recovery can roll it back to the backup\.( |$)/)).toBeTruthy();
   });
 
   it('does not once its own rollback used the backup (status.rollback null)', async () => {
@@ -369,7 +370,11 @@ describe('Settings → Updates: the Update dialog', () => {
       'Devices keep working and reconnect',
     ]);
     expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
-    const where = within(dialog).getByRole('textbox', { name: 'Recovery address' }) as HTMLInputElement;
+    // Roll back is all recovery offers (supervisor/recovery.html): no retry.
+    expect(within(dialog).getByText('If the console doesn’t come back, recovery can roll it back to the backup.')).toBeTruthy();
+    // The whole address, over two lines if it needs them, not cut short.
+    const where = within(dialog).getByRole('textbox', { name: 'Recovery address' }) as HTMLTextAreaElement;
+    expect(where.tagName).toBe('TEXTAREA');
     expect(where.value).toBe(`${window.location.origin}/recovery`);
     expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: 'Full release notes ↗' }).getAttribute('href')).toBe(STATUS.release!.url);
@@ -397,7 +402,7 @@ describe('Settings → Updates: the Update dialog', () => {
     expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
   });
 
-  it('is the one place that says how long it takes: the card no longer repeats it', async () => {
+  it('says how long it takes, and the Updates card no longer repeats it', async () => {
     const dialog = await openDialog({}, null);
     expect(within(dialog).getByText(/about 2 minutes/i)).toBeTruthy();
     // The page behind an open dialog is hidden from the accessibility tree.

@@ -306,7 +306,7 @@
     "defaultMessage": "Right now"
   },
   "settings.updates.plan.recovery": {
-    "defaultMessage": "If the console doesn’t come back, recovery can roll back to the backup or retry."
+    "defaultMessage": "If the console doesn’t come back, recovery can roll it back to the backup."
   },
   "settings.updates.plan.recoveryLabel": {
     "defaultMessage": "Recovery address"

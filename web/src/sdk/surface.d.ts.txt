@@ -611,8 +611,9 @@ export interface CopyFieldProps {
     onCopied?: () => void;
     copyLabel?: string;
     className?: string;
+    wrap?: boolean;
 }
-export declare function CopyField({ value, onCopied, copyLabel, className, 'aria-label': ariaLabel }: CopyFieldProps): import("react").JSX.Element;
+export declare function CopyField({ value, onCopied, copyLabel, className, wrap, 'aria-label': ariaLabel }: CopyFieldProps): import("react").JSX.Element;
 
 // ---- ui/EmptyState ----
 export declare function EmptyState({ icon, title, children, action, bare, className, }: {

@@ -283,10 +283,10 @@ function UpdatePlan({
         <p className="v2-settings-modal-text">
           <FormattedMessage
             id="settings.updates.plan.recovery"
-            defaultMessage="If the console doesn’t come back, recovery can roll back to the backup or retry."
+            defaultMessage="If the console doesn’t come back, recovery can roll it back to the backup."
           />
         </p>
-        <CopyField value={`${window.location.origin}/recovery`} aria-label={intl.formatMessage({ id: 'settings.updates.plan.recoveryLabel', defaultMessage: 'Recovery address' })} />
+        <CopyField wrap value={`${window.location.origin}/recovery`} aria-label={intl.formatMessage({ id: 'settings.updates.plan.recoveryLabel', defaultMessage: 'Recovery address' })} />
         {releaseUrl ? (
           <a className="v2-settings-link v2-settings-plan__notes" href={releaseUrl} target="_blank" rel="noreferrer">
             <FormattedMessage id="settings.updates.plan.notes" defaultMessage="Full release notes ↗" />
@@ -564,7 +564,7 @@ export function UpdatesSection({
                 defaultMessage="It stopped before it changed anything, so there is nothing to roll back: the detail below says why."
               />
             ) : (
-              <>It stopped and could not roll back on its own. Recovery can roll back to the backup or retry.</>
+              <>It stopped and could not roll back on its own. Recovery can roll it back to the backup.</>
             )}
             {apply.finishedAt ? <> Finished {ago(apply.finishedAt)}.</> : null}
           </p>

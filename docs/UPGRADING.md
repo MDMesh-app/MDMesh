@@ -504,6 +504,8 @@ From 0.6.x, in this order:
   managed stays until you choose Allow. The exception is a device that updated before it received that
   configuration, or while that configuration still had a failed setting. Agent 0.7.0 lifts the block when it applies
   the configuration. On a device in kiosk, the Factory reset block stays until kiosk ends.
+- **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
+  before the update isn't retried by itself: on its page, run **Install configuration apps**.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45

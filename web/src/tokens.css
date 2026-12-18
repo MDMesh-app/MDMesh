@@ -489,9 +489,9 @@ body,
 /* Phones: every control is a 44px target (2.5.8 asks 24; 44 is the console's aim on touch). It keeps its desktop
    size and gets there with a hit area past its edges, so buttons, selects and links still differ by size as on a
    desktop. One list here, so no component keeps its own copy. The position is unweighted (:where), so a control
-   placed by its own rule keeps that place. Two kinds grow instead: a control in a scroller, which would clip the hit
-   area (Tabs), a joined pair with no gap to hold one (the map's zoom buttons), and a text field, which
-   can't hold one (Input).
+   placed by its own rule keeps that place. Some grow instead: a control in a scroller, which would clip the hit area
+   (Tabs), a joined pair with no gap to hold one (the map's zoom buttons), a text field, which can't hold one (Input),
+   and a checkbox in a label, whose row is the target (below).
    Side by side in a group, a hit area ends halfway across the 4px gap, so a tap on the seam never reaches the
    neighbor; only the group's outer ends reach the full 44 (row actions widen their gap to make room). A row action
    may sit in a wrapper (Tooltip, Menu), so the rule looks through it. */
@@ -506,7 +506,6 @@ body,
       .v2-seg__opt,
       .v2-toggle,
       .v2-check,
-      .v2-checklabel,
       .v2-cardhead__actions > a
     ) {
     position: relative;
@@ -521,7 +520,6 @@ body,
       .v2-seg__opt,
       .v2-toggle,
       .v2-check,
-      .v2-checklabel,
       .v2-cardhead__actions > a
     )::after {
     content: '';
@@ -535,6 +533,14 @@ body,
   .v2 :where(.v2-rowactions, .v2-seg) > :not(:last-child)::after,
   .v2 :where(.v2-rowactions) > :not(:last-child) :where(.v2-btn, .v2-iconbtn)::after {
     inset-inline-end: max(min(0px, (100% - var(--touch)) / 2), var(--hit-gap, var(--space-1)) / -2);
+  }
+  /* A checkbox in a label is a row, like a nav row: the label is 44px tall, so stacked rows meet without overlap,
+     and the box reaches no further than its row. */
+  .v2 label:has(> .v2-check) {
+    min-height: var(--touch);
+  }
+  .v2 label > .v2-check::after {
+    content: none;
   }
 }
 

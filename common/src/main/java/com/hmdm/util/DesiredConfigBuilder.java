@@ -8,6 +8,7 @@ import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.RequestUpdatesType;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.json.agent.DesiredConnectivity;
+import com.hmdm.rest.json.agent.DesiredOrganization;
 import com.hmdm.rest.json.agent.DesiredKiosk;
 import com.hmdm.rest.json.agent.DesiredKioskBackgroundImage;
 import com.hmdm.rest.json.agent.DesiredKioskFeatures;
@@ -82,11 +83,25 @@ public final class DesiredConfigBuilder {
             c.setMode(connectivity);
             d.setConnectivity(c);
         }
+        d.setOrganization(organization(cfg));
         d.setAppPermissions(appPermissions(cfg, appList));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
         return d;
+    }
+
+    /** The organization section (protocol 1.13), or null when no field is set: the document keeps its earlier revision. */
+    private static DesiredOrganization organization(Configuration cfg) {
+        DesiredOrganization o = new DesiredOrganization();
+        o.setName(blankToNull(cfg.getOrganizationName()));
+        o.setSupportMessage(blankToNull(cfg.getOrganizationSupportMessage()));
+        o.setLockScreenInfo(blankToNull(cfg.getOrganizationLockScreenInfo()));
+        return o.getName() == null && o.getSupportMessage() == null && o.getLockScreenInfo() == null ? null : o;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.trim().isEmpty() ? null : s.trim();
     }
 
     private static List<DesiredAppPermissions> appPermissions(Configuration cfg, List<Application> apps) {

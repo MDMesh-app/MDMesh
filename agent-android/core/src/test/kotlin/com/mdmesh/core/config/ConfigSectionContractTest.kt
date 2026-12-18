@@ -92,9 +92,9 @@ class ConfigSectionContractTest {
         assertEquals(rules(camera, sms, mic), store.activeAppPermissions)
     }
 
-    @Test fun `the sections run as location, connectivity, then app permissions`() {
+    @Test fun `the sections run as location, connectivity, app permissions, then organization`() {
         val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
-        assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+        assertEquals(listOf("location", "connectivity", "appPermissions", "organization"), sections.map { it.name })
     }
 
     @Test fun `the sections run after the kiosk`() = runTest {

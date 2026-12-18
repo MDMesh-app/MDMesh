@@ -397,6 +397,30 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void organization_is_sent_only_for_fields_that_are_set_and_unset_keeps_the_revision() {
+        DesiredConfig unmanaged = build(policiesConfig(), Collections.emptyList());
+        assertNull(unmanaged.getOrganization());
+        assertFalse(DesiredConfigBuilder.canonicalJson(unmanaged).contains("organization"));
+
+        Configuration blank = policiesConfig();
+        blank.setOrganizationName("  "); blank.setOrganizationSupportMessage("");
+        assertEquals("blank fields are not managed", unmanaged.getRevision(),
+                build(blank, Collections.emptyList()).getRevision());
+
+        Configuration cfg = policiesConfig();
+        cfg.setOrganizationName(" Example Corp "); cfg.setOrganizationSupportMessage("Call IT: 5555");
+        DesiredConfig d = build(cfg, Collections.emptyList());
+        assertEquals("Example Corp", d.getOrganization().getName());
+        assertNull("a field left unset is left out", d.getOrganization().getLockScreenInfo());
+        assertTrue(DesiredConfigBuilder.canonicalJson(d)
+                .contains("\"organization\":{\"name\":\"Example Corp\",\"supportMessage\":\"Call IT: 5555\"}"));
+        assertNotEquals(unmanaged.getRevision(), d.getRevision());
+
+        cfg.setOrganizationLockScreenInfo("Found? Call IT");
+        assertEquals("Found? Call IT", build(cfg, Collections.emptyList()).getOrganization().getLockScreenInfo());
+    }
+
+    @Test
     public void kiosk_volume_lock_is_its_own_opt_in_not_part_of_lock_buttons() {
         // Android mutes the device while volume is locked: lockButtons=true configurations must not start muting.
         Configuration buttons = kioskConfig(); buttons.setKioskLockButtons(true);

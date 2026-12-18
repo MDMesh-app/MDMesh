@@ -3467,4 +3467,15 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.18-configurations-organization" author="medpus" context="common">
+        <comment>Column,new: configurations#organizationName, organizationSupportMessage, organizationLockScreenInfo (sent as
+            organization.name, supportMessage and lockScreenInfo in config.apply, protocol 1.13). No DEFAULT: NULL = not
+            managed, so existing configurations keep their revision.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN organizationName VARCHAR(100),
+            ADD COLUMN organizationSupportMessage VARCHAR(200),
+            ADD COLUMN organizationLockScreenInfo VARCHAR(200);</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN organizationName,
+            DROP COLUMN organizationSupportMessage, DROP COLUMN organizationLockScreenInfo;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

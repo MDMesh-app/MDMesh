@@ -95,6 +95,17 @@ describe('configurations list', () => {
     expect(within(within(list).getByRole('article', { name: 'Lobby' })).getByText('Not used by any device yet')).toBeTruthy();
   });
 
+  it('shows the cards after 2s while the device counts haven’t answered', async () => {
+    let counted = () => {};
+    open([LOBBY, WAREHOUSE], { synced: new Promise<void>((r) => (counted = r)) });
+    await screen.findByRole('status');
+    expect(screen.queryByRole('list', { name: 'Configurations' })).toBeNull();
+    const list = await screen.findByRole('list', { name: 'Configurations' }, { timeout: 4000 });
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Lobby', 'Warehouse']);
+    counted();
+    await loaded();
+  });
+
   it('shows a failed load under the header, before the toolbar, as the other list pages do', async () => {
     open(null);
     const error = await screen.findByRole('alert');

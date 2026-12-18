@@ -32,8 +32,8 @@ import {
   Tabs,
   isRowClick,
   noShiftSelect,
-  useMediaQuery,
   useStickyValue,
+  useTableFits,
   useToast,
   type MenuItem,
 } from '../../ui';
@@ -55,9 +55,6 @@ type Deleting = { kind: 'user' | 'role'; id: number; name: string };
 type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
-/** Below this the Users table can't fit its card (it needs 600px), so each user is a stacked row instead. */
-const PHONE_QUERY = '(max-width: 640px)';
-
 /** What the account reaches, as one line. */
 const accessText = (u: ManagedUser) =>
   `${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
@@ -208,11 +205,11 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
     setDeleting(null);
     setDeletePassword('');
   };
+  const intl = useIntl();
+  const [usersBox, tableFits] = useTableFits();
   if (!capabilities.users) return null;
   const needle = q.trim().toLowerCase();
   const rolesTab = tab === 'roles' && !!data?.capabilities.roles;
-  const intl = useIntl();
-  const phone = useMediaQuery(PHONE_QUERY);
   const iAmSuper = !!(user?.superAdmin || user?.userRole?.superAdmin);
   // The server decides (UserResource.getUsers, UserDAO.manageableAccounts); the caller's own row has its own routes.
   const beyondReach = (u: ManagedUser) => u.id !== user?.id && u.editable === false;
@@ -256,7 +253,8 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
   );
 
   const usersLabel = intl.formatMessage(m.users);
-  // Phones: a row each, its text wrapped in full: the name, then the login and email, then the role and access.
+  // Where the table doesn't fit (a phone, or a narrow window with the sidebar): a row each, its text wrapped in full:
+  // the name, then the login and email, then the role and access.
   const usersRows =
     shownUsers.length === 0 ? (
       noUsers
@@ -287,9 +285,7 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
       </ul>
     );
 
-  const usersTable = !data ? null : phone ? (
-    usersRows
-  ) : (
+  const usersTable = data ? (
     <Table
       minWidth={600}
       aria-label={usersLabel}
@@ -331,7 +327,8 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
         },
       ]}
     />
-  );
+  ) : null;
+  const usersView = data ? <div ref={usersBox}>{tableFits ? usersTable : usersRows}</div> : null;
 
   const rolesTable = data ? (
     <Table
@@ -421,11 +418,11 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
                   {rolesTable}
                 </>
               ) : (
-                usersTable
+                usersView
               )}
             </TabPanel>
           ) : (
-            usersTable
+            usersView
           )}
         </>
       ) : null}

@@ -71,7 +71,8 @@
   flex: 0 0 auto;
 }
 
-/* Phones (UsersSection's PHONE_QUERY): a row per user, its text wrapped in full, the actions on its first line. */
+/* Where the Users table doesn't fit its card (useTableFits): a row per user, its text wrapped in full, the actions on
+   its first line. */
 .v2 .v2-users-rows {
   list-style: none;
   margin: 0;

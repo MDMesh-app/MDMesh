@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { chooseOption } from '../../test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
@@ -95,12 +95,31 @@ function refuseWrites(fetch: ReturnType<typeof open>, message: string) {
       : original(input, init),
   );
 }
-/** A phone-sized screen until the returned function is called: every max-width query matches. */
-function onPhone() {
-  const original = window.matchMedia;
-  const phone = ((q: string) => ({ ...original(q), matches: q.includes('max-width') })) as typeof window.matchMedia;
-  Object.defineProperty(window, 'matchMedia', { configurable: true, value: phone });
-  return () => Object.defineProperty(window, 'matchMedia', { configurable: true, value: original });
+/**
+ * jsdom has no layout: the Users box is `width` wide (a phone's card, or a window with the sidebar) and the table
+ * needs 600, so it scrolls sideways there. `resize` changes the width and calls the observers back, as a resize would.
+ */
+function narrowBox(width: number) {
+  const observers: Array<() => void> = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private cb: () => void) {}
+      observe() {
+        observers.push(this.cb);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('v2-tablewrap') ? Math.max(600, width) : width;
+  });
+  return (next: number) => {
+    width = next;
+    act(() => observers.forEach((cb) => cb()));
+  };
 }
 /** A new user's form, filled in up to the caller's current password. */
 async function fillNewUser() {
@@ -531,46 +550,53 @@ describe('Users & roles administration', () => {
     expect(within(own).queryByText('Beyond your access')).toBeNull();
   });
 
-  it('shows each user as a stacked row on a phone: name, then login and email, then role and access', async () => {
+  it('shows each user as a stacked row where the table does not fit: name, login and email, role and access', async () => {
     const lead = { ...account, id: 13, login: 'fleet-lead', name: '', email: 'lead@example.org', editable: false };
-    const restore = onPhone();
-    try {
-      open({ others: [account, lead] });
-      const list = await screen.findByRole('list', { name: 'Users' });
-      expect(screen.queryByRole('table', { name: 'Users' })).toBeNull();
-      const [mine, operator, fleetLead] = within(list).getAllByRole('listitem');
-      expect(within(mine).getByText('You')).toBeTruthy();
-      expect(within(mine).getByText('myself · op@example.org')).toBeTruthy();
-      expect(within(operator).getByText('operator · op@example.org')).toBeTruthy();
-      expect(within(operator).getByText('Operators · Selected device groups · Selected configurations')).toBeTruthy();
-      // No name: the login leads, and the second line is the email alone.
-      expect(within(fleetLead).getAllByText(/fleet-lead/)).toHaveLength(1);
-      expect(within(fleetLead).getByText('lead@example.org')).toBeTruthy();
-      expect(within(fleetLead).getByText('Beyond your access')).toBeTruthy();
-      expect(within(fleetLead).queryByRole('button')).toBeNull();
-      fireEvent.click(fleetLead);
-      await settled();
-      expect(screen.queryByRole('dialog')).toBeNull();
-      // The row is the target, as a table row is.
-      fireEvent.click(within(operator).getByText('operator · op@example.org'));
-      expect(await screen.findByRole('dialog', { name: 'Edit operator' })).toBeTruthy();
-      await settled();
-    } finally {
-      restore();
-    }
+    narrowBox(358);
+    open({ others: [account, lead] });
+    const list = await screen.findByRole('list', { name: 'Users' });
+    expect(screen.queryByRole('table', { name: 'Users' })).toBeNull();
+    const [mine, operator, fleetLead] = within(list).getAllByRole('listitem');
+    expect(within(mine).getByText('You')).toBeTruthy();
+    expect(within(mine).getByText('myself · op@example.org')).toBeTruthy();
+    expect(within(operator).getByText('operator · op@example.org')).toBeTruthy();
+    expect(within(operator).getByText('Operators · Selected device groups · Selected configurations')).toBeTruthy();
+    // No name: the login leads, and the second line is the email alone.
+    expect(within(fleetLead).getAllByText(/fleet-lead/)).toHaveLength(1);
+    expect(within(fleetLead).getByText('lead@example.org')).toBeTruthy();
+    expect(within(fleetLead).getByText('Beyond your access')).toBeTruthy();
+    expect(within(fleetLead).queryByRole('button')).toBeNull();
+    fireEvent.click(fleetLead);
+    await settled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // The row is the target, as a table row is.
+    fireEvent.click(within(operator).getByText('operator · op@example.org'));
+    expect(await screen.findByRole('dialog', { name: 'Edit operator' })).toBeTruthy();
+    await settled();
   });
 
-  it('says so on a phone when a search matches no user', async () => {
-    const restore = onPhone();
-    try {
-      open();
-      await screen.findByRole('list', { name: 'Users' });
-      fireEvent.change(screen.getByRole('searchbox', { name: 'Search users' }), { target: { value: 'nobody' } });
-      expect(await screen.findByText('No matching users')).toBeTruthy();
-      expect(screen.queryByRole('list', { name: 'Users' })).toBeNull();
-    } finally {
-      restore();
-    }
+  it('brings the table back once its box is as wide as the table needs', async () => {
+    const resize = narrowBox(358);
+    open();
+    await screen.findByRole('list', { name: 'Users' });
+    resize(599);
+    expect(screen.getByRole('list', { name: 'Users' })).toBeTruthy();
+    resize(600);
+    expect(screen.getByRole('table', { name: 'Users' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Users' })).toBeNull();
+    resize(420);
+    expect(screen.getByRole('list', { name: 'Users' })).toBeTruthy();
+    await settled();
+  });
+
+  it('says so in the stacked rows when a search matches no user', async () => {
+    narrowBox(358);
+    open();
+    await screen.findByRole('list', { name: 'Users' });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search users' }), { target: { value: 'nobody' } });
+    expect(await screen.findByText('No matching users')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Users' })).toBeNull();
+    await settled();
   });
 
   it('saves role permissions by ID and preserves the description', async () => {

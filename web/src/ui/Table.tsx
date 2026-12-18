@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type Key, type MouseEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Key,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { Checkbox } from './Input';
 import { cx } from './cx';
 import './Table.css';
@@ -75,6 +85,36 @@ export function useScrollStop(wrap: { current: HTMLDivElement | null }): boolean
     return () => ro.disconnect();
   }, [wrap]);
   return stop;
+}
+
+/**
+ * Whether the table inside a box fits its width. Attach the returned ref to the box. While the table would scroll
+ * sideways, `fits` is false and the page shows a narrower layout in its place; the table comes back once the box is
+ * as wide as the table needed. It's the box's width that counts, not the screen's, since a sidebar takes part of it.
+ */
+export function useTableFits(): [(el: HTMLElement | null) => void, boolean] {
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [fits, setFits] = useState(true);
+  /** The box's width the table needed when it last overflowed. */
+  const need = useRef(0);
+  const update = useCallback(() => {
+    if (!box) return;
+    const wrap = box.querySelector<HTMLElement>('.v2-tablewrap');
+    const over = wrap ? wrap.scrollWidth - wrap.clientWidth : 0;
+    if (over > 1) {
+      need.current = box.clientWidth + over;
+      setFits(false);
+    } else if (!wrap && box.clientWidth >= need.current) setFits(true);
+  }, [box]);
+  useLayoutEffect(() => {
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [box, update]);
+  // The rows can change the table's width without resizing the box (a search, a longer name).
+  useLayoutEffect(update);
+  return [setBox, fits];
 }
 
 /**

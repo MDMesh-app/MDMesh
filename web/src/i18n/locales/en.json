@@ -144,6 +144,33 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.location.list": {
+    "defaultMessage": "Locations ({count})"
+  },
+  "device.location.tiles": {
+    "defaultMessage": "Map tiles"
+  },
+  "device.location.tilesMuted": {
+    "defaultMessage": "Muted"
+  },
+  "device.location.tilesStandard": {
+    "defaultMessage": "Standard"
+  },
+  "device.locationMap.keyAccuracy": {
+    "defaultMessage": "Accuracy"
+  },
+  "device.locationMap.keyEarlier": {
+    "defaultMessage": "Earlier fixes"
+  },
+  "device.locationMap.keyLatest": {
+    "defaultMessage": "Latest"
+  },
+  "device.locationMap.latestAt": {
+    "defaultMessage": "Latest {time}"
+  },
+  "device.locationMap.oldestAt": {
+    "defaultMessage": "Oldest {time}"
+  },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
   },

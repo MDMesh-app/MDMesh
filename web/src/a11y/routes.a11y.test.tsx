@@ -1,7 +1,7 @@
 // axe-core over every console route, rendered through the real routes against a small stubbed API: structure, names,
 // roles, states, landmarks and ARIA (WCAG 2.0-2.2 A/AA rules). jsdom has no layout, so contrast, target size and
 // reflow are left to the token test (tokenContrast.test.ts) and the browser sweep (scripts/shots/a11y.mjs).
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
@@ -93,15 +93,12 @@ describe('axe: every signed-in route', () => {
     expect(await violations()).toEqual([]);
   });
 
-  it('the device Location tab with its list open has no violations', async () => {
+  it('the device Location tab with its map and list has no violations', async () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { user: ROLES.superAdmin, path: '/devices/WH-1?tab=location' });
-    const summary = await screen.findByText(/Locations as a list/);
-    const details = summary.closest('details') as HTMLDetailsElement;
-    details.open = true;
-    fireEvent(details, new Event('toggle'));
-    expect(await screen.findByRole('table', { name: 'Reported locations' })).toBeTruthy();
-    expect(screen.getAllByRole('row')).toHaveLength(LOCATIONS.length + 1);
+    const list = await screen.findByRole('list', { name: `Locations (${LOCATIONS.length})` });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(LOCATIONS.length);
+    expect(screen.getByRole('radiogroup', { name: 'Map tiles' })).toBeTruthy();
     await settled();
     noLoadError();
     expect(await violations()).toEqual([]);

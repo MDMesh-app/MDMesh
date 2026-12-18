@@ -84,6 +84,42 @@ describe('LocationMap', () => {
     expect({ ...shape(markup(MAP_ICONS.zoomOut)), d: plus.d }).toEqual(plus);
   });
 
+  it('draws every fix as a dot at every zoom, the latest as a ring over its accuracy, and both ends’ times', () => {
+    const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+    const fixes = [{ ...FIXES[0], accuracy: 25 }, ...FIXES.slice(1)];
+    const { container } = render(<LocationMap fixes={fixes} fitKey={0} label="Map" />);
+    const count = (sel: string) => container.querySelectorAll(sel).length;
+    expect(count('.v2-locmap__point')).toBe(2);
+    expect(count('.v2-locmap__latest')).toBe(1);
+    expect(count('.v2-locmap__acc')).toBe(1);
+    const times = [...container.querySelectorAll('.v2-locmap__time')].map((t) => t.textContent);
+    expect(times).toHaveLength(2);
+    expect(times.some((t) => t?.startsWith('Oldest '))).toBe(true);
+    expect(times.some((t) => t?.startsWith('Latest '))).toBe(true);
+    // Zoomed right out the fixes sit on one another, and every dot stays.
+    const map = fitBounds.mock.contexts[0] as L.Map;
+    map.setZoom(2, { animate: false });
+    expect(count('.v2-locmap__point')).toBe(2);
+    const key = [...container.querySelectorAll('ul[aria-label="Map key"] li')].map((li) => li.textContent);
+    expect(key).toEqual(['Latest', 'Accuracy', 'Earlier fixes']);
+  });
+
+  it('leaves the accuracy out of the map and its key when the latest fix has none, and draws one fix alone', () => {
+    const { container } = render(<LocationMap fixes={FIXES.slice(0, 1)} label="Map" />);
+    expect(container.querySelector('.v2-locmap__acc')).toBeNull();
+    expect(container.querySelectorAll('.v2-locmap__point')).toHaveLength(0);
+    expect([...container.querySelectorAll('.v2-locmap__time')].map((t) => t.textContent?.split(' ')[0])).toEqual(['Latest']);
+    const key = [...container.querySelectorAll('ul[aria-label="Map key"] li')].map((li) => li.textContent);
+    expect(key).toEqual(['Latest']);
+  });
+
+  it('greys the tiles when muted', () => {
+    const { container, rerender } = render(<LocationMap fixes={FIXES} label="Map" muted />);
+    expect(container.firstElementChild!.classList.contains('v2-locmap-wrap--muted')).toBe(true);
+    rerender(<LocationMap fixes={FIXES} label="Map" />);
+    expect(container.firstElementChild!.classList.contains('v2-locmap-wrap--muted')).toBe(false);
+  });
+
   it('puts className on the outer box, around the map and its key', () => {
     const { container } = render(<LocationMap fixes={FIXES} label="Map" className="x" />);
     const outer = container.firstElementChild!;

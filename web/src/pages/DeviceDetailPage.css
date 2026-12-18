@@ -603,28 +603,118 @@
   }
 }
 
-/* ---- location tab: the map's placeholder, and the fixes as a list under the map (its points are pointer-only) ---- */
+/* ---- location tab: the header, the map's placeholder, and the map with its fixes as a list ---- */
+/* Title and range on the first line, the count and the tiles switch under them, the switch at the right. */
+.v2 .v2-device-loc__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.v2 .v2-device-loc__head .v2-cardhead__text,
+.v2 .v2-device-loc__head .v2-cardhead__actions {
+  display: contents;
+}
+.v2 .v2-device-loc__head .v2-cardhead__title {
+  grid-area: 1 / 1;
+}
+.v2 .v2-device-loc__head .v2-cardhead__sub {
+  grid-area: 2 / 1;
+  /* Beside the switch at 390 the count wraps: "12 fixes ·" over "latest 4m ago", not one word left over. */
+  text-wrap: balance;
+}
+.v2 .v2-device-loc__head .v2-cardhead__actions > :first-child {
+  grid-area: 1 / 2;
+  justify-self: end;
+}
+.v2 .v2-device-loc__head .v2-cardhead__actions > :nth-child(2) {
+  grid-area: 2 / 2;
+  justify-self: end;
+}
 .v2 .v2-device-loc .v2-device-loc__skel {
   height: clamp(280px, 50vh, 460px);
   margin: 0;
   border-radius: var(--radius-control);
 }
-/* A list item, so the disclosure triangle (and its open/closed state) shows. */
-.v2 .v2-device-loclist > summary {
-  display: list-item;
-  width: fit-content;
-  border-radius: var(--radius-chip);
+/* The list under the map, or beside it from 1100 px, where it is as tall as the map and its key. It scrolls, at the
+   map's height under it, so a long range doesn't push the page down by hundreds of rows. */
+.v2 .v2-device-loc__body {
+  display: grid;
+  gap: var(--space-4);
+}
+.v2 .v2-device-loclist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.v2 .v2-device-loclist > h3 {
+  margin: 0;
+}
+.v2 .v2-device-loclist > ol {
+  max-height: clamp(280px, 50vh, 460px);
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+@media (min-width: 1100px) {
+  .v2 .v2-device-loc__body {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .v2 .v2-device-loclist {
+    contain: size; /* the map and its key set the row's height; the list fills it */
+  }
+  .v2 .v2-device-loclist > ol {
+    flex: 1 1 0;
+    max-height: none;
+  }
+}
+/* A fix: its mark, then when over how accurate, the rows split by inset rules. */
+.v2 .v2-device-loclist li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+.v2 .v2-device-loclist li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--space-3);
+  left: calc(var(--space-3) * 2 + 16px);
+  height: var(--hairline);
+  background: var(--line-soft);
+}
+.v2 .v2-device-loclist__mark {
+  grid-row: span 2;
+  align-self: center;
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--secondary);
+}
+.v2 .v2-device-loclist li.is-latest .v2-device-loclist__mark {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2.5px solid var(--map-latest);
+  background: var(--map-halo); /* white inside, as on the map and in its key */
+}
+.v2 .v2-device-loclist__when {
+  font-variant-numeric: tabular-nums;
+}
+.v2 .v2-device-loclist li.is-latest .v2-device-loclist__when {
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-device-loclist__meta {
+  color: var(--secondary);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
-  font-weight: var(--weight-medium);
-  color: var(--secondary);
-  cursor: pointer;
-}
-.v2 .v2-device-loclist > summary:hover {
-  color: var(--ink);
-}
-.v2 .v2-device-loclist[open] > summary {
-  margin-bottom: var(--space-2);
 }
 
 /* The identity card's status: the presence over "checked in …" (no separator in a narrow column). */

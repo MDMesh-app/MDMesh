@@ -148,17 +148,34 @@ public class ConfigAppInstaller {
      */
     public AgentCommand installCommand(Device device, Application app, long now) {
         String url = null;
-        String payload;
+        String payload = null;
         String problem = null;
+        List<String> urls;
         try {
-            url = apkUrl(device, app);
-            payload = installPayload(app, url);
+            urls = apkUrls(device, app);
         } catch (IllegalArgumentException e) {
+            urls = new ArrayList<>();
+            problem = e.getMessage();
+        }
+        for (String candidate : urls) {
+            try {
+                payload = installPayload(app, candidate);
+                url = candidate;
+                problem = null;
+                break;
+            } catch (IllegalArgumentException e) {
+                // The APK for the CPU can't be verified: the universal APK, next in line, may be.
+                if (problem == null) {
+                    url = candidate;
+                    problem = e.getMessage();
+                }
+            }
+        }
+        if (problem != null) {
             // Recorded as an already-failed command, never sent: the device's history shows why, an older agent
             // (which ignored a missing sha256) never gets an unverifiable install, and no phone gets an APK for
             // another CPU.
             payload = InstallPayloadBuilder.build(app.getPkg().trim(), app.getVersionCode(), url, app.getParts());
-            problem = e.getMessage();
             logger.warn("Not installing {} on device {}: {}", app.getPkg(), device.getNumber(), problem);
         }
         AgentCommand cmd = new AgentCommand();
@@ -216,29 +233,35 @@ public class ConfigAppInstaller {
     }
 
     /**
-     * The APK URL this device is sent. A version with an APK per CPU (Headwind's split versions) sends the one for
-     * the first of the device's ABIs that has one, else its universal APK; with neither it is refused rather than
-     * send an APK the phone may not run. A bundle's parts install as they are.
+     * The APK URLs this device may be sent, best first. A version with an APK per CPU (Headwind's split versions)
+     * offers the one for the first of the device's ABIs that has one, then its universal APK; with neither it is
+     * refused rather than send an APK the phone may not run. A bundle's parts install as they are.
      *
      * @throws IllegalArgumentException what to upload
      */
-    private String apkUrl(Device device, Application app) {
+    private List<String> apkUrls(Device device, Application app) {
+        List<String> out = new ArrayList<>();
         String universal = usable(app.getUrl());
         String arm64 = usable(app.getUrlArm64());
         String armeabi = usable(app.getUrlArmeabi());
         boolean hasParts = app.getParts() != null && !app.getParts().trim().isEmpty();
         if (hasParts || (arm64 == null && armeabi == null)) {
-            return universal;
+            out.add(universal);
+            return out;
         }
         List<String> abis = reportedAbis(device.getNumber());
         for (String abi : abis) {
             String url = "arm64-v8a".equals(abi) ? arm64 : "armeabi-v7a".equals(abi) ? armeabi : null;
             if (url != null) {
-                return url;
+                out.add(url);
+                break;
             }
         }
         if (universal != null) {
-            return universal;
+            out.add(universal);
+        }
+        if (!out.isEmpty()) {
+            return out;
         }
         if (abis.isEmpty()) {
             throw new IllegalArgumentException("this version has an APK per CPU and the device hasn't reported its CPU"

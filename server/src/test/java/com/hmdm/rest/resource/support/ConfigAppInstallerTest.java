@@ -270,6 +270,15 @@ public class ConfigAppInstallerTest {
         assertEquals(UNIVERSAL, sentUrl());
     }
 
+    /** A per-CPU APK hosted elsewhere has no SHA-256 to check, so the universal APK, with a stored one, is sent. */
+    @Test
+    public void anUnverifiablePerCpuApkFallsBackToTheUniversalApk() throws Exception {
+        perCpuApp("https://cdn.example/p.apk", "https://cdn.example/p-arm64.apk", null, "arm64-v8a", "armeabi-v7a");
+        dao.versions.get(30).setApkHash(APK_HASH);
+        assertEquals("https://cdn.example/p.apk", sentUrl());
+        assertEquals(HEX, payload(0).get("sha256").asText());
+    }
+
     @Test
     public void withTheCpuUnknownTheUniversalApkIsSent() throws Exception {
         perCpuApp(UNIVERSAL, ARM64, ARMEABI);

@@ -1106,7 +1106,9 @@ _server_xml=$(sed -E -z -e "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\
 tc_write conf/server.xml printf '%s\n' "$_server_xml"
 info "HTTP port set to ${HTTP_PORT}"
 # The sed leaves a file alone that already names an ErrorReportValve (in a comment too) or has no </Host>: say so.
-if ! grep -Eq "showServerInfo[[:space:]]*=[[:space:]]*[\"']false[\"']" <<< "$_server_xml"; then
+# XML comments are dropped first, so a commented-out valve doesn't count (a here-string, not a pipe: see unit_installed).
+if ! grep -Eq "showServerInfo[[:space:]]*=[[:space:]]*[\"']false[\"']" \
+    <<< "$(sed -E -z 's/<!--([^-]|-[^-])*-->//g' <<< "$_server_xml")"; then
   printf '  %s!%s Tomcat'"'"'s error pages still show its version: %s has no ErrorReportValve with\n' \
     "$c_yel" "$c_reset" "$CATALINA/conf/server.xml"
   printf '    showServerInfo="false" and this run did not add one. Add it to your Host (install/tomcat-server.sed).\n'

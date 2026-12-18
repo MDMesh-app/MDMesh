@@ -8,7 +8,7 @@
 set -euo pipefail
 [ $# -eq 1 ] || { echo "Usage: $0 BASE_URL" >&2; exit 2; }
 for p in /% /files/tomcat-error-pages-check; do
-  b=$(curl -s --path-as-is -m 15 "$1$p" || true)
+  b=$(curl -s --path-as-is -m 15 "$1$p") || { echo "FAIL: $p: no whole answer (curl exit $?)"; exit 1; }
   [[ "$b" == *"<title>HTTP Status "* ]] || { echo "FAIL: $p did not answer with Tomcat's error page"; exit 1; }
   [[ "$b" != *"Apache Tomcat/"* ]] || { echo "FAIL: Tomcat's error page for $p names its version"; exit 1; }
 done

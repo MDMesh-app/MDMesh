@@ -85,6 +85,8 @@ public class Configuration implements CustomerData, Serializable {
     private Boolean camera;
     @ApiModelProperty("Adding and removing accounts: null = not managed, true = allow, false = block (sent as policies.modifyAccounts)")
     private Boolean modifyAccounts;
+    @ApiModelProperty("Lock screen (keyguard): null = not managed, true = allow, false = turn off (sent as policies.keyguard)")
+    private Boolean keyguard;
     @ApiModelProperty("A flag indicating if Wi-Fi is enabled on device")
     private Boolean wifi;
     @ApiModelProperty("A flag indicating if Mobile Data is enabled on device")
@@ -499,6 +501,14 @@ public class Configuration implements CustomerData, Serializable {
 
     public void setModifyAccounts(Boolean modifyAccounts) {
         this.modifyAccounts = modifyAccounts;
+    }
+
+    public Boolean getKeyguard() {
+        return keyguard;
+    }
+
+    public void setKeyguard(Boolean keyguard) {
+        this.keyguard = keyguard;
     }
 
     public Boolean getWifi() {
@@ -1125,6 +1135,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setBluetooth(getBluetooth());
         copy.setCamera(getCamera());
         copy.setModifyAccounts(getModifyAccounts());
+        copy.setKeyguard(getKeyguard());
         copy.setWifi(getWifi());
         copy.setMobileData(getMobileData());
         copy.setUsbStorage(getUsbStorage());

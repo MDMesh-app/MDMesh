@@ -242,6 +242,19 @@ describe('configuration sections: changes', () => {
     expect(puts[0]).toHaveProperty('modifyAccounts', saved);
   });
 
+  it.each([
+    { stored: null, pick: 'Block', saved: false },
+    { stored: false, pick: 'Allow', saved: true },
+    { stored: false, pick: 'Not managed', saved: null },
+  ])('saves Keyguard $pick as $saved', async ({ stored, pick, saved }) => {
+    const { puts } = open({ config: { keyguard: stored } });
+    const keyguard = await screen.findByRole('radiogroup', { name: 'Keyguard' });
+    fireEvent.click(within(keyguard).getByRole('radio', { name: pick }));
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toHaveProperty('keyguard', saved);
+  });
+
   it('leaves extensions out of a save that changes none of them, as before', async () => {
     const { puts } = open({ config });
     await demoLabel();

@@ -93,11 +93,20 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configuration.editor.reach": {
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+  },
+  "configuration.editor.reachExcept": {
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
+  },
   "configuration.saved.reach": {
     "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
   },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
+  },
+  "configurations.subtitle": {
+    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
   },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."

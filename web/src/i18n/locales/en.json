@@ -272,6 +272,17 @@
   "kiosk.exitPin.show": {
     "defaultMessage": "Show PIN"
   },
+  "password.toggle.hide": {
+    "defaultMessage": "Hide",
+    "description": "Tooltip on the eye in a password or PIN field"
+  },
+  "password.toggle.name": {
+    "defaultMessage": "Show password"
+  },
+  "password.toggle.show": {
+    "defaultMessage": "Show",
+    "description": "Tooltip on the eye in a password or PIN field"
+  },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
   },

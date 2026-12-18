@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { defineMessages, useIntl } from 'react-intl';
 import { Input, type InputProps } from './Input';
 import { Tooltip } from './Tooltip';
 import { IconCheckSmall, IconCrossSmall, IconDashSmall, IconEye, IconEyeOff } from './icons';
@@ -8,29 +9,44 @@ import './Password.css';
 export type PasswordInputProps = Omit<InputProps, 'type'> & {
   /**
    * The show/hide button's name. It stays the same while the button is `aria-pressed` (the pressed state says
-   * whether the password shows), so give each field on a form its own: "Show new password", "Show current password".
+   * whether the password shows), so give each field on a form its own: "Show new password", "Show PIN".
    */
   toggleLabel?: string;
 };
 
+const toggleMessages = defineMessages({
+  name: { id: 'password.toggle.name', defaultMessage: 'Show password' },
+  show: {
+    id: 'password.toggle.show',
+    defaultMessage: 'Show',
+    description: 'Tooltip on the eye in a password or PIN field',
+  },
+  hide: {
+    id: 'password.toggle.hide',
+    defaultMessage: 'Hide',
+    description: 'Tooltip on the eye in a password or PIN field',
+  },
+});
+
 /**
  * Password field with a show/hide eye inside it, at the trailing edge: one box, the input's own border and focus
  * ring, and a ghost icon button that the text never runs under. Works inside <Field> like any Input. The button is
- * `aria-pressed`; its tooltip says what a click does next.
+ * `aria-pressed`; its tooltip says what a click does next, in a word, so it reads right for a PIN as for a password.
  */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(function PasswordInput(
-  { size = 'lg', className, toggleLabel = 'Show password', ...rest },
+  { size = 'lg', className, toggleLabel, ...rest },
   ref,
 ) {
+  const intl = useIntl();
   const [shown, setShown] = useState(false);
   return (
     <span className={cx('v2-password', className)}>
       <Input ref={ref} type={shown ? 'text' : 'password'} size={size} spellCheck={false} {...rest} />
-      <Tooltip content={shown ? 'Hide password' : 'Show password'}>
+      <Tooltip content={intl.formatMessage(shown ? toggleMessages.hide : toggleMessages.show)}>
         <button
           type="button"
           className="v2-password__toggle"
-          aria-label={toggleLabel}
+          aria-label={toggleLabel ?? intl.formatMessage(toggleMessages.name)}
           aria-pressed={shown}
           disabled={rest.disabled}
           onClick={() => setShown((v) => !v)}

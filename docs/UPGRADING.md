@@ -2,7 +2,8 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · **Upgrading** · [Operations](OPERATIONS.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
-These pages follow `main`. For your release, read them at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
+This page follows `main`, which can be ahead of the latest release: **Unreleased** holds the next release's notes.
+For the release you update to, read the page at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
 
 | Install | Update with | One-click rollback |
 |---------|-------------|--------------------|
@@ -466,8 +467,7 @@ exited or credentials cleared while the older agent ran.
 ### Unreleased
 
 <details>
-<summary>Notes for the next release, not yet released. Open them when you update to it or to one of its release
-candidates.</summary>
+<summary>The next release's notes. Open them when you update to it or to one of its release candidates.</summary>
 
 Update the server, then roll out agent 0.7.0 from **Settings → Agent rollout**. Older agents keep working
 ([Agent compatibility](#agent-compatibility)).

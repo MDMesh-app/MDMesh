@@ -154,7 +154,8 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
 }
 
 /**
- * Two-column layout for SectionNav pages: nav (180-240px) beside the content; stacks under 900px.
+ * Two-column layout for SectionNav pages: a 160px rail on the side nav's edge beside the content; under 900px, a line
+ * menu over it.
  * `contentMax` caps the content column (px); a page may instead cap it from its CSS (Settings: --prose-max).
  */
 export function SectionLayout({

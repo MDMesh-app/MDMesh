@@ -2,7 +2,10 @@
 // edits made through them, the changed count, Discard and the save are the same as without them. Rendered through the
 // real routes against a stubbed API.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { chooseOption, selectValue } from '../../test/select';
+import { applyCssAt } from '../../test/cssAt';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConfigApp } from '../../api/configurations';
 import { AppRoutes } from '../../App';
@@ -329,5 +332,30 @@ describe('assigned apps: search, filter and sort', () => {
     await save();
     await waitFor(() => expect(filtered.puts).toHaveLength(1));
     expect(filtered.puts[0]).toEqual(plain.puts[0]);
+  });
+});
+
+describe('assigned apps table width', () => {
+  const CSS = readFileSync(resolve(import.meta.dirname, '../ConfigEditorPage.css'), 'utf8');
+
+  // The column the table gets depends on the window and on the section rail beside it, so a narrow column comes at a
+  // wide window too (518px at 1000). Each app must stack there, not scroll sideways out of view.
+  it('stacks each app in a column narrower than the table, whatever the window, and never asks for more than the column', async () => {
+    open();
+    await loaded();
+    document.body.classList.add('v2'); // as index.html sets it
+    const row = table().querySelector('tbody tr')!;
+    const sheet = applyCssAt(CSS, 1440);
+    // The column the query reads: the table's own scroll box.
+    expect(getComputedStyle(table().parentElement!).getPropertyValue('container')).toBe('v2-cfged-apps / inline-size');
+    sheet.remove();
+    for (const [win, column] of [[390, 324], [641, 575], [900, 578], [901, 419], [1000, 518], [1080, 598], [1100, 618], [1440, 958]]) {
+      const sheet = applyCssAt(CSS, win, { 'v2-cfged-apps': column });
+      const stacked = getComputedStyle(row).display === 'grid';
+      expect(stacked, `${column}px column at ${win}px`).toBe(column < 600);
+      if (!stacked) expect(parseFloat(getComputedStyle(table()).minWidth) || 0, `${column}px column`).toBeLessThanOrEqual(column);
+      sheet.remove();
+    }
+    document.body.classList.remove('v2');
   });
 });

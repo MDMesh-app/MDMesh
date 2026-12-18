@@ -117,8 +117,9 @@
 .v2 .v2-cfged-apps__loading {
   border-top: var(--hairline) solid var(--line-soft);
 }
-.v2 .v2-cfged-apps .v2-table {
-  min-width: 600px; /* below it the table scrolls sideways; phones stack the rows instead (below) */
+/* The table's row needs about 600px; in a narrower column each app stacks (below), whatever the window's width. */
+.v2 .v2-cfged-apps {
+  container: v2-cfged-apps / inline-size;
 }
 .v2 .v2-cfged-apps .v2-table td {
   padding-block: var(--space-1);
@@ -255,16 +256,15 @@
   padding-bottom: var(--space-3);
 }
 
-/* Narrow screens: each assigned app is a stacked row (name and Remove, then its On devices select and Show in
-   kiosk), so the controls stay on screen instead of scrolling inside a 600 px table. */
 @media (max-width: 640px) {
   .v2 .v2-cfged-appsbar__search {
     flex-basis: 100%;
     max-width: none;
   }
-  .v2 .v2-cfged-apps .v2-table {
-    min-width: 0;
-  }
+}
+/* A narrow column (a phone, or a window just wide enough for the section rail): each assigned app is a stacked row
+   (name and Remove, then its On devices select and Show in kiosk), so every control stays in view. */
+@container v2-cfged-apps (width < 600px) {
   .v2 .v2-cfged-apps .v2-table thead {
     position: absolute;
     width: 1px;

@@ -40,7 +40,7 @@ describe('Content app field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'contentAppId');
   const mainApp = CONFIG_FIELDS.find((f) => f.key === 'mainAppId');
 
-  // The legacy launcher's kiosk app was Content app. MDMesh's kiosk opens Main app, so the help sends people there.
+  // The legacy launcher's kiosk app was Content app. In MDMesh the kiosk app is Main app, so the help sends people there.
   it('names the Main app field', () => {
     expect(mainApp?.label).toBe('Main app');
     expect(field?.help).toContain(mainApp?.label);

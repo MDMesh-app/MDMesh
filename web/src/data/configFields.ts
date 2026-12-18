@@ -105,7 +105,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
 
   // ── Apps ──────────────────────────────────────────────────────────────────
   { key: 'mainAppId', label: 'Main app', type: 'app', group: 'Apps', enforced: true, kioskOnly: true, help: 'The app the kiosk opens, pinned full-screen when it is the only kiosk app. The legacy launcher used Content app for this.' },
-  { key: 'contentAppId', label: 'Content app', type: 'app', group: 'Apps', help: 'The legacy launcher\'s kiosk app, kept only for it. MDMesh\'s kiosk opens Main app: set the app there.' },
+  { key: 'contentAppId', label: 'Content app', type: 'app', group: 'Apps', help: 'The legacy launcher\'s kiosk app, kept only for it. In MDMesh, set the kiosk app as Main app.' },
   { key: 'autostartForeground', label: 'Keep apps foreground', type: 'tri', group: 'Apps', help: 'Legacy launcher kept auto-started apps in the foreground.' },
 
   // ── Kiosk ─────────────────────────────────────────────────────────────────

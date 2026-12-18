@@ -45,8 +45,11 @@
   "apps.library.sha.invalid": {
     "defaultMessage": "Enter the 64-character hexadecimal checksum."
   },
+  "auth.signIn.localhostNotKept": {
+    "defaultMessage": "This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
+  },
   "auth.signIn.needsHttps": {
-    "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser keeps the sign-in only over https or on localhost. Open its https address, or use an SSH tunnel: run <code>ssh -L 8080:localhost:{port} {host}</code>, then open <code>http://localhost:8080</code>."
+    "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
   },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."

@@ -8,7 +8,8 @@ import { Navigate, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { renderInConsole, settled } from '../test/console';
-import { UNREACHABLE } from './authCommon';
+import { sshTunnel, UNREACHABLE } from './authCommon';
+import { ProtectedRoute } from '../auth/ProtectedRoute';
 import { LoginPage } from './LoginPage';
 import { SetPasswordPage } from './SetPasswordPage';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
@@ -156,7 +157,10 @@ describe('Sign in: over plain http', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/^This console needs https\./);
-    expect(alert.textContent).toContain(`ssh -L 8080:localhost:${window.location.port || '80'} ${window.location.hostname}`);
+    expect(alert.textContent).toContain(sshTunnel(window.location.hostname, window.location.port).command);
+    // The tunnel works in Chrome and Firefox only: Safari keeps no Secure cookie on http://localhost.
+    expect(alert.textContent).toContain('In Chrome or Firefox, an SSH tunnel also works');
+    expect(alert.textContent).toMatch(/Safari needs the https address\.$/);
     expect(screen.queryByText(/Your session expired/)).toBeNull();
   });
 
@@ -179,6 +183,78 @@ describe('Sign in: over plain http', () => {
       expect(screen.getByRole('status').textContent).toMatch(/^Your session expired\./);
       cleanup();
     }
+  });
+});
+
+describe('Sign in: the SSH tunnel', () => {
+  it('names the host without the brackets a URL puts round an IPv6 address (ssh refuses them)', () => {
+    expect(sshTunnel('[2001:db8::1]', '8080').command).toBe('ssh -L 8080:localhost:8080 2001:db8::1');
+    expect(sshTunnel('mdm.lan', '').command).toBe('ssh -L 8080:localhost:80 mdm.lan');
+  });
+});
+
+describe('Sign in: a session the browser didn\'t keep, on localhost', () => {
+  const admin: AuthUser = { id: 1, login: 'admin', userRole: { id: 1, permissions: [] } };
+
+  /** Sign in on http://localhost (jsdom's page; a secure context), where the role refresh that follows answers each
+   *  of `current` in turn: Safari keeps no Secure cookie there, so the server refuses the session at once. */
+  function signInOnLocalhost(https: boolean, current: number[]) {
+    vi.stubGlobal('isSecureContext', true);
+    const nextCurrent = () => {
+      const status = current.length > 1 ? (current.shift() as number) : current[0];
+      return status === 200 ? { data: admin } : status;
+    };
+    stubServer((p) =>
+      p.includes('/public/auth/options')
+        ? { data: { recover: false, https } }
+        : p.includes('/public/auth/login')
+          ? { data: admin }
+          : p.includes('/private/users/current')
+            ? nextCurrent()
+            : {},
+    );
+    renderInConsole(
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<p>Overview</p>} />
+        </Route>
+      </Routes>,
+      { user: null, path: '/login' },
+    );
+    signInWith('admin', 'admin');
+  }
+
+  it('says this browser keeps the sign-in only over https, instead of "Your session expired"', async () => {
+    signInOnLocalhost(true, [401]);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^This browser didn’t keep the sign-in\./);
+    expect(alert.textContent).toContain('Open the console’s https address, or use Chrome or Firefox.');
+    expect(screen.queryByText(/Your session expired/)).toBeNull();
+  });
+
+  it('says "Your session expired" when the server is on http (its cookie isn\'t Secure)', async () => {
+    signInOnLocalhost(false, [401]);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says "Your session expired" for a session the server accepted first', async () => {
+    signInOnLocalhost(true, [200, 401]);
+    await screen.findByText('Overview');
+    await settled();
+
+    // The tab comes back later; the refresh then finds the session gone.
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

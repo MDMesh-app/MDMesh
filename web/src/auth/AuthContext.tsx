@@ -49,6 +49,11 @@ interface AuthContextValue {
   /** True after a signed-in session was rejected by the server, until the next sign-in. */
   sessionExpired: boolean;
   /**
+   * True when the server refused the session before any request since the last sign-in was accepted: the browser
+   * didn't keep the session cookie (a Secure cookie on plain http), so it never expired. Until the next sign-in.
+   */
+  sessionNotKept: boolean;
+  /**
    * The server has accepted this session in this page load: a sign-in here, or a role refresh answered. A stored
    * sign-in alone is only a hint (the session may have expired, say across an update's restart).
    */
@@ -123,6 +128,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(loadStoredUser);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [sessionConfirmed, setSessionConfirmed] = useState(false);
+  const [sessionNotKept, setSessionNotKept] = useState(false);
+  // Set by a sign-in, cleared once the server accepts the session (the role refresh that follows it).
+  const signInUnconfirmed = useRef(false);
   // The user as of the last change, ahead of the render that shows it: a role refresh that answers in between (say,
   // while a sign-out is being rendered) must see the change, or it would sign the old user back in.
   const userRef = useRef(user);
@@ -142,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (fresh) => {
           const current = userRef.current;
           if (!live || !current || current.id !== refreshId) return; // signed out or switched meanwhile
+          signInUnconfirmed.current = false;
           setSessionConfirmed(true);
           // Another user's answer means another tab signed in; its stored copy arrives through `storage`.
           const next = withRole(current, fresh);
@@ -187,6 +196,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!userRef.current) return; // e.g. polls still in flight after an explicit sign-out
     replaceUser(null);
     setSessionExpired(true);
+    setSessionNotKept(signInUnconfirmed.current);
+    signInUnconfirmed.current = false;
     setSessionConfirmed(false);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -200,6 +211,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { authToken, ...u } = (await apiLogin(username, password)) as AuthUser & { authToken?: unknown };
     replaceUser(u);
     setSessionExpired(false);
+    setSessionNotKept(false);
+    signInUnconfirmed.current = true;
     setSessionConfirmed(true);
     storeUser(u);
     return u;
@@ -217,8 +230,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [replaceUser]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isAuthenticated: user !== null, signIn, signOut, sessionExpired, sessionConfirmed }),
-    [user, signIn, signOut, sessionExpired, sessionConfirmed],
+    () => ({ user, isAuthenticated: user !== null, signIn, signOut, sessionExpired, sessionNotKept, sessionConfirmed }),
+    [user, signIn, signOut, sessionExpired, sessionNotKept, sessionConfirmed],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

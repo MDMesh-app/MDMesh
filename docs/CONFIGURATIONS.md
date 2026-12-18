@@ -41,6 +41,12 @@ configuration as **Apply failed**. A device that is installing the app at the ti
 the install instead (agent 0.7.0 or later): once its installs end, it applies those rules and reports at its next
 check-in, so the rules show as applied, or failed if the install failed.
 
+**Follow latest versions** (off by default) moves the apps in this configuration to a version the moment it becomes the
+app's latest in the library, whether it is uploaded in the console, added through the API or the latest is deleted.
+Apps set to Remove stay as they are. Each device installs the new version at its next check-in, as after a manual
+version change. Turn it off to pin a configuration to the versions it has. A
+new version of a shared app from your provider moves every configuration that follows.
+
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).
 

@@ -111,13 +111,13 @@ twice, we add a check and change its row.
 | A protocol change adds a row to proto/VERSIONING.md. | Review; `AgentProtocolVersionTest` holds the advertised version to the highest row | [proto/VERSIONING.md](proto/VERSIONING.md) |
 | A format that two planes read has one shared file that each reader's test loads. | Review; the readers' tests fail when they disagree | [Shared vectors](proto/README.md#shared-vectors) |
 | Every private route passes `AuthFilter`, and a plugin's routes also pass `PluginAccessFilter`. | `PrivateRouteFilterTest` (server) | |
-| A route reachable without a console session sits below a `private` segment, or is kept public on purpose. | `PublicRouteInventoryTest` (server) | |
+| Every route sits below a `private` segment or is listed as public on purpose. | `PublicRouteInventoryTest` (server) | |
 | A check goes where every caller passes. | Review | [Where server checks go](#where-server-checks-go) |
 | A write that changes several rows runs in one transaction. | Review | [Where server checks go](#where-server-checks-go) |
 | A server refusal sends a key that names what happened. | Review | [Where server checks go](#where-server-checks-go) |
-| Console text goes through react-intl. | `web/src/i18n/literals.test.ts` | [Translatable text](web/README.md#translatable-text) |
+| Console text goes through react-intl. | `web/src/i18n/literals.test.ts`, a per-file count that may only go down | [Translatable text](web/README.md#translatable-text) |
 | Console CSS uses the design tokens. | `npm run lint:css` (web) | |
-| Console pages pass axe (WCAG 2.0-2.2 A/AA) in a real browser. | The `a11y` job | |
+| Console pages pass axe (WCAG 2.0-2.2 A/AA) in a real browser. | The `a11y` job for the pages it sweeps (light, 1280 px); Review for the rest | |
 | A console test ends only after every API call it started through `stubApi` is answered. | The guard in `web/src/test/dom.ts` | |
 | The agent calls the setters in `agent-android/config/detekt/dpm-writes.yml` only through `DpmWrites`. | `detektDebug` (agent) | |
 | Kotlin you add passes detekt. Older findings stay in `agent-android/config/detekt/baseline.xml`. | `detekt` (agent) | |
@@ -151,7 +151,7 @@ A write that changes several rows runs in one transaction. Then a failure leaves
 
 When the server refuses a request, it sends a message key that names what happened, such as
 `error.duplicate.customer.name`. The console turns the key into words. The words for keys that many pages share are
-in `web/src/api/errorText.ts`, and a page holds the words for its own keys.
+in `web/src/api/errorText.ts`. The page or API module that makes the request holds the words for its own keys.
 
 Some older code breaks these three rules. Follow the rule, not that code.
 

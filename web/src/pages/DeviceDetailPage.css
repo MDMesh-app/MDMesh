@@ -445,6 +445,25 @@
 }
 
 /* ---- apps tab ---- */
+/* On a phone the header is a grid: the title with Scan now on its right, the subtitle, then the count with Export
+   CSV, rather than three wrapped lines with Scan now alone at the bottom. */
+@media (max-width: 600px) {
+  .v2 .v2-device-apps .v2-cardhead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+  }
+  .v2 .v2-device-apps :is(.v2-cardhead__text, .v2-cardhead__actions) {
+    display: contents;
+  }
+  .v2 .v2-device-apps .v2-cardhead__sub {
+    grid-column: 1 / -1;
+  }
+  .v2 .v2-device-apps .v2-device-apps__scan {
+    grid-area: 1 / 2;
+  }
+}
 .v2 .v2-device-apps__body {
   display: flex;
   flex-direction: column;

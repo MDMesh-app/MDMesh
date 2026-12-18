@@ -831,8 +831,8 @@ if [ -n "$_pg_ver" ] && [ "$_pg_ver" -lt 150000 ]; then
     "$c_yel" "$c_reset" "$(( _pg_ver / 10000 ))"
 fi
 
-# Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts a
-# demo device. So decide now whether to seed. If the DB already holds data (an existing install), default
+# Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts its
+# own. So decide now whether to seed. If the DB already holds data (an existing install), default
 # to KEEPING it: we only deploy new code + run Liquibase migrations (non-destructive). Replacing is opt-in
 # and drops the DB for a clean slate. Override non-interactively with REPLACE_DATA=yes|no.
 q() { PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U mdmesh -d mdmesh -tAc "$1" 2>/dev/null | tr -d '[:space:]'; }

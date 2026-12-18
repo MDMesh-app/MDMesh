@@ -571,6 +571,9 @@ From 0.6.x, in this order:
   forms, an earlier release's reads only the members: after going back to an earlier release without restoring its
   database, remove the outer braces from the field of each configuration saved since, or its legacy QR is not valid
   JSON. The MDMesh agent's enrollment is not affected.
+- **New installs start with no devices; the update leaves yours as they are.** Earlier releases seeded a device
+  that was never enrolled, "My first Android device" (h0001), shown as offline. To delete it, open **Devices**,
+  select **⋯** on its row, then **Delete** and **Delete h0001**.
 
 </details>
 

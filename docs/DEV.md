@@ -152,7 +152,7 @@ again without `BASE_URL` and `HTTP_PORT`, which it must keep.
 
 | Scenario | What it proves |
 |----------|----------------|
-| `fresh` | The change installs on a clean host and the admin can sign in. |
+| `fresh` | The change installs on a clean host, which starts with no devices, and the admin can sign in. |
 | `upgrade` | The release in `T2_FROM_REF`, then the change over it. The upgrade succeeds and keeps the data: a device enrolled before checks in after with its original secret; secrets, counts and the admin password are unchanged. Run without `HTTP_PORT`, `BASE_URL`, `GITHUB_REPO` or `GITHUB_TOKEN`, it keeps the port, the base URL and the updater settings. When the change moves Tomcat, the upgrade first runs offline (it must stop before the database step, the release still serving), and after it a half-done Tomcat swap must heal on a re-run; an operator's Tomcat files are kept. |
 | `rollback` | The change installed, then the `T2_FROM_REF` release's installer over it: it succeeds, keeps settings, data and an operator's Tomcat files, and leaves the change's Tomcat in place. |
 | `killed` | The same upgrade, SIGKILLed at each kill point and re-run once without `HTTP_PORT` or `BASE_URL`: it must converge, keep the base URL and the updater settings, and pass every check. The points are listed in `tests/native/lib/guest.sh` (`bash tests/native/lib/guest.sh kill-points`). |

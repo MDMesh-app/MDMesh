@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
+import { revealAndFocus } from './scrollToProblem';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './SectionNav.css';
 
@@ -116,12 +117,10 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
     if (!el) return;
     e.preventDefault();
     setPinned(id);
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     history.replaceState(history.state, '', `#${id}`);
     // Move focus to the section so keyboard users continue from there.
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
-    el.focus({ preventScroll: true });
+    revealAndFocus(el, 'start');
   };
 
   // Phones (a row that scrolls sideways): keep the current section's item in view as the page scrolls.

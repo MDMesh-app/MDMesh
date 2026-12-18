@@ -30,6 +30,8 @@ import { getConfiguration, getConfigurationApps, type ConfigApp, type Configurat
 import { listApplications, type Application } from '../api/applications';
 import { isUnreachable } from '../api/client';
 import { fmtDateTime } from '../ui/format';
+import { cx } from '../ui/cx';
+import { revealAndFocus } from '../ui/scrollToProblem';
 import { paths } from '../routes';
 import {
   Breadcrumb,
@@ -44,6 +46,7 @@ import {
   IconControl,
   IconLock,
   IconPencil,
+  IconCheck,
   IconPower,
   IconRing,
   IconSync,
@@ -89,6 +92,7 @@ import {
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
 import { useNow } from '../data/useNow';
+import { SYNC_STAGES, useSyncProgress } from '../data/useSyncNow';
 import {
   DASH,
   cleanFixes,
@@ -326,9 +330,7 @@ export function DeviceDetailPage() {
     allActionsAsked.current = false;
     const card = document.getElementById(REMOTE_ACTIONS_ID);
     if (card) {
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      card.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-      card.focus({ preventScroll: true });
+      revealAndFocus(card, 'start');
       return;
     }
     const tab = document.querySelector<HTMLElement>('.v2-device-main [role="tab"][aria-selected="true"]');
@@ -662,16 +664,13 @@ export function DeviceDetailPage() {
   }, [docName]);
 
   /* ---- actions ---- */
+  // Sync now walks what really happens: the request, the device's check-in, then the configuration it was sent.
+  const sync = useSyncProgress(number, { loaded: dsLoaded, updatedAt: ds?.updatedAt, config: cfgStatus }, refresh);
   async function syncNow() {
-    if (!number) return;
+    // Commands wait while the request is out (it wakes the device for them too); the wait after it is Sync now's own.
     setBusy(true);
     try {
-      const { connected, powerMode } = await forceSync(number);
-      refresh();
-      if (connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', powerMode));
-      else toast.push('ok', 'Sync requested', '');
-    } catch (e) {
-      toast.push('err', 'Sync failed', apiErrorText(e));
+      await sync.start();
     } finally {
       setBusy(false);
     }
@@ -1228,13 +1227,28 @@ export function DeviceDetailPage() {
             <div ref={quickActionsRef} role="toolbar" aria-label="Quick actions" className="v2-device-id__actions">
               <Button
                 variant="primary"
-                icon={<IconSync />}
+                icon={sync.stage === 'checkedIn' ? <IconCheck /> : <IconSync />}
                 className="v2-device-id__sync"
-                disabled={busy || wiped}
+                data-stage={sync.stage ?? undefined}
+                disabled={(busy && !sync.stage) || wiped}
+                pending={!!sync.stage}
+                pendingLabel={
+                  // Every stage in one cell, so the button keeps one width as the words change.
+                  <span className="v2-btn__swap">
+                    {SYNC_STAGES.map((s) => (
+                      <span key={s} className={cx(s !== sync.stage && 'is-off')} aria-hidden={s !== sync.stage || undefined}>
+                        {sync.label(s)}
+                      </span>
+                    ))}
+                  </span>
+                }
                 onClick={() => void syncNow()}
               >
                 Sync now
               </Button>
+              <span className="v2-visually-hidden" aria-live="polite">
+                {sync.stage ? sync.label(sync.stage) : ''}
+              </span>
               <div className="v2-device-id__more">
                 <Tooltip content={TEMPLATE.lock.description}>
                   <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>

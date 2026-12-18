@@ -9,6 +9,9 @@ import { fmtDate } from '../ui/format';
 import { IconAlert, IconCircleArrowUp, IconShield, IconSparkles, IconWrench } from '../ui/icons';
 import { parseNotes } from './markdown';
 import { NotesView } from './NotesView';
+import { ReleaseView } from './ReleaseView';
+import { digest } from './digest';
+import type { Highlight, ParsedSection } from './changelog';
 import { readHistoryAgain, seenKey } from './seen';
 import { render } from '../test/render';
 
@@ -478,5 +481,47 @@ describe('What’s new: a run of releases', () => {
     fireEvent.keyDown(d, { key: 'Escape' });
     await waitFor(() => expect(dialog()).toBeNull());
     expect(document.activeElement).toBe(link);
+  });
+});
+
+describe('What’s new: highlights', () => {
+  const HIGHLIGHTS: Highlight[] = [
+    { title: 'Kiosk mode', text: 'Lock a device to one app.', icon: 'sparkles', image: '/assets/kiosk-abc123.png' },
+    { title: 'Maps', text: 'See devices on a map.' },
+  ];
+  function view(sections: ParsedSection[]) {
+    const gap = { since: null, sections, missing: [] };
+    const router = createMemoryRouter([{ path: '*', element: <ReleaseView gap={gap} digest={digest(sections)} onNavigate={() => {}} /> }]);
+    return render(<RouterProvider router={router} />);
+  }
+  const before = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('shows a release’s highlights above its notes: picture, icon, title and text', () => {
+    view([{ ...read('0.4.0', '2026-11-04', BODY), highlights: HIGHLIGHTS }]);
+    const list = screen.getByRole('list', { name: 'Highlights' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Kiosk modeLock a device to one app.', 'MapsSee devices on a map.']);
+    const img = items[0].querySelector('img');
+    expect(img?.getAttribute('src')).toBe('/assets/kiosk-abc123.png');
+    // The title and text say what the picture shows.
+    expect(img?.getAttribute('alt')).toBe('');
+    expect(items[0].querySelector('svg')?.outerHTML).toBe(render(<IconSparkles />).container.innerHTML);
+    expect(items[1].querySelector('img, svg')).toBeNull();
+    expect(before(list, screen.getByRole('heading', { name: 'New' }))).toBe(true);
+  });
+
+  it('shows them in a long run’s Overview, under their own release', () => {
+    view([{ ...read('0.5.0', '2026-12-01', LONG), highlights: HIGHLIGHTS }, read('0.4.0', '2026-11-04', BODY)]);
+    expect(screen.getByRole('tab', { name: /^Overview/ }).getAttribute('aria-selected')).toBe('true');
+    const list = screen.getByRole('list', { name: 'Highlights' });
+    const [v5, v4] = screen.getAllByRole('heading', { level: 3 });
+    expect(v5.textContent).toContain('0.5.0');
+    expect(before(v5, list) && before(list, v4)).toBe(true);
+  });
+
+  it('shows the notes alone for a release without highlights', () => {
+    view([read('0.4.0', '2026-11-04', BODY)]);
+    expect(screen.queryByRole('list', { name: 'Highlights' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'New' })).toBeTruthy();
   });
 });

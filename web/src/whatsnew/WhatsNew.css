@@ -112,6 +112,43 @@
 .v2 .v2-whatsnew-modal--tabs .v2-modal__body {
   flex: 1 1 auto;
 }
+/* A release's highlights (highlights.json): each a picture at 16:9 (another shape fits inside it), then its title
+   and text. */
+.v2 .v2-whatsnew__highlights {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.v2 .v2-whatsnew__highlight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.v2 .v2-whatsnew__shot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  margin-bottom: var(--space-1);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-card-sm);
+  background: var(--surface-sunken);
+}
+.v2 .v2-whatsnew__highlight-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.v2 .v2-whatsnew__highlight-title .v2-icon {
+  flex: none;
+  color: var(--accent);
+}
 /* Where focus starts when the dialog opens (not in the Tab order). */
 .v2 .v2-whatsnew__start:focus {
   outline: none;

@@ -29,3 +29,24 @@ Kiosk: a restart or agent update while setup is unfinished no longer locks the k
 
 Check how a release would read: `uv run towncrier build --draft --version 0.0.0` ([uv](https://docs.astral.sh/uv/)).
 A file whose name doesn't follow the pattern fails that command and the PR's `changelog` check.
+
+## Highlights in What's new
+
+A release can also show a few highlights above its notes in the console's What's new, each with an optional picture.
+They are separate from the fragments, and optional. Add them in the release PR, once the version is known, as
+`web/whatsnew/<version>/highlights.json` (the version as in CHANGELOG.md, without the `v`), with the pictures beside
+it:
+
+```json
+[
+  { "title": "Kiosk mode", "text": "Lock a device to one app.", "icon": "sparkles", "image": "kiosk.png" }
+]
+```
+
+- `title` and `text` are plain text.
+- `icon` is optional: `sparkles`, `wrench`, `shield-alert`, `triangle-alert` or `circle-arrow-up`.
+- `image` is optional: the name of a `.png`, `.jpg`, `.webp` or `.avif` file in the same folder, at most 300 KB. It
+  shows at 16:9, and another shape fits inside. It has no alt text, so the title and text must say what it shows.
+
+The console build checks the file. If anything in it is wrong, the build warns and What's new shows that release
+without highlights; the build doesn't fail.

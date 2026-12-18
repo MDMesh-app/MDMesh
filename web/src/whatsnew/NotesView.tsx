@@ -1,17 +1,27 @@
 import { useId, useState, type ReactNode } from 'react';
+import { defineMessage, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { LinkButton } from '../ui/Button';
 import { IconAlert, IconChevronDown, IconCircleArrowUp, IconShield, IconSparkles, IconWrench } from '../ui/icons';
-import { sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { sectionSize, type Block, type Highlight, type HighlightIcon, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
 import { sectionKey, type DigestKey } from './digest';
+
+/** The icons a highlight can name (highlights.json). */
+const ICONS: Record<HighlightIcon, ReactNode> = {
+  sparkles: <IconSparkles />,
+  'triangle-alert': <IconAlert />,
+  wrench: <IconWrench />,
+  'shield-alert': <IconShield />,
+  'circle-arrow-up': <IconCircleArrowUp />,
+};
 
 /** A section's icon, by the group it counts in; Under the hood has none. */
 const ICON: Partial<Record<DigestKey | 'upgrading', ReactNode>> = {
-  new: <IconSparkles />,
-  headsUp: <IconAlert />,
-  fixes: <IconWrench />,
-  security: <IconShield />,
-  upgrading: <IconCircleArrowUp />,
+  new: ICONS.sparkles,
+  headsUp: ICONS['triangle-alert'],
+  fixes: ICONS.wrench,
+  security: ICONS['shield-alert'],
+  upgrading: ICONS['circle-arrow-up'],
 };
 
 /**
@@ -134,6 +144,33 @@ export function Fold({ label, children }: { label: ReactNode; children: ReactNod
         {open ? children : null}
       </div>
     </div>
+  );
+}
+
+const highlightsLabel = defineMessage({
+  id: 'whatsNew.highlights',
+  defaultMessage: 'Highlights',
+  description: 'The list of a release’s highlights, above its notes',
+});
+
+/** A release's highlights (highlights.json), above its notes: each its picture, then its title and text. */
+export function Highlights({ items }: { items?: readonly Highlight[] }) {
+  const intl = useIntl();
+  if (!items?.length) return null;
+  return (
+    <ul className="v2-whatsnew__highlights" aria-label={intl.formatMessage(highlightsLabel)}>
+      {items.map((h, i) => (
+        <li key={i} className="v2-whatsnew__highlight">
+          {/* The picture shows what the title and text say, so it has no text of its own. */}
+          {h.image ? <img className="v2-whatsnew__shot" src={h.image} alt="" loading="lazy" /> : null}
+          <p className="v2-whatsnew__highlight-title">
+            {h.icon ? ICONS[h.icon] : null}
+            {h.title}
+          </p>
+          <p className="v2-whatsnew__p">{h.text}</p>
+        </li>
+      ))}
+    </ul>
   );
 }
 

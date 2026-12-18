@@ -149,6 +149,21 @@ export interface ParsedSection {
   version: string | null;
   date: string | null;
   notes: Notes;
+  /** web/whatsnew/<version>/highlights.json, if the release has one (vite.changelog.ts readHighlights). */
+  highlights?: Highlight[];
+}
+
+/** The icons a highlight can name: Lucide's names for icons in ui/icons.tsx. */
+export const HIGHLIGHT_ICONS = ['sparkles', 'wrench', 'shield-alert', 'triangle-alert', 'circle-arrow-up'] as const;
+export type HighlightIcon = (typeof HIGHLIGHT_ICONS)[number];
+
+/** One of a release's highlights, shown above its notes in What's new. */
+export interface Highlight {
+  title: string;
+  text: string;
+  icon?: HighlightIcon;
+  /** The image's URL in the build (hashed, in the notes' chunk). */
+  image?: string;
 }
 
 /**

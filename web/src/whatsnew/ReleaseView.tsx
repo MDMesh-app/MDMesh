@@ -9,7 +9,7 @@ import { TabPanel, Tabs } from '../ui/Tabs';
 import { releaseNotesUrl, type ReleaseGap } from './bundle';
 import { FRAGMENT_TYPES, sectionSize, type NotesSection } from './changelog';
 import { COUNTED, type Digest, type DigestKey, type VersionGroup } from './digest';
-import { Blocks, Fold, NotesView, Section } from './NotesView';
+import { Blocks, Fold, Highlights, NotesView, Section } from './NotesView';
 
 const messages = defineMessages<{ overview: NoMessageValues; sections: NoMessageValues; folded: { title: string; count: number } }>({
   overview: { id: 'whatsNew.release.overview', defaultMessage: 'Overview' },
@@ -101,6 +101,7 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
         {gap.sections.map((s) => (
           <div key={s.version ?? 'unreleased'} className="v2-whatsnew__release">
             {several ? <VersionHeading version={s.version} date={s.date} /> : null}
+            <Highlights items={s.highlights} />
             <NotesView notes={s.notes} onNavigate={onNavigate} sub={several} />
           </div>
         ))}
@@ -111,10 +112,12 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
   const steps = (version: string | null) => d.upgrading.find((g) => g.version === version)?.sections ?? [];
   const overview = d.entries.map((e, i) => {
     const up = steps(e.version);
-    if (!e.headline && !e.intro.length && !up.length) return null;
+    const highlights = gap.sections.find((s) => s.version === e.version)?.highlights;
+    if (!highlights?.length && !e.headline && !e.intro.length && !up.length) return null;
     return (
       <div key={e.version} className="v2-whatsnew__release">
         {several ? <VersionHeading version={e.version} date={e.date} /> : null}
+        <Highlights items={highlights} />
         {e.headline ? <Blocks blocks={[{ kind: 'para', inlines: e.headline }]} onNavigate={onNavigate} /> : null}
         <Blocks blocks={e.intro} onNavigate={onNavigate} />
         {i === 0 ? (

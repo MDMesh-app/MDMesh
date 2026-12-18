@@ -15,6 +15,8 @@ import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.persistence.domain.ManagedAppPermission;
+import com.hmdm.persistence.domain.WifiNetwork;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -22,6 +24,7 @@ import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +47,8 @@ public final class DesiredConfigBuilder {
     public static final String CAPABILITY = "device.configApply";
     /** Agent support token for the optional per-app runtime permission document section. */
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
+    /** Agent support token for the optional Wi-Fi networks document section. */
+    public static final String WIFI_NETWORKS_CAPABILITY = "policy.wifiNetworks";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
@@ -83,6 +88,7 @@ public final class DesiredConfigBuilder {
             d.setConnectivity(c);
         }
         d.setAppPermissions(appPermissions(cfg, appList));
+        d.setWifiNetworks(wifiNetworks(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -107,6 +113,23 @@ public final class DesiredConfigBuilder {
             DesiredAppPermissions value = new DesiredAppPermissions();
             value.setPackageName(entry.getKey()); value.setPermissions(entry.getValue()); result.add(value);
         }
+        return result;
+    }
+
+    /** Null (not managed) unless the configuration manages its networks; then every one it has, by SSID. */
+    private static List<DesiredWifiNetwork> wifiNetworks(Configuration cfg) {
+        if (!Boolean.TRUE.equals(cfg.getWifiNetworksManaged())) return null;
+        List<DesiredWifiNetwork> result = new ArrayList<DesiredWifiNetwork>();
+        if (cfg.getWifiNetworks() == null) return result;
+        for (WifiNetwork n : cfg.getWifiNetworks()) {
+            DesiredWifiNetwork d = new DesiredWifiNetwork();
+            d.setSsid(n.getSsid());
+            d.setSecurity(n.getSecurity());
+            if (!WifiNetwork.SECURITY_OPEN.equals(n.getSecurity())) d.setPassword(n.getPassword());
+            if (n.isHidden()) d.setHidden(true);
+            result.add(d);
+        }
+        result.sort(Comparator.comparing(DesiredWifiNetwork::getSsid));
         return result;
     }
 

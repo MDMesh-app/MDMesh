@@ -244,8 +244,9 @@ export function AppSelect({
 }
 
 /** Password field with a Show / Hide button (exit PIN). The kiosk PIN must stay readable for admins. */
-function SecretInput({
+export function SecretInput({
   labelId,
+  label,
   helpId,
   value,
   disabled,
@@ -253,7 +254,9 @@ function SecretInput({
   pin,
   onChange,
 }: {
-  labelId: string;
+  labelId?: string;
+  /** The name when no label element holds it. */
+  label?: string;
   helpId?: string;
   value: unknown;
   disabled?: boolean;
@@ -267,6 +270,7 @@ function SecretInput({
     <span className="v2-cfged-secret">
       <Input
         aria-labelledby={labelId}
+        aria-label={label}
         aria-describedby={helpId}
         className={pin ? 'v2-cfged-secret__input v2-cfged-secret__input--pin' : 'v2-cfged-secret__input'}
         type={shown ? 'text' : 'password'}

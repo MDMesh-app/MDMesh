@@ -60,7 +60,7 @@ Most of these settings have three states:
 
 | Section | Settings |
 |---------|----------|
-| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
+| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0), **Wi-Fi networks** (agent 0.7.0) |
 | Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
 
 **Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
@@ -86,6 +86,15 @@ to the server. Each setting's help text in the console explains the details. In 
 device connects only while its screen is on or it's charging. The rest of the time Sync now and new commands wait for
 its next check-in, usually within 10 minutes, and Sync now says so. Set Always-on here for devices that must take
 commands at once.
+
+**Wi-Fi networks** (agent 0.7.0 or later, Device Owner) keeps a list of networks on the devices: name, security
+(WPA / WPA2, WPA3 or Open), password and whether the network is hidden. Change a password or move devices to another
+site by editing the list; devices get it on their next sync, while still connected to the old network. Not managed leaves
+the device's Wi-Fi alone. Switching to Managed with an empty list removes every network the agent added; networks a
+person added on the device are never touched. The agent doesn't remove the network the device is connected to: that
+entry reports `deferred` and goes at the next sync once the device is on another network. 802.1X (enterprise) networks
+aren't supported. The passwords are stored on the server and sent to the devices in plain text, like the setup Wi-Fi
+password, but they stay out of logs and the audit log.
 
 ### Enrollment
 

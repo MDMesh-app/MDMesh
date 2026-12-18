@@ -8,6 +8,6 @@
   "properties": {
     "revision": { "type": "string" },
     "outcomes": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^(applied|unsupported|not-requested|deferred: .*|failed(: .*)?)$" },
-                  "description": "keys: policies.<key>, kiosk (applied: the configuration's kiosk is the device's, running or not; see kioskActive), location, connectivity (1.5; unsupported for a mode the agent doesn't know), appPermissions.<package>.<permission> (1.7)" }
+                  "description": "keys: policies.<key>, kiosk (applied: the configuration's kiosk is the device's, running or not; see kioskActive), location, connectivity (1.5; unsupported for a mode the agent doesn't know), appPermissions.<package>.<permission> (1.7), wifiNetworks.<ssid> (1.13; never carries a password)" }
   }
 }

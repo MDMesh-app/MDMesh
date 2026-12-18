@@ -3467,4 +3467,21 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.18-configurationWifiNetworks" author="medpus" context="common">
+        <comment>Column,new: configurations#wifiNetworksManaged. Table,new: configurationWifiNetworks. null or false =
+            the configuration leaves the device's Wi-Fi networks alone; true = it sends the table's rows as
+            wifiNetworks (no rows: the agent removes the networks it added). No DEFAULT keeps existing configurations
+            as they are. password is a secret.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN wifiNetworksManaged BOOLEAN;
+            CREATE TABLE configurationWifiNetworks (
+            configurationId INTEGER NOT NULL REFERENCES configurations(id) ON DELETE CASCADE,
+            ssid TEXT NOT NULL,
+            security VARCHAR(8) NOT NULL CHECK (security IN ('open', 'wpa2', 'wpa3')),
+            password TEXT,
+            hidden BOOLEAN NOT NULL DEFAULT FALSE,
+            PRIMARY KEY (configurationId, ssid));</sql>
+        <rollback>DROP TABLE configurationWifiNetworks;
+            ALTER TABLE configurations DROP COLUMN wifiNetworksManaged;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

@@ -44,6 +44,7 @@ import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.ConfigurationFile;
 import com.hmdm.persistence.domain.ConfigurationUsage;
 import com.hmdm.persistence.domain.ManagedAppPermission;
+import com.hmdm.persistence.domain.WifiNetwork;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
@@ -146,6 +147,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
             }
             insertManagedAppPermissions(configuration);
+            saveWifiNetworks(configuration);
             if (configuration.getApplicationUsageParameters() != null && !configuration.getApplicationUsageParameters().isEmpty()) {
                 this.mapper.saveConfigurationApplicationUsageParameters(configuration.getId(), configuration.getApplicationUsageParameters());
             }
@@ -183,6 +185,16 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         }
     }
 
+    /** Not sent (wifiNetworksManaged null): the stored flag and networks stay. A list left out keeps the stored one. */
+    private void saveWifiNetworks(Configuration configuration) {
+        if (configuration.getWifiNetworksManaged() == null) return;
+        this.mapper.setWifiNetworksManaged(configuration.getId(), configuration.getWifiNetworksManaged());
+        final List<WifiNetwork> networks = configuration.getWifiNetworks();
+        if (networks == null) return;
+        this.mapper.removeWifiNetworks(configuration.getId());
+        if (!networks.isEmpty()) this.mapper.insertWifiNetworks(configuration.getId(), networks);
+    }
+
     @Transactional
     public void updateConfiguration(Configuration config) {
         updateRecord(
@@ -212,6 +224,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                         this.mapper.removeManagedAppPermissions(configuration.getId());
                     }
                     insertManagedAppPermissions(configuration);
+                    saveWifiNetworks(configuration);
                     if (configuration.getApplicationUsageParameters() != null && !configuration.getApplicationUsageParameters().isEmpty()) {
                         this.mapper.saveConfigurationApplicationUsageParameters(configuration.getId(), configuration.getApplicationUsageParameters());
                     }
@@ -334,6 +347,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
             final List<ApplicationSetting> appSettings = this.applicationSettingDAO.getApplicationSettingsByConfigurationId(id);
             configuration.setApplicationSettings(appSettings);
             configuration.setManagedAppPermissions(this.mapper.getManagedAppPermissions(id));
+            configuration.setWifiNetworks(this.mapper.getWifiNetworks(id));
 
             final List<ConfigurationApplicationParameters> applicationParameters = this.mapper.getApplicationParameters(id);
             configuration.setApplicationUsageParameters(applicationParameters);

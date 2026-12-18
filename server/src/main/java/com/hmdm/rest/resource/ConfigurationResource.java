@@ -265,6 +265,7 @@ public class ConfigurationResource {
             throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
         validateManagedAppPermissions(configuration);
+        validateWifiNetworks(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
         KioskBackgroundImageAssets.Applied imageApplied = null;
@@ -389,6 +390,39 @@ public class ConfigurationResource {
                     || perApp.merge(rule.getApplicationId(), 1, Integer::sum) > MAX_RULES_PER_APP) {
                 throw badRequest("managedAppPermissions must be unique android.permission.* names set to "
                         + "grant or deny, at most " + MAX_RULES_PER_APP + " per app");
+            }
+        }
+    }
+
+    /** Android's limit on a network name, in bytes of its UTF-8 form. */
+    static final int MAX_SSID_BYTES = 32;
+    static final int MAX_WIFI_NETWORKS = 64;
+
+    /**
+     * Checks a save's wifiNetworks: a name of 1 to 32 bytes, unique, a security of open, wpa2 or wpa3, and for a
+     * secured network a password of 8 to 63 characters. An open network keeps none. Null keeps what is stored.
+     *
+     * @throws BadRequestException naming the problem, never the password
+     */
+    static void validateWifiNetworks(Configuration configuration) {
+        List<WifiNetwork> networks = configuration.getWifiNetworks();
+        if (networks == null) return;
+        if (networks.size() > MAX_WIFI_NETWORKS) throw badRequest("wifiNetworks has at most " + MAX_WIFI_NETWORKS + " networks");
+        Set<String> seen = new HashSet<String>();
+        for (WifiNetwork n : networks) {
+            if (n == null || n.getSsid() == null || n.getSsid().isEmpty()
+                    || n.getSsid().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_SSID_BYTES
+                    || !seen.add(n.getSsid())) {
+                throw badRequest("a Wi-Fi network needs a name of 1 to " + MAX_SSID_BYTES + " bytes, different from the others");
+            }
+            boolean open = WifiNetwork.SECURITY_OPEN.equals(n.getSecurity());
+            if (!open && !WifiNetwork.SECURITY_WPA2.equals(n.getSecurity()) && !WifiNetwork.SECURITY_WPA3.equals(n.getSecurity())) {
+                throw badRequest("the security of a Wi-Fi network must be open, wpa2 or wpa3");
+            }
+            if (open) {
+                n.setPassword(null);
+            } else if (n.getPassword() == null || n.getPassword().length() < 8 || n.getPassword().length() > 63) {
+                throw badRequest("the password of the Wi-Fi network " + n.getSsid() + " must be 8 to 63 characters");
             }
         }
     }

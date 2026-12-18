@@ -173,6 +173,19 @@ export function AppsTab({
     empty = { title: 'The last scan listed no apps', text: scan ? 'Give the device a moment after an update, then scan again.' : undefined };
   }
 
+  const scanButton = scan ? (
+    <Button
+      size="sm"
+      className="v2-device-apps__scan"
+      icon={<IconSync />}
+      pending={scan.scanning}
+      pendingLabel="Scanning…"
+      onClick={scan.start}
+    >
+      Scan now
+    </Button>
+  ) : null;
+
   return (
     <Card padding="list" clip aria-labelledby={titleId} className="v2-device-apps">
       <CardHeader
@@ -202,11 +215,8 @@ export function AppsTab({
                 </Button>
               </Tooltip>
             ) : null}
-            {scan ? (
-              <Button size="sm" icon={<IconSync />} pending={scan.scanning} pendingLabel="Scanning…" onClick={scan.start}>
-                Scan now
-              </Button>
-            ) : null}
+            {/* With nothing listed, Scan now sits in the empty state that points to it. */}
+            {empty ? null : scanButton}
           </>
         }
       />
@@ -240,7 +250,7 @@ export function AppsTab({
         <SkeletonRows compact count={5} label="Loading the last scan" />
       ) : empty ? (
         <div className="v2-device-cmds__empty">
-          <EmptyState bare icon={<IconApps />} title={empty.title}>
+          <EmptyState bare icon={<IconApps />} title={empty.title} action={scanButton}>
             {empty.text ?? null}
           </EmptyState>
         </div>

@@ -1,15 +1,13 @@
 // The section menu's look (note 14, F4b): on a wide screen a quiet rail on the side nav's edge, its current item
-// marked by an ink bar on the left; on a phone a line menu with the current item underlined. jsdom lays nothing out,
-// but it parses the sheet, matches selectors and cascades them (specificity, order, var()), so each test reads the
-// computed style of the real markup. jsdom ignores @media, so `applyAt` applies the sheet as it stands at one width:
-// the blocks that hold there unwrapped, the rest dropped. A later rule that undoes a checked look fails here as it
-// would in a browser.
+// marked by an ink bar on the left; on a phone a line menu with the current item underlined. Each test reads the
+// computed style of the real markup with the sheet as it applies at one width (`applyCssAt`).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { CSSProperties } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
+import { applyCssAt } from '../test/cssAt';
 import { SectionLayout, SectionNav } from './SectionNav';
 
 const CSS = readFileSync(resolve(import.meta.dirname, 'SectionNav.css'), 'utf8');
@@ -22,32 +20,15 @@ const TOKENS = {
   '--hairline': '1px',
 } as CSSProperties;
 
-/** Whether an @media condition holds at `width` on a screen with a mouse: max-width and hover, nothing else. */
-function holds(media: string, width: number): boolean {
-  const max = /^\(max-width: (\d+)px\)$/.exec(media);
-  if (max) return width <= Number(max[1]);
-  return media === '(hover: hover)';
-}
-
 let sheet: HTMLStyleElement | undefined;
 afterEach(() => {
   cleanup();
   sheet?.remove();
 });
 
-/** The sheet as it applies at `width`. */
 function applyAt(width: number) {
   sheet?.remove();
-  const parsed = document.createElement('style');
-  parsed.textContent = CSS;
-  document.head.append(parsed);
-  const rules = [...parsed.sheet!.cssRules].flatMap((r) =>
-    r instanceof CSSMediaRule ? (holds(r.media.mediaText, width) ? [...r.cssRules] : []) : [r],
-  );
-  parsed.remove();
-  sheet = document.createElement('style');
-  sheet.textContent = rules.map((r) => r.cssText).join('\n');
-  document.head.append(sheet);
+  sheet = applyCssAt(CSS, width);
 }
 
 function renderNav() {

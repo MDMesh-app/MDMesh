@@ -2,6 +2,7 @@ package com.mdmesh.proto
 
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,5 +73,18 @@ class ConfigCommandTest {
             ).appPermissions,
         )
         assertEquals("1.13", ProtocolJson.PROTOCOL_VERSION)
+    }
+
+    @Test
+    fun `wifi networks distinguish not managed from an empty list, and a password stays out of toString (1_13)`() {
+        val json = """{"revision":"r","wifiNetworks":[{"ssid":"Warehouse-5G","security":"wpa2",""" +
+            """"password":"correct-horse","hidden":true},{"ssid":"Guest","security":"open"}]}"""
+        val doc = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals(ConfigWifiNetwork("Warehouse-5G", "wpa2", "correct-horse", true), doc.wifiNetworks?.first())
+        assertEquals(ConfigWifiNetwork("Guest", "open"), doc.wifiNetworks?.last())
+        assertFalse(doc.toString().contains("correct-horse"))
+        val decode = { text: String -> ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), text) }
+        assertNull(decode("""{"revision":"r"}""").wifiNetworks)
+        assertEquals(emptyList<ConfigWifiNetwork>(), decode("""{"revision":"r","wifiNetworks":[]}""").wifiNetworks)
     }
 }

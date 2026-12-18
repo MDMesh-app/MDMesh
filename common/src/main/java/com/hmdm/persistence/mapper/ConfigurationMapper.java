@@ -29,6 +29,7 @@ import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.domain.ConfigurationFile;
 import com.hmdm.persistence.domain.ConfigurationUsage;
 import com.hmdm.persistence.domain.ManagedAppPermission;
+import com.hmdm.persistence.domain.WifiNetwork;
 import org.apache.ibatis.annotations.*;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
@@ -216,6 +217,20 @@ public interface ConfigurationMapper {
 
     @Delete("DELETE FROM configurationAppPermissions WHERE configurationId=#{id}")
     void removeManagedAppPermissions(@Param("id") Integer id);
+
+    @Select("SELECT ssid, security, password, hidden FROM configurationWifiNetworks WHERE configurationId=#{id} ORDER BY ssid")
+    List<WifiNetwork> getWifiNetworks(@Param("id") Integer id);
+
+    @Insert({"<script>INSERT INTO configurationWifiNetworks(configurationId, ssid, security, password, hidden) VALUES ",
+            "<foreach item='item' collection='networks' separator=','>",
+            "(#{id}, #{item.ssid}, #{item.security}, #{item.password}, #{item.hidden})</foreach></script>"})
+    void insertWifiNetworks(@Param("id") Integer id, @Param("networks") List<WifiNetwork> networks);
+
+    @Delete("DELETE FROM configurationWifiNetworks WHERE configurationId=#{id}")
+    void removeWifiNetworks(@Param("id") Integer id);
+
+    @Update("UPDATE configurations SET wifiNetworksManaged=#{managed} WHERE id=#{id}")
+    void setWifiNetworksManaged(@Param("id") Integer id, @Param("managed") boolean managed);
 
     /**
      * <p>Gets the list of all existing applications in context of applications usage by specified configuration.</p>

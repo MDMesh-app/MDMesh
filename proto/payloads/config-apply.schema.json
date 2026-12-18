@@ -28,6 +28,20 @@
     },
     "location": { "type": "object", "properties": { "mode": { "enum": ["passive", "active", "off"], "description": "active = fresh fix each check-in (GPS), passive = last-known (console: Last known (passive), formerly Network), off = read no location (Do not track; 1.4, older agents treat it as passive and the server drops what they report)" } } },
     "connectivity": { "type": "object", "properties": { "mode": { "enum": ["adaptive", "alwaysOn"], "description": "1.5: the live-connection mode, the same modes as device.powerMode. adaptive = hold the wake socket only while the screen is on or charging (battery-saver, the agent default); alwaysOn = hold it 24/7. Absent = not managed (the device keeps its mode). Older agents ignore it." } } },
+    "wifiNetworks": {
+      "type": "array",
+      "description": "1.13, optional, only to agents advertising policy.wifiNetworks. Omitted means not managed. The agent keeps these networks and only these of the ones it added: an empty list removes them all, and a network the user added is never touched. password is a secret: never logged.",
+      "items": {
+        "type": "object",
+        "required": ["ssid", "security"],
+        "properties": {
+          "ssid": { "type": "string", "description": "1 to 32 bytes of UTF-8, unique in the list" },
+          "security": { "enum": ["open", "wpa2", "wpa3"], "description": "wpa2 = WPA or WPA2 personal (a WPA2/WPA3 network joins with WPA3 where the phone can)" },
+          "password": { "type": "string", "minLength": 8, "maxLength": 63, "description": "Absent for open" },
+          "hidden": { "type": "boolean", "description": "Absent = false" }
+        }
+      }
+    },
     "appPermissions": {
       "type": "array",
       "description": "Optional per-application runtime permission overrides. Omitted means an older server does not manage this section; an empty list releases every prior MDMesh override.",

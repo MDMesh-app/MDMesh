@@ -227,6 +227,8 @@ class ConfigApplier(
         if (persist && succeeded(result)) store.save(doc)
         // Rules waiting for their app, at boot too: stale until applied again (AppPermissionsSection.INSTALL_PENDING).
         if (outcomes.containsValue(AppPermissionsSection.INSTALL_PENDING)) store.markStale()
+        // A network that couldn't be removed while the device is on it: the server sends the document again.
+        if (outcomes.values.any(WifiNetworksSection::isInUse)) store.markStale()
         return result
     }
 

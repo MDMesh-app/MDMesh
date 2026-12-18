@@ -8,6 +8,8 @@ import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.UnsupportedAppRuntimePermissions
+import com.mdmesh.policy.wifi.UnsupportedWifiNetworks
+import com.mdmesh.policy.wifi.WifiNetworks
 
 /** The tests' applier: [standardSections] over these device sides, so the tests run the app's list and order. */
 @Suppress("LongParameterList") // One parameter per section's device side, as the tests were written.
@@ -21,7 +23,9 @@ fun ConfigApplier(
     grantLock: PermissionGrantLock = PermissionGrantLock(),
     userSetup: UserSetup = UserSetup.Complete,
     installs: PendingInstalls = PendingInstalls(),
+    wifiNetworks: WifiNetworks = UnsupportedWifiNetworks,
 ): ConfigApplier = ConfigApplier(
     toggles, kiosk, store,
-    standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock, installs), userSetup,
+    standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock, installs, wifiNetworks),
+    userSetup,
 )

@@ -54,6 +54,12 @@ interface ConfigStateStore {
     var activeAppPermissions: List<ConfigAppPermissions>
 
     /**
+     * The Wi-Fi networks the agent added, by name, each with a digest of what it set (never the password itself), so
+     * an unchanged network isn't set again. Kept across documents, also those of an older server.
+     */
+    var activeWifiNetworks: Map<String, String>
+
+    /**
      * The revision for which a Wi-Fi radio self-heal hold was last ended (a changed configuration ends it). Kept apart
      * from [delivered], so a hold that could not be ended when its revision arrived (the `wifiRadio` check threw) is
      * ended when that revision is re-sent. Null on a store written before this existed.
@@ -126,6 +132,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
             .remove(KEY_DELIVERED)
             .remove(KEY_UNRELEASED)
             .remove(KEY_APP_PERMISSIONS)
+            .remove(KEY_WIFI_NETWORKS)
             .remove(KEY_HOLD_ENDED)
             .commit()
     }
@@ -147,6 +154,12 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
             val state = ConfigApplyPayload(revision = "", appPermissions = v)
             prefs.edit().putString(KEY_APP_PERMISSIONS, ConfigStateCodec.encode(state)).commit()
         }
+    override var activeWifiNetworks: Map<String, String>
+        get() = prefs.getStringSet(KEY_WIFI_NETWORKS, null).orEmpty()
+            .associate { it.substringAfter(':') to it.substringBefore(':') }
+        set(v) {
+            prefs.edit().putStringSet(KEY_WIFI_NETWORKS, v.map { (ssid, digest) -> "$digest:$ssid" }.toSet()).commit()
+        }
     override var holdEndedFor: String?
         get() = prefs.getString(KEY_HOLD_ENDED, null)
         set(v) { prefs.edit().putString(KEY_HOLD_ENDED, v).commit() }
@@ -161,6 +174,7 @@ class SharedPrefsConfigStateStore(context: Context) : ConfigStateStore {
         const val KEY_DOC = "doc"; const val KEY_REV = "revision"; const val KEY_DELIVERED = "deliveredDoc"
         const val KEY_UNRELEASED = "unreleased"
         const val KEY_APP_PERMISSIONS = "appPermissions"
+        const val KEY_WIFI_NETWORKS = "wifiNetworks"
         const val KEY_HOLD_ENDED = "holdEndedFor"
         const val KEY_GRANT_ALL = "grantAllManaged"
         const val KEY_INSTALLED = "installedByAgent"
@@ -184,6 +198,7 @@ class InMemoryConfigStateStore : ConfigStateStore {
         delivered = null
         unreleased = emptySet()
         activeAppPermissions = emptyList()
+        activeWifiNetworks = emptyMap()
         holdEndedFor = null
         configuredKioskState.value = configuredKiosk()
     }
@@ -194,6 +209,7 @@ class InMemoryConfigStateStore : ConfigStateStore {
         set(value) { field = value; configuredKioskState.value = configuredKiosk() }
     override var unreleased: Set<String> = emptySet()
     override var activeAppPermissions: List<ConfigAppPermissions> = emptyList()
+    override var activeWifiNetworks: Map<String, String> = emptyMap()
     override var holdEndedFor: String? = null
     override var grantAllManaged: Boolean? = null
     override fun saveGrantAllManaged(all: Boolean): Boolean { grantAllManaged = all; return true }

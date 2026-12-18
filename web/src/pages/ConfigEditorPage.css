@@ -209,6 +209,26 @@
   padding: var(--space-1) 0;
 }
 
+/* Wi-Fi networks: a table of the rows under the row that switches them on, then Add network */
+.v2 .v2-cfged-wifinets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.v2 .v2-cfged-wifinets > button {
+  align-self: flex-start;
+}
+.v2 .v2-cfged-wifinets .v2-table {
+  min-width: 560px; /* below it the table scrolls sideways */
+}
+.v2 .v2-cfged-wifinets .v2-table td {
+  padding-block: var(--space-1);
+}
+.v2 .v2-cfged-wifinets .v2-select {
+  width: 100%;
+}
+
 /* Legacy launcher settings: dashed card, collapsed by default */
 .v2 .v2-cfged-hw__head {
   display: flex;

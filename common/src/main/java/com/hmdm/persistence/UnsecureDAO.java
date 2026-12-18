@@ -368,6 +368,10 @@ public class UnsecureDAO {
         return this.configurationMapper.getManagedBackgroundImageConfigurations(customerId, sha256);
     }
 
+    public List<WifiNetwork> getWifiNetworks(Integer configurationId) {
+        return this.configurationMapper.getWifiNetworks(configurationId);
+    }
+
     public List<ManagedAppPermission> getManagedAppPermissions(Integer configurationId) {
         return this.configurationMapper.getManagedAppPermissions(configurationId);
     }

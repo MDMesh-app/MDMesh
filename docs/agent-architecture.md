@@ -49,10 +49,20 @@ configuration.
   means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
   setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
 - After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
-  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
+  connectivity, app permissions, then Wi-Fi networks. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
   the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
   document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
   A document without `appPermissions` leaves the app permission rules alone.
+- Wi-Fi networks (`wifiNetworks`, 1.13, Device Owner, advertised as `policy.wifiNetworks`): the agent adds, updates and
+  removes real configured networks with `WifiManager.addNetwork`, `updateNetwork` and `removeNetwork`, which a Device
+  Owner keeps on API 29 and later. It records the names it added with a digest of what it set (never the password: the
+  list can't be read back, so a changed password is told by the digest), and only those names are ever removed, so a
+  network a person added stays. Absent section = not managed; an empty list removes the agent's networks. The network
+  the device is connected to is never removed: its entry reports `deferred: connected to it, removed once the device
+  is on another network` and the revision is reported stale, so the server sends the document again until the
+  removal works. A password change under the same name updates the network in place; to move devices to a new site,
+  list the new network first and drop the old one in a later change. WPA3 needs API 29 (`unsupported` before).
+  The document holds the passwords: it is never logged, and `ConfigWifiNetwork.toString` leaves them out.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.
@@ -81,6 +91,7 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `modifyAccounts`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
+| Wi-Fi networks | `wifiNetworks` (the list the agent keeps on the device; passwords never logged, 1.13) |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
 
 **Kiosk colours on the device** (agent 0.5.0+, `KioskPalette`). A colour is `#RRGGBB`, `#AARRGGBB` or one of

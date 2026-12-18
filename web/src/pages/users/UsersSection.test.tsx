@@ -561,6 +561,9 @@ describe('Users & roles administration', () => {
     expect(within(mine).getByText('myself · op@example.org')).toBeTruthy();
     expect(within(operator).getByText('operator · op@example.org')).toBeTruthy();
     expect(within(operator).getByText('Operators · Selected device groups · Selected configurations')).toBeTruthy();
+    // Each row carries its actions, as the table row does; your own row has none.
+    expect(within(operator).getByRole('button', { name: 'More actions for operator' })).toBeTruthy();
+    expect(within(mine).queryByRole('button')).toBeNull();
     // No name: the login leads, and the second line is the email alone.
     expect(within(fleetLead).getAllByText(/fleet-lead/)).toHaveLength(1);
     expect(within(fleetLead).getByText('lead@example.org')).toBeTruthy();

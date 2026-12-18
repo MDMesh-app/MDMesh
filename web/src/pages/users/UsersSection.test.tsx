@@ -95,6 +95,13 @@ function refuseWrites(fetch: ReturnType<typeof open>, message: string) {
       : original(input, init),
   );
 }
+/** A phone-sized screen until the returned function is called: every max-width query matches. */
+function onPhone() {
+  const original = window.matchMedia;
+  const phone = ((q: string) => ({ ...original(q), matches: q.includes('max-width') })) as typeof window.matchMedia;
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: phone });
+  return () => Object.defineProperty(window, 'matchMedia', { configurable: true, value: original });
+}
 /** A new user's form, filled in up to the caller's current password. */
 async function fillNewUser() {
   fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
@@ -522,6 +529,48 @@ describe('Users & roles administration', () => {
     expect(within(row).queryByRole('button')).toBeNull();
     const own = within(table).getByText('operator').closest('tr')!;
     expect(within(own).queryByText('Beyond your access')).toBeNull();
+  });
+
+  it('shows each user as a stacked row on a phone: name, then login and email, then role and access', async () => {
+    const lead = { ...account, id: 13, login: 'fleet-lead', name: '', email: 'lead@example.org', editable: false };
+    const restore = onPhone();
+    try {
+      open({ others: [account, lead] });
+      const list = await screen.findByRole('list', { name: 'Users' });
+      expect(screen.queryByRole('table', { name: 'Users' })).toBeNull();
+      const [mine, operator, fleetLead] = within(list).getAllByRole('listitem');
+      expect(within(mine).getByText('You')).toBeTruthy();
+      expect(within(mine).getByText('myself · op@example.org')).toBeTruthy();
+      expect(within(operator).getByText('operator · op@example.org')).toBeTruthy();
+      expect(within(operator).getByText('Operators · Selected device groups · Selected configurations')).toBeTruthy();
+      // No name: the login leads, and the second line is the email alone.
+      expect(within(fleetLead).getAllByText(/fleet-lead/)).toHaveLength(1);
+      expect(within(fleetLead).getByText('lead@example.org')).toBeTruthy();
+      expect(within(fleetLead).getByText('Beyond your access')).toBeTruthy();
+      expect(within(fleetLead).queryByRole('button')).toBeNull();
+      fireEvent.click(fleetLead);
+      await settled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      // The row is the target, as a table row is.
+      fireEvent.click(within(operator).getByText('operator · op@example.org'));
+      expect(await screen.findByRole('dialog', { name: 'Edit operator' })).toBeTruthy();
+      await settled();
+    } finally {
+      restore();
+    }
+  });
+
+  it('says so on a phone when a search matches no user', async () => {
+    const restore = onPhone();
+    try {
+      open();
+      await screen.findByRole('list', { name: 'Users' });
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search users' }), { target: { value: 'nobody' } });
+      expect(await screen.findByText('No matching users')).toBeTruthy();
+      expect(screen.queryByRole('list', { name: 'Users' })).toBeNull();
+    } finally {
+      restore();
+    }
   });
 
   it('saves role permissions by ID and preserves the description', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIntl } from 'react-intl';
 import { useAuth } from '../../auth/AuthContext';
 import {
   deleteRole,
@@ -29,6 +30,9 @@ import {
   Table,
   TabPanel,
   Tabs,
+  isRowClick,
+  noShiftSelect,
+  useMediaQuery,
   useStickyValue,
   useToast,
   type MenuItem,
@@ -37,6 +41,7 @@ import { loneButtonItem } from '../../ui/loneAction';
 import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
 import { UserEditor } from './UserEditor';
 import { RoleEditor } from './RoleEditor';
+import { usersMessages as m } from './messages';
 import './UsersSection.css';
 
 type Snapshot = {
@@ -50,6 +55,17 @@ type Deleting = { kind: 'user' | 'role'; id: number; name: string };
 type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
+/** Below this the Users table can't fit its card (it needs 600px), so each user is a stacked row instead. */
+const PHONE_QUERY = '(max-width: 640px)';
+
+/** What the account reaches, as one line. */
+const accessText = (u: ManagedUser) =>
+  `${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
+    u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
+  }`;
+
+/** Parts of a stacked row's line, joined by " · " (an empty part is left out). */
+const joined = (...parts: Array<string | undefined>) => parts.filter(Boolean).join('\u00a0· ');
 
 /** Text kept to one line, ending in "…" when its column is narrow (the full text on hover). */
 function Clip({ text, sub }: { text: string; sub?: boolean }) {
@@ -195,6 +211,8 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
   if (!capabilities.users) return null;
   const needle = q.trim().toLowerCase();
   const rolesTab = tab === 'roles' && !!data?.capabilities.roles;
+  const intl = useIntl();
+  const phone = useMediaQuery(PHONE_QUERY);
   const iAmSuper = !!(user?.superAdmin || user?.userRole?.superAdmin);
   // The server decides (UserResource.getUsers, UserDAO.manageableAccounts); the caller's own row has its own routes.
   const beyondReach = (u: ManagedUser) => u.id !== user?.id && u.editable === false;
@@ -219,17 +237,67 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
     { key: 'delete', label: 'Delete', textValue: 'Delete', danger: true, onSelect: () => askDelete('role', r.id!, r.name) },
   ];
 
-  const usersTable = data ? (
+  const shownUsers = data
+    ? data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))
+    : [];
+  const noUsers = <EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />;
+  const openUser = (u: ManagedUser) => {
+    if (userActions(u).length) editUser(u);
+  };
+  const badges = (u: ManagedUser) => (
+    <>
+      {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
+      {beyondReach(u) ? (
+        <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
+          Beyond your access
+        </Badge>
+      ) : null}
+    </>
+  );
+
+  const usersLabel = intl.formatMessage(m.users);
+  // Phones: a row each, its text wrapped in full: the name, then the login and email, then the role and access.
+  const usersRows =
+    shownUsers.length === 0 ? (
+      noUsers
+    ) : (
+      <ul className="v2-users-rows" aria-label={usersLabel}>
+        {shownUsers.map((u) => (
+          <li
+            key={u.id}
+            className="v2-users-row"
+            onMouseDown={noShiftSelect}
+            onClick={(e) => {
+              if (isRowClick(e)) openUser(u);
+            }}
+          >
+            <span className="v2-users-row__text">
+              <span className="v2-users-row__name">
+                <span>{u.name || u.login}</span>
+                {badges(u)}
+              </span>
+              {u.name || u.email ? (
+                <span className="v2-users-row__meta">{joined(u.name ? u.login : undefined, u.email)}</span>
+              ) : null}
+              <span className="v2-users-row__meta">{joined(u.userRole?.name, accessText(u))}</span>
+            </span>
+            <RowActions name={u.login} items={userActions(u)} />
+          </li>
+        ))}
+      </ul>
+    );
+
+  const usersTable = !data ? null : phone ? (
+    usersRows
+  ) : (
     <Table
       minWidth={600}
-      aria-label="Users"
+      aria-label={usersLabel}
       className="v2-users-table"
-      empty={<EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />}
+      empty={noUsers}
       rowKey={(u) => u.id!}
-      rows={data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))}
-      onRowClick={(u) => {
-        if (userActions(u).length) editUser(u);
-      }}
+      rows={shownUsers}
+      onRowClick={openUser}
       columns={[
         {
           key: 'user',
@@ -239,12 +307,7 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
             <span className="v2-users-who">
               <span className="v2-users-who__line">
                 <Clip text={u.name || u.login} />
-                {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
-                {beyondReach(u) ? (
-                  <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
-                    Beyond your access
-                  </Badge>
-                ) : null}
+                {badges(u)}
               </span>
               {u.name ? <Clip text={u.login} sub /> : null}
             </span>
@@ -256,13 +319,7 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
           key: 'access',
           header: 'Access',
           className: 'v2-users-col v2-users-col--wide',
-          cell: (u) => (
-            <Clip
-              text={`${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
-                u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
-              }`}
-            />
-          ),
+          cell: (u) => <Clip text={accessText(u)} />,
         },
         {
           key: 'actions',
@@ -274,7 +331,7 @@ export function UsersSection({ capabilities }: { capabilities: ManagementCapabil
         },
       ]}
     />
-  ) : null;
+  );
 
   const rolesTable = data ? (
     <Table

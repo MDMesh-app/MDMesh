@@ -2,7 +2,7 @@ import { defineMessages, type NoMessageValues } from 'react-intl';
 
 /** The Users & roles page's own text, and Settings' link to it. */
 export const usersMessages = defineMessages<
-  Record<'title' | 'subtitle' | 'open' | 'loading' | 'failed' | 'notAdmin' | 'notAdminBody', NoMessageValues>
+  Record<'title' | 'subtitle' | 'open' | 'loading' | 'failed' | 'notAdmin' | 'notAdminBody' | 'users', NoMessageValues>
 >({
   title: { id: 'users.page.title', defaultMessage: 'Users & roles' },
   subtitle: {
@@ -15,6 +15,11 @@ export const usersMessages = defineMessages<
     description: 'Settings → Users & roles: the link to the Users & roles page',
   },
   loading: { id: 'users.page.loading', defaultMessage: 'Loading users and roles' },
+  users: {
+    id: 'users.page.users',
+    defaultMessage: 'Users',
+    description: 'The name screen readers give the accounts table, or on a phone its list of rows',
+  },
   failed: {
     id: 'users.page.failed',
     defaultMessage: 'users and roles',

@@ -71,6 +71,43 @@
   flex: 0 0 auto;
 }
 
+/* Phones (UsersSection's PHONE_QUERY): a row per user, its text wrapped in full, the actions on its first line. */
+.v2 .v2-users-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+}
+.v2 .v2-users-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--card-pad);
+  border-top: var(--hairline) solid var(--line-soft);
+  cursor: pointer;
+}
+.v2 .v2-users-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.v2 .v2-users-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--control-sm);
+}
+.v2 .v2-users-row__meta {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+
 .v2 .v2-users-text {
   margin: 0;
   color: var(--text-2);

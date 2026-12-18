@@ -142,9 +142,16 @@ _spin_stop() {
   [ "$TTY" = 1 ] && printf '\r\033[K'
   return 0
 }
+# fd 3 is the terminal (this run's stdout) for the whole run. The failure messages below go there, so a command that
+# fails inside a block whose output goes to the log (`{ … } >> "$LOGFILE"`) is still shown on screen; the log keeps its
+# output. Tomcat, the one daemon this run starts itself, is started without fd 3, so it doesn't hold the terminal.
+# set -E: the ERR trap also fires for a command that fails inside a function (as_postgres, say), not only in the main
+# script. It prints only from the main shell: a subshell that fails ($(…), a pipe) is reported by the command around it.
+exec 3>&1
+set -E
 _show_log() { [ "$_log_started" = 1 ] || return 0; hr; tail -n 30 "$LOGFILE" 2>/dev/null | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; hr; printf '  full log: %s\n' "$LOGFILE"; }
-_fail()     { _spin_stop; printf '  %s✗ %s%s\n' "$c_red" "$1" "$c_reset"; printf '\n  %sIt failed — last lines of the log:%s\n' "$c_yel" "$c_reset"; _show_log; exit 1; }
-trap '_spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log' ERR
+_fail()     { { _spin_stop; printf '  %s✗ %s%s\n' "$c_red" "$1" "$c_reset"; printf '\n  %sIt failed — last lines of the log:%s\n' "$c_yel" "$c_reset"; _show_log; } >&3; exit 1; }
+trap '[ "$BASHPID" != "$$" ] || { _spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log; } >&3' ERR
 
 # run "Label" cmd...  — run a command with a ✓/✗ summary. -v streams everything inline; on a TTY the
 # default shows the command's latest output line live next to a spinner (so you can watch progress) and
@@ -693,9 +700,7 @@ command -v curl    >/dev/null || PKGS+=(curl)
 command -v python3 >/dev/null || PKGS+=(python3)
 command -v aapt    >/dev/null || PKGS+=(aapt)
 # The apt steps below run under `run`, whose output goes to the log (or the spinner line): mdm_apt's lines saying it
-# waits for another apt run's lock go to fd 3, the terminal, instead. fd 3 is open only for these steps, so nothing
-# started later (Tomcat, say) holds the terminal.
-exec 3>&1
+# waits for another apt run's lock go to fd 3, the terminal, instead.
 mdm_apt_say() { if [ "$TTY" = 1 ]; then printf '\r\033[K' >&3; fi; info "$1" >&3; printf '%s\n' "$1" >> "$LOGFILE"; }
 APT_UPDATED=0
 # apt_refresh: apt-get update. Tolerates an unrelated broken third-party APT source (e.g. a Docker repo on a codename
@@ -760,7 +765,6 @@ distro_jdk17_upgrade() {
 # minisign verifies release-manifest signatures for the updater supervisor. Best-effort: without it
 # the supervisor still runs but reports releases as unverified (and never mirrors an APK).
 mdm_apt install -y minisign >> "$LOGFILE" 2>&1 || info "minisign unavailable — updater will report releases as unverified"
-exec 3>&-
 if host_node_ok; then
   ok "Node $(node -v) from this host"
 else
@@ -810,6 +814,18 @@ if { [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ -n "$tc_lacks" ]; } \
 fi
 
 step "Database"
+# Without systemd nothing starts PostgreSQL once apt has installed it, and psql below would fail with only its socket
+# error. pg_isready exits 2 when nothing answers; anything else is left to psql, whose error is shown.
+_pg_rc=0; as_postgres pg_isready -q || _pg_rc=$?
+if [ "$_pg_rc" = 2 ]; then
+  if have_systemd; then _pg_start='systemctl start postgresql'
+  else
+    _pg_cl=$(pg_lsclusters -h 2>/dev/null | awk '$3 == 5432 { print $1, $2; exit }') || _pg_cl=
+    _pg_start="pg_ctlcluster ${_pg_cl:-<version> main} start"
+  fi
+  printf "  %s✗ PostgreSQL isn't running: start it with %s, then re-run.%s\n" "$c_red" "$_pg_start" "$c_reset"
+  exit 1
+fi
 # Idempotent: every run generates a fresh DB_PASSWORD, so ALWAYS set the role's password to match — ALTER
 # if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate.
 # The password reaches psql on stdin as a psql variable (:'pw' quotes it as an SQL literal), never on its command line,
@@ -834,8 +850,8 @@ if [ -n "$_pg_ver" ] && [ "$_pg_ver" -lt 150000 ]; then
     "$c_yel" "$c_reset" "$(( _pg_ver / 10000 ))"
 fi
 
-# Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts a
-# demo device. So decide now whether to seed. If the DB already holds data (an existing install), default
+# Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts its
+# own. So decide now whether to seed. If the DB already holds data (an existing install), default
 # to KEEPING it: we only deploy new code + run Liquibase migrations (non-destructive). Replacing is opt-in
 # and drops the DB for a clean slate. Override non-interactively with REPLACE_DATA=yes|no.
 q() { PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U mdmesh -d mdmesh -tAc "$1" 2>/dev/null | tr -d '[:space:]'; }
@@ -1000,8 +1016,7 @@ trap agent_fetch_cleanup EXIT
 fetch_agent_apk() {
   local problem="" v
   AGENT_CK=""; MDM_RELEASE_NOTE=""
-  # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
-  # would end without a word.
+  # A failure here is caught here: the release check must never stop the install.
   if [ -z "$GITHUB_REPO" ]; then
     problem="No GitHub repo detected (set GITHUB_REPO=owner/name), so the release fetch was skipped"
   elif ! AGENT_FETCH_DIR=$(mktemp -d); then
@@ -1409,8 +1424,9 @@ UNIT
 else
   # No systemd (container/chroot): fall back to catalina.sh under the service user.
   # Without fd 9: a ./setup.sh that ran this holds the install's update lock on it, and Tomcat, a daemon, would keep
-  # it for as long as it runs.
-  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- >> "$LOGFILE" 2>&1
+  # it for as long as it runs. Without fd 3, the terminal, for the same reason.
+  # Its failure is caught here: with fd 3 closed for it, the ERR trap could not show it.
+  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- 3>&- >> "$LOGFILE" 2>&1 || _fail "Tomcat did not start (catalina.sh start)"
   ok "Tomcat started as $SVC_USER (no systemd — not supervised)"
 fi
 
@@ -1512,6 +1528,7 @@ printf '  %sREST API%s       %s/rest\n' "$c_dim" "$c_reset" "${BASE_URL}"
 if [ "$SEED" = yes ]; then
   printf '  %sLogin%s          %sadmin%s / %s%s%s   %s(temporary — set your own on first login)%s\n' \
     "$c_dim" "$c_reset" "$c_bold" "$c_reset" "$c_bold" "${ADMIN_PASSWORD}" "$c_reset" "$c_dim" "$c_reset"
+  printf '                 %sSave that password now — it is not stored anywhere in clear text.%s\n' "$c_yel" "$c_reset"
 else
   printf '  %sLogin%s          %syour existing admin credentials (unchanged)%s\n' "$c_dim" "$c_reset" "$c_dim" "$c_reset"
 fi

@@ -18,6 +18,8 @@ check() {
   if [ "$2" = "$3" ]; then log "  PASS $1"
   else log "  FAIL $1 (got '$2', want '$3')"; CHECK_FAILS=$((CHECK_FAILS + 1)); fi
 }
+# on_screen LABEL ERE: "yes" when what the run LABEL showed the user ($OUT/LABEL.out, its stdout and stderr) matches ERE.
+on_screen() { if grep -qE -- "$2" "$OUT/$1.out" 2>/dev/null; then echo yes; else echo no; fi; }
 # apk_fetch_check LABEL: the run LABEL fetched and verified the release APK ($OUT/LABEL.out). GitHub stopping the fetch
 # is not the change's doing and gives a WARN SKIP instead of a FAIL: its anonymous rate limit on the release lookup, or
 # its asset CDN answering HTTP 618 (it refused the signed download URL's token, for a few percent of downloads from

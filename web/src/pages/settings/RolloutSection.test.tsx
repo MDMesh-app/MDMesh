@@ -204,6 +204,7 @@ describe('Agent rollout: a rollout newer than the server', () => {
     expect(buttons).toMatch(/white-space:\s*normal/);
     expect(buttons).toMatch(/min-width:\s*0/);
     expect(buttons).toMatch(/height:\s*auto/);
+    expect(buttons).toMatch(/text-wrap:\s*balance/);
     expect(rule('.v2 .v2-settings-promote__actions > .v2-btn + .v2-btn')).toMatch(/flex-shrink:\s*0/);
   });
   it('is not marked on a server that runs the rollout’s release', async () => {

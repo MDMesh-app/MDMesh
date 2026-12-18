@@ -103,13 +103,19 @@
   gap: var(--space-1);
 }
 /* Phones: room for each icon button's 44px target (tokens.css); a 32px pair meets halfway across the gap. A table
-   flush with its card (edge 0) gets slack past its edges, so its scroll box doesn't clip the outer targets. */
+   with a control in its first or last column gets slack past its edges, so its scroll box doesn't clip that
+   control's target. */
 @media (max-width: 860px) {
   .v2 .v2-rowactions {
     --hit-gap: var(--space-3);
     gap: var(--hit-gap);
   }
-  .v2 .v2-tablewrap:has(> .v2-table--edge0) {
+  .v2
+    .v2-tablewrap:has(
+      > .v2-table
+        :is(td, th):is(:first-child, :last-child)
+        :is(.v2-btn, .v2-iconbtn, .v2-linkbtn--strong, .v2-linkbtn--quiet, .v2-select, .v2-toggle, .v2-check)
+    ) {
     margin-inline: calc(var(--space-2) * -1);
     padding-inline: var(--space-2);
   }

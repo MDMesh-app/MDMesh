@@ -140,8 +140,9 @@ export function CardHeader({
 }
 
 /**
- * Attention / notice strip: tinted icon, text, action ("14 need attention", missing checksum). With a `title`, a
- * notice block instead: the title and its text as one block (the icon on the title's line), and the notice is
+ * Attention / notice strip: tinted icon, text, action ("14 need attention", missing checksum). The children are one
+ * block of text that wraps as a paragraph; a phrase with chips beside it goes in a `v2-notice__row`. With a `title`,
+ * a notice block instead: the title and its text as one block (the icon on the title's line), and the notice is
  * labelled by its title.
  */
 export function Notice({
@@ -181,7 +182,7 @@ export function Notice({
             <div className="v2-notice__text">{children}</div>
           </div>
         ) : (
-          <div className="v2-notice__body">{children}</div>
+          <div className="v2-notice__body v2-notice__text">{children}</div>
         )}
         {action ? <div className="v2-notice__action">{action}</div> : null}
       </div>

@@ -10,15 +10,16 @@ const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
 const UNUSED = { configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 };
+const NO_DEVICES = [UNUSED];
 
 /**
  * Renders the list page; `configs` null: the list answers a 500 (an HTML page, as a proxy in front would).
- * `summary`: Warehouse's row of the sync summary (default: no device uses it).
+ * `sync` is the sync summary's answer (default: no device uses Warehouse). `listed` and `synced` hold the list's and
+ * the device counts' answers until they resolve.
  */
 function open(
   configs: Array<Record<string, unknown>> | null,
-  listed: Promise<void> = Promise.resolve(),
-  summary: object = UNUSED,
+  { listed = Promise.resolve(), sync = NO_DEVICES as unknown, synced = Promise.resolve() } = {},
 ) {
   let list = configs ?? [];
   const fetch = stubApi((path, init) => {
@@ -33,9 +34,7 @@ function open(
     if (p.startsWith('/private/configurations/applications/')) return [];
     if (p === '/private/configurations/7') return { ...WAREHOUSE, extensions: {} };
     if (p === '/private/configurations/2') return { ...TEMPLATE, extensions: {} };
-    if (p === '/private/agent/v1/configurations/syncSummary') {
-      return [summary];
-    }
+    if (p === '/private/agent/v1/configurations/syncSummary') return sync;
     if (p.startsWith('/private/applications/search')) return [];
     return null;
   });
@@ -45,6 +44,7 @@ function open(
       await listed;
       if (!configs) return new Response('<html>Internal Server Error</html>', { status: 500 });
     }
+    if (String(input).includes('/syncSummary')) await synced;
     return base(input, init);
   });
   renderInConsole(<AppRoutes />, { path: '/configurations' });
@@ -84,6 +84,50 @@ describe('configurations list', () => {
     expect(card.getByRole('link', { name: /Edit/ }).getAttribute('href')).toBe('/configurations/7');
     expect(card.getByRole('button', { name: /Duplicate/ })).toBeTruthy();
     expect(card.getByRole('button', { name: 'More for Warehouse' })).toBeTruthy();
+  });
+
+  it('lists custom configurations by how many devices use them, then the built-ins; an unused one draws no bar', async () => {
+    const used = (configurationId: number, total: number) => ({ configurationId, total, inSync: total, outOfSync: 0, unsupported: 0, neverSeen: 0 });
+    let counted = () => {};
+    const fetch = open([TEMPLATE, LOBBY, WAREHOUSE, { id: 9, name: 'Annex', kioskMode: false }], {
+      sync: [used(2, 4), used(7, 3), used(9, 3)],
+      synced: new Promise<void>((r) => (counted = r)),
+    });
+    // The cards wait for the counts they are ordered by, so none moves once shown.
+    await waitFor(() => expect(fetch.mock.calls.some(([input]) => String(input).includes('/syncSummary'))).toBe(true));
+    expect(screen.queryByRole('list', { name: 'Configurations' })).toBeNull();
+    counted();
+    const list = await screen.findByRole('list', { name: 'Configurations' });
+    await loaded();
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
+      'Annex',
+      'Warehouse',
+      'Lobby',
+      'MIUI (Xiaomi Redmi)',
+    ]);
+    const bar = (name: string) => within(list).getByRole('article', { name }).querySelector('.v2-stack');
+    expect(bar('Warehouse')).not.toBeNull();
+    expect(bar('Lobby')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).getByText('Not used by any device yet')).toBeTruthy();
+  });
+
+  it('shows the cards after 2s while the device counts haven’t answered', async () => {
+    let counted = () => {};
+    open([LOBBY, WAREHOUSE], { synced: new Promise<void>((r) => (counted = r)) });
+    await screen.findByRole('status');
+    expect(screen.queryByRole('list', { name: 'Configurations' })).toBeNull();
+    const list = await screen.findByRole('list', { name: 'Configurations' }, { timeout: 4000 });
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Lobby', 'Warehouse']);
+    counted();
+    await loaded();
+  });
+
+  it('shows a failed load under the header, before the toolbar, as the other list pages do', async () => {
+    open(null);
+    const error = await screen.findByRole('alert');
+    await loaded();
+    const search = screen.getByRole('searchbox', { name: 'Search configurations' });
+    expect(error.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('tags a kiosk configuration whose exit PIN predates the 6-to-12-digit rule, and no other', async () => {
@@ -178,7 +222,7 @@ describe('configurations list', () => {
 
   it('New configuration waits for the list, so templates arriving late still get the chooser', async () => {
     let arrive = () => {};
-    open([WAREHOUSE, TEMPLATE], new Promise<void>((r) => (arrive = r)));
+    open([WAREHOUSE, TEMPLATE], { listed: new Promise<void>((r) => (arrive = r)) });
     const button = await screen.findByRole('button', { name: 'New configuration' });
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);
@@ -217,7 +261,7 @@ describe('configurations list', () => {
     ['3 devices', { total: 3, inSync: 3 }, 'Move 3 devices first', '/devices?config=7'],
     ['wiped devices only', { wiped: 2 }, 'Move 2 devices first', '/devices?status=wiped&config=7'],
   ])('offers no delete while %s use it: it links to them instead', async (_, counts, title, href) => {
-    const fetch = open([WAREHOUSE], undefined, { ...UNUSED, ...counts });
+    const fetch = open([WAREHOUSE], { sync: [{ ...UNUSED, ...counts }] });
     await screen.findByRole('link', { name: 'Warehouse' });
     await loaded();
     const more = screen.getByRole('button', { name: 'More for Warehouse' });

@@ -138,7 +138,7 @@ describe('Library “Used in” failing to load', () => {
     retry.focus();
     fireEvent.click(retry);
     // The line stays while it asks again, so focus isn't dropped to the page.
-    expect(within(alert).getByRole('button', { name: 'Retrying…' })).toBe(retry);
+    expect(within(alert).getByRole('button', { name: 'Retrying' })).toBe(retry);
     expect(document.activeElement).toBe(retry);
     expect(await main().findByText('Field Ops', undefined, LOAD)).toBeTruthy();
     await settled();

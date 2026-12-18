@@ -25,6 +25,7 @@ import {
   Callout,
   Card,
   CardHeader,
+  Collapse,
   CopyField,
   Field,
   Grid,
@@ -856,27 +857,33 @@ export function EnrollPage() {
           {address.text}
         </Callout>
       ) : null}
-      {tokError ? (
-        <Callout tone="alert" role="alert" icon={<IconAlert />} className="v2-errorstate">
-          <span className="v2-errorstate__text">{tokError}</span>
-          <Button size="sm" onClick={newCode} disabled={busy}>
-            Retry
-          </Button>
-        </Callout>
-      ) : null}
-      {expired && !busy ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
-          This code has expired. Make a new one before you enroll a device.
-        </Callout>
-      ) : null}
-      {replaced && !(replaced.until && replaced.until <= now) ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
-          {replacedText(replaced)}{' '}
-          <LinkButton tone="inline" onClick={openStop}>
-            Stop all codes
-          </LinkButton>
-        </Callout>
-      ) : null}
+      <Collapse show={!!tokError}>
+        {tokError ? (
+          <Callout tone="alert" role="alert" icon={<IconAlert />} className="v2-errorstate">
+            <span className="v2-errorstate__text">{tokError}</span>
+            <Button size="sm" onClick={newCode} disabled={busy}>
+              Retry
+            </Button>
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!(expired && !busy)}>
+        {expired && !busy ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
+            This code has expired. Make a new one before you enroll a device.
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!(replaced && !(replaced.until && replaced.until <= now))}>
+        {replaced && !(replaced.until && replaced.until <= now) ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
+            {replacedText(replaced)}{' '}
+            <LinkButton tone="inline" onClick={openStop}>
+              Stop all codes
+            </LinkButton>
+          </Callout>
+        ) : null}
+      </Collapse>
       <TabPanel idBase={METHOD_TABS} tabKey={method} className="v2-enroll__panel">
         {method === 'qr' ? (
           <div className="v2-enroll__qrtab">
@@ -1062,11 +1069,13 @@ export function EnrollPage() {
           </>
         }
       >
-        {stopError ? (
-          <Callout tone="alert" role="alert">
-            {stopError}
-          </Callout>
-        ) : null}
+        <Collapse show={!!stopError}>
+          {stopError ? (
+            <Callout tone="alert" role="alert">
+              {stopError}
+            </Callout>
+          ) : null}
+        </Collapse>
       </Modal>
     </>
   );

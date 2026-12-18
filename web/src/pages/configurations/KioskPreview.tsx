@@ -21,7 +21,7 @@ import {
   type KioskColours,
   type Legibility,
 } from '../../data/kioskScrim';
-import { Button, Callout, IconCheckSmall, IconCrossSmall, IconInfo, IconSync, IconWarning, Segmented } from '../../ui';
+import { Button, Callout, Collapse, IconCheckSmall, IconCrossSmall, IconInfo, IconSync, IconWarning, Segmented } from '../../ui';
 import { iconLetter } from '../../data/kioskLabelLines';
 import './kioskFonts.css';
 import './KioskPreview.css';
@@ -319,22 +319,28 @@ export function KioskBackgroundPreview({
           behind it is too bright or busy (solid over texture), and the image is dimmed by at most 30% for the Exit button.
         </p>
       )}
-      {!isPinned && apps.length === 0 ? (
-        <Callout tone="info" icon={<IconInfo size={16} />}>
-          This kiosk has no apps shown in kiosk yet, so devices show only the title and a note to add apps.
-        </Callout>
-      ) : null}
-      {Math.min(width, height) < SOFT_EDGE ? (
-        <Callout tone="info" icon={<IconInfo size={16} />}>
-          The image is {Math.min(width, height)} px on its short side, so it may look soft on large tablets.
-        </Callout>
-      ) : null}
-      {weakViews.length ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />}>
-          In {listNames(weakViews.map((v) => `${DEVICES[v.model].label} ${v.orientation}`.toLowerCase()))}, the image is too bright behind the Exit button
-          for it to stand out at 3:1, even dimmed 30%. A calmer or darker image at the bottom of the screen helps.
-        </Callout>
-      ) : null}
+      <Collapse show={!isPinned && apps.length === 0}>
+        {!isPinned && apps.length === 0 ? (
+          <Callout tone="info" icon={<IconInfo size={16} />}>
+            This kiosk has no apps shown in kiosk yet, so devices show only the title and a note to add apps.
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={Math.min(width, height) < SOFT_EDGE}>
+        {Math.min(width, height) < SOFT_EDGE ? (
+          <Callout tone="info" icon={<IconInfo size={16} />}>
+            The image is {Math.min(width, height)} px on its short side, so it may look soft on large tablets.
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!weakViews.length}>
+        {weakViews.length ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />}>
+            In {listNames(weakViews.map((v) => `${DEVICES[v.model].label} ${v.orientation}`.toLowerCase()))}, the image is too bright behind the Exit button
+            for it to stand out at 3:1, even dimmed 30%. A calmer or darker image at the bottom of the screen helps.
+          </Callout>
+        ) : null}
+      </Collapse>
       <div className="v2-kbg__toolbar">
         <Segmented
           aria-label="Device"

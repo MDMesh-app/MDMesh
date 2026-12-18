@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { submitForcedPasswordReset } from '../api/auth';
 import { ApiError } from '../api/client';
 import { paths } from '../routes';
-import { AuthFooter, AuthLayout, Button, Callout, Field, IconAlert, PasswordInput, RuleList, useRuleMarks, type Rule } from '../ui';
+import { AuthFooter, AuthLayout, Button, Callout, Collapse, Field, IconAlert, PasswordInput, RuleList, useRuleMarks, type Rule } from '../ui';
 import { safeReturnPath } from '../auth/safeReturnPath';
 import { isUnreachable, UNREACHABLE } from './authCommon';
 
@@ -139,11 +139,13 @@ export function SetPasswordPage() {
 
       <RuleList id={RULES_ID} rules={rules} />
 
-      {error ? (
-        <Callout tone="alert" icon={<IconAlert size={16} />} role="alert">
-          {error}
-        </Callout>
-      ) : null}
+      <Collapse show={!!error}>
+        {error ? (
+          <Callout tone="alert" icon={<IconAlert size={16} />} role="alert">
+            {error}
+          </Callout>
+        ) : null}
+      </Collapse>
 
       <div className="v2-login-submit">
         <Button type="submit" variant="primary" size="lg" disabled={!valid} pending={busy} pendingLabel="Saving">

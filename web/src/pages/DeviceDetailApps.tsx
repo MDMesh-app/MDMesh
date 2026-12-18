@@ -3,6 +3,7 @@ import type { Application } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
 import {
+  Collapse,
   breakAfter,
   Button,
   Callout,
@@ -235,11 +236,13 @@ export function AppsTab({
       />
       {scan?.error || scan?.scanning || all.length ? (
         <div className="v2-device-apps__body">
-          {scan?.error ? (
-            <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
-              {scan.error}
-            </Callout>
-          ) : null}
+          <Collapse show={!!scan?.error}>
+            {scan?.error ? (
+              <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
+                {scan.error}
+              </Callout>
+            ) : null}
+          </Collapse>
           {scan?.scanning ? (
             <p className="v2-device-meta" role="status">
               Asking the device for its apps

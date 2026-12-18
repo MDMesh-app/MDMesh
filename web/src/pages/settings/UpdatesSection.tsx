@@ -10,6 +10,7 @@ import {
   Callout,
   Card,
   CardHeader,
+  Collapse,
   CopyField,
   CopyText,
   IconAlert,
@@ -465,21 +466,27 @@ export function UpdatesSection({
         </Callout>
       ) : null}
 
-      {checkMsg ? (
-        <Callout tone="alert" role="alert" icon={<IconAlert />}>
-          {checkMsg}
-        </Callout>
-      ) : null}
-      {s && lastError && !checkMsg ? (
-        <Callout tone="warn" icon={<IconAlert />}>
-          The last check failed: {lastError}
-        </Callout>
-      ) : null}
-      {applyErr !== null ? (
-        <Callout tone="alert" role="alert" icon={<IconAlert />}>
-          The update didn&rsquo;t start{applyErr ? <>: {applyErr}</> : '.'}
-        </Callout>
-      ) : null}
+      <Collapse show={!!checkMsg}>
+        {checkMsg ? (
+          <Callout tone="alert" role="alert" icon={<IconAlert />}>
+            {checkMsg}
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!(s && lastError && !checkMsg)}>
+        {s && lastError && !checkMsg ? (
+          <Callout tone="warn" icon={<IconAlert />}>
+            The last check failed: {lastError}
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={applyErr !== null}>
+        {applyErr !== null ? (
+          <Callout tone="alert" role="alert" icon={<IconAlert />}>
+            The update didn&rsquo;t start{applyErr ? <>: {applyErr}</> : '.'}
+          </Callout>
+        ) : null}
+      </Collapse>
 
       {/* Apply in progress: live phase, polled every 3 s. */}
       {s && running && apply ? (

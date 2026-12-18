@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
 import { paths } from '../routes';
-import { AuthFooter, AuthLayout, Button, Callout, Field, IconAlert, IconCheck, IconClock, Input, PasswordInput } from '../ui';
+import { AuthFooter, AuthLayout, Button, Callout, Collapse, Field, IconAlert, IconCheck, IconClock, Input, PasswordInput } from '../ui';
 import { safeReturnPath } from '../auth/safeReturnPath';
 import { isTooManyAttempts, isUnreachable, TOO_MANY, UNREACHABLE } from './authCommon';
 
@@ -136,11 +136,13 @@ export function LoginPage() {
         />
       </Field>
 
-      {error ? (
-        <Callout tone="alert" icon={<IconAlert size={16} />} role="alert">
-          {error}
-        </Callout>
-      ) : null}
+      <Collapse show={!!error}>
+        {error ? (
+          <Callout tone="alert" icon={<IconAlert size={16} />} role="alert">
+            {error}
+          </Callout>
+        ) : null}
+      </Collapse>
 
       <Button type="submit" variant="primary" size="lg" pending={busy} pendingLabel="Signing in">
         Sign in

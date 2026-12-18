@@ -19,6 +19,7 @@ import {
   Card,
   CardHeader,
   Checkbox,
+  Collapse,
   ErrorState,
   IconAlert,
   IconCanary,
@@ -256,11 +257,13 @@ function CanaryPicker({
           aria-label="Search devices"
           placeholder="Search by number or description"
         />
-        {error ? (
-          <Callout tone="alert" role="alert" icon={<IconAlert />}>
-            {error}
-          </Callout>
-        ) : null}
+        <Collapse show={!!error}>
+          {error ? (
+            <Callout tone="alert" role="alert" icon={<IconAlert />}>
+              {error}
+            </Callout>
+          ) : null}
+        </Collapse>
         {loadErr !== null ? (
           <ErrorState thing="devices" detail={loadErr || undefined} onRetry={() => setRetry((r) => r + 1)} retrying={loading} />
         ) : null}
@@ -474,16 +477,20 @@ export function RolloutSection({
           />
         </Callout>
       ) : null}
-      {loadError ? (
-        <Callout tone="warn" icon={<IconAlert />}>
-          Couldn’t refresh the rollout: {asSentence(rolloutError(new Error(loadError)))}
-        </Callout>
-      ) : null}
-      {err ? (
-        <Callout tone="alert" role="alert" icon={<IconAlert />}>
-          {err}
-        </Callout>
-      ) : null}
+      <Collapse show={!!loadError}>
+        {loadError ? (
+          <Callout tone="warn" icon={<IconAlert />}>
+            Couldn’t refresh the rollout: {asSentence(rolloutError(new Error(loadError)))}
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!err}>
+        {err ? (
+          <Callout tone="alert" role="alert" icon={<IconAlert />}>
+            {err}
+          </Callout>
+        ) : null}
+      </Collapse>
 
       {active ? (
         <>

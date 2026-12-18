@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { managementError, saveRole, type Permission, type UserRole } from '../../api/users';
-import { Button, Callout, Checkbox, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
+import { Button, Callout, Checkbox, Collapse, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
 
 export function RoleEditor({
   open = true,
@@ -57,11 +57,13 @@ export function RoleEditor({
         </>
       }
     >
-      {error && (
-        <Callout tone="alert" role="alert">
-          {error}
-        </Callout>
-      )}
+      <Collapse show={!!error}>
+        {error && (
+          <Callout tone="alert" role="alert">
+            {error}
+          </Callout>
+        )}
+      </Collapse>
       <form
         id="role-form"
         className="v2-users-form"

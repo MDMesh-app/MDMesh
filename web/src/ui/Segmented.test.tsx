@@ -6,23 +6,29 @@ import { render } from '../test/render';
 import { chooseOption } from '../test/select';
 import { Segmented, TriState } from './Segmented';
 
-/** The width the control's box gets, and its options' own widths (jsdom has no layout). */
+/**
+ * The width the control's box gets, and its options' own widths (jsdom has no layout). `liveExtra` widens the live
+ * options (buttons) beyond the unseen measuring copy's (spans), as a rounding the copy doesn't share would.
+ */
 let boxW = 400;
 let optW = 100;
+let liveExtra = 0;
 let observers: Array<() => void> = [];
 const resize = () => act(() => observers.forEach((cb) => cb()));
 
 beforeEach(() => {
   boxW = 400;
   optW = 100;
+  liveExtra = 0;
   observers = [];
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    // The dropdown's box is drawn at the width the options need, capped by what it gets, as the track is.
-    const styled = parseFloat((this as HTMLElement).style?.width ?? '') || Infinity;
+    // A track is drawn at its inline width, else at its options' (a row's own width), capped by what it gets.
+    const opt = (el: Element) => optW + (el.tagName === 'BUTTON' ? liveExtra : 0);
+    const own = () => Array.from(this.children).filter((c) => c.classList.contains('v2-seg__opt')).reduce((w, c) => w + opt(c), 0);
     const width = this.classList.contains('v2-seg')
-      ? Math.min(boxW, styled)
+      ? Math.min(boxW, parseFloat((this as HTMLElement).style?.width ?? '') || own())
       : this.classList.contains('v2-seg__opt')
-        ? optW
+        ? opt(this)
         : 0;
     return { left: 0, right: width, top: 0, bottom: 0, width, height: 0, x: 0, y: 0, toJSON: () => ({}) };
   });
@@ -123,6 +129,38 @@ describe('Segmented that does not fit', () => {
     optW = 90;
     resize();
     expect(screen.getByRole('radio', { name: 'GPS (fresh fix) 3', checked: true })).toBeTruthy();
+  });
+
+  it('settles when the live row and its unseen copy differ by a pixel', () => {
+    // The live options are 1px wider in all (301) than the copy (300), and the box gets 300.2, between the two.
+    // Measuring the live row as a row (301: too wide) and the copy as a dropdown (300: fits) flipped forever (#185).
+    liveExtra = 1 / 3;
+    boxW = 300.2;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<Segmented options={OPTIONS} value="GPS" onChange={() => undefined} aria-label="Location reporting" />);
+    expect(screen.getByRole('radiogroup', { name: 'Location reporting' })).toBeTruthy();
+    resize();
+    resize();
+    expect(screen.getByRole('radiogroup', { name: 'Location reporting' })).toBeTruthy();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('holds its form in the half-pixel between going and coming back', () => {
+    render(<Segmented options={OPTIONS} value="GPS" onChange={() => undefined} aria-label="Location reporting" />);
+    // Short of the 300 it needs by less than half a pixel: rounding, still a row.
+    boxW = 299.6;
+    resize();
+    expect(screen.getByRole('radiogroup')).toBeTruthy();
+    boxW = 299.4;
+    resize();
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    // Back to 299.6: not yet the whole 300, so still a dropdown.
+    boxW = 299.6;
+    resize();
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    boxW = 300;
+    resize();
+    expect(screen.getByRole('radiogroup')).toBeTruthy();
   });
 
   it('names an option by its ariaLabel in the dropdown too', () => {

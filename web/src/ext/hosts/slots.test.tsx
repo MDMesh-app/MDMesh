@@ -196,6 +196,23 @@ describe('overview.card', () => {
     expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg', 'v2-ov-srv']]]);
   });
 
+  it('keeps the fleet summary above Needs attention while a device needs it', async () => {
+    const silent = (path: string, init?: RequestInit): unknown =>
+      new URL(path, 'http://console').pathname.endsWith('/devices/search')
+        ? {
+            devices: { items: [{ ...DEVICES[0], lastUpdate: NOW - 3 * 24 * 3600_000 }, DEVICES[1]], totalItemsCount: 2 },
+            configurations: { 3: { id: 3, name: 'Warehouse' } },
+          }
+        : api(path, init);
+    open('/', { registry: registryOf(), server: silent });
+    await main().findByRole('link', { name: /Back office/ });
+    await settled();
+    const attention = document.querySelector('[aria-labelledby="v2-ov-att"]')!;
+    const fleet = document.getElementById('v2-ov-fleet')!;
+    expect(fleet.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+  });
+
   it('drops a core card when it leaves the registry', async () => {
     open('/', { registry: coreWithout('overview.card:recent-activity') });
     await main().findByText('Configuration in sync');

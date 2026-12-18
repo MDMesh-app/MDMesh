@@ -58,12 +58,6 @@
   overflow-wrap: anywhere;
   text-align: center;
 }
-/* The phone layout keeps its 44px touch target (Button.css). */
-@media (max-width: 860px) {
-  .v2 .v2-device-id__actions .v2-btn {
-    min-height: var(--touch);
-  }
-}
 .v2 .v2-device-name {
   display: flex;
   flex-wrap: wrap;
@@ -313,6 +307,7 @@
 /* The header menu's "All actions" scrolls here and moves focus here. From the keyboard the card shows the focus ring
    (:focus-visible, tokens.css), so the reader sees where they landed; after a pointer it shows none. */
 .v2 .v2-device-actions {
+  container: v2-device-actions / inline-size;
   scroll-margin-top: var(--space-6);
 }
 .v2 .v2-device-actions:focus:not(:focus-visible) {
@@ -336,6 +331,13 @@
 }
 .v2 .v2-device-actions__row:last-child {
   padding-bottom: 0;
+}
+/* Reset and wipe: a closed row at the end. */
+.v2 .v2-device-actions__reset {
+  display: block;
+}
+.v2 .v2-device-actions__reset > .v2-device-actions__tiles {
+  padding-top: var(--space-3);
 }
 .v2 .v2-device-actions__head {
   flex: 0 0 180px;
@@ -438,11 +440,6 @@
   color: var(--secondary);
   overflow-wrap: anywhere;
 }
-/* Control: the quiet way to the full history. */
-.v2 .v2-device-allact {
-  display: flex;
-  justify-content: flex-end;
-}
 
 /* ---- apps tab ---- */
 .v2 .v2-device-apps__body {
@@ -460,7 +457,7 @@
 .v2 .v2-device-apps__search {
   flex: 1 1 220px;
 }
-/* A name or package wraps after its dots (DeviceDetailApps wrapAtDots), and mid-word only when one part is too long
+/* A name or package wraps after its dots (wrapAtDots in ui/AppTile), and mid-word only when one part is too long
    for its line: `anywhere`, unlike `break-word`, also lowers the column's minimum, so the table fits its card. */
 .v2 .v2-device-apps__name {
   overflow-wrap: anywhere;
@@ -595,11 +592,11 @@
   gap: var(--space-3) var(--space-4);
 }
 
-/* ---- narrow screens: the label column goes above the buttons ---- */
-@media (max-width: 860px) {
-  .v2 .v2-device-actions__head {
-    flex-basis: 100%;
-    min-height: 0;
+/* ---- a narrow card: the buttons stay beside the label column while they fit there, and go under it when they don't.
+   Below 516px (the label column, the gap and 320) a 320px basis never fits beside it, so they take their own width. */
+@container v2-device-actions (width < 516px) {
+  .v2 .v2-device-actions__tiles {
+    flex-basis: auto;
   }
 }
 

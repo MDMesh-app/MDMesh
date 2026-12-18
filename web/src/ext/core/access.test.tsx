@@ -81,7 +81,7 @@ describe.each([
   it('the device page: quick actions, remote actions and the rename pencil, its reads kept', async () => {
     open('/devices/WH-1', user);
     const panel = within(await screen.findByRole('tabpanel'));
-    await panel.findByRole('button', { name: 'View all activity' });
+    await panel.findAllByRole('heading', { level: 2 });
     await settled();
     expectShown(screen.queryAllByRole('toolbar', { name: 'Quick actions' }));
     expectShown(panel.queryAllByText('Remote actions'));
@@ -404,7 +404,7 @@ describe('renaming follows edit_device_desc alone', () => {
     ['edit_devices without edit_device_desc', ['edit_devices'], false, true],
   ])('%s', async (_, permissions, rename, actions) => {
     open('/devices/WH-1', custom(permissions));
-    await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'View all activity' });
+    await within(await screen.findByRole('tabpanel')).findAllByRole('heading', { level: 2 });
     await settled();
     expect(screen.queryAllByRole('button', { name: /Rename device/ }).length > 0).toBe(rename);
     expect(screen.queryAllByRole('toolbar', { name: 'Quick actions' }).length > 0).toBe(actions);

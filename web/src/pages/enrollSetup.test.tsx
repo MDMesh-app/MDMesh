@@ -1,9 +1,10 @@
 // Enroll: the QR code carries the chosen configuration's Extra QR parameters, and the Setup fact sums up what they
-// add to it and says which entries stay out of it.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+// add to it and says which entries stay out of it. On a phone the code comes first, without step numbers.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { MOBILE_QUERY } from '../ui/useMediaQuery';
 import { chooseOption } from '../test/select';
 
 // The code's content as text, and every content the page ever drew.
@@ -209,6 +210,29 @@ describe('Enroll: the Setup fact', () => {
     fireEvent.click(main.getByRole('tab', { name: /Token/ }));
     await waitFor(() => expect(main.queryAllByText('Setup').filter((el) => el.tagName !== 'OPTION')).toHaveLength(0), LOAD);
     expect(main.getByText('Configuration', { selector: 'dt, .v2-kv__label, span, div' })).toBeTruthy();
+    await settled();
+  });
+});
+
+describe('Enroll on a phone', () => {
+  const titles = () => Array.from(document.querySelectorAll('.v2-cardhead')).map((h) => h.textContent);
+
+  it('numbers the steps where they read 1 then 2, and drops the numbers where the code comes first', async () => {
+    serve([]);
+    await (await page()).findByRole('heading', { name: 'Enroll the device' });
+    expect(titles().slice(0, 2)).toEqual([
+      expect.stringMatching(/^Step 1 of 2\s*Choose/),
+      expect.stringMatching(/^Step 2 of 2\s*Enroll/),
+    ]);
+    cleanup();
+
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (q: string) => ({ matches: q === MOBILE_QUERY, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    serve([]);
+    await (await page()).findByRole('heading', { name: 'Enroll the device' });
+    expect(titles()[0]).toMatch(/^Enroll the device/);
+    expect(titles().join(' ')).not.toMatch(/Step \d/);
     await settled();
   });
 });

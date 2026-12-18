@@ -83,6 +83,39 @@ describe('the Overview’s Configuration in sync', () => {
   });
 });
 
+describe('the Overview’s headline', () => {
+  const NOW = Date.now();
+  /** A fleet of `online` devices checked in just now and `offline` ones two hours ago. */
+  function fleet(online: number, offline: number) {
+    const items = Array.from({ length: online + offline }, (_, i) => ({
+      id: i + 1,
+      number: `WH-${i + 1}`,
+      lastUpdate: i < online ? NOW : NOW - 2 * 3600_000,
+    }));
+    stubApi((path) =>
+      path.includes('/devices/search') ? { devices: { items, totalItemsCount: items.length }, configurations: {} } : null,
+    );
+    renderInConsole(<AppRoutes />, { path: '/' });
+  }
+  /** The headline's text: the innermost element that ends with the offline count. */
+  const headline = async (offline: number) => {
+    const ends = (_: string, el: Element | null) => el?.textContent?.endsWith(`${offline} devices are offline.`) ?? false;
+    const found = await main().findAllByText(ends);
+    await settled();
+    return found[found.length - 1].textContent;
+  };
+
+  it('calls more than half the fleet online "most"', async () => {
+    fleet(3, 2);
+    expect(await headline(2)).toBe('Most of the fleet is healthy. 2 devices are offline.');
+  });
+
+  it('doesn’t call exactly half "most"', async () => {
+    fleet(2, 2);
+    expect(await headline(2)).toBe('2 devices are offline.');
+  });
+});
+
 describe('the Configurations list', () => {
   it('shows a "—" for each kind’s count while the list loads, then the counts', async () => {
     let answer!: () => void;

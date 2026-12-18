@@ -114,11 +114,10 @@
 .v2 .v2-cardhead__actions > a:hover {
   text-decoration-color: currentColor;
 }
+/* Phones: wrapped lines sit 12px apart, room for both lines' 44px targets (tokens.css) without meeting. */
 @media (max-width: 860px) {
-  .v2 .v2-cardhead__actions > a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--touch);
+  .v2 .v2-cardhead__actions {
+    row-gap: var(--space-3);
   }
 }
 

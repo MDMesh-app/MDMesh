@@ -240,23 +240,6 @@
   cursor: default;
 }
 
-/* Phone layout: every control reaches the 44px touch target (2.5.8 asks 24; 44 is the console's aim on touch). */
-@media (max-width: 860px) {
-  .v2 .v2-iconbtn,
-  .v2 .v2-btn {
-    min-height: var(--touch);
-  }
-  .v2 .v2-linkbtn--strong,
-  .v2 .v2-linkbtn--quiet {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--touch);
-  }
-  .v2 .v2-iconbtn {
-    min-width: var(--touch);
-  }
-}
-
 @media (forced-colors: active) {
   .v2 .v2-btn,
   .v2 .v2-iconbtn {

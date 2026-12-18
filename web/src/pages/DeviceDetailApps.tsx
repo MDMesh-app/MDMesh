@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Application } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
@@ -20,6 +20,7 @@ import {
   Tooltip,
   type Column,
 } from '../ui';
+import { wrapAtDots } from '../ui/AppTile';
 import { appsCsv, byLabel, filterApps, latestScan, scanProgress } from '../data/deviceApps';
 import { DASH } from './deviceDetailFormat';
 
@@ -90,12 +91,6 @@ export function useAppScan(number: string | undefined, history: readonly Command
           : null,
     start: () => void start(),
   };
-}
-
-/** A package name that may wrap after its dots: it has no spaces, so one long name would widen the table. */
-function wrapAtDots(name: string): ReactNode {
-  const parts = name.split('.');
-  return parts.map((part, i) => (i < parts.length - 1 ? [part, '.', <wbr key={i} />] : part));
 }
 
 const COLUMNS: ReadonlyArray<Column<AppInfo>> = [

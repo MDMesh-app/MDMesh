@@ -227,6 +227,70 @@
   "device.connection.syncsNextBatterySaver": {
     "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
   },
+  "device.events.command": {
+    "defaultMessage": "Command"
+  },
+  "device.events.delivered": {
+    "defaultMessage": "Delivered"
+  },
+  "device.events.detail": {
+    "defaultMessage": "Detail"
+  },
+  "device.events.deviceClock": {
+    "defaultMessage": "device clock",
+    "description": "After an event time: the agent stamps events with the device’s own clock, which may be off"
+  },
+  "device.events.finished": {
+    "defaultMessage": "Finished"
+  },
+  "device.events.kind": {
+    "defaultMessage": "Kind"
+  },
+  "device.events.kind.all": {
+    "defaultMessage": "All"
+  },
+  "device.events.kind.apps": {
+    "defaultMessage": "Apps"
+  },
+  "device.events.kind.commands": {
+    "defaultMessage": "Commands"
+  },
+  "device.events.kind.kiosk": {
+    "defaultMessage": "Kiosk"
+  },
+  "device.events.kind.power": {
+    "defaultMessage": "Network & power"
+  },
+  "device.events.kind.problems": {
+    "defaultMessage": "Problems"
+  },
+  "device.events.matching": {
+    "defaultMessage": "{shown} of {total, plural, one {# event} other {# events}}"
+  },
+  "device.events.newest": {
+    "defaultMessage": "Showing the newest {count} events. Older ones aren’t loaded."
+  },
+  "device.events.noMatch": {
+    "defaultMessage": "No events match."
+  },
+  "device.events.queued": {
+    "defaultMessage": "Queued"
+  },
+  "device.events.result": {
+    "defaultMessage": "Result"
+  },
+  "device.events.search": {
+    "defaultMessage": "Search events"
+  },
+  "device.events.searchHint": {
+    "defaultMessage": "Search label, detail or type"
+  },
+  "device.events.time": {
+    "defaultMessage": "Time"
+  },
+  "device.events.type": {
+    "defaultMessage": "Type"
+  },
   "device.kiosk.blocked.themeLoading": {
     "defaultMessage": "The configuration’s kiosk look is still loading."
   },

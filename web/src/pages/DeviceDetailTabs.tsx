@@ -1,7 +1,7 @@
-import { useId, type ReactNode } from 'react';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { useId, useState, type ReactNode } from 'react';
+import { FormattedMessage, defineMessage, defineMessages, useIntl } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
-import type { DeviceEvent } from '../api/events';
+import { EVENTS_LIMIT, type DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
 import type { TelemetrySnapshot } from '../api/telemetry';
 import { DO_NOT_TRACK_HINT } from '../api/locationTracking';
@@ -36,18 +36,23 @@ import {
   SkeletonFacts,
   SkeletonRows,
   RelativeTime,
+  SearchInput,
   Segmented,
+  Select,
+  ShowMore,
   type KeyValueItem,
 } from '../ui';
-import { CommandsCard } from './DeviceDetailControl';
+import { CommandsCard, commandByLabel } from './DeviceDetailControl';
 import { LocationMap } from '../ui/LocationMap';
 import { field, useSavedView } from '../data/useSavedView';
-import { eventDetail, eventLabel } from '../data/deviceActivity';
+import { commandBy, commandName, eventDetail, eventLabel, parseCommandResult } from '../data/deviceActivity';
 import { setupWaitMessages } from '../data/kiosk';
 import {
   DASH,
   capitalise,
+  eventInKind,
   eventTone,
+  type EventKind,
   fixesCount,
   fmtBytes,
   fmtStorage,
@@ -375,6 +380,88 @@ export function EventIcon({ type }: { type: string }) {
   }
 }
 
+/** Events show 50 at a time; Show more adds 50. */
+const EVENTS_PAGE = 50;
+
+const eventKindLabels = defineMessages({
+  all: { id: 'device.events.kind.all', defaultMessage: 'All' },
+  problems: { id: 'device.events.kind.problems', defaultMessage: 'Problems' },
+  apps: { id: 'device.events.kind.apps', defaultMessage: 'Apps' },
+  kiosk: { id: 'device.events.kind.kiosk', defaultMessage: 'Kiosk' },
+  power: { id: 'device.events.kind.power', defaultMessage: 'Network & power' },
+  commands: { id: 'device.events.kind.commands', defaultMessage: 'Commands' },
+});
+
+const eventMessages = defineMessages({
+  search: { id: 'device.events.search', defaultMessage: 'Search events' },
+  searchHint: { id: 'device.events.searchHint', defaultMessage: 'Search label, detail or type' },
+  kind: { id: 'device.events.kind', defaultMessage: 'Kind' },
+  noMatch: { id: 'device.events.noMatch', defaultMessage: 'No events match.' },
+  time: { id: 'device.events.time', defaultMessage: 'Time' },
+  deviceClock: {
+    id: 'device.events.deviceClock',
+    defaultMessage: 'device clock',
+    description: 'After an event time: the agent stamps events with the device’s own clock, which may be off',
+  },
+  type: { id: 'device.events.type', defaultMessage: 'Type' },
+  detail: { id: 'device.events.detail', defaultMessage: 'Detail' },
+  command: { id: 'device.events.command', defaultMessage: 'Command' },
+  queued: { id: 'device.events.queued', defaultMessage: 'Queued' },
+  delivered: { id: 'device.events.delivered', defaultMessage: 'Delivered' },
+  finished: { id: 'device.events.finished', defaultMessage: 'Finished' },
+  result: { id: 'device.events.result', defaultMessage: 'Result' },
+});
+const eventsNewest = defineMessage<{ count: number }>({
+  id: 'device.events.newest',
+  defaultMessage: 'Showing the newest {count} events. Older ones aren’t loaded.',
+});
+const eventsMatching = defineMessage<{ shown: number; total: number }>({
+  id: 'device.events.matching',
+  defaultMessage: '{shown} of {total, plural, one {# event} other {# events}}',
+});
+
+const EXACT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZoneName: 'short',
+};
+
+/** What an event row opens to: its exact time, raw type and detail, and the command a result is about. */
+function EventMore({ event, commands }: { event: DeviceEvent; commands: readonly CommandHistoryItem[] }) {
+  const intl = useIntl();
+  const m = eventMessages;
+  const exact = (ms: number) => intl.formatDate(ms, EXACT);
+  const items: KeyValueItem[] = [
+    {
+      key: 'time',
+      label: intl.formatMessage(m.time),
+      value: `${exact(event.ts)} · ${intl.formatMessage(m.deviceClock)}`,
+    },
+    { key: 'type', label: intl.formatMessage(m.type), value: event.type, mono: true },
+  ];
+  if (event.detail) items.push({ key: 'detail', label: intl.formatMessage(m.detail), value: event.detail });
+  const r = event.type === 'commandResult' ? parseCommandResult(event.detail) : null;
+  const c = r ? commands.find((x) => String(x.id) === r.id) : undefined;
+  if (c) {
+    const name = `${commandName(c.type)} #${c.id} · ${commandByLabel(intl, commandBy(c))}`;
+    items.push({ key: 'command', label: intl.formatMessage(m.command), value: name });
+    const times = [
+      ['queued', c.createdAt],
+      ['delivered', c.deliveredAt],
+      ['finished', c.completedAt],
+    ] as const;
+    for (const [key, at] of times) {
+      if (at) items.push({ key, label: intl.formatMessage(m[key]), value: exact(at) });
+    }
+    if (c.detail) items.push({ key: 'result', label: intl.formatMessage(m.result), value: c.detail });
+  }
+  return <KeyValueList variant="facts" className="v2-device-evmore" items={items} />;
+}
+
 export function ActivityTab({
   events,
   eventsLoaded,
@@ -390,6 +477,16 @@ export function ActivityTab({
 }) {
   const intl = useIntl();
   const titleId = useId();
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<EventKind | ''>('');
+  const [shown, setShown] = useState(EVENTS_PAGE);
+  // Search and filter work on what is loaded: the label and detail as shown, and the raw type.
+  const q = query.trim().toLowerCase();
+  const rows = events
+    .map((e) => ({ e, label: eventLabel(intl, e.type), detail: eventDetail(e, { commands }) }))
+    .filter(({ e }) => !kind || eventInKind(e, kind))
+    .filter(({ e, label, detail }) => !q || [label, detail, e.type].some((t) => t?.toLowerCase().includes(q)));
+  const filtered = !!(q || kind);
   return (
     <>
       <Card padding="list" clip aria-labelledby={titleId}>
@@ -397,26 +494,75 @@ export function ActivityTab({
           inset
           title="Events"
           titleId={titleId}
-          actions={events.length ? <span className="v2-device-meta">{events.length} event{events.length === 1 ? '' : 's'}</span> : null}
+          actions={
+            !events.length ? null : filtered ? (
+              <span className="v2-device-meta">
+                {intl.formatMessage(eventsMatching, { shown: rows.length, total: events.length })}
+              </span>
+            ) : (
+              <span className="v2-device-meta">{events.length} event{events.length === 1 ? '' : 's'}</span>
+            )
+          }
         />
+        {events.length ? (
+          <div className="v2-device-apps__body">
+            <div className="v2-device-apps__tools">
+              <SearchInput
+                className="v2-device-apps__search"
+                aria-label={intl.formatMessage(eventMessages.search)}
+                placeholder={intl.formatMessage(eventMessages.searchHint)}
+                value={query}
+                onChange={(v) => {
+                  setQuery(v);
+                  setShown(EVENTS_PAGE);
+                }}
+              />
+              <Select
+                size="sm"
+                aria-label={intl.formatMessage(eventMessages.kind)}
+                value={kind}
+                onChange={(e) => {
+                  setKind(e.target.value as EventKind | '');
+                  setShown(EVENTS_PAGE);
+                }}
+              >
+                {(['', 'problems', 'apps', 'kiosk', 'power', 'commands'] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {intl.formatMessage(eventKindLabels[k || 'all'])}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        ) : null}
         {!eventsLoaded && !events.length ? (
           <SkeletonRows compact count={4} label="Loading events" />
-        ) : events.length ? (
-          <ActivityList aria-label="Device events">
-            {events.map((e) => {
-              const detail = eventDetail(e, { commands });
-              return (
+        ) : rows.length ? (
+          <>
+            <ActivityList aria-label="Device events">
+              {rows.slice(0, shown).map(({ e, label, detail }) => (
                 <ActivityRow
                   key={e.id}
                   icon={<EventIcon type={e.type} />}
                   tone={eventTone(e.type)}
-                  who={eventLabel(intl, e.type)}
+                  who={label}
                   what={detail ? <span className="v2-device-evdetail">{detail}</span> : ''}
                   when={<RelativeTime value={e.ts} />}
+                  more={<EventMore event={e} commands={commands} />}
                 />
-              );
-            })}
-          </ActivityList>
+              ))}
+            </ActivityList>
+            {rows.length > shown ? <ShowMore onClick={() => setShown((n) => n + EVENTS_PAGE)} /> : null}
+            {events.length >= EVENTS_LIMIT && rows.length <= shown ? (
+              <p className="v2-device-meta v2-device-evnewest">
+                {intl.formatMessage(eventsNewest, { count: events.length })}
+              </p>
+            ) : null}
+          </>
+        ) : events.length ? (
+          <p className="v2-device-meta v2-device-evnewest" role="status">
+            {intl.formatMessage(eventMessages.noMatch)}
+          </p>
         ) : (
           <div className="v2-device-cmds__empty">
             <EmptyState bare icon={<IconHistory />} title="No events yet">

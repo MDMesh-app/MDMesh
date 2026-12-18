@@ -738,3 +738,7 @@
 .v2 .v2-device-id .v2-device-presence > [aria-hidden='true'] {
   display: none;
 }
+/* Events: the line under the list (the newest 200, or no match) lines up with the rows' text. */
+.v2 .v2-device-evnewest {
+  padding: var(--space-2) var(--card-pad) var(--space-3);
+}

@@ -820,7 +820,7 @@ const byMessages = defineMessages<{
   unrecorded: { id: 'device.commands.by.unrecorded', defaultMessage: 'sender not recorded' },
 });
 
-function commandByLabel(intl: IntlShape, by: CommandBy): string {
+export function commandByLabel(intl: IntlShape, by: CommandBy): string {
   switch (by.kind) {
     case 'person':
       return by.as

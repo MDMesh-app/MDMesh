@@ -61,6 +61,12 @@
 .v2 .v2-configs-card {
   gap: var(--space-3);
 }
+/* The card just saved settles into place once on the way back to the list: a lift and a fade, no scale. */
+.v2 .v2-configs-card--settle {
+  --pop-from: var(--lift);
+  --scale-in: 1;
+  animation: v2-pop-in var(--dur-enter) var(--ease) both;
+}
 .v2 .v2-configs-card__top {
   display: flex;
   align-items: flex-start;

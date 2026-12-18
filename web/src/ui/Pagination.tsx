@@ -90,7 +90,7 @@ export function ShowMore({
   onClick,
   busy,
   label = 'Show more',
-  busyLabel = 'Loading…',
+  busyLabel = 'Loading',
 }: {
   onClick: () => void;
   busy?: boolean;

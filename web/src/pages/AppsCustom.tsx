@@ -619,7 +619,7 @@ export function AppsCustom({
                   icon={saved ? <IconCheck size={16} /> : <IconPlus size={16} />}
                   disabled={addDisabled}
                   pending={savingToLibrary}
-                  pendingLabel="Adding…"
+                  pendingLabel="Adding"
                   onClick={() => void saveToLibrary()}
                 >
                   {saved ? 'In library' : 'Add to library'}

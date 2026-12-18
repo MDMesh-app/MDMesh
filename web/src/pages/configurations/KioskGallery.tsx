@@ -194,11 +194,11 @@ export function KioskGallery({
           })}
         </ul>
         {items.length < total ? (
-          <Button size="sm" onClick={() => void loadUpTo(items.length + PAGE)} pending={loading} pendingLabel="Loading…">
+          <Button size="sm" onClick={() => void loadUpTo(items.length + PAGE)} pending={loading} pendingLabel="Loading">
             {`Show more (${total - items.length})`}
           </Button>
         ) : loading && items.length === 0 ? (
-          <SkeletonRows count={3} compact label="Loading images…" />
+          <SkeletonRows count={3} compact label="Loading images" />
         ) : null}
       </div>
     </Modal>

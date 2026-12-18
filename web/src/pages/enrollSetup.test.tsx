@@ -175,7 +175,7 @@ describe('Enroll: the Setup fact', () => {
       return new Response(JSON.stringify({ status: 'OK', message: null, data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    expect(await setupFact(/Loading the configurations…/)).not.toMatch(/Not added/);
+    expect(await setupFact(/Loading the configurations/)).not.toMatch(/Not added/);
     release();
     await setupFact(/Not added: choose a configuration/);
     await settled();

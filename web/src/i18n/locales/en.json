@@ -76,7 +76,7 @@
     "defaultMessage": "Not part of a configuration: a kiosk won’t show it, and new or reset devices won’t get it."
   },
   "apps.deploy.pending": {
-    "defaultMessage": "Deploying…"
+    "defaultMessage": "Deploying"
   },
   "apps.deploy.version": {
     "defaultMessage": "· version {name}"
@@ -391,7 +391,7 @@
     "defaultMessage": "Setup"
   },
   "enroll.setup.loading": {
-    "defaultMessage": "Loading the configurations…"
+    "defaultMessage": "Loading the configurations"
   },
   "enroll.setup.mobileData": {
     "defaultMessage": "mobile data"

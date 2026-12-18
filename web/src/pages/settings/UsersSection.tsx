@@ -429,7 +429,7 @@ export function UsersSection({
               size="lg"
               disabled={shownDelete?.kind === 'user' && !deletePassword}
               pending={busy}
-              pendingLabel="Deleting…"
+              pendingLabel="Deleting"
               onClick={() => void confirmDelete()}
             >
               {shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}

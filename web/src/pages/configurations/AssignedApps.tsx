@@ -194,7 +194,7 @@ export function AssignedApps({
       ) : null}
       {!ready && !error ? (
         <div className="v2-cfged-apps__loading">
-          <SkeletonRows count={3} compact label="Loading the assigned apps…" />
+          <SkeletonRows count={3} compact label="Loading the assigned apps" />
         </div>
       ) : (
         <Table<ConfigApp>

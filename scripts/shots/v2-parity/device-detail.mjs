@@ -371,7 +371,7 @@ for (const slowLookup of [true, false]) {
     return json(route, [{ lat: 1.11111, lon: 2.22222, accuracy: 5, provider: 'gps', capturedAt: now - 60_000 }]);
   });
   await r.goto(`${base}/devices/${A}`);
-  if (slowLookup) await r.getByText('Loading device…').waitFor({ timeout: 4000 }).catch(() => {});
+  if (slowLookup) ok(await r.getByText('Loading device', { exact: true }).waitFor({ state: 'attached', timeout: 4000 }).then(() => true, () => false), 'race (slow lookup): A shows Loading device first');
   else await heading(r);
   await spaGo(r, '/devices/FIELD-1242');
   ok(await r.getByRole('heading', { level: 1, name: 'Field tablet — North' }).waitFor({ timeout: 12000 }).then(() => true, () => false), `race (${slowLookup ? 'slow lookup' : 'slow data'}): B opens`);

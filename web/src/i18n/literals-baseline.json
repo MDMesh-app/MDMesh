@@ -36,7 +36,7 @@
   "src/pages/AppsFdroid.tsx": 24,
   "src/pages/AppsLibrary.tsx": 73,
   "src/pages/AppsPage.tsx": 7,
-  "src/pages/ConfigEditorPage.tsx": 103,
+  "src/pages/ConfigEditorPage.tsx": 102,
   "src/pages/ConfigurationsPage.tsx": 31,
   "src/pages/DeviceDetailApps.tsx": 26,
   "src/pages/DeviceDetailControl.tsx": 99,

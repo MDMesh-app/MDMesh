@@ -385,7 +385,7 @@ export function UpdatesSection({
               {s.checkedAt ? <RelativeTime value={s.checkedAt} style="long" prefix="Checked " /> : 'Not checked yet'}
             </span>
             {canManage ? (
-              <Button size="sm" onClick={() => void checkNow()} disabled={running} pending={checking} pendingLabel="Checking…">
+              <Button size="sm" onClick={() => void checkNow()} disabled={running} pending={checking} pendingLabel="Checking">
                 Check now
               </Button>
             ) : null}
@@ -821,7 +821,7 @@ export function UpdatesSection({
             <Button ref={cancelRef} size="lg" onClick={() => setConfirming(false)} disabled={starting}>
               Cancel
             </Button>
-            <Button variant="primary" size="lg" onClick={() => void applyNow()} pending={starting} pendingLabel="Starting…">
+            <Button variant="primary" size="lg" onClick={() => void applyNow()} pending={starting} pendingLabel="Starting">
               Update now
             </Button>
           </>

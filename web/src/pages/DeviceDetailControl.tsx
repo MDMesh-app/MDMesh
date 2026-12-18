@@ -278,7 +278,7 @@ export function ConfigPanel({
       b: (chunks) => <strong>{chunks}</strong>,
       updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
     });
-  } else if (verdict.label === 'Applying…') {
+  } else if (verdict.label === 'Applying') {
     tone = 'idle';
     title = 'Applying configuration';
     text = <>{strongName} is on its way to the device.</>;

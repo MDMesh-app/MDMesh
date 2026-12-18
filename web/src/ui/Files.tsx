@@ -51,7 +51,7 @@ export function FileDropZone({
   buttonLabel = 'Choose a file',
   disabled,
   busy,
-  busyLabel = 'Reading the file…',
+  busyLabel = 'Reading the file',
   progress,
   onCancel,
   error,

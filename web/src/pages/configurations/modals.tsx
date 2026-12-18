@@ -187,7 +187,7 @@ function CopyForm({
           disabled={!trimName(name)}
           disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
           pending={busy}
-          pendingLabel="Duplicating…"
+          pendingLabel="Duplicating"
         >
           Duplicate
         </Button>
@@ -283,7 +283,7 @@ export function DeleteConfigModal({
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting…">
+          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting">
             Delete configuration
           </Button>
         </>

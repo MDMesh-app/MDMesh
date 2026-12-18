@@ -82,7 +82,7 @@ describe('Sign in', () => {
 
     signInWith('admin', 'wrong');
     // A disabled button drops focus to the page, so Tab would start over from the top.
-    const button = screen.getByRole('button', { name: 'Signing in…' });
+    const button = screen.getByRole('button', { name: 'Signing in' });
     expect(button.hasAttribute('disabled')).toBe(false);
     expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(button);

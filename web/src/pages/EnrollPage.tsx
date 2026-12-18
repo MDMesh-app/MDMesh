@@ -245,7 +245,7 @@ const setupMessages = defineMessages({
   mobileData: { id: 'enroll.setup.mobileData', defaultMessage: 'mobile data' },
   hiddenWifi: { id: 'enroll.setup.hiddenWifi', defaultMessage: 'hidden Wi-Fi' },
   nothing: { id: 'enroll.setup.nothing', defaultMessage: 'Nothing added' },
-  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations…' },
+  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations' },
 });
 const setupWifiLeftOut = defineMessage<{ count: number }>({
   id: 'enroll.setup.wifiLeftOut',
@@ -570,7 +570,7 @@ export function EnrollPage() {
   let expiresValue: ReactNode = busy ? (
     <>
       <Skeleton width="12em" />
-      <span className="v2-visually-hidden">Making a code…</span>
+      <span className="v2-visually-hidden">Making a code</span>
     </>
   ) : (
     '—'
@@ -650,7 +650,7 @@ export function EnrollPage() {
       <Field label="Configuration" help={configHelp}>
         <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)} disabled={configs === null}>
           {configs === null ? (
-            <option value={cfgId}>Loading configurations…</option>
+            <option value={cfgId}>Loading configurations</option>
           ) : (
             <>
               <option value="">{SERVER_SETTING}</option>
@@ -797,7 +797,7 @@ export function EnrollPage() {
           {busy ? (
             <>
               <Skeleton height="100%" className="v2-enroll__qrskel" />
-              <span className="v2-visually-hidden">Making a code…</span>
+              <span className="v2-visually-hidden">Making a code</span>
             </>
           ) : expired ? (
             'This code has expired.'
@@ -806,7 +806,7 @@ export function EnrollPage() {
           )}
         </div>
         <div className="v2-qr__actions">
-          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code…">
+          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code">
             New code
           </Button>
         </div>
@@ -894,7 +894,7 @@ export function EnrollPage() {
             ) : busy ? (
               <div role="status" className="v2-enroll__tokenwait">
                 <Skeleton height="control" />
-                <span className="v2-visually-hidden">Making a token…</span>
+                <span className="v2-visually-hidden">Making a token</span>
               </div>
             ) : (
               <span className="v2-enroll__tokenwait" role="status">
@@ -902,7 +902,7 @@ export function EnrollPage() {
               </span>
             )}
             <div>
-              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token…">
+              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token">
                 New token
               </Button>
             </div>
@@ -1047,7 +1047,7 @@ export function EnrollPage() {
               size="lg"
               variant="danger-primary"
               pending={stopping}
-              pendingLabel="Stopping…"
+              pendingLabel="Stopping"
               onClick={() => void stopAll()}
             >
               Stop all codes

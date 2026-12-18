@@ -307,7 +307,7 @@ export function DeviceKioskDialog({
             disabled={!!blocker}
             disabledReason={blocker}
             pending={busy}
-            pendingLabel="Sending…"
+            pendingLabel="Sending"
             onClick={() => void apply()}
           >
             {selected.size ? `Enter kiosk with ${selected.size} app${selected.size === 1 ? '' : 's'}` : 'Enter kiosk'}
@@ -370,10 +370,10 @@ export function DeviceKioskDialog({
           ) : null}
           {source === 'device' && apps ? (
             <>
-              <Button size="md" pending={loadingIcons} pendingLabel="Loading icons…" onClick={() => void loadDeviceIcons()}>
+              <Button size="md" pending={loadingIcons} pendingLabel="Loading icons" onClick={() => void loadDeviceIcons()}>
                 Load icons
               </Button>
-              <Button size="md" pending={scanning} pendingLabel="Scanning…" onClick={() => void scan()}>
+              <Button size="md" pending={scanning} pendingLabel="Scanning" onClick={() => void scan()}>
                 Re-scan
               </Button>
             </>
@@ -395,11 +395,11 @@ export function DeviceKioskDialog({
         {source === 'device' && !apps ? (
           <div className="v2-device-kiosk__scan">
             <Button variant="primary" size="lg" disabled={scanning} onClick={() => void scan()}>
-              {scanning ? 'Scanning device…' : 'Scan device apps'}
+              {scanning ? 'Scanning device' : 'Scan device apps'}
             </Button>
             {scanning ? (
               <p className="v2-device-kiosk__note" role="status">
-                Asking the device for its installed apps…
+                Asking the device for its installed apps
               </p>
             ) : null}
             {scanErr ? (
@@ -591,7 +591,7 @@ export function ConfiguredKioskDialog({
           <Button size="lg" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" pending={busy} pendingLabel="Sending…" onClick={() => void send()}>
+          <Button size="lg" variant="primary" pending={busy} pendingLabel="Sending" onClick={() => void send()}>
             Return to kiosk
           </Button>
         </>

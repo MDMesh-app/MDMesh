@@ -197,7 +197,7 @@ function DeviceName({
         />
         <div className="v2-device-rename__actions">
           <Button type="submit" variant="primary" size="md" disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? 'Saving' : 'Save'}
           </Button>
           <Button size="md" disabled={saving} onClick={cancel}>
             Cancel
@@ -889,7 +889,7 @@ export function DeviceDetailPage() {
       ),
     };
   } else if (!kiosk) {
-    kioskReturn = { offered: true, disabled: true, onReturn: openReturn, hint: `Loading the kiosk that ${cfgMid} defines…` };
+    kioskReturn = { offered: true, disabled: true, onReturn: openReturn, hint: `Loading the kiosk that ${cfgMid} defines` };
   } else if (kiosk.apps.length === 0) {
     kioskReturn = {
       offered: true,
@@ -922,7 +922,7 @@ export function DeviceDetailPage() {
         <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
         {/* The page's own shape at its own size, so nothing moves when the device arrives. */}
         <div className="v2-device-cols" role="status" aria-busy="true">
-          <span className="v2-visually-hidden">Loading device…</span>
+          <span className="v2-visually-hidden">Loading device</span>
           <Card className="v2-device-id">
             <Skeleton width="60%" />
             <Skeleton width="80%" height="var(--lh-page)" />

@@ -192,7 +192,7 @@ export function AppsTab({
         className="v2-device-apps__scan"
         icon={<IconSync />}
         pending={scan.scanning}
-        pendingLabel="Scanning…"
+        pendingLabel="Scanning"
         onClick={scan.start}
       >
         Scan now
@@ -242,7 +242,7 @@ export function AppsTab({
           ) : null}
           {scan?.scanning ? (
             <p className="v2-device-meta" role="status">
-              Asking the device for its apps…
+              Asking the device for its apps
             </p>
           ) : null}
           {all.length ? (

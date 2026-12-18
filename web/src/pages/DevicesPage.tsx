@@ -821,7 +821,7 @@ export function DevicesPage() {
         {status === 'attention' && check === 'failed'
           ? 'The configuration sync state could not be loaded, so devices that need attention can’t be found.'
           : status === 'attention' && check === 'pending'
-            ? 'Still checking which devices need attention…'
+            ? 'Still checking which devices need attention'
             : status === 'all' && baseFiltered.some((d) => presence(d) === 'wiped')
               ? 'Wiped devices show under Wiped.'
               : undefined}
@@ -879,7 +879,7 @@ export function DevicesPage() {
   if (!settled && !(error && devices.length === 0)) {
     body = (
       <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices…" />
+        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices" />
       </Card>
     );
   } else if (error && devices.length === 0) {

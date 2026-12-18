@@ -647,9 +647,10 @@ describe('the configuration editor', () => {
     for (const label of ['Kiosk mode', 'Home button', 'System info', 'Lock hardware buttons']) {
       expect(row(label)?.classList.contains('v2-cfged-row--under'), label).toBe(false);
     }
-    // The focal point picker, inside the background image's row, goes under its own label the same way.
+    // Fit and the focal point picker, inside the background image's row, go under their own labels the same way.
+    expect([...document.querySelectorAll('.v2-kbp__row .v2-kbp__label')].map((l) => l.textContent)).toEqual(['Fit', 'Focal point']);
     const css = readFileSync(resolve(import.meta.dirname, 'KioskPlacement.css'), 'utf8');
-    expect(css.match(/\.v2-kbp__row--top > \.v2-kbp__label \{([^}]*)\}/)?.[1] ?? '').toMatch(/flex-basis:\s*100%/);
+    expect(css.match(/\.v2 \.v2-kbp__label \{([^}]*)\}/)?.[1] ?? '').toMatch(/flex-basis:\s*100%/);
   });
 
   it('asks for nothing without an image', async () => {

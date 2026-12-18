@@ -1,5 +1,7 @@
 // Settings → Agent rollout against a stubbed API: Finish instead of a promote that would reach nobody, and the
 // "current on every device" note checked again while no rollout runs.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
@@ -148,6 +150,17 @@ describe('Agent rollout: a rollout newer than the server', () => {
     const cancel = main().getByRole('button', { name: 'Cancel rollout' });
     expect(promote.nextElementSibling).toBe(cancel);
     expect(note.compareDocumentPosition(promote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('keeps Cancel beside Promote on a narrow phone: the pair never wraps, their labels do', () => {
+    // jsdom lays nothing out, so this reads the rule (measured in Chromium at 320, 360 and 390).
+    const css = readFileSync(resolve(import.meta.dirname, '../SettingsPage.css'), 'utf8');
+    const rule = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
+    expect(rule('.v2 .v2-settings-promote__actions')).not.toMatch(/flex-wrap:\s*wrap/);
+    const buttons = rule('.v2 .v2-settings-promote__actions > .v2-btn');
+    expect(buttons).toMatch(/white-space:\s*normal/);
+    expect(buttons).toMatch(/min-width:\s*0/);
+    expect(buttons).toMatch(/height:\s*auto/);
+    expect(rule('.v2 .v2-settings-promote__actions > .v2-btn + .v2-btn')).toMatch(/flex-shrink:\s*0/);
   });
   it('is not marked on a server that runs the rollout’s release', async () => {
     const fetch = open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null));

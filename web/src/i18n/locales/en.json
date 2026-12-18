@@ -777,6 +777,10 @@
   "settings.updates.updaterUpdating": {
     "defaultMessage": "The updater is updating itself to {version}."
   },
+  "shell.nav.close": {
+    "defaultMessage": "Close navigation",
+    "description": "Phone layout: the button that closes the menu drawer"
+  },
   "sidebar.account": {
     "defaultMessage": "Account:",
     "description": "Read before the user’s name"

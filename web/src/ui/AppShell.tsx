@@ -1,17 +1,26 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { defineMessages, useIntl } from 'react-intl';
 import { Outlet, useLocation } from 'react-router';
 import { ConnectionNotice } from './ConnectionNotice';
 import { ReloadPrompt } from './ReloadPrompt';
 import { SupervisorProvider } from '../data/useSupervisor';
 import { WhatsNewProvider } from '../whatsnew/WhatsNew';
 import { IconButton } from './Button';
-import { IconMenu } from './icons';
+import { IconClose, IconMenu } from './icons';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
 import { MOBILE_QUERY, useMediaQuery } from './useMediaQuery';
 import { cx } from './cx';
 import './AppShell.css';
+
+const m = defineMessages({
+  closeNav: {
+    id: 'shell.nav.close',
+    defaultMessage: 'Close navigation',
+    description: 'Phone layout: the button that closes the menu drawer',
+  },
+});
 
 /** What a page shows while its chunk downloads the first time (later visits keep the previous page meanwhile). */
 function PageSkeleton() {
@@ -26,7 +35,7 @@ function PageSkeleton() {
   );
 }
 
-/** How long a #hash target is kept in view while the page above it is still loading. */
+/** How long a #hash target is kept in view, and a navigation waits for the page's heading, while the page loads. */
 const HASH_SETTLE_MS = 4000;
 
 function focusTarget(el: HTMLElement) {
@@ -93,6 +102,7 @@ function useHashTarget(main: RefObject<HTMLElement | null>) {
  * sidebar as an off-canvas drawer over a scrim (Escape, scrim click and navigation close it; focus moves in and back).
  */
 export function AppShell() {
+  const intl = useIntl();
   const location = useLocation();
   const mobile = useMediaQuery(MOBILE_QUERY);
   const [open, setOpen] = useState(false);
@@ -115,15 +125,38 @@ export function AppShell() {
     setOpen(false);
   }, [location.pathname]);
 
+  // A navigation moves focus off the link to the new page's heading, where a page load puts a screen reader: to main
+  // at once, then to the h1 when the page shows it (a first visit's chunk or data may still be on its way), unless
+  // something else has taken focus by then. Not the first page, nor a #hash link (useHashTarget focuses its target),
+  // and only once the drawer has closed: the page is inert while it's open.
+  const arrived = useRef(location.pathname);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (open || !main || arrived.current === location.pathname) return;
+    arrived.current = location.pathname;
+    if (location.hash) return;
+    main.focus({ preventScroll: true });
+    const until = performance.now() + HASH_SETTLE_MS;
+    let frame = 0;
+    const find = () => {
+      if (document.activeElement !== main) return;
+      const heading = main.querySelector<HTMLElement>('h1');
+      if (heading) focusTarget(heading);
+      else if (performance.now() < until) frame = requestAnimationFrame(find);
+    };
+    find();
+    return () => cancelAnimationFrame(frame);
+  }, [location.pathname, location.hash, open]);
+
   // Leaving the mobile layout closes it too.
   useEffect(() => {
     if (!mobile) setOpen(false);
   }, [mobile]);
 
-  // Escape closes; focus moves into the drawer on open and back to the menu button on close.
+  // Escape closes; focus moves to the drawer's first link on open and back to the menu button on close.
   useEffect(() => {
     if (!open) return;
-    drawerRef.current?.querySelector<HTMLElement>('a[href], button')?.focus();
+    drawerRef.current?.querySelector<HTMLElement>('nav a[href], nav button')?.focus();
     const onKey = (e: KeyboardEvent) => {
       // An Escape a menu or dialog inside the drawer already used (it prevents the default) closes only that.
       if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false);
@@ -151,6 +184,13 @@ export function AppShell() {
             inert={hidden || undefined}
             aria-hidden={hidden || undefined}
           >
+            {/* The menu button is under the drawer and inert with the page, so the drawer has its own way out: first in
+                its Tab order, one Shift+Tab back from the first link, where opening puts focus. */}
+            {mobile ? (
+              <IconButton size="md" label={intl.formatMessage(m.closeNav)} className="v2-shell__close" onClick={() => setOpen(false)}>
+                <IconClose />
+              </IconButton>
+            ) : null}
             <Sidebar id="v2-sidebar" onNavigate={() => setOpen(false)} />
           </div>
           {mobile ? (
@@ -162,7 +202,7 @@ export function AppShell() {
                 <IconButton
                   ref={menuRef}
                   size="md"
-                  label={open ? 'Close navigation' : 'Open navigation'}
+                  label={open ? intl.formatMessage(m.closeNav) : 'Open navigation'}
                   aria-expanded={open}
                   aria-controls="v2-sidebar"
                   onClick={() => setOpen((v) => !v)}

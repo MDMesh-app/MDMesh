@@ -70,7 +70,7 @@
   "src/pages/users/UserEditor.tsx": 34,
   "src/pages/users/UsersSection.tsx": 54,
   "src/ui/AppErrorBoundary.tsx": 4,
-  "src/ui/AppShell.tsx": 4,
+  "src/ui/AppShell.tsx": 3,
   "src/ui/AuthLayout.tsx": 1,
   "src/ui/BulkModals.tsx": 90,
   "src/ui/BulkSelectionBar.tsx": 6,

@@ -52,7 +52,7 @@ export interface FieldDef {
   kioskOnly?: boolean;
   /** Not sent to devices, but read by the console's enrollment QR (provisioning Wi-Fi). */
   enrollQr?: boolean;
-  /** Configuration metadata (name, description): always shown, never sent to devices, not "Enforced". */
+  /** Configuration setting the server applies (name, description, follow latest versions): always shown, never sent to devices, not "Enforced". */
   metadata?: boolean;
   options?: FieldOption[];
   /** tri: the segments in display order. Default: Not managed / On / Off. */
@@ -106,6 +106,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   // ── Apps ──────────────────────────────────────────────────────────────────
   { key: 'mainAppId', label: 'Main app', type: 'app', group: 'Apps', enforced: true, kioskOnly: true, help: 'The app the kiosk opens, pinned full-screen when it is the only kiosk app. The legacy launcher used Content app for this.' },
   { key: 'contentAppId', label: 'Content app', type: 'app', group: 'Apps', help: 'The legacy launcher\'s kiosk app, kept only for it. In MDMesh, set the kiosk app as Main app.' },
+  { key: 'autoUpdate', label: 'Follow latest versions', type: 'switch', group: 'Apps', metadata: true, help: 'A new version added to the library replaces the one used here.', more: 'Devices get the new version at their next check-in. An app this configuration does not use is not added, and one set to Remove stays as it is. Off by default.' },
   { key: 'autostartForeground', label: 'Keep apps foreground', type: 'tri', group: 'Apps', help: 'Legacy launcher kept auto-started apps in the foreground.' },
 
   // ── Kiosk ─────────────────────────────────────────────────────────────────

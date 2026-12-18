@@ -1535,6 +1535,11 @@ fi
 printf '  %sTomcat%s         %s (plain HTTP on :%s — front it with your TLS reverse proxy)\n' "$c_dim" "$c_reset" "$CATALINA" "$HTTP_PORT"
 printf '  %sReachable%s      :%s listens on every network interface unless you bound it: firewall it, or bind it to loopback, so only your proxy reaches it (docs/OPERATIONS.md#device-public-address)\n' "$c_dim" "$c_reset" "$HTTP_PORT"
 printf '  %sLocal URL%s      http://localhost:%s/\n' "$c_dim" "$c_reset" "$HTTP_PORT"
+# An https base URL makes the session cookie Secure, so the console can't sign in over plain http://<ip>:<port>.
+# Chrome and Firefox keep a Secure cookie on http://localhost; Safari doesn't.
+[ "$UPDATING" = 1 ] || case "$BASE_URL" in https://*)
+  printf '  %sFirst sign-in%s  before your https proxy is up, in Chrome or Firefox: ssh -L 8080:localhost:%s <this server>, then open http://localhost:8080/ (Safari signs in only at your https address)\n' "$c_dim" "$c_reset" "$HTTP_PORT" ;;
+esac
 printf '  %sUpdater%s        Settings -> Updates in the console (supervisor on loopback :9000; recovery page: curl 127.0.0.1:9000)\n' "$c_dim" "$c_reset"
 printf '  %sWebSockets%s     your TLS proxy MUST forward WebSocket upgrades for /agent/ws (instant commands; otherwise ~10 min polling)\n' "$c_dim" "$c_reset"
 if [ -n "$X_PROXY_ADDRESSES" ]; then

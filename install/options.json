@@ -86,7 +86,7 @@
       "type": "secret", "default": null, "required": true, "when": { "mode": "tunnel" }, "secret": true, "rule": "tunnel-token",
       "regex": "^[A-Za-z0-9._=+/-]+$",
       "description": "The Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel). A secret: answer the question, or put it in an answers file (which must belong to the user running the installer, with mode 600); never on a command line or in export, where shell history and the process list show it. The installers never print it or pass it to another program.",
-      "prompts": [ { "id": "tunnel-token.ask", "text": "Cloudflare Tunnel token (Zero Trust → Tunnels → your tunnel):", "script": "Cloudflare Tunnel token (Zero Trust → Tunnels → your tunnel): " } ],
+      "prompts": [ { "id": "tunnel-token.ask", "text": "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type):", "script": "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " } ],
       "examples": { "valid": ["eyJhIjoiYWJjIn0=", "abc.DEF_123-+/="], "invalid": ["", "abc def", "abc$x", "a\"b"] }
     },
     {

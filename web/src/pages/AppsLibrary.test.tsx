@@ -108,7 +108,12 @@ describe('Library “Used in” failing to load', () => {
     expect(within(await screen.findByRole('menu')).getByRole('menuitem').getAttribute('aria-disabled')).toBeNull();
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     fail = false;
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    retry.focus();
+    fireEvent.click(retry);
+    // The line stays while it asks again, so focus isn't dropped to the page.
+    expect(within(alert).getByRole('button', { name: 'Retrying…' })).toBe(retry);
+    expect(document.activeElement).toBe(retry);
     expect(await main().findByText('Field Ops', undefined, LOAD)).toBeTruthy();
     await settled();
     expect(main().queryByRole('alert')).toBeNull();

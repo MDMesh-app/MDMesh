@@ -120,6 +120,14 @@ export function AppsLibrary({
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [removing, setRemoving] = useState<number | null>(null);
+  // "Used in" failed for some apps: one line says so, and stays (Retrying…) while Retry asks again, so focus stays on it.
+  const usedInFailed = !!apps?.some((a) => usedIn[a.id] === 'error');
+  const usedInLoading = !!apps?.some((a) => usedIn[a.id] === undefined);
+  const [retryUsedIn, setRetryUsedIn] = useState(false);
+  const retryingUsedIn = retryUsedIn && usedInLoading;
+  useEffect(() => {
+    if (!usedInLoading) setRetryUsedIn(false);
+  }, [usedInLoading]);
   const [confirmRemove, setConfirmRemove] = useState<Application | null>(null);
   const [shaFor, setShaFor] = useState<{ app: Application; version: ApplicationVersion } | null>(null);
   // Both dialogs stay mounted while they close, showing what they showed (exit motion).
@@ -481,8 +489,15 @@ export function AppsLibrary({
       </div>
 
       {error ? <ErrorState thing="the app library" onRetry={reload} /> : null}
-      {apps?.some((a) => usedIn[a.id] === 'error') ? (
-        <ErrorState thing={intl.formatMessage(messages.usedInFailed)} onRetry={onRetryUsedIn} />
+      {usedInFailed || retryingUsedIn ? (
+        <ErrorState
+          thing={intl.formatMessage(messages.usedInFailed)}
+          retrying={retryingUsedIn}
+          onRetry={() => {
+            setRetryUsedIn(true);
+            onRetryUsedIn();
+          }}
+        />
       ) : null}
 
       {first ? (

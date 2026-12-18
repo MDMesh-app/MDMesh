@@ -1,5 +1,5 @@
 // The Overview's freshness pill, beside its title: "Live" with a dot that dims as the data ages, or "Refresh failed".
-// A tap, a click, Enter or Space opens a card of what the page knows about its last load (Toggletip).
+// Pointing at it, a tap, a click, Enter or Space opens a card of what the page knows about its last load (Toggletip).
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { defineMessage, defineMessages, useIntl } from 'react-intl';
 import type { SyncCheck } from '../../data/fleetHealth';
@@ -137,7 +137,7 @@ export function Freshness({ loadedAt, nextAt, error, loaded, online, syncCheck }
     </dl>
   );
   return (
-    <Toggletip className="v2-ov-fresh" content={card}>
+    <Toggletip className="v2-ov-fresh" content={card} hover>
       <span className={cx('v2-spill', failed ? 'v2-spill--alert' : 'v2-spill--ok')}>
         {failed || loadedAt === null || nextAt === null ? (
           <StatusDot tone={failed ? 'alert' : 'ok'} size={7} />

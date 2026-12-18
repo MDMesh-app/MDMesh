@@ -26,7 +26,7 @@
 @media (prefers-reduced-motion: reduce) {
   .v2 .v2-ov-fresh__fade {
     animation-duration: var(--fade-dur) !important;
-    animation-timing-function: var(--ease-step);
+    animation-timing-function: steps(1, end);
   }
 }
 

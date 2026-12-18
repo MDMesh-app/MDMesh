@@ -270,12 +270,17 @@
 }
 
 /* ---- error state: text, then Retry at the right, centred on the first line, never wrapped under the text ---- */
+/* Retry's label sits on the first line's baseline, so the button is centred on that line whatever its height (32px,
+   or 44px on a phone), and the row is as tall as the button. The icon keeps to the same line. */
 .v2 .v2-errorstate {
-  padding-block: var(--space-3);
+  align-items: first baseline;
+}
+.v2 .v2-errorstate .v2-callout__icon::before {
+  content: '\200b';
 }
 .v2 .v2-errorstate .v2-callout__body {
   display: flex;
-  align-items: flex-start;
+  align-items: first baseline;
   justify-content: space-between;
   gap: var(--space-4);
 }
@@ -283,11 +288,14 @@
   flex: 1 1 auto;
   min-width: 0;
 }
-/* What failed leads; a detail that doesn't fit beside it moves under it whole, rather than breaking mid-sentence. */
+/* What failed leads, and breaks evenly when it must ("Couldn't load / users and roles.", not "... users and / roles.");
+   a detail that doesn't fit beside it moves under it whole, and breaks evenly too. Inline flex, not inline block: its
+   baseline is its first line's, so Retry and the icon stay on the first line when the lead wraps. */
+.v2 .v2-errorstate__lead,
 .v2 .v2-errorstate__detail {
-  display: inline-block;
+  display: inline-flex;
+  text-wrap: balance;
 }
 .v2 .v2-errorstate .v2-btn {
   flex: none;
-  margin-block: calc((var(--lh-ui) - var(--control-sm)) / 2);
 }

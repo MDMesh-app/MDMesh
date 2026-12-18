@@ -101,6 +101,16 @@ describe('the Overview’s freshness pill', () => {
     expect(described.textContent).toContain('3 loaded, 2 online');
   });
 
+  it('opens its card when the mouse rests on the pill, and closes it when the mouse leaves', async () => {
+    open();
+    const live = await pill('Live');
+    await settled();
+    fireEvent.pointerEnter(live, { pointerType: 'mouse' });
+    expect((await screen.findByRole('tooltip')).textContent).toContain('3 loaded, 2 online');
+    fireEvent.pointerLeave(live, { pointerType: 'mouse' });
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  });
+
   it('fades the dot over twice the wait from the load, and a refresh brings back a dot at full', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     open();

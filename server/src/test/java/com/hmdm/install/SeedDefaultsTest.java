@@ -29,7 +29,8 @@ public class SeedDefaultsTest {
     private static final String[] REMOVED_SEED_PACKAGES = {
             "com.hmdm.launcher", "com.hmdm.pager", "com.hmdm.phoneproxy", "com.hmdm.emuilauncherrestarter"};
     private static final Pattern HEADWIND = Pattern.compile("headwind", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SQL_STRING = Pattern.compile("'(?:[^']|'')*'");
+    /** Possessive, so a long literal can't overflow the stack: the regex engine recurses per repetition. */
+    private static final Pattern SQL_STRING = Pattern.compile("'(?:[^']++|'')*+'");
 
     @Test
     public void theSeedHasNoFixedQrKeysOrKioskPin() throws Exception {

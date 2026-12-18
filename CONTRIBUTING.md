@@ -115,10 +115,10 @@ twice, we add a check and change its row.
 | A check goes where every caller passes. | Review | [Where server checks go](#where-server-checks-go) |
 | A write that changes several rows runs in one transaction. | Review | [Where server checks go](#where-server-checks-go) |
 | A server refusal sends a key that names what happened. | Review | [Where server checks go](#where-server-checks-go) |
-| Console text goes through react-intl. | `web/src/i18n/literals.test.ts`, a per-file count that may only go down; Review for a string swapped for another | [Translatable text](web/README.md#translatable-text) |
+| Console text goes through react-intl. | `web/src/i18n/literals.test.ts` fails when a file's count of raw text passes its baseline; Review for the rest | [Translatable text](web/README.md#translatable-text) |
 | Console CSS uses the design tokens. | `npm run lint:css` (web) | |
 | Console pages pass axe (WCAG 2.0-2.2 A/AA) in a real browser. | The `a11y` job for the pages it sweeps (light, 1280 px); Review for the rest | |
-| A console test ends only after every API call it started through `stubApi` is answered. | The guard in `web/src/test/dom.ts` for the last `stubApi`; Review for earlier ones | |
+| A console test ends only after every API call it started through `stubApi` is answered or aborted. | The guard in `web/src/test/dom.ts` for the last `stubApi`; Review for earlier ones | |
 | Outside tests, the agent calls the setters in `agent-android/config/detekt/dpm-writes.yml` only through `DpmWrites`. | `detektDebug` (agent) | |
 | Kotlin you add passes detekt. Older findings stay in `agent-android/config/detekt/baseline.xml`. | `detekt` (agent) | |
 | The functions `quickstart.sh` copies from `install/lib/` and `supervisor/mode-guard.sh` stay verbatim copies. | A copy check in the `edge` job | |

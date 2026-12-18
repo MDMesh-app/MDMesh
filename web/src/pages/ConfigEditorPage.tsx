@@ -65,6 +65,7 @@ import {
   IconWarning,
   Input,
   PageHeader,
+  Reveal,
   SectionLayout,
   SectionNav,
   Select,
@@ -969,45 +970,37 @@ function Editor({
     <>
       {row('kioskMode')}
       {pinOut ? row('password') : null}
-      <div className={`v2-cfged-grow v2-cfged-fold${kioskOn ? '' : ' is-open'}`} inert={kioskOn}>
-        <div className="v2-cfged-grow__in">
-          <div className="v2-cfged-fold__line">
-            <span className="v2-cfged-fold__text">
-              {intl.formatMessage(kioskFolded, { count: kioskRows.filter((it) => typeof it === 'string').length })}
-            </span>
-            {readOnly ? null : (
-              <Button
-                size="sm"
-                onClick={() => {
-                  set('kioskMode', true);
-                  kioskSwitch()?.focus();
-                }}
-              >
-                {intl.formatMessage(kioskFold.turnOn)}
-              </Button>
-            )}
+      <Reveal open={!kioskOn} className="v2-cfged-fold">
+        <div className="v2-cfged-fold__line">
+          <span className="v2-cfged-fold__text">
+            {intl.formatMessage(kioskFolded, { count: kioskRows.filter((it) => typeof it === 'string').length })}
+          </span>
+          {readOnly ? null : (
             <Button
               size="sm"
-              aria-expanded={kioskShown}
-              aria-controls={`${ids}-kioskrows`}
-              onClick={() => setKioskShown(!kioskShown)}
+              onClick={() => {
+                set('kioskMode', true);
+                kioskSwitch()?.focus();
+              }}
             >
-              {intl.formatMessage(kioskShown ? kioskFold.hide : kioskFold.show)}
+              {intl.formatMessage(kioskFold.turnOn)}
             </Button>
-          </div>
+          )}
+          <Button
+            size="sm"
+            aria-expanded={kioskShown}
+            aria-controls={`${ids}-kioskrows`}
+            onClick={() => setKioskShown(!kioskShown)}
+          >
+            {intl.formatMessage(kioskShown ? kioskFold.hide : kioskFold.show)}
+          </Button>
         </div>
-      </div>
-      <div
-        id={`${ids}-kioskrows`}
-        className={`v2-cfged-grow v2-cfged-kx${kioskOpen ? ' is-open' : ''}`}
-        inert={!kioskOpen}
-      >
-        <div className="v2-cfged-grow__in">
-          {renderItems(kioskRows)}
-          {backgroundImageRow}
-          {gallery}
-        </div>
-      </div>
+      </Reveal>
+      <Reveal open={kioskOpen} id={`${ids}-kioskrows`} className="v2-cfged-kx">
+        {renderItems(kioskRows)}
+        {backgroundImageRow}
+        {gallery}
+      </Reveal>
     </>
   );
 

@@ -5,6 +5,7 @@ import {
   isValidElement,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useState,
@@ -117,16 +118,20 @@ interface ParsedOption {
   value: string;
   label: ReactNode;
   disabled?: boolean;
+  /** `<option data-description>`: a line under the name in the list only, never in the trigger. */
+  description?: string;
 }
 type ParsedEntry = ParsedOption | { group: ReactNode; options: ParsedOption[] };
 
 /** The `<option>` and `<optgroup>` children a native select would take, as Radix items. */
 function parseOptions(children: ReactNode): ParsedEntry[] {
   const out: ParsedEntry[] = [];
-  const option = (el: ReactElement<{ value?: unknown; children?: ReactNode; disabled?: boolean }>): ParsedOption => ({
+  type OptionProps = { value?: unknown; children?: ReactNode; disabled?: boolean; 'data-description'?: string };
+  const option = (el: ReactElement<OptionProps>): ParsedOption => ({
     value: el.props.value !== undefined ? String(el.props.value) : String(el.props.children ?? ''),
     label: el.props.children,
     disabled: el.props.disabled,
+    description: el.props['data-description'],
   });
   Children.forEach(children, (child) => {
     if (!isValidElement(child)) return;
@@ -143,7 +148,7 @@ function parseOptions(children: ReactNode): ParsedEntry[] {
           .map((o) => (off ? { ...o, disabled: true } : o)),
       });
     } else if (child.type === 'option') {
-      out.push(option(child as ReactElement<{ value?: unknown; children?: ReactNode; disabled?: boolean }>));
+      out.push(option(child as ReactElement<OptionProps>));
     }
   });
   return out;
@@ -282,14 +287,27 @@ function Items({ entries }: { entries: ParsedEntry[] }) {
 }
 
 function Item({ option }: { option: ParsedOption }) {
+  const descId = useId();
+  // Radix names the item by its ItemText and shows only that in the trigger, so the description stays in the list.
+  const text = <RSelect.ItemText>{option.label}</RSelect.ItemText>;
   return (
     <RSelect.Item
       value={toItem(option.value)}
       data-value={option.value}
       disabled={option.disabled}
+      aria-describedby={option.description ? descId : undefined}
       className="v2-listbox__item"
     >
-      <RSelect.ItemText>{option.label}</RSelect.ItemText>
+      {option.description ? (
+        <span className="v2-listbox__text">
+          {text}
+          <span id={descId} className="v2-listbox__desc">
+            {option.description}
+          </span>
+        </span>
+      ) : (
+        text
+      )}
       <RSelect.ItemIndicator className="v2-listbox__check">
         <IconCheck size={14} />
       </RSelect.ItemIndicator>

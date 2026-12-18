@@ -190,6 +190,19 @@
   opacity: var(--disabled-opacity);
   cursor: default;
 }
+/* An option with a description: the name, then a quieter line under it that wraps. */
+.v2 .v2-listbox__text {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-2);
+}
+.v2 .v2-listbox__desc {
+  max-width: 32ch;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-regular);
+  color: var(--secondary);
+}
 .v2 .v2-listbox__check {
   position: absolute;
   right: var(--space-2);

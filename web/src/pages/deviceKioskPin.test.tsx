@@ -95,6 +95,10 @@ describe('Reset and wipe', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset passcode', hidden: true }));
     let dialog = await screen.findByRole('alertdialog', { name: 'Reset passcode?' });
     within(dialog).getByText('WH-1');
+    const passcode = within(dialog).getByLabelText('New passcode (blank to clear)') as HTMLInputElement;
+    expect(passcode.type).toBe('password');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show password' }));
+    expect(passcode.type).toBe('text');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(commands()).toHaveLength(0);

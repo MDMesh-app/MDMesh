@@ -1,15 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { Application } from '../../api/applications';
 import type { ConfigApp } from '../../api/configurations';
 import { DEFAULT_SEGMENTS, flagOffValue, type FieldDef } from '../../data/configFields';
 import { appNameForVersionId, versionIdForApp } from '../../data/configurationRules';
 import {
   Badge,
-  Button,
   ColourInput,
-  IconEye,
-  IconEyeOff,
   Input,
+  LinkButton,
+  PasswordInput,
+  Reveal,
   Segmented,
   Select,
   Textarea,
@@ -243,7 +243,7 @@ export function AppSelect({
   );
 }
 
-/** Password field with a Show / Hide button (exit PIN). The kiosk PIN must stay readable for admins. */
+/** A secret (the exit PIN, the setup Wi-Fi password) with the console's eye toggle: admins can read what they set. */
 function SecretInput({
   labelId,
   helpId,
@@ -262,49 +262,39 @@ function SecretInput({
   pin?: boolean;
   onChange: (v: string) => void;
 }) {
-  const [shown, setShown] = useState(false);
   return (
-    <span className="v2-cfged-secret">
-      <Input
-        aria-labelledby={labelId}
-        aria-describedby={helpId}
-        className={pin ? 'v2-cfged-secret__input v2-cfged-secret__input--pin' : 'v2-cfged-secret__input'}
-        type={shown ? 'text' : 'password'}
-        size="sm"
-        mono={pin}
-        tone={tone}
-        value={value == null ? '' : String(value)}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete="new-password"
-        spellCheck={false}
-        // The exit PIN is digits: a number pad on touch screens, any text still typeable (a PIN from before the rule).
-        inputMode={pin ? 'numeric' : undefined}
-      />
-      <Button
-        size="md"
-        icon={shown ? <IconEyeOff /> : <IconEye />}
-        aria-pressed={shown}
-        onClick={() => setShown((v) => !v)}
-        className="v2-cfged-secret__btn"
-      >
-        {shown ? 'Hide' : 'Show'}
-      </Button>
-    </span>
+    <PasswordInput
+      aria-labelledby={labelId}
+      aria-describedby={helpId}
+      className={pin ? 'v2-cfged-secret v2-cfged-secret--pin' : 'v2-cfged-secret'}
+      toggleLabel={pin ? 'Show PIN' : 'Show password'}
+      size="sm"
+      mono={pin}
+      tone={tone}
+      value={value == null ? '' : String(value)}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      autoComplete="new-password"
+      // The exit PIN is digits: a number pad on touch screens, any text still typeable (a PIN from before the rule).
+      inputMode={pin ? 'numeric' : undefined}
+    />
   );
 }
 
 /** A setting's help: one line (at most 80 characters), and its longer explanation behind "Learn more". */
 export function FieldHelp({ text, more }: { text: string; more?: string }): ReactNode {
   const [open, setOpen] = useState(false);
+  const moreId = useId();
   if (!more) return text;
   return (
     <>
       {text}{' '}
-      <button type="button" className="v2-cfged-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <LinkButton tone="inline" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen((v) => !v)}>
         {open ? 'Show less' : 'Learn more'}
-      </button>
-      {open ? <span className="v2-cfged-moretext">{more}</span> : null}
+      </LinkButton>
+      <Reveal as="span" open={open} id={moreId} className="v2-cfged-more">
+        <span className="v2-cfged-more__text">{more}</span>
+      </Reveal>
     </>
   );
 }

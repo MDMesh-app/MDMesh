@@ -517,9 +517,20 @@ async function pageFacts(page) {
           .slice(0, 6)
           .map(describe)
       : [];
+    // Above the phone layout (860px), a segmented control's options sit on one line inside their track: a stray
+    // width on the track wraps them. On a phone a track may wrap or scroll (data-overflow) for want of room.
+    const segments = Array.from(innerWidth > 860 ? document.querySelectorAll('.v2-seg:not([data-overflow])') : [])
+      .filter((seg) => seg.getBoundingClientRect().width > 0 && !seg.closest('[inert]'))
+      .filter((seg) => {
+        const box = seg.getBoundingClientRect();
+        const opts = Array.from(seg.children).map((o) => o.getBoundingClientRect());
+        return opts.some((o) => Math.abs(o.top - opts[0].top) > 1 || o.right > box.right + 1 || o.bottom > box.bottom + 1);
+      })
+      .map(describe);
     return {
       title: document.title,
       lang: doc.lang,
+      segments,
       h1: Array.from(document.querySelectorAll('h1')).map((h) => h.textContent?.trim()),
       overflowX,
       scrollWidth: doc.scrollWidth,
@@ -810,8 +821,8 @@ const EXCEPTIONS = new Set([]);
 
 /**
  * Everything that fails the run: axe violations; a state whose setup failed (never checked); and the layout and
- * keyboard checks the sweep measures: horizontal scroll (1.4.10), text clipped by WCAG text spacing (1.4.12), an
- * uncaught page error, and with --keys a Tab stop without a visible, in-view, uncovered ring (2.4.7/2.4.11) or a
+ * keyboard checks the sweep measures: horizontal scroll (1.4.10), text clipped by WCAG text spacing (1.4.12), a
+ * segmented control whose options leave their one line, an uncaught page error, and with --keys a Tab stop without a visible, in-view, uncovered ring (2.4.7/2.4.11) or a
  * dialog/menu/inline editor whose trigger doesn't open it with focus inside, that Escape doesn't close, or that
  * doesn't return focus to its trigger.
  */
@@ -826,6 +837,7 @@ function failures(results, keys) {
     if (r.setupError) add(where, `setup failed: ${r.setupError}`);
     if (r.facts.overflowX) add(where, `horizontal scroll (${r.facts.scrollWidth}px)`);
     if (r.facts.spacingClipped?.length) add(where, `text spacing clips: ${r.facts.spacingClipped.join(', ')}`);
+    if (r.facts.segments?.length) add(where, `segmented options off one line: ${r.facts.segments.join(', ')}`);
     for (const e of r.pageErrors) add(where, `page error: ${e}`);
   }
   for (const w of keys?.walks ?? []) {

@@ -172,7 +172,7 @@
   .v2 .v2-devices-search {
     max-width: none;
   }
-  .v2 .v2-devices-status {
+  .v2 .v2-devices-statusfilter {
     grid-column: 1 / -1;
     justify-self: start;
     width: max-content;

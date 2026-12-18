@@ -920,7 +920,7 @@ export function DevicesPage() {
   // The status filter: on a phone it starts its own line under the search and Filter, in reading order.
   const statusFilter = noDevices ? null : (
     <Segmented<StatusFilter>
-      className="v2-devices-status"
+      className="v2-devices-statusfilter"
       aria-label="Status"
       value={status}
       onChange={(v) => {

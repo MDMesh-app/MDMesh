@@ -2,8 +2,13 @@
 
 <sub>[← README](README.md) · **Deploy** · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md)</sub>
 
+This page follows `main`, which can be ahead of the latest release. For the release you install, read it at
+[its tag](https://github.com/MDMesh-app/MDMesh/tags).
+
 Each install generates its own secrets and admin login. There are no default passwords, and the admin must set its own
 password on first login.
+
+Stuck, or not sure which install fits? Ask in [Discussions](https://github.com/MDMesh-app/MDMesh/discussions).
 
 ## Which install is for me?
 
@@ -33,7 +38,11 @@ builds the images on your host from base images that cover both; CI builds them 
 `setup.sh` there. 32-bit Arm is not supported.
 
 The quick start and from source ask for the public hostname and set `BASE_URL=https://<hostname>`. Native asks for the
-full base URL (`https://…`; `http://` is accepted too). See the [rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
+full base URL, `https://…`. Native also takes `http://`, but the agent on Android 9 and later can't reach an `http://`
+server. See the [rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
+
+Pick an address you can keep. Enrolled phones keep the address they enrolled with until they are factory-reset or
+re-provisioned. To move later, see [Moving to a new BASE_URL](docs/OPERATIONS.md#moving-to-a-new-base_url).
 
 ## Option A — quick start, no clone (published images)
 
@@ -397,8 +406,11 @@ journalctl -u mdmesh-server -f        # follow Tomcat's stdout/stderr
 The installer doesn't open ports 80/443, so put your own TLS proxy in front. Tomcat serves plain HTTP on its port, on
 every network interface, and the installer leaves it that way because a proxy on another machine must reach it. Let
 only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
-([how](docs/OPERATIONS.md#device-public-address)). If the chosen port is held by a process the installer didn't start,
-it stops rather than kill that process.
+([how](docs/OPERATIONS.md#device-public-address)). With the proxy on another machine, run the installer with
+`PROXY_ADDRESSES=<its address>` (comma-separated for several), or every client behind it shares one sign-in limit
+([details](docs/OPERATIONS.md#the-client-address)). The installer doesn't ask for it, a re-run keeps the current list,
+and an answers file that sets it stops the installer. If the chosen port is held by a process the installer didn't
+start, it stops rather than kill that process.
 
 To upgrade, run the same command again ([Upgrading](docs/UPGRADING.md#native-installs)). A clone from 0.4.x has no
 `--update` yet: move it to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`.
@@ -423,7 +435,7 @@ printed.
 | `MDMESH_REPO` | A | the GitHub repo to install from, `owner/name` | asked, default `MDMesh-app/MDMesh` |
 | `MDMESH_IMAGE_OWNER` | A | the GHCR owner of the images, lowercase | asked, default `mdmesh-app` |
 | `MDMESH_ASSUME_YES` | C | `1`: the same as `-y` | you're asked to type `yes` |
-| `MDMESH_BASE_URL` | C | the public base URL, `https://…` (the installer takes `http://`, but Android 9 and later devices can't reach it) | asked; a re-run keeps the current one |
+| `MDMESH_BASE_URL` | C | the public base URL, `https://…` (the installer takes `http://`, but the agent on Android 9 and later can't reach it) | asked; a re-run keeps the current one |
 | `MDMESH_HTTP_PORT` | C | the HTTP port, 1-65535 | asked, default 8080 or the current port |
 | `MDMESH_REPLACE_DATA` | C | `no` (Keep) or `yes` (Erase), when the database holds data | asked; `-y` keeps the data |
 
@@ -465,8 +477,8 @@ the native installer never gets it. Delete the file once the install is done.
 
 Native, from a clone: `sudo MDMESH_ASSUME_YES=1 MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --update --native`.
 
-[`install/options.json`](install/options.json) lists each answer's variable, rule, default and question. The install
-guide on the website reads it from the release, and CI checks it against the installers.
+[`install/options.json`](install/options.json) lists each answer's variable, rule, default and question, and CI checks
+it against the installers.
 
 ## First login and enrolling devices
 

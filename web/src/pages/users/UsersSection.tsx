@@ -79,6 +79,18 @@ function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
 }
 
 /**
+ * The page's primary, New user or New role by the open tab. Without `onClick` it is drawn disabled, so the header has
+ * it from the first frame and nothing moves when the page can use it.
+ */
+export function NewButton({ roles = false, onClick }: { roles?: boolean; onClick?: () => void }) {
+  return (
+    <Button variant="primary" size="lg" icon={<IconPlus />} disabled={!onClick} onClick={onClick}>
+      {roles ? 'New role' : 'New user'}
+    </Button>
+  );
+}
+
+/**
  * The Users & roles page's card (pages/UsersPage): the page's header names it, so the card starts at its toolbar.
  * `header` draws that header with the page's primary, New user or New role by the open tab, as other pages do.
  */
@@ -327,15 +339,10 @@ export function UsersSection({
       {/* The page's primary waits for the accounts and roles its dialog offers; with none to load it has no use. */}
       {header(
         error && !data ? null : (
-          <Button
-            variant="primary"
-            size="lg"
-            icon={<IconPlus />}
-            disabled={!data}
-            onClick={() => (rolesTab ? editRole('new') : editUser('new'))}
-          >
-            {rolesTab ? 'New role' : 'New user'}
-          </Button>
+          <NewButton
+            roles={rolesTab}
+            onClick={data ? () => (rolesTab ? editRole('new') : editUser('new')) : undefined}
+          />
         ),
       )}
       <Card padding="list" className="v2-users">

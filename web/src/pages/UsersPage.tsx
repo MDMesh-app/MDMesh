@@ -12,7 +12,7 @@ import { IconLock } from '../ui/icons';
 import { PageHeader } from '../ui/PageHeader';
 import { SkeletonRows } from '../ui/Skeleton';
 import { usersMessages as m } from './users/messages';
-import { UsersSection } from './users/UsersSection';
+import { NewButton, UsersSection } from './users/UsersSection';
 
 type Answer = { user: AuthUser; capabilities: ManagementCapabilities | null; error: string };
 
@@ -75,7 +75,8 @@ export function UsersPage() {
 
   return (
     <>
-      {header()}
+      {/* Still asking: the section's New user, disabled, so the header keeps its height when the section arrives. */}
+      {header(current ? undefined : <NewButton />)}
       {body}
     </>
   );

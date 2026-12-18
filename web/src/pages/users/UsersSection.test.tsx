@@ -37,6 +37,7 @@ function open(
     others = [account],
     current = null,
     managementFails = 0,
+    held = {},
   } = {} as {
     user?: AuthUser;
     manageUsers?: boolean;
@@ -47,6 +48,8 @@ function open(
     current?: AuthUser | null;
     /** How many GET /users/management calls fail (offline) before one answers. */
     managementFails?: number;
+    /** Calls answered only once their promise settles, by path ('/users/all'). */
+    held?: Record<string, Promise<void>>;
   },
 ) {
   const fetch = stubApi((path) => {
@@ -74,9 +77,25 @@ function open(
         return null;
     }
   });
+  const answer = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (input, init) => {
+    await held[String(input).replace('/rest/private', '')];
+    return answer(input, init);
+  });
   renderInConsole(<AppRoutes />, { user, path });
   return fetch;
 }
+/** A promise and the function that settles it, for open()'s `held`. */
+function gate() {
+  let release = () => {};
+  const promise = new Promise<void>((r) => (release = r));
+  return { promise, release };
+}
+/** The page header's buttons, by name. */
+const headerButtons = () =>
+  within(screen.getByRole('heading', { level: 1 }).closest('header')!)
+    .queryAllByRole('button')
+    .map((b) => `${b.textContent}${b.hasAttribute('disabled') ? ' (disabled)' : ''}`);
 /** Opens a row's "…" menu and picks an item ("Edit", "Delete"). */
 async function rowAction(name: string, item: string) {
   fireEvent.click(await screen.findByRole('button', { name: `More actions for ${name}` }));
@@ -97,9 +116,12 @@ function refuseWrites(fetch: ReturnType<typeof open>, message: string) {
 }
 /** The header's New user, once the accounts and roles its dialog needs are in: until then it waits, disabled. */
 async function newUserButton() {
-  const button = await screen.findByRole('button', { name: 'New user' });
-  await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
-  return button;
+  return waitFor(() => {
+    // Found anew each time: the page's placeholder gives way to the section's own button.
+    const button = screen.getByRole('button', { name: 'New user' });
+    expect(button.hasAttribute('disabled')).toBe(false);
+    return button;
+  });
 }
 /** A new user's form, filled in up to the caller's current password. */
 async function fillNewUser() {
@@ -125,6 +147,45 @@ describe('Users & roles administration', () => {
     expect(screen.getAllByRole('heading', { name: 'Users & roles' })).toHaveLength(1);
     const header = screen.getByRole('heading', { level: 1 }).closest('header')!;
     expect(within(header).getByRole('button', { name: 'New user' })).toBeTruthy();
+  });
+
+  it('shows New user in the header from the first frame, disabled until the accounts are in', async () => {
+    const management = gate();
+    const users = gate();
+    const fetch = open({ held: { '/users/management': management.promise, '/users/all': users.promise } });
+    // Still asking whether this account administers users: the button already holds its place.
+    await screen.findByRole('heading', { level: 1, name: 'Users & roles' });
+    expect(headerButtons()).toEqual(['New user (disabled)']);
+    management.release();
+    // The section is in, asking for the accounts.
+    await waitFor(() => expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/users/all'))).toBe(true));
+    expect(headerButtons()).toEqual(['New user (disabled)']);
+    users.release();
+    await waitFor(() => expect(headerButtons()).toEqual(['New user']));
+    await settled();
+  });
+
+  it('turns the header button into New role on the Roles tab, which opens a new role', async () => {
+    open();
+    await newUserButton();
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    expect(headerButtons()).toEqual(['New role']);
+    fireEvent.click(screen.getByRole('button', { name: 'New role' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New role' }));
+    expect(dialog.getByLabelText('Role name')).toHaveProperty('value', '');
+  });
+
+  it('has no New button when the accounts fail to load', async () => {
+    const fetch = open();
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) =>
+      String(input).endsWith('/users/all')
+        ? Promise.resolve(new Response(JSON.stringify({ status: 'ERROR', message: 'error.internal', data: null })))
+        : answer(input, init),
+    );
+    expect(await screen.findByRole('button', { name: /retry/i })).toBeTruthy();
+    expect(headerButtons()).toEqual([]);
+    await settled();
   });
 
   it('leaves a link in Settings, where an old /settings#users bookmark lands', async () => {

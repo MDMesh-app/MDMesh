@@ -42,14 +42,14 @@
 }
 @media (hover: hover) {
   .v2 .v2-configs-chooser__opt:hover {
-    background: var(--hover);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
   }
 }
 .v2 .v2-configs-chooser__opt:active {
-  background: var(--pressed);
+  background: linear-gradient(var(--pressed), var(--pressed)), var(--surface);
 }
 .v2 .v2-configs-chooser__opt.is-on {
-  background: var(--row-selected);
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
   border-color: var(--ink);
 }
 /* the radio itself is visually hidden: its row shows the focus ring */

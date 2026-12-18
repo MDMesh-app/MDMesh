@@ -94,8 +94,8 @@
   border-bottom: var(--hairline) solid var(--border);
 }
 .v2 .v2-mobilebar__brand {
-  font-size: var(--text-input);
-  line-height: var(--lh-input);
+  font-size: var(--text-lead);
+  line-height: var(--lh-lead);
 }
 .v2 .v2-scrim {
   position: fixed;

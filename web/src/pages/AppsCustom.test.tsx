@@ -121,6 +121,31 @@ describe('Custom APK upload', () => {
     expect(toasts()).toHaveLength(0);
   });
 
+  it('leaving the page while it looks the app up in the library, after the save failed, says nothing', async () => {
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner.apk' }));
+    const answer = api.getMockImplementation()!;
+    let release = () => {};
+    api.mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/applications/android')) return Promise.reject(new TypeError('offline'));
+      if (url.endsWith('/applications/search/com.acme.scanner')) {
+        // It finds the app already in the library, which would toast "Already in your Library".
+        const found = { status: 'OK', message: null, data: [{ id: 9, pkg: 'com.acme.scanner', name: 'Scanner' }] };
+        return new Promise<Response>((done) => (release = () => done(new Response(JSON.stringify(found)))));
+      }
+      return answer(input, init);
+    });
+    await drop('scanner.apk');
+    await waitFor(() =>
+      expect(api.mock.calls.some(([url]) => String(url).endsWith('/applications/search/com.acme.scanner'))).toBe(true),
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Devices' }));
+    await screen.findByRole('heading', { name: 'Devices', level: 1 });
+    release();
+    await settled();
+    expect(toasts()).toHaveLength(0);
+  });
+
   it('a missing file is said under the drop zone, with focus on Choose a file', async () => {
     open(() => null);
     await main().findByRole('heading', { name: 'Add your own app' });

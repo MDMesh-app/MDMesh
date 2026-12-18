@@ -275,6 +275,7 @@ export function AppsCustom({
               // Most likely it's already in the Library (same package+version). Reuse that entry so it stays
               // assignable to a configuration instead of silently dropping it (#60: never a second row).
               const existing = (await listApplications(fd.pkg).catch(() => [])).find((a) => a.pkg === fd.pkg);
+              if (options.signal.aborted) return;
               if (existing?.id) {
                 setSavedAppId(existing.id);
                 toast.push('ok', 'APK ready', 'Already in your Library — review and deploy.');

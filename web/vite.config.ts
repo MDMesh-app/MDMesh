@@ -49,6 +49,13 @@ export default defineConfig(({ mode }) => {
               // The QR encoder is imported on demand (ui/QrCode): its own chunk keeps it out of the
               // vendor chunk every page loads, so only Enroll downloads it.
               { name: 'qrcode', test: /node_modules[\\/](qrcode|dijkstrajs)[\\/]/, priority: 2 },
+              // The Markdown reader is imported on demand, for the release feed's notes (data/feedNotes.ts): the
+              // bundled notes are read at build time, so a console with no update on offer never downloads it.
+              {
+                name: 'markdown',
+                test: /node_modules[\\/](mdast-util-[^\\/]+|micromark[^\\/]*|decode-named-character-reference|character-entities|devlop|unist-util-[^\\/]+)[\\/]/,
+                priority: 2,
+              },
               // Radix's Select and Popover are for forms and filters, not the shell: their own chunks load with the
               // first page that shows one, so the shell (menus, dialogs, tooltips) doesn't carry them.
               { name: 'radix-select', test: /node_modules[\\/]@radix-ui[\\/]react-select[\\/]/, priority: 2 },

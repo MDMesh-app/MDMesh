@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LinkButton } from '../ui/Button';
 import { IconChevronDown } from '../ui/icons';
-import { parseInline, sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
 
 /**
  * Which links render as links. `bundled`: the CHANGELOG built into this console (trusted): http(s) and paths in the
@@ -13,15 +13,15 @@ export type LinkPolicy = 'bundled' | 'feed';
 
 /** Inline marks as React elements (text is always text: nothing here is HTML). */
 export function InlineText({
-  text,
+  inlines,
   onNavigate,
   links = 'bundled',
 }: {
-  text: string;
+  inlines: Inline[];
   onNavigate: () => void;
   links?: LinkPolicy;
 }) {
-  return <>{renderInline(parseInline(text), onNavigate, links)}</>;
+  return <>{renderInline(inlines, onNavigate, links)}</>;
 }
 
 function renderInline(nodes: Inline[], onNavigate: () => void, links: LinkPolicy = 'bundled'): ReactNode[] {
@@ -81,10 +81,10 @@ export function NotesList({
             p.kind === 'list' ? (
               <NotesList key={j} items={p.items} onNavigate={onNavigate} className={className} links={links} />
             ) : j === 0 ? (
-              <InlineText key={j} text={p.text} onNavigate={onNavigate} links={links} />
+              <InlineText key={j} inlines={p.inlines} onNavigate={onNavigate} links={links} />
             ) : (
               <p key={j} className="v2-whatsnew__more">
-                <InlineText text={p.text} onNavigate={onNavigate} links={links} />
+                <InlineText inlines={p.inlines} onNavigate={onNavigate} links={links} />
               </p>
             ),
           )}
@@ -102,7 +102,7 @@ export function Blocks({ blocks, onNavigate }: { blocks: Block[]; onNavigate: ()
           <NotesList key={i} items={b.items} onNavigate={onNavigate} />
         ) : (
           <p key={i} className="v2-whatsnew__p">
-            <InlineText text={b.text} onNavigate={onNavigate} />
+            <InlineText inlines={b.inlines} onNavigate={onNavigate} />
           </p>
         ),
       )}

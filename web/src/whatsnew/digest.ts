@@ -1,9 +1,9 @@
 // A run of releases (bundle.ts loadGap) as What's new counts and groups them: a count per section across the run,
 // the run's items by section, and each release's upgrade steps. Built on releaseEntry (data/releaseNotes.ts), so the
-// sections, headline and intro are the ones Settings' Updates card reads. Any parsed input gives a digest: nothing
+// sections, headline and intro are the ones Settings' Updates card reads. Any read notes give a digest: nothing
 // here throws on odd notes.
 import { releaseEntry, type ReleaseEntry } from '../data/releaseNotes';
-import { FRAGMENT_TYPES, isSecurityGroup, sectionSize, type ChangelogSection, type NotesSection } from './changelog';
+import { FRAGMENT_TYPES, isSecurityGroup, sectionSize, type NotesSection, type ParsedSection } from './changelog';
 
 /** What What's new groups by: a CHANGELOG section, Security by its label, everything else Under the hood. */
 export type DigestKey = 'new' | 'headsUp' | 'fixes' | 'security' | 'underTheHood';
@@ -56,8 +56,8 @@ function keyOf(s: NotesSection): DigestKey | 'upgrading' {
 }
 
 /** The run's sections (newest first, as loadGap gives them) as a digest. */
-export function digest(sections: readonly ChangelogSection[]): Digest {
-  const entries = sections.map((s) => releaseEntry(s.version, s.date, s.body));
+export function digest(sections: readonly ParsedSection[]): Digest {
+  const entries = sections.map((s) => releaseEntry(s.version, s.date, s.notes));
   const byKey = new Map<DigestKey | 'upgrading', VersionGroup[]>();
   for (const e of entries) {
     const own = new Map<DigestKey | 'upgrading', NotesSection[]>();

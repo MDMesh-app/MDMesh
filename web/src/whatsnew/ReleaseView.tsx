@@ -6,7 +6,7 @@ import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 
 import { StatCell, StatGrid } from '../ui/Stats';
 import { TabPanel, Tabs } from '../ui/Tabs';
 import { releaseNotesUrl, type ReleaseGap } from './bundle';
-import { FRAGMENT_TYPES, parseNotes, sectionSize, type NotesSection } from './changelog';
+import { FRAGMENT_TYPES, sectionSize, type NotesSection } from './changelog';
 import { COUNTED, type Digest, type DigestKey, type VersionGroup } from './digest';
 import { Blocks, Fold, NotesView, Section } from './NotesView';
 
@@ -96,7 +96,7 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
         {gap.sections.map((s) => (
           <div key={s.version ?? 'unreleased'} className="v2-whatsnew__release">
             {several ? <VersionHeading version={s.version} date={s.date} /> : null}
-            <NotesView notes={parseNotes(s.body)} onNavigate={onNavigate} sub={several} />
+            <NotesView notes={s.notes} onNavigate={onNavigate} sub={several} />
           </div>
         ))}
       </div>
@@ -110,7 +110,7 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
     return (
       <div key={e.version} className="v2-whatsnew__release">
         {several ? <VersionHeading version={e.version} date={e.date} /> : null}
-        {e.headline ? <Blocks blocks={[{ kind: 'para', text: e.headline }]} onNavigate={onNavigate} /> : null}
+        {e.headline ? <Blocks blocks={[{ kind: 'para', inlines: e.headline }]} onNavigate={onNavigate} /> : null}
         <Blocks blocks={e.intro} onNavigate={onNavigate} />
         {i === 0 ? (
           up.map((s, j) => <Section key={j} section={s} onNavigate={onNavigate} sub={several} />)

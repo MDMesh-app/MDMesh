@@ -10,13 +10,8 @@ declare module 'virtual:mdmesh-changelog' {
 }
 
 declare module 'virtual:mdmesh-changelog/notes' {
-  /** A ChangelogSection (./changelog.ts); an ambient module can't import it by a relative path. */
-  interface Section {
-    version: string | null;
-    date: string | null;
-    body: string;
-  }
-  export const sections: Readonly<Record<string, Section>>;
+  /** Each section read at build time (markdown.ts parseNotes). */
+  export const sections: Readonly<Record<string, import('./changelog').ParsedSection>>;
   /** Dev builds only. */
-  export const unreleased: Section | null;
+  export const unreleased: import('./changelog').ParsedSection | null;
 }

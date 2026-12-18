@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FormattedMessage, defineMessage, useIntl } from 'react-intl';
 import type { ActiveRollout } from '../../api/rollout';
 import { applyUpdate, checkForUpdates, setAutoUpdate, type UpdateStatus } from '../../api/updates';
@@ -35,7 +35,7 @@ import {
 } from '../../ui';
 import { rolloutActive } from '../../data/rollout';
 import { applyRunning, type SupervisorState } from '../../data/useSupervisor';
-import { entrySize, parseReleaseEntries, type ReleaseEntry } from '../../data/releaseNotes';
+import { entrySize, type ReleaseEntry } from '../../data/releaseNotes';
 import { sectionSize, type Block } from '../../whatsnew/changelog';
 import { InlineText, NotesList } from '../../whatsnew/NotesView';
 import {
@@ -118,7 +118,7 @@ function NotesBlocks({ blocks, folded }: { blocks: Block[]; folded: boolean }) {
           />
         ) : (
           <p key={i} className="v2-relnotes__p">
-            <InlineText text={b.text} onNavigate={noNavigation} links="feed" />
+            <InlineText inlines={b.inlines} onNavigate={noNavigation} links="feed" />
           </p>
         ),
       )}
@@ -152,7 +152,7 @@ function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boo
       </header>
       {entry.headline ? (
         <p className="v2-relnotes__headline">
-          <InlineText text={entry.headline} onNavigate={noNavigation} links="feed" />
+          <InlineText inlines={entry.headline} onNavigate={noNavigation} links="feed" />
         </p>
       ) : null}
       {!folded && entry.intro.length ? <NotesBlocks blocks={entry.intro} folded={false} /> : null}
@@ -169,19 +169,49 @@ function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boo
   );
 }
 
+type FeedReader = typeof import('../../data/feedNotes');
+/** The Markdown reader once its chunk has loaded (QrCode's pattern): later notes are read in the same render. */
+let loadedReader: FeedReader | null = null;
+
 /**
  * The ready release's notes as a short changelog: an entry per release, newest first. Long notes start folded (the
- * newest entry, a few items per group, no Under the hood) behind "Show all notes".
+ * newest entry, a few items per group, no Under the hood) behind "Show all notes". The reader loads on first use (its
+ * own chunk, vite.config.ts); if it can't, the notes show as their plain text.
  */
 function ReleaseNotes({ status }: { status: UpdateStatus }) {
+  const notes = status.release?.notes;
+  const [reader, setReader] = useState<FeedReader | 'failed' | null>(loadedReader);
+  useEffect(() => {
+    if (reader || !notes?.trim()) return;
+    let live = true;
+    import('../../data/feedNotes')
+      .then((m) => {
+        loadedReader = m;
+        if (live) setReader(m);
+      })
+      // The chunk failed to load (console upgraded under an open tab, network).
+      .catch(() => {
+        if (live) setReader('failed');
+      });
+    return () => {
+      live = false;
+    };
+  }, [reader, notes]);
   const entries = useMemo(
-    () => parseReleaseEntries(status.release?.notes, status.latest, status.release?.publishedAt),
-    [status.release?.notes, status.latest, status.release?.publishedAt],
+    () => (reader && reader !== 'failed' ? reader.parseReleaseEntries(notes, status.latest, status.release?.publishedAt) : []),
+    [reader, notes, status.latest, status.release?.publishedAt],
   );
   const total = entries.reduce((n, e) => n + entrySize(e), 0);
   const long = total > FOLD_OVER || entries.length > 1;
   const [open, setOpen] = useState(false);
   const id = useId();
+  if (reader === 'failed' && notes?.trim()) {
+    return (
+      <div className="v2-relnotes">
+        <p className="v2-relnotes__p v2-relnotes__plain">{notes.trim()}</p>
+      </div>
+    );
+  }
   if (entries.length === 0) return null;
   const folded = long && !open;
   return (

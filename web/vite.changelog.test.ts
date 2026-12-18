@@ -56,7 +56,9 @@ describe('changelogNotes', () => {
       expect(load(file, false).out).toContain('export const hasUnreleased = false;');
       writeFileSync(join(dir, 'changes', '1.fixes.md'), 'A fix.\n');
       expect(load(file, false).out).toContain('export const hasUnreleased = true;');
-      expect(load(file, false, `${INDEX}/notes`).out).toContain('"body":"Fixes\\n- A fix."');
+      // The fragment read into blocks: "Fixes", then "- A fix.".
+      const fixes = { kind: 'fixes', title: 'Fixes', blocks: [{ kind: 'list', items: [{ parts: [{ kind: 'text', inlines: [{ kind: 'text', text: 'A fix.' }] }] }] }] };
+      expect(load(file, false, `${INDEX}/notes`).out).toContain(JSON.stringify(fixes));
       expect(load(file, true).out).toContain('export const hasUnreleased = false;');
     } finally {
       rmSync(dir, { recursive: true });

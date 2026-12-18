@@ -1,10 +1,9 @@
 // CHANGELOG.md as the What's new dialog reads it. A release's section is cut out by the rules of
 // release/changelog-section.sh, which writes the release's tag annotation and GitHub release notes, so the dialog says
-// exactly what the release notes say. The section's text is then parsed into blocks of plain data that the dialog
-// renders as React elements, never as HTML: only headings ("New", "Fixes"), paragraphs, "- " bullets (nested by
-// indentation), **bold**, `code` and links (http(s), or a path in the console).
+// exactly what the release notes say. markdown.ts reads the section's text into the blocks of plain data defined here,
+// which the dialog renders as React elements, never as HTML.
 //
-// No DOM here: vite.changelog.ts runs this at build time too (the bundled notes, whatsnew/virtual.d.ts).
+// No DOM and no Markdown reader here: the console imports this at runtime, and vite.changelog.ts at build time.
 
 /** A release version as the release script takes it: X.Y.Z. */
 export const RELEASE_VERSION = /^\d+\.\d+\.\d+$/;
@@ -122,12 +121,12 @@ export type Inline =
   /** `internal`: a path in the console (`/settings#updates`), opened in place; else an http(s) address. */
   | { kind: 'link'; href: string; internal: boolean; children: Inline[] };
 
-export type ItemPart = { kind: 'text'; text: string } | { kind: 'list'; items: ListItem[] };
+export type ItemPart = { kind: 'text'; inlines: Inline[] } | { kind: 'list'; items: ListItem[] };
 export interface ListItem {
-  /** Its text, then any nested list and any text after it, in order. Text is inline markdown (parseInline). */
+  /** Its text, then any nested list and any text after it, in order. */
   parts: ItemPart[];
 }
-export type Block = { kind: 'para'; text: string } | { kind: 'list'; items: ListItem[] };
+export type Block = { kind: 'para'; inlines: Inline[] } | { kind: 'list'; items: ListItem[] };
 
 export type SectionKind = 'new' | 'headsUp' | 'upgrading' | 'fixes' | 'other' | 'underTheHood';
 export interface NotesSection {
@@ -145,18 +144,25 @@ export interface Notes {
   outro: Block[];
 }
 
+/** A release's section as the bundled notes carry it: read at build time (markdown.ts parseNotes). */
+export interface ParsedSection {
+  version: string | null;
+  date: string | null;
+  notes: Notes;
+}
+
 /**
  * A Security section ("Security", "Security (agent 0.5.0)"), which every release with a security fix carries. Keyed on
- * the label, not the kind: parseNotes files Security and "CI / release" alike as `other`.
+ * the label, not the kind: Security and "CI / release" are both `other`.
  */
-export const isSecurityGroup = (s: NotesSection): boolean => /^Security\b/.test(s.title);
+export const isSecurityGroup = (s: Pick<NotesSection, 'title'>): boolean => /^Security\b/.test(s.title);
 
 /** A section's top-level items and paragraphs: what its count says. */
 export const sectionSize = (s: NotesSection): number =>
   s.blocks.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : 1), 0);
 
 /** The section headings CHANGELOG.md uses, each alone on its line, with an optional "(…)" or ": text" after it. */
-const LABEL = /^(Upgrading|Heads-up|New|Fixes|Security|Under the hood|CI \/ release)( \([^)]*\))?(?::\s*(.*))?$/;
+export const LABEL = /^(Upgrading|Heads-up|New|Fixes|Security|Under the hood|CI \/ release)( \([^)]*\))?(?::\s*(.*))?$/;
 const KIND: Readonly<Record<string, SectionKind>> = {
   [FRAGMENT_TYPES.new]: 'new',
   [FRAGMENT_TYPES['heads-up']]: 'headsUp',
@@ -164,164 +170,34 @@ const KIND: Readonly<Record<string, SectionKind>> = {
   [FRAGMENT_TYPES.fixes]: 'fixes',
   [FRAGMENT_TYPES['under-the-hood']]: 'underTheHood',
 };
-const RANK: Readonly<Record<SectionKind, number>> = { new: 0, headsUp: 1, upgrading: 2, fixes: 3, other: 4, underTheHood: 5 };
-const BULLET = /^[-*] +/;
 
-interface OpenItem {
-  item: ListItem;
-  /** The bullet's column. */
-  at: number;
-  /** A blank line came after its last text. */
-  gap: boolean;
-}
-
-/** A release section's text as blocks, its sections in the dialog's order. */
-export function parseNotes(body: string): Notes {
-  const intro: Block[] = [];
-  const outro: Block[] = [];
-  const sections: NotesSection[] = [];
-  let target: Block[] = intro;
-  /** The current section has content, so a paragraph after a blank line may be the release's closing lines. */
-  let sectionFilled = false;
-  /**
-   * Where the closing lines would start: in the last section, from a paragraph after a blank line. Another section
-   * heading after it keeps them in their section; at the end of the text they move to the outro.
-   */
-  let tail: { blocks: Block[]; from: number } | null = null;
-  let para: string[] | null = null;
-  let list: ListItem[] | null = null;
-  let stack: OpenItem[] = [];
-  let blank = false;
-
-  const flushPara = () => {
-    if (para) target.push({ kind: 'para', text: para.join(' ') });
-    if (para && target !== intro && target !== outro) sectionFilled = true;
-    para = null;
-  };
-  const closeList = () => {
-    if (list) target.push({ kind: 'list', items: list });
-    if (list && target !== intro && target !== outro) sectionFilled = true;
-    list = null;
-    stack = [];
-  };
-
-  for (const raw of body.split('\n')) {
-    if (!raw.trim()) {
-      flushPara();
-      blank = true;
-      for (const o of stack) o.gap = true;
-      continue;
-    }
-    const indent = raw.length - raw.trimStart().length;
-    const text = raw.trim();
-    const bullet = BULLET.test(text);
-
-    if (list && bullet) {
-      // A bullet: a sibling of the open item at its column, else a child of the item it is indented under.
-      while (stack.length && stack[stack.length - 1].at >= indent) stack.pop();
-      const item: ListItem = { parts: [{ kind: 'text', text: text.replace(BULLET, '') }] };
-      const parent = stack[stack.length - 1];
-      if (!parent) list.push(item);
-      else {
-        const last = parent.item.parts[parent.item.parts.length - 1];
-        if (last.kind === 'list') last.items.push(item);
-        else parent.item.parts.push({ kind: 'list', items: [item] });
-      }
-      stack.push({ item, at: indent, gap: false });
-      blank = false;
-      continue;
-    }
-    if (list && indent > 0 && stack.length) {
-      // An indented line: more text of the deepest item it is indented under.
-      while (stack.length > 1 && stack[stack.length - 1].at + 2 > indent) stack.pop();
-      const open = stack[stack.length - 1];
-      const last = open.item.parts[open.item.parts.length - 1];
-      if (last.kind === 'text' && !open.gap) last.text += ` ${text}`;
-      else open.item.parts.push({ kind: 'text', text });
-      open.gap = false;
-      blank = false;
-      continue;
-    }
-    closeList();
-
-    const label = indent === 0 ? LABEL.exec(text) : null;
-    if (label) {
-      flushPara();
-      const section: NotesSection = { kind: KIND[label[1]] ?? 'other', title: label[1] + (label[2] ?? ''), blocks: [] };
-      sections.push(section);
-      target = section.blocks;
-      sectionFilled = false;
-      tail = null;
-      if (label[3]) para = [label[3].charAt(0).toUpperCase() + label[3].slice(1)];
-      blank = false;
-      continue;
-    }
-    if (bullet) {
-      flushPara();
-      list = [];
-      const item: ListItem = { parts: [{ kind: 'text', text: text.replace(BULLET, '') }] };
-      list.push(item);
-      stack = [{ item, at: indent, gap: false }];
-      blank = false;
-      continue;
-    }
-    if (para && !blank) {
-      para.push(text);
-      continue;
-    }
-    flushPara();
-    if (sectionFilled && blank && !tail && target !== intro) tail = { blocks: target, from: target.length };
-    para = [text];
-    blank = false;
-  }
-  flushPara();
-  closeList();
-  if (tail) outro.push(...tail.blocks.splice(tail.from));
-
-  const ordered = sections
-    .filter((s) => s.blocks.length)
-    .map((s, i) => ({ s, i }))
-    .sort((a, b) => RANK[a.s.kind] - RANK[b.s.kind] || a.i - b.i)
-    .map(({ s }) => s);
-  return { intro, sections: ordered, outro };
+/** A labelled part of a release's text, its Markdown not yet read. */
+export interface RawSection {
+  kind: SectionKind;
+  title: string;
+  /** The text under the label; a label's own ": text" is its first line, capitalized. */
+  text: string;
 }
 
 /**
- * What in a release's notes the dialog would show wrong, most likely a mistyped label (any line the parser doesn't
- * know as a label is text): a label with nothing under it, a label twice ("New (agent …)" is "New"), a paragraph inside
- * a section or a list after the closing lines, and a paragraph of 1-3 words with no end punctuation. Run by the tests
- * over every release since 0.4.0 and the fragments (changelog.test.ts), never in the UI.
+ * A release's text split at its labels: every line LABEL matches whole is a label, wherever it is (Markdown would read
+ * a label right under a bullet as more of the bullet). The labels are CHANGELOG.md's own convention, not Markdown;
+ * what is under each one is Markdown (markdown.ts).
  */
-export function lintNotes(body: string): string[] {
-  const problems: string[] = [];
-  const seen = new Set<string>();
-  /** Sections whose label line carries their first paragraph ("Fixes: one thing"). */
-  const inline = new Set<string>();
-  let open: { line: string; filled: boolean } | null = null;
-  const close = () => open && !open.filled && problems.push(`"${open.line}" has nothing under it`);
+export function splitSections(body: string): { intro: string; sections: RawSection[] } {
+  const intro: string[] = [];
+  const parts: { kind: SectionKind; title: string; lines: string[] }[] = [];
+  let lines = intro;
   for (const line of body.split('\n')) {
     const label = LABEL.exec(line);
     if (!label) {
-      if (open && line.trim()) open.filled = true;
+      lines.push(line);
       continue;
     }
-    close();
-    if (seen.has(label[1])) problems.push(`"${label[1]}" is there twice`);
-    seen.add(label[1]);
-    if (label[3]) inline.add(label[1] + (label[2] ?? ''));
-    open = { line, filled: !!label[3] };
+    lines = label[3] ? [label[3].charAt(0).toUpperCase() + label[3].slice(1)] : [];
+    parts.push({ kind: KIND[label[1]] ?? 'other', title: label[1] + (label[2] ?? ''), lines });
   }
-  close();
-  const notes = parseNotes(body);
-  const paras = (blocks: Block[]) => blocks.flatMap((b) => (b.kind === 'para' ? [b.text] : []));
-  for (const s of notes.sections) {
-    for (const t of paras(s.blocks).slice(inline.has(s.title) ? 1 : 0)) problems.push(`"${t}" is a paragraph in ${s.title}`);
-  }
-  if (notes.outro.some((b) => b.kind === 'list')) problems.push('a list comes after the closing lines');
-  for (const t of [...paras(notes.intro), ...notes.sections.flatMap((s) => paras(s.blocks)), ...paras(notes.outro)]) {
-    if (t.split(/\s+/).length <= 3 && !/[.!?:…]$/.test(t)) problems.push(`"${t}" reads as a label`);
-  }
-  return problems;
+  return { intro: intro.join('\n'), sections: parts.map(({ lines, ...s }) => ({ ...s, text: lines.join('\n') })) };
 }
 
 /**
@@ -339,55 +215,4 @@ export function safeHref(href: string): { href: string; internal: boolean } | nu
   } catch {
     return null;
   }
-}
-
-const LINK = /\[([^\]]+)\]\(([^()\s]+)\)/y;
-
-/** Inline markdown as plain data: `code`, **bold**, [label](address); an unmatched mark stays as it is written. */
-export function parseInline(text: string): Inline[] {
-  const out: Inline[] = [];
-  let buf = '';
-  const flush = () => {
-    if (buf) out.push({ kind: 'text', text: buf });
-    buf = '';
-  };
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === '`') {
-      const end = text.indexOf('`', i + 1);
-      if (end > i + 1) {
-        flush();
-        out.push({ kind: 'code', text: text.slice(i + 1, end) });
-        i = end + 1;
-        continue;
-      }
-    }
-    if (ch === '*' && text.startsWith('**', i)) {
-      const end = text.indexOf('**', i + 2);
-      if (end > i + 2) {
-        flush();
-        out.push({ kind: 'strong', children: parseInline(text.slice(i + 2, end)) });
-        i = end + 2;
-        continue;
-      }
-    }
-    if (ch === '[') {
-      LINK.lastIndex = i;
-      const m = LINK.exec(text);
-      if (m) {
-        flush();
-        const label = parseInline(m[1]);
-        const safe = safeHref(m[2]);
-        if (safe) out.push({ kind: 'link', ...safe, children: label });
-        else out.push(...label);
-        i = LINK.lastIndex;
-        continue;
-      }
-    }
-    buf += ch;
-    i++;
-  }
-  flush();
-  return out;
 }

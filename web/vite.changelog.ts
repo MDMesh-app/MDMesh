@@ -3,13 +3,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { RELEASE_VERSION, releaseSection, releaseVersions, unreleasedSection } from './src/whatsnew/changelog.ts';
+import { RELEASE_VERSION, releaseSection, releaseVersions, unreleasedSection, type ChangelogSection, type ParsedSection } from './src/whatsnew/changelog.ts';
+import { parseNotes } from './src/whatsnew/markdown.ts';
 
 /**
  * The What's new dialog's notes: the repository's CHANGELOG.md, read at build time (docker/web.Dockerfile copies it
  * next to web/). `virtual:mdmesh-changelog` holds the versions with a section, and loads the sections themselves as
  * a chunk of their own (`virtual:mdmesh-changelog/notes`), cut by release/changelog-section.sh's rules
- * (src/whatsnew/changelog.ts). Unreleased is in dev builds only (`vite`, and tests): the fragments in changes/, next
+ * (src/whatsnew/changelog.ts) and read into blocks (src/whatsnew/markdown.ts). Unreleased is in dev builds only (`vite`, and tests): the fragments in changes/, next
  * to CHANGELOG.md, as the release would render them (a new fragment shows after a restart). Types: virtual.d.ts.
  * A production build fails without CHANGELOG.md; a dev server or test run only warns. `file` is for tests.
  */
@@ -53,11 +54,14 @@ export function changelogNotes(
           `export const load = () => import(${JSON.stringify(NOTES)});`,
         ].join('\n');
       }
-      const sections = Object.fromEntries(versions.map((v) => [v, releaseSection(text, v)]));
-      return `export const sections = ${JSON.stringify(sections)};\nexport const unreleased = ${JSON.stringify(unreleased)};`;
+      const sections = Object.fromEntries(versions.map((v) => [v, read(releaseSection(text, v)!)]));
+      return `export const sections = ${JSON.stringify(sections)};\nexport const unreleased = ${JSON.stringify(unreleased && read(unreleased))};`;
     },
   };
 }
+
+/** A section read into blocks here, at build time: the console carries the blocks, not the Markdown reader. */
+const read = (s: ChangelogSection): ParsedSection => ({ version: s.version, date: s.date, notes: parseNotes(s.body) });
 
 /** The fragments in `dir` (changes/), each file watched; none when it isn't there. */
 function fragments(dir: string, watch: (file: string) => void): { name: string; text: string }[] {

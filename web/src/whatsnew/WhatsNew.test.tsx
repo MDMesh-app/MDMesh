@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
-import { parseNotes } from './changelog';
+import { parseNotes } from './markdown';
 import { NotesView } from './NotesView';
 import { readHistoryAgain, seenKey } from './seen';
 import { render } from '../test/render';
@@ -46,15 +46,18 @@ const LONG = [
   '- Signed images.',
 ].join('\n');
 
+/** A section as the build carries it: read into blocks (vite.changelog.ts). */
+const read = (version: string, date: string, body: string) => ({ version, date, notes: parseNotes(body) });
+
 vi.mock('virtual:mdmesh-changelog', () => ({
   // 0.3.6's section is listed but doesn't load.
   versions: ['0.5.0', '0.4.0', '0.3.7', '0.3.6'],
   hasUnreleased: false,
   load: async () => ({
     sections: {
-      '0.5.0': { version: '0.5.0', date: '2026-12-01', body: LONG },
-      '0.4.0': { version: '0.4.0', date: '2026-11-04', body: BODY },
-      '0.3.7': { version: '0.3.7', date: '2026-10-22', body: 'Fixes\n- Kiosk fixes.' },
+      '0.5.0': read('0.5.0', '2026-12-01', LONG),
+      '0.4.0': read('0.4.0', '2026-11-04', BODY),
+      '0.3.7': read('0.3.7', '2026-10-22', 'Fixes\n- Kiosk fixes.'),
     },
     unreleased: null,
   }),

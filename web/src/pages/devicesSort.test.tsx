@@ -158,6 +158,27 @@ describe('sorting Devices', () => {
     expect(isCards()).toBe(false);
   }, SLOW);
 
+  it('keeps the old shared view when saving it under the user’s key fails', async () => {
+    localStorage.setItem('mdmesh-v2-devices-view', 'cards');
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.startsWith('mdmesh-view:')) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+    const uncaught: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      uncaught.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    await open();
+    window.removeEventListener('error', onError);
+    expect(isCards()).toBe(true);
+    expect(localStorage.getItem('mdmesh-v2-devices-view')).toBe('cards');
+    expect(localStorage.getItem(savedViewKey(ROLES.admin.id, 'devices'))).toBeNull();
+    expect(uncaught).toEqual([]);
+  }, SLOW);
+
   it('a change keeps what another tab saved for the other fields', async () => {
     await open();
     // Another tab, open alongside, sorts by name.

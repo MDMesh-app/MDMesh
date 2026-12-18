@@ -196,14 +196,11 @@ describe('Sign in: the SSH tunnel', () => {
 describe('Sign in: a session the browser didn\'t keep, on localhost', () => {
   const admin: AuthUser = { id: 1, login: 'admin', userRole: { id: 1, permissions: [] } };
 
-  /** Sign in on http://localhost (jsdom's page; a secure context), where the role refresh that follows answers each
-   *  of `current` in turn: Safari keeps no Secure cookie there, so the server refuses the session at once. */
-  function signInOnLocalhost(https: boolean, current: number[]) {
+  /** Sign in on http://localhost (jsdom's page; a secure context), where the role refresh answers `session.status`:
+   *  Safari keeps no Secure cookie there, so the server refuses the session at once. `user` is already signed in. */
+  function signInOnLocalhost(https: boolean, session: { status: number }, user: AuthUser | null = null) {
     vi.stubGlobal('isSecureContext', true);
-    const nextCurrent = () => {
-      const status = current.length > 1 ? (current.shift() as number) : current[0];
-      return status === 200 ? { data: admin } : status;
-    };
+    const nextCurrent = () => (session.status === 200 ? { data: admin } : session.status);
     stubServer((p) =>
       p.includes('/public/auth/options')
         ? { data: { recover: false, https } }
@@ -220,13 +217,23 @@ describe('Sign in: a session the browser didn\'t keep, on localhost', () => {
           <Route path="/" element={<p>Overview</p>} />
         </Route>
       </Routes>,
-      { user: null, path: '/login' },
+      { user, path: '/login' },
     );
     signInWith('admin', 'admin');
   }
 
+  /** The tab comes back later, and the refresh then finds the session gone. */
+  async function sessionEndsLater(session: { status: number }) {
+    await screen.findByText('Overview');
+    await settled();
+    session.status = 401;
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+
   it('says this browser keeps the sign-in only over https, instead of "Your session expired"', async () => {
-    signInOnLocalhost(true, [401]);
+    signInOnLocalhost(true, { status: 401 });
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/^This browser didn’t keep the sign-in\./);
@@ -235,7 +242,7 @@ describe('Sign in: a session the browser didn\'t keep, on localhost', () => {
   });
 
   it('says "Your session expired" when the server is on http (its cookie isn\'t Secure)', async () => {
-    signInOnLocalhost(false, [401]);
+    signInOnLocalhost(false, { status: 401 });
 
     expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
     await settled();
@@ -243,14 +250,29 @@ describe('Sign in: a session the browser didn\'t keep, on localhost', () => {
   });
 
   it('says "Your session expired" for a session the server accepted first', async () => {
-    signInOnLocalhost(true, [200, 401]);
-    await screen.findByText('Overview');
-    await settled();
+    const session = { status: 200 };
+    signInOnLocalhost(true, session);
+    await sessionEndsLater(session);
 
-    // The tab comes back later; the refresh then finds the session gone.
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says "Your session expired" after signing in again as the same user', async () => {
+    const session = { status: 200 };
+    signInOnLocalhost(true, session, admin); // the sign-in page opened while signed in
+    await sessionEndsLater(session);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says "Your session expired" when the first refresh failed for another reason (a 502 while restarting)', async () => {
+    const session = { status: 502 };
+    signInOnLocalhost(true, session);
+    await sessionEndsLater(session);
 
     expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
     await settled();

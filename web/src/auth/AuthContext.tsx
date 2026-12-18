@@ -14,7 +14,7 @@ import {
   logout as apiLogout,
   type AuthUser,
 } from '../api/auth';
-import { onSessionExpired } from '../api/client';
+import { ApiError, onSessionExpired } from '../api/client';
 
 // Auth is session based on the server, but the SPA still needs to remember
 // "am I logged in" across reloads. The session cookie is HttpOnly and not
@@ -129,8 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [sessionConfirmed, setSessionConfirmed] = useState(false);
   const [sessionNotKept, setSessionNotKept] = useState(false);
-  // Set by a sign-in, cleared once the server accepts the session (the role refresh that follows it).
+  // Set by a sign-in, cleared by any answer but a 401/403 to the role refresh that follows it. Every sign-in runs
+  // that refresh, the same user's too.
   const signInUnconfirmed = useRef(false);
+  const [signIns, setSignIns] = useState(0);
   // The user as of the last change, ahead of the render that shows it: a role refresh that answers in between (say,
   // while a sign-out is being rendered) must see the change, or it would sign the old user back in.
   const userRef = useRef(user);
@@ -158,8 +160,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           replaceUser(next);
           storeUser(next);
         },
-        () => {
-          /* keep the copy; a 401/403 has already signed out through onSessionExpired */
+        (err) => {
+          // Keep the copy; a 401/403 has already signed out through onSessionExpired.
+          if (live && !(err instanceof ApiError && (err.httpStatus === 401 || err.httpStatus === 403))) {
+            signInUnconfirmed.current = false;
+          }
         },
       );
     };
@@ -172,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       live = false;
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [refreshId, replaceUser]);
+  }, [refreshId, signIns, replaceUser]);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -213,6 +218,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpired(false);
     setSessionNotKept(false);
     signInUnconfirmed.current = true;
+    setSignIns((n) => n + 1);
     setSessionConfirmed(true);
     storeUser(u);
     return u;

@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
  * @property location capture cadence (`passive`, `active`, or `off` since 1.4), see [DeviceAction.LOCATION_MODE].
  * @property connectivity (1.5) present = set the live-connection mode (`adaptive` or `alwaysOn`), the same modes as
  *   [DeviceAction.POWER_MODE]; absent = not managed, the device keeps its mode.
+ * @property system (1.13) present = set the screen timeout and/or time zone it names; absent = not managed.
  */
 @Serializable
 data class ConfigApplyPayload(
@@ -22,6 +23,7 @@ data class ConfigApplyPayload(
     val kiosk: KioskApplyPayload? = null,
     val location: ConfigLocation? = null,
     val connectivity: ConfigConnectivity? = null,
+    val system: ConfigSystem? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
 )
@@ -31,6 +33,14 @@ data class ConfigLocation(val mode: String = DeviceAction.LOCATION_PASSIVE)
 
 @Serializable
 data class ConfigConnectivity(val mode: String = DeviceAction.POWER_ADAPTIVE)
+
+/** [screenTimeout] in seconds; [timeZone] an IANA id or [TIME_ZONE_AUTO]. Each null = not managed. */
+@Serializable
+data class ConfigSystem(val screenTimeout: Int? = null, val timeZone: String? = null) {
+    companion object {
+        const val TIME_ZONE_AUTO = "auto"
+    }
+}
 
 @Serializable
 data class ConfigAppPermissions(
@@ -43,7 +53,7 @@ data class ConfigAppPermissions(
 @Serializable
 data class ConfigApplyResult(
     val revision: String,
-    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity` → [ConfigOutcome] strings. */
+    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity`, `system.*` → [ConfigOutcome] strings. */
     val outcomes: Map<String, String>,
 )
 

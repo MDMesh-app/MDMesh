@@ -3,7 +3,11 @@
 import { CONFIG_FIELDS } from './configFields';
 
 /** A field's label by the key its outcome carries. */
-const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.key, f.label]));
+const FIELD_LABEL = new Map([
+  ...CONFIG_FIELDS.map((f): [string, string] => [f.wire ?? f.key, f.label]),
+  ['system.screenTimeout', 'Screen timeout'],
+  ['system.timeZone', 'Time zone'],
+]);
 
 /** A server plugin's policy key, `x.<plugin id>.<key>` (DesiredConfigContributor), as its plugin and its key. */
 const PLUGIN_KEY = /^x\.([a-z][a-z0-9-]*)\.([A-Za-z][A-Za-z0-9]*)$/;

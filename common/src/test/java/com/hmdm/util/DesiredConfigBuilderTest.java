@@ -8,6 +8,7 @@ import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.IconSize;
 import com.hmdm.persistence.domain.RequestUpdatesType;
 import com.hmdm.rest.json.agent.DesiredConfig;
+import com.hmdm.rest.json.agent.DesiredSystem;
 import org.junit.Test;
 import java.io.InputStream;
 import java.io.IOException;
@@ -394,6 +395,46 @@ public class DesiredConfigBuilderTest {
         DesiredConfig u = build(unknown, Collections.emptyList());
         assertNull("a mode this server doesn't know is not managed", u.getConnectivity());
         assertEquals(unmanaged.getRevision(), u.getRevision());
+    }
+
+    @Test
+    public void system_is_sent_only_when_managed_and_unmanaged_keeps_the_revision() {
+        // An upgraded row has manageTimeout false, a timeout of 60 and no time zone: no section, no moved revision.
+        Configuration upgraded = policiesConfig(); upgraded.setManageTimeout(false); upgraded.setTimeout(60);
+        DesiredConfig unmanaged = build(upgraded, Collections.emptyList());
+        assertNull(unmanaged.getSystem());
+        assertFalse(DesiredConfigBuilder.canonicalJson(unmanaged).contains("system"));
+        assertEquals(build(policiesConfig(), Collections.emptyList()).getRevision(), unmanaged.getRevision());
+
+        Configuration both = policiesConfig();
+        both.setManageTimeout(true); both.setTimeout(600); both.setTimeZone(" Europe/Oslo ");
+        DesiredConfig d = build(both, Collections.emptyList());
+        assertEquals(Integer.valueOf(600), d.getSystem().getScreenTimeout());
+        assertEquals("Europe/Oslo", d.getSystem().getTimeZone());
+        assertTrue(DesiredConfigBuilder.canonicalJson(d)
+                .contains("\"system\":{\"screenTimeout\":600,\"timeZone\":\"Europe/Oslo\"}"));
+        assertNotEquals(unmanaged.getRevision(), d.getRevision());
+
+        Configuration zoneOnly = policiesConfig(); zoneOnly.setTimeZone("auto");
+        DesiredSystem z = build(zoneOnly, Collections.emptyList()).getSystem();
+        assertNull(z.getScreenTimeout());
+        assertEquals("auto", z.getTimeZone());
+        assertFalse(DesiredConfigBuilder.canonicalJson(build(zoneOnly, Collections.emptyList()))
+                .contains("screenTimeout"));
+    }
+
+    @Test
+    public void a_screen_timeout_or_time_zone_nothing_can_set_is_not_managed() {
+        for (Integer seconds : Arrays.asList(null, 0, -5, DesiredConfigBuilder.SCREEN_TIMEOUT_MAX_SECONDS + 1)) {
+            Configuration c = policiesConfig(); c.setManageTimeout(true); c.setTimeout(seconds);
+            assertNull("timeout " + seconds, build(c, Collections.emptyList()).getSystem());
+        }
+        for (String zone : Arrays.asList("", "  ", "Mars/Olympus", "AUTO", "Europe/oslo")) {
+            Configuration c = policiesConfig(); c.setTimeZone(zone);
+            assertNull("time zone '" + zone + "'", build(c, Collections.emptyList()).getSystem());
+        }
+        Configuration off = policiesConfig(); off.setManageTimeout(false); off.setTimeout(600);
+        assertNull("switched off", build(off, Collections.emptyList()).getSystem());
     }
 
     @Test

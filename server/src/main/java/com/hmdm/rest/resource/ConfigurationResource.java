@@ -227,7 +227,8 @@ public class ConfigurationResource {
                     "the plugins' validators on the namespaces the save changes: " +
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
-                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
+                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400, and so is a " +
+                    "timeZone that is not auto or a time zone id, or a timeout outside 1 to 86400 seconds while manageTimeout is on. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -264,6 +265,7 @@ public class ConfigurationResource {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
             throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
+        validateSystemSettings(configuration);
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
@@ -418,6 +420,18 @@ public class ConfigurationResource {
     static void validateKioskPin(Configuration c, Configuration stored) {
         String problem = KioskExitPin.problem(c.getPassword(), stored == null ? null : stored.getPassword());
         if (problem != null) throw badRequest(problem);
+    }
+
+    /** A time zone is empty, auto or a zone id; a screen timeout that is switched on is 1 to 86400 seconds. */
+    private static void validateSystemSettings(Configuration c) {
+        String zone = c.getTimeZone();
+        if (zone != null && !zone.trim().isEmpty() && DesiredConfigBuilder.timeZone(zone) == null) {
+            throw badRequest("timeZone must be auto or a time zone id such as Europe/Oslo");
+        }
+        if (Boolean.TRUE.equals(c.getManageTimeout()) && DesiredConfigBuilder.screenTimeout(c) == null) {
+            throw badRequest("timeout must be from 1 to " + DesiredConfigBuilder.SCREEN_TIMEOUT_MAX_SECONDS
+                    + " seconds while manageTimeout is on");
+        }
     }
 
     /** fit is fill, fit or null; a focal coordinate is null or a number from 0 to 1 (NaN and infinities refused). */

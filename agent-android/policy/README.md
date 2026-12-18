@@ -1,7 +1,8 @@
 # :policy
 
-The **capability-abstraction layer**. Every `DevicePolicyManager` call lives behind
-an interface here; feature code never touches DPM directly.
+The **capability-abstraction layer**. Each policy listed under "Shape" is an interface here. The
+`DevicePolicyManager` setters that `DpmWrites` gates are called only in `:devicepolicy`'s `DpmWrites`. Other
+`DevicePolicyManager` calls, such as reboot and wipe, are direct.
 
 ## Shape
 

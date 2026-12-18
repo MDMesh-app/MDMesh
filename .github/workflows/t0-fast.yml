@@ -45,10 +45,11 @@ jobs:
             # fragments into CHANGELOG.md, so it runs; changes/** alone doesn't, to keep fragment-only PRs cheap).
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
-            server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
+            # proto/vectors and proto/payloads (server, web, installers): the shared files several planes' tests read.
+            server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**, proto/payloads/**
             # CHANGELOG.md is built into the console (What's new) and its tests read every release's section, checked
             # against release/changelog-section.sh, and its Security labels against release/security-releases.py.
-            web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
+            web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**, proto/payloads/**
             # The console's browser accessibility sweep (scripts/shots/a11y.mjs) reads the built console and the
             # shots fixtures; CHANGELOG.md is built into the console.
             a11y: web/**, scripts/shots/**, CHANGELOG.md
@@ -71,7 +72,7 @@ jobs:
             # release-manifest-check.sh checks, docs/UPGRADING.md the PostgreSQL 18 one, and docs/TESTING-RC.md the
             # native release candidate one. setup.sh sources
             # supervisor/mode-guard.sh (--update's version rule) and updater.sh (its lock), and runs scripts/pg-upgrade-18.sh --check.
-            installers: README.md, DEPLOY.md, docs/UPGRADING.md, docs/TESTING-RC.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, supervisor/updater.sh, scripts/release-manifest-check.sh, scripts/pg-upgrade-18.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
+            installers: README.md, DEPLOY.md, docs/UPGRADING.md, docs/TESTING-RC.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, supervisor/updater.sh, scripts/release-manifest-check.sh, scripts/pg-upgrade-18.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**, proto/vectors/**, proto/payloads/**
             # The T2 native rig's own helpers (the rig itself runs in t2-native.yml).
             native: tests/native/**
             # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).

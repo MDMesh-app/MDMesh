@@ -531,6 +531,7 @@ interface CommonProps {
     size?: ButtonSize;
     icon?: ReactNode;
     iconEnd?: ReactNode;
+    /** @deprecated */
     strong?: boolean;
     block?: boolean;
 }
@@ -552,6 +553,7 @@ export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
     label: string;
     size?: IconButtonSize;
+    /** @deprecated */
     tone?: 'default' | 'strong';
     filled?: boolean;
     children: ReactNode;
@@ -569,6 +571,7 @@ export interface CardProps extends HTMLAttributes<HTMLElement> {
     as?: 'section' | 'div' | 'article' | 'aside' | 'li' | 'form';
     padding?: CardPadding;
     tone?: CardTone;
+    /** @deprecated */
     radius?: 'lg' | 'md';
     clip?: boolean;
     gap?: number;
@@ -581,6 +584,7 @@ export interface CardHeaderProps {
     actions?: ReactNode;
     level?: 2 | 3;
     inset?: boolean;
+    /** @deprecated */
     size?: 16 | 17 | 18;
     number?: number;
     spacing?: 0 | 6 | 8 | 10 | 12;
@@ -720,7 +724,9 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
     value?: string | number | readonly string[];
     defaultValue?: string | number | readonly string[];
     onChange?: (e: ChangeEvent<HTMLSelectElement>) => void;
+    /** @deprecated */
     native?: boolean;
+    /** @deprecated */
     multiple?: boolean;
     onFocus?: FocusEventHandler<HTMLElement>;
     onBlur?: FocusEventHandler<HTMLElement>;
@@ -740,6 +746,7 @@ export declare const SearchInput: import("react").ForwardRefExoticComponent<Sear
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
     label?: ReactNode;
     indeterminate?: boolean;
+    /** @deprecated */
     size?: 16 | 17;
 }
 export declare const Checkbox: import("react").ForwardRefExoticComponent<CheckboxProps & import("react").RefAttributes<HTMLInputElement>>;
@@ -818,7 +825,9 @@ export interface PageHeaderProps {
     titleAdornment?: ReactNode;
     breadcrumb?: ReactNode;
     docTitle?: string;
+    /** @deprecated */
     subtitleMaxCh?: number;
+    /** @deprecated */
     actionsGap?: 8 | 12;
     className?: string;
 }
@@ -913,6 +922,7 @@ export interface SegmentedProps<V extends SegmentValue> {
     'aria-labelledby'?: string;
     'aria-describedby'?: string;
     disabled?: boolean;
+    /** @deprecated */
     wrap?: boolean;
     className?: string;
     id?: string;

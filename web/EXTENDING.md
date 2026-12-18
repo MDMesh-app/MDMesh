@@ -535,6 +535,11 @@ ghost buttons are `--fill`, and a danger button is `--alert-soft`. `IconButton` 
 `SelectHandle` (`value`, `name`, `disabled`, `required`, `focus()`, `blur()`); `triggerRef` gives the button. Until
 0.6.0, `native` (or `multiple`, which implies it) draws the old native `<select>`, with a native change event and the
 element as `ref`; both are deprecated, so move to the listbox, and to checkboxes for several values.
+
+`Segmented` (and `TriState`, built on it) draws its options in a row while they fit the width it gets, and turns into a
+`Select` with the same choices, name, description and value when they don't, at any width; it turns back once they
+fit. An icon-only option's `ariaLabel` names it in both forms. Its `wrap` is deprecated and ignored: options no longer
+wrap onto a second line.
 `web/src/a11y/contrastPairs.ts` lists each pair and `componentEdges.test.ts` which edges must be 3:1. Use those
 rather than your own colours, give every control a name, and run axe over your page in a test, as
 `web/src/a11y/routes.a11y.test.tsx` does for core's.

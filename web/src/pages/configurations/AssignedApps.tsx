@@ -19,6 +19,7 @@ import {
   Table,
   type Column,
 } from '../../ui';
+import { wrapAtDots } from '../../ui/AppTile';
 
 /** Lists this long or shorter show no search, filter or sort, and keep their stored order. */
 export const APP_CONTROLS_THRESHOLD = 8;
@@ -240,7 +241,7 @@ function AppCell({ app: a, details }: { app: ConfigApp; details?: ReactNode }) {
           {name}
           {a.version ? <span className="v2-cfged-app__ver"> {a.version}</span> : null}
         </span>
-        {a.pkg ? <span className="v2-cfged-app__pkg">{a.pkg}</span> : null}
+        {a.pkg ? <span className="v2-cfged-app__pkg">{wrapAtDots(a.pkg)}</span> : null}
         {details ? <div className="v2-cfged-app__details">{details}</div> : null}
       </div>
     </div>

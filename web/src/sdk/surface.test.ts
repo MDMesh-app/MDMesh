@@ -98,6 +98,7 @@ interface Module {
 }
 
 const DECLARATION = /^(?:export\s+)?(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum|namespace)\s+([\w$]+)/;
+const DEPRECATED = '/** @deprecated */';
 const FROM = /^(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)';$/;
 
 function typeSurface(out: string): string[] {
@@ -153,17 +154,26 @@ function parse(out: string, key: string): Module | null {
       return null;
     }
   }
+  // Comments stay out, but a deprecation is part of the contract: it shows as a bare marker on what it marks, so
+  // rewording one changes nothing here.
+  code = code
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => (c.includes('@deprecated') ? DEPRECATED : ''))
+    .replace(/^\s*\/\/.*$/gm, '')
+    // A comment inside a parameter list breaks the line after it, at a trailing space: join it again.
+    .replace(/ \n\s*\n\s+/g, ' ');
   const statements: string[] = [];
   for (const line of code.split('\n')) {
     if (!line.trim()) continue;
-    if (/^[^\s}]/.test(line) || !statements.length) statements.push(line);
-    else statements[statements.length - 1] += `\n${line}`;
+    if (statements[statements.length - 1] === DEPRECATED || !(/^[^\s}]/.test(line) || !statements.length)) {
+      statements[statements.length - 1] += `\n${line}`;
+    } else statements.push(line);
   }
   const module: Module = { statements: [], links: new Map(), declared: new Map() };
   for (const statement of statements) {
-    if (/^import '/.test(statement) || statement === 'export {};') continue; // CSS side effects, module markers
+    const head = statement.replace(`${DEPRECATED}\n`, '');
+    if (/^import '/.test(head) || head === 'export {};') continue; // CSS side effects, module markers
     const index = module.statements.push(statement) - 1;
-    const from = FROM.exec(statement.replace(/\s+/g, ' ').replace(/ ?\} ?from/, ' } from'));
+    const from = FROM.exec(head.replace(/\s+/g, ' ').replace(/ ?\} ?from/, ' } from'));
     if (from) {
       const [, names, spec] = from;
       for (const part of names.split(',').map((n) => n.trim().replace(/^type\s+/, '')).filter(Boolean)) {
@@ -172,7 +182,7 @@ function parse(out: string, key: string): Module | null {
       }
       continue;
     }
-    const name = DECLARATION.exec(statement)?.[1];
+    const name = DECLARATION.exec(head)?.[1];
     if (name) module.declared.set(name, [...(module.declared.get(name) ?? []), index]);
   }
   return module;

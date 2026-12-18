@@ -281,7 +281,7 @@ function Subtitle({ data, counts, now }: { data: OverviewData; counts: Counts; n
     return <>Every device is online. Configuration sync was only partly checked.</>;
   }
 
-  const lead = counts.online * 2 >= shown ? 'Most of the fleet is healthy. ' : '';
+  const lead = counts.online * 2 > shown ? 'Most of the fleet is healthy. ' : '';
   if (counts.attention === 0) {
     return (
       <>

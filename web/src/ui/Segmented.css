@@ -5,6 +5,7 @@
   gap: var(--space-1);
   height: var(--control-md);
   max-width: 100%;
+  min-width: 0; /* shrinks with its row, so a track too narrow for its options is seen and becomes a dropdown */
   padding: calc(var(--space-1) - var(--hairline));
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
@@ -13,13 +14,32 @@
 .v2 .v2-seg--sm {
   height: var(--control-sm);
 }
-.v2 .v2-seg--wrap {
-  flex-wrap: wrap;
+/* The dropdown form (Segmented.tsx): the same box, at the width the options need (inline style) or what the
+   container gives, the Select filling it. */
+.v2 .v2-seg--select {
+  display: inline-flex;
   height: auto;
-  min-height: var(--control-md);
+  padding: 0;
+  border: 0;
+  background: none;
 }
-.v2 .v2-seg--wrap.v2-seg--sm {
-  min-height: var(--control-sm);
+.v2 .v2-seg--select > .v2-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* The dropdown's unseen copy of the row (Segmented.tsx): laid out at its own width, inside a 0-wide clip, so it is
+   measured but neither seen, heard nor able to widen the page. */
+.v2 .v2-seg__measure {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.v2 .v2-seg__measure > .v2-seg {
+  width: max-content;
+  max-width: none;
 }
 .v2 .v2-seg__opt {
   display: inline-flex;
@@ -79,32 +99,13 @@
   color: var(--secondary);
 }
 
-/* Phones: every option is a 44px target, and a long filter scrolls sideways in its track instead of wrapping. */
+/* Phones: each option is a 44px target by the hit area every control gets on a phone (tokens.css), so the track
+   keeps its desktop height. Options meet at a 4px gap that the hit areas split, so an option is at least 40 wide to
+   reach 44 across. */
 @media (max-width: 860px) {
-  .v2 .v2-seg,
-  .v2 .v2-seg--wrap {
-    flex-wrap: nowrap;
-    height: auto;
-    min-height: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .v2 .v2-seg__opt {
+    min-width: calc(var(--touch) - var(--space-1));
   }
-  .v2 .v2-seg__opt,
-  .v2 .v2-seg--sm .v2-seg__opt {
-    min-width: var(--touch);
-    min-height: var(--touch);
-  }
-}
-
-/* A track past the edge (phones) fades only where there is more (useOverflowFade). */
-.v2 .v2-seg[data-overflow='end'] {
-  mask-image: var(--fade-end);
-}
-.v2 .v2-seg[data-overflow='start'] {
-  mask-image: var(--fade-start);
-}
-.v2 .v2-seg[data-overflow='both'] {
-  mask-image: var(--fade-both);
 }
 
 @media (forced-colors: active) {

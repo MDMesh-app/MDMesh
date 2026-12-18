@@ -83,7 +83,7 @@ export interface PresenceStatusProps {
   status: 'online' | 'attention' | 'offline' | 'wiped';
   /** Why ("Kiosk running", "Battery low, not charging", "Last seen on Wi-Fi “WH-North”", "Wiped 2h ago"). */
   reason?: ReactNode;
-  /** `stack` (tables: one line, mark + label, the reason after it in secondary) or `inline` (cards: pill + reason). */
+  /** `stack` (tables: mark + label, the reason under it in secondary) or `inline` (cards: pill + reason). */
   layout?: 'stack' | 'inline';
   className?: string;
 }

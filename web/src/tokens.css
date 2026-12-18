@@ -23,6 +23,7 @@
   --dur-micro: 140ms; /* hover fills, tab indicator, switch */
   --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
   --dur-exit: 140ms; /* the same closing */
+  --dur-expand: 280ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
 }
 
 .v2 {
@@ -485,6 +486,58 @@ body,
   }
 }
 
+/* Phones: every control is a 44px target (2.5.8 asks 24; 44 is the console's aim on touch). It keeps its desktop
+   size and gets there with a hit area past its edges, so buttons, selects and links still differ by size as on a
+   desktop. One list here, so no component keeps its own copy. The position is unweighted (:where), so a control
+   placed by its own rule keeps that place. Two kinds grow instead: a control in a scroller, which would clip the hit
+   area (Tabs), a joined pair with no gap to hold one (the map's zoom buttons), and a text field, which
+   can't hold one (Input).
+   Side by side in a group, a hit area ends halfway across the 4px gap, so a tap on the seam never reaches the
+   neighbor; only the group's outer ends reach the full 44 (row actions widen their gap to make room). A row action
+   may sit in a wrapper (Tooltip, Menu), so the rule looks through it. */
+@media (max-width: 860px) {
+  :where(.v2)
+    :where(
+      .v2-btn,
+      .v2-iconbtn,
+      .v2-linkbtn--strong,
+      .v2-linkbtn--quiet,
+      .v2-select,
+      .v2-seg__opt,
+      .v2-toggle,
+      .v2-check,
+      .v2-checklabel,
+      .v2-cardhead__actions > a
+    ) {
+    position: relative;
+  }
+  .v2
+    :where(
+      .v2-btn,
+      .v2-iconbtn,
+      .v2-linkbtn--strong,
+      .v2-linkbtn--quiet,
+      .v2-select,
+      .v2-seg__opt,
+      .v2-toggle,
+      .v2-check,
+      .v2-checklabel,
+      .v2-cardhead__actions > a
+    )::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, (100% - var(--touch)) / 2);
+  }
+  .v2 :where(.v2-rowactions, .v2-seg) > :not(:first-child)::after,
+  .v2 :where(.v2-rowactions) > :not(:first-child) :where(.v2-btn, .v2-iconbtn)::after {
+    inset-inline-start: max(min(0px, (100% - var(--touch)) / 2), var(--hit-gap, var(--space-1)) / -2);
+  }
+  .v2 :where(.v2-rowactions, .v2-seg) > :not(:last-child)::after,
+  .v2 :where(.v2-rowactions) > :not(:last-child) :where(.v2-btn, .v2-iconbtn)::after {
+    inset-inline-end: max(min(0px, (100% - var(--touch)) / 2), var(--hit-gap, var(--space-1)) / -2);
+  }
+}
+
 /* Utility classes page code may use alongside the components. */
 .v2 .v2-mono {
   font-family: var(--font-mono);
@@ -573,5 +626,6 @@ body,
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
   }
 }

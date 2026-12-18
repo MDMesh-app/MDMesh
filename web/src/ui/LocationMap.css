@@ -176,6 +176,7 @@
 .v2 .v2-locmap .leaflet-bar a svg {
   display: block;
 }
+/* Phones: the zoom pair shares a border, so there is no gap for a hit area (tokens.css) and the buttons grow. */
 @media (max-width: 860px) {
   .v2 .v2-locmap .leaflet-bar a,
   .v2 .v2-locmap .leaflet-bar a:first-child,

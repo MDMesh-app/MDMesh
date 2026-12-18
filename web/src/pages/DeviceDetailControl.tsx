@@ -387,7 +387,7 @@ function PanelShell({
 }
 
 /* ===============================================================================================================
-   Remote actions (Message / Kiosk & apps / Device / Power use / Destructive)
+   Remote actions (Message / Kiosk & apps / Device / Power use / Reset and wipe)
    =============================================================================================================== */
 
 /** The Remote actions card's id: the header menu's "All actions" scrolls to it and focuses it. */
@@ -405,7 +405,7 @@ interface Tile {
   tip?: string;
   /** Default subtle; the row's main action is primary. */
   variant?: 'primary' | 'subtle';
-  /** Unavailable for a reason the row's hint gives. */
+  /** Can't run on this device: left out, and the row's hint says why. */
   disabled?: boolean;
   /** Whether it is available isn't known yet: a placeholder of its size stands in for it. */
   loading?: boolean;
@@ -433,16 +433,15 @@ function ActionRow({
   sub: string;
   tiles: Tile[];
   busy: boolean;
-  /** A note under the buttons (why one is unavailable); disabled buttons point at it. */
+  /** A note under the buttons: why one is left out. */
   hint?: ReactNode;
 }) {
   const id = useId();
-  const hintId = `${id}-hint`;
   return (
     <div className="v2-device-actions__row" role="group" aria-labelledby={id}>
       <ActionHead id={id} title={title} sub={sub} />
       <div className="v2-device-actions__tiles">
-        {tiles.map((t) =>
+        {tiles.filter((t) => !t.disabled).map((t) =>
           t.loading ? (
             <Skeleton key={t.key} width="11em" height="control" />
           ) : (
@@ -450,8 +449,7 @@ function ActionRow({
               <Button
                 variant={t.variant ?? 'subtle'}
                 icon={t.icon}
-                disabled={busy || t.disabled}
-                aria-describedby={t.disabled && hint ? hintId : undefined}
+                disabled={busy}
                 onClick={t.run}
               >
                 {t.label}
@@ -460,7 +458,7 @@ function ActionRow({
           ),
         )}
         {hint ? (
-          <p id={hintId} className="v2-device-actions__hint">
+          <p className="v2-device-actions__hint">
             {hint}
           </p>
         ) : null}
@@ -473,7 +471,7 @@ function ActionRow({
 export interface KioskReturnOffer {
   /** Show "Return to configured kiosk". */
   offered: boolean;
-  /** Offered but unavailable: the hint says why. */
+  /** Offered but unavailable: left out, and the hint says why. */
   disabled?: boolean;
   /** Under the kiosk buttons: why there is no configured kiosk, or why it can't be used now. */
   hint?: ReactNode;
@@ -646,9 +644,9 @@ export function RemoteActions({
           ) : null}
         </div>
       </div>
-      {/* C4: a plain row under a hairline, red-text buttons; each opens a confirmation. */}
-      <div className="v2-device-actions__row is-danger" role="group" aria-labelledby={`${titleId}-dz`}>
-        <ActionHead id={`${titleId}-dz`} title="Destructive" sub="Asks you to confirm" />
+      {/* Closed at the end, so they never sit beside Ring; each opens a confirmation. */}
+      <details className="v2-device-actions__row v2-device-actions__reset">
+        <summary>Reset and wipe</summary>
         <div className="v2-device-actions__tiles">
           <Tooltip content={TEMPLATE['passcode-reset'].description}>
             <Button variant="danger" icon={<IconKey />} disabled={busy} onClick={() => send('passcode-reset')}>
@@ -661,7 +659,7 @@ export function RemoteActions({
             </Button>
           </Tooltip>
         </div>
-      </div>
+      </details>
     </Card>
   );
 }

@@ -1,7 +1,8 @@
 // The device page's Control tab: Clear PIN lockout (queued as kiosk.clearPinLockout, gated on the agent's version and
 // capability), Retry apply, which asks the server to send the configuration now instead of after the hour it
-// waits after a failure, and Install configuration apps. Rendered through the real routes against a stubbed API.
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+// waits after a failure, Install configuration apps, and Reset and wipe closed at the end. Rendered through the real
+// routes against a stubbed API.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
@@ -62,11 +63,53 @@ describe('Clear PIN lockout', () => {
     await settled();
   });
 
-  it('is unavailable on an agent before 0.5.0, and says why', async () => {
+  it('is left out on an agent before 0.5.0, and the row says why', async () => {
     openControl({ agentVersion: '0.4.2' });
     await screen.findByText(/Clear PIN lockout needs agent 0\.5\.0 or later/);
     await settled();
-    expect((screen.getByRole('button', { name: 'Clear PIN lockout' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Clear PIN lockout' })).toBeNull();
+  });
+});
+
+describe('Reset and wipe', () => {
+  it('keeps Reset passcode and Factory reset in a closed row at the end of Remote actions', async () => {
+    openControl();
+    const actions = await screen.findByRole('region', { name: 'Remote actions' });
+    await settled();
+    const reset = actions.lastElementChild as HTMLDetailsElement;
+    expect(reset.tagName).toBe('DETAILS');
+    expect(reset.open).toBe(false);
+    expect(reset.querySelector('summary')!.textContent).toBe('Reset and wipe');
+    for (const name of ['Reset passcode', 'Factory reset']) {
+      expect(screen.getByRole('button', { name, hidden: true }).closest('details')).toBe(reset);
+    }
+    expect(within(actions).queryByText('Destructive')).toBeNull();
+  });
+
+  it('asks before Reset passcode and Factory reset, and sends nothing until confirmed', async () => {
+    const fetch = openControl();
+    await screen.findByRole('region', { name: 'Remote actions' });
+    await settled();
+    const commands = () => posts(fetch, `/devices/${DEVICE.number}/commands`);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset passcode', hidden: true }));
+    let dialog = await screen.findByRole('alertdialog', { name: 'Reset passcode?' });
+    within(dialog).getByText('WH-1');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(commands()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Factory reset', hidden: true }));
+    dialog = await screen.findByRole('alertdialog', { name: 'Factory reset?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Factory reset' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'WIPE' } });
+    expect(confirm.disabled).toBe(false);
+    expect(commands()).toHaveLength(0);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(commands()).toHaveLength(1));
+    expect(JSON.parse(String(commands()[0][1]?.body))).toMatchObject({ type: 'device.wipe' });
+    await settled();
   });
 });
 

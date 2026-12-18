@@ -372,13 +372,40 @@ describe('Settings → Updates: the Update dialog', () => {
     expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
     // Roll back is all recovery offers (supervisor/recovery.html): no retry.
     expect(within(dialog).getByText('If the console doesn’t come back, recovery can roll it back to the backup.')).toBeTruthy();
-    // The whole address, over two lines if it needs them, not cut short.
-    const where = within(dialog).getByRole('textbox', { name: 'Recovery address' }) as HTMLTextAreaElement;
-    expect(where.tagName).toBe('TEXTAREA');
-    expect(where.value).toBe(`${window.location.origin}/recovery`);
-    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeTruthy();
+    // The whole address as text, which may wrap after each "/" and "." but is never cut short like a field.
+    const address = `${window.location.origin}/recovery`;
+    const where = within(dialog).getByRole('group', { name: 'Recovery address' });
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(where.querySelector('.v2-copy__text')!.innerHTML).toBe(address.replace(/([/.])(?!$)/g, '$1<wbr>'));
+    expect(within(where).getByRole('button', { name: 'Copy' })).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: 'Full release notes ↗' }).getAttribute('href')).toBe(STATUS.release!.url);
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('copies the exact recovery address, or selects it where the clipboard is unavailable', async () => {
+    const address = `${window.location.origin}/recovery`;
+    const copied: string[] = [];
+    let allowed = true;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => (allowed ? void copied.push(t) : Promise.reject(new Error('denied'))) },
+    });
+    try {
+      const dialog = await openDialog({}, null);
+      const where = within(dialog).getByRole('group', { name: 'Recovery address' });
+      fireEvent.click(within(where).getByRole('button', { name: 'Copy' }));
+      expect(await within(where).findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(copied).toEqual([address]);
+
+      cleanup();
+      allowed = false;
+      const plain = within(await openDialog({}, null)).getByRole('group', { name: 'Recovery address' });
+      fireEvent.click(within(plain).getByRole('button', { name: 'Copy' }));
+      expect(await within(plain).findByRole('button', { name: 'Press Ctrl+C' })).toBeTruthy();
+      expect(window.getSelection()!.toString()).toBe(address);
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('names the security releases it brings and the agent rollout that runs', async () => {

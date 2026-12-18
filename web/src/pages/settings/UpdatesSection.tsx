@@ -11,6 +11,7 @@ import {
   Card,
   CardHeader,
   CopyField,
+  CopyText,
   IconAlert,
   IconCheck,
   IconDatabaseBackup,
@@ -286,7 +287,7 @@ function UpdatePlan({
             defaultMessage="If the console doesn’t come back, recovery can roll it back to the backup."
           />
         </p>
-        <CopyField wrap value={`${window.location.origin}/recovery`} aria-label={intl.formatMessage({ id: 'settings.updates.plan.recoveryLabel', defaultMessage: 'Recovery address' })} />
+        <CopyText value={`${window.location.origin}/recovery`} aria-label={intl.formatMessage({ id: 'settings.updates.plan.recoveryLabel', defaultMessage: 'Recovery address' })} />
         {releaseUrl ? (
           <a className="v2-settings-link v2-settings-plan__notes" href={releaseUrl} target="_blank" rel="noreferrer">
             <FormattedMessage id="settings.updates.plan.notes" defaultMessage="Full release notes ↗" />

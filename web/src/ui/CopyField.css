@@ -8,16 +8,14 @@
   min-width: 0;
   text-overflow: ellipsis;
 }
-/* wrap: the whole value over as many lines as it needs, never cut short; one line is as tall as a field, and the Copy
-   button stays level with the first. */
-.v2 .v2-copy--wrap {
-  align-items: flex-start;
+/* CopyText: the whole value as text, wrapping where breakAfter allows it (anywhere only as a last resort). Its first
+   line sits on the Copy label's baseline, whatever the button's height. */
+.v2 .v2-copy--text {
+  align-items: baseline;
 }
-.v2 .v2-copy__input--wrap {
-  height: auto;
-  min-height: var(--control-md);
-  padding-block: calc((var(--control-md) - 2 * var(--hairline) - 1lh) / 2);
-  field-sizing: content;
-  resize: none;
+.v2 .v2-copy__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }

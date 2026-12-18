@@ -683,7 +683,7 @@ mdm_mode_questions() {
     1) while :; do
          # Read without echo (a secret: screen shares and recordings show the terminal), then the line ended and the paste
          # confirmed by its length.
-         mdm_answered tunnel-token || { read -rsp "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " TUNNEL_TOKEN; printf '\n(token received, %s characters)\n' "${#TUNNEL_TOKEN}" >&2; }   # answer: tunnel-token
+         mdm_answered tunnel-token || { read -rsp "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " TUNNEL_TOKEN; printf '\n' >&2; [ -z "$TUNNEL_TOKEN" ] || printf '(token received, %s characters)\n' "${#TUNNEL_TOKEN}" >&2; }   # answer: tunnel-token
          mdm_prompt_ok tunnel-token TUNNEL_TOKEN && break
        done ;;
     2) while :; do
@@ -1312,6 +1312,8 @@ finish_install() {
   say "Pulling images…"
   docker compose pull || { err "Could not pull the v${RELEASE} images from ghcr.io/${IMAGE_OWNER} (Docker's reason is above)."
     err "Check that this host reaches ghcr.io (a firewall, or an HTTP proxy Docker isn't set up for) and has free disk space (df -h)."
+    err "If it said denied or unauthorized, an old ghcr.io login may be in the way: docker logout ghcr.io. If it said manifest"
+    err "unknown, ghcr.io/${IMAGE_OWNER} has no v${RELEASE} images (MDMESH_IMAGE_OWNER names the owner)."
     err "$RESUME_HINT"; exit 1; }
   # The init marker the wait below reads is on the server's data volume, and the server writes it only when it is absent.
   # The entrypoint removes the previous start's marker only in images after v0.3.1, and this script (the latest

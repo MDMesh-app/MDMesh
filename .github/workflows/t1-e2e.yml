@@ -120,9 +120,10 @@ jobs:
           PSQL=(docker compose --env-file docker/dev.env exec -T postgres psql -U mdmesh -d mdmesh)
           mdm_psql -c "CREATE FUNCTION t1_refuse() RETURNS trigger LANGUAGE plpgsql AS \$\$BEGIN RAISE EXCEPTION 'refused'; END\$\$" \
             -c "CREATE TRIGGER t1_refuse BEFORE UPDATE OF password ON users FOR EACH ROW EXECUTE FUNCTION t1_refuse()"
-          if mdm_seed admin@localhost install/sql/hmdm_init.en.sql "$(mdm_rand)" "$(mdm_rand)"; then
+          if err=$(mdm_seed admin@localhost install/sql/hmdm_init.en.sql "$(mdm_rand)" "$(openssl rand -hex 16)" 2>&1); then
             echo "::error::the seed passed though the admin's password write failed"; exit 1
           fi
+          case "$err" in *refused*) ;; *) echo "::error::the seed failed before the admin's password write: $err"; exit 1 ;; esac
           state=$(mdm_db_state)/$(mdm_psql -c "SELECT count(*) FROM settings")
           [ "$state" = fresh/0 ] || { echo "::error::after a failed seed: state/settings rows = $state"; exit 1; }
           mdm_psql -c "DROP TRIGGER t1_refuse ON users" -c "DROP FUNCTION t1_refuse()"

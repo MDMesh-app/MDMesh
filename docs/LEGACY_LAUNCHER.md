@@ -46,24 +46,26 @@ A value stored for the legacy launcher isn't applied the way it was. Set each of
 
 ## Not there yet
 
-When a configuration setting in this table comes back, it starts as **Not managed**. The editor shows the value
-stored for the legacy launcher beside it, for you to reuse. A stored value doesn't apply on its own.
+When a configuration setting in this table comes back, other than managed app configuration, it starts as **Not
+managed**. The editor shows the value stored for the legacy launcher beside it, for you to reuse. That stored value
+doesn't apply on its own.
 
 | Legacy launcher | Plan |
 |---|---|
-| Application settings (managed app configuration) | A 0.7.x release ([#221](https://github.com/MDMesh-app/MDMesh/issues/221)). Stored values are kept, but not sent to devices. |
+| Application settings (managed app configuration) | A 0.7.x release ([#221](https://github.com/MDMesh-app/MDMesh/issues/221)). Stored values are kept. |
 | **Passcode quality** | A 0.7.x release ([#153](https://github.com/MDMesh-app/MDMesh/issues/153)). |
 | **Manage screen timeout**, **Time zone** | A 0.7.x release ([#468](https://github.com/MDMesh-app/MDMesh/issues/468)). |
 | **Auto brightness**, **Brightness**, **Manage volume**, **Volume (%)** | A 0.7.x release. |
 | **System updates** | A 0.7.x release ([#160](https://github.com/MDMesh-app/MDMesh/issues/160)). |
 | **Migrate to server URL** (moving devices to a new server address) | A 0.7.x release ([#324](https://github.com/MDMesh-app/MDMesh/issues/324)). |
+| A second server address for failover | A 0.7.x release. List the addresses in `AGENT_ADDRESSES` ([Server](OPERATIONS.md#server)); devices don't use the list yet. |
 | **Launcher header**, **Header template** (a kiosk title) | A 0.7.x release ([#253](https://github.com/MDMesh-app/MDMesh/issues/253)). |
 | Running an app after a configuration install | A 0.7.x release. To launch an app once after installing it, select **Deploy** on the app in **Apps**, then **Push to devices** and **Launch the app after install**. |
 | Enrolling a device without a QR code | A 0.7.x release ([#196](https://github.com/MDMesh-app/MDMesh/issues/196)). |
 | Device groups in the console: a group column, filter and page | A 0.7.x release ([#122](https://github.com/MDMesh-app/MDMesh/issues/122)). |
 | Keeping a device's record when it enrolls again | A 0.7.x release ([#197](https://github.com/MDMesh-app/MDMesh/issues/197)). A re-enrolled device gets a new record. |
 | Editing a device's custom fields | A 0.7.x release. |
-| Password recovery from the sign-in page | A 0.7.x release. An account administrator can set another account's password ([Users and roles](USER_MANAGEMENT.md)). A sole administrator has no way back in. |
+| Password recovery from the sign-in page | A 0.7.x release. An account administrator can set another account's password, and only a super-admin can for a super-admin ([Users and roles](USER_MANAGEMENT.md)). A sole administrator has no way back in from the console. |
 | Signing users out when idle | A 0.7.x release. A stored idle time isn't applied, and the console has no control for it. |
 | Two-factor sign-in | Planned for a later release. |
 | Web links and intent shortcuts in a configuration's apps | Planned for a later release. The app library and configurations show installable apps only. |
@@ -81,11 +83,10 @@ These legacy launcher features have no plan to come back. If you need one, ask i
 | Legacy launcher | In MDMesh | Instead |
 |---|---|---|
 | **Android restrictions** (free text) | MDMesh applies only the restrictions it has a setting for. | The **Restrictions** settings. More are requested in [#338](https://github.com/MDMesh-app/MDMesh/issues/338). |
-| **Permissive mode**, **Allowed app classes** | MDMesh doesn't block apps or settings screens outside kiosk. | Kiosk mode allows apps by package. |
+| **Permissive mode**, **Allowed app classes** | MDMesh has no allowlist of apps or settings screens outside kiosk. | Kiosk mode allows apps by package. |
 | Shell commands, broadcasts and custom push messages | MDMesh has no such device commands. | The device actions on a device's page, such as **Lock**, **Reboot** and **Send alert**. |
 | The launcher's own home screen outside kiosk: **Show status bar**, **Keep apps foreground**, **Lock status bar** | MDMesh doesn't take the Home screen outside kiosk. | The kiosk launcher. In kiosk, **Notifications** set to **Block** keeps the notification shade closed. |
 | Apps with a Play Store (`market://`) or on-device (`file:///`) link | MDMesh installs apps from `http://` and `https://` links only. It skips the others without a message. | Upload the APK to the app library. |
-| A secondary server address for failover | Devices use one server address. | None. |
 
 ## Gone
 
@@ -95,7 +96,7 @@ These legacy launcher features won't come back.
 |---|---|---|
 | **Mobile data** | The legacy launcher only asked the device user to turn mobile data on or off. A device owner can't switch it. | None. |
 | **Enroll over mobile data**, **Require encryption**, **Event receiver**, **QR admin extras** | They were entries of the legacy launcher's QR code. MDMesh's enrollment QR names its own admin app and download, and always skips the encryption step. | For mobile data during setup, add `"android.app.extra.PROVISIONING_USE_MOBILE_DATA": true` to **Extra QR parameters** ([Enrollment](CONFIGURATIONS.md#enrollment)). |
-| Files sent to device paths | Not planned ([#143](https://github.com/MDMesh-app/MDMesh/issues/143)). | Managed app configuration, once it is there ([#221](https://github.com/MDMesh-app/MDMesh/issues/221)). |
+| Files sent to device paths | Won't come back ([#143](https://github.com/MDMesh-app/MDMesh/issues/143)). | Managed app configuration, once it is there ([#221](https://github.com/MDMesh-app/MDMesh/issues/221)). |
 | **Default launcher design** | MDMesh's kiosk launcher has its own look. | **Kiosk appearance**. |
 | **Lock safe settings**, **Block location permission** | The legacy launcher never applied them either. | **Safe Mode** under **Restrictions**, and a **Deny** rule for an app's location permission. |
 | Self-signup | Its routes answer 404. | Create accounts in **Settings → Users & roles**. |

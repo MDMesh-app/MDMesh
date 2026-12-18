@@ -1,9 +1,9 @@
 /* Section side-nav pages (Settings, the configuration editor): a quiet rail beside a column of cards; on narrow
    screens a line menu pinned under the top bar. On a wide screen the rail takes the page's left gutter and sits on the
-   side nav's edge, so the current section's ink bar lines up with it and the two menus read as one. */
+   side nav's edge, so the current section's ink bar lines up with it and the two menus read as one. Above 900px the
+   two columns never wrap: the content narrows instead, so the sticky rail can't end up over it. */
 .v2 .v2-seclayout {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-4) var(--space-6);
 }
@@ -97,6 +97,9 @@
 
 /* Narrow: the Tabs look, a scrollable line menu pinned under the mobile top bar, the current item underlined in ink. */
 @media (max-width: 900px) {
+  .v2 .v2-seclayout {
+    flex-wrap: wrap;
+  }
   .v2 .v2-seclayout__nav {
     flex: 1 1 100%;
     max-width: none;

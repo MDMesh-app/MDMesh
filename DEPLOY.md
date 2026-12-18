@@ -492,6 +492,7 @@ still works.
 - **Console accounts and roles**: [docs/USER_MANAGEMENT.md](docs/USER_MANAGEMENT.md).
 - **Device configurations** and **kiosk mode**: [docs/CONFIGURATIONS.md](docs/CONFIGURATIONS.md) and
   [docs/KIOSK.md](docs/KIOSK.md).
+- **Devices that ran the legacy launcher**: [docs/LEGACY_LAUNCHER.md](docs/LEGACY_LAUNCHER.md).
 - [Health checks](docs/OPERATIONS.md#health-checks), [backups](docs/OPERATIONS.md#backups-and-restore),
   [moving to a new BASE_URL](docs/OPERATIONS.md#moving-to-a-new-base_url),
   [uninstalling](docs/OPERATIONS.md#uninstalling) and [security](docs/OPERATIONS.md#security-notes).

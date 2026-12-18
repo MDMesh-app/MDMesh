@@ -1,18 +1,24 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
+import { Link } from 'react-router';
 import {
   copyConfiguration,
   deleteConfiguration,
   getConfigurations,
+  getConfigurationUsage,
+  listConfigurationNames,
+  setNewDevicesConfiguration,
   type Configuration,
+  type ConfigurationUsage,
 } from '../../api/configurations';
+import { CORE_ACTION_ACCESS } from '../../ext/core/access';
+import { usePermission } from '../../ext/permissions';
+import { paths } from '../../routes';
 import { appCategory, type AppCategory, type Application } from '../../api/applications';
 import { CONFIG_FIELDS } from '../../data/configFields';
-import { paths } from '../../routes';
 import {
   AppTile,
   Button,
-  ButtonLink,
   Checkbox,
   EmptyState,
   Field,
@@ -21,9 +27,11 @@ import {
   Modal,
   SearchInput,
   Segmented,
+  Select,
   useStickyValue,
   useToast,
 } from '../../ui';
+import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
 import { plural } from './sync';
 import './modals.css';
 import { apiErrorText } from '../../api/errorText';
@@ -35,6 +43,23 @@ const messages = defineMessages({
     id: 'configurations.name.duplicate',
     defaultMessage:
       'Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end.',
+  },
+});
+
+/** Why the server refused a delete, by its key: what still uses the configuration. */
+const deleteRefusals = defineMessages({
+  'error.configuration.device.use': {
+    id: 'configurations.delete.refused.devices',
+    defaultMessage: 'Devices still use this configuration.',
+  },
+  'error.configuration.new.device.default': {
+    id: 'configurations.delete.refused.newDevices',
+    defaultMessage: 'It is the configuration for new devices. Choose another one first.',
+  },
+  'error.configuration.enrollment.codes': {
+    id: 'configurations.delete.refused.codes',
+    defaultMessage:
+      'Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire.',
   },
 });
 
@@ -196,10 +221,43 @@ function CopyForm({
   );
 }
 
+const deleteText = defineMessages({
+  newDevices: {
+    id: 'configurations.delete.newDevices',
+    defaultMessage: 'New devices get this configuration, so the server will refuse to delete it.',
+  },
+  newDevicesChoose: { id: 'configurations.delete.newDevices.choose', defaultMessage: 'Configuration for new devices' },
+  none: { id: 'configurations.delete.newDevices.none', defaultMessage: 'None (codes must name a configuration)' },
+  newDevicesAsk: {
+    id: 'configurations.delete.newDevices.ask',
+    defaultMessage: 'Someone with Settings access can change it.',
+  },
+  onlyOne: {
+    id: 'configurations.delete.newDevices.onlyOne',
+    defaultMessage: 'It is the only configuration: set Configuration for new devices to None, or create another configuration first.',
+  },
+  stopCodes: { id: 'configurations.delete.codes.stop', defaultMessage: 'Stop these codes' },
+  codesAsk: {
+    id: 'configurations.delete.codes.ask',
+    defaultMessage: 'Someone who can enroll devices can stop them on Enroll.',
+  },
+  devicesLink: { id: 'configurations.delete.devices.link', defaultMessage: 'Show them on Devices' },
+  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting' },
+});
+
+const codesText = defineMessages<{ codes: { codes: number; until: string } }>({
+  codes: {
+    id: 'configurations.delete.codes',
+    defaultMessage:
+      '{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}.',
+  },
+});
+
 /**
- * Delete confirmation (classic: window.confirm). While devices use the configuration the server refuses the delete, so
- * the dialog offers none: it says to move them first and links to them. With the count stale or unknown, the server's
- * refusal comes back as a toast.
+ * Delete confirmation. It asks the server what still uses the configuration (devices, the configuration for new
+ * devices, enrollment codes that still work) and says so above a disabled Delete, with the fix where the user may make
+ * it: another configuration for new devices, or stopping the codes. Without that answer (an older server, a failed
+ * read) it warns with the devices the page counted, and the server decides.
  */
 export function DeleteConfigModal({
   target,
@@ -216,79 +274,185 @@ export function DeleteConfigModal({
   onClose: () => void;
   onDeleted: (c: Configuration) => void;
 }) {
+  const intl = useIntl();
   const toast = useToast();
+  const canSetNewDevices = usePermission(CORE_ACTION_ACCESS.setNewDevices);
+  const canStopCodes = usePermission(CORE_ACTION_ACCESS.editDevices);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [usage, setUsage] = useState<ConfigurationUsage | null>(null);
+  const [others, setOthers] = useState<{ id: number; name: string }[]>([]);
+  const [stopCodes, setStopCodes] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Moving new devices away drops their choice from the dialog: focus then moves on to its next control.
+  const moveFocus = useRefocusAfterRemove();
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
-  const shown = useStickyValue(target ? { target, deviceCount, wipedCount } : null);
-  const used = shown?.deviceCount ?? 0;
+  const shown = useStickyValue(target);
+  const id = target?.id;
+
+  // One load at a time: a newer one, another configuration's dialog or closing it drops an older answer.
+  const loading = useRef<AbortController | null>(null);
+  const load = useCallback(() => {
+    loading.current?.abort();
+    if (id == null) return;
+    const ctl = new AbortController();
+    loading.current = ctl;
+    getConfigurationUsage(id, ctl.signal)
+      .then(async (u) => {
+        const known = u && typeof u.devices === 'number' ? u : null;
+        // The configurations it could hand new devices to.
+        const rest = known?.newDevices ? ((await listConfigurationNames()) ?? []).filter((c) => c.id !== id) : [];
+        if (ctl.signal.aborted) return;
+        setOthers(rest);
+        setUsage(known);
+      })
+      .catch(() => !ctl.signal.aborted && setUsage(null));
+  }, [id]);
+
+  useEffect(() => {
+    setUsage(null);
+    setStopCodes(false);
+    setError(null);
+    load();
+    return () => loading.current?.abort();
+  }, [load]);
+
+  async function moveNewDevices(value: string) {
+    if (moving) return;
+    setMoving(true);
+    setError(null);
+    try {
+      await setNewDevicesConfiguration(value ? Number(value) : null);
+      // Taken once it is saved, when focus is back on the choice from its listbox; the reload then drops the choice.
+      moveFocus.remember();
+    } catch (e) {
+      setError(errMessage(e));
+    } finally {
+      setMoving(false);
+      load();
+    }
+  }
 
   async function go() {
     if (!target || target.id == null) return;
     setBusy(true);
+    setError(null);
     try {
-      await deleteConfiguration(target.id);
+      await deleteConfiguration(target.id, stopCodes && !!usage?.codes);
       toast.push('ok', 'Configuration deleted', target.name);
       onDeleted(target);
     } catch (e) {
-      // The server refuses with error.configuration.device.use while devices use it.
+      // Something started using it meanwhile: the dialog stays open and says what.
+      // The server's key, looked up before apiErrorText puts an unknown key into words.
       const key = e instanceof Error ? e.message : '';
-      toast.push('err', 'Delete failed', /device/i.test(key) ? 'Devices still use this configuration.' : errMessage(e));
-      onClose();
+      const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, key)
+        ? deleteRefusals[key as keyof typeof deleteRefusals]
+        : null;
+      setError(refusal ? intl.formatMessage(refusal) : errMessage(e));
+      if (refusal) load();
     } finally {
       setBusy(false);
     }
   }
 
-  if (shown && used > 0) {
-    const wiped = shown.wipedCount;
-    // The Devices list shows wiped devices only under its Wiped filter.
-    const to = `${paths.devices}?${wiped === used ? 'status=wiped&' : ''}config=${shown.target.id}`;
-    return (
-      <Modal
-        open={target != null}
-        onClose={onClose}
-        size="sm"
-        title={`Move ${plural(used, 'device')} first`}
-        description={`“${shown.target.name}” can’t be deleted while devices use it. Move them to another configuration, then delete it.`}
-        footer={
-          <>
-            <Button size="lg" onClick={onClose}>
-              Close
-            </Button>
-            <ButtonLink size="lg" variant="primary" to={to}>
-              Show the devices
-            </ButtonLink>
-          </>
-        }
-      >
-        {wiped > 0 ? (
-          <p className="v2-configs-modalnote">
-            That includes {plural(wiped, 'wiped device')}, listed under the Wiped filter on Devices.
-          </p>
-        ) : null}
-      </Modal>
-    );
-  }
+  const devices = usage ? usage.devices : (deviceCount ?? 0);
+  const wiped = usage ? usage.wiped : wipedCount;
+  const blocked = !!usage && (usage.devices > 0 || usage.newDevices || (usage.codes > 0 && !stopCodes));
 
   return (
     <Modal
       open={target != null}
-      onClose={busy ? () => undefined : onClose}
+      onClose={busy || moving ? () => undefined : onClose}
       role="alertdialog"
       size="sm"
       title="Delete configuration?"
-      description={shown ? `“${shown.target.name}” and its settings are deleted for good.` : undefined}
+      description={shown ? `“${shown.name}” and its settings are deleted for good.` : undefined}
       footer={
         <>
-          <Button size="lg" onClick={onClose} disabled={busy}>
+          <Button size="lg" onClick={onClose} disabled={busy || moving}>
             Cancel
           </Button>
-          <Button size="lg" variant="danger-primary" onClick={() => void go()} pending={busy} pendingLabel="Deleting">
+          <Button
+            size="lg"
+            variant="danger-primary"
+            onClick={() => void go()}
+            disabled={blocked || moving}
+            pending={busy}
+            pendingLabel={intl.formatMessage(deleteText.deleting)}
+          >
             Delete configuration
           </Button>
         </>
       }
-    />
+    >
+      {devices ? (
+        <p className="v2-configs-modalnote">
+          {plural(devices, 'device')} still {devices === 1 ? 'uses' : 'use'} this configuration, so the server
+          will refuse to delete it. Move {devices === 1 ? 'it' : 'them'} to another configuration first.
+          {wiped > 0 ? ` That includes ${plural(wiped, 'wiped device')}, listed under the Wiped filter on Devices.` : null}
+          {usage && shown?.id != null ? (
+            <>
+              {' '}
+              <Link to={`${paths.devices}?${wiped === devices ? 'status=wiped&' : ''}config=${shown.id}`}>{intl.formatMessage(deleteText.devicesLink)}</Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {usage?.newDevices ? (
+        <div className="v2-configs-modalnote">
+          <p>{intl.formatMessage(deleteText.newDevices)}</p>
+          {others.length === 0 ? <p>{intl.formatMessage(deleteText.onlyOne)}</p> : null}
+          {canSetNewDevices ? (
+            <Field label={intl.formatMessage(deleteText.newDevicesChoose)}>
+              {/* Not disabled while it saves (aria-busy): focus must stay on it to move on from it. */}
+              <Select
+                value={String(id)}
+                disabled={busy}
+                aria-busy={moving || undefined}
+                onChange={(e) => void moveNewDevices(e.target.value)}
+              >
+                <option value={String(id)} disabled>
+                  {shown?.name}
+                </option>
+                {others.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </option>
+                ))}
+                <option value="">{intl.formatMessage(deleteText.none)}</option>
+              </Select>
+            </Field>
+          ) : (
+            <p>{intl.formatMessage(deleteText.newDevicesAsk)}</p>
+          )}
+        </div>
+      ) : null}
+      {usage?.codes ? (
+        <div className="v2-configs-modalnote">
+          <p>
+            {intl.formatMessage(codesText.codes, {
+              codes: usage.codes,
+              until: intl.formatDate(usage.codesUntil ?? undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+            })}
+          </p>
+          {canStopCodes ? (
+            <Checkbox
+              label={intl.formatMessage(deleteText.stopCodes)}
+              checked={stopCodes}
+              disabled={busy}
+              onChange={(e) => setStopCodes(e.target.checked)}
+            />
+          ) : (
+            <p>{intl.formatMessage(deleteText.codesAsk)}</p>
+          )}
+        </div>
+      ) : null}
+      {error ? (
+        <p className="v2-configs-modalnote" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
   );
 }
 

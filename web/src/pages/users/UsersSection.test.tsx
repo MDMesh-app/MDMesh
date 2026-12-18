@@ -423,14 +423,6 @@ describe('Users & roles administration', () => {
     await settled();
   });
 
-  it('names the Enrollment choice as this browser’s pick on Enroll', async () => {
-    open({ path: '/settings' });
-    const select = await screen.findByRole('combobox', { name: 'Pre-selected on Enroll' });
-    expect(select.getAttribute('aria-describedby')).toBe('v2-settings-default-config-help');
-    expect(await screen.findByText(/This browser’s pick when you open Enroll/)).toBeTruthy();
-    await settled();
-  });
-
   it('applies Change password’s minimum length to a new account’s password', async () => {
     const fetch = open();
     fireEvent.click(await newUserButton());

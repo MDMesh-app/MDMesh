@@ -276,10 +276,11 @@ and drops any `CF-Connecting-IP` a device sends.
   right. From anyone else the request's own address counts
   ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)).
 
-**Native installs:** keep Tomcat's port (`HTTP_PORT`, default `8080`) reachable only by your proxy. A device on a
-private network that reaches it directly is trusted like a proxy, so it can set its own address. Either firewall the
-port, or bind it to loopback: in `/opt/mdmesh-tc/conf/server.xml`, add `address="127.0.0.1"` to the HTTP connector,
-after `protocol="HTTP/1.1"` (installer re-runs keep it there), then run `systemctl restart mdmesh-server`.
+**Native installs:** Tomcat's port (`HTTP_PORT`, default `8080`) serves plain HTTP on every network interface. Keep it
+reachable only by your proxy. A device on a private network that reaches it directly is trusted like a proxy, so it can
+set its own address. Either firewall the port, or bind it to loopback: in `/opt/mdmesh-tc/conf/server.xml`, add
+`address="127.0.0.1"` to the HTTP connector, after `protocol="HTTP/1.1"` (installer re-runs keep it there), then run
+`systemctl restart mdmesh-server`.
 
 Your proxy must also set the headers itself and not pass on what the device sent:
 
@@ -629,7 +630,9 @@ It never touches apt packages, your proxy or the git checkout.
 - Traffic uses TLS: on Docker through Cloudflare, Caddy or your own proxy, on native through your own proxy. Behind
   your own proxy, the hop from it to MDMesh's edge is plain HTTP unless `MDMESH_ORIGIN_TLS=1`
   ([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)). Docker never publishes
-  the database and server ports. The agent speaks HTTPS only.
+  the database and server ports.
+- Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android 9
+  and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.
 - The admin must set a new password at first sign-in. A database the server created without an installer run has an
   admin no password works for, until an installer (or `scripts/dev-seed.sh`) sets one.
 - The legacy launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket.

@@ -64,6 +64,11 @@ export const CORE_ACTION_ACCESS = {
    */
   manageUsers: MANAGE_USERS,
   /**
+   * Choosing the configuration for new devices, on Settings and in the delete dialog: SettingsResource
+   * PUT /newDevices checks settings.
+   */
+  setNewDevices: { permission: 'settings' },
+  /**
    * Settings' rollout buttons. RolloutResource checks edit_devices for starting, promoting, finishing and cancelling
    * an agent rollout, and then canReachWholeFleet: a user limited to some device groups may not, as the one active
    * rollout is the whole fleet's.

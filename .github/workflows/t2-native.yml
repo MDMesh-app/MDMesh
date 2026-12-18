@@ -30,6 +30,7 @@ on:
       - quickstart.sh
       - tests/native/**
       - scripts/tomcat-pin.sh
+      - scripts/tomcat-error-pages.sh  # check_install runs it
       - "**/pom.xml"  # what the distros' own Maven builds
       - .mvn/**  # and the settings it builds with
       - .github/workflows/t2-native.yml

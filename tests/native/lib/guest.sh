@@ -40,8 +40,10 @@
 #                                  "false none"); with arguments, set to them first (true|false, a configuration id, or NULL or none)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
+#   error-valves                   how many lines of server.xml name an ErrorReportValve (install/tomcat-server.sed adds one)
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
 #   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
+#                                  (server.xml's without the error-page valve line, which an installer may add)
 #   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
 #   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
 #   tc-break jar|webxml|conf       server stopped, then lib/catalina.jar root's (mode 600), or conf/web.xml gone, or
@@ -406,6 +408,8 @@ cmd_port() {
   if [ -n "$port" ] && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE ":$port\$"; then echo "$port listening"; else echo "${port:-none} not-listening"; fi
 }
 
+cmd_error_valves() { grep -c 'ErrorReportValve' "$CATALINA/conf/server.xml" || true; }
+
 # The server JVM's UseBASE64Intrinsics, as jcmd reads it from the live process as the service user: its value and where
 # it came from ("false {command line}" once the installer sets -XX:-UseBASE64Intrinsics).
 cmd_base64_flag() {
@@ -426,7 +430,10 @@ cmd_plant_extras() {
     && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
 }
 # shellcheck disable=SC2086  # EXTRAS is a list
-cmd_extras() { cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum $EXTRAS; }
+cmd_extras() {
+  cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum lib/t2-operator.jar logs/t2-keep.log
+  echo "$(grep -v 'ErrorReportValve' conf/server.xml | md5sum | cut -d' ' -f1)  conf/server.xml"
+}
 cmd_block_apache() {
   local h; h=$(grep -v ' archive\.apache\.org$' /etc/hosts); [ "$1" != on ] || h+=$'\n0.0.0.0 archive.apache.org\n:: archive.apache.org'
   printf '%s\n' "$h" > /etc/hosts
@@ -489,7 +496,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

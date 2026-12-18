@@ -66,6 +66,9 @@ update ([v0.5.0](#v050)); every update from then on is pinned. If you set `SUPER
 A supervisor from before 0.7.0 can't update itself. A one-click update to 0.7.0 moves the server and the console, and
 only pins the new supervisor in `.env`. Settings → Updates then says the install runs an updater from before 0.7.0.
 
+The 0.6.x supervisor pins the new one only when `SUPERVISOR_VERSION` in `.env` is empty, `latest` or a digest. A plain
+version you set by hand stays as it is: bump it yourself before you start the supervisor.
+
 Start the pinned supervisor once. The preferred way is to move the database to [PostgreSQL 18](#postgresql-18) now:
 its last step starts the whole stack, the new supervisor included. To move the database later, start only the new
 supervisor now, in the install directory:
@@ -75,6 +78,10 @@ docker compose up -d supervisor
 ```
 
 From then on, each update moves the supervisor too.
+
+A from-source install that updated from the console starts the new supervisor with `./setup.sh --update`, once its
+database is on PostgreSQL 18. A native install needs no step: `sudo ./setup.sh --update --native` restarts its
+supervisor.
 
 ## From-source Docker installs
 
@@ -444,12 +451,32 @@ sends again the ones the server didn't take, and it reports how many a full buff
 server, which takes the first 100 of a check-in's events: the agent then sends at most 100 at a time
 ([VERSIONING](../proto/VERSIONING.md)).
 
+Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, and reports
+when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported. A kiosk held
+for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the
+new report ([VERSIONING](../proto/VERSIONING.md)).
+
 Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
 exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
 ### Unreleased
+
+Update the server, then roll out agent 0.7.0 from **Settings → Agent rollout**. Older agents keep working
+([Agent compatibility](#agent-compatibility)).
+
+From 0.6.x, in this order:
+
+1. Make configuration names unique within each customer (the check is below). Each install type's update stops on
+   duplicate names.
+2. Update the server:
+   - **Quick start:** select **Update** in the console. Then start the new supervisor once
+     ([Updating from 0.6.x](#updating-from-06x)), or move to PostgreSQL 18, whose last step starts it.
+   - **From source:** run `./setup.sh --update`. It stops until the database is on PostgreSQL 18: run
+     `scripts/pg-upgrade-18.sh`, then `./setup.sh --update` again ([PostgreSQL 18](#postgresql-18)).
+   - **Native:** run `sudo ./setup.sh --update --native`.
+3. Roll out agent 0.7.0.
 
 - **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
   no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
@@ -497,6 +524,34 @@ exited or credentials cleared while the older agent ran.
 
   On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
   configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
+- **What the update changes in the database.** Configuration names get a unique index per customer. Commands and
+  enrollment codes get columns for who made them; earlier rows stay *not recorded*. Commands also get columns for
+  Return to configured kiosk, and devices a column for when telemetry was last reported. Configurations get a column
+  for blocking accounts (`modifyAccounts`); existing configurations leave accounts unmanaged. Devices and the
+  configuration for new devices get a key to their configuration (see the next bullet). Where a device has more than
+  one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
+- **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a
+  configuration are then refused, and the legacy launcher creates no devices without a configuration, until you choose
+  one on **Settings**. Devices an earlier version left on a deleted configuration stay on it. **Devices** doesn't list
+  them, and an API save of one is refused with `error.configuration.not.found` and changes nothing, unless it moves the
+  device to another configuration. To list them on a quick start:
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT id, number FROM devices d WHERE configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
+  ```
+
+  To move them to a configuration, here the one with id 4 (only the devices of its customer move):
+
+  ```sh
+  docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE devices d SET configurationId = 4 WHERE customerId = (SELECT customerId FROM configurations WHERE id = 4) AND configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
+  ```
+
+  On a native install, run the same commands with `sudo -u postgres psql mdmesh`. Going back to 0.6.x keeps these
+  rules: deleting the configuration for new devices there fails with a general error.
+- **API clients: the legacy `POST /rest/private/settings/misc` can be refused.** A save that turns creating new devices
+  off, or leaves no configuration for new devices, while enrollment codes made without a configuration still work
+  answers `error.enrollment.default.codes` with their number, and nothing changes. To clear it and stop those codes in
+  one step, send `PUT /rest/private/settings/newDevices` with `{"configurationId": null, "stopCodes": true}`.
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.

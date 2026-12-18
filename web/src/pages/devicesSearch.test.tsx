@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import type { DeviceView } from '../api/devices';
 import { renderInConsole, settled, stubApi } from '../test/console';
@@ -67,5 +67,37 @@ describe.each(['manual', 'legacy', 'current'] as const)('device search by %s IME
     await settled();
     expect(main().getByText('Reception')).toBeTruthy();
     expect(main().queryByText('Office')).toBeNull();
+  });
+});
+
+describe('the device list toolbar on a phone', () => {
+  it('reads search, Filter, then the status filter, which starts the next line', async () => {
+    // A 390px screen: every max-width query of 390 or more matches.
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (q: string) =>
+        ({
+          matches: Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0) >= 390,
+          media: q,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    );
+    stubApi((path) => {
+      if (path.endsWith('/devices/search'))
+        return { devices: { items: [{ id: 2, number: 'TEST-2', description: 'Office', lastUpdate: Date.now() }], totalItemsCount: 1 } };
+      if (path.endsWith('/configurations/search')) return [];
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    await main().findByText('Office');
+    const order = [
+      main().getByRole('searchbox', { name: 'Search devices' }),
+      main().getByRole('button', { name: 'Filter' }),
+      main().getByRole('radiogroup', { name: 'Status' }),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    await settled();
   });
 });

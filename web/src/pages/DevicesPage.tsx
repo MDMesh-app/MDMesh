@@ -58,6 +58,7 @@ import {
   Table,
   cx,
   deriveDeviceKind,
+  MOBILE_QUERY,
   useMediaQuery,
   useStickyValue,
   useToast,
@@ -172,6 +173,7 @@ export function DevicesPage() {
 
   // ---- view: URL ?view=cards wins, then the saved choice; narrow screens always get cards ----
   const narrow = useMediaQuery(NARROW_QUERY);
+  const phone = useMediaQuery(MOBILE_QUERY);
   const urlView = params.get('view');
   const chosenView: View = urlView === 'cards' || urlView === 'table' ? urlView : look.view;
   const view: View = narrow ? 'cards' : chosenView;
@@ -973,6 +975,29 @@ export function DevicesPage() {
     if (dialog) setOpening((n) => n + 1);
   }
 
+  // The status filter: on a phone it starts its own line under the search and Filter, in reading order.
+  const statusFilter = noDevices ? null : (
+    <Segmented<StatusFilter>
+      className="v2-devices-statusfilter"
+      aria-label="Status"
+      value={status}
+      onChange={(v) => {
+        setStatus(v);
+        setIssue(null);
+      }}
+      options={[
+        { value: 'all', label: 'All', count: countOf(active) },
+        { value: 'online', label: 'Online', count: countOf(counts.online) },
+        { value: 'attention', label: 'Needs attention', count: countsKnown && attentionKnown ? attentionText : DASH },
+        { value: 'offline', label: 'Offline', count: countOf(counts.offline) },
+        // Only once there is one (or a link asks for it), like Duplicates.
+        ...(counts.wiped > 0 || status === 'wiped'
+          ? [{ value: 'wiped' as const, label: 'Wiped', count: countOf(counts.wiped) }]
+          : []),
+      ]}
+    />
+  );
+
   return (
     <>
       <PageHeader
@@ -1003,32 +1028,13 @@ export function DevicesPage() {
           value={q}
           onChange={setQ}
         />
-        {noDevices ? null : (
-          <Segmented<StatusFilter>
-            aria-label="Status"
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setIssue(null);
-            }}
-            options={[
-              { value: 'all', label: 'All', count: countOf(active) },
-              { value: 'online', label: 'Online', count: countOf(counts.online) },
-              { value: 'attention', label: 'Needs attention', count: countsKnown && attentionKnown ? attentionText : DASH },
-              { value: 'offline', label: 'Offline', count: countOf(counts.offline) },
-              // Only once there is one (or a link asks for it), like Duplicates.
-              ...(counts.wiped > 0 || status === 'wiped'
-                ? [{ value: 'wiped' as const, label: 'Wiped', count: countOf(counts.wiped) }]
-                : []),
-            ]}
-          />
-        )}
+        {phone ? null : statusFilter}
         <Popover
           label="Filters"
           align="start"
           trigger={
             <Button icon={<IconFilter />} aria-label={['Filter', ...menuLabel].join(', ')}>
-              Filter
+              <span className="v2-devices-filterlabel">Filter</span>
               {menuCount ? <span className="v2-devices-filtercount">{menuCount}</span> : null}
             </Button>
           }
@@ -1104,6 +1110,7 @@ export function DevicesPage() {
             ) : null}
           </div>
         </Popover>
+        {phone ? statusFilter : null}
         <span className="v2-devices-toolbar__spacer" />
         {!narrow && !noDevices ? (
           <Segmented<View>

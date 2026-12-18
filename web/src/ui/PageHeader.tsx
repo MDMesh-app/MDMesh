@@ -7,7 +7,7 @@ export interface PageHeaderProps {
   title: ReactNode;
   /** One secondary line under the title; reserve its line while it loads (pass a stable sentence or `null`). */
   subtitle?: ReactNode;
-  /** Right side: the page's buttons. Wraps under the title when narrow. */
+  /** Right side: the page's buttons. On a phone, its own line under the subtitle. */
   actions?: ReactNode;
   /** Chips beside the title ("Kiosk"). */
   titleAdornment?: ReactNode;

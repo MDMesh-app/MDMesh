@@ -166,10 +166,27 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Narrow (≤ 860, drawer shell): the search box takes its own line. */
+/* Phones (≤ 860, drawer shell; no view switch below 900): the search fills the first line beside an icon-only
+   Filter, and the status filter, after them in the markup (DevicesPage), has the second line to itself at every
+   width, as a choice row does on Configurations. */
 @media (max-width: 860px) {
+  .v2 .v2-devices-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .v2 .v2-devices-search {
-    flex-basis: 100%;
     max-width: none;
+  }
+  .v2 .v2-devices-statusfilter {
+    grid-column: 1 / -1;
+    justify-self: start;
+    width: max-content;
+    max-width: 100%;
+  }
+  .v2 .v2-devices-toolbar__spacer {
+    display: none;
+  }
+  .v2 .v2-devices-filterlabel {
+    display: none;
   }
 }

@@ -503,6 +503,7 @@ export function RunActionModal({
             {filteredApps.map((a) => (
               <Tooltip key={a.id ?? a.pkg} content={a.pkg}>
                 <Button
+                  wrap
                   disabled={busy}
                   onClick={() => {
                     void runInstall(a);
@@ -877,6 +878,7 @@ export function DeleteDevicesModal({
           <Button
             size="lg"
             variant="danger-primary"
+            wrap
             pending={busy}
             pendingLabel="Deleting…"
             onClick={() => {

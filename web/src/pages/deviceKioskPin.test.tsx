@@ -133,6 +133,15 @@ describe('Retry apply', () => {
   });
 });
 
+describe('Edit configuration', () => {
+  it('wraps the configuration’s name rather than widening the page (Button wrap)', async () => {
+    openControl({ failed: true });
+    const edit = await screen.findByRole('link', { name: 'Edit configuration' });
+    expect(edit.classList.contains('v2-btn--wrap')).toBe(true);
+    await settled();
+  });
+});
+
 describe('Install configuration apps', () => {
   it('says the apps were queued when all were', async () => {
     openControl({ syncApps: { queued: 3, failed: 0 } });

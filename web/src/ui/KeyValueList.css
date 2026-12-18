@@ -57,18 +57,28 @@
   overflow-wrap: anywhere;
 }
 
-/* facts: Enroll */
+/* facts (Enroll, the kiosk dialog): a grouped list on the recess, rows split by inset rules, no box around it */
 .v2 .v2-kv--facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-3);
+  column-gap: var(--space-4);
+  padding: var(--space-1) var(--space-3);
   background: var(--surface-sunken);
-  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-kv--facts .v2-kv__pair {
-  display: contents;
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: var(--space-2) 0;
+}
+.v2 .v2-kv--facts .v2-kv__pair + .v2-kv__pair::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--hairline);
+  background: var(--line-soft);
 }
 
 /* rail groups */

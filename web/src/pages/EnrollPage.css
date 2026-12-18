@@ -1,4 +1,8 @@
-/* Enroll: the two numbered steps side by side on the page grid (rows end level), then what enrolled and the codes. */
+/* Enroll: two stacks on the page grid, the choices and what enrolled on the left, the QR code and the codes on the
+   right; on phones one column, the QR code first. */
+.v2 .v2-enroll__stack {
+  gap: var(--grid-gap);
+}
 
 /* ---- step 1: limits and Wi-Fi ---- */
 .v2 .v2-enroll__limits {
@@ -8,11 +12,15 @@
   align-items: start;
 }
 .v2 .v2-enroll__wifi {
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--line-soft);
+}
+/* Inside the Reveal, so its space above folds away with it. */
+.v2 .v2-enroll__wififields {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: var(--hairline) solid var(--line-soft);
+  padding-top: var(--space-3);
 }
 .v2 .v2-enroll__wifirow {
   display: flex;
@@ -35,7 +43,7 @@
 }
 .v2 .v2-enroll__wifigrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: var(--space-3);
 }
 .v2 .v2-enroll__wide {
@@ -43,6 +51,24 @@
 }
 /* Empty, the Wi-Fi note's live region leaves the layout (no box, no flex gap) but stays in the accessibility tree:
    with display: none, its first text (Open → WPA) would be a region added with its content, which is often not read. */
+/* The note under the fields: one quiet line with a small icon, warn ink when the code leaves Wi-Fi out. */
+.v2 .v2-enroll__wifinote {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+/* As tall as a line, so the icon centres on the first one. */
+.v2 .v2-enroll__wifinote > svg {
+  flex: none;
+  height: var(--lh-meta);
+}
+.v2 .v2-enroll__wifinote.is-warn {
+  color: var(--warn-ink);
+}
 .v2 .v2-enroll__wifinote:empty {
   position: absolute;
 }
@@ -65,6 +91,21 @@
 .v2 .v2-enroll__facts {
   flex: 1 1 200px;
   min-width: 0;
+}
+/* Phone: the code first, centred and as large as it goes (up to 320px), its facts full width under it. */
+@media (max-width: 860px) {
+  .v2 .v2-enroll__cols {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .v2 .v2-enroll__cols > .v2-qr {
+    flex: none;
+    width: 100%;
+    align-self: center;
+  }
+  .v2 .v2-enroll__cols > .v2-enroll__facts {
+    flex: none;
+  }
 }
 .v2 .v2-enroll__expired {
   color: var(--alert-ink);

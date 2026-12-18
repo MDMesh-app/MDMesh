@@ -37,6 +37,7 @@ import {
   IconWarning,
   Input,
   Modal,
+  PasswordInput,
   Segmented,
   Skeleton,
   SkeletonRows,
@@ -699,6 +700,7 @@ export function ActionDialog({
   onCancel: () => void;
   onSend: (values: Record<string, string>) => void;
 }) {
+  const intl = useIntl();
   const [values, setValues] = useState<Record<string, string>>({});
   const [confirmText, setConfirmText] = useState('');
   const formId = useId();
@@ -752,14 +754,26 @@ export function ActionDialog({
         >
           {t.params?.map((p) => (
             <Field key={p.key} label={p.label}>
-              <Input
-                type={p.kind === 'password' ? 'password' : p.kind === 'number' ? 'number' : 'text'}
-                autoComplete={p.kind === 'password' ? 'new-password' : 'off'}
-                placeholder={p.placeholder}
-                required={p.required}
-                value={values[p.key] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
-              />
+              {p.kind === 'password' ? (
+                <PasswordInput
+                  size="md"
+                  autoComplete="new-password"
+                  placeholder={p.placeholder}
+                  toggleLabel={p.toggleLabel && intl.formatMessage(p.toggleLabel)}
+                  required={p.required}
+                  value={values[p.key] ?? ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
+                />
+              ) : (
+                <Input
+                  type={p.kind === 'number' ? 'number' : 'text'}
+                  autoComplete="off"
+                  placeholder={p.placeholder}
+                  required={p.required}
+                  value={values[p.key] ?? ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
+                />
+              )}
             </Field>
           ))}
           {typeToConfirm ? (

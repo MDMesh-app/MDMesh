@@ -1,4 +1,7 @@
 {
+  "actions.passcodeReset.show": {
+    "defaultMessage": "Show passcode"
+  },
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
@@ -353,9 +356,28 @@
   "enroll.setup.wifiLeftOut": {
     "defaultMessage": "{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration's setup Wi-Fi)"
   },
-  "enroll.wifi.securityHelp": {
-    "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
-    "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
+  "enroll.wifi.filledFrom": {
+    "defaultMessage": "Wi-Fi filled in from {from}. Changes here only affect this code.",
+    "description": "Under the Choose card title while Wi-Fi is on and came from the chosen configuration"
+  },
+  "enroll.wifi.inCode": {
+    "defaultMessage": "The password is written into the QR code. Anyone who photographs the code can read it."
+  },
+  "enroll.wifi.open": {
+    "defaultMessage": "No password.",
+    "description": "Under Open in the Wi-Fi Security menu"
+  },
+  "enroll.wifi.thisCodeOnly": {
+    "defaultMessage": "Changes here only affect this code.",
+    "description": "Under the Choose card title while Wi-Fi is on: editing here does not change the configuration"
+  },
+  "enroll.wifi.wep": {
+    "defaultMessage": "Older networks.",
+    "description": "Under WEP in the Wi-Fi Security menu"
+  },
+  "enroll.wifi.wpa": {
+    "defaultMessage": "Also joins WPA2/WPA3 networks, with WPA3 where the phone supports it.",
+    "description": "Under WPA / WPA2 in the Wi-Fi Security menu: a QR code has no WPA3 choice (Android setup has none)"
   },
   "errorState.waiting": {
     "defaultMessage": "Couldn’t load {thing}. It loads once the server answers."
@@ -368,6 +390,9 @@
   },
   "kiosk.custom.blocked.pin": {
     "defaultMessage": "Fix the exit PIN."
+  },
+  "kiosk.exitPin.show": {
+    "defaultMessage": "Show PIN"
   },
   "overview.fresh.check": {
     "defaultMessage": "Configuration check",
@@ -439,6 +464,17 @@
   },
   "overview.rollout.stalled": {
     "defaultMessage": "Stalled: newer than the server ({server})"
+  },
+  "password.toggle.hide": {
+    "defaultMessage": "Hide",
+    "description": "Tooltip on the eye in a password or PIN field"
+  },
+  "password.toggle.name": {
+    "defaultMessage": "Show password"
+  },
+  "password.toggle.show": {
+    "defaultMessage": "Show",
+    "description": "Tooltip on the eye in a password or PIN field"
   },
   "rollout.stalled": {
     "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."

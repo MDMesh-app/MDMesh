@@ -1,0 +1,17 @@
+/* Reveal: a grid row from 0fr to 1fr, so the height animates to whatever the content needs. */
+.v2 .v2-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-enter) var(--ease);
+}
+.v2 .v2-reveal.is-open {
+  grid-template-rows: 1fr;
+  transition-duration: var(--dur-expand);
+}
+/* The clip that hides the closed content leaves room at the sides for a focus ring (outline plus offset). */
+.v2 .v2-reveal__in {
+  min-height: 0;
+  overflow: hidden;
+  padding-inline: var(--space-1);
+  margin-inline: calc(var(--space-1) * -1);
+}

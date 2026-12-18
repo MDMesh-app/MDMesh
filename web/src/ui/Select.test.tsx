@@ -206,3 +206,22 @@ describe('Select: groups', () => {
     expect(screen.getByRole('option', { name: 'Alpha' }).getAttribute('aria-disabled')).toBeNull();
   });
 });
+
+describe('Select: option descriptions', () => {
+  it('shows an option’s data-description in the list, as its description, and only its name in the trigger', () => {
+    render(
+      <Select aria-label="Security" defaultValue="WPA">
+        <option value="WPA" data-description="Also joins WPA2/WPA3 networks.">
+          WPA / WPA2
+        </option>
+        <option value="NONE">Open</option>
+      </Select>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Security' });
+    expect(trigger.textContent).toBe('WPA / WPA2');
+    fireEvent.click(trigger);
+    const wpa = screen.getByRole('option', { name: 'WPA / WPA2' });
+    expect(document.getElementById(wpa.getAttribute('aria-describedby')!)?.textContent).toBe('Also joins WPA2/WPA3 networks.');
+    expect(screen.getByRole('option', { name: 'Open' }).hasAttribute('aria-describedby')).toBe(false);
+  });
+});

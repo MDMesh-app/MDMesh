@@ -214,6 +214,54 @@ describe('Enroll: the Setup fact', () => {
   });
 });
 
+describe('Enroll: the Wi-Fi of this page', () => {
+  const SSID = `${P}PROVISIONING_WIFI_SSID`;
+
+  it('keeps what was typed while Wi-Fi is off, and leaves it out of the code until it is on again', async () => {
+    serve([club({})]);
+    await choose('Club');
+    const main = await page();
+    const wifi = main.getByRole('switch', { name: 'Join Wi-Fi during setup' });
+    fireEvent.click(wifi);
+    fireEvent.change(await main.findByLabelText('Network name'), { target: { value: 'club' } });
+    fireEvent.change(main.getByLabelText('Wi-Fi password'), { target: { value: 'correct horse' } });
+    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBe('club'), LOAD);
+
+    fireEvent.click(wifi);
+    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBeUndefined(), LOAD);
+    expect(main.queryByRole('textbox', { name: 'Network name' })).toBeNull();
+
+    fireEvent.click(wifi);
+    expect((main.getByLabelText('Network name') as HTMLInputElement).value).toBe('club');
+    expect((main.getByLabelText('Wi-Fi password') as HTMLInputElement).value).toBe('correct horse');
+    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBe('club'), LOAD);
+    await settled();
+  });
+
+  it('says under the card title, while Wi-Fi is on, that changes only affect this code', async () => {
+    serve([]);
+    const main = await page();
+    const head = () => main.getByText('Choose what the device gets').closest('.v2-cardhead')!;
+    await waitFor(() => expect(head()).toBeTruthy(), LOAD);
+    expect(head().textContent).not.toMatch(/only affect this code/);
+    fireEvent.click(main.getByRole('switch', { name: 'Join Wi-Fi during setup' }));
+    expect(head().textContent).toMatch(/only affect this code/);
+    await settled();
+  });
+});
+
+describe('Enroll: the layout', () => {
+  it('puts the choices in one stack and the code with the codes list in the other, so neither waits on the other’s height', async () => {
+    serve([]);
+    const main = await page();
+    await main.findByRole('heading', { name: 'Enroll the device' }, LOAD);
+    const cell = (title: string) => main.getByRole('heading', { name: title }).closest('.v2-enroll__stack');
+    expect(cell('Enroll the device')).toBe(cell('Enrollment codes'));
+    expect(cell('Choose what the device gets')).not.toBe(cell('Enroll the device'));
+    await settled();
+  });
+});
+
 describe('Enroll on a phone', () => {
   const titles = () => Array.from(document.querySelectorAll('.v2-cardhead')).map((h) => h.textContent);
 

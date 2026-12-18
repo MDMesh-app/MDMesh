@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { scanApps, fetchIcons, getLatestScan, type AppInfo } from '../api/deviceApps';
 import { listApplications, appCategory, type Application } from '../api/applications';
 import { getConfiguration } from '../api/configurations';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { queueCommand, type CommandHistoryItem } from '../api/commands';
 import {
@@ -32,9 +32,9 @@ import {
   Checkbox,
   Field,
   IconWarning,
-  Input,
   KeyValueList,
   Modal,
+  PasswordInput,
   SearchInput,
   Segmented,
   Select,
@@ -83,6 +83,7 @@ export function DeviceKioskDialog({
   onQueued: () => void;
 }) {
   const toast = useToast();
+  const intl = useIntl();
   const ids = useId();
   const [source, setSource] = useState<Source>('library');
   const [query, setQuery] = useState('');
@@ -469,8 +470,9 @@ export function DeviceKioskDialog({
             error={pinLeft ? pinError : undefined}
           >
             <Tooltip content={EXIT_PIN_HELP}>
-              <Input
-                type="password"
+              <PasswordInput
+                size="md"
+                toggleLabel={intl.formatMessage({ id: 'kiosk.exitPin.show', defaultMessage: 'Show PIN' })}
                 autoComplete="new-password"
                 inputMode="numeric"
                 value={password}

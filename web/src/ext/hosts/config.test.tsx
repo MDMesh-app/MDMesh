@@ -875,6 +875,27 @@ describe('configuration editor: the exit PIN', () => {
     expect(puts[0].password ?? '').toBe('');
   });
 
+  it('shows the PIN with the eye inside the field, and opens its longer help in place', async () => {
+    open({ config: { kioskMode: true, password: '482139' } });
+    const field = await pinField();
+    const eye = within(field.closest('.v2-password')!).getByRole('button', { name: 'Show PIN' });
+    expect(within(kioskCard()).queryByRole('button', { name: 'Show' })).toBeNull();
+    fireEvent.click(eye);
+    expect(field.type).toBe('text');
+    expect(eye.getAttribute('aria-pressed')).toBe('true');
+
+    const learn = within(field.closest('.v2-fieldrow') as HTMLElement).getByRole('button', { name: 'Learn more' });
+    const more = document.getElementById(learn.getAttribute('aria-controls')!)!;
+    expect(learn.getAttribute('aria-expanded')).toBe('false');
+    expect(more.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(learn);
+    expect(learn.getAttribute('aria-expanded')).toBe('true');
+    expect(learn.textContent).toBe('Show less');
+    expect(more.hasAttribute('aria-hidden')).toBe(false);
+    expect(more.textContent).toMatch(/5 wrong PINs lock the exit/);
+    await settled();
+  });
+
   it('lets an old PIN be cleared (no exit on the device)', async () => {
     const { puts, fetch } = open({ config: { kioskMode: true, password: 'let me out' } });
     const field = await pinField();

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { searchDevices, type DeviceView } from '../../api/devices';
 import {
   cancelRollout,
@@ -10,7 +11,8 @@ import {
   type RolloutTargetSummary,
 } from '../../api/rollout';
 import type { UpdateStatus } from '../../api/updates';
-import { agentAfterServerUpdate, rolloutAheadOfServer, serverFirstText } from '../../data/updateStatus';
+import { rolloutStalledOn } from '../../data/rollout';
+import { agentAfterServerUpdate, serverFirstText } from '../../data/updateStatus';
 import {
   Button,
   Callout,
@@ -58,11 +60,16 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const eligibleOf = (c: RolloutCounts) => Math.max(0, c.total - c.ineligible);
 const cohortDone = (c: RolloutCounts) => eligibleOf(c) > 0 && c.pending === 0 && c.outstanding === 0;
 
-/** "1 updated · 1 installing · 2 waiting to check in · 1 too old to update itself". */
-function cohortNote(c: RolloutCounts): string {
+/** "1 updated · 1 installing · 2 waiting to check in · 1 too old to update itself". Stalled, nothing installs, so
+ *  the devices not yet updated are "waiting on a newer server". */
+function cohortNote(c: RolloutCounts, stalled = false): string {
   const parts = [`${c.updated} updated`];
-  if (c.pending > 0) parts.push(`${c.pending} installing`);
-  if (c.outstanding > 0) parts.push(`${c.outstanding} waiting to check in`);
+  if (stalled) {
+    if (c.pending + c.outstanding > 0) parts.push(`${c.pending + c.outstanding} waiting on a newer server`);
+  } else {
+    if (c.pending > 0) parts.push(`${c.pending} installing`);
+    if (c.outstanding > 0) parts.push(`${c.outstanding} waiting to check in`);
+  }
   if (c.ineligible > 0) parts.push(`${c.ineligible} too old to update ${c.ineligible === 1 ? 'itself' : 'themselves'}`);
   return parts.join(' · ');
 }
@@ -79,22 +86,24 @@ function promoteHint(c: RolloutCounts): string {
 /** A canary-stage rollout whose canary is every device: there is nobody to promote to, so it can only be finished. */
 const wholeFleetCanary = (r: ActiveRollout) => r.stage === 'canary' && r.progress.others === 0;
 
-function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
+/** `stalled`: the updater won't hand out the agent, so the step in progress says Stalled, in the alert tone. */
+function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): RolloutStep[] {
   const c = r.progress.canary;
   const f = r.progress.fleet;
   const canaryOk = cohortDone(c) || r.stage === 'fleet';
+  const canaryStalled = stalled && r.stage === 'canary';
   const out: RolloutStep[] = [
     {
       key: 'canary',
       step: 'Step 1',
       name: 'Canary',
-      state: canaryOk ? 'Done' : eligibleOf(c) === 0 ? 'Blocked' : 'In progress',
-      stateTone: canaryOk ? 'ok' : 'warn',
+      state: canaryOk ? 'Done' : eligibleOf(c) === 0 ? 'Blocked' : stalled ? 'Stalled' : 'In progress',
+      stateTone: canaryOk ? 'ok' : eligibleOf(c) === 0 ? 'warn' : stalled ? 'alert' : 'warn',
       active: r.stage === 'canary',
       done: c.updated,
-      busy: c.pending,
+      busy: canaryStalled ? 0 : c.pending,
       total: eligibleOf(c),
-      note: cohortNote(c),
+      note: cohortNote(c, canaryStalled),
     },
   ];
   if (r.stage === 'fleet' && f) {
@@ -104,13 +113,13 @@ function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
-      state: done ? 'Done' : 'In progress',
-      stateTone: done ? 'ok' : 'warn',
+      state: done ? 'Done' : stalled ? 'Stalled' : 'In progress',
+      stateTone: done ? 'ok' : stalled ? 'alert' : 'warn',
       active: true,
       done: f.updated,
-      busy: f.pending,
+      busy: stalled ? 0 : f.pending,
       total: fe,
-      note: f.total === 0 ? 'No other devices.' : cohortNote(f),
+      note: f.total === 0 ? 'No other devices.' : cohortNote(f, stalled),
     });
   } else if (wholeFleet) {
     out.push({
@@ -302,7 +311,7 @@ export function RolloutSection({
   const active = rolloutActive(rollout) ? rollout : null;
   const apk = status?.apk ?? null;
   const nextAgent = agentAfterServerUpdate(status);
-  const stalledOn = active ? rolloutAheadOfServer(active.targetVersion, status) : null;
+  const stalledOn = rolloutStalledOn(rollout, status);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -323,7 +332,7 @@ export function RolloutSection({
   // A canary of every device can only be finished. Whole-fleet reach comes with canEdit, so for an editor `others`
   // counts the whole fleet; a user limited to some groups may simply not see the other devices.
   const wholeFleet = canEdit && !!active && wholeFleetCanary(active);
-  const items = useMemo(() => (active ? steps(active, wholeFleet) : []), [active, wholeFleet]);
+  const items = useMemo(() => (active ? steps(active, wholeFleet, !!stalledOn) : []), [active, wholeFleet, stalledOn]);
 
   const refreshSummary = useCallback(() => {
     const request = ++summaryRequest.current;
@@ -424,6 +433,16 @@ export function RolloutSection({
     confirm && active ? { kind: confirm, finishing, remaining, version: active.targetVersion } : null,
   );
 
+  const stopButton = !canEdit ? undefined : finishing ? (
+    <Button size="sm" onClick={() => setConfirm('cancel')} disabled={busy}>
+      Finish rollout
+    </Button>
+  ) : (
+    <Button size="sm" variant="danger" onClick={() => setConfirm('cancel')} disabled={busy}>
+      Cancel rollout
+    </Button>
+  );
+
   return (
     <Card id={id} aria-labelledby={titleId} gap={12} className="v2-settings-card">
       {active ? (
@@ -439,28 +458,29 @@ export function RolloutSection({
               Started {formatRelative(active.createdAt, Date.now(), 'long')}.
             </>
           }
-          actions={
-            !canEdit ? undefined : finishing ? (
-              <Button size="sm" onClick={() => setConfirm('cancel')} disabled={busy}>
-                Finish rollout
-              </Button>
-            ) : (
-              <Button size="sm" variant="danger" onClick={() => setConfirm('cancel')} disabled={busy}>
-                Cancel rollout
-              </Button>
-            )
-          }
+          // Stalled, it follows the callout that says why.
+          actions={stalledOn ? undefined : stopButton}
         />
       ) : (
         <CardHeader title="Agent rollout" titleId={titleId} />
       )}
 
       {active && stalledOn ? (
-        <Callout tone="alert" role="status" icon={<IconAlert />}>
-          This rollout is stalled: agent <span className="v2-num">{active.targetVersion}</span> is newer than the server
-          (<span className="v2-num">{stalledOn}</span>), so the updater won&rsquo;t give it to devices. Cancel the rollout,
-          or update the server to <span className="v2-num">{active.targetVersion}</span>.
-        </Callout>
+        <>
+          <Callout tone="alert" role="status" icon={<IconAlert />}>
+            {/* It names the button that follows: Finish in the fleet stage or a canary of every device. */}
+            <FormattedMessage
+              id="rollout.stalled"
+              defaultMessage="This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
+              values={{
+                version: <span className="v2-num">{active.targetVersion}</span>,
+                server: <span className="v2-num">{stalledOn}</span>,
+                finishing: String(finishing),
+              }}
+            />
+          </Callout>
+          {stopButton ? <div className="v2-settings-promote">{stopButton}</div> : null}
+        </>
       ) : null}
       {loadError ? (
         <Callout tone="warn" icon={<IconAlert />}>

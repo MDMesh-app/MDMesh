@@ -9,8 +9,17 @@ const WAREHOUSE = { id: 7, name: 'Warehouse', description: 'Scanners and shared 
 const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
-/** Renders the list page; `configs` null: the list answers a 500 (an HTML page, as a proxy in front would). */
-function open(configs: Array<Record<string, unknown>> | null, listed: Promise<void> = Promise.resolve()) {
+const UNUSED = { configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 };
+
+/**
+ * Renders the list page; `configs` null: the list answers a 500 (an HTML page, as a proxy in front would).
+ * `summary`: Warehouse's row of the sync summary (default: no device uses it).
+ */
+function open(
+  configs: Array<Record<string, unknown>> | null,
+  listed: Promise<void> = Promise.resolve(),
+  summary: object = UNUSED,
+) {
   let list = configs ?? [];
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest', '');
@@ -25,7 +34,7 @@ function open(configs: Array<Record<string, unknown>> | null, listed: Promise<vo
     if (p === '/private/configurations/7') return { ...WAREHOUSE, extensions: {} };
     if (p === '/private/configurations/2') return { ...TEMPLATE, extensions: {} };
     if (p === '/private/agent/v1/configurations/syncSummary') {
-      return [{ configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
+      return [summary];
     }
     if (p.startsWith('/private/applications/search')) return [];
     return null;
@@ -202,6 +211,25 @@ describe('configurations list', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(more));
+  });
+
+  it.each([
+    ['3 devices', { total: 3, inSync: 3 }, 'Move 3 devices first', '/devices?config=7'],
+    ['wiped devices only', { wiped: 2 }, 'Move 2 devices first', '/devices?status=wiped&config=7'],
+  ])('offers no delete while %s use it: it links to them instead', async (_, counts, title, href) => {
+    const fetch = open([WAREHOUSE], undefined, { ...UNUSED, ...counts });
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    const more = screen.getByRole('button', { name: 'More for Warehouse' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog', { name: title }));
+    expect(dialog.queryByRole('button', { name: 'Delete configuration' })).toBeNull();
+    expect(dialog.getByRole('link', { name: 'Show the devices' }).getAttribute('href')).toBe(href);
+    // The footer's Close (the header has an icon one too).
+    fireEvent.click(dialog.getAllByRole('button', { name: 'Close' }).find((b) => b.textContent === 'Close')!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
 
   it('after a delete, focus moves to the next card, not to the page', async () => {

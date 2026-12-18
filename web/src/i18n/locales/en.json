@@ -131,6 +131,9 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configs.field.unsetDefault": {
+    "defaultMessage": "{option} (default)"
+  },
   "configuration.editor.reach": {
     "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
   },
@@ -382,6 +385,12 @@
   "overview.fresh.updated": {
     "defaultMessage": "Updated",
     "description": "Freshness card row label"
+  },
+  "overview.rollout.stalled": {
+    "defaultMessage": "Stalled: newer than the server ({server})"
+  },
+  "rollout.stalled": {
+    "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"

@@ -26,7 +26,7 @@ export interface PaginationProps {
   className?: string;
 }
 
-/** "Showing 1–10 of 248", optional rows-per-page, Previous / Next. */
+/** "Showing 1–10 of 248", optional rows-per-page, Previous / Next (only when there is another page to go to). */
 export function Pagination({
   page,
   pageSize,
@@ -71,14 +71,16 @@ export function Pagination({
           </Select>
         </span>
       ) : null}
-      <div className="v2-pager__buttons">
-        <Button size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-          Previous
-        </Button>
-        <Button size="sm" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>
-          Next
-        </Button>
-      </div>
+      {pages > 1 || page > 1 ? (
+        <div className="v2-pager__buttons">
+          <Button size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+            Previous
+          </Button>
+          <Button size="sm" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>
+            Next
+          </Button>
+        </div>
+      ) : null}
     </nav>
   );
 }

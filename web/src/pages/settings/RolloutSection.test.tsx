@@ -22,7 +22,7 @@ const STATUS = {
 };
 
 /** `refusal`: an error key the server answers the active rollout with. */
-function open(routes: (path: string, init?: RequestInit) => unknown, status: object = STATUS, refusal?: string) {
+function open(routes: (path: string, init?: RequestInit) => unknown, status: object = STATUS, refusal?: string, page = '/settings') {
   const fetch = stubApi((path, init) => routes(new URL(path, 'http://console').pathname.replace('/rest/private', ''), init));
   const rest = fetch.getMockImplementation();
   fetch.mockImplementation(async (input, init) => {
@@ -32,7 +32,7 @@ function open(routes: (path: string, init?: RequestInit) => unknown, status: obj
     }
     return rest!(input, init);
   });
-  renderInConsole(<AppRoutes />, { path: '/settings', user: ROLES.admin });
+  renderInConsole(<AppRoutes />, { path: page, user: ROLES.admin });
   return fetch;
 }
 
@@ -130,6 +130,9 @@ describe('Agent rollout: the server first', () => {
   });
 });
 
+/** The server was rolled back to 0.4.9 under a rollout of agent 0.5.0. */
+const ROLLED_BACK = { ...STATUS, current: '0.4.9', apk: { ...STATUS.apk, version: '0.4.9', of: 'running' } };
+
 describe('Agent rollout: a rollout newer than the server', () => {
   it('is marked stalled after the server was rolled back (the updater refuses its agent)', async () => {
     // A rollout of agent 0.5.0 started on a 0.5.0 server, which was then rolled back to 0.4.9.
@@ -140,6 +143,47 @@ describe('Agent rollout: a rollout newer than the server', () => {
       'This rollout is stalled: agent 0.5.0 is newer than the server (0.4.9), so the updater won’t give it to devices. Cancel the rollout, or update the server to 0.5.0.',
     );
   });
+  it('says Stalled in the section list and on the canary, with Cancel rollout after the reason', async () => {
+    open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null), { ...STATUS, current: '0.4.9', apk: { ...STATUS.apk, version: '0.4.9', of: 'running' } });
+    const note = await main().findByText(/This rollout is stalled/);
+    await settled();
+    const navItem = within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Agent rollout/ });
+    expect(navItem.textContent).toBe('Agent rolloutStalled');
+    expect(navItem.querySelector('.v2-secnav__meta.is-alert')).toBeTruthy();
+    const canaryStep = main().getByText('Canary').closest('li')!;
+    expect(canaryStep.querySelector('.v2-rollout__state.is-alert')?.textContent).toBe('Stalled');
+    expect(canaryStep.textContent).toMatch(/1 updated · 1 waiting on a newer server/);
+    expect(canaryStep.textContent).not.toMatch(/waiting to check in|installing/);
+    const cancel = main().getByRole('button', { name: 'Cancel rollout' });
+    expect(note.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('in the fleet stage, says Stalled on it and names Finish, the button that follows', async () => {
+    const fleet = {
+      ...canary(3), stage: 'fleet',
+      progress: { ...canary(3).progress, stage: 'fleet', canary: counts({ total: 2, updated: 2 }), fleet: counts({ total: 3, updated: 1, pending: 1, outstanding: 1 }) },
+    };
+    open((p) => (p === '/agent/v1/rollout/active' ? fleet : null), ROLLED_BACK);
+    const note = await main().findByText(/This rollout is stalled/);
+    await settled();
+    expect(note.textContent).toMatch(/Finish the rollout, or update the server to 0\.5\.0\.$/);
+    const fleetStep = main().getByText('Everyone else').closest('li')!;
+    expect(fleetStep.querySelector('.v2-rollout__state.is-alert')?.textContent).toBe('Stalled');
+    expect(fleetStep.textContent).toMatch(/1 updated · 2 waiting on a newer server/);
+    expect(fleetStep.textContent).not.toMatch(/installing/);
+    // Its bar has no amber "installing" part for the one pending device: done and the track only.
+    expect(fleetStep.querySelector('.v2-stack__seg.v2-bar--ok')).toBeTruthy();
+    expect(fleetStep.querySelector('.v2-stack__seg.v2-bar--warn')).toBeNull();
+    const finish = main().getByRole('button', { name: 'Finish rollout' });
+    expect(note.compareDocumentPosition(finish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(main().queryByRole('button', { name: 'Cancel rollout' })).toBeNull();
+  });
+  it('says Stalled on the Overview too, instead of the devices installing', async () => {
+    const rollout = { ...canary(3), progress: { ...canary(3).progress, canary: counts({ total: 2, updated: 1, pending: 1 }) } };
+    open((p) => (p === '/agent/v1/rollout/active' ? rollout : null), ROLLED_BACK, undefined, '/');
+    const stat = (await main().findByRole('link', { name: 'Agent 0.5.0 rollout' })).closest('.v2-stat')!;
+    await waitFor(() => expect(stat.querySelector('.v2-stat__note.is-alert')?.textContent).toBe('Stalled: newer than the server (0.4.9)'));
+    expect(stat.textContent).not.toMatch(/installing|Canary devices first/);
+  });
   it('is not marked on a server that runs the rollout’s release', async () => {
     const fetch = open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null));
     await main().findByText(/Updating the agent to/);
@@ -147,5 +191,8 @@ describe('Agent rollout: a rollout newer than the server', () => {
     await settled();
     expect(fetch.mock.calls.some(([u]) => String(u).startsWith('/update/status'))).toBe(true);
     expect(main().queryByText(/This rollout is stalled/)).toBeNull();
+    const navItem = within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Agent rollout/ });
+    expect(navItem.textContent).toBe('Agent rolloutRunning');
+    expect(main().getByText('Canary').closest('li')!.querySelector('.v2-rollout__state')?.textContent).toBe('In progress');
   });
 });

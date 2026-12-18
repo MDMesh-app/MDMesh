@@ -114,6 +114,16 @@
   "apps.library.usedIn.failed": {
     "defaultMessage": "which configurations use these apps"
   },
+  "configEditor.apps.actionColumn": {
+    "defaultMessage": "On devices"
+  },
+  "configEditor.apps.controlName": {
+    "defaultMessage": "{column}, {app}",
+    "description": "The name of a control in an app's row: its column header, then the app, e.g. \"On devices, Chrome\"."
+  },
+  "configEditor.apps.kioskColumn": {
+    "defaultMessage": "Show in kiosk"
+  },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
   },

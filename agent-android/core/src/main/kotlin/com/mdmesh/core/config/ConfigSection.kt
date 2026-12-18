@@ -5,6 +5,8 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.wifi.UnsupportedWifiNetworks
+import com.mdmesh.policy.wifi.WifiNetworks
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigOutcome
 import kotlinx.coroutines.CancellationException
@@ -48,7 +50,7 @@ interface ConfigSection {
  * A section made of entries, one outcome key each. [apply] sets every entry the document has, then releases every
  * entry a previous document, the [record] or a failed release had and this document doesn't. A released entry leaves
  * the record at once ([releasing]). Only a failed release is reported: it stays in `unreleased` and in the record, so
- * the next document retries it.
+ * the next document retries it. A deferred one is reported and stays in the record too, but doesn't fail the document.
  */
 // Every hook is one small question a section answers; together they are the whole contract.
 @Suppress("TooManyFunctions")
@@ -83,8 +85,9 @@ abstract class KeyedSection<E : Any>(final override val name: String) : ConfigSe
         releases.forEach { (key, entry) -> if (entry != null) kept[key] = entry }
         releases.forEach { (key, entry) ->
             releasing {
-                val failed = section(key) { release(key, entry) }?.takeIf(ConfigOutcome::isFailed)
-                if (failed != null) run.outcomes[key] = failed else if (kept.remove(key) != null) saveRecord(kept)
+                val held = section(key) { release(key, entry) }
+                    ?.takeIf { ConfigOutcome.isFailed(it) || ConfigOutcome.isDeferred(it) }
+                if (held != null) run.outcomes[key] = held else if (kept.remove(key) != null) saveRecord(kept)
             }
         }
         saveRecord(kept)
@@ -118,10 +121,12 @@ fun standardSections(
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
     installs: PendingInstalls,
+    wifiNetworks: WifiNetworks = UnsupportedWifiNetworks,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
+    WifiNetworksSection(store, wifiNetworks),
 )
 
 /**

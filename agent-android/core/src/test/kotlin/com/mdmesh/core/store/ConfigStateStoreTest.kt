@@ -38,6 +38,7 @@ class ConfigStateStoreTest {
         assertNull(s.revision())
         assertNull(s.delivered)
         assertEquals(emptyList<ConfigAppPermissions>(), s.activeAppPermissions)
+        assertEquals(emptyMap<String, String>(), s.activeWifiNetworks)
         assertEquals(emptySet<String>(), s.unreleased)
     }
 

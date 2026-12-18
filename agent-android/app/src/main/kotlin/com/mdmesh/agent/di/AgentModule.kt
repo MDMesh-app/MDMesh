@@ -104,6 +104,8 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.wifi.AndroidWifiRadio
+import com.mdmesh.policy.wifi.DeviceOwnerWifiNetworks
+import com.mdmesh.policy.wifi.WifiNetworks
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.SharedPrefsWifiRadioOffState
 import com.mdmesh.remote.RemoteControlTierDetector
@@ -254,7 +256,11 @@ object AgentModule {
             // A lambda, not a value: this collector is a @Singleton and Device-Owner status only
             // flips to true partway through provisioning — see CapabilityCollector.collect().
             isDeviceOwner = { handle.dpm.isDeviceOwnerApp(context.packageName) },
-            policyKeys = registry::supportedPolicyKeys,
+            // Wi-Fi networks need Device Owner too: advertised only then, so no section arrives we can't apply.
+            policyKeys = {
+                val owner = handle.dpm.isDeviceOwnerApp(context.packageName)
+                registry.supportedPolicyKeys() + if (owner) listOf(WifiNetworks.CAPABILITY_KEY) else emptyList()
+            },
             remoteControl = remoteTierDetector::capability,
             oem = oemAdapter::capability,
             // Silent install needs Device Owner — advertise app.silentInstall only when we have it, so
@@ -540,8 +546,10 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
+        wifiNetworks: WifiNetworks,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, wifiNetworks),
+        userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides
@@ -552,6 +560,11 @@ object AgentModule {
     @Singleton
     fun provideAppRuntimePermissions(@ApplicationContext context: Context, handle: DpmHandle): AppRuntimePermissions =
         DeviceOwnerAppRuntimePermissions(context, handle)
+
+    @Provides
+    @Singleton
+    fun provideWifiNetworks(@ApplicationContext context: Context, handle: DpmHandle): WifiNetworks =
+        DeviceOwnerWifiNetworks(context, handle)
 
     @Provides
     @IntoSet

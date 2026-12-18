@@ -210,7 +210,7 @@ export function ConfigPanel({
     </details>
   );
   const edit = (
-    <ButtonLink to={paths.configuration(cfgId)}>
+    <ButtonLink to={paths.configuration(cfgId)} className="v2-btn--wrap">
       Edit {configName ?? 'configuration'}
     </ButtonLink>
   );

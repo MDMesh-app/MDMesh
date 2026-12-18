@@ -61,7 +61,10 @@ async function deleteFirstThree() {
   opener.focus(); // as a click does in a browser
   fireEvent.click(opener);
   const dialog = await screen.findByRole('alertdialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 3 devices' }));
+  const confirm = within(dialog).getByRole('button', { name: 'Delete 3 devices' });
+  // For one device it names it ("Delete WH-1"), so it wraps rather than widening the dialog.
+  expect(confirm.classList.contains('v2-btn--wrap')).toBe(true);
+  fireEvent.click(confirm);
   return dialog;
 }
 

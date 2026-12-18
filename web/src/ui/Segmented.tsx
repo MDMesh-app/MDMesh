@@ -1,6 +1,7 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { cx } from './cx';
-import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
+import { Select } from './Input';
 import './Segmented.css';
 
 export type SegmentValue = string | number | boolean | null;
@@ -34,10 +35,51 @@ export interface SegmentedProps<V extends SegmentValue> {
   'aria-labelledby'?: string;
   'aria-describedby'?: string;
   disabled?: boolean;
-  /** Wrap options onto several lines when narrow (boards: true for filters). */
-  wrap?: boolean;
   className?: string;
   id?: string;
+}
+
+/**
+ * Whether a segmented track fits its options, by measure: the options' own widths, gaps and the track's padding against
+ * the width the track gets. Too narrow, it becomes a dropdown drawn at the options' width (capped by its container,
+ * as the track is), so the box is the same size either way and the switch moves nothing; it turns back once that box
+ * is as wide as the options need. Both directions run before the browser paints.
+ */
+function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>) {
+  const [state, setState] = useState<{ on: boolean; width?: number }>({ on: false });
+  const check = useRef((_resized?: boolean) => {});
+  // `resized`: called back by the observer, after layout but before paint, where only flushSync renders in time.
+  check.current = (resized = false) => {
+    const el = ref.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect().width;
+    if (state.on) {
+      // Growing back may change the box's size, which the observer must see in the next frame, not this one.
+      if (state.width !== undefined && box >= state.width - 0.5) setState({ on: false });
+      return;
+    }
+    const opts = Array.from(el.children) as HTMLElement[];
+    const css = getComputedStyle(el);
+    const px = (v: string) => parseFloat(v) || 0;
+    const need =
+      opts.reduce((w, o) => w + o.getBoundingClientRect().width, 0) +
+      px(css.columnGap) * Math.max(0, opts.length - 1) +
+      px(css.paddingLeft) + px(css.paddingRight) + px(css.borderLeftWidth) + px(css.borderRightWidth);
+    // A sub-pixel over is rounding, not an option past the edge.
+    if (need <= box + 0.5) return;
+    const next = { on: true, width: Math.ceil(need) };
+    if (resized) flushSync(() => setState(next));
+    else setState(next);
+  };
+  useLayoutEffect(() => check.current());
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => check.current(true));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return state;
 }
 
 /**
@@ -45,6 +87,10 @@ export interface SegmentedProps<V extends SegmentValue> {
  * behaviour); Home/End jump to the ends. Selected = a raised segment (lighter fill and a shadow) with 500 ink text
  * (unselected: 400, text-2); a forced-colors rule adds an outline (colour alone never marks the choice). For filters
  * and view modes; navigation between views uses Tabs.
+ *
+ * When its options don't fit the width it has, it is a dropdown (the console's Select) with the same name,
+ * description, value and options, in the same box, so nothing around it moves. It turns back once the box is as wide
+ * as the options need.
  */
 export function Segmented<V extends SegmentValue>({
   options,
@@ -52,15 +98,13 @@ export function Segmented<V extends SegmentValue>({
   onChange,
   size = 'md',
   disabled,
-  wrap = true,
   className,
   id,
   ...aria
 }: SegmentedProps<V>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);
-  useOverflowFade(track);
-  useKeepCurrentInView(track, '.v2-seg__opt.is-selected');
+  const asSelect = useFitsOrSelect(track);
   const selectedIndex = options.findIndex((o) => Object.is(o.value, value));
   const enabled = (i: number) => !disabled && !options[i]?.disabled;
   const firstEnabled = options.findIndex((_, i) => enabled(i));
@@ -89,13 +133,39 @@ export function Segmented<V extends SegmentValue>({
     onChange(options[next].value);
   };
 
+  const box = cx('v2-seg', `v2-seg--${size === 'lg' ? 'md' : size}`, className);
+  // The same element in both forms, so the box keeps its size and place (and its resize observer) as it switches.
+  if (asSelect.on) {
+    return (
+      <div ref={track} className={cx(box, 'v2-seg--select')} style={{ width: asSelect.width }}>
+        <Select
+          id={id}
+          size={size === 'sm' ? 'sm' : 'md'}
+          disabled={disabled}
+          // Nothing chosen: the Select's placeholder, its first option drawn faint.
+          value={selectedIndex >= 0 ? String(selectedIndex) : ''}
+          onChange={(e) => onChange(options[Number(e.target.value)].value)}
+          {...aria}
+        >
+          {options.map((o, i) => (
+            <option key={i} value={String(i)} disabled={o.disabled}>
+              {o.icon}
+              {o.label}
+              {o.count !== undefined && o.count !== null ? <span className="v2-seg__count"> {o.count}</span> : null}
+            </option>
+          ))}
+        </Select>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={track}
       role="radiogroup"
       id={id}
       aria-disabled={disabled || undefined}
-      className={cx('v2-seg', `v2-seg--${size === 'lg' ? 'md' : size}`, wrap && 'v2-seg--wrap', className)}
+      className={box}
       {...aria}
     >
       {options.map((o, i) => {

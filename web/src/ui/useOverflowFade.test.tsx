@@ -7,7 +7,6 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
 import { SectionNav } from './SectionNav';
-import { Segmented } from './Segmented';
 import { LinkTabs, Tabs } from './Tabs';
 
 const OPTIONS = [
@@ -102,8 +101,14 @@ afterEach(() => {
   HTMLElement.prototype.scrollTo = jsdomScrollTo;
 });
 
+// A row of tabs: a segmented control too narrow for its options is a dropdown instead (Segmented.test.tsx).
 const view = (value: string, options = OPTIONS) => (
-  <Segmented options={options} value={value} onChange={() => undefined} aria-label="Connection" />
+  <Tabs
+    items={options.map((o) => ({ key: o.value, label: o.label }))}
+    value={value}
+    onChange={() => undefined}
+    aria-label="Connection"
+  />
 );
 /** A one-finger swipe over `el` from (x, y) by (dx, dy). */
 const swipe = (el: HTMLElement, [x, y]: [number, number], dx: number, dy: number) => {
@@ -224,7 +229,7 @@ describe('useKeepCurrentInView', () => {
     expect(scrollTo).not.toHaveBeenCalled();
     // A font loading widens the options; the strip keeps its size.
     widths = [150, 150, 150];
-    resize(screen.getByRole('radio', { name: 'Off' }));
+    resize(screen.getByRole('tab', { name: 'Off' }));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.calls[0][0]).toEqual({ left: 450 - trackW });
   });
@@ -232,7 +237,7 @@ describe('useKeepCurrentInView', () => {
   it('leaves a track scrolled sideways by hand until the selection changes', () => {
     const { rerender } = render(view('c'));
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    fireEvent.wheel(screen.getByRole('radiogroup', { name: 'Connection' }), { deltaX: 40 });
+    fireEvent.wheel(screen.getByRole('tablist', { name: 'Connection' }), { deltaX: 40 });
     scrollLeft = 0;
     widths = [250, 150, 150];
     rerender(view('c'));
@@ -260,7 +265,7 @@ describe('useKeepCurrentInView', () => {
     trackW = 500;
     render(view('c'));
     expect(scrollTo).not.toHaveBeenCalled();
-    scroll(screen.getByRole('radiogroup', { name: 'Connection' }));
+    scroll(screen.getByRole('tablist', { name: 'Connection' }));
     trackW = 200;
     resize();
     expect(scrollTo).toHaveBeenCalledTimes(byHand ? 0 : 1);

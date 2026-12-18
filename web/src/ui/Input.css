@@ -308,6 +308,10 @@
   .v2 .v2-search {
     min-height: var(--touch);
   }
+  /* A dropdown's choices are stacked with no gap to hold a hit area, so each row is 44 tall. */
+  .v2 .v2-listbox__item {
+    min-height: var(--touch);
+  }
 }
 
 @media (forced-colors: active) {

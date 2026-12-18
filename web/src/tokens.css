@@ -488,7 +488,7 @@ body,
    size and gets there with a hit area past its edges, so buttons, selects and links still differ by size as on a
    desktop. One list here, so no component keeps its own copy. The position is unweighted (:where), so a control
    placed by its own rule keeps that place. Two kinds grow instead: a control in a scroller, which would clip the hit
-   area (Segmented, Tabs), a joined pair with no gap to hold one (the map's zoom buttons), and a text field, which
+   area (Tabs), a joined pair with no gap to hold one (the map's zoom buttons), and a text field, which
    can't hold one (Input).
    Side by side in a group, a hit area ends halfway across the 4px gap, so a tap on the seam never reaches the
    neighbor; only the group's outer ends reach the full 44 (row actions widen their gap to make room). A row action

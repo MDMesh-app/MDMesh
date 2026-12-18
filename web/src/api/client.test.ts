@@ -34,6 +34,7 @@ function hangingServer() {
   const fetch = vi.fn(
     (_input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
+        if (init?.signal?.aborted) reject(init.signal.reason);
         init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
       }),
   );
@@ -102,6 +103,40 @@ describe('request timeout', () => {
       const e = await call;
       expect(e).not.toBeInstanceOf(ApiError);
       expect((e as DOMException).name).toBe('AbortError');
+    });
+
+    it('a signal already cancelled fails at once as a cancel', async () => {
+      hangingServer();
+      const caller = new AbortController();
+      caller.abort();
+      const e = await failure(apiClient.get('/private/devices', caller.signal));
+      expect(e).not.toBeInstanceOf(ApiError);
+      expect((e as DOMException).name).toBe('AbortError');
+    });
+
+    it('leaves no listener on a long-lived caller signal once its requests settle', async () => {
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ status: 'OK', message: null, data: null })));
+      const caller = new AbortController();
+      const listening = new Set<EventListenerOrEventListenerObject>();
+      const add = caller.signal.addEventListener.bind(caller.signal);
+      const remove = caller.signal.removeEventListener.bind(caller.signal);
+      const added = vi.spyOn(caller.signal, 'addEventListener').mockImplementation((type, fn, o) => {
+        if (type === 'abort' && fn) listening.add(fn);
+        add(type, fn, o);
+      });
+      vi.spyOn(caller.signal, 'removeEventListener').mockImplementation((type, fn, o) => {
+        if (type === 'abort' && fn) listening.delete(fn);
+        remove(type, fn, o);
+      });
+      for (let i = 0; i < 3; i++) await apiClient.get('/private/devices', caller.signal);
+      hangingServer();
+      const timedOut = failure(apiClient.get('/private/devices', caller.signal));
+      await vi.waitFor(() => expect(budgets).toHaveLength(4));
+      timeUp();
+      expect(await timedOut).toBeInstanceOf(ApiError);
+      expect(listening.size).toBe(0);
+      // Without AbortSignal.any each request did listen: the check above isn't empty.
+      if (withoutAny) expect(added).toHaveBeenCalledTimes(4);
     });
 
     it('a timeout is not taken for the caller cancelling', async () => {

@@ -80,7 +80,8 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     },
   };
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
-  init.signal = opts.signal ? either(opts.signal, timeout) : timeout;
+  const joined = opts.signal ? either(opts.signal, timeout) : { signal: timeout, release: () => undefined };
+  init.signal = joined.signal;
 
   if (opts.body !== undefined) {
     if (opts.body instanceof FormData) {
@@ -115,6 +116,8 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
       'ERROR',
       0,
     );
+  } finally {
+    joined.release();
   }
 
   if (res.status === 401 || res.status === 403) {
@@ -154,20 +157,24 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 }
 
 /**
- * A signal that aborts when either does. AbortSignal.any where the browser has it; the build targets Safari 16.4,
- * and AbortSignal.any is Safari 17.4+.
+ * A signal that aborts when either does, and `release` to call once the request has settled. AbortSignal.any where
+ * the browser has it; the build targets Safari 16.4, and AbortSignal.any is Safari 17.4+. Without it, listeners on
+ * both signals do the work, and `release` (or the first abort) removes them, so a long-lived caller signal doesn't
+ * keep one for every request made with it.
  */
-function either(a: AbortSignal, b: AbortSignal): AbortSignal {
-  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+function either(a: AbortSignal, b: AbortSignal): { signal: AbortSignal; release: () => void } {
+  if (typeof AbortSignal.any === 'function') return { signal: AbortSignal.any([a, b]), release: () => undefined };
   const both = new AbortController();
-  for (const s of [a, b]) {
-    if (s.aborted) {
-      both.abort(s.reason);
-      break;
-    }
-    s.addEventListener('abort', () => both.abort(s.reason), { once: true });
+  const signals = [a, b];
+  const release = () => signals.forEach((s) => s.removeEventListener('abort', onAbort));
+  function onAbort(e: Event) {
+    release();
+    both.abort((e.target as AbortSignal).reason);
   }
-  return both.signal;
+  const done = signals.find((s) => s.aborted);
+  if (done) both.abort(done.reason);
+  else signals.forEach((s) => s.addEventListener('abort', onAbort));
+  return { signal: both.signal, release };
 }
 
 /** The message of a 400 that carries the usual envelope (a refused configuration save says why), or null. */

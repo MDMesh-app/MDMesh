@@ -33,8 +33,9 @@ export function placeOf(el: HTMLElement): FocusPlace {
 }
 
 /**
- * On the page and able to take focus: not removed, not disabled (a dialog's opener greyed out while its action runs),
- * and not in a region switched off with `inert` (a closed bulk bar).
+ * On the page and able to take focus: not removed, not disabled (an opener its dialog's action switched off, as Return
+ * to kiosk while the device enters it; a busy one is pending, ui/Button, and keeps focus), and not in a region switched
+ * off with `inert` (a closed bulk bar).
  */
 const usable = (el: Element | null): el is Element =>
   !!el?.isConnected && !el.matches(':disabled') && !el.closest('[inert]');

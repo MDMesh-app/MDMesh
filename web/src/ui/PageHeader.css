@@ -37,6 +37,12 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* Phones (the drawer shell): the actions always sit on their own line under the title and subtitle, at the left. */
+@media (max-width: 860px) {
+  .v2 .v2-pagehead__text {
+    flex-basis: 100%;
+  }
+}
 
 /* breadcrumb */
 .v2 .v2-crumbs ol {

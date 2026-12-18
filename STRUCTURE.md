@@ -41,10 +41,10 @@ cooperating planes plus shared protocol and docs.
 ## Two load-bearing architecture patterns
 
 - **Capability-abstraction layer** (`agent-android/policy/`): each policy directory holds an interface with
-  `SDK_INT`-gated strategies. A new Android version swaps one strategy instead of a rewrite. The `DevicePolicyManager`
-  setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only in `DpmWrites`
+  `SDK_INT`-gated strategies. A new Android version swaps one strategy instead of a rewrite. Outside tests, the
+  `DevicePolicyManager` setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only in `DpmWrites`
   (`agent-android/devicepolicy/`), which skips a value already set on verified API levels. Each Android module's
-  `detektDebug` fails on a call anywhere else. Other `DevicePolicyManager` calls are direct.
+  `detektDebug` fails on a call anywhere else in its app code. Other `DevicePolicyManager` calls are direct.
 - **Server-driven command model + capability handshake** (`proto/`): the device advertises a
   capability matrix on check-in; the server only issues commands the device advertises. The
   protocol is versioned and schema-evolvable so old agents degrade gracefully.

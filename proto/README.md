@@ -10,8 +10,7 @@ This directory is the canonical definition. Implementations mirror it:
 - Server: plain Java DTOs in `common/src/main/java/com/hmdm/rest/json/agent/`, served by `AgentResource`.
 
 Golden fixtures in `common/src/test/resources/contract/v1/` include the enroll and check-in requests a 1.0 agent sends.
-`AgentV1ContractTest` reads them and fails the build when a server DTO change would stop that agent enrolling or
-checking in.
+`AgentV1ContractTest` reads them and fails the build when a server DTO change drops or renames a field it checks.
 
 ## Design goals (the "evolvable / dynamically-typed" requirement)
 

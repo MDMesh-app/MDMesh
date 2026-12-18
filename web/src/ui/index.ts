@@ -77,3 +77,4 @@ export { Tooltip, TooltipProvider } from './Tooltip';
 export { Toggletip } from './Toggletip';
 export { Popover } from './Popover';
 export { useStickyValue } from './useStickyValue';
+export { afterExits } from './useExit';

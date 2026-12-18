@@ -36,3 +36,30 @@ export function useExit(shown: boolean) {
   };
   return { mounted: shown || leaving, leaving, entering, onAnimationEnd };
 }
+
+/**
+ * Runs `then` once the overlays now closing have played their exit (Radix marks a closing dialog, menu or popover
+ * `data-state="closed"` until its animation ends), so a page change right after a dialog's action doesn't cut the exit
+ * off. Skipped if the page changed meanwhile. Where nothing animates (reduced motion, tests) it doesn't wait.
+ */
+export function afterExits(then: () => void) {
+  if (typeof document.getAnimations !== 'function') {
+    then();
+    return;
+  }
+  const from = window.location.href;
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    if (window.location.href === from) then();
+  };
+  window.setTimeout(run, LEAVE_MS);
+  // Two frames, so a close set after an await has rendered and its exit has started.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const exits = Array.from(document.querySelectorAll('[data-state="closed"]'), (el) => el.getAnimations()).flat();
+      void Promise.allSettled(exits.map((a) => a.finished)).then(run);
+    }),
+  );
+}

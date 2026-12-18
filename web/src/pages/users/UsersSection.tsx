@@ -18,7 +18,6 @@ import {
   Button,
   Callout,
   Card,
-  CardHeader,
   EmptyState,
   ErrorState,
   Field,
@@ -36,8 +35,8 @@ import {
 } from '../../ui';
 import { loneButtonItem } from '../../ui/loneAction';
 import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
-import { UserEditor } from '../users/UserEditor';
-import { RoleEditor } from '../users/RoleEditor';
+import { UserEditor } from './UserEditor';
+import { RoleEditor } from './RoleEditor';
 import './UsersSection.css';
 
 type Snapshot = {
@@ -80,15 +79,8 @@ function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
   );
 }
 
-export function UsersSection({
-  capabilities,
-  anchorId,
-  headingId,
-}: {
-  capabilities: ManagementCapabilities;
-  anchorId: string;
-  headingId: string;
-}) {
+/** The Users & roles page's card (pages/UsersPage): the page's header names it, so the card starts at its toolbar. */
+export function UsersSection({ capabilities }: { capabilities: ManagementCapabilities }) {
   const { user } = useAuth();
   const toast = useToast();
   const [data, setData] = useState<Snapshot | null>(null);
@@ -323,20 +315,7 @@ export function UsersSection({
   ) : null;
 
   return (
-    <Card id={anchorId} aria-labelledby={headingId} padding="list" className="v2-settings-card v2-users">
-      <CardHeader
-        inset
-        titleId={headingId}
-        title="Users & roles"
-        subtitle="Console accounts, what they may do, and which devices they reach."
-        actions={
-          data ? (
-            <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
-              {rolesTab ? 'New role' : 'New user'}
-            </Button>
-          ) : undefined
-        }
-      />
+    <Card padding="list" className="v2-users">
       {error ? (
         <div className="v2-users-pad">
           <ErrorState thing="users and roles" detail={error} onRetry={() => setRevision((r) => r + 1)} />
@@ -364,13 +343,18 @@ export function UsersSection({
                 ]}
               />
             ) : null}
-            <SearchInput
-              className="v2-users-search"
-              value={q}
-              onChange={setQ}
-              placeholder={rolesTab ? 'Search roles' : 'Search users'}
-              aria-label={rolesTab ? 'Search roles' : 'Search users'}
-            />
+            <div className="v2-users-tools">
+              <SearchInput
+                className="v2-users-search"
+                value={q}
+                onChange={setQ}
+                placeholder={rolesTab ? 'Search roles' : 'Search users'}
+                aria-label={rolesTab ? 'Search roles' : 'Search users'}
+              />
+              <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
+                {rolesTab ? 'New role' : 'New user'}
+              </Button>
+            </div>
           </div>
           {data.capabilities.roles ? (
             <TabPanel idBase={TABS_ID} tabKey={tab} className="v2-users-panel">

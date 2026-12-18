@@ -1,7 +1,9 @@
-/* Settings → Users & roles, and its user and role dialogs (pages/users). Every selector is scoped `.v2 .v2-users…`. */
+/* Users & roles (pages/UsersPage) and its user and role dialogs. Every selector is scoped `.v2 .v2-users…`. */
 
-/* The card: header, toolbar and callouts on the card padding; the table runs edge to edge. */
+/* The card: toolbar and callouts on the card padding; the table runs edge to edge. */
+/* The page's header names it, so the toolbar starts the card. */
 .v2 .v2-users {
+  padding-top: var(--space-3);
   padding-bottom: var(--space-2);
 }
 .v2 .v2-users-pad {
@@ -15,10 +17,17 @@
   gap: var(--space-3) var(--space-4);
   padding: 0 var(--card-pad) var(--space-3);
 }
+/* Search and New stay together, at the right, or on their own line under the tabs when narrow. */
+.v2 .v2-users-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: auto;
+}
 .v2 .v2-users-search {
   flex: 0 1 240px;
   min-width: 0;
-  margin-left: auto;
 }
 .v2 .v2-users-panel {
   min-width: 0;

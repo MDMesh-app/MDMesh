@@ -45,7 +45,7 @@ async function choose(page, label, option) {
   await page.getByLabel(label).click();
   await page.getByRole('option', { name: option }).click();
 }
-/** Users & roles answers: the section shows only when the server says it manages users. */
+/** Users & roles answers: the page lists accounts only when the server says this one manages users. */
 const ROLE = { id: 2, name: 'Admin', superAdmin: false, permissions: [] };
 const USERS = {
   '**/rest/private/users/management': () => env({ users: true, roles: true }),
@@ -388,14 +388,21 @@ const STATES = [
       await p.waitForTimeout(300);
     },
   },
+  // ---- users & roles ----
+  { name: 'users', route: '/users', rest: USERS },
   {
-    name: 'settings-new-user',
-    route: '/settings',
+    name: 'users-new-user',
+    route: '/users',
     rest: USERS,
     setup: async (p) => {
-      await p.locator('#users button:has-text("New user"), button:has-text("New user")').first().click();
+      await p.locator('button:has-text("New user")').first().click();
       await p.waitForTimeout(400);
     },
+  },
+  {
+    name: 'users-not-admin',
+    route: '/users',
+    rest: { ...USERS, '**/rest/private/users/management': () => env({ users: false, roles: false }) },
   },
   {
     name: 'settings-rollout-dialog',

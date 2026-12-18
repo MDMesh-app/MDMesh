@@ -29,7 +29,7 @@ describe('sidebar groups', () => {
   it('lists the fleet work, then the admin pages, each list named by its label', async () => {
     render();
     expect(group('Fleet')).toEqual(['Overview', 'Devices', 'Configurations', 'Apps', 'Enroll']);
-    expect(group('Admin')).toEqual(['Settings']);
+    expect(group('Admin')).toEqual(['Users & roles', 'Settings']);
     await settled();
   });
 
@@ -61,7 +61,7 @@ describe('sidebar groups', () => {
     });
     render({ registry: registryOf(ext) });
     expect(group('Fleet')).toEqual(['Overview', 'Devices', 'Network', 'Configurations', 'Apps', 'Enroll']);
-    expect(group('Admin')).toEqual(['Audit log', 'Settings']);
+    expect(group('Admin')).toEqual(['Users & roles', 'Audit log', 'Settings']);
     await settled();
   });
 });

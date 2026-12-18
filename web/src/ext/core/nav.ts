@@ -1,5 +1,13 @@
 import { paths } from '../../routes';
-import { IconApps, IconConfigurations, IconDevices, IconEnroll, IconOverview, IconSettings } from '../../ui/icons';
+import {
+  IconApps,
+  IconConfigurations,
+  IconDevices,
+  IconEnroll,
+  IconOverview,
+  IconSettings,
+  IconUsers,
+} from '../../ui/icons';
 import type { NavItemContribution } from '../types';
 import { DeviceCountBadge } from './DeviceCountBadge';
 import { ORDER } from './order';
@@ -26,6 +34,15 @@ export const CORE_NAV: readonly NavItemContribution[] = [
   },
   { slot: 'nav.item', id: 'apps', order: ORDER.navItem.apps, label: 'Apps', icon: IconApps, to: paths.apps },
   { slot: 'nav.item', id: 'enroll', order: ORDER.navItem.enroll, label: 'Enroll', icon: IconEnroll, to: paths.enroll },
+  {
+    slot: 'nav.item',
+    id: 'users',
+    order: ORDER.navItem.users,
+    label: 'Users & roles',
+    icon: IconUsers,
+    to: paths.users,
+    group: 'admin',
+  },
   {
     slot: 'nav.item',
     id: 'settings',

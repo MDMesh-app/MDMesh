@@ -2,15 +2,17 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Users and roles** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
-Open **Settings → Users & roles** (`/settings#users`). The section needs the server and console from the same
-release; it uses the existing database tables and needs no schema migration or agent update.
+Open **Users & roles** in the sidebar (`/users`). Settings keeps a link to it under the same name, so old links to
+`/settings#users` still lead there. The page needs the server and console from the same release; it uses the existing
+database tables and needs no schema migration or agent update.
 
 ## Accounts
 
 Super-admins and organization admins can create, edit and delete accounts within the server's existing organization
-boundaries. The section and its Settings navigation link appear only for account administrators: a role with the
-`settings` permission alone does not grant account administration. The server reports administration capabilities
-through `GET /rest/private/users/management`; the console does not assume an admin role ID.
+boundaries. The sidebar item shows for every role with the `settings` permission, but that permission alone does not
+make an account an administrator: such an account opens the page to a line saying it doesn't manage users on this
+server. The server reports administration capabilities through `GET /rest/private/users/management`; the console does
+not assume an admin role ID.
 
 Create an account with a unique login, a password, a role and optionally a name and email. The console asks for a
 password of at least 8 characters, as Change password does. Leave both password fields empty when editing to keep the

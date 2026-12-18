@@ -102,8 +102,13 @@
   color: var(--secondary);
 }
 
-/* Links in a card header ("See all", "Manage"): ink, medium, a soft underline that firms up on hover. */
+/* Links in a card header ("See all", "Manage"): ink, medium, a soft underline that firms up on hover. A 24px target
+   (2.5.8) that takes only its line's height in the layout. */
 .v2 .v2-cardhead__actions > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-6);
+  margin-block: calc(var(--space-1) / -2);
   border-radius: var(--radius-chip);
   font-weight: var(--weight-medium);
   color: var(--ink);

@@ -91,18 +91,18 @@ describe('settings.section', () => {
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
     expect(navLinks()).toEqual([
-      ['Account', '#account'], ['Server', '#server'], ['Updates', '#updates'], ['Agent rollout', '#agent-rollout'],
-      ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
+      ['Account', '#account'], ['Users & roles', '#users'], ['Server', '#server'], ['Updates', '#updates'],
+      ['Agent rollout', '#agent-rollout'], ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
     ]);
-    expect(sectionIds()).toEqual(['account', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
+    expect(sectionIds()).toEqual(['account', 'users', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
     expect(document.getElementById('account')?.getAttribute('aria-labelledby')).toBe('account-title');
   });
 
   it('places an extension’s section and nav entry among core’s, under its own anchor', async () => {
     open('/settings');
     const card = await main().findByRole('heading', { name: 'Demo settings' });
-    expect(navLinks()[3]).toEqual(['Demo', '#x-demo-demo']);
-    expect(sectionIds().indexOf('x-demo-demo')).toBe(3);
+    expect(navLinks()[4]).toEqual(['Demo', '#x-demo-demo']);
+    expect(sectionIds().indexOf('x-demo-demo')).toBe(4);
     expect(card.id).toBe('x-demo-demo-title');
     expect(main().getByText('Anchored at #x-demo-demo')).toBeTruthy();
   });

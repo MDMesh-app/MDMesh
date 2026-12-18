@@ -1,6 +1,6 @@
 // The order values of core's contributions, public as `ORDER` so a fork can place an item between two of ours
-// (`ORDER.navItem.devices + 50`) and keep its place when core reorders. Core leaves gaps of 100; on an equal order
-// core's item comes first (ext/registry.ts compareEntries, and the list hosts' columns).
+// (`ORDER.navItem.devices + 50`) and keep its place when core reorders. Core mostly leaves gaps of 100; on an equal
+// order core's item comes first (ext/registry.ts compareEntries, and the list hosts' columns).
 export const ORDER = Object.freeze({
   navItem: Object.freeze({
     overview: 100,
@@ -8,6 +8,8 @@ export const ORDER = Object.freeze({
     configurations: 300,
     apps: 400,
     enroll: 500,
+    /** Between Enroll and Settings, so the Fleet items' gaps stay free for forks. */
+    users: 550,
     settings: 600,
   }),
   deviceTab: Object.freeze({

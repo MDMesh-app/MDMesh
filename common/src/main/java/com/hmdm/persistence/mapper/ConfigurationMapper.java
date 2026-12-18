@@ -110,6 +110,7 @@ public interface ConfigurationMapper {
             "bluetooth=#{bluetooth}, " +
             "camera=#{camera}, " +
             "modifyAccounts=#{modifyAccounts}, " +
+            "keyguard=#{keyguard}, " +
             "wifi=#{wifi}, " +
             "mobileData=#{mobileData}, " +
             "usbStorage=#{usbStorage}, " +

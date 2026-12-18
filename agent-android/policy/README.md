@@ -8,7 +8,7 @@ an interface here; feature code never touches DPM directly.
 - `DeviceControl` — the narrow surface feature code may use. Exposes policy areas
   (currently `wifi`).
 - Policies, one directory each: `wifi/` (`wifi`, and `wifiRadio`), `camera/`, `location/` (`locationServices`),
-  `screenshots/`, `factoryreset/` (`factoryReset`), `safeboot/` (`safeBoot`); `bluetooth` and `usbStorage` are a
+  `screenshots/`, `factoryreset/` (`factoryReset`), `safeboot/` (`safeBoot`), `keyguard/` (`keyguard`); `bluetooth` and `usbStorage` are a
   `UserRestrictionToggle`. These are the keys `CapabilityRegistry` can advertise.
 - `PolicyStrategy` — base for SDK-gated implementations. `isSupported()` carries the
   `Build.VERSION.SDK_INT` (+ Device-Owner) check, evaluated once at selection.

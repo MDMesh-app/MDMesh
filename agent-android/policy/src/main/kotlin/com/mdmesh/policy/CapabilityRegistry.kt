@@ -7,6 +7,7 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.keyguard.KeyguardPolicy
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
 import com.mdmesh.policy.safeboot.SafeBootPolicy
@@ -73,6 +74,7 @@ class CapabilityRegistry(
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             restrictionToggle("modifyAccounts"),
+            KeyguardPolicy.CAPABILITY_KEY to { KeyguardPolicy(handle).takeIf { it.isSupported() } },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),
         onProbeError = probeLog::failed,

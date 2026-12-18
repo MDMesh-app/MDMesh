@@ -144,6 +144,7 @@ public final class DesiredConfigBuilder {
         putIfManaged(p, "bluetooth", cfg.getBluetooth());
         putIfManaged(p, "camera", cfg.getCamera());
         putIfManaged(p, "modifyAccounts", cfg.getModifyAccounts());
+        putIfManaged(p, "keyguard", cfg.getKeyguard());
         putIfManaged(p, "usbStorage", cfg.getUsbStorage());
         putIfManaged(p, "screenshots", cfg.getDisableScreenshots() == null ? null : !cfg.getDisableScreenshots());
         putIfManaged(p, "factoryReset", cfg.getDisableFactoryReset() == null ? null : !cfg.getDisableFactoryReset());

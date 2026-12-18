@@ -104,6 +104,14 @@ Try an emergency call on your own devices before relying on it.
 
 The cost: with **Allow**, the kiosk app can also open the phone's full dialer app, where anyone can call any number.
 
+### Hardware buttons and the lock screen
+
+On some devices the hardware scan button (a handheld scanner's trigger) stops working once the screen has been off,
+because the scanner software only sends its scan when the lock screen is off. The kiosk's **Lock screen** setting
+doesn't change that. Set **Keyguard** (Security) to **Block** (agent 0.7.0 or later) so the screen wakes straight to
+the kiosk app. Android refuses while the device has a PIN, pattern or password: set the screen lock to **None** or
+**Swipe** on the device first, and the setting shows as deferred until then.
+
 ### Launcher look
 
 **Background color**, **Text color** and **Icon size** (Small, Medium, Large) style the launcher grid. The background

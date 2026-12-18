@@ -3467,4 +3467,11 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.18-configurations-keyguard" author="medpus" context="common">
+        <comment>Column,new: configurations#keyguard. null = not managed, true = allow and false = turn off the lock
+            screen, sent as policies.keyguard. No DEFAULT keeps existing configurations as they are.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN keyguard BOOLEAN;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN keyguard;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

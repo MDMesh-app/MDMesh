@@ -15,6 +15,7 @@ import android.os.UserManager
  * setters wrote. Everywhere else, and whenever a read throws, it writes. A setter throws what the framework throws:
  * callers keep their own error handling.
  */
+@Suppress("TooManyFunctions") // one function per device write, kept in one place
 class DpmWrites(
     val dpm: DevicePolicyManager,
     val admin: ComponentName,
@@ -38,6 +39,12 @@ class DpmWrites(
         write({ dpm.getScreenCaptureDisabled(admin) == disabled && dpm.getScreenCaptureDisabled(null) == disabled }) {
             dpm.setScreenCaptureDisabled(admin, disabled)
         }
+
+    /**
+     * Turns the lock screen off or back on, from API 23. True when Android took it: it refuses to turn the lock screen
+     * off while a PIN, pattern or password is set. There is no getter, so it always writes.
+     */
+    fun keyguardDisabled(disabled: Boolean): Boolean = dpm.setKeyguardDisabled(admin, disabled)
 
     fun uninstallBlocked(pkg: String, blocked: Boolean) =
         write({ dpm.isUninstallBlocked(admin, pkg) == blocked }) { dpm.setUninstallBlocked(admin, pkg, blocked) }

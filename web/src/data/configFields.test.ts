@@ -36,6 +36,25 @@ describe('Accounts field', () => {
   });
 });
 
+describe('Keyguard field', () => {
+  const field = CONFIG_FIELDS.find((f) => f.key === 'keyguard');
+
+  // Saved as is, and sent as policies.keyguard (true = lock screen allowed): Block must save false, Not managed null.
+  it('saves Not managed, Allow and Block as null, true and false', () => {
+    expect(field?.type).toBe('tri');
+    expect(field?.wire).toBeUndefined();
+    expect(field?.segments?.map((s) => [s.label, s.value])).toEqual([
+      ['Not managed', null],
+      ['Allow', true],
+      ['Block', false],
+    ]);
+  });
+
+  it('needs agent 0.7.0', () => {
+    expect(field?.agent).toBe('0.7.0');
+  });
+});
+
 describe('wire keys', () => {
   const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../proto/payloads/config-apply.schema.json'), 'utf8')) as {
     properties: Record<string, { properties?: Record<string, unknown> }>;
@@ -44,6 +63,7 @@ describe('wire keys', () => {
 
   it('include the policy keys of fields saved under their own name', () => {
     expect(sent).toContain('modifyAccounts');
+    expect(sent).toContain('keyguard');
   });
 
   it('are keys config.apply sends', () => {

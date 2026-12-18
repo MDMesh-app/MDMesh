@@ -210,7 +210,7 @@ describe('overview.card', () => {
     const attention = document.querySelector('[aria-labelledby="v2-ov-att"]')!;
     const fleet = document.getElementById('v2-ov-fleet')!;
     expect(fleet.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg']]]]);
   });
 
   it('drops a core card when it leaves the registry', async () => {

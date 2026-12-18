@@ -120,6 +120,8 @@ install_and_sign_in() {
   local label=$1 ref=$2 temp
   run_install "$label" \
     || die "the $label install failed: $(grep -m1 '✗' "$OUT/$label.out" | sed 's/^ *//') (see $OUT/$label.out)"
+  # Counted before the check step's e2e enrolls devices of its own.
+  [ "$label" != fresh ] || check "a fresh install has no devices" "$(guest counts | sed -n 's/.* devices=\([0-9]*\) .*/\1/p')" 0
   temp=$(guest admin-temp-password "/t2/out/$label.out")
   [ -n "$temp" ] || die "the $label install printed no temporary admin password (see $OUT/$label.out)"
   first_login "$temp" || die "the admin's first sign-in failed"

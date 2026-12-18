@@ -578,7 +578,7 @@ It never touches apt packages, your proxy or the git checkout.
   ([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)). Docker never publishes
   the database and server ports. The agent speaks HTTPS only.
 - The admin must set a new password at first sign-in. A database the server created without an installer run has an
-  admin no password works for, until an installer (or `scripts/dev-seed.sh`) sets one.
+  admin no password works for (since 0.6.5), until an installer (or `scripts/dev-seed.sh`) sets one.
 - The legacy launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket.
 - The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, runs only
   the images they pin by digest, and answers only authorized callers (the recovery token, or the session of an admin

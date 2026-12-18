@@ -31,6 +31,27 @@ From the web console you then install apps on it, lock it into kiosk mode, see i
 actions. On quick-start installs, the server updates from signed releases; agents update from the signed release's
 APK.
 
+### Start here
+
+1. [Is MDMesh for you?](#is-mdmesh-for-you)
+2. [Choose and run an install](DEPLOY.md#which-install-is-for-me)
+3. [Enroll your first device](#enroll-a-device)
+4. [Give devices apps and a kiosk](docs/CONFIGURATIONS.md)
+5. [Update](docs/UPGRADING.md) and [back up](docs/OPERATIONS.md#backups-and-restore)
+
+### Is MDMesh for you?
+
+MDMesh fits when all of these hold:
+
+- The phones and tablets belong to your organization. A device enrolls from a factory reset, which wipes it, and the
+  agent becomes its Device Owner. Personal phones and work profiles aren't supported. Devices need Android 7.0 or
+  later.
+- You supply the apps: your own APK uploads, the F-Droid catalog or a link to an APK. MDMesh doesn't manage Google
+  Play. The Play Store stays on the devices, but to push a Play Store app, you add its APK.
+- Your phones can reach one HTTPS address that you keep. Enrolled phones keep the address they enrolled with until
+  they are factory-reset or re-provisioned ([moving to a new address](docs/OPERATIONS.md#moving-to-a-new-base_url)).
+- You run the server on a Linux host, with Docker or natively ([which install fits](DEPLOY.md#which-install-is-for-me)).
+
 ### Why MDMesh
 
 - **There is no paid edition.** Kiosk mode, app installs, location and the installers are all open source under
@@ -112,7 +133,9 @@ git clone https://github.com/MDMesh-app/MDMesh.git && cd MDMesh
 Without Docker, run `sudo ./setup.sh --update --native` from the clone on Debian 12/13 or Ubuntu 24.04 (x86_64 or
 Arm64; CI tests the native install on x86_64 only). It only needs `git` and brings the rest
 ([native install](DEPLOY.md#option-c--native-no-docker)). Each installer prints the console URL and a temporary admin
-password. Then enroll a device:
+password.
+
+### Enroll a device
 
 1. Sign in and set your own password.
 2. Open **Enroll** and choose a configuration. The page shows its QR code.
@@ -120,7 +143,8 @@ password. Then enroll a device:
    scanner.
 4. Scan the code. The device enrolls as Device Owner and checks in.
 
-On a test device you can also use `adb shell dpm set-device-owner` ([docs/DEV.md](docs/DEV.md)).
+For agent development, a debug build can also become Device Owner over adb with `adb shell dpm set-device-owner`
+([the agent's adb steps](agent-android/README.md#adb-device-owner-dev-enrollment-loop)).
 
 **[DEPLOY.md](DEPLOY.md)** covers the hosting modes and the native install, and
 **[docs/UPGRADING.md](docs/UPGRADING.md)** covers updates.
@@ -194,4 +218,5 @@ is derived from and says where the third-party licences are listed
 ([why and how: ADR-0008](docs/adr/0008-licensing-and-rebrand.md)).
 Trademarks and brand names belong to their owners.
 
-<div align="center"><sub><a href="DEPLOY.md">Install</a> · <a href="docs/UPGRADING.md">Upgrading</a> · <a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/USER_MANAGEMENT.md">Users and roles</a> · <a href="docs/CONFIGURATIONS.md">Configurations</a> · <a href="docs/KIOSK.md">Kiosk mode</a> · <a href="STRUCTURE.md">Structure</a> · <a href="docs/DEV.md">Development</a> · <a href="docs/agent-architecture.md">Agent internals</a> · <a href="RELEASING.md">Releasing</a></sub></div>
+<div align="center"><sub><b>Run it:</b> <a href="DEPLOY.md">Install</a> · <a href="docs/UPGRADING.md">Upgrading</a> · <a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/USER_MANAGEMENT.md">Users and roles</a> · <a href="docs/CONFIGURATIONS.md">Configurations</a> · <a href="docs/KIOSK.md">Kiosk mode</a></sub></div>
+<div align="center"><sub><b>Build it:</b> <a href="STRUCTURE.md">Structure</a> · <a href="docs/DEV.md">Development</a> · <a href="docs/agent-architecture.md">Agent internals</a> · <a href="RELEASING.md">Releasing</a></sub></div>

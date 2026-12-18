@@ -84,7 +84,7 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
           <span className="v2-device-cfg__oicon" aria-hidden="true">
             <OutcomeIcon kind={o.kind} />
           </span>
-          <span className="v2-device-cfg__okey" title={o.key}>
+          <span className="v2-device-cfg__okey">
             {o.label}
             {o.reason && o.kind !== 'failed' ? <span className="v2-device-cfg__oreason">{o.reason}</span> : null}
           </span>
@@ -857,9 +857,7 @@ export function CommandsCard({
         const detail = commandDetail(c);
         return (
           <>
-            <span className="v2-device-cmds__name" title={c.type}>
-              {commandName(c.type)}
-            </span>{' '}
+            <span className="v2-device-cmds__name">{commandName(c.type)}</span>{' '}
             <span className="v2-device-cmds__by">· {commandByLabel(intl, commandBy(c))}</span>
             {detail ? (
               <>

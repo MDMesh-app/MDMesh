@@ -34,11 +34,10 @@
 .v2 .v2-devid__glyph .v2-glyph {
   color: var(--text-2);
 }
+/* A name, its card's meta line and a card's configuration wrap in full: a cut one can't be read on a phone. */
 .v2 .v2-devid__name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: var(--weight-medium);
 }
 /* Table rows: a name keeps one line up to 10em, and a longer one wraps at that width instead of widening the table
@@ -46,9 +45,6 @@
 .v2 .v2-devid--row .v2-devid__name {
   width: max-content;
   max-width: 10em;
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .v2 .v2-devid__num {
   flex: 0 0 auto;
@@ -58,7 +54,7 @@
   color: var(--secondary);
   white-space: nowrap;
 }
-/* card: glyph tile, name over one meta line */
+/* card: glyph tile, name over its meta line */
 .v2 .v2-devid--card {
   gap: var(--space-3);
 }
@@ -68,9 +64,7 @@
   min-width: 0;
 }
 .v2 .v2-devid--card .v2-devid__sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
@@ -151,9 +145,7 @@
 .v2 .v2-cfgsync--row .v2-cfgsync__name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: var(--weight-medium);
 }
 .v2 .v2-cfgsync a {

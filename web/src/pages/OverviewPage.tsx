@@ -37,7 +37,6 @@ import {
   StackedBar,
   StatCell,
   StatGrid,
-  StatusDot,
   Skeleton,
   SkeletonRows,
   deriveDeviceKind,
@@ -47,6 +46,7 @@ import {
   type StatNote,
 } from '../ui';
 import { eventView } from './overview/eventView';
+import { Freshness } from './overview/Freshness';
 import { ServerCard } from './overview/ServerCard';
 import type { SyncCheck } from '../data/fleetHealth';
 import { wipedOnlyLine } from './configurations/sync';
@@ -143,16 +143,23 @@ export function OverviewPage() {
     <CoreOverviewProvider parts={core}>
       <PageHeader
         title="Overview"
+        titleAdornment={
+          <Freshness
+            loadedAt={data.loadedAt}
+            nextAt={data.nextAt}
+            error={data.error}
+            loaded={devices.length}
+            online={counts.online}
+            syncCheck={syncCheck}
+          />
+        }
         subtitle={showSubtitle ? <Subtitle data={data} counts={counts} now={now} /> : null}
         actions={
-          <>
-            <UpdatedAt loadedAt={data.loadedAt} failed={!!data.error} />
-            {canEnroll ? (
-              <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
-                Enroll device
-              </ButtonLink>
-            ) : null}
-          </>
+          canEnroll ? (
+            <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
+              Enroll device
+            </ButtonLink>
+          ) : null
         }
       />
 
@@ -296,17 +303,6 @@ function Subtitle({ data, counts, now }: { data: OverviewData; counts: Counts; n
       ) : null}
       .
     </>
-  );
-}
-
-/** "● Updated 20s ago": when the data last loaded (warn mark when the latest refresh failed). */
-function UpdatedAt({ loadedAt, failed }: { loadedAt: number | null; failed: boolean }) {
-  if (loadedAt === null) return null;
-  return (
-    <span className="v2-ov-updated">
-      <StatusDot tone={failed ? 'warn' : 'ok'} size={7} />
-      <RelativeTime value={loadedAt} seconds prefix="Updated " />
-    </span>
   );
 }
 

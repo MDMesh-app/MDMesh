@@ -232,6 +232,7 @@ token --dur-exit
 token --dur-micro
 token --dur-press
 token --ease
+token --ease-clock
 token --elev-1
 token --elev-2
 token --elev-3

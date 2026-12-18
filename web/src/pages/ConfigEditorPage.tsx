@@ -855,6 +855,7 @@ function Editor({
   const backgroundImageRow = kioskOn ? (
     <FieldRow
       id={`${ids}-backgroundImage`}
+      className="v2-cfged-row--under"
       label="Background image"
       help={<FieldHelp text="A PNG, JPEG or WebP photo behind the kiosk launcher." more="Where the image can’t be shown, the background color is used." />}
       adornment={

@@ -3,6 +3,8 @@
 // image's cells come from a colour function of the position in image pixels.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KioskBackgroundImageInfo } from '../../api/configurations';
 import { AppRoutes } from '../../App';
@@ -619,6 +621,19 @@ describe('the configuration editor', () => {
     open({ ...withImage, mainAppId: 101 }, [row(1, 'Signage Player', 'com.example.signage')]);
     expect(await screen.findByRole('img', { name: /^Phone, portrait: Signage Player pinned/ })).toBeTruthy();
     expect(document.querySelector('.v2-kbg__large .v2-kbg__header')).toBeNull();
+  });
+
+  it('puts the image, its facts and buttons under the Background image label, across the row', async () => {
+    open(withImage);
+    const thumb = await screen.findByRole('img', { name: /Current kiosk background: beach\.jpg/ });
+    const row = thumb.closest('.v2-fieldrow');
+    expect(row?.classList.contains('v2-cfged-row--under')).toBe(true);
+    expect(row?.querySelector('.v2-fieldrow__label')?.textContent).toBe('Background image');
+    // jsdom lays nothing out, so the rule itself: the control takes a line of its own from the left edge.
+    const css = readFileSync(resolve(import.meta.dirname, '../ConfigEditorPage.css'), 'utf8');
+    const rule = css.match(/\.v2-cfged-row--under > \.v2-fieldrow__control \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/flex-basis:\s*100%/);
+    expect(rule).toMatch(/margin-left:\s*0/);
   });
 
   it('asks for nothing without an image', async () => {

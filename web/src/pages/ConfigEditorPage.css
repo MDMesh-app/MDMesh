@@ -316,6 +316,12 @@
   }
 }
 
+/* A tall control (the background image's thumbnail, facts and buttons) goes under its label, full width from the left
+   edge, rather than far right with the label stranded on its own. */
+.v2 .v2-cfged-row--under > .v2-fieldrow__control {
+  flex-basis: 100%;
+  margin-left: 0;
+}
 .v2 .v2-cfged-kbg {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

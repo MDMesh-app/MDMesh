@@ -17,7 +17,8 @@ export interface MenuItem {
   disabled?: boolean;
   /**
    * Why the item can't run now ("Used in Field Ops: remove it there first"), said under its label. Unlike `disabled`,
-   * the item stays reachable by the arrow keys so the reason can be read, and choosing it does nothing.
+   * the item stays reachable by the arrow keys so the reason can be read, and choosing it does nothing. With both set,
+   * `reason` wins: the item is shown with its reason, not hidden from the arrow keys.
    */
   reason?: string;
   /** The item moves focus itself (to the part of the page it shows), so the menu doesn't return it to the trigger. */
@@ -115,7 +116,7 @@ export function Menu({
               ) : (
                 <DM.Item
                   key={it.key}
-                  disabled={it.disabled}
+                  disabled={it.disabled && !it.reason}
                   // Only when set: undefined would clear the aria-disabled Radix gives a `disabled` item.
                   {...(it.reason ? { 'aria-disabled': true } : {})}
                   textValue={it.textValue ?? (typeof it.label === 'string' ? it.label : undefined)}

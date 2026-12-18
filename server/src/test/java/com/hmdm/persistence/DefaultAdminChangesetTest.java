@@ -45,9 +45,9 @@ public class DefaultAdminChangesetTest {
     @Test
     public void anAdminAnOlderReleaseBootedLosesThePasswordAdminAndItsSignIns() throws Exception {
         // What a boot of 0.6.4 or older left on a database no installer seeded: admin/admin, no settings, no devices.
-        // A sign-in stored an authToken, which every session and JWT it issued must match.
-        db.sql("UPDATE users SET password = '" + PasswordUtil.getHashFromMd5(ADMIN_MD5) + "', authToken = 'signed-in'"
-                        + " WHERE login = 'admin'",
+        // A sign-in stored an authToken, which every session and JWT it issued must match, and a reset link its token.
+        db.sql("UPDATE users SET password = '" + PasswordUtil.getHashFromMd5(ADMIN_MD5) + "', authToken = 'signed-in',"
+                        + " passwordResetToken = 'reset-link' WHERE login = 'admin'",
                 "DELETE FROM databasechangelog WHERE id = '" + CHANGESET + "'");
         assertEquals("0/0", db.text("SELECT (SELECT count(*) FROM settings) || '/' || (SELECT count(*) FROM devices)"));
         assertTrue(PasswordUtil.passwordMatch(ADMIN_MD5, adminPassword()));
@@ -56,6 +56,7 @@ public class DefaultAdminChangesetTest {
 
         assertNoUserMatchesAdmin();
         assertEquals(0, db.scalar("SELECT count(*) FROM users WHERE authToken IS NOT NULL"));
+        assertEquals(0, db.scalar("SELECT count(*) FROM users WHERE passwordResetToken IS NOT NULL"));
     }
 
     /** A seeded install's account still storing the changelog's MD5, which the startup task would make admin/admin. */

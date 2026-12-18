@@ -242,7 +242,7 @@ export function AppsFdroid({
                           In library
                         </span>
                         {deployable(a) ? (
-                          <Button size="sm" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
+                          <Button size="sm" variant="ghost" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
                             Deploy
                           </Button>
                         ) : null}
@@ -252,6 +252,7 @@ export function AppsFdroid({
                         {canAdd ? (
                           <Button
                             size="sm"
+                            variant="ghost"
                             pending={busy}
                             pendingLabel={
                               <>
@@ -265,7 +266,7 @@ export function AppsFdroid({
                           </Button>
                         ) : null}
                         {deployable(a) ? (
-                          <Button size="sm" variant="primary" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
+                          <Button size="sm" variant="ghost" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
                             Deploy
                           </Button>
                         ) : null}

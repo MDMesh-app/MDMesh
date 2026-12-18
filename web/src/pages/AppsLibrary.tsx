@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
   deleteApplication,
   getAppConfigLinks,
@@ -61,6 +61,24 @@ type SourceFilter = 'all' | SourceKind;
 
 const NARROW = '(max-width: 900px)';
 
+const messages = defineMessages<{
+  usedInNamed: { names: string };
+  usedInCount: { count: number };
+  usedInFailed: NoMessageValues;
+}>({
+  usedInNamed: {
+    id: 'apps.library.remove.usedIn',
+    defaultMessage: 'Used in {names}: remove it there first',
+    description: 'A disabled menu item in place of Remove from library; names are one or two configurations',
+  },
+  usedInCount: {
+    id: 'apps.library.remove.usedInCount',
+    defaultMessage: 'Used in {count, plural, one {# configuration} other {# configurations}}: remove it there first',
+    description: 'A disabled menu item in place of Remove from library',
+  },
+  usedInFailed: { id: 'apps.library.usedIn.failed', defaultMessage: 'which configurations use these apps' },
+});
+
 /** The empty library's help: only the ways in and the deploying the role has. */
 function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boolean): string {
   const custom = mayUpload ? 'Upload an APK or link to one' : 'Link to an APK';
@@ -79,6 +97,7 @@ export function AppsLibrary({
   onDeploy,
   deployingId,
   usedIn,
+  onRetryUsedIn,
 }: {
   tabs: ReactNode;
   library: LibraryState;
@@ -86,6 +105,8 @@ export function AppsLibrary({
   sources: Sources;
   /** "Used in" per app (useUsedIn, kept by the page across tab switches). */
   usedIn: UsedIn;
+  /** Asks again where "Used in" failed to load. */
+  onRetryUsedIn: () => void;
   /** Left out for a role that may not deploy at all (neither edit_devices nor edit_applications): no Deploy. */
   onDeploy?: (app: Application) => void;
   /** The app whose deploy subject is being resolved. */
@@ -93,11 +114,20 @@ export function AppsLibrary({
 }) {
   const { apps, error, baseUrl, reload, setApps } = library;
   const toast = useToast();
+  const intl = useIntl();
   const { user } = useAuth();
   const narrow = useMediaQuery(NARROW);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [removing, setRemoving] = useState<number | null>(null);
+  // "Used in" failed for some apps: one line says so, and stays (Retrying…) while Retry asks again, so focus stays on it.
+  const usedInFailed = !!apps?.some((a) => usedIn[a.id] === 'error');
+  const usedInLoading = !!apps?.some((a) => usedIn[a.id] === undefined);
+  const [retryUsedIn, setRetryUsedIn] = useState(false);
+  const retryingUsedIn = retryUsedIn && usedInLoading;
+  useEffect(() => {
+    if (!usedInLoading) setRetryUsedIn(false);
+  }, [usedInLoading]);
   const [confirmRemove, setConfirmRemove] = useState<Application | null>(null);
   const [shaFor, setShaFor] = useState<{ app: Application; version: ApplicationVersion } | null>(null);
   // Both dialogs stay mounted while they close, showing what they showed (exit motion).
@@ -187,24 +217,37 @@ export function AppsLibrary({
     }
   }
 
+  /** Why Remove is offered as a disabled line: the configurations already known to use the app. */
+  const usedInReason = (a: Application) => {
+    const u = usedIn[a.id];
+    if (!Array.isArray(u) || u.length === 0) return null;
+    return u.length <= 2
+      ? intl.formatMessage(messages.usedInNamed, { names: intl.formatList(u, { type: 'conjunction' }) })
+      : intl.formatMessage(messages.usedInCount, { count: u.length });
+  };
+
   // The "…" menu comes from the registry: core's entries (ext/core/lists.tsx) pick these out of the helpers.
   const helpers = withCoreAppsParts(listHelpers, {
     row: {
       checksum: (a) => (canEditSha(a) ? { key: 'sha', label: 'SHA-256 checksum', onSelect: () => void editSha256(a) } : null),
-      remove: (a) =>
-        canRemove(a)
-          ? {
-              key: 'remove',
-              label: removing === a.id ? 'Removing…' : 'Remove from library',
-              textValue: 'Remove from library',
-              danger: true,
-              disabled: removing != null,
-              onSelect: () => {
-                removeFocus.remember();
-                void askRemove(a);
-              },
-            }
-          : null,
+      remove: (a) => {
+        if (!canRemove(a)) return null;
+        // Already known to be in use: say where, rather than ask the server to refuse. While "Used in" is loading or
+        // failed, Remove asks the server first (askRemove), as before.
+        const reason = usedInReason(a);
+        return {
+          key: 'remove',
+          label: removing === a.id ? 'Removing…' : 'Remove from library',
+          textValue: 'Remove from library',
+          danger: true,
+          disabled: removing != null && !reason,
+          reason: reason ?? undefined,
+          onSelect: () => {
+            removeFocus.remember();
+            void askRemove(a);
+          },
+        };
+      },
     },
   });
   const rowMenu = useRowMenu('apps', helpers);
@@ -447,6 +490,16 @@ export function AppsLibrary({
       </div>
 
       {error !== null ? <ErrorState thing="the app library" detail={error || undefined} onRetry={reload} /> : null}
+      {usedInFailed || retryingUsedIn ? (
+        <ErrorState
+          thing={intl.formatMessage(messages.usedInFailed)}
+          retrying={retryingUsedIn}
+          onRetry={() => {
+            setRetryUsedIn(true);
+            onRetryUsedIn();
+          }}
+        />
+      ) : null}
 
       {first ? (
         <Notice

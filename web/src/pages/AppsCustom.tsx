@@ -52,7 +52,7 @@ const messages = defineMessages<{
   reading: { id: 'apps.custom.upload.reading', defaultMessage: 'Reading {name}…' },
   needFile: { id: 'apps.custom.error.file', defaultMessage: 'Choose an APK or a split bundle first.' },
   needLink: { id: 'apps.custom.error.link', defaultMessage: 'Enter the link to the APK.' },
-  needPackage: { id: 'apps.custom.error.package', defaultMessage: 'Enter the package name, like com.example.app.' },
+  needPackage: { id: 'apps.custom.error.package', defaultMessage: 'Enter the package name.' },
 });
 
 interface FileInfo {

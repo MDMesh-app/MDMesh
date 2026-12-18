@@ -34,7 +34,7 @@
     "defaultMessage": "Enter the link to the APK."
   },
   "apps.custom.error.package": {
-    "defaultMessage": "Enter the package name, like com.example.app."
+    "defaultMessage": "Enter the package name."
   },
   "apps.custom.upload.reading": {
     "defaultMessage": "Reading {name}…"

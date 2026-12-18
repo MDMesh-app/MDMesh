@@ -100,7 +100,7 @@ describe('Custom APK upload', () => {
     const link = main().getByRole('textbox', { name: 'Link to the APK' });
     expect(document.activeElement).toBe(link);
     expect(link.getAttribute('aria-describedby')).toContain(main().getByText('Enter the link to the APK.').id);
-    expect(main().getByText('Enter the package name, like com.example.app.')).toBeTruthy();
+    expect(main().getByText('Enter the package name.')).toBeTruthy();
 
     fireEvent.change(link, { target: { value: 'https://downloads.example/scanner.apk' } });
     fireEvent.change(main().getByRole('textbox', { name: 'Package name' }), { target: { value: 'com.acme.scanner' } });

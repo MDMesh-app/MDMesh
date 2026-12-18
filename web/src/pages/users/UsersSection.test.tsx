@@ -1,4 +1,5 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { narrowBox } from '../../test/layout';
 import { chooseOption } from '../../test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
@@ -124,32 +125,6 @@ async function newUserButton() {
   });
 }
 
-/**
- * jsdom has no layout: the Users box is `width` wide (a phone's card, or a window with the sidebar) and the table
- * needs 600, so it scrolls sideways there. `resize` changes the width and calls the observers back, as a resize would.
- */
-function narrowBox(width: number) {
-  const observers: Array<() => void> = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(private cb: () => void) {}
-      observe() {
-        observers.push(this.cb);
-      }
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
-  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('v2-tablewrap') ? Math.max(600, width) : width;
-  });
-  return (next: number) => {
-    width = next;
-    act(() => observers.forEach((cb) => cb()));
-  };
-}
 /** A new user's form, filled in up to the caller's current password. */
 async function fillNewUser() {
   fireEvent.click(await newUserButton());

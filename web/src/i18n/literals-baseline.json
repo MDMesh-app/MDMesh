@@ -43,7 +43,7 @@
   "src/pages/DeviceDetailPage.tsx": 90,
   "src/pages/DeviceDetailTabs.tsx": 82,
   "src/pages/DeviceKioskDialog.tsx": 72,
-  "src/pages/DevicesPage.tsx": 75,
+  "src/pages/DevicesPage.tsx": 72,
   "src/pages/EnrollPage.tsx": 111,
   "src/pages/LoginPage.tsx": 11,
   "src/pages/OverviewPage.tsx": 84,

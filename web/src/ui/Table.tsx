@@ -1,7 +1,6 @@
 import {
-  useCallback,
   useEffect,
-  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -11,6 +10,7 @@ import {
 } from 'react';
 import { Checkbox } from './Input';
 import { cx } from './cx';
+import { useFitSteps } from './useFitSteps';
 import './Table.css';
 
 export interface Column<Row> {
@@ -87,34 +87,24 @@ export function useScrollStop(wrap: { current: HTMLDivElement | null }): boolean
   return stop;
 }
 
+const NONE: readonly string[] = [];
+
 /**
- * Whether the table inside a box fits its width. Attach the returned ref to the box. While the table would scroll
- * sideways, `fits` is false and the page shows a narrower layout in its place; the table comes back once the box is
- * as wide as the table needed. It's the box's width that counts, not the screen's, since a sidebar takes part of it.
+ * Whether the table inside a box fits its width, and which of its `optional` columns (keys, first to go first; one
+ * array for the page's life) are left out so that it does. Attach the returned ref to the box. While the table would
+ * scroll sideways, the next optional column goes; once all are gone and it still doesn't fit, `fits` is false and the
+ * page shows a narrower layout in its place. Each comes back once the box is as wide as the table needed with it
+ * (useFitSteps). It's the box's width that counts, not the screen's, since a sidebar takes part of it.
  */
-export function useTableFits(): [(el: HTMLElement | null) => void, boolean] {
-  const [box, setBox] = useState<HTMLElement | null>(null);
-  const [fits, setFits] = useState(true);
-  /** The box's width the table needed when it last overflowed. */
-  const need = useRef(0);
-  const update = useCallback(() => {
-    if (!box) return;
+export function useTableFits(
+  optional: readonly string[] = NONE,
+): [(el: HTMLElement | null) => void, boolean, ReadonlySet<string>] {
+  const [ref, steps] = useFitSteps(optional.length + 1, (box) => {
     const wrap = box.querySelector<HTMLElement>('.v2-tablewrap');
-    const over = wrap ? wrap.scrollWidth - wrap.clientWidth : 0;
-    if (over > 1) {
-      need.current = box.clientWidth + over;
-      setFits(false);
-    } else if (!wrap && box.clientWidth >= need.current) setFits(true);
-  }, [box]);
-  useLayoutEffect(() => {
-    if (!box || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(update);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [box, update]);
-  // The rows can change the table's width without resizing the box (a search, a longer name).
-  useLayoutEffect(update);
-  return [setBox, fits];
+    return wrap ? wrap.scrollWidth - wrap.clientWidth : null;
+  });
+  const hidden = useMemo(() => new Set(optional.slice(0, steps)), [optional, steps]);
+  return [ref, steps <= optional.length, hidden];
 }
 
 /**

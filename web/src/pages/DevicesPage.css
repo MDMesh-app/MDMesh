@@ -88,23 +88,8 @@
   padding: var(--space-2) var(--space-6) var(--space-6);
 }
 
-/* ---- cards: the page grid's gutter, 3 to 4 columns ---- */
-.v2 .v2-devices-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: var(--grid-gap);
-}
+/* ---- cards (ui/ListView.css): the whole card opens or selects its device ---- */
 .v2 .v2-devices-card {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border: var(--hairline) solid transparent;
-  box-shadow: var(--elev-card);
-  border-radius: var(--radius-card);
-  overflow: hidden;
   cursor: pointer;
   transition-property: background-color, box-shadow;
   transition-duration: var(--dur-micro);
@@ -139,29 +124,7 @@
 .v2 .v2-devices-card__config .v2-stext {
   flex: 0 0 auto;
 }
-.v2 .v2-devices-card__facts {
-  margin: 0;
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  background: var(--surface-sunken);
-  border-top: var(--hairline) solid var(--line-soft);
-}
-.v2 .v2-devices-card__facts > div {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-2) var(--card-pad);
-}
-.v2 .v2-devices-card__facts > div + div {
-  border-left: var(--hairline) solid var(--line-soft);
-}
-.v2 .v2-devices-card__facts dt {
-  font-size: var(--text-caps);
-  line-height: var(--lh-caps);
-  color: var(--secondary);
-}
-.v2 .v2-devices-card__facts dd {
-  margin: 0;
+.v2 .v2-devices-card .v2-listcard__facts dd {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

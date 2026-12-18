@@ -1,6 +1,7 @@
 // Sorting Devices, and the look it keeps: table and cards share one default (needs attention first, then the most
 // recently seen); a header sorts, again reverses; the Sort picker under Filter goes back; the sort, view and page size
-// are saved per signed-in user (data/useSavedView.ts), and the URL's view wins over the saved one.
+// are saved per signed-in user (data/useSavedView.ts), and the URL's view wins over the saved one. A table too wide
+// for its box leaves out Android, then Last seen, then becomes cards, each back once the box has the room again.
 // Rendered through the real routes, against a stubbed API.
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
 import { savedViewKey } from '../data/useSavedView';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+import { narrowBox } from '../test/layout';
 import { chooseOption, selectValue } from '../test/select';
 
 const LOAD = { timeout: 10_000 };
@@ -216,5 +218,47 @@ describe('sorting Devices', () => {
     window.removeEventListener('error', onError);
     expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
     expect(uncaught).toEqual([]);
+  }, SLOW);
+});
+
+describe('the Devices table in a box too narrow for it', () => {
+  /** The table needs 100 px a column (the checkbox and the actions count too): 700 with all seven. */
+  const byColumns = (wrap: HTMLElement) => 100 * wrap.querySelectorAll('thead th').length;
+  const headers = () =>
+    main()
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent?.replace(/[↑↓]/g, '').trim())
+      .filter(Boolean);
+  const viewSwitch = () => main().queryByRole('radiogroup', { name: 'View' });
+
+  it('leaves out Android, then Last seen, by what fits, and keeps each row’s actions', async () => {
+    const resize = narrowBox(650, byColumns);
+    await open();
+    expect(headers()).toEqual(['Device', 'Status', 'Configuration', 'Last seen', 'Actions']);
+    expect(main().getAllByRole('button', { name: /^More actions for/ })).toHaveLength(3);
+    resize(560);
+    expect(headers()).toEqual(['Device', 'Status', 'Configuration', 'Actions']);
+    // Back one step once the box holds what the table needed with Last seen (600), not before Android's 700.
+    resize(599);
+    expect(headers()).toEqual(['Device', 'Status', 'Configuration', 'Actions']);
+    resize(640);
+    expect(headers()).toEqual(['Device', 'Status', 'Configuration', 'Last seen', 'Actions']);
+    resize(700);
+    expect(headers()).toEqual(['Device', 'Status', 'Configuration', 'Android', 'Last seen', 'Actions']);
+  }, SLOW);
+
+  it('becomes cards, with no Table switch, where even that doesn’t fit, and a table again with room', async () => {
+    const resize = narrowBox(700, byColumns);
+    await open();
+    expect(viewSwitch()).toBeTruthy();
+    resize(450);
+    expect(isCards()).toBe(true);
+    expect(viewSwitch()).toBeNull();
+    // Still the user's choice: nothing was saved by the box being narrow.
+    expect(saved(ROLES.admin)).toBeNull();
+    resize(700);
+    expect(isCards()).toBe(false);
+    expect(headers()).toEqual(['Device', 'Status', 'Configuration', 'Android', 'Last seen', 'Actions']);
+    expect(viewSwitch()).toBeTruthy();
   }, SLOW);
 });

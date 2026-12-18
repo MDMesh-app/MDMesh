@@ -15,6 +15,8 @@ import {
   Button,
   ButtonLink,
   Card,
+  CardFacts,
+  CardList,
   EmptyState,
   ErrorState,
   Field,
@@ -34,10 +36,17 @@ import {
   Table,
   Toggletip,
   Tooltip,
+  ViewSwitch,
+  breakAfter,
+  parseListView,
   useMediaQuery,
+  useTableFits,
   useToast,
+  useViewChoice,
+  type ListView,
   type SortDir,
 } from '../ui';
+import { field, useSavedView } from '../data/useSavedView';
 import { useStickyValue } from '../ui/useStickyValue';
 import { loneButtonItem } from '../ui/loneAction';
 import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
@@ -61,6 +70,9 @@ import {
 type SourceFilter = 'all' | SourceKind;
 
 const NARROW = '(max-width: 900px)';
+/** Left out, first to last, where the table doesn't fit its box; a missing checksum then shows by the app's name. */
+const OPTIONAL_COLUMNS = ['version', 'checksum'];
+const parseLook = (raw: unknown): { view: ListView } => ({ view: parseListView(field(raw, 'view')) });
 
 const messages = defineMessages<{
   usedInNamed: { names: string };
@@ -88,8 +100,9 @@ function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boole
 }
 
 /**
- * Library: every deployable app in the library as a table (cards ≤ 900px), with the missing-checksum
- * notice, and per row Deploy plus the "…" menu (SHA-256 checksum, Remove from library), shown at rest.
+ * Library: every deployable app in the library as a table or cards (the user's choice, saved; always cards ≤ 900px),
+ * with the missing-checksum notice, and per row Deploy plus the "…" menu (SHA-256 checksum, Remove from library),
+ * shown at rest.
  */
 export function AppsLibrary({
   tabs,
@@ -117,7 +130,13 @@ export function AppsLibrary({
   const toast = useToast();
   const intl = useIntl();
   const { user } = useAuth();
+  // The view: the URL's ?view= wins, then the saved choice. Phones always get cards; wider, the table leaves out
+  // Version, then Checksum, where it doesn't fit its box, and becomes cards when even that isn't enough.
+  const [look, saveLook] = useSavedView('apps', parseLook);
+  const [chosenView, setView] = useViewChoice(look.view, (v) => saveLook({ view: v }));
   const narrow = useMediaQuery(NARROW);
+  const [listBox, tableFits, hiddenColumns] = useTableFits(OPTIONAL_COLUMNS);
+  const view: ListView = narrow || !tableFits ? 'cards' : chosenView;
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [removing, setRemoving] = useState<number | null>(null);
@@ -293,12 +312,24 @@ export function AppsLibrary({
     );
   };
 
-  const appCell = (a: Application) => (
+  const missingBadge = (
+    <Toggletip className="v2-apps-lib__badge" content="Not hosted by MDMesh and no SHA-256: devices refuse to install it.">
+      <Badge tone="warn" size="md">
+        Missing
+      </Badge>
+    </Toggletip>
+  );
+
+  // `badge`: the table has left out Checksum, so a missing one shows here.
+  const appCell = (a: Application, badge = false) => (
     <div className="v2-apps-lib__app">
       <AppTile name={a.name} size={32} />
       <span className="v2-apps-lib__text">
-        <span className="v2-apps-lib__name">{a.name}</span>
-        <span className="v2-apps-lib__pkg">{a.pkg}</span>
+        <span className="v2-apps-lib__nameline">
+          <span className="v2-apps-lib__name">{a.name}</span>
+          {badge && missingChecksum(a, baseUrl) ? missingBadge : null}
+        </span>
+        <span className="v2-apps-lib__pkg">{breakAfter(a.pkg, '.')}</span>
       </span>
     </div>
   );
@@ -317,11 +348,7 @@ export function AppsLibrary({
 
   const checksumCell = (a: Application) =>
     missingChecksum(a, baseUrl) ? (
-      <Toggletip className="v2-apps-lib__badge" content="Not hosted by MDMesh and no SHA-256: devices refuse to install it.">
-        <Badge tone="warn" size="md">
-          Missing
-        </Badge>
-      </Toggletip>
+      missingBadge
     ) : (
       <Toggletip
         className="v2-apps-lib__badge"
@@ -349,14 +376,14 @@ export function AppsLibrary({
   // Core's columns are the page's own; extension columns take their places among them (ORDER.appsColumn).
   const C = ORDER.appsColumn;
   const coreColumns: PlacedColumn<Application>[] = [
-    { key: 'app', order: C.app, header: 'App', cell: appCell },
+    { key: 'app', order: C.app, header: 'App', cell: (a) => appCell(a, hiddenColumns.has('checksum')) },
     { key: 'version', order: C.version, header: 'Version', mono: true, cell: (a) => a.version || '—' },
     { key: 'source', order: C.source, header: 'Source', cell: sourceCell },
     { key: 'checksum', order: C.checksum, header: 'Checksum', cell: checksumCell },
     { key: 'used', order: C.usedIn, header: 'Used in', cell: usedCell },
   ];
   const columns = extensionColumns.place(
-    coreColumns,
+    coreColumns.filter((c) => !hiddenColumns.has(c.key)),
     hasActions ? [{ key: 'actions', header: 'Actions', headerHidden: true, shrink: true, cell: actions }] : [],
   );
   const onSort = (key: string) =>
@@ -398,41 +425,31 @@ export function AppsLibrary({
         </EmptyState>
       </Card>
     );
-  } else if (narrow) {
+  } else if (view === 'cards') {
     body =
       shown.length === 0 ? (
         <Card>
           <EmptyState icon={<IconApps />} title="No apps match your search" />
         </Card>
       ) : (
-        <ul className="v2-apps-libcards" aria-label="Library">
+        <CardList aria-label="Library">
           {shown.map((a) => (
-            <li key={a.id} className="v2-apps-libcard">
+            <li key={a.id} className="v2-listcard">
               <div className="v2-apps-libcard__top">
                 {appCell(a)}
                 {hasActions ? actions(a, 'sm') : null}
               </div>
-              <dl className="v2-apps-libcard__facts">
-                <div>
-                  <dt>Version</dt>
-                  <dd className="v2-num">{a.version || '—'}</dd>
-                </div>
-                <div>
-                  <dt>Source</dt>
-                  <dd>{sourceCell(a)}</dd>
-                </div>
-                <div>
-                  <dt>Checksum</dt>
-                  <dd>{checksumCell(a)}</dd>
-                </div>
-                <div>
-                  <dt>Used in</dt>
-                  <dd>{usedCell(a)}</dd>
-                </div>
-              </dl>
+              <CardFacts
+                facts={[
+                  { key: 'version', label: 'Version', value: a.version || '—', className: 'v2-num' },
+                  { key: 'source', label: 'Source', value: sourceCell(a) },
+                  { key: 'checksum', label: 'Checksum', value: checksumCell(a) },
+                  { key: 'used', label: 'Used in', value: usedCell(a) },
+                ]}
+              />
             </li>
           ))}
-        </ul>
+        </CardList>
       );
   } else {
     body = (
@@ -442,7 +459,6 @@ export function AppsLibrary({
           columns={columns}
           rows={shown}
           rowKey={(a) => a.id}
-          minWidth={900}
           empty={filtering ? 'No apps match your search.' : 'No apps in the library yet.'}
           sort={{ key: sort?.key ?? '', dir: sort?.dir ?? 'ascending', onSort }}
           className="v2-apps-lib__table"
@@ -472,6 +488,7 @@ export function AppsLibrary({
               <option value="bundle">{SOURCE_LABEL.bundle}</option>
               <option value="fdroid">{SOURCE_LABEL.fdroid}</option>
             </LabelledSelect>
+            {!narrow && tableFits ? <ViewSwitch value={view} onChange={setView} /> : null}
           </>
         ) : null}
       </div>
@@ -521,7 +538,11 @@ export function AppsLibrary({
         </Notice>
       ) : null}
 
-      {body}
+      {body ? (
+        <div ref={listBox} className="v2-listview">
+          {body}
+        </div>
+      ) : null}
 
       {shaShown ? (
         <Sha256Dialog

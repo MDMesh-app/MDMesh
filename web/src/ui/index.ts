@@ -19,6 +19,8 @@ export { Card, CardHeader, Notice, Callout } from './Card';
 export type { CardPadding, CardTone } from './Card';
 export { Table, isRowClick, noShiftSelect, shiftOf, shiftSpace, useTableFits } from './Table';
 export type { Column, SortDir, TableProps } from './Table';
+export { CardFacts, CardList, ViewSwitch, parseListView, useViewChoice } from './ListView';
+export type { CardFact, ListView } from './ListView';
 export { SectionNav, SectionLayout, useScrollSpy } from './SectionNav';
 export type { SectionNavItem } from './SectionNav';
 export { StickySaveBar } from './StickySaveBar';

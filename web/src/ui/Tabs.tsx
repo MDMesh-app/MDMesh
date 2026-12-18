@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Link, NavLink } from 'react-router';
 import { Badge } from './Badge';
 import { cx } from './cx';
+import { useFitSteps } from './useFitSteps';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './Tabs.css';
 
@@ -80,6 +81,26 @@ function useIndicator(list: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => place.current());
 }
 
+/**
+ * What every tab row does: the sliding indicator, the edge fades, the current tab kept in view, and its icons left
+ * out while the row with them is wider than its box, by measure (they come back once it has the room: useFitSteps).
+ * Put the returned ref on the row.
+ */
+function useTabRow<E extends HTMLElement>(list: RefObject<E | null>) {
+  useIndicator(list);
+  useOverflowFade(list);
+  useKeepCurrentInView(list, '.v2-tabs__tab.is-selected');
+  const [fitRef, steps] = useFitSteps(1, (el) => el.scrollWidth - el.clientWidth);
+  const ref = useCallback(
+    (el: E | null) => {
+      list.current = el;
+      fitRef(el);
+    },
+    [list, fitRef],
+  );
+  return { ref, compact: steps > 0 };
+}
+
 const sizeClass = (size: TabsSize) => `v2-tabs--${size === 'lg' ? 'tab' : size}`;
 
 /**
@@ -92,9 +113,7 @@ export function Tabs<K extends string>({ items, value, onChange, idBase, size = 
   const base = idBase ?? generated;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const list = useRef<HTMLDivElement>(null);
-  useIndicator(list);
-  useOverflowFade(list);
-  useKeepCurrentInView(list, '.v2-tabs__tab.is-selected');
+  const row = useTabRow(list);
   const current = items.findIndex((t) => t.key === value);
   // With none selected (the device page while a tab waits), the first enabled tab keeps the strip in the Tab order.
   const focusable = current >= 0 ? current : items.findIndex((t) => !t.disabled);
@@ -121,7 +140,7 @@ export function Tabs<K extends string>({ items, value, onChange, idBase, size = 
   };
 
   return (
-    <div ref={list} role="tablist" className={cx('v2-tabs', sizeClass(size), className)} {...aria}>
+    <div ref={row.ref} role="tablist" className={cx('v2-tabs', sizeClass(size), row.compact && 'is-compact', className)} {...aria}>
       {items.map((t, i) => {
         const on = i === current;
         const ids = tabIds(base, t.key);
@@ -200,9 +219,7 @@ export function LinkTabs({
   className?: string;
 }) {
   const list = useRef<HTMLElement>(null);
-  useIndicator(list);
-  useOverflowFade(list);
-  useKeepCurrentInView(list, '.v2-tabs__tab.is-selected');
+  const row = useTabRow(list);
   const inner = (t: LinkTabItem) => (
     <>
       {t.icon ? <span className="v2-tabs__icon">{t.icon}</span> : null}
@@ -216,7 +233,7 @@ export function LinkTabs({
     </>
   );
   return (
-    <nav ref={list} aria-label={ariaLabel} className={cx('v2-tabs', sizeClass(size), className)}>
+    <nav ref={row.ref} aria-label={ariaLabel} className={cx('v2-tabs', sizeClass(size), row.compact && 'is-compact', className)}>
       {items.map((t) =>
         t.disabled ? (
           <span key={t.key} aria-disabled="true" className="v2-tabs__tab is-disabled">

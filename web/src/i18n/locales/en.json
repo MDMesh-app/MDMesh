@@ -826,6 +826,15 @@
   "ui.fileDrop.cancel": {
     "defaultMessage": "Cancel"
   },
+  "ui.listView.cards": {
+    "defaultMessage": "Cards"
+  },
+  "ui.listView.label": {
+    "defaultMessage": "View"
+  },
+  "ui.listView.table": {
+    "defaultMessage": "Table"
+  },
   "ui.steps.done": {
     "defaultMessage": "Done"
   },

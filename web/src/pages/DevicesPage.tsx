@@ -40,11 +40,11 @@ import {
   DeviceIdentity,
   EmptyState,
   IconButton,
-  IconCards,
+  CardFacts,
+  CardList,
   IconDevices,
   IconPlus,
   IconSync,
-  IconTable,
   IconWarning,
   Menu,
   Notice,
@@ -55,6 +55,7 @@ import {
   SearchInput,
   Segmented,
   Table,
+  ViewSwitch,
   cx,
   deriveDeviceKind,
   MOBILE_QUERY,
@@ -67,6 +68,10 @@ import {
   noShiftSelect,
   shiftOf,
   shiftSpace,
+  parseListView,
+  useTableFits,
+  useViewChoice,
+  type ListView,
 } from '../ui';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
 import { ISSUE_ORDER, ISSUE_REASON, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
@@ -76,7 +81,7 @@ import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import './DevicesPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
 
-type View = 'table' | 'cards';
+type View = ListView;
 type StatusFilter = 'all' | Presence;
 type SortKey = 'attention' | 'lastSeen' | 'name' | 'config' | 'android';
 interface Sort {
@@ -94,6 +99,8 @@ const TABLE_PAGE_SIZES = [10, 50, 100] as const;
 const CARDS_PAGE_SIZE = 12;
 /** Below this the table becomes cards and the switch hides. */
 const NARROW_QUERY = '(max-width: 900px)';
+/** Left out, first to last, where the table doesn't fit its box: Status still says whether each device is online. */
+const OPTIONAL_COLUMNS = ['android', 'lastSeen'];
 
 const SORT_DEFAULT_DIR: Record<SortKey, SortDir> = {
   attention: 'ascending',
@@ -142,7 +149,7 @@ function parseLook(raw: unknown): DevicesLook {
   const pageSize = field(stored, 'pageSize');
   return {
     sort: typeof key === 'string' && key !== '' && (dir === 'ascending' || dir === 'descending') ? { key, dir } : null,
-    view: view === 'cards' ? 'cards' : 'table',
+    view: parseListView(view),
     pageSize: (TABLE_PAGE_SIZES as readonly unknown[]).includes(pageSize) ? (pageSize as number) : TABLE_PAGE_SIZES[0],
   };
 }
@@ -168,24 +175,13 @@ export function DevicesPage() {
   // The sort, view and page size this user left the page with.
   const [look, saveLook] = useSavedView('devices', parseLook, OLD_KEYS);
 
-  // ---- view: URL ?view=cards wins, then the saved choice; narrow screens always get cards ----
+  // ---- view: the URL's ?view= wins, then the saved choice. Phones always get cards; wider, the table leaves out
+  // Android, then Last seen, where it doesn't fit its box, and becomes cards when even that isn't enough. ----
   const narrow = useMediaQuery(NARROW_QUERY);
   const phone = useMediaQuery(MOBILE_QUERY);
-  const urlView = params.get('view');
-  const chosenView: View = urlView === 'cards' || urlView === 'table' ? urlView : look.view;
-  const view: View = narrow ? 'cards' : chosenView;
-  const setView = (v: View) => {
-    saveLook({ view: v });
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (v === 'cards') next.set('view', 'cards');
-        else next.delete('view');
-        return next;
-      },
-      { replace: true },
-    );
-  };
+  const [chosenView, setView] = useViewChoice(look.view, (v) => saveLook({ view: v }));
+  const [listBox, tableFits, hiddenColumns] = useTableFits(OPTIONAL_COLUMNS);
+  const view: View = narrow || !tableFits ? 'cards' : chosenView;
 
   // ---- filters ----
   const [q, setQ] = useState('');
@@ -657,7 +653,7 @@ export function DevicesPage() {
     },
   ];
   const columns = extensionColumns.place(
-    coreColumns,
+    coreColumns.filter((c) => !hiddenColumns.has(c.key)),
     hasRowActions ? [{ key: 'actions', header: 'Actions', headerHidden: true, shrink: true, cell: (d) => rowActions(d, 'md') }] : [],
   );
 
@@ -882,7 +878,6 @@ export function DevicesPage() {
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}
-            minWidth={860}
             selection={selection}
             sort={{ key: sort.key, dir: sort.dir, onSort }}
             onRowClick={activate}
@@ -899,14 +894,14 @@ export function DevicesPage() {
         {pageRows.length === 0 ? (
           <Card>{empty}</Card>
         ) : (
-          <ul className="v2-devices-cards" aria-label="Devices" aria-busy={loading || undefined}>
+          <CardList aria-label="Devices" aria-busy={loading || undefined}>
             {pageRows.map((d) => {
               const s = statusOf(d);
               const on = selected.has(d.id);
               return (
                 <li
                   key={d.id}
-                  className={cx('v2-devices-card', on && 'is-selected')}
+                  className={cx('v2-listcard v2-devices-card', on && 'is-selected')}
                   onMouseDown={canSelect ? noShiftSelect : undefined}
                   onClick={(e) => {
                     if (isRowClick(e)) activate(d, e);
@@ -928,22 +923,16 @@ export function DevicesPage() {
                     {hasRowActions ? rowActions(d, 'sm') : null}
                   </div>
                   <div className="v2-devices-card__config">{configCell(d, 'row')}</div>
-                  <dl className="v2-devices-card__facts">
-                    <div>
-                      <dt>Android</dt>
-                      <dd className="v2-num">{orDash(d.androidVersion)}</dd>
-                    </div>
-                    <div>
-                      <dt>Last seen</dt>
-                      <dd>
-                        <RelativeTime value={d.lastUpdate} />
-                      </dd>
-                    </div>
-                  </dl>
+                  <CardFacts
+                    facts={[
+                      { key: 'android', label: 'Android', value: orDash(d.androidVersion), className: 'v2-num' },
+                      { key: 'lastSeen', label: 'Last seen', value: <RelativeTime value={d.lastUpdate} /> },
+                    ]}
+                  />
                 </li>
               );
             })}
-          </ul>
+          </CardList>
         )}
         {pager}
       </>
@@ -1097,20 +1086,14 @@ export function DevicesPage() {
         </Popover>
         {phone ? statusFilter : null}
         <span className="v2-devices-toolbar__spacer" />
-        {!narrow && !noDevices ? (
-          <Segmented<View>
-            aria-label="View"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'table', label: 'Table', icon: <IconTable /> },
-              { value: 'cards', label: 'Cards', icon: <IconCards /> },
-            ]}
-          />
-        ) : null}
+        {!narrow && tableFits && !noDevices ? <ViewSwitch value={view} onChange={setView} /> : null}
       </div>
 
-      {body}
+      {body ? (
+        <div ref={listBox} className="v2-listview">
+          {body}
+        </div>
+      ) : null}
 
       {/* The dialogs stay mounted while they close (their exit motion), showing the last subject; a new opening is a
           fresh dialog (its key), so nothing typed in an earlier one carries over. */}

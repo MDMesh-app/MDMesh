@@ -28,8 +28,9 @@
   color: var(--text-2);
 }
 
-/* ---- library table: the package under the name and the source's note under the source, so the table fits a 1280
-   window with its actions in view; "Used in" wraps before it widens the table ---- */
+/* ---- library table: the package under the name and the source's note under the source; "Used in" wraps before it
+   widens the table. Where it still doesn't fit, it leaves out Version, then Checksum, then becomes cards
+   (AppsLibrary) ---- */
 .v2 .v2-apps-lib__app {
   display: flex;
   align-items: center;
@@ -41,8 +42,9 @@
   flex-direction: column;
   min-width: 0;
 }
-/* A name, package or source note wraps in full rather than widening the table: no tooltip could show a cut one on a
-   phone. A package breaks after its dots (breakAfter), and mid-word only where one part is wider than its box. */
+/* A name wraps in full: no tooltip could show a cut one on a phone. A package or source note stays on one line in the
+   table, which needs that width (so it leaves out columns rather than squash them), and in a card breaks after its
+   dots (breakAfter), mid-word only where one part is wider than the card. */
 .v2 .v2-apps-lib__nameline {
   display: flex;
   flex-wrap: wrap;
@@ -63,8 +65,9 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-apps-lib__table .v2-apps-lib__text {
-  max-width: 280px;
+.v2 .v2-apps-lib__table .v2-apps-lib__pkg,
+.v2 .v2-apps-lib__table .v2-apps-lib__srcnote {
+  white-space: nowrap;
 }
 .v2 .v2-apps-lib__src {
   display: flex;
@@ -74,9 +77,8 @@
 }
 .v2 .v2-apps-lib__srcnote {
   min-width: 0;
-  max-width: 220px;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);

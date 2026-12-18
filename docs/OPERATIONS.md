@@ -25,9 +25,9 @@ run: only `GITHUB_REPO` and `GITHUB_TOKEN` survive a hand edit there (a hand-edi
 | `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
 | `SERVER_JWT_SECRET` | `.env`; native: `ROOT.xml` `jwt.secretkey` | generated | API token signing key ([details](#api-signing-key-jwt)). |
 | `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. The server always adds `-XX:-UseBASE64Intrinsics` after them (CVE-2026-114938, OpenJDK). |
-| `LEGACY_DEVICE_API` | `.env`; native env → `ROOT.xml` | `0` | `1` re-enables the device routes of the legacy launcher: the Headwind MDM launcher app (`com.hmdm.launcher`), which devices set up before the MDMesh agent may still run. The docs call it the legacy launcher. Launcher devices need a configuration that no MDMesh agent device uses and no agent enrollment code enrolls into (a code without a configuration enrolls into the default one for new devices); in any other, the launcher gets an error. The routes answer requests for an agent device with the launcher's device-not-found error. |
+| `LEGACY_DEVICE_API` | `.env`; native env → `ROOT.xml` | `0` | `1` re-enables the device routes of the legacy launcher (`com.hmdm.launcher`), the app devices ran before the MDMesh agent, which some may still run. Launcher devices need a configuration that no MDMesh agent device uses and no agent enrollment code enrolls into (a code without a configuration enrolls into the default one for new devices); in any other, the launcher gets an error. The routes answer requests for an agent device with the launcher's device-not-found error. |
 | `SECURE_ENROLLMENT` | `.env`; native: always `0` | `0` | Legacy launcher setting. Leave it at `0`: `1` blocks agent downloads. |
-| `SMTP_HOST`, `SMTP_PORT` | `.env`; native env → `ROOT.xml` | empty, `25` | Mail server for password recovery and kiosk alerts. Empty host: no email. |
+| `SMTP_HOST`, `SMTP_PORT` | `.env`; native env → `ROOT.xml` | empty, `25` | Mail server for kiosk alerts. Empty host: no email. The console has no password recovery. An account administrator can set a new password for another account in **Settings → Users & roles**, and only a super-admin can for a super-admin ([details](USER_MANAGEMENT.md)). |
 | `SMTP_FROM` | same | `mdm@<hostname>` (Docker), `mdm@localhost` (native) | Sender address. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | same | empty | Mail login. |
 | `SMTP_SSL`, `SMTP_STARTTLS` | same | `false` | `SMTP_SSL=true` for port 465, `SMTP_STARTTLS=true` for 587. |
@@ -93,7 +93,8 @@ The installers check `BASE_URL` before they change anything (on a native re-run 
 only once the old server is stopped). The rule is an allowlist
 ([`install/lib/url.sh`](../install/lib/url.sh)):
 
-- `http://` or `https://`, in any case (stored in lowercase);
+- `http://` or `https://`, in any case (stored in lowercase). The native installer takes a new `http://` one only with
+  `MDMESH_ALLOW_HTTP=1`, for a lab: the agent on Android 9 and later can't reach it;
 - a host name or IPv4 address (letters, digits, `.`, `-`; no leading or trailing `.` or `-`; no `..`), or a
   `[bracketed]` IPv6 address, then an optional `:port`;
 - an optional path of letters, digits and `. _ : / + = , -`.
@@ -119,7 +120,8 @@ Then they put the APK's checksum in the enrollment QR. The native installer also
 If a check fails, or `minisign` is missing, the install still completes and prints the reason. The QR then keeps the
 agent an earlier run verified, since the supervisor keeps serving it: setup.sh takes its checksum from `.env`, and the
 native installer from the supervisor's kept signed manifest (from 0.6.0 on, checked again with `minisign`). With
-nothing to keep, the console keeps its debug enrollment defaults: re-run once the check passes.
+nothing to keep, the console keeps its debug enrollment defaults: the debug agent's package (`com.mdmesh.agent.debug`)
+and its signing checksum. Phones then can't enroll with the release agent from that QR. Re-run once the check passes.
 
 For `setup.sh`, a missing `python3` or `curl` has the same effect. When it runs as root on Debian/Ubuntu, setup.sh
 installs `minisign` itself; otherwise it uses the copy inside the supervisor image.

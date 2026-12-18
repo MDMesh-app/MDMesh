@@ -44,7 +44,9 @@
    by hand. The script refuses a released section with an HTML comment in it. Sum up the Dependabot bumps in Under the
    hood. Then trim it to [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things
    new in this release, and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`,
-   which warns past 120 lines.
+   which warns past 120 lines. In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and
+   remove the `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a
+   new `### Unreleased`, folded the same way.
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:
 

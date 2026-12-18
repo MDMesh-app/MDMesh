@@ -24,7 +24,6 @@ cooperating planes plus shared protocol and docs.
 ├── tests/native/                                      # T2 rig: native install/upgrade in throwaway systemd containers
 ├── tests/installer-answers/                           # T0: install/options.json against the installers (dry runs only)
 ├── docs/adr/                                          # Architecture Decision Records (one-way-door choices)
-├── reference/hmdm-android/                            # gitignored study clone of upstream agent (Apache-2.0, NOT shipped)
 └── docker/  docker-compose*.yml                       # Docker stack; dev = docker-compose.dev.yml overlay + docker/dev.env (docs/DEV.md)
 ```
 
@@ -36,14 +35,16 @@ cooperating planes plus shared protocol and docs.
 |-------|------|------|--------|
 | 1. Control plane | `server/` + `common/ jwt/ notification/ plugins/` | JDK 17, Jersey/JAX-RS, Guice, MyBatis, PostgreSQL, Liquibase | Forked from upstream + extended; REST-only (legacy AngularJS UI removed) |
 | 2. Admin frontend | `web/` | React 19, Vite, TypeScript | New, from scratch — the console |
-| 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, Room, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
+| 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
 | 4. Remote control | `agent-android/remote/` + server signaling | MediaProjection + AccessibilityService, WebRTC, coturn | Stubbed |
 
 ## Two load-bearing architecture patterns
 
-- **Capability-abstraction layer** (`agent-android/policy/`): every privileged op behind a
-  versioned interface with `SDK_INT`-gated strategies. Survives the Android version treadmill
-  by swapping one strategy instead of rewriting.
+- **Capability-abstraction layer** (`agent-android/policy/`): each policy directory holds an interface with
+  `SDK_INT`-gated strategies. A new Android version swaps one strategy instead of a rewrite. Outside tests, the
+  `DevicePolicyManager` setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only in `DpmWrites`
+  (`agent-android/devicepolicy/`), which skips a value already set on verified API levels. Each Android module's
+  `detektDebug` fails on a call anywhere else in its app code. Other `DevicePolicyManager` calls are direct.
 - **Server-driven command model + capability handshake** (`proto/`): the device advertises a
   capability matrix on check-in; the server only issues commands the device advertises. The
   protocol is versioned and schema-evolvable so old agents degrade gracefully.

@@ -313,12 +313,19 @@ exited or credentials cleared while the older agent ran.
 
 **New databases no longer have a working `admin` password.** The server used to create the `admin` account with the
 password `admin`. That password worked until the installer finished and set a random one. Now the account has no
-usable password until the installer sets it. A seeded install is not changed.
+usable password until the installer sets it. The update also signs out every session and API token of that account. A
+seeded install keeps its passwords and sessions, except an account still stored with the password `admin` exactly as
+the server first created it: that account loses the password too.
 
 If you start the containers yourself on an empty database instead of running `./setup.sh`, run `./setup.sh` once. It
 seeds the database and prints the admin password. The same applies to an install whose first setup never finished
 (no settings saved, no devices). After this update, no password opens its `admin` account until you run
 `./setup.sh`.
+
+If you already use such an install, with configurations or apps you added, don't run `./setup.sh`: its seed deletes
+the configurations. Set the admin password by hand instead. From the clone, `. install/lib/db.sh; mdm_pwhash
+'NEW-PASSWORD'` prints the hash. Then run `UPDATE users SET password = '<the hash>' WHERE login = 'admin';` in psql
+(`docker compose exec -T postgres psql -U mdmesh -d mdmesh`, native: `sudo -u postgres psql -d mdmesh`).
 
 If an install of yours failed partway, or was made with v0.2.2 to v0.2.6 ([notes](#v022-to-v026)), sign in once as
 `admin` with the password `admin`. If that works, change the password now. Also check that the `admin` account's email

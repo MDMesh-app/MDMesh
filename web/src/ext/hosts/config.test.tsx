@@ -292,7 +292,7 @@ describe('configuration sections: problems', () => {
     expect(puts).toHaveLength(0);
     // The page glides to the section's first field, centred clear of the save bar, and the cursor is put in it.
     expect(document.activeElement).toBe(screen.getByLabelText('Demo label'));
-    expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByLabelText('Demo label'));
+    expect(scrolled.mock.contexts.slice(-1)[0]).toBe(screen.getByLabelText('Demo label'));
     expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
     scrolled.mockRestore();
 
@@ -313,7 +313,7 @@ describe('configuration sections: problems', () => {
     await waitFor(() => expect(toastText()).toContain('Name required'));
     const name = screen.getByRole('textbox', { name: /^Name/ });
     expect(document.activeElement).toBe(name);
-    expect(scrolled.mock.contexts.at(-1)).toBe(name);
+    expect(scrolled.mock.contexts.slice(-1)[0]).toBe(name);
     expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
     expect(puts).toHaveLength(0);
     scrolled.mockRestore();

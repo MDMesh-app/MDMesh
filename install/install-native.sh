@@ -1101,9 +1101,16 @@ rm -rf "$CATALINA"/.tc-new.??????; [ -L "$RUNTIME_DIR" ] || rm -rf "$RUNTIME_DIR
 if [ "$TC_FRESH" = 1 ]; then _server_xml=$(cat -- "$CATALINA/conf/server.xml")
 else _server_xml=$(svc_cat "$CATALINA/conf/server.xml" 2>>"$LOGFILE"); fi \
   || _fail "Could not read $CATALINA/conf/server.xml as $SVC_USER: if it is a symbolic link, remove it; if root owns it (a run that stopped before handing the tree over), run chown -R $SVC_USER:$SVC_USER $CATALINA. Then re-run."
-tc_write conf/server.xml sed -E -z -e "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#g" \
-  -f "$REPO/install/tomcat-server.sed" <<< "$_server_xml"
+_server_xml=$(sed -E -z -e "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#g" \
+  -f "$REPO/install/tomcat-server.sed" <<< "$_server_xml") || _fail "Could not edit $CATALINA/conf/server.xml (sed failed)."
+tc_write conf/server.xml printf '%s\n' "$_server_xml"
 info "HTTP port set to ${HTTP_PORT}"
+# The sed leaves a file alone that already names an ErrorReportValve (in a comment too) or has no </Host>: say so.
+if ! grep -Eq "showServerInfo[[:space:]]*=[[:space:]]*[\"']false[\"']" <<< "$_server_xml"; then
+  printf '  %s!%s Tomcat'"'"'s error pages still show its version: %s has no ErrorReportValve with\n' \
+    "$c_yel" "$c_reset" "$CATALINA/conf/server.xml"
+  printf '    showServerInfo="false" and this run did not add one. Add it to your Host (install/tomcat-server.sed).\n'
+fi
 # bin/setenv.sh, as in the Docker image: catalina.sh adds its JVM flags (-XX:-UseBASE64Intrinsics) however Tomcat is
 # started, the unit's CATALINA_OPTS or a catalina.sh run by hand. Written when there is none and rewritten when it is
 # ours (mdm_setenv_state: it has MDM_SETENV_MARKER); an operator's own is left alone. The unit's CATALINA_OPTS still

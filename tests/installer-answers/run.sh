@@ -471,6 +471,22 @@ ln -s ours.sh "$WORK/setenv/link.sh"; mkdir "$WORK/setenv/dir.sh"
 grep -qxF 'COPY install/tomcat-setenv.sh /usr/local/tomcat/bin/setenv.sh' "$REPO/docker/server.Dockerfile" \
   || fail "docker/server.Dockerfile no longer installs Tomcat's bin/setenv.sh"
 ok
+# Tomcat's conf/server.xml (install/tomcat-server.sed, the Docker image's and a native install's): one error-page valve
+# without Tomcat's version in each Host, added once; a file that already names an ErrorReportValve is left as it is.
+tsed() { sed -E -z -f "$REPO/install/tomcat-server.sed" "$1"; }
+printf '<Server>\n  <Service>\n    <Engine>\n      <Host name="a">\n      </Host>\n      <Host name="b">\n      </Host>\n    </Engine>\n  </Service>\n</Server>\n' \
+  >"$WORK/server.xml"
+tsed "$WORK/server.xml" >"$WORK/server.1.xml"; tsed "$WORK/server.1.xml" >"$WORK/server.2.xml"
+[ "$(grep -c '^        <Valve className="org.apache.catalina.valves.ErrorReportValve" showServerInfo="false"/>$' "$WORK/server.1.xml")" = 2 ] \
+  && [ "$(grep -vc 'ErrorReportValve' "$WORK/server.1.xml")" = 10 ] || fail "install/tomcat-server.sed: not one valve in each Host"
+cmp -s "$WORK/server.1.xml" "$WORK/server.2.xml" || fail "install/tomcat-server.sed: a second run changes the file"
+sed 's#<Host name="a">#&<!-- <Valve className="org.apache.catalina.valves.ErrorReportValve"/> -->#' "$WORK/server.xml" >"$WORK/server.op.xml"
+tsed "$WORK/server.op.xml" | cmp -s - "$WORK/server.op.xml" || fail "install/tomcat-server.sed: changed a file that names an ErrorReportValve"
+# shellcheck disable=SC2016  # the installer's own text
+grep -qF -- '-f "$REPO/install/tomcat-server.sed" <<< "$_server_xml")' "$REPO/install/install-native.sh" \
+  && grep -qF 'RUN sed -i -E -z -f /tmp/tomcat-server.sed /usr/local/tomcat/conf/server.xml' "$REPO/docker/server.Dockerfile" \
+  || fail "install-native.sh or docker/server.Dockerfile no longer applies install/tomcat-server.sed"
+ok
 
 # Answers typed at a question get the same rules as pre-set ones: a wrong one is refused (never echoing a token) and
 # asked again. A real setup.sh run in a copy, answering on stdin; it stops at the docker stub after writing .env.

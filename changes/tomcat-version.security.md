@@ -1,3 +1,3 @@
 Tomcat's error pages no longer show its version, on Docker and native installs. A native install's `server.xml` gets
-the setting on its next update, unless it already configures an `ErrorReportValve`. The native installer's summary
-now says that Tomcat's port listens on every network interface, and how to let only your proxy reach it.
+the setting on its next update. If the file already names an `ErrorReportValve`, even in a comment, it is left as it is,
+and the installer says when its error pages still show the version.

@@ -297,7 +297,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
 
 // ---- section layout ----------------------------------------------------------------------------------------------
 
-type SectionId = 'identity' | 'apps' | 'kiosk' | 'network' | 'security' | 'enrollment' | 'headwind';
+type SectionId = 'identity' | 'apps' | 'kiosk' | 'network' | 'security' | 'system' | 'enrollment' | 'headwind';
 
 const FIELD: Record<string, FieldDef> = Object.fromEntries(CONFIG_FIELDS.map((f) => [f.key, f]));
 const LEGACY_KEYS: ReadonlySet<string> = new Set(LEGACY_FIELDS.map((f) => f.key));
@@ -318,6 +318,8 @@ function sectionOf(f: FieldDef): SectionId {
     case 'Restrictions':
     case 'Security':
       return 'security';
+    case 'System':
+      return 'system';
     case 'Enrollment':
       return 'enrollment';
     default:
@@ -328,7 +330,7 @@ function sectionOf(f: FieldDef): SectionId {
 type Item = { eyebrow: string; help?: string; kiosk?: boolean } | string;
 
 /** Field order and sub-groups; every primary field not listed falls through to the end of its section. */
-const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = {
+const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'system' | 'enrollment', Item[]> = {
   kiosk: [
     'kioskMode',
     { eyebrow: 'Buttons and system screens', kiosk: true },
@@ -349,6 +351,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
   ],
   network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
   security: ['camera', 'modifyAccounts', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
+  system: ['manageTimeout', 'timeout', 'timeZone'],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
@@ -368,6 +371,7 @@ const SECTION_SUB = {
   kiosk: 'Lock the screen to the apps marked “Show in kiosk”.',
   network: `Radios, location and connectivity. ${GROUP_NOTES.Network ?? ''}`.trim(),
   security: `What people on the device can change. ${GROUP_NOTES.Restrictions ?? ''}`.trim(),
+  system: 'Set once for every device on this configuration. Not managed leaves a setting as it is.',
   enrollment: GROUP_NOTES.Enrollment ?? '',
 };
 
@@ -566,6 +570,7 @@ function Editor({
     },
     network: { meta: changedLabel(changedIn('network')) },
     security: { meta: changedLabel(changedIn('security')) },
+    system: { meta: changedLabel(changedIn('system')) },
     enrollment: { meta: changedLabel(changedIn('enrollment')) },
     headwind: { meta: hwChanged ? changedLabel(hwChanged) : String(LEGACY_FIELDS.length) },
   };
@@ -724,7 +729,9 @@ function Editor({
     const def = FIELD[key];
     if (!def) return null;
     // A PIN that stops the save stays editable with kiosk off, so it can be fixed or cleared without turning kiosk on.
-    const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null);
+    const off =
+      (def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null)) ||
+      (def.dependsOn != null && draft[def.dependsOn] !== true);
     const help = HELP[key] ?? def.help;
     let qrNote: { tone: 'alert' | 'warn'; text: string } | null = null;
     if (key === 'qrParameters') {
@@ -948,7 +955,7 @@ function Editor({
       );
     });
 
-  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
+  const section = (id: 'kiosk' | 'network' | 'security' | 'system' | 'enrollment', title: string) => (
     <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
       <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
       {renderItems(LAYOUT[id])}
@@ -1178,6 +1185,7 @@ function Editor({
     kiosk: section('kiosk', 'Kiosk'),
     network: section('network', 'Network'),
     security: section('security', 'Security and restrictions'),
+    system: section('system', 'System'),
     enrollment: section('enrollment', 'Enrollment'),
     headwind: (
       <Card as="section" id="headwind" tone="dashed" padding="none" className="v2-cfged-hw" aria-labelledby={`${ids}-hw-h`}>

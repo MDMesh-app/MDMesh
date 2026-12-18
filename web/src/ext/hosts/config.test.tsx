@@ -133,7 +133,7 @@ describe('configuration sections: the host', () => {
     open();
     await demoLabel();
     expect(navLabels().map((l) => l?.replace(/\d.*$/, '').trim())).toEqual([
-      'Identity', 'Apps', 'Kiosk', 'Network', 'Demo', 'Security', 'Enrollment', 'Legacy launcher settings',
+      'Identity', 'Apps', 'Kiosk', 'Network', 'Demo', 'Security', 'System', 'Enrollment', 'Legacy launcher settings',
     ]);
     const card = document.getElementById('x-demo-demo');
     expect(card?.tagName).toBe('SECTION');
@@ -141,14 +141,14 @@ describe('configuration sections: the host', () => {
     expect(within(card!).getByText('Saved under extensions.demo.')).toBeTruthy();
     // Sections follow one another in the page in the nav's order.
     const ids = [...document.querySelectorAll('.v2-seclayout__content > section[id]')].map((s) => s.id);
-    expect(ids).toEqual(['identity', 'apps', 'kiosk', 'network', 'x-demo-demo', 'security', 'enrollment', 'headwind']);
+    expect(ids).toEqual(['identity', 'apps', 'kiosk', 'network', 'x-demo-demo', 'security', 'system', 'enrollment', 'headwind']);
   });
 
   it('with no extension, shows core’s sections only, as before', async () => {
     open({}, { registry: registryOf() });
     await screen.findByText('Description');
     expect(navLabels().map((l) => l?.replace(/\d.*$/, '').trim())).toEqual([
-      'Identity', 'Apps', 'Kiosk', 'Network', 'Security', 'Enrollment', 'Legacy launcher settings',
+      'Identity', 'Apps', 'Kiosk', 'Network', 'Security', 'System', 'Enrollment', 'Legacy launcher settings',
     ]);
   });
 

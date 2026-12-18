@@ -97,9 +97,11 @@ import com.mdmesh.oem.OemAdapter
 import com.mdmesh.policy.CapabilityRegistry
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
+import com.mdmesh.policy.DeviceOwnerSystemSettings
 import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.RestrictionAccess
+import com.mdmesh.policy.SystemSettings
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
@@ -540,8 +542,12 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        systemSettings: SystemSettings,
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies, kiosk, store,
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, systemSettings),
+        userSetup,
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides
@@ -552,6 +558,10 @@ object AgentModule {
     @Singleton
     fun provideAppRuntimePermissions(@ApplicationContext context: Context, handle: DpmHandle): AppRuntimePermissions =
         DeviceOwnerAppRuntimePermissions(context, handle)
+
+    @Provides
+    @Singleton
+    fun provideSystemSettings(handle: DpmHandle): SystemSettings = DeviceOwnerSystemSettings(handle)
 
     @Provides
     @IntoSet

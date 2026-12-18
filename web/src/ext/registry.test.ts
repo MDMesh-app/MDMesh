@@ -390,7 +390,7 @@ describe('createRegistry: section anchors and storage', () => {
     const { registry, problems } = createRegistry(CORE_EXTENSION, [ext('net', [section('a'), section('b', 'net.vpn')])]);
     expect(problems).toEqual([]);
     const namespaces = registry.entries('config.section').map((e) => [e.key, sectionNamespace(e)]);
-    expect(namespaces.filter(([key]) => String(key).startsWith('core/')).map(([, ns]) => ns)).toEqual(Array(7).fill(null));
+    expect(namespaces.filter(([key]) => String(key).startsWith('core/')).map(([, ns]) => ns)).toEqual(Array(8).fill(null));
     expect(namespaces.filter(([key]) => !String(key).startsWith('core/'))).toEqual([['net/a', 'net'], ['net/b', 'net.vpn']]);
   });
 

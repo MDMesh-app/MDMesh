@@ -49,9 +49,10 @@ configuration.
   means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
   setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
 - After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
-  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
-  the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
-  document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
+  connectivity, system, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not
+  one of the console's plugin sections. A section sets every entry the document has. It releases every entry that an
+  earlier document, its record or a failed release had and this document doesn't. Location, connectivity and system
+  release nothing.
   A document without `appPermissions` leaves the app permission rules alone.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
@@ -81,6 +82,7 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `modifyAccounts`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
+| System | `manageTimeout` and `timeout` (screen timeout, seconds), `timeZone` (an id or `auto`), 1.13 |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
 
 **Kiosk colours on the device** (agent 0.5.0+, `KioskPalette`). A colour is `#RRGGBB`, `#AARRGGBB` or one of
@@ -134,6 +136,14 @@ agents use both colours as sent.
   the agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
+- **1.13:** the `system` section: `screenTimeout` (seconds; `DevicePolicyManager.setSystemSetting` on
+  `SCREEN_OFF_TIMEOUT`) and `timeZone` (an IANA id: automatic time zone off, then `setTimeZone`; `auto`: automatic time
+  zone on), each optional, each its own outcome key (`system.screenTimeout`, `system.timeZone`). They are the
+  configuration's existing `manageTimeout`/`timeout` and `timeZone` columns, which only the legacy launcher read: the
+  server sends a member only when the timeout is switched on and in range, and when the time zone is `auto` or an id it
+  knows, so an upgraded configuration (`manageTimeout` false, no zone) keeps its revision. Needs Android 9 (API 28)
+  and Device Owner; below that the keys are `unsupported`. An id the device doesn't know is `failed`. Not managed
+  releases nothing. Older agents ignore the section, as they do `connectivity`, so no capability token gates it.
 
 **Kiosk background image.** A configuration's managed image is an uploaded file (`backgroundImageFileId`). On
 save the server refuses anything but a PNG, JPEG or WebP of at most 10 MB and 16 megapixels (read from the header),

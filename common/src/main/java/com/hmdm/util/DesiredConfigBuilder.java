@@ -13,10 +13,12 @@ import com.hmdm.rest.json.agent.DesiredKioskBackgroundImage;
 import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
+import com.hmdm.rest.json.agent.DesiredSystem;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.security.MessageDigest;
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -49,6 +51,9 @@ public final class DesiredConfigBuilder {
     public static final String KEY_LOCATION = "location";
     public static final String CONNECTIVITY_ADAPTIVE = "adaptive";
     public static final String CONNECTIVITY_ALWAYS_ON = "alwaysOn";
+    public static final String TIME_ZONE_AUTO = "auto";
+    /** The longest screen timeout sent: 24 hours. */
+    public static final int SCREEN_TIMEOUT_MAX_SECONDS = 86400;
     /** {@code configurationApplications.action} meaning "install this app". */
     public static final int ACTION_INSTALL = 1;
 
@@ -82,6 +87,7 @@ public final class DesiredConfigBuilder {
             c.setMode(connectivity);
             d.setConnectivity(c);
         }
+        d.setSystem(system(cfg));
         d.setAppPermissions(appPermissions(cfg, appList));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
@@ -108,6 +114,37 @@ public final class DesiredConfigBuilder {
             value.setPackageName(entry.getKey()); value.setPermissions(entry.getValue()); result.add(value);
         }
         return result;
+    }
+
+    private static DesiredSystem system(Configuration cfg) {
+        Integer timeout = screenTimeout(cfg);
+        String zone = timeZone(cfg.getTimeZone());
+        if (timeout == null && zone == null) return null;
+        DesiredSystem s = new DesiredSystem();
+        s.setScreenTimeout(timeout);
+        s.setTimeZone(zone);
+        return s;
+    }
+
+    /**
+     * The configuration's screen timeout in seconds (protocol 1.13), or null when it is not managed: not switched on,
+     * or a value outside 1 second to 24 hours. A null leaves the section's member out.
+     */
+    public static Integer screenTimeout(Configuration cfg) {
+        Integer seconds = cfg.getTimeout();
+        if (!Boolean.TRUE.equals(cfg.getManageTimeout()) || seconds == null
+                || seconds < 1 || seconds > SCREEN_TIMEOUT_MAX_SECONDS) return null;
+        return seconds;
+    }
+
+    /**
+     * The configuration's time zone (protocol 1.13): {@code auto} or an IANA id this server knows, without spaces at
+     * either end. Null when it is not managed: empty, or an id nothing can set (a null leaves the member out).
+     */
+    public static String timeZone(String zone) {
+        if (zone == null) return null;
+        String id = zone.trim();
+        return TIME_ZONE_AUTO.equals(id) || ZoneId.getAvailableZoneIds().contains(id) ? id : null;
     }
 
     /**

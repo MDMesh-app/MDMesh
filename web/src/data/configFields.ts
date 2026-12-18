@@ -141,8 +141,8 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'connectivityMode', wire: 'connectivity', label: 'Connectivity', type: 'enum', group: 'Network', enforced: true, help: 'How quickly commands reach a locked phone on battery.', more: CONNECTIVITY_MORE, agent: '0.4.0', options: [
     { value: 'adaptive', label: 'Battery-saver' }, { value: 'alwaysOn', label: 'Always-on' },
   ] },
-  { key: 'mobileData', label: 'Mobile data', type: 'tri', group: 'Network', help: 'Kept only for the legacy launcher, which asked the user to turn mobile data on. MDMesh can\'t switch it.' },
-  { key: 'gps', label: 'GPS / location', type: 'tri', group: 'Network', help: 'Kept only for the legacy launcher, which asked the user to turn location on. Use Location services.' },
+  { key: 'mobileData', label: 'Mobile data', type: 'tri', group: 'Network', help: 'Kept only for the legacy launcher, which asked the user to turn mobile data on or off. MDMesh can\'t switch it.' },
+  { key: 'gps', label: 'GPS / location', type: 'tri', group: 'Network', help: 'Kept only for the legacy launcher, which asked the user to turn location on or off. Use Location services.' },
   { key: 'mobileEnrollment', label: 'Enroll over mobile data', type: 'switch', group: 'Network', help: "Read only by the legacy launcher's server QR. The MDMesh enrollment QR ignores it." },
 
   // ── Restrictions ──────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'usbStorage', label: 'USB storage', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops USB file transfer and mounting external storage.', more: NOT_MANAGED_LIFTS_MORE },
   { key: 'camera', label: 'Camera', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops every app using the camera hardware.', more: 'It does not hide camera apps, install one, or remove photos. On agent 0.5.0 or later, Not managed restores access after MDMesh blocked it. On older agents, choose Allow to lift a block.' },
   { key: 'modifyAccounts', label: 'Accounts', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops adding and removing accounts, a second Google account included.', more: 'Accounts already on the device stay, and their apps keep working. Block also stops signing in to a new account in apps such as the Play Store. An app that manages its own accounts can still add them itself. Not managed lifts a block this configuration set. Device Owner only.', agent: '0.7.0' },
-  { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Kept only for the legacy launcher. In kiosk, System info shows or hides the status bar.' },
+  { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Kept only for the legacy launcher. In kiosk, Notifications set to Block keeps the notification shade closed.' },
   { key: 'lockVolume', label: 'Lock volume (legacy)', type: 'tri', group: 'Restrictions', help: 'Legacy launcher blocked volume changes.' },
   { key: 'allowedClasses', label: 'Allowed app classes', type: 'text', group: 'Restrictions', help: 'Legacy launcher allowlist of settings screens.' },
   { key: 'restrictions', label: 'Android restrictions', type: 'textarea', group: 'Restrictions', help: 'Comma-separated Android user restrictions the legacy launcher applied.' },
@@ -170,7 +170,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
     { value: 'DENYLOCATION', label: 'Deny location' }, { value: 'ASKALL', label: 'Ask for everything' },
   ] },
   { key: 'passwordMode', label: 'Passcode quality', type: 'text', group: 'Security', help: 'Legacy launcher passcode rule: present, easy, moderate or strong.' },
-  { key: 'encryptDevice', label: 'Require encryption', type: 'switch', group: 'Security', help: 'Read only by the legacy launcher\'s server QR. The MDMesh enrollment QR always skips the encryption step.' },
+  { key: 'encryptDevice', label: 'Require encryption', type: 'switch', group: 'Security', help: 'Read only by the legacy launcher\'s server QR. The MDMesh enrollment QR skips the setup encryption step; devices that shipped with Android 10 or later are always encrypted.' },
   { key: 'permissive', label: 'Permissive mode', type: 'tri', group: 'Security', help: 'Legacy launcher mode that locked nothing down.' },
   { key: 'lockSafeSettings', label: 'Lock safe settings', type: 'tri', group: 'Security', help: 'Legacy launcher setting. To block Safe Mode, use Restrictions → Safe Mode.' },
   { key: 'disableLocation', label: 'Block location permission', type: 'tri', group: 'Security', help: 'Never read, even by the legacy launcher.' },
@@ -210,7 +210,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   // ── Advanced ──────────────────────────────────────────────────────────────
   { key: 'timeZone', label: 'Time zone', type: 'text', group: 'Advanced', help: "Olson time zone (e.g. America/New_York) or 'auto', set by the legacy launcher." },
   { key: 'newServerUrl', label: 'Migrate to server URL', type: 'text', group: 'Advanced', help: 'Legacy launcher moved itself to this server.' },
-  { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'Admin component (package/class) in the legacy launcher\'s server QR. The MDMesh enrollment QR names its own.' },
+  { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'Admin receiver class in the legacy launcher\'s server QR, after the Main app package. The MDMesh enrollment QR names its own.' },
   { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Enrollment', enrollQr: true, help: 'Other Android provisioning entries for the enrollment QR, as one JSON object, for example {"android.app.extra.PROVISIONING_LOCALE": "fr_FR"}. The legacy launcher\'s server QR reads them too.' },
   { key: 'adminExtras', label: 'QR admin extras', type: 'textarea', group: 'Advanced', help: 'Extra admin-extras entries for the legacy launcher\'s server QR. MDMesh\'s QR ignores them.' },
 ];

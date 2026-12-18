@@ -41,6 +41,11 @@
 .v2 .v2-device-id__sync {
   flex: 1 1 auto;
 }
+/* The sync icon turns while the request or the device is at work (not on "Checked in"). Reduced motion stops it
+   (tokens.css). */
+.v2 .v2-device-id__sync:is([data-stage='sending'], [data-stage='waiting'], [data-stage='applying']) .v2-btn__icon > svg {
+  animation: v2-spin var(--spin-turn) var(--spin-ease) infinite;
+}
 .v2 .v2-device-id__more {
   display: flex;
   gap: var(--space-2);

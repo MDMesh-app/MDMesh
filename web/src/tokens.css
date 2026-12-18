@@ -219,6 +219,8 @@
   --press-scale: 0.97; /* a pressed button sinks (transform only) */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
   --skeleton-sweep: 1600ms;
+  --spin-turn: 1200ms; /* one turn of an icon that spins while a device works (Sync now) */
+  --spin-ease: linear; /* a turn keeps one speed, so the spin doesn't pulse */
 
   /* ---- edge fades for strips that scroll sideways (masks: only alpha matters) ---- */
   --fade-end: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
@@ -546,6 +548,11 @@ body,
   to {
     opacity: 0;
     transform: translate(-50%, -50%) scale(var(--scale-in));
+  }
+}
+@keyframes v2-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 @keyframes v2-shimmer {

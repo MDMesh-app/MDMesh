@@ -75,6 +75,7 @@ import {
   useLeaveGuard,
   useToast,
 } from '../ui';
+import { scrollToProblem } from '../ui/scrollToProblem';
 import { CORE_ACTION_ACCESS, CORE_PAGE_ACCESS } from '../ext/core/access';
 import { CoreConfigProvider, type CoreConfigSection } from '../ext/core/config';
 import { useConfigSections, type ConfigSectionMeta } from '../ext/hosts/ConfigSections';
@@ -420,15 +421,6 @@ function syncMessage(row: ConfigSyncSummary): string {
   return `Devices using this configuration pick up the changes on their next sync, except ${plural(old, 'device')} that ${tooOld(old)}.`;
 }
 
-const FOCUSABLE = ['input', 'select', 'textarea', 'button'].map((tag) => `${tag}:not(:disabled)`).join(', ');
-
-/** Scroll to the section a save stopped at, and put the cursor in its first field. */
-function focusSection(anchor: string) {
-  const section = document.getElementById(anchor);
-  section?.scrollIntoView?.({ block: 'start' });
-  section?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-}
-
 // ---- editor ------------------------------------------------------------------------------------------------------
 
 function Editor({
@@ -630,7 +622,7 @@ function Editor({
     if (!trimName(String(draft.name ?? ''))) {
       setNameError('Give the configuration a name.');
       toast.push('err', 'Name required', 'Give the configuration a name.');
-      nameRef.current?.focus();
+      scrollToProblem(nameRef.current);
       return;
     }
     if (!appsReady) {
@@ -639,21 +631,21 @@ function Editor({
     }
     if (pinProblem) {
       toast.push('err', 'Check the exit PIN', pinProblem);
-      focusSection('kiosk');
-      document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`)?.focus({ preventScroll: true });
+      scrollToProblem(document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`) ?? document.getElementById('kiosk'));
       return;
     }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
       toast.push('err', intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
-      focusSection('enrollment');
-      document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`)?.focus({ preventScroll: true });
+      scrollToProblem(
+        document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`) ?? document.getElementById('enrollment'),
+      );
       return;
     }
     const invalid = host.validate();
     if (invalid) {
       toast.push('err', `Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
-      focusSection(invalid.anchor);
+      scrollToProblem(document.getElementById(invalid.anchor));
       return;
     }
     // deviceCount null = unknown -> confirm anyway (fail closed); 0 = no device will re-apply.

@@ -279,6 +279,7 @@ describe('configuration sections: problems', () => {
   it('runs validate on Save: the problem shows in the toast and the section, blocks the save and the kiosk confirm', async () => {
     const { puts } = open({ config: { kioskMode: true, password: '4931' } });
     await demoLabel();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Demo on' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Kiosk mode' }));
     await save();
@@ -289,8 +290,11 @@ describe('configuration sections: problems', () => {
     expect(navEntry('Demo').textContent).toContain('1 problem');
     expect(screen.queryByRole('dialog', { name: /Change kiosk/ })).toBeNull();
     expect(puts).toHaveLength(0);
-    // The cursor is put in the section's first field.
+    // The page glides to the section's first field, centred clear of the save bar, and the cursor is put in it.
     expect(document.activeElement).toBe(screen.getByLabelText('Demo label'));
+    expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByLabelText('Demo label'));
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
+    scrolled.mockRestore();
 
     // Fixing it clears the problem, and the save goes on (through the kiosk confirm).
     fireEvent.change(screen.getByLabelText('Demo label'), { target: { value: 'Front' } });
@@ -299,6 +303,20 @@ describe('configuration sections: problems', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: /Change kiosk/ })).getByRole('button', { name: 'Save and apply' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].extensions).toEqual({ demo: { label: 'Front', on: true } });
+  });
+
+  it('takes you to a blank name on Save, with the cursor in it', async () => {
+    const { puts } = open({ config: { name: '' } });
+    await typeDescription('Scanners');
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Name required'));
+    const name = screen.getByRole('textbox', { name: /^Name/ });
+    expect(document.activeElement).toBe(name);
+    expect(scrolled.mock.contexts.at(-1)).toBe(name);
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
+    expect(puts).toHaveLength(0);
+    scrolled.mockRestore();
   });
 
   it('says what the rule is when another configuration has the name', async () => {

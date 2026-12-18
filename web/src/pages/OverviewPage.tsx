@@ -1,11 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useIntl } from 'react-intl';
-import { forceSync } from '../api/commands';
 import type { ConfigSyncSummary } from '../api/configSync';
 import type { ConfigurationLookup, DeviceView } from '../api/devices';
 import type { ActiveRollout } from '../api/rollout';
-import { isOnline, notConnected } from '../data/presence';
+import { isOnline } from '../data/presence';
+import { useSyncNow } from '../data/useSyncNow';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -41,7 +40,6 @@ import {
   Skeleton,
   SkeletonRows,
   deriveDeviceKind,
-  useToast,
   type AttentionItem,
   type BarSegment,
   type StatNote,
@@ -53,7 +51,6 @@ import { wipedOnlyLine } from './configurations/sync';
 import { bucketOf, reasonFor, topReason, type ConfigIssue } from './overview/attention';
 import { useOverviewData, type ActivityItem, type OverviewData } from './overview/useOverviewData';
 import './OverviewPage.css';
-import { apiErrorText } from '../api/errorText';
 
 /** Rows in "Needs attention" and "Recent activity". */
 const ATTENTION_ROWS = 6;
@@ -386,24 +383,9 @@ function NeedsAttention({
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
 }) {
-  const intl = useIntl();
-  const toast = useToast();
-  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const { sending, sync } = useSyncNow();
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
-
-  async function syncNow(d: DeviceView) {
-    setBusy((b) => ({ ...b, [d.number]: true }));
-    try {
-      const { connected, powerMode } = await forceSync(d.number);
-      if (connected === false) toast.push('warn', ...notConnected(intl, d.number, 'sync', powerMode));
-      else toast.push('ok', 'Sync requested', `${d.number} checks in now and picks up its configuration.`);
-    } catch (e) {
-      toast.push('err', 'Sync failed', apiErrorText(e));
-    } finally {
-      setBusy((b) => ({ ...b, [d.number]: false }));
-    }
-  }
 
   const shown = rows.slice(0, ATTENTION_ROWS);
   const items: AttentionItem[] = shown.map((d) => {
@@ -416,10 +398,10 @@ function NeedsAttention({
       action = (
         <Button
           size="sm"
-          pending={!!busy[d.number]}
+          pending={sending(d.number)}
           pendingLabel="Syncing"
           aria-label={`Sync now: ${name}`}
-          onClick={() => void syncNow(d)}
+          onClick={() => void sync(d.number)}
         >
           Sync now
         </Button>

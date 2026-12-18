@@ -61,9 +61,13 @@ describe('sorting Devices', () => {
   it.each([
     ['the table', '/devices'],
     ['the cards', '/devices?view=cards'],
-  ])('%s list needs attention first, then the most recently seen', async (_view, path) => {
+  ])('%s list needs attention first, then the most recently seen, under the toolbar’s Needs attention strip', async (_view, path) => {
     await open(path);
     expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
+    // The strip comes after the toolbar, so the toolbar stays where it was while the list loaded.
+    const strip = main().getByRole('region', { name: 'Needs attention' });
+    const search = main().getByRole('searchbox', { name: 'Search devices' });
+    expect(search.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }, SLOW);
 
   it('a header sorts, a second click reverses, and the Sort picker goes back; the Filter button counts the sort', async () => {

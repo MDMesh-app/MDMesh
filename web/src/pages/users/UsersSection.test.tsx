@@ -38,6 +38,7 @@ function open(
     current = null,
     managementFails = 0,
     held = {},
+    permissions = [permission, { id: 11, name: 'edit_devices' }],
   } = {} as {
     user?: AuthUser;
     manageUsers?: boolean;
@@ -50,6 +51,8 @@ function open(
     managementFails?: number;
     /** Calls answered only once their promise settles, by path ('/users/all'). */
     held?: Record<string, Promise<void>>;
+    /** What GET /roles/permissions answers. */
+    permissions?: Array<{ id: number; name: string }>;
   },
 ) {
   const fetch = stubApi((path) => {
@@ -68,7 +71,7 @@ function open(
       case '/roles/all':
         return [role];
       case '/roles/permissions':
-        return [permission, { id: 11, name: 'edit_devices' }];
+        return permissions;
       case '/groups/search':
         return account.groups;
       case '/configurations/list':
@@ -707,6 +710,44 @@ describe('Users & roles administration', () => {
         permissions: [{ id: 10 }, { id: 11 }],
       }),
     );
+    await settled();
+  });
+
+  it('filters a new role’s permissions by the words it shows as well as the code, and says when none match', async () => {
+    const fetch = open();
+    await newUserButton();
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New role' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New role' }));
+    const filter = dialog.getByRole('searchbox', { name: 'Filter permissions' });
+    const listed = () => dialog.queryAllByRole('checkbox').map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent);
+    expect(listed()).toEqual(['applications (applications)', 'edit devices (edit_devices)']);
+    fireEvent.change(filter, { target: { value: 'edit devices' } });
+    expect(listed()).toEqual(['edit devices (edit_devices)']);
+    fireEvent.change(filter, { target: { value: 'edit_dev' } });
+    expect(listed()).toEqual(['edit devices (edit_devices)']);
+    fireEvent.change(filter, { target: { value: 'reboot' } });
+    expect(listed()).toEqual([]);
+    expect(dialog.getByText('No permissions match “reboot”.')).toBeTruthy();
+    fireEvent.change(filter, { target: { value: '' } });
+    fireEvent.change(dialog.getByLabelText('Role name'), { target: { value: 'Auditors' } });
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'applications (applications)' }));
+    fireEvent.submit(dialog.getByLabelText('Role name').closest('form')!);
+    await waitFor(() =>
+      expect(body(fetch, '/private/roles')).toEqual({ name: 'Auditors', description: '', permissions: [{ id: 10 }] }),
+    );
+    await settled();
+  });
+
+  it('says plainly when the server offers no permissions, with no filter box to type into', async () => {
+    open({ permissions: [] });
+    await newUserButton();
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New role' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New role' }));
+    expect(dialog.getByText('The server sent no permissions to choose from. Reload the page to ask again.')).toBeTruthy();
+    expect(dialog.queryByRole('searchbox')).toBeNull();
+    expect(dialog.queryAllByRole('checkbox')).toEqual([]);
     await settled();
   });
 

@@ -889,6 +889,12 @@
     "defaultMessage": "Users",
     "description": "The name screen readers give the accounts table, or on a phone its list of rows"
   },
+  "users.role.permissions.noMatch": {
+    "defaultMessage": "No permissions match “{query}”."
+  },
+  "users.role.permissions.none": {
+    "defaultMessage": "The server sent no permissions to choose from. Reload the page to ask again."
+  },
   "whatsNew.dialog.since": {
     "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."
   },

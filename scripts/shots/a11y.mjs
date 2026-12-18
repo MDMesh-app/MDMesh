@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { configurationsFixtures } from './fixtures.mjs';
+import { configurationsFixtures, PERMISSIONS } from './fixtures.mjs';
 import { DIST, fx, newContext, startServer } from './harness.mjs';
 import { updateScenarios } from './fixtures.mjs';
 
@@ -52,7 +52,7 @@ const USERS = {
   '**/rest/private/users/all': () => env([{ id: 1, login: 'admin', name: 'Operations', userRole: ROLE, allDevicesAvailable: true, allConfigAvailable: true, groups: [], configurations: [], editable: true }]),
   '**/rest/private/users/roles': () => env([ROLE]),
   '**/rest/private/roles/all': () => env([ROLE]),
-  '**/rest/private/roles/permissions': () => env([]),
+  '**/rest/private/roles/permissions': () => env(PERMISSIONS),
 };
 
 /** A test PNG (8-bit RGB): a gradient with a bright band and a busy patch, so the preview draws plates and a dim. */
@@ -396,6 +396,16 @@ const STATES = [
     rest: USERS,
     setup: async (p) => {
       await p.locator('button:has-text("New user")').first().click();
+      await p.waitForTimeout(400);
+    },
+  },
+  {
+    name: 'users-new-role',
+    route: '/users',
+    rest: USERS,
+    setup: async (p) => {
+      await p.getByRole('tab', { name: 'Roles' }).click();
+      await p.locator('button:has-text("New role")').first().click();
       await p.waitForTimeout(400);
     },
   },

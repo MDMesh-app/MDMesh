@@ -1,6 +1,10 @@
 import { useState } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { managementError, saveRole, type Permission, type UserRole } from '../../api/users';
 import { Button, Callout, Checkbox, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
+
+/** A permission's code as words: edit_devices reads "edit devices". */
+const spoken = (p: Permission) => p.name.replace(/_/g, ' ');
 
 export function RoleEditor({
   open = true,
@@ -22,6 +26,9 @@ export function RoleEditor({
       : { ...target, permissions: target.permissions ?? [] },
   );
   const [q, setQ] = useState('');
+  // Match what the list shows ("edit devices") as well as the code ("edit_devices").
+  const query = q.trim().toLowerCase();
+  const shown = permissions.filter((p) => `${spoken(p)} ${p.name}`.toLowerCase().includes(query));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submit = async () => {
@@ -88,31 +95,54 @@ export function RoleEditor({
           </Field>
           <fieldset className="v2-users-scope">
             <legend>Permissions ({draft.permissions.length} selected)</legend>
-            <SearchInput value={q} onChange={setQ} placeholder="Filter permissions" aria-label="Filter permissions" />
-            <div className="v2-users-choices">
-              {permissions
-                .filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))
-                .map((p) => (
-                  <Checkbox
-                    key={p.id}
-                    className="v2-users-choice"
-                    checked={draft.permissions.some((v) => v.id === p.id)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        permissions: e.target.checked
-                          ? [...draft.permissions, p]
-                          : draft.permissions.filter((v) => v.id !== p.id),
-                      })
-                    }
-                    label={
-                      <span>
-                        {p.name.replace(/_/g, ' ')} <span className="v2-users-choice__code">({p.name})</span>
-                      </span>
-                    }
-                  />
-                ))}
-            </div>
+            {permissions.length ? (
+              <>
+                <SearchInput
+                  value={q}
+                  onChange={setQ}
+                  placeholder="Filter permissions"
+                  aria-label="Filter permissions"
+                />
+                <div className="v2-users-choices">
+                  {shown.map((p) => (
+                    <Checkbox
+                      key={p.id}
+                      className="v2-users-choice"
+                      checked={draft.permissions.some((v) => v.id === p.id)}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          permissions: e.target.checked
+                            ? [...draft.permissions, p]
+                            : draft.permissions.filter((v) => v.id !== p.id),
+                        })
+                      }
+                      label={
+                        <span>
+                          {spoken(p)} <span className="v2-users-choice__code">({p.name})</span>
+                        </span>
+                      }
+                    />
+                  ))}
+                </div>
+                {shown.length ? null : (
+                  <p className="v2-users-help">
+                    <FormattedMessage
+                      id="users.role.permissions.noMatch"
+                      defaultMessage="No permissions match “{query}”."
+                      values={{ query: q.trim() }}
+                    />
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="v2-users-help">
+                <FormattedMessage
+                  id="users.role.permissions.none"
+                  defaultMessage="The server sent no permissions to choose from. Reload the page to ask again."
+                />
+              </p>
+            )}
           </fieldset>
         </fieldset>
       </form>

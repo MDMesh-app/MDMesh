@@ -2,9 +2,9 @@
 // limit (LoginThrottle) says so instead of "Wrong username or password." (the current-password check of a password change
 // counts too), and a reset token the server no longer takes (it works once, for 24 hours) sends the flagged session
 // back to sign in, which issues a fresh one.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { renderInConsole, settled } from '../test/console';
@@ -132,6 +132,53 @@ describe('Sign in: after a failure', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(UNREACHABLE);
     await waitFor(() => expect(connection()).toMatch(/ · Can’t reach the server$/));
     await settled();
+  });
+});
+
+describe('Sign in: over plain http', () => {
+  /** The page as the console reaches it after a lost session (ProtectedRoute's redirect), on a server whose
+   *  options answer `https`. jsdom has no isSecureContext, so each test sets it. */
+  function renderAfterLostSession(https: boolean | undefined, secureContext: boolean) {
+    vi.stubGlobal('isSecureContext', secureContext);
+    const fetch = stubServer((p) => (p.includes('/public/auth/options') ? { data: { recover: false, https } } : {}));
+    renderInConsole(
+      <Routes>
+        <Route path="/" element={<Navigate to="/login" replace state={{ sessionExpired: true }} />} />
+        <Route path="/login" element={<LoginPage />} />
+      </Routes>,
+      { user: null, path: '/' },
+    );
+    return fetch;
+  }
+
+  it('explains that sign-in needs https or an SSH tunnel, instead of "Your session expired"', async () => {
+    renderAfterLostSession(true, false);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^This console needs https\./);
+    expect(alert.textContent).toContain(`ssh -L 8080:localhost:${window.location.port || '80'} ${window.location.hostname}`);
+    expect(screen.queryByText(/Your session expired/)).toBeNull();
+  });
+
+  it('says nothing over https or on localhost (a secure context)', async () => {
+    renderAfterLostSession(true, true);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says nothing when the server is on http (its cookie works over http), or is too old to say', async () => {
+    for (const https of [false, undefined]) {
+      const fetch = renderAfterLostSession(https, false);
+      await waitFor(() =>
+        expect(fetch.mock.calls.filter(([input]) => String(input).includes('/public/auth/options')).length).toBe(2),
+      );
+      await settled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('status').textContent).toMatch(/^Your session expired\./);
+      cleanup();
+    }
   });
 });
 

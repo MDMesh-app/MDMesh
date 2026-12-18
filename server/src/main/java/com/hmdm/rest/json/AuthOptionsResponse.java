@@ -38,6 +38,8 @@ public class AuthOptionsResponse {
     private boolean recover;
     private boolean signup;
     private String publicKey;
+    /** The install's address is https, so the session cookie is Secure: sign-in holds only over https or localhost. */
+    private boolean https;
 
     /**
      * <p>Constructs new <code>AuthOptionsResponse</code> instance. This implementation does nothing.</p>
@@ -67,5 +69,13 @@ public class AuthOptionsResponse {
 
     public void setPublicKey(String publicKey) {
         this.publicKey = publicKey;
+    }
+
+    public boolean isHttps() {
+        return https;
+    }
+
+    public void setHttps(boolean https) {
+        this.https = https;
     }
 }

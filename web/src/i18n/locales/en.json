@@ -45,6 +45,9 @@
   "apps.library.sha.invalid": {
     "defaultMessage": "Enter the 64-character hexadecimal checksum."
   },
+  "auth.signIn.needsHttps": {
+    "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser keeps the sign-in only over https or on localhost. Open its https address, or use an SSH tunnel: run <code>ssh -L 8080:localhost:{port} {host}</code>, then open <code>http://localhost:8080</code>."
+  },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
   },

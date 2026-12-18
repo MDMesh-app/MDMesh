@@ -1,7 +1,8 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import type { AuthUser } from '../api/auth';
+import { fetchAuthOptions, type AuthUser } from '../api/auth';
 import { paths } from '../routes';
 import { AuthFooter, AuthLayout, Button, Callout, Field, IconAlert, IconCheck, IconClock, Input, PasswordInput } from '../ui';
 import { safeReturnPath } from '../auth/safeReturnPath';
@@ -39,6 +40,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const userRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
+  const needsHttps = useNeedsHttps();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -77,7 +79,8 @@ export function LoginPage() {
     }
   }
 
-  const notice = error
+  // Over plain http the browser drops the Secure cookie, so "Your session expired" would be the wrong reason.
+  const notice = error || needsHttps
     ? null
     : state?.passwordChanged
       ? { tone: 'ok' as const, icon: <IconCheck size={16} />, text: 'Password updated. Sign in with your new password.' }
@@ -97,6 +100,19 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Sign in" onSubmit={onSubmit} footer={<AuthFooter showVersion recheck={recheck} />}>
+      {needsHttps ? (
+        <Callout tone="warn" icon={<IconAlert size={16} />} role="alert">
+          <FormattedMessage
+            id="auth.signIn.needsHttps"
+            defaultMessage="This console needs https. Its address (BASE_URL) is https, so your browser keeps the sign-in only over https or on localhost. Open its https address, or use an SSH tunnel: run <code>ssh -L 8080:localhost:{port} {host}</code>, then open <code>http://localhost:8080</code>."
+            values={{
+              port: window.location.port || '80',
+              host: window.location.hostname,
+              code: (chunks) => <span className="v2-mono">{chunks}</span>,
+            }}
+          />
+        </Callout>
+      ) : null}
       {notice ? (
         <Callout tone={notice.tone} icon={notice.icon} role="status">
           {notice.text}
@@ -147,4 +163,24 @@ export function LoginPage() {
       </Button>
     </AuthLayout>
   );
+}
+
+/**
+ * True when the server's address is https (its session cookie is Secure) but this page is neither https nor localhost
+ * (not a secure context): the browser won't keep the cookie, so every sign-in ends at "Your session expired".
+ */
+function useNeedsHttps(): boolean {
+  const [needs, setNeeds] = useState(false);
+  useEffect(() => {
+    if (window.isSecureContext !== false) return;
+    let alive = true;
+    fetchAuthOptions().then(
+      (o) => alive && setNeeds(o?.https === true),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return needs;
 }

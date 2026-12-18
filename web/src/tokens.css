@@ -440,7 +440,9 @@ body,
 .v2 textarea {
   font: inherit;
 }
-.v2 :focus-visible {
+/* The default ring, at the weight of one class (:where adds none), so a component's own rule (a composite's ring on
+   its box, an inner input's outline: none) wins wherever its stylesheet lands in the build: here it loads after them. */
+.v2 :where(:focus-visible) {
   outline: var(--indicator) solid var(--focus);
   outline-offset: var(--indicator);
 }

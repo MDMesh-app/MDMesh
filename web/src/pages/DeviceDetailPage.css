@@ -359,6 +359,7 @@
 .v2 .v2-device-actions__hint {
   flex: 1 1 100%;
   max-width: 68ch;
+  overflow-wrap: anywhere; /* it names the configuration */
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);

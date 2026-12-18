@@ -787,7 +787,8 @@ export function DevicesPage() {
           serverQuery ? (
             <Button onClick={clearFilters}>Clear search</Button>
           ) : canEdit ? (
-            <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
+            // Secondary: the header's Enroll device is the page's one primary, in the same place in every state.
+            <ButtonLink to={paths.enroll} icon={<IconPlus />}>
               Enroll device
             </ButtonLink>
           ) : undefined
@@ -960,11 +961,15 @@ export function DevicesPage() {
     if (dialog) setOpening((n) => n + 1);
   }
 
+  // A failed load leaves no list, so the status and Filter choices have nothing to narrow. Search stays: a server
+  // search failing is put right by changing it.
+  const listFailed = !!error;
   // The status filter: on a phone it starts its own line under the search and Filter, in reading order.
   const statusFilter = noDevices ? null : (
     <Segmented<StatusFilter>
       className="v2-devices-statusfilter"
       aria-label="Status"
+      disabled={listFailed}
       value={status}
       onChange={(v) => {
         setStatus(v);
@@ -1018,7 +1023,7 @@ export function DevicesPage() {
           label="Filters"
           align="start"
           trigger={
-            <Button icon={<IconFilter />} aria-label={['Filter', ...menuLabel].join(', ')}>
+            <Button icon={<IconFilter />} aria-label={['Filter', ...menuLabel].join(', ')} disabled={listFailed}>
               <span className="v2-devices-filterlabel">Filter</span>
               {menuCount ? <span className="v2-devices-filtercount">{menuCount}</span> : null}
             </Button>

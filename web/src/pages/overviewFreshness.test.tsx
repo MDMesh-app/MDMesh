@@ -127,16 +127,19 @@ describe('the Overview’s freshness pill', () => {
     await settled();
   });
 
+  it('shows no pill when the first load fails: nothing loaded yet to be fresh or stale', async () => {
+    open(() => true);
+    await within(screen.getByRole('main')).findByRole('button', { name: 'Retry' }, { timeout: 10_000 });
+    await settled();
+    expect(document.querySelector('.v2-ov-fresh')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh failed' })).toBeNull();
+  });
+
   it('counts down to the next refresh, 60 s after the last one started, a Retry included', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let down = true;
     const { searches } = open(() => down);
-    const failed = await pill('Refresh failed');
-    expect(await card(failed)).toEqual([
-      ['Error', 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'],
-      ['Next try', expect.stringMatching(/^in (59|60)s$/)],
-    ]);
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await within(screen.getByRole('main')).findByRole('button', { name: 'Retry' }, { timeout: 10_000 });
     // Half a minute later, Retry works: the next refresh is a whole wait after it, not after the page opened.
     await later(REFRESH_MS / 2);
     down = false;

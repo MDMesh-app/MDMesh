@@ -1,4 +1,5 @@
-// The Overview's freshness pill, beside its title: "Live" with a dot that dims as the data ages, or "Refresh failed".
+// The Overview's freshness pill, beside its title: "Live" with a dot that dims as the data ages, or "Refresh failed"
+// when a refresh after a good load fails (a first load's failure is the error callout's alone).
 // Pointing at it, a tap, a click, Enter or Space opens a card of what the page knows about its last load (Toggletip).
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { defineMessage, defineMessages, useIntl } from 'react-intl';
@@ -99,7 +100,7 @@ export interface FreshnessProps {
 
 export function Freshness({ loadedAt, nextAt, error, loaded, online, syncCheck }: FreshnessProps) {
   const intl = useIntl();
-  if (loadedAt === null && !error) return null;
+  if (loadedAt === null) return null;
   const failed = !!error;
   const checkText = {
     pending: m.checkPending,
@@ -112,10 +113,10 @@ export function Freshness({ loadedAt, nextAt, error, loaded, online, syncCheck }
     rows.push([intl.formatMessage(label), value]);
   if (failed) {
     row(m.error, error);
-    if (loadedAt !== null) row(m.dataFrom, <RelativeTime value={loadedAt} seconds />);
+    row(m.dataFrom, <RelativeTime value={loadedAt} seconds />);
     if (nextAt !== null) row(m.nextTry, <Until at={nextAt} />);
-    if (loadedAt !== null) row(m.devices, intl.formatMessage(devicesFailed, { loaded }));
-  } else if (loadedAt !== null) {
+    row(m.devices, intl.formatMessage(devicesFailed, { loaded }));
+  } else {
     row(
       m.updated,
       <>
@@ -139,7 +140,7 @@ export function Freshness({ loadedAt, nextAt, error, loaded, online, syncCheck }
   return (
     <Toggletip className="v2-ov-fresh" content={card} hover>
       <span className={cx('v2-spill', failed ? 'v2-spill--alert' : 'v2-spill--ok')}>
-        {failed || loadedAt === null || nextAt === null ? (
+        {failed || nextAt === null ? (
           <StatusDot tone={failed ? 'alert' : 'ok'} size={7} />
         ) : (
           <FadingDot key={loadedAt} loadedAt={loadedAt} nextAt={nextAt} />

@@ -1,4 +1,5 @@
-// A number the console doesn't know shows as "—" or not at all, never as 0, and a check that can't run says so.
+// A number the console doesn't know shows as "—" or not at all, never as 0, and a check that can't run says so. A page
+// with nothing loaded offers no filters, and an empty one a single primary action.
 // Rendered through the real routes against a stubbed API, with some requests failing.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -55,6 +56,18 @@ describe('the Devices status counts', () => {
     await settled();
   });
 
+  it('are off, with Filter, while the list failed to load; search stays, to change what is asked for', async () => {
+    stubFailing(/\/devices\/search/);
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    await main().findByRole('button', { name: 'Retry' });
+    await settled();
+    const status = screen.getByRole('radiogroup', { name: 'Status' });
+    expect(status.getAttribute('aria-disabled')).toBe('true');
+    expect(within(status).getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
+    expect((main().getByRole('button', { name: /^Filter/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((main().getByRole('searchbox', { name: 'Search devices' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
   it('with no devices at all, leave only the empty state: no status or view choices', async () => {
     stubApi((path) => (path.endsWith('/devices/search') ? { devices: { items: [], totalItemsCount: 0 }, configurations: {} } : null));
     renderInConsole(<AppRoutes />, { path: '/devices' });
@@ -62,6 +75,32 @@ describe('the Devices status counts', () => {
     await settled();
     expect(screen.queryByRole('radiogroup', { name: 'Status' })).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'View' })).toBeNull();
+  });
+});
+
+describe('an empty page’s one primary action', () => {
+  const noDevices = (path: string) =>
+    path.endsWith('/devices/search') ? { devices: { items: [], totalItemsCount: 0 }, configurations: {} } : null;
+  /** The page's Enroll device buttons, by weight: the header's stays primary, the empty state's is secondary. */
+  const enrollWeights = () =>
+    main()
+      .getAllByRole('link', { name: 'Enroll device' })
+      .map((a) => (a.classList.contains('v2-btn--primary') ? 'primary' : 'secondary'));
+
+  it('is the header’s Enroll device on an empty Devices page', async () => {
+    stubApi(noDevices);
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    await main().findByText('No devices yet');
+    await settled();
+    expect(enrollWeights()).toEqual(['primary', 'secondary']);
+  });
+
+  it('is the header’s Enroll device on the first-run Overview', async () => {
+    stubApi(noDevices);
+    renderInConsole(<AppRoutes />, { path: '/' });
+    await main().findByRole('heading', { name: 'Enroll your first device' });
+    await settled();
+    expect(enrollWeights()).toEqual(['primary', 'secondary']);
   });
 });
 

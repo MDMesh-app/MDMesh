@@ -30,7 +30,7 @@ kotlinx.serialization + Retrofit.
 
 Android is a permanent version treadmill — every OS release adds, removes, or
 restricts a policy API. Rather than scatter `Build.VERSION.SDK_INT` branches through
-feature code, each policy area defines an interface (`WifiPolicy`) with multiple
+feature code, each policy directory defines an interface (`WifiPolicy`) with one or more
 `PolicyStrategy` implementations; a factory picks the supported one **once**. The
 `CapabilityRegistry` reports only the keys that have a working strategy, and that
 set becomes the `capabilities` advertised in the `CapabilityMatrix`. The server is

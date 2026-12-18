@@ -5,7 +5,7 @@ Language-neutral contract between the **device agent** (Kotlin) and the **contro
 REST API.
 
 This directory is the canonical definition. Implementations mirror it:
-- Agent: `agent-android/proto/` (kotlinx.serialization `@Serializable` data classes), sent by `MdmApi` in
+- Agent: `agent-android/proto/` (kotlinx.serialization `@Serializable` data classes), used by `MdmApi` in
   `agent-android/core/`.
 - Server: plain Java DTOs in `common/src/main/java/com/hmdm/rest/json/agent/`, served by `AgentResource`.
 

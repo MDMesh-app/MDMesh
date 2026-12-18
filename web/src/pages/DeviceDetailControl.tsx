@@ -338,7 +338,7 @@ export function ConfigPanel({
       {outcomes.length ? <OutcomeGrid list={outcomes} /> : null}
       <div className="v2-device-cfg__actions">
         {retryable && onRetry ? (
-          <Button variant="primary" icon={<IconSync />} disabled={busy} onClick={onRetry}>
+          <Button variant="primary" icon={<IconSync />} pending={busy} onClick={onRetry}>
             Retry apply
           </Button>
         ) : null}
@@ -450,7 +450,8 @@ function ActionRow({
               <Button
                 variant={t.variant ?? 'subtle'}
                 icon={t.icon}
-                disabled={busy || t.disabled}
+                disabled={t.disabled}
+                pending={busy}
                 aria-describedby={t.disabled && hint ? hintId : undefined}
                 onClick={t.run}
               >
@@ -651,12 +652,12 @@ export function RemoteActions({
         <ActionHead id={`${titleId}-dz`} title="Destructive" sub="Asks you to confirm" />
         <div className="v2-device-actions__tiles">
           <Tooltip content={TEMPLATE['passcode-reset'].description}>
-            <Button variant="danger" icon={<IconKey />} disabled={busy} onClick={() => send('passcode-reset')}>
+            <Button variant="danger" icon={<IconKey />} pending={busy} onClick={() => send('passcode-reset')}>
               Reset passcode
             </Button>
           </Tooltip>
           <Tooltip content={TEMPLATE.wipe.description}>
-            <Button variant="danger" icon={<IconFactoryReset />} disabled={busy} onClick={() => send('wipe')}>
+            <Button variant="danger" icon={<IconFactoryReset />} pending={busy} onClick={() => send('wipe')}>
               Factory reset
             </Button>
           </Tooltip>
@@ -714,6 +715,8 @@ export function ActionDialog({
   const submit = () => {
     if (open && !busy && canSend) onSend(values);
   };
+  // Escape asks before typed input is lost. While a send runs the dialog can't close: closing would hide its outcome.
+  const typed = confirmText !== '' || Object.values(values).some(Boolean);
 
   return (
     <Modal
@@ -722,8 +725,9 @@ export function ActionDialog({
       role={t.danger ? 'alertdialog' : 'dialog'}
       title={t.title ?? t.label}
       description={t.description}
-      onClose={onCancel}
+      onClose={busy ? () => undefined : onCancel}
       dismissOnBackdrop={!hasInputs}
+      dirty={typed && !busy}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onCancel}>
@@ -732,7 +736,8 @@ export function ActionDialog({
           <Button
             size="lg"
             variant={irreversible ? 'danger-primary' : 'primary'}
-            disabled={busy || !canSend}
+            disabled={!canSend}
+            pending={busy}
             onClick={hasInputs ? undefined : submit}
             form={hasInputs ? formId : undefined}
             type={hasInputs ? 'submit' : 'button'}

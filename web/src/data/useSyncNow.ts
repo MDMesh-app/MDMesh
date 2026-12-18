@@ -15,7 +15,7 @@ import { notConnected } from './presence';
 export const SYNC_WAIT_MS = 60_000;
 /** How long "Checked in" stays on the button. */
 export const CHECKED_IN_MS = 1_500;
-/** When the page polls once more while it waits: a woken device checks in within a second or two. */
+/** When the page looks again in a wait (a woken device checks in within a second or two), and again before giving up. */
 const EARLY_LOOK_MS = 2_000;
 
 /** Where a sync from a device's page is: the request, the wait for the check-in, its tick, the configuration. */
@@ -97,7 +97,7 @@ export interface SyncProgress {
 /**
  * Sync now on a device's page: sends the wake, then (when the device holds a connection) waits for its check-in,
  * shows "Checked in", and "Applying" while a configuration it was sent is pending. Each wait gives up after
- * [SYNC_WAIT_MS]; the check-in's, with a toast. `kick` runs the page's poll now.
+ * [SYNC_WAIT_MS]; the check-in's after one more look, with a toast. `kick` runs the page's poll now.
  */
 export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick: () => void): SyncProgress {
   const intl = useIntl();
@@ -149,11 +149,14 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
     const timers: ReturnType<typeof setTimeout>[] = [];
     if (stage === 'waiting') {
       timers.push(setTimeout(kick, EARLY_LOOK_MS));
+      // At the minute, one more look before saying there was no check-in: a hidden tab stops polling, so what the page
+      // last read can be older than the device's answer. A check-in that look finds ends this wait, and these timers.
+      timers.push(setTimeout(kick, SYNC_WAIT_MS));
       timers.push(
         setTimeout(() => {
           setStage(null);
           toast.push('warn', intl.formatMessage(messages.noCheckIn), intl.formatMessage(messages.noCheckInBody, { number }));
-        }, SYNC_WAIT_MS),
+        }, SYNC_WAIT_MS + EARLY_LOOK_MS),
       );
     } else if (stage === 'checkedIn') {
       // Then "Applying" while the configuration the check-in delivered is pending, else done.

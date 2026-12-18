@@ -102,11 +102,62 @@ describe('useSyncProgress', () => {
     act(() => vi.advanceTimersByTime(2_000));
     // One early look: the poll runs again soon after the wake.
     expect(kick).toHaveBeenCalledTimes(2);
-    act(() => vi.advanceTimersByTime(SYNC_WAIT_MS - 2_001));
+    act(() => vi.advanceTimersByTime(SYNC_WAIT_MS - 2_000));
+    // At the minute, one last look, and the answer is awaited before giving up.
+    expect(kick).toHaveBeenCalledTimes(3);
     expect(stage()).toBe('waiting');
-    act(() => vi.advanceTimersByTime(1));
+    expect(toasts()).toEqual([]);
+    act(() => vi.advanceTimersByTime(2_000));
     expect(stage()).toBeNull();
     expect(toasts()).toEqual(['No check-in yetWH-1 didn’t check in within a minute. It syncs at its next check-in.']);
+  });
+
+  it('in a tab that stopped polling, finds the check-in with its last look instead of saying there was none', async () => {
+    sync.mockResolvedValue({ connected: true });
+    const { start, stage, kick, rerender } = setup({ loaded: true, updatedAt: 1_000, config: inSync });
+    await start();
+    // Hidden: the page reads nothing more, though the device checked in seconds after the click.
+    act(() => vi.advanceTimersByTime(SYNC_WAIT_MS));
+    expect(kick).toHaveBeenCalledTimes(3);
+    // The last look's answer: the check-in.
+    rerender({ loaded: true, updatedAt: 2_000, config: inSync });
+    expect(stage()).toBe('checkedIn');
+    act(() => vi.advanceTimersByTime(SYNC_WAIT_MS));
+    expect(stage()).toBeNull();
+    expect(toasts()).toEqual([]);
+  });
+
+  it('a check-in ends the wait: no "No check-in yet" a minute after the click', async () => {
+    sync.mockResolvedValue({ connected: true });
+    const { start, stage, rerender } = setup({ loaded: true, updatedAt: 1_000, config: inSync });
+    await start();
+    rerender({ loaded: true, updatedAt: 2_000, config: inSync });
+    act(() => vi.advanceTimersByTime(2 * SYNC_WAIT_MS));
+    expect(stage()).toBeNull();
+    expect(toasts()).toEqual([]);
+  });
+
+  it('forgets a request still out when the page moves to another device', async () => {
+    let answer!: (r: { connected: boolean }) => void;
+    sync.mockReturnValue(new Promise((r) => (answer = r)));
+    const seen: SyncSeen = { loaded: true, updatedAt: 1_000, config: inSync };
+    const { result, rerender } = renderHook(({ number }: { number: string }) => useSyncProgress(number, seen, vi.fn()), {
+      wrapper,
+      initialProps: { number: 'WH-1' },
+    });
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.start();
+    });
+    expect(result.current.stage).toBe('sending');
+    rerender({ number: 'WH-2' });
+    expect(result.current.stage).toBeNull();
+    // WH-1's answer arrives on WH-2's page: WH-2 isn't waiting for anything.
+    await act(async () => {
+      answer({ connected: true });
+      await started;
+    });
+    expect(result.current.stage).toBeNull();
   });
 
   it('does not wait for a device the wake can’t reach', async () => {

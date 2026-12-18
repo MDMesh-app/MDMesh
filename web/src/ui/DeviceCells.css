@@ -47,12 +47,22 @@
   max-width: 10em;
 }
 .v2 .v2-devid__num {
-  flex: 0 0 auto;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+/* A number keeps one line while it fits (up to 16em in a row); a longer one wraps instead of widening the table or
+   running off the card. */
+.v2 .v2-devid--row .v2-devid__num {
+  width: max-content;
+  max-width: 16em;
+}
+.v2 .v2-devid--card .v2-devid__num {
+  display: inline-block;
+  max-width: 100%;
 }
 /* card: glyph tile, name over its meta line */
 .v2 .v2-devid--card {

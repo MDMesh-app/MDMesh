@@ -78,8 +78,8 @@ public class ConfigAppInstaller {
 
     /**
      * Queue an {@code app.install} for every action=install app of the device's configuration
-     * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored) is recorded as
-     * a failed command saying so instead of being sent. An install of the app still open on the device is replaced
+     * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored), or that has no
+     * APK for the device's CPU, is recorded as a failed command saying so instead of being sent. An install of the app still open on the device is replaced
      * ({@link AgentCommandDAO#insertNewestInstall}). An app that fails to queue (a lookup or the database) is logged
      * and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
      *
@@ -143,7 +143,7 @@ public class ConfigAppInstaller {
 
     /**
      * The {@code app.install} for one of {@link #installableApps}, not yet inserted: pending, or already failed with
-     * the reason when the APK's SHA-256 can't be had. @throws InstallIntegrity.LookupFailedException when looking a
+     * the reason when the APK's SHA-256 can't be had or no APK fits the device's CPU. @throws InstallIntegrity.LookupFailedException when looking a
      * hash up failed (retry later).
      */
     public AgentCommand installCommand(Device device, Application app, long now) {
@@ -154,8 +154,9 @@ public class ConfigAppInstaller {
             url = apkUrl(device, app);
             payload = installPayload(app, url);
         } catch (IllegalArgumentException e) {
-            // Recorded as an already-failed command, never sent: the device's history shows why, and an
-            // older agent (which ignored a missing sha256) never gets an unverifiable install.
+            // Recorded as an already-failed command, never sent: the device's history shows why, an older agent
+            // (which ignored a missing sha256) never gets an unverifiable install, and no phone gets an APK for
+            // another CPU.
             payload = InstallPayloadBuilder.build(app.getPkg().trim(), app.getVersionCode(), url, app.getParts());
             problem = e.getMessage();
             logger.warn("Not installing {} on device {}: {}", app.getPkg(), device.getNumber(), problem);
@@ -239,10 +240,15 @@ public class ConfigAppInstaller {
         if (universal != null) {
             return universal;
         }
-        throw new IllegalArgumentException(abis.isEmpty()
-                ? "this version has an APK per CPU and the device hasn't reported its CPU yet: upload a universal APK"
-                : "this version has no APK for the device's CPU (" + abis.get(0) + "): upload a universal APK or one"
-                        + " for " + abis.get(0));
+        if (abis.isEmpty()) {
+            throw new IllegalArgumentException("this version has an APK per CPU and the device hasn't reported its CPU"
+                    + " yet: upload a universal APK, or run Install configuration apps once the device has checked in");
+        }
+        // Only these two CPUs can have an APK of their own; for any other, a universal APK is the way.
+        String abi = abis.contains("arm64-v8a") ? "arm64-v8a" : abis.contains("armeabi-v7a") ? "armeabi-v7a" : null;
+        throw new IllegalArgumentException("this version has no APK for the device's CPU (" + abis.get(0)
+                + "): upload a universal APK" + (abi == null ? "" : " or one for " + abi)
+                + ", then run Install configuration apps");
     }
 
     /** The ABIs in the device's last telemetry (hardware.abis, most preferred first); empty when it reported none. */

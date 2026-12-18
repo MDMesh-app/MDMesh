@@ -249,6 +249,22 @@ public class ConfigAppInstallerTest {
     }
 
     @Test
+    public void theApkForTheCpuIsSentOverTheUniversalApk() throws Exception {
+        perCpuApp(UNIVERSAL, ARM64, ARMEABI, "armeabi-v7a", "armeabi");
+        assertEquals(ARMEABI, sentUrl());
+    }
+
+    /** A bundle installs its parts, whatever per-CPU APKs its row also names. */
+    @Test
+    public void aBundleSendsItsPartsNotAPerCpuApk() throws Exception {
+        perCpuApp(null, ARM64, null, "armeabi-v7a", "armeabi");
+        dao.apps.get(0).setParts("[{\"url\":\"http://mdm.lan:8080/files/base.apk\"}]");
+        assertEquals(1, installer.enqueueConfigApps(device).getQueued());
+        assertEquals("http://mdm.lan:8080/files/base.apk", payload(0).get("parts").get(0).get("url").asText());
+        assertNull(payload(0).get("url"));
+    }
+
+    @Test
     public void withNoApkForTheCpuTheUniversalApkIsSent() throws Exception {
         perCpuApp(UNIVERSAL, ARM64, null, "armeabi-v7a", "armeabi");
         assertEquals(UNIVERSAL, sentUrl());
@@ -264,6 +280,13 @@ public class ConfigAppInstallerTest {
     public void withNoApkForTheCpuAndNoUniversalApkTheInstallFails() throws Exception {
         perCpuApp(null, ARM64, null, "armeabi-v7a", "armeabi");
         assertNotSent("upload a universal APK or one for armeabi-v7a");
+    }
+
+    /** Only ARM CPUs can have an APK of their own, so another CPU is told to upload a universal APK only. */
+    @Test
+    public void anotherCpuIsToldToUploadAUniversalApk() throws Exception {
+        perCpuApp(null, ARM64, ARMEABI, "x86_64", "x86");
+        assertNotSent("no APK for the device's CPU (x86_64): upload a universal APK, then run Install configuration apps");
     }
 
     @Test

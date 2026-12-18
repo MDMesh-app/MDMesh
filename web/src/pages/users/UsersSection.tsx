@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { useAuth } from '../../auth/AuthContext';
 import {
   deleteRole,
@@ -30,7 +31,10 @@ import {
   Table,
   TabPanel,
   Tabs,
+  isRowClick,
+  noShiftSelect,
   useStickyValue,
+  useTableFits,
   useToast,
   type MenuItem,
 } from '../../ui';
@@ -38,6 +42,7 @@ import { loneButtonItem } from '../../ui/loneAction';
 import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
 import { UserEditor } from './UserEditor';
 import { RoleEditor } from './RoleEditor';
+import { usersMessages as m } from './messages';
 import './UsersSection.css';
 
 type Snapshot = {
@@ -51,6 +56,14 @@ type Deleting = { kind: 'user' | 'role'; id: number; name: string };
 type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
+/** What the account reaches, as one line. */
+const accessText = (u: ManagedUser) =>
+  `${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
+    u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
+  }`;
+
+/** Parts of a stacked row's line, joined by " · " (an empty part is left out). */
+const joined = (...parts: Array<string | undefined>) => parts.filter(Boolean).join('\u00a0· ');
 
 /**
  * A cell's text, wrapped in full when its column is narrow. One long word (an email, a login, a host) breaks after its
@@ -216,6 +229,8 @@ export function UsersSection({
     setDeleting(null);
     setDeletePassword('');
   };
+  const intl = useIntl();
+  const [usersBox, tableFits] = useTableFits();
   if (!capabilities.users) return null;
   const needle = q.trim().toLowerCase();
   const rolesTab = tab === 'roles' && !!data?.capabilities.roles;
@@ -243,17 +258,66 @@ export function UsersSection({
     { key: 'delete', label: 'Delete', textValue: 'Delete', danger: true, onSelect: () => askDelete('role', r.id!, r.name) },
   ];
 
+  const shownUsers = data
+    ? data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))
+    : [];
+  const noUsers = <EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />;
+  const openUser = (u: ManagedUser) => {
+    if (userActions(u).length) editUser(u);
+  };
+  const badges = (u: ManagedUser) => (
+    <>
+      {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
+      {beyondReach(u) ? (
+        <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
+          Beyond your access
+        </Badge>
+      ) : null}
+    </>
+  );
+
+  const usersLabel = intl.formatMessage(m.users);
+  // Where the table doesn't fit (a phone, or a narrow window with the sidebar): a row each, its text wrapped in full:
+  // the name, then the login and email, then the role and access.
+  const usersRows =
+    shownUsers.length === 0 ? (
+      noUsers
+    ) : (
+      <ul className="v2-users-rows" aria-label={usersLabel}>
+        {shownUsers.map((u) => (
+          <li
+            key={u.id}
+            className="v2-users-row"
+            onMouseDown={noShiftSelect}
+            onClick={(e) => {
+              if (isRowClick(e)) openUser(u);
+            }}
+          >
+            <span className="v2-users-row__text">
+              <span className="v2-users-row__name">
+                <span>{u.name || u.login}</span>
+                {badges(u)}
+              </span>
+              {u.name || u.email ? (
+                <span className="v2-users-row__meta">{joined(u.name ? u.login : undefined, u.email)}</span>
+              ) : null}
+              <span className="v2-users-row__meta">{joined(u.userRole?.name, accessText(u))}</span>
+            </span>
+            <RowActions name={u.login} items={userActions(u)} />
+          </li>
+        ))}
+      </ul>
+    );
+
   const usersTable = data ? (
     <Table
       minWidth={600}
-      aria-label="Users"
+      aria-label={usersLabel}
       className="v2-users-table"
-      empty={<EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />}
+      empty={noUsers}
       rowKey={(u) => u.id!}
-      rows={data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))}
-      onRowClick={(u) => {
-        if (userActions(u).length) editUser(u);
-      }}
+      rows={shownUsers}
+      onRowClick={openUser}
       columns={[
         {
           key: 'user',
@@ -263,12 +327,7 @@ export function UsersSection({
             <span className="v2-users-who">
               <span className="v2-users-who__line">
                 <CellText text={u.name || u.login} />
-                {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
-                {beyondReach(u) ? (
-                  <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
-                    Beyond your access
-                  </Badge>
-                ) : null}
+                {badges(u)}
               </span>
               {u.name ? <CellText text={u.login} sub /> : null}
             </span>
@@ -280,13 +339,7 @@ export function UsersSection({
           key: 'access',
           header: 'Access',
           className: 'v2-users-col v2-users-col--wide',
-          cell: (u) => (
-            <CellText
-              text={`${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
-                u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
-              }`}
-            />
-          ),
+          cell: (u) => <CellText text={accessText(u)} />,
         },
         {
           key: 'actions',
@@ -299,6 +352,7 @@ export function UsersSection({
       ]}
     />
   ) : null;
+  const usersView = data ? <div ref={usersBox}>{tableFits ? usersTable : usersRows}</div> : null;
 
   const rolesTable = data ? (
     <Table
@@ -393,11 +447,11 @@ export function UsersSection({
                     {rolesTable}
                   </>
                 ) : (
-                  usersTable
+                  usersView
                 )}
               </TabPanel>
             ) : (
-              usersTable
+              usersView
             )}
           </>
         ) : null}

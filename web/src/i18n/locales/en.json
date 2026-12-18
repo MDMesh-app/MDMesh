@@ -779,6 +779,10 @@
   "users.page.title": {
     "defaultMessage": "Users & roles"
   },
+  "users.page.users": {
+    "defaultMessage": "Users",
+    "description": "The name screen readers give the accounts table, or on a phone its list of rows"
+  },
   "whatsNew.dialog.since": {
     "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."
   },

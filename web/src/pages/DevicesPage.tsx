@@ -86,9 +86,10 @@ interface Sort {
   dir: SortDir;
 }
 
-/** Written, unscoped, by consoles up to 0.6: read as the fallback for a user with nothing saved yet. */
+/** Written, unscoped, by consoles up to 0.6: the first user with nothing saved takes them (useSavedView). */
 const OLD_VIEW_KEY = 'mdmesh-v2-devices-view';
 const OLD_PAGE_SIZE_KEY = 'mdmesh-v2-devices-page-size';
+const OLD_KEYS = [OLD_VIEW_KEY, OLD_PAGE_SIZE_KEY];
 const TABLE_PAGE_SIZES = [10, 50, 100] as const;
 /** Cards page: 12 fills 2-, 3- and 4-column grids evenly (shows 9 at 3 columns). */
 const CARDS_PAGE_SIZE = 12;
@@ -167,7 +168,7 @@ export function DevicesPage() {
   const bulkActions = useBulkActions();
 
   // The sort, view and page size this user left the page with.
-  const [look, saveLook] = useSavedView('devices', parseLook);
+  const [look, saveLook] = useSavedView('devices', parseLook, OLD_KEYS);
 
   // ---- view: URL ?view=cards wins, then the saved choice; narrow screens always get cards ----
   const narrow = useMediaQuery(NARROW_QUERY);

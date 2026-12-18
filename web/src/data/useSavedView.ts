@@ -43,32 +43,43 @@ export function field(raw: unknown, name: string): unknown {
     : undefined;
 }
 
+/** Saves `value` under `key`; false when storage is off or full. */
+function save(key: string, value: unknown): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The page's saved look and a setter that merges a change into it and saves it. `parse` gets what was stored (null
- * when nothing was) and returns a whole, valid look.
+ * when nothing was) and returns a whole, valid look. `oldKeys` are an older console's unscoped keys that `parse(null)`
+ * reads: the first user with nothing saved takes them into their own key, and they are removed.
+ *
+ * The key is fixed for the page's life: ProtectedRoute mounts the pages afresh when another user signs in.
  */
-export function useSavedView<T extends object>(page: string, parse: (raw: unknown) => T): [T, (change: Partial<T>) => void] {
+export function useSavedView<T extends object>(
+  page: string,
+  parse: (raw: unknown) => T,
+  oldKeys: readonly string[] = [],
+): [T, (change: Partial<T>) => void] {
   const { user } = useAuth();
   const key = user ? savedViewKey(user.id, page) : null;
-  const [saved, setSaved] = useState(() => ({ key, value: parse(readJson(key)) }));
-  // Another user signed in while the page stayed mounted: read theirs. State updated while rendering: React renders
-  // again at once.
-  let current = saved;
-  if (saved.key !== key) {
-    current = { key, value: parse(readJson(key)) };
-    setSaved(current);
-  }
-  const update = (change: Partial<T>) =>
-    setSaved((prev) => {
-      const value = { ...prev.value, ...change };
-      if (prev.key) {
-        try {
-          localStorage.setItem(prev.key, JSON.stringify(value));
-        } catch {
-          /* storage off or full: the choice lasts while the page is open */
-        }
-      }
-      return { key: prev.key, value };
-    });
-  return [current.value, update];
+  const [value, setValue] = useState(() => {
+    const stored = readJson(key);
+    const look = parse(stored);
+    if (key && stored === null && oldKeys.some((k) => readStorage(k) !== null) && save(key, look)) {
+      for (const k of oldKeys) localStorage.removeItem(k);
+    }
+    return look;
+  });
+  const update = (change: Partial<T>) => {
+    setValue((prev) => ({ ...prev, ...change }));
+    // Into what is saved now, not this tab's copy: another tab's choice of another field stays. Storage off or full:
+    // the choice lasts while the page is open.
+    if (key) save(key, { ...parse(readJson(key)), ...change });
+  };
+  return [value, update];
 }

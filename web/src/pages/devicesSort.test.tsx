@@ -2,8 +2,9 @@
 // recently seen); a header sorts, again reverses; the Sort picker under Filter goes back; the sort, view and page size
 // are saved per signed-in user (data/useSavedView.ts), and the URL's view wins over the saved one.
 // Rendered through the real routes, against a stubbed API.
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
 import { savedViewKey } from '../data/useSavedView';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
@@ -56,6 +57,14 @@ const sortPicker = () => {
 };
 
 afterEach(() => vi.restoreAllMocks());
+
+const saved = (user: AuthUser) => JSON.parse(localStorage.getItem(savedViewKey(user.id, 'devices')) ?? 'null') as unknown;
+
+/** Another tab of this browser signs in as `user`: AuthProvider hears it through the `storage` event. */
+function otherTabSignsIn(user: AuthUser) {
+  localStorage.setItem('hmdm.admin.user', JSON.stringify(user));
+  act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'hmdm.admin.user', newValue: JSON.stringify(user) })));
+}
 
 describe('sorting Devices', () => {
   it.each([
@@ -121,9 +130,8 @@ describe('sorting Devices', () => {
     expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
   }, 40_000);
 
-  it('ignores saved data it can’t read, and takes the old view key while nothing is saved', async () => {
+  it('ignores saved data it can’t read', async () => {
     localStorage.setItem(savedViewKey(ROLES.admin.id, 'devices'), '{"sort":{"key":5},"view":"grid","pageSize":7}');
-    localStorage.setItem('mdmesh-v2-devices-view', 'cards');
     await open();
     expect(isCards()).toBe(false);
     expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
@@ -132,7 +140,44 @@ describe('sorting Devices', () => {
 
     localStorage.setItem(savedViewKey(ROLES.admin.id, 'devices'), 'not json');
     await open();
+    expect(isCards()).toBe(false);
+  }, SLOW);
+
+  it('moves the old shared view into the first user’s saved look, once', async () => {
+    localStorage.setItem('mdmesh-v2-devices-view', 'cards');
+    localStorage.setItem('mdmesh-v2-devices-page-size', '50');
+    await open();
     expect(isCards()).toBe(true);
+    expect(saved(ROLES.admin)).toEqual({ sort: null, view: 'cards', pageSize: 50 });
+    expect(localStorage.getItem('mdmesh-v2-devices-view')).toBeNull();
+    expect(localStorage.getItem('mdmesh-v2-devices-page-size')).toBeNull();
+    cleanup();
+
+    // Another user of this browser starts from the defaults, not from the old shared view.
+    await open('/devices', ROLES.user);
+    expect(isCards()).toBe(false);
+  }, SLOW);
+
+  it('a change keeps what another tab saved for the other fields', async () => {
+    await open();
+    // Another tab, open alongside, sorts by name.
+    localStorage.setItem(savedViewKey(ROLES.admin.id, 'devices'), JSON.stringify({ sort: { key: 'name', dir: 'ascending' }, view: 'table', pageSize: 10 }));
+    fireEvent.click(main().getByRole('radio', { name: /Cards/ }));
+    expect(saved(ROLES.admin)).toEqual({ sort: { key: 'name', dir: 'ascending' }, view: 'cards', pageSize: 10 });
+  }, SLOW);
+
+  it('another tab signing in as someone else shows their look, and saves under their name', async () => {
+    await open();
+    fireEvent.click(main().getByRole('button', { name: 'Device' }));
+    expect(saved(ROLES.admin)).toEqual({ sort: { key: 'name', dir: 'ascending' }, view: 'table', pageSize: 10 });
+
+    otherTabSignsIn(ROLES.user);
+    await settled();
+    expect(await main().findAllByText('Bravo', {}, LOAD)).toBeTruthy();
+    expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
+    fireEvent.click(main().getByRole('button', { name: 'Android' }));
+    expect(saved(ROLES.user)).toMatchObject({ sort: { key: 'android' } });
+    expect(saved(ROLES.admin)).toEqual({ sort: { key: 'name', dir: 'ascending' }, view: 'table', pageSize: 10 });
   }, SLOW);
 
   it('still sorts when storage refuses writes', async () => {
@@ -140,7 +185,15 @@ describe('sorting Devices', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
+    const uncaught: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      uncaught.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
     fireEvent.click(main().getByRole('button', { name: 'Device' }));
+    window.removeEventListener('error', onError);
     expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
+    expect(uncaught).toEqual([]);
   }, SLOW);
 });

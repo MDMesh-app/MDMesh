@@ -324,6 +324,7 @@ case "$SCENARIO" in
     settings_kept rollback
     continuity_after rollback
     extras_kept rollback
+    check "the $T2_FROM_REF installer keeps the error-page valve" "$(guest error-valves)" 1
     check_tomcat
     check_install rollback "$FROM_SHA"
     result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "e2e ${E2E_RESULT}; $(minutes "$T0") min"

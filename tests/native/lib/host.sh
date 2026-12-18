@@ -352,6 +352,8 @@ check_install() {
   if [ "$ref" = "$TO_SHA" ]; then
     check_tomcat
     check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
+    check "Tomcat's error pages leave out its version (one valve in server.xml)" \
+      "$(guest error-valves) $("$REPO/scripts/tomcat-error-pages.sh" "$API" || true)" "1 ok"
   fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
   if git -C "$REPO" cat-file -e "$ref:supervisor/updater.sh" 2>/dev/null; then check_update_lock; fi

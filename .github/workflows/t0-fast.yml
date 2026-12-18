@@ -62,9 +62,10 @@ jobs:
             # install/lib/ports.sh: it runs its reading of compose config.
             edge: docker/Caddyfile, docker/web.Dockerfile, docker/web-entrypoint.sh, docker/edge-peers.sh, docker/edge-caddy.sh, web/**, CHANGELOG.md, .dockerignore, docker-compose*.yml, docker/dev.env, scripts/edge-check.sh, install/lib/ports.sh, supervisor/apply.sh, DEPLOY.md, docs/proxies/**, release/image-digest.sh
             # The release images' Dockerfiles and entrypoints: where an Arm64-only break comes from (a base image, an Alpine
-            # package), with npm binaries via the fail-closed lockfiles, and the server's JVM flags and their check.
+            # package), with npm binaries via the fail-closed lockfiles, the server's JVM flags and their check, and the
+            # server image's server.xml edit.
             # Source changes alone don't trigger the arm64 job.
-            images: docker/**, .dockerignore, install/tomcat-setenv.sh, scripts/server-jvm-check.sh
+            images: docker/**, .dockerignore, install/tomcat-setenv.sh, install/tomcat-server.sed, scripts/server-jvm-check.sh
             # The installer scripts, and the signed manifest they and the supervisor read. Only the edge entry's cheap
             # quickstart.sh checks run on these, not its image work. README.md and DEPLOY.md carry the install commands
             # release-manifest-check.sh checks, docs/UPGRADING.md the PostgreSQL 18 one, and docs/TESTING-RC.md the

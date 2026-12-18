@@ -110,7 +110,8 @@ export function AppsCustom({
   /** The fraction of the file sent, while uploading. */
   const [progress, setProgress] = useState<number | undefined>(undefined);
   const upload = useRef<AbortController | null>(null);
-  // Leaving the page stops an upload, so nothing is hosted or added to the library after the admin has gone.
+  // Leaving the page stops an upload and every step after it (hosting the file, adding it to the library), so none
+  // runs after the admin has gone. A step already sent to the server still completes there.
   useEffect(() => () => upload.current?.abort(), []);
   /** Set by a click on Add or Deploy: from then on, each field says what it is missing. */
   const [tried, setTried] = useState(false);
@@ -210,7 +211,9 @@ export function AppsCustom({
     return { onProgress: setProgress, signal: upload.current.signal };
   }
 
-  function endUpload() {
+  /** Ends the upload `signal` belongs to, unless a newer one has replaced it. */
+  function endUpload(signal: AbortSignal) {
+    if (upload.current?.signal !== signal) return;
     upload.current = null;
     setUploading(false);
     setProgress(undefined);
@@ -234,6 +237,8 @@ export function AppsCustom({
     const options = startUpload(f);
     try {
       const up = await uploadApk(f, options);
+      // Each step checks the upload is still wanted: cancelled, replaced by another file, or the page left.
+      if (options.signal.aborted) return;
       const fd = up.fileDetails;
       setVersion(fd?.version ?? ''); // per file: never carry the previous file's version over (#69)
       if (fd) {
@@ -245,6 +250,7 @@ export function AppsCustom({
       setFile({ name: f.name, size: f.size, read: true });
       try {
         const committed = await commitUpload(up.serverPath);
+        if (options.signal.aborted) return;
         if (committed.url) {
           setUrl(committed.url);
           setHostedUrl(committed.url);
@@ -260,10 +266,12 @@ export function AppsCustom({
                 versionCode: fd.versionCode,
                 type: 'app', // applications.type is NOT NULL: send it explicitly so the save can't fail
               });
+              if (options.signal.aborted) return;
               setSavedAppId(saved.id); // enables the deploy dialog's "Add to a configuration"
               onLibraryChanged();
               toast.push('ok', 'APK ready', 'Hosted, added to your Library — review and deploy.');
             } catch {
+              if (options.signal.aborted) return;
               // Most likely it's already in the Library (same package+version). Reuse that entry so it stays
               // assignable to a configuration instead of silently dropping it (#60: never a second row).
               const existing = (await listApplications(fd.pkg).catch(() => [])).find((a) => a.pkg === fd.pkg);
@@ -281,13 +289,15 @@ export function AppsCustom({
           toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
         }
       } catch {
+        if (options.signal.aborted) return;
         toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
       }
     } catch (e) {
+      if (upload.current?.signal !== options.signal) return;
       if (!options.signal.aborted) toast.push('err', 'Upload failed', errorText(e));
       setFile(null);
     } finally {
-      endUpload();
+      endUpload(options.signal);
     }
   }
 
@@ -297,6 +307,8 @@ export function AppsCustom({
     const options = startUpload(f);
     try {
       const b = await uploadBundle(f, options);
+      // The server hosts a bundle's parts as it unpacks them; leaving now only stops the library entry.
+      if (options.signal.aborted) return;
       setBundle(b);
       setUrl('');
       setSha('');
@@ -324,19 +336,22 @@ export function AppsCustom({
                   parts: JSON.stringify(b.parts.map((p) => ({ url: p.url, sha256: p.sha256, name: p.name }))),
                 },
           );
+          if (options.signal.aborted) return;
           setSavedAppId(saved.id);
           onLibraryChanged();
         } catch {
+          if (options.signal.aborted) return;
           // Non-fatal: still deployable via push-now; may already be in the Library.
         }
       }
       const splits = `${b.parts.length} split${b.parts.length === 1 ? '' : 's'} hosted`;
       toast.push('ok', 'Bundle ready', canAdd ? `${splits} — added to your Library.` : `${splits}.`);
     } catch (e) {
+      if (upload.current?.signal !== options.signal) return;
       if (!options.signal.aborted) toast.push('err', 'Bundle upload failed', bundleErrorText(e));
       setFile(null);
     } finally {
-      endUpload();
+      endUpload(options.signal);
     }
   }
 

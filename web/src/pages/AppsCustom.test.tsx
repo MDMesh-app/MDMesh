@@ -2,7 +2,7 @@
 // which the server couldn't host is a warning, not a success. An upload shows how far it got and can be cancelled. A
 // click on Add or Deploy with something missing says so under the field and moves focus there, with no toast.
 // Rendered through the real routes against a stubbed API.
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { stubApi as StubApi } from '../test/console';
 import { AppRoutes } from '../App';
@@ -78,6 +78,47 @@ describe('Custom APK upload', () => {
     await settled();
     expect(toasts()).toHaveLength(0);
     expect(posted(api, '/web-ui-files/update')).toHaveLength(0);
+  });
+
+  it('a second file chosen while one uploads keeps its own progress and Cancel', async () => {
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner.apk' }));
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation((input, init) =>
+      String(input).endsWith('/web-ui-files') ? new Promise<Response>(() => {}) : answer(input, init),
+    );
+    await drop('scanner.apk');
+    await main().findByText('50%');
+    // The page blocks this while busy; the input itself still takes a file, so the code must cope.
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(['PK'], 'reader.apk')] } });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(main().getByText('50%').parentElement?.textContent).toBe('Uploading reader.apk50%');
+    fireEvent.click(main().getByRole('button', { name: 'Cancel' }));
+    expect(await main().findByRole('button', { name: 'Choose a file' })).toBeTruthy();
+    await settled();
+  });
+
+  it.each([
+    ['while the file is sent', '/web-ui-files'],
+    ['while the file is hosted', '/web-ui-files/update'],
+  ])('leaving the page %s hosts nothing more and adds nothing to the library', async (_, held) => {
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner.apk' }));
+    const answer = api.getMockImplementation()!;
+    let release = () => {};
+    api.mockImplementation((input, init) =>
+      String(input).endsWith(held)
+        ? new Promise<Response>((done) => (release = () => done(answer(input, init))))
+        : answer(input, init),
+    );
+    await drop('scanner.apk');
+    await waitFor(() => expect(api.mock.calls.some(([url]) => String(url).endsWith(held))).toBe(true));
+    fireEvent.click(screen.getByRole('link', { name: 'Devices' }));
+    await screen.findByRole('heading', { name: 'Devices', level: 1 });
+    release();
+    await settled();
+    expect(posted(api, '/web-ui-files/update')).toHaveLength(held === '/web-ui-files' ? 0 : 1);
+    expect(posted(api, '/applications/android')).toHaveLength(0);
+    expect(toasts()).toHaveLength(0);
   });
 
   it('a missing file is said under the drop zone, with focus on Choose a file', async () => {

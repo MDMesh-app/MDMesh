@@ -26,8 +26,9 @@
 #                      clone's ("A → 99.0.0", never "99.0.0 → 99.0.0"). Its v99.0.0 carries the rig's release key
 #                      (a clone on it verifies the release with its own key), so its agent APK is not verified
 #             rollback the code under test, then T2_FROM_REF's installer over it: it must keep data, settings, Tomcat
-#             nosystemd  the code under test on a host without systemd (PostgreSQL started first), then a re-run: the
-#                      installer starts Tomcat itself, and Tomcat must not keep the update lock the run holds
+#             nosystemd  the code under test on a host without systemd, first with PostgreSQL stopped (nothing starts
+#                      it there), then with it read-only: each install must stop and say why on screen. Then the install
+#                      and a re-run: the installer starts Tomcat itself, and Tomcat must not keep the update lock it holds
 #
 # Environment (optional unless said):
 #   T2_FROM_REF   the release to upgrade from (required by upgrade, killed and rollback). CI passes the latest release.
@@ -185,8 +186,20 @@ case "$SCENARIO" in
     # The installer starts Tomcat with catalina.sh, a daemon: one that kept the run's update lock (fd 9) would refuse
     # every later ./setup.sh for as long as it runs. No admin sign-in or e2e here: check_install reads the units.
     start_container "$NAME" "$IMAGE" nosystemd
-    guest pg-start > "$OUT/pg-start.out" 2>&1 || die "could not start PostgreSQL (see $OUT/pg-start.out)"
     prepare_checkout "$TO_SHA"
+    # apt installs PostgreSQL, and nothing starts it: the install must stop at its Database step and say why on screen.
+    rc=0; run_install pg-stopped || rc=$?
+    check "the install with PostgreSQL stopped exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
+    check "it says on screen that PostgreSQL isn't running" "$(on_screen pg-stopped "PostgreSQL isn't running: start it with pg_ctlcluster [0-9]+ main start, then re-run")" yes
+    guest pg-start > "$OUT/pg-start.out" 2>&1 || die "could not start PostgreSQL (see $OUT/pg-start.out)"
+    # A command that fails inside a step whose output goes to the install log (the role's CREATE USER, refused here)
+    # must still show the abort and the error on screen.
+    guest pg-read-only on
+    rc=0; run_install pg-read-only || rc=$?
+    guest pg-read-only off
+    check "the install with PostgreSQL read-only exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
+    check "it shows the abort on screen" "$(on_screen pg-read-only '✗ install aborted')" yes
+    check "and the error from the log" "$(on_screen pg-read-only 'read-only transaction')" yes
     for label in install rerun; do   # the re-run keeps the port and the base URL the install has
       omit=$([ "$label" = rerun ] && echo 1 || echo 0)
       rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit run_install "$label" || rc=$?

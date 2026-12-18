@@ -16,6 +16,8 @@
 #                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
 #   pg-start                       PostgreSQL installed and started with its init script, as on a host without systemd
 #                                  (where nothing else starts it)
+#   pg-read-only on|off            every new PostgreSQL session read-only (on) or not (off), so that a write the
+#                                  installer makes fails where it makes it
 #   update-locked <out> <repo>     the same update while another updater holds the install's update lock
 #   update-lock                    the update lock (the checkout's .update.lock): its owner and mode, then "free" when no
 #                                  process has it open and it can be taken, else "held" and who has it open; or "missing"
@@ -279,6 +281,13 @@ cmd_pg_start() {
   apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql > /dev/null && service postgresql start
 }
 
+cmd_pg_read_only() {
+  local sql="ALTER SYSTEM SET default_transaction_read_only = on"
+  [ "$1" = on ] || sql="ALTER SYSTEM RESET default_transaction_read_only"
+  ( cd / && runuser -u postgres -- env PGOPTIONS='-c default_transaction_read_only=off' \
+      psql -X -q -v ON_ERROR_STOP=1 -c "$sql" -c 'SELECT pg_reload_conf()' > /dev/null )
+}
+
 # cmd_update_locked OUT REPO: cmd_update while another updater (flock(1) here) holds the update lock, as a one-click
 # update, Roll back or another ./setup.sh would (supervisor/updater.sh). -o: the update itself gets no lock fd.
 cmd_update_locked() { flock -n -E 98 -o "$CHECKOUT/.update.lock" bash "$0" update "$@"; }
@@ -496,7 +505,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|pg-read-only|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

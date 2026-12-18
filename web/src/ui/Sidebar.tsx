@@ -1,9 +1,13 @@
-import { createElement, useState } from 'react';
-import { useIntl } from 'react-intl';
+import { createElement, Fragment, useId, useRef, useState } from 'react';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
-import { useTheme } from './theme';
+import { serverAddress } from '../api/client';
+import { roleLabel } from '../auth/roleLabel';
+import type { NavItemContribution } from '../ext/types';
+import { ChangePasswordModal } from '../pages/settings/ChangePasswordModal';
+import { THEME_PREFERENCES, themeMessages, useTheme, type ThemePreference } from './theme';
 import type { UpdateStatus } from '../api/updates';
 import { useSupervisor } from '../data/useSupervisor';
 import {
@@ -20,7 +24,7 @@ import { useContributions } from '../ext/useContributions';
 import { paths, UPDATES_HREF } from '../routes';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { usePrefetchRoute } from '../ext/usePrefetchRoute';
-import { IconChevronDown, IconMoon, IconSignOut, IconSun } from './icons';
+import { IconChevronsUpDown } from './icons';
 import { cx } from './cx';
 import './Menu.css';
 import './Sidebar.css';
@@ -139,49 +143,121 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
   );
 }
 
-/** The signed-in user's row: their login, and a menu with the theme switch and Sign out. */
+const accountMessages = defineMessages<Record<'account' | 'theme' | 'changePassword' | 'signOut', NoMessageValues>>({
+  account: { id: 'sidebar.account', defaultMessage: 'Account:', description: 'Read before the user’s name' },
+  theme: { id: 'sidebar.account.theme', defaultMessage: 'Theme' },
+  changePassword: { id: 'sidebar.account.changePassword', defaultMessage: 'Change password' },
+  signOut: { id: 'sidebar.account.signOut', defaultMessage: 'Sign out' },
+});
+
+function hostOf(address: string): string {
+  try {
+    return new URL(address).host;
+  } catch {
+    return address;
+  }
+}
+
+/**
+ * The signed-in user's row (name and role), and its menu: the server you are signed in to, the theme (Light, Dark,
+ * or Match system, as in Settings), Change password and Sign out.
+ */
 function AccountMenu() {
+  const intl = useIntl();
   const { user, signOut } = useAuth();
-  const { theme, toggleTheme } = useTheme();
-  const nextTheme = theme === 'dark' ? 'light' : 'dark';
+  const { preference, setPreference } = useTheme();
   const name = user?.login || user?.name || '—';
+  const role = roleLabel(intl, user);
   const [open, setOpen] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwSession, setPwSession] = useState(0);
+  // Change password opens once the menu has closed and focus is back on this row, so the dialog returns it here.
+  const pwNext = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const themeLabel = useId();
+  const whoId = useId();
   return (
-    <DM.Root modal={false} open={open} onOpenChange={setOpen}>
-      <DM.Trigger
-        className="v2-account"
-        onClick={(e) => {
-          // A click with no pointer behind it (a screen reader's activation) toggles, as on Menu.
-          if (e.detail === 0) setOpen((o) => !o);
-        }}
-      >
-        <span className="v2-account__avatar" aria-hidden="true">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="v2-account__name">
-          <span className="v2-visually-hidden">Account: </span>
-          {name}
-        </span>
-        <IconChevronDown />
-      </DM.Trigger>
-      <DM.Portal>
-        <DM.Content className="v2-menu__popup" side="top" align="start" sideOffset={4} collisionPadding={8} loop>
-          <DM.Item className="v2-menu__item" onSelect={toggleTheme}>
-            <span className="v2-menu__icon" aria-hidden="true">
-              {theme === 'dark' ? <IconSun /> : <IconMoon />}
+    <>
+      <DM.Root modal={false} open={open} onOpenChange={setOpen}>
+        <DM.Trigger
+          ref={trigger}
+          className="v2-account"
+          onClick={(e) => {
+            // A click with no pointer behind it (a screen reader's activation) toggles, as on Menu.
+            if (e.detail === 0) setOpen((o) => !o);
+          }}
+        >
+          <span className="v2-account__avatar" aria-hidden="true">
+            {name.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="v2-account__who">
+            <span className="v2-account__name">
+              <span className="v2-visually-hidden">{intl.formatMessage(accountMessages.account)} </span>
+              {name}
             </span>
-            Switch to {nextTheme} mode
-          </DM.Item>
-          <DM.Separator className="v2-menu__sep" />
-          <DM.Item className="v2-menu__item" onSelect={() => void signOut()}>
-            <span className="v2-menu__icon" aria-hidden="true">
-              <IconSignOut />
-            </span>
-            Sign out
-          </DM.Item>
-        </DM.Content>
-      </DM.Portal>
-    </DM.Root>
+            {role ? (
+              <span className="v2-account__role">
+                <span className="v2-visually-hidden">, </span>
+                {role}
+              </span>
+            ) : null}
+          </span>
+          <IconChevronsUpDown />
+        </DM.Trigger>
+        <DM.Portal>
+          <DM.Content
+            className="v2-menu__popup v2-acctmenu"
+            side="top"
+            align="start"
+            sideOffset={8}
+            collisionPadding={8}
+            loop
+            // The server is said with the menu: arrow keys never land on it.
+            aria-describedby={whoId}
+            onCloseAutoFocus={(e) => {
+              if (!pwNext.current) return;
+              pwNext.current = false;
+              e.preventDefault();
+              trigger.current?.focus();
+              setPwSession((n) => n + 1);
+              setPwOpen(true);
+            }}
+          >
+            <DM.Label id={whoId} className="v2-acctmenu__who">
+              <FormattedMessage
+                id="sidebar.account.signedInTo"
+                defaultMessage="Signed in to {host}"
+                values={{ host: <code className="v2-acctmenu__host">{hostOf(serverAddress())}</code> }}
+              />
+            </DM.Label>
+            <div className="v2-acctmenu__theme">
+              <span id={themeLabel}>{intl.formatMessage(accountMessages.theme)}</span>
+              <DM.RadioGroup
+                className="v2-acctmenu__seg"
+                aria-labelledby={themeLabel}
+                value={preference}
+                onValueChange={(v) => setPreference(v as ThemePreference)}
+              >
+                {THEME_PREFERENCES.map((t) => (
+                  // The menu stays open, so the choice shows at once, as on a segmented control.
+                  <DM.RadioItem key={t} value={t} className="v2-acctmenu__segitem" onSelect={(e) => e.preventDefault()}>
+                    {intl.formatMessage(themeMessages[t])}
+                  </DM.RadioItem>
+                ))}
+              </DM.RadioGroup>
+            </div>
+            <DM.Item className="v2-menu__item" disabled={!user} onSelect={() => (pwNext.current = true)}>
+              {intl.formatMessage(accountMessages.changePassword)}
+            </DM.Item>
+            <DM.Separator className="v2-menu__sep" />
+            <DM.Item className="v2-menu__item" onSelect={() => void signOut()}>
+              {intl.formatMessage(accountMessages.signOut)}
+            </DM.Item>
+          </DM.Content>
+        </DM.Portal>
+      </DM.Root>
+      <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
+    </>
   );
 }
 
@@ -192,8 +268,15 @@ export interface SidebarProps {
   className?: string;
 }
 
+const groupMessages = defineMessages<Record<NavGroup, NoMessageValues>>({
+  fleet: { id: 'sidebar.group.fleet', defaultMessage: 'Fleet', description: 'Sidebar group: the devices and what runs on them' },
+  admin: { id: 'sidebar.group.admin', defaultMessage: 'Admin', description: 'Sidebar group: people and the server' },
+});
+type NavGroup = NonNullable<NavItemContribution['group']>;
+const GROUPS: readonly NavGroup[] = ['fleet', 'admin'];
+
 /**
- * The left column: wordmark, main nav (--nav-item rows; hovering or focusing one starts loading its page), the
+ * The left column: wordmark, main nav in two labelled groups (Fleet, then Admin) (--nav-item rows; hovering or focusing one starts loading its page), the
  * server-update card when there is one, and the account row (theme and sign out in its menu).
  * The nav is the registry's `nav.item` slot (core's items are ext/core/nav.ts), filtered by the user's role.
  */
@@ -205,6 +288,8 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
   // supervisor is unreachable.
   const supervisor = useSupervisor();
   const update = supervisor.reachable ? supervisor.status : null;
+  const intl = useIntl();
+  const uid = useId();
 
   return (
     <nav id={id} aria-label="Main" className={cx('v2-sidebar', className)}>
@@ -212,32 +297,48 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
         <Wordmark />
       </Link>
       <div className="v2-sidebar__nav">
-        {navItems.map((entry) => {
-          const { to, label, icon, badge } = entry.contribution;
+        {GROUPS.map((group) => {
+          const items = navItems.filter((e) => (e.contribution.group ?? 'fleet') === group);
+          if (items.length === 0) return null;
+          const labelId = `${uid}-${group}`;
           return (
-            <NavLink
-              key={entry.key}
-              to={to}
-              end={to === paths.overview}
-              className={({ isActive }) => cx('v2-navitem', isActive && 'is-active')}
-              onClick={onNavigate}
-              onPointerEnter={() => prefetch(to)}
-              onFocus={() => prefetch(to)}
-            >
-              <ExtensionBoundary entry={entry} fallback="none">
-                {createElement(icon)}
-              </ExtensionBoundary>
-              {badge ? (
-                <>
-                  <span className="v2-navitem__label">{label}</span>
-                  <ExtensionBoundary entry={entry} fallback="none">
-                    {createElement(badge)}
-                  </ExtensionBoundary>
-                </>
-              ) : (
-                label
-              )}
-            </NavLink>
+            <Fragment key={group}>
+              <span id={labelId} className="v2-sidebar__label">
+                {intl.formatMessage(groupMessages[group])}
+              </span>
+              {/* role="list": Safari drops a list's semantics when its markers are hidden. */}
+              <ul role="list" className="v2-sidebar__group" aria-labelledby={labelId}>
+                {items.map((entry) => {
+                  const { to, label, icon, badge } = entry.contribution;
+                  return (
+                    <li key={entry.key}>
+                      <NavLink
+                        to={to}
+                        end={to === paths.overview}
+                        className={({ isActive }) => cx('v2-navitem', isActive && 'is-active')}
+                        onClick={onNavigate}
+                        onPointerEnter={() => prefetch(to)}
+                        onFocus={() => prefetch(to)}
+                      >
+                        <ExtensionBoundary entry={entry} fallback="none">
+                          {createElement(icon)}
+                        </ExtensionBoundary>
+                        {badge ? (
+                          <>
+                            <span className="v2-navitem__label">{label}</span>
+                            <ExtensionBoundary entry={entry} fallback="none">
+                              {createElement(badge)}
+                            </ExtensionBoundary>
+                          </>
+                        ) : (
+                          label
+                        )}
+                      </NavLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Fragment>
           );
         })}
       </div>

@@ -82,6 +82,8 @@ export interface NavItemContribution extends Ordered {
    * plain component is fine here (a lazyComponent works too).
    */
   badge?: ComponentType;
+  /** The sidebar group it sits in, in its `order` place: Fleet (the default) or Admin, with Settings. */
+  group?: 'fleet' | 'admin';
 }
 
 /**

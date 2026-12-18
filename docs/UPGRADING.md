@@ -520,6 +520,9 @@ exited or credentials cleared while the older agent ran.
   any size, not units of the icon's old 12- to 24-unit grid, and a rule less specific than `.v2-icon` no longer
   applies. Pass `strokeWidth` instead. `IconClose` is 16 pixels by default, not 12: pass `size={12}` to keep it.
   `web/src/sdk/surface.icons.txt` lists each icon's default size and the line its `strokeWidth` draws.
+- **Console extensions: the sidebar has two groups, Fleet and Admin.** A nav item with no `group` goes in Fleet. One
+  ordered after Settings (`order` above `ORDER.navItem.settings`) used to show below Settings and now ends the Fleet
+  list: set `group: 'admin'` to keep it under Settings.
 
 ### v0.6.4
 

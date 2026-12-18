@@ -344,6 +344,7 @@ export interface NavItemContribution extends Ordered {
     icon: ComponentType<IconProps>;
     to: string;
     badge?: ComponentType;
+    group?: 'fleet' | 'admin';
 }
 export interface RoutePageContribution extends Base {
     slot: 'route.page';

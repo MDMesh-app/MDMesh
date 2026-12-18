@@ -188,6 +188,7 @@ describe('createRegistry: rejected contributions', () => {
   it.each([
     ['a page whose component is a plain object', { ...page('a', '/demo'), component: {} }, 'needs component (a component)'],
     ['a nav badge that is a string (it would render as a <hi> element)', { ...nav('a', '/demo'), badge: 'hi' }, 'badge must be a component'],
+    ['a nav group outside its values', { ...nav('a', '/demo'), group: 'tools' }, 'group must be one of "fleet", "admin"'],
     ['a device tab icon that is not a component', { ...tab, icon: '<svg/>' }, 'icon must be a component'],
     ['a section subtitle that is not text', { ...section('a'), subtitle: 5 }, 'subtitle must be a text'],
     ['a section validate that is not a function', { ...section('a'), validate: [] }, 'validate must be a function'],

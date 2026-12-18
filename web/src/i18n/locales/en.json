@@ -1,4 +1,17 @@
 {
+  "account.role.admin": {
+    "defaultMessage": "Admin"
+  },
+  "account.role.custom": {
+    "defaultMessage": "Custom role",
+    "description": "A role whose name can’t be shown"
+  },
+  "account.role.superAdmin": {
+    "defaultMessage": "Super admin"
+  },
+  "account.role.user": {
+    "defaultMessage": "User"
+  },
   "actions.passcodeReset.show": {
     "defaultMessage": "Show passcode"
   },
@@ -657,6 +670,40 @@
   },
   "settings.updates.updaterUpdating": {
     "defaultMessage": "The updater is updating itself to {version}."
+  },
+  "sidebar.account": {
+    "defaultMessage": "Account:",
+    "description": "Read before the user’s name"
+  },
+  "sidebar.account.changePassword": {
+    "defaultMessage": "Change password"
+  },
+  "sidebar.account.signOut": {
+    "defaultMessage": "Sign out"
+  },
+  "sidebar.account.signedInTo": {
+    "defaultMessage": "Signed in to {host}"
+  },
+  "sidebar.account.theme": {
+    "defaultMessage": "Theme"
+  },
+  "sidebar.group.admin": {
+    "defaultMessage": "Admin",
+    "description": "Sidebar group: people and the server"
+  },
+  "sidebar.group.fleet": {
+    "defaultMessage": "Fleet",
+    "description": "Sidebar group: the devices and what runs on them"
+  },
+  "theme.dark": {
+    "defaultMessage": "Dark"
+  },
+  "theme.light": {
+    "defaultMessage": "Light"
+  },
+  "theme.system": {
+    "defaultMessage": "Match system",
+    "description": "Follow the computer’s light or dark setting"
   },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."

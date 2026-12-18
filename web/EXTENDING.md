@@ -115,6 +115,8 @@ export function NetworkPage() {
   `/restaurants` and `/updates` are taken too. A first segment belongs to one extension.
 - A nav item must point at a path a `route.page` serves, and it shows only when that page would: it takes the page's
   `requires`. `badge` (optional) is a component rendered after the label, as Devices shows the fleet size.
+- `group` (optional) picks the sidebar group: `'fleet'` (the default, with Devices and Apps) or `'admin'` (with
+  Settings). Within a group, items keep their `order`.
 
 ### device.tab
 

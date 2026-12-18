@@ -262,6 +262,11 @@ export const IconClose = lucide(16, <>
 </>, 12);
 /** Lucide `chevron-down`. */
 export const IconChevronDown = lucide(12, <path d="m6 9 6 6 6-6" />, 12);
+/** Lucide `chevrons-up-down`. */
+export const IconChevronsUpDown = lucide(16, <>
+  <path d="m7 15 5 5 5-5" />
+  <path d="m7 9 5-5 5 5" />
+</>, 24);
 /** Lucide `eye`. */
 export const IconEye = lucide(15, <>
   <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />

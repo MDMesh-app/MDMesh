@@ -31,8 +31,8 @@ export interface StickySaveBarProps {
 }
 
 /**
- * Unsaved-changes bar: sticky 16px above the viewport bottom inside the content column, a floating bar (--elev-2,
- * --radius-control). `role="region"` named "Unsaved changes". While mounted it sets
+ * Unsaved-changes bar: sticky 16px above the viewport bottom inside the content column, a floating bar (--elev-float,
+ * --radius-card). `role="region"` named "Unsaved changes". While mounted it sets
  * scroll-padding-bottom so a focused field never hides under it (WCAG 2.4.11).
  */
 export function StickySaveBar({

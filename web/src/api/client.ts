@@ -114,30 +114,42 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     if ((e as Error).name !== 'AbortError') reportNetworkFailure(mark);
     throw new ApiError(UNREACHABLE, 'ERROR', 0);
   }
-  // While the server is down, the Docker edge hands every path to the supervisor, which answers with its recovery
-  // page (supervisor/server.js): a 200 HTML page where the REST API answers JSON is the server being away.
-  const recoveryPage = res.ok && /^text\/html/i.test(res.headers.get('content-type') ?? '');
-  if (PROXY_DOWN.has(res.status) || recoveryPage) {
+  reached(mark, res.status, res.headers.get('content-type'));
+  if (res.status === 401 || res.status === 403) return answer<T>(res.status, '');
+  return answer<T>(res.status, await res.text());
+}
+
+/**
+ * Throws UNREACHABLE for an answer that came from the way to the server rather than the server, and otherwise
+ * reports that the server answered. While the server is down, the Docker edge hands every path to the supervisor,
+ * which answers with its recovery page (supervisor/server.js): a 200 HTML page where the REST API answers JSON is the
+ * server being away.
+ */
+function reached(mark: number, status: number, contentType: string | null): void {
+  const recoveryPage = status >= 200 && status <= 299 && /^text\/html/i.test(contentType ?? '');
+  if (PROXY_DOWN.has(status) || recoveryPage) {
     reportNetworkFailure(mark);
-    throw new ApiError(UNREACHABLE, 'ERROR', res.status);
+    throw new ApiError(UNREACHABLE, 'ERROR', status);
   }
   reportAnswer();
+}
 
-  if (res.status === 401 || res.status === 403) {
+/** The data of an answer with this HTTP status and body, or the ApiError it stands for. */
+function answer<T>(status: number, text: string): T {
+  if (status === 401 || status === 403) {
     notifySessionExpired();
-    throw new ApiError('Not authenticated', 'ERROR', res.status);
+    throw new ApiError('Not authenticated', 'ERROR', status);
   }
 
-  if (!res.ok) {
+  if (status < 200 || status > 299) {
     throw new ApiError(
-      (res.status === 400 && (await badRequestMessage(res))) || (res.status >= 500 ? SERVER_FAILED : REFUSED),
+      (status === 400 && badRequestMessage(text)) || (status >= 500 ? SERVER_FAILED : REFUSED),
       'ERROR',
-      res.status,
+      status,
     );
   }
 
   // Most endpoints return the JSON envelope. Some (logout) return no body.
-  const text = await res.text();
   if (!text) {
     return undefined as unknown as T;
   }
@@ -147,13 +159,13 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     envelope = JSON.parse(text) as ApiEnvelope<T>;
   } catch {
     // e.g. an HTML error page from a proxy — surface it as an API error, not a crash.
-    throw new ApiError(UNREADABLE, 'ERROR', res.status);
+    throw new ApiError(UNREADABLE, 'ERROR', status);
   }
   if (envelope.status && envelope.status !== 'OK') {
     throw new ApiError(
       envelope.message ?? SERVER_FAILED,
       envelope.status,
-      res.status,
+      status,
       envelope.data ?? undefined,
     );
   }
@@ -161,13 +173,53 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 }
 
 /** The message of a 400 that carries the usual envelope (a refused configuration save says why), or null. */
-async function badRequestMessage(res: globalThis.Response): Promise<string | null> {
+function badRequestMessage(text: string): string | null {
   try {
-    const body = JSON.parse(await res.text()) as Partial<ApiEnvelope<unknown>>;
+    const body = JSON.parse(text) as Partial<ApiEnvelope<unknown>>;
     return typeof body.message === 'string' && body.message.trim() ? body.message : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * POST a form with XMLHttpRequest, which reports how much of the body has been sent (fetch can't). `onProgress`
+ * gets the fraction sent, 0 to 1. The answer is read as `request`'s is; an abort rejects as unreachable, so a caller
+ * that aborted checks its own signal.
+ */
+export function postFormWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (sent: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const mark = requestMark();
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      try {
+        reached(mark, xhr.status, xhr.getResponseHeader('content-type'));
+        resolve(answer<T>(xhr.status, xhr.responseText));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    const unreachable = () => new ApiError(UNREACHABLE, 'ERROR', 0);
+    xhr.onerror = () => {
+      reportNetworkFailure(mark);
+      reject(unreachable());
+    };
+    xhr.onabort = () => reject(unreachable());
+    if (signal?.aborted) return reject(unreachable());
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
 }
 
 export const apiClient = {

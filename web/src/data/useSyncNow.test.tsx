@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe('useSyncProgress', () => {
-  it('walks Sending, Waiting for the device, Checked in, Applying, then rests', async () => {
+  it('walks Sending, Waiting, Checked in, Applying, then rests', async () => {
     let answer: (v: { connected: boolean }) => void = () => {};
     sync.mockReturnValue(new Promise((r) => (answer = r)));
     const seen: SyncSeen = { loaded: true, updatedAt: 1_000, config: inSync };

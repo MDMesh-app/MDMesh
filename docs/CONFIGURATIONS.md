@@ -200,7 +200,7 @@ Where to look:
   A device without a live connection gets it at its next check-in. If it fails again, the hour starts over.
 - **Sync now** only makes the device check in. That sends the configuration to a device that is out of sync, but
   within the hour after a failure it doesn't send it again: use Retry apply. On the device's page the button says
-  how far it got: Sending, Waiting for the device, Checked in, then Applying while a configuration is on its way.
+  how far it got: Sending, Waiting (for the device to check in), Checked in, then Applying while a configuration is on its way.
 - **Not supported:** the device's agent or Android version can't apply that setting. Update the agent, or leave the
   setting Not managed for those devices.
 - **Applying for a long time:** the device is probably offline. It gets the configuration when it checks in.

@@ -179,7 +179,7 @@
     "defaultMessage": "Sending"
   },
   "device.sync.stage.waiting": {
-    "defaultMessage": "Waiting for the device"
+    "defaultMessage": "Waiting"
   },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."

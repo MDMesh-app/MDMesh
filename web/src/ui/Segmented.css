@@ -27,6 +27,20 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* The dropdown's unseen copy of the row (Segmented.tsx): laid out at its own width, inside a 0-wide clip, so it is
+   measured but neither seen, heard nor able to widen the page. */
+.v2 .v2-seg__measure {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.v2 .v2-seg__measure > .v2-seg {
+  width: max-content;
+  max-width: none;
+}
 .v2 .v2-seg__opt {
   display: inline-flex;
   flex: 0 0 auto;

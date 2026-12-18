@@ -41,37 +41,47 @@ export interface SegmentedProps<V extends SegmentValue> {
   id?: string;
 }
 
+/** The width a row of options needs: theirs, the gaps between them, and the track's padding and border. */
+function rowWidth(track: HTMLElement) {
+  const opts = Array.from(track.children);
+  const css = getComputedStyle(track);
+  const px = (v: string) => parseFloat(v) || 0;
+  return (
+    opts.reduce((w, o) => w + o.getBoundingClientRect().width, 0) +
+    px(css.columnGap) * Math.max(0, opts.length - 1) +
+    px(css.paddingLeft) + px(css.paddingRight) + px(css.borderLeftWidth) + px(css.borderRightWidth)
+  );
+}
+
 /**
- * Whether a segmented track fits its options, by measure: the options' own widths, gaps and the track's padding against
- * the width the track gets. Too narrow, it becomes a dropdown drawn at the options' width (capped by its container,
- * as the track is), so the box is the same size either way and the switch moves nothing; it turns back once that box
- * is as wide as the options need. Both directions run before the browser paints.
+ * Whether a segmented track fits its options, by measure: the width the options need against the width the track
+ * gets. Too narrow, it becomes a dropdown drawn at the options' width (capped by its container, as the track is), so
+ * the box is the same size either way and the switch moves nothing. The dropdown keeps an invisible copy of the row
+ * (`measure`) and re-measures it on every render, resize and font load, so it turns back as soon as the box is as wide
+ * as the options need. The two tests can't both hold at one width (the row goes when the box is short of the need by
+ * more than half a pixel, the dropdown when it isn't), so it never flips back and forth. Both run before paint.
  */
-function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>) {
+function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>, measure: RefObject<HTMLDivElement | null>) {
   const [state, setState] = useState<{ on: boolean; width?: number }>({ on: false });
   const check = useRef((_resized?: boolean) => {});
   // `resized`: called back by the observer, after layout but before paint, where only flushSync renders in time.
   check.current = (resized = false) => {
     const el = ref.current;
-    if (!el) return;
+    const row = state.on ? measure.current : el;
+    if (!el || !row) return;
     const box = el.getBoundingClientRect().width;
-    if (state.on) {
-      // Growing back may change the box's size, which the observer must see in the next frame, not this one.
-      if (state.width !== undefined && box >= state.width - 0.5) setState({ on: false });
-      return;
-    }
-    const opts = Array.from(el.children) as HTMLElement[];
-    const css = getComputedStyle(el);
-    const px = (v: string) => parseFloat(v) || 0;
-    const need =
-      opts.reduce((w, o) => w + o.getBoundingClientRect().width, 0) +
-      px(css.columnGap) * Math.max(0, opts.length - 1) +
-      px(css.paddingLeft) + px(css.paddingRight) + px(css.borderLeftWidth) + px(css.borderRightWidth);
+    const need = rowWidth(row);
     // A sub-pixel over is rounding, not an option past the edge.
-    if (need <= box + 0.5) return;
-    const next = { on: true, width: Math.ceil(need) };
-    if (resized) flushSync(() => setState(next));
-    else setState(next);
+    const fits = need <= box + 0.5;
+    let next: typeof state | null = null;
+    if (!state.on && !fits) next = { on: true, width: Math.ceil(need) };
+    else if (state.on && fits) next = { on: false };
+    // Still too narrow, but the options changed size (a font loaded, a count changed): the box follows them.
+    else if (state.on && Math.ceil(need) !== state.width) next = { on: true, width: Math.ceil(need) };
+    if (!next) return;
+    const set = next;
+    if (resized) flushSync(() => setState(set));
+    else setState(set);
   };
   useLayoutEffect(() => check.current());
   useLayoutEffect(() => {
@@ -79,8 +89,16 @@ function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>) {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => check.current(true));
     ro.observe(el);
+    if (measure.current) ro.observe(measure.current);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [ref, measure, state.on]);
+  useLayoutEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    if (!fonts?.addEventListener) return;
+    const run = () => check.current();
+    fonts.addEventListener('loadingdone', run);
+    return () => fonts.removeEventListener('loadingdone', run);
+  }, []);
   return state;
 }
 
@@ -108,7 +126,8 @@ export function Segmented<V extends SegmentValue>({
   void wrap;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);
-  const asSelect = useFitsOrSelect(track);
+  const measure = useRef<HTMLDivElement>(null);
+  const asSelect = useFitsOrSelect(track, measure);
   const selectedIndex = options.findIndex((o) => Object.is(o.value, value));
   const enabled = (i: number) => !disabled && !options[i]?.disabled;
   const firstEnabled = options.findIndex((_, i) => enabled(i));
@@ -137,7 +156,23 @@ export function Segmented<V extends SegmentValue>({
     onChange(options[next].value);
   };
 
-  const box = cx('v2-seg', `v2-seg--${size === 'lg' ? 'md' : size}`, className);
+  const sizeClass = `v2-seg--${size === 'lg' ? 'md' : size}`;
+  const box = cx('v2-seg', sizeClass, className);
+  const hasCount = (o: SegmentOption<V>) => o.count !== undefined && o.count !== null;
+  // An option's inside, the same in the row and in the dropdown's measuring copy of it.
+  const body = (o: SegmentOption<V>) => (
+    <>
+      {o.icon ? <span className="v2-seg__icon">{o.icon}</span> : null}
+      {hasCount(o) ? (
+        // One inline run, so label and count are a text space apart (boards), not the option's 6px icon gap.
+        <span>
+          {o.label} <span className="v2-seg__count">{o.count}</span>
+        </span>
+      ) : (
+        o.label
+      )}
+    </>
+  );
   // The same element in both forms, so the box keeps its size and place (and its resize observer) as it switches.
   if (asSelect.on) {
     return (
@@ -151,14 +186,39 @@ export function Segmented<V extends SegmentValue>({
           onChange={(e) => onChange(options[Number(e.target.value)].value)}
           {...aria}
         >
-          {options.map((o, i) => (
-            <option key={i} value={String(i)} disabled={o.disabled}>
-              {o.icon}
-              {o.label}
-              {o.count !== undefined && o.count !== null ? <span className="v2-seg__count"> {o.count}</span> : null}
-            </option>
-          ))}
+          {options.map((o, i) => {
+            const shown = (
+              <>
+                {o.icon}
+                {o.label}
+                {hasCount(o) ? <span className="v2-seg__count"> {o.count}</span> : null}
+              </>
+            );
+            // An option named apart from what it shows keeps that name here too, in the list and in the box.
+            return (
+              <option key={i} value={String(i)} disabled={o.disabled}>
+                {o.ariaLabel ? (
+                  <>
+                    <span className="v2-visually-hidden">{o.ariaLabel}</span>
+                    <span aria-hidden="true">{shown}</span>
+                  </>
+                ) : (
+                  shown
+                )}
+              </option>
+            );
+          })}
         </Select>
+        {/* The row as it would be drawn, unseen, so the dropdown knows when it fits again. */}
+        <div className="v2-seg__measure" aria-hidden="true">
+          <div ref={measure} className={cx('v2-seg', sizeClass)}>
+            {options.map((o, i) => (
+              <span key={i} className={cx('v2-seg__opt', i === selectedIndex && 'is-selected')}>
+                {body(o)}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -192,15 +252,7 @@ export function Segmented<V extends SegmentValue>({
             }}
             onKeyDown={(e) => onKeyDown(e, i)}
           >
-            {o.icon ? <span className="v2-seg__icon">{o.icon}</span> : null}
-            {o.count !== undefined && o.count !== null ? (
-              // One inline run, so label and count are a text space apart (boards), not the option's 6px icon gap.
-              <span>
-                {o.label} <span className="v2-seg__count">{o.count}</span>
-              </span>
-            ) : (
-              o.label
-            )}
+            {body(o)}
           </button>
         );
       })}

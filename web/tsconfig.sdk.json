@@ -4,7 +4,7 @@
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "removeComments": true,
+    "removeComments": false,
     "rootDir": "./src"
   },
   "files": ["src/sdk/index.ts", "src/vite-env.d.ts"],

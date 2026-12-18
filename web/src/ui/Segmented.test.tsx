@@ -1,6 +1,6 @@
 // A segmented control too narrow for its options is a dropdown with the same name, description, value and choices,
 // in a box of the same size; it turns back once the box is as wide as the options need.
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
 import { chooseOption } from '../test/select';
@@ -108,5 +108,33 @@ describe('Segmented that does not fit', () => {
     resize();
     expect(screen.getByRole('radio', { name: 'GPS (fresh fix) 3', checked: true })).toBeTruthy();
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('re-measures as a dropdown: it turns back once the options fit, as after a font loads, and its box follows them', () => {
+    boxW = 280;
+    render(<Segmented options={OPTIONS} value="GPS" onChange={() => undefined} aria-label="Location reporting" />);
+    const select = screen.getByRole('combobox', { name: 'Location reporting' });
+    expect((select.parentElement as HTMLElement).style.width).toBe('300px');
+    // The options grow (a wider count, a font): still a dropdown, now as wide as they need.
+    optW = 110;
+    resize();
+    expect((screen.getByRole('combobox').parentElement as HTMLElement).style.width).toBe('330px');
+    // They shrink to 270 in the 280 the box gets: a row again.
+    optW = 90;
+    resize();
+    expect(screen.getByRole('radio', { name: 'GPS (fresh fix) 3', checked: true })).toBeTruthy();
+  });
+
+  it('names an option by its ariaLabel in the dropdown too', () => {
+    boxW = 100;
+    const options = [
+      { value: 'table', label: <svg />, ariaLabel: 'Table' },
+      { value: 'cards', label: <svg />, ariaLabel: 'Cards' },
+    ];
+    render(<Segmented options={options} value="table" onChange={() => undefined} aria-label="View" />);
+    const select = screen.getByRole('combobox', { name: 'View' });
+    expect(select.textContent).toBe('Table');
+    fireEvent.click(select);
+    expect(screen.getByRole('option', { name: 'Cards' })).toBeTruthy();
   });
 });

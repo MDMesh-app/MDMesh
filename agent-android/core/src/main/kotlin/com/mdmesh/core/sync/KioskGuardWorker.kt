@@ -12,10 +12,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import androidx.work.workDataOf
+import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.kiosk.KioskResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,14 +28,19 @@ import java.util.concurrent.TimeUnit
  * guard could stay on for minutes after a kiosk ends. Boot, an agent update, `config.apply` and every lock-task change
  * run it again.
  *
- * Each run then claims the kiosk's HOME once lock task is on ([KioskApplier.homeOnceLocked]). Queued with a delay under
- * its own name, the same worker is the net ([KioskApplier.homeNet]) for a kiosk whose launcher never locks.
+ * Scheduled after a kiosk entry too: a switch from one kiosk to another keeps lock task on, so it isn't a change.
+ *
+ * Each run then claims the kiosk's HOME once lock task is on ([KioskApplier.homeOnceLocked]), and sets the
+ * configuration's app access rules again ([ConfigApplier.recheckAppAccess]), since the kiosk's apps stay available.
+ * Queued with a delay under its own name, the same worker is instead the net ([KioskApplier.homeNet]) for a kiosk whose
+ * launcher never locks.
  */
 @HiltWorker
 class KioskGuardWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val kiosk: KioskApplier,
+    private val applier: ConfigApplier,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -42,6 +49,7 @@ class KioskGuardWorker @AssistedInject constructor(
         val delay = inputData.getLong(NET_DELAY, 0L)
         if (delay == 0L) {
             kiosk.homeOnceLocked()
+            recheckAppAccess()
             return Result.success()
         }
         // Fails closed at the second usable run in a row (the first shows the kiosk again); off or locked: later.
@@ -52,6 +60,21 @@ class KioskGuardWorker @AssistedInject constructor(
             queueNet(applicationContext, next, again = true, usable = usable)
         }
         return Result.success()
+    }
+
+    /**
+     * A kiosk was entered or left, or the process started: an app of the kiosk is shown, and hidden or suspended again
+     * when the kiosk ends (the configuration's app access rules). A failure is logged, never retried here, as for the
+     * guard.
+     */
+    private suspend fun recheckAppAccess() {
+        try {
+            applier.recheckAppAccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.w(TAG, "app access not rechecked", e)
+        }
     }
 
     companion object {

@@ -3,6 +3,8 @@ package com.mdmesh.devicepolicy
 import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.Bundle
 import android.os.Process
 import android.os.UserManager
@@ -125,6 +127,26 @@ class DpmWritesTest {
         @Suppress("ProtectedMemberInFinalClass")
         protected fun hasLockdownAdminConfiguredNetworks(@Suppress("UNUSED_PARAMETER") admin: ComponentName?) = lockdown
 
+        @Implementation
+        override fun setApplicationHidden(admin: ComponentName?, packageName: String?, hidden: Boolean): Boolean {
+            record("hidden")
+            return !refuseHide && super.setApplicationHidden(admin, packageName, hidden)
+        }
+
+        @Implementation
+        override fun setPackagesSuspended(
+            admin: ComponentName?,
+            packageNames: Array<String>?,
+            suspended: Boolean,
+        ): Array<String> {
+            record("suspended")
+            return if (refuseSuspend) {
+                packageNames.orEmpty().toList().toTypedArray()
+            } else {
+                super.setPackagesSuspended(admin, packageNames, suspended)
+            }
+        }
+
         private fun record(write: String) {
             writes += write
         }
@@ -138,6 +160,8 @@ class DpmWritesTest {
             var featuresRead: Int? = null
             var lockdown = false
             var refuseGrants = false
+            var refuseHide = false
+            var refuseSuspend = false
         }
     }
 
@@ -159,6 +183,8 @@ class DpmWritesTest {
         Recording.featuresRead = null
         Recording.lockdown = false
         Recording.refuseGrants = false
+        Recording.refuseHide = false
+        Recording.refuseSuspend = false
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -241,6 +267,56 @@ class DpmWritesTest {
         val gate = gate(setOf(SDK))
         repeat(2) { gate.clearLockTask(app.packageName) }
         assertEquals(listOf("packages", "home", "features", "packages", "home", "features"), Recording.writes)
+    }
+
+    private val pkg = "com.example.app"
+
+    private fun installed() = shadowOf(app.packageManager).installPackage(
+        PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = ApplicationInfo().apply { packageName = pkg; flags = ApplicationInfo.FLAG_INSTALLED }
+        },
+    )
+
+    @Test fun `hiding writes every time, even when the app is already hidden, at a verified level`() {
+        installed()
+        val gate = gate(setOf(SDK))
+        assertTrue(gate.applicationHidden(pkg, true))
+        assertTrue("the setter's own false for no change is ignored", gate.applicationHidden(pkg, true))
+        assertTrue(gate.applicationHidden(pkg, false))
+        assertTrue(gate.applicationHidden(pkg, false))
+        assertEquals(listOf("hidden", "hidden", "hidden", "hidden"), Recording.writes)
+    }
+
+    @Test fun `hiding is false when Android doesn't take it, as read back`() {
+        installed()
+        Recording.refuseHide = true
+        assertFalse(gate(setOf(SDK)).applicationHidden(pkg, true))
+        assertEquals(listOf("hidden"), Recording.writes)
+        assertTrue("showing what is shown reads back as asked", gate(setOf(SDK)).applicationHidden(pkg, false))
+    }
+
+    @Test fun `suspending writes every time, and succeeds while nothing comes back refused`() {
+        installed()
+        val gate = gate(setOf(SDK))
+        assertTrue(gate.packageSuspended(pkg, true))
+        assertTrue(gate.packageSuspended(pkg, true))
+        assertTrue(gate.packageSuspended(pkg, false))
+        assertTrue(gate.packageSuspended(pkg, false))
+        assertEquals(listOf("suspended", "suspended", "suspended", "suspended"), Recording.writes)
+    }
+
+    @Test fun `suspending is false when Android hands the package back`() {
+        Recording.refuseSuspend = true
+        assertFalse(gate(setOf(SDK)).packageSuspended(pkg, true))
+        assertEquals(listOf("suspended"), Recording.writes)
+    }
+
+    @Test fun `an unverified level writes them too`() {
+        val gate = gate(emptySet())
+        gate.applicationHidden(pkg, true)
+        gate.packageSuspended(pkg, true)
+        assertEquals(listOf("hidden", "suspended"), Recording.writes)
     }
 }
 

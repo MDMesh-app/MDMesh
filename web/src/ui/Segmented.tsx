@@ -55,11 +55,15 @@ function rowWidth(track: HTMLElement) {
 
 /**
  * Whether a segmented track fits its options, by measure: the width the options need against the width the track
- * gets. Too narrow, it becomes a dropdown drawn at the options' width (capped by its container, as the track is), so
- * the box is the same size either way and the switch moves nothing. The dropdown keeps an invisible copy of the row
- * (`measure`) and re-measures it on every render, resize and font load, so it turns back as soon as the box is as wide
- * as the options need. The two tests can't both hold at one width (the row goes when the box is short of the need by
- * more than half a pixel, the dropdown when it isn't), so it never flips back and forth. Both run before paint.
+ * gets. Too narrow, it becomes a dropdown. Both forms are drawn at the options' width (capped by their container), so
+ * the box is the same size either way and the switch moves nothing.
+ *
+ * The need is always read from one element, an unseen copy of the row (`measure`) that both forms keep, and the box is
+ * always the track drawn at that need, so the answer doesn't depend on which form is showing. (Measuring the live row
+ * in one form and the copy in the other let the two disagree by a pixel and flip forever: React #185.) The row goes
+ * when the box is short by more than half a pixel (rounding), and comes back only when the box holds the whole need:
+ * the half-pixel between is hysteresis. A changed need is drawn first and decided on at the next check. Checks run on
+ * mount, on every resize of the track or the copy, and when a font loads, all before paint.
  */
 function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>, measure: RefObject<HTMLDivElement | null>) {
   const [state, setState] = useState<{ on: boolean; width?: number }>({ on: false });
@@ -67,23 +71,23 @@ function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>, measure: RefObje
   // `resized`: called back by the observer, after layout but before paint, where only flushSync renders in time.
   check.current = (resized = false) => {
     const el = ref.current;
-    const row = state.on ? measure.current : el;
+    const row = measure.current;
     if (!el || !row) return;
-    const box = el.getBoundingClientRect().width;
     const need = rowWidth(row);
-    // A sub-pixel over is rounding, not an option past the edge.
-    const fits = need <= box + 0.5;
+    const width = Math.ceil(need);
     let next: typeof state | null = null;
-    if (!state.on && !fits) next = { on: true, width: Math.ceil(need) };
-    else if (state.on && fits) next = { on: false };
-    // Still too narrow, but the options changed size (a font loaded, a count changed): the box follows them.
-    else if (state.on && Math.ceil(need) !== state.width) next = { on: true, width: Math.ceil(need) };
+    if (width !== state.width) next = { on: state.on, width };
+    else {
+      const box = el.getBoundingClientRect().width;
+      const on = state.on ? need > box : need > box + 0.5;
+      if (on !== state.on) next = { on, width };
+    }
     if (!next) return;
     const set = next;
     if (resized) flushSync(() => setState(set));
     else setState(set);
   };
-  useLayoutEffect(() => check.current());
+  useLayoutEffect(() => check.current(), [state.on, state.width]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -91,7 +95,7 @@ function useFitsOrSelect(ref: RefObject<HTMLDivElement | null>, measure: RefObje
     ro.observe(el);
     if (measure.current) ro.observe(measure.current);
     return () => ro.disconnect();
-  }, [ref, measure, state.on]);
+  }, [ref, measure]);
   useLayoutEffect(() => {
     const fonts = typeof document === 'undefined' ? undefined : document.fonts;
     if (!fonts?.addEventListener) return;
@@ -173,10 +177,25 @@ export function Segmented<V extends SegmentValue>({
       )}
     </>
   );
+  // The row as it would be drawn, unseen: the one element both forms measure the options' need on (useFitsOrSelect).
+  // First in the track in both forms, so it stays the same element as they switch.
+  const copy = (
+    <div className="v2-seg__measure" aria-hidden="true">
+      <div ref={measure} className={cx('v2-seg', sizeClass)}>
+        {options.map((o, i) => (
+          <span key={i} className={cx('v2-seg__opt', i === selectedIndex && 'is-selected')}>
+            {body(o)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+  const style = asSelect.width === undefined ? undefined : { width: asSelect.width };
   // The same element in both forms, so the box keeps its size and place (and its resize observer) as it switches.
   if (asSelect.on) {
     return (
-      <div ref={track} className={cx(box, 'v2-seg--select')} style={{ width: asSelect.width }}>
+      <div ref={track} className={cx(box, 'v2-seg--select')} style={style}>
+        {copy}
         <Select
           id={id}
           size={size === 'sm' ? 'sm' : 'md'}
@@ -209,16 +228,6 @@ export function Segmented<V extends SegmentValue>({
             );
           })}
         </Select>
-        {/* The row as it would be drawn, unseen, so the dropdown knows when it fits again. */}
-        <div className="v2-seg__measure" aria-hidden="true">
-          <div ref={measure} className={cx('v2-seg', sizeClass)}>
-            {options.map((o, i) => (
-              <span key={i} className={cx('v2-seg__opt', i === selectedIndex && 'is-selected')}>
-                {body(o)}
-              </span>
-            ))}
-          </div>
-        </div>
       </div>
     );
   }
@@ -230,8 +239,10 @@ export function Segmented<V extends SegmentValue>({
       id={id}
       aria-disabled={disabled || undefined}
       className={box}
+      style={style}
       {...aria}
     >
+      {copy}
       {options.map((o, i) => {
         const on = i === selectedIndex;
         return (

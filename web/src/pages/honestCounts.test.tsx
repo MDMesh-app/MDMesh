@@ -19,8 +19,10 @@ function stubFailing(fails: RegExp, data: (path: string) => unknown = () => null
   return fetch;
 }
 
-const statusCounts = () =>
-  Array.from(screen.getByRole('radiogroup', { name: 'Status' }).querySelectorAll('.v2-seg__count')).map((c) => c.textContent);
+/** The counts the options show (the radios', not the segmented control's unseen measuring copy). */
+const shownCounts = (group: HTMLElement) =>
+  Array.from(group.querySelectorAll('[role="radio"] .v2-seg__count')).map((c) => c.textContent);
+const statusCounts = () => shownCounts(screen.getByRole('radiogroup', { name: 'Status' }));
 
 describe('the Devices status counts', () => {
   it('show "—" when the list failed to load, not 0', async () => {
@@ -134,10 +136,7 @@ describe('the Configurations list', () => {
       return base(input, init);
     });
     renderInConsole(<AppRoutes />, { path: '/configurations' });
-    const counts = async () =>
-      Array.from((await main().findByRole('radiogroup', { name: 'Show' })).querySelectorAll('.v2-seg__count')).map(
-        (c) => c.textContent,
-      );
+    const counts = async () => shownCounts(await main().findByRole('radiogroup', { name: 'Show' }));
     expect(await counts()).toEqual(['—', '—', '—']);
     answer();
     await settled();

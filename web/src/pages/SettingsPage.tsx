@@ -302,7 +302,7 @@ export function SettingsPage() {
       </Card>
     ),
     updates: (
-      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} />
+      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} rollout={ro.rollout} />
     ),
     agentRollout: (
       <RolloutSection id={S.agentRollout} ro={ro} status={s} statusLoaded={sup.loaded} />

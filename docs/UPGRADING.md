@@ -2,6 +2,8 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · **Upgrading** · [Operations](OPERATIONS.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
+These pages follow `main`. For your release, read them at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
+
 | Install | Update with | One-click rollback |
 |---------|-------------|--------------------|
 | Quick start (Option A) | **Update** in the console, or automatic updates | Yes, from `/recovery` |
@@ -463,6 +465,10 @@ exited or credentials cleared while the older agent ran.
 
 ### Unreleased
 
+<details>
+<summary>Notes for the next release, not yet released. Open them when you update to it or to one of its release
+candidates.</summary>
+
 Update the server, then roll out agent 0.7.0 from **Settings → Agent rollout**. Older agents keep working
 ([Agent compatibility](#agent-compatibility)).
 
@@ -563,6 +569,8 @@ From 0.6.x, in this order:
   forms, an earlier release's reads only the members: after going back to an earlier release without restoring its
   database, remove the outer braces from the field of each configuration saved since, or its legacy QR is not valid
   JSON. The MDMesh agent's enrollment is not affected.
+
+</details>
 
 ### v0.6.4
 

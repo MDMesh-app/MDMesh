@@ -2,8 +2,12 @@
 
 <sub>[← README](README.md) · **Deploy** · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md)</sub>
 
+These pages follow `main`. For your release, read them at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
+
 Each install generates its own secrets and admin login. There are no default passwords, and the admin must set its own
 password on first login.
+
+Stuck, or not sure which install fits? Ask in [Discussions](https://github.com/MDMesh-app/MDMesh/discussions).
 
 ## Which install is for me?
 
@@ -33,7 +37,11 @@ builds the images on your host from base images that cover both; CI builds them 
 `setup.sh` there. 32-bit Arm is not supported.
 
 The quick start and from source ask for the public hostname and set `BASE_URL=https://<hostname>`. Native asks for the
-full base URL (`https://…`; `http://` is accepted too). See the [rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
+full base URL, `https://…`. Native also takes `http://`, but Android 9 and later devices can't reach an `http://` server.
+See the [rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
+
+Pick a hostname you can keep. Enrolled phones keep the address they enrolled with until they are factory-reset or
+re-provisioned. To move later, see [Moving to a new BASE_URL](docs/OPERATIONS.md#moving-to-a-new-base_url).
 
 ## Option A — quick start, no clone (published images)
 
@@ -426,6 +434,7 @@ printed.
 | `MDMESH_BASE_URL` | C | the public base URL, `https://…` (the installer takes `http://`, but Android 9 and later devices can't reach it) | asked; a re-run keeps the current one |
 | `MDMESH_HTTP_PORT` | C | the HTTP port, 1-65535 | asked, default 8080 or the current port |
 | `MDMESH_REPLACE_DATA` | C | `no` (Keep) or `yes` (Erase), when the database holds data | asked; `-y` keeps the data |
+| `PROXY_ADDRESSES` | C | reverse proxies on other hosts whose `X-Forwarded-For` the server believes, comma-separated ([details](docs/OPERATIONS.md#the-client-address)); an answers file can't set it | not asked; a re-run keeps the current list, else none |
 
 setup.sh (B) asks only when it writes a new `.env`; a re-run reuses its `.env` and ignores these answers.
 
@@ -465,8 +474,8 @@ the native installer never gets it. Delete the file once the install is done.
 
 Native, from a clone: `sudo MDMESH_ASSUME_YES=1 MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --update --native`.
 
-[`install/options.json`](install/options.json) lists each answer's variable, rule, default and question. The install
-guide on the website reads it from the release, and CI checks it against the installers.
+[`install/options.json`](install/options.json) lists each answer's variable, rule, default and question, and CI checks
+it against the installers.
 
 ## First login and enrolling devices
 

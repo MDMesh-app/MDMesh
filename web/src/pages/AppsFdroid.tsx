@@ -214,9 +214,7 @@ export function AppsFdroid({
                     <AppTile name={a.name} size={44} src={a.iconUrl ?? undefined} />
                     <div className="v2-apps-fd__text">
                       <h3 className="v2-apps-fd__name">{a.name}</h3>
-                      <span className="v2-apps-fd__pkg" title={a.packageName}>
-                        {a.packageName}
-                      </span>
+                      <span className="v2-apps-fd__pkg">{a.packageName}</span>
                       {a.summary ? <p className="v2-apps-fd__summary">{a.summary}</p> : null}
                     </div>
                   </div>

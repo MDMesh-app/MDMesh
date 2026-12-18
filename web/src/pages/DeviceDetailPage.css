@@ -571,20 +571,17 @@
   display: flex;
   flex-direction: column;
 }
+/* The name and package wrap in full: they say which app the device opens. */
 .v2 .v2-device-kiosk__name {
   font-weight: var(--weight-medium);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-device-kiosk__pkg {
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-device-kiosk__empty {
   padding: var(--space-3);

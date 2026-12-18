@@ -145,3 +145,25 @@ describe('Library “Used in” failing to load', () => {
     expect(main().queryByRole('alert')).toBeNull();
   });
 });
+
+describe('Library cells', () => {
+  it('lists every configuration an app is used in, with none behind a “+2”', async () => {
+    const used = ['Front desk', 'Lobby', 'Warehouse', 'Café'].map((name, i) => link(i + 1, name));
+    open((id) => (id === 1 ? used : []));
+    await loaded();
+    const row = main().getByText('com.acme.scanner').closest('tr')!;
+    expect(within(row).getByText('Front desk, Lobby, Warehouse, Café')).toBeTruthy();
+    expect(row.textContent).not.toContain('+2');
+  });
+
+  it('explains Verified on a tap, not only on hover', async () => {
+    open();
+    await loaded();
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    const verified = row.getByRole('button', { name: 'Verified' });
+    fireEvent.click(verified);
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Devices check the download against the stored SHA-256.');
+    fireEvent.keyDown(verified, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  });
+});

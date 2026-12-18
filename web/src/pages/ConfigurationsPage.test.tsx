@@ -85,9 +85,27 @@ describe('configurations list', () => {
     ]);
     const list = await screen.findByRole('list', { name: 'Configurations' });
     await loaded();
-    expect(within(within(list).getByRole('article', { name: 'Warehouse' })).getByText('Old PIN')).toBeTruthy();
-    expect(within(within(list).getByRole('article', { name: 'Lobby' })).queryByText('Old PIN')).toBeNull();
-    expect(within(within(list).getByRole('article', { name: 'Office' })).queryByText('Old PIN')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Warehouse' })).getByText('Old PIN: set a new one')).toBeTruthy();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).queryByText(/Old PIN/)).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Office' })).queryByText(/Old PIN/)).toBeNull();
+  });
+
+  it('says what to do about a PIN in the tag itself, and shows the whole description', async () => {
+    const description = 'Front desk tablets in the lobby, the café and the two meeting rooms on the first floor';
+    open([
+      { ...WAREHOUSE, kioskMode: true, password: '482139', defaultKioskPin: true, description },
+      { id: 8, name: 'Lobby', kioskMode: true, password: '' },
+    ]);
+    const list = await screen.findByRole('list', { name: 'Configurations' });
+    await loaded();
+    const warehouse = within(within(list).getByRole('article', { name: 'Warehouse' }));
+    const tag = warehouse.getByText('Default PIN: change it');
+    // Not a hover-only tooltip on a focusable tag: the words are the whole message.
+    expect(tag.closest('[tabindex="0"]')).toBeNull();
+    expect(tag.getAttribute('aria-describedby')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).getByText('No PIN: set one')).toBeTruthy();
+    const shown = warehouse.getByText(description);
+    expect(shown.hasAttribute('title')).toBe(false);
   });
 
   it('has no kind filter with one kind only', async () => {

@@ -32,6 +32,7 @@ import {
   Skeleton,
   SkeletonRows,
   Table,
+  Toggletip,
   Tooltip,
   useMediaQuery,
   useToast,
@@ -296,12 +297,8 @@ export function AppsLibrary({
     <div className="v2-apps-lib__app">
       <AppTile name={a.name} size={32} />
       <span className="v2-apps-lib__text">
-        <span className="v2-apps-lib__name" title={a.name}>
-          {a.name}
-        </span>
-        <span className="v2-apps-lib__pkg" title={a.pkg}>
-          {a.pkg}
-        </span>
+        <span className="v2-apps-lib__name">{a.name}</span>
+        <span className="v2-apps-lib__pkg">{a.pkg}</span>
       </span>
     </div>
   );
@@ -312,9 +309,7 @@ export function AppsLibrary({
       <div className="v2-apps-lib__src">
         <span>{SOURCE_LABEL[s.kind]}</span>
         {s.note ? (
-          <span className="v2-apps-lib__srcnote" title={s.note}>
-            {s.note}
-          </span>
+          <span className="v2-apps-lib__srcnote">{s.note}</span>
         ) : null}
       </div>
     );
@@ -322,27 +317,24 @@ export function AppsLibrary({
 
   const checksumCell = (a: Application) =>
     missingChecksum(a, baseUrl) ? (
-      <Tooltip content="Not hosted by MDMesh and no SHA-256: devices refuse to install it.">
-        <span className="v2-apps-lib__badge">
-          <Badge tone="warn" size="md">
-            Missing
-          </Badge>
-        </span>
-      </Tooltip>
+      <Toggletip className="v2-apps-lib__badge" content="Not hosted by MDMesh and no SHA-256: devices refuse to install it.">
+        <Badge tone="warn" size="md">
+          Missing
+        </Badge>
+      </Toggletip>
     ) : (
-      <Tooltip
+      <Toggletip
+        className="v2-apps-lib__badge"
         content={
           sourceOf(a, baseUrl).hosted
             ? 'MDMesh hosts this file and works out its SHA-256; devices check the download against it.'
             : 'Devices check the download against the stored SHA-256.'
         }
       >
-        <span className="v2-apps-lib__badge">
-          <Badge tone="ok" size="md" icon={<IconCheck size={12} />}>
-            Verified
-          </Badge>
-        </span>
-      </Tooltip>
+        <Badge tone="ok" size="md" icon={<IconCheck size={12} />}>
+          Verified
+        </Badge>
+      </Toggletip>
     );
 
   const usedCell = (a: Application) => {
@@ -350,13 +342,8 @@ export function AppsLibrary({
     if (u === undefined) return <Skeleton width="96px" />;
     if (u === 'error') return <span className="v2-apps-lib__muted">—</span>;
     if (u.length === 0) return <span className="v2-apps-lib__muted">Not used yet</span>;
-    const head = u.slice(0, 2).join(', ');
-    return (
-      <span className="v2-apps-lib__used" title={u.join(', ')}>
-        {head}
-        {u.length > 2 ? <span className="v2-apps-lib__muted"> +{u.length - 2}</span> : null}
-      </span>
-    );
+    // Every name, wrapped: a "+2" would hide the rest where a phone can't reach them.
+    return <span className="v2-apps-lib__used">{u.join(', ')}</span>;
   };
 
   // Core's columns are the page's own; extension columns take their places among them (ORDER.appsColumn).

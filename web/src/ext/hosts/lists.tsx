@@ -231,7 +231,7 @@ function BulkButton({
           </ExtensionBoundary>
         ) : undefined
       }
-      disabled={running}
+      pending={running}
       onClick={click}
     >
       {label}

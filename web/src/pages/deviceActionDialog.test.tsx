@@ -1,9 +1,10 @@
-// A remote action's dialog (ActionDialog) on the real device page: Escape asks before typed input is lost, a send that
-// is running keeps the dialog open, and focus never falls to the page body when it closes.
+// A remote action's dialog (ActionDialog) and tiles on the real device page: Escape asks before typed input is lost, a
+// send that is running keeps the dialog open, and focus stays on what the user pressed while a command runs (busy
+// buttons are pending, aria-disabled, not disabled), so it goes back to the tile that opened the dialog.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { renderInConsole, settled, stubApi, usable } from '../test/console';
 
 const LOAD = { timeout: 10_000 };
 const DEVICE = { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
@@ -25,7 +26,7 @@ afterEach(() => vi.restoreAllMocks());
 async function openAlert() {
   const card = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
   const opener = card.getByRole('button', { name: 'Send alert' });
-  await waitFor(() => expect(opener.hasAttribute('disabled')).toBe(false), LOAD);
+  await waitFor(() => expect(usable(opener)).toBe(true), LOAD);
   opener.focus();
   fireEvent.click(opener);
   const dialog = await screen.findByRole('dialog', { name: 'Send alert' }, LOAD);
@@ -60,7 +61,7 @@ describe('a remote action’s dialog', () => {
     await settled();
   });
 
-  it('stays open on Escape while sending; once sent, focus goes to the main region, not the page body', async () => {
+  it('stays open on Escape while sending; once sent, focus goes back to the tile, still pending for the nudge', async () => {
     const fetch = stubApi(api);
     const answer = fetch.getMockImplementation()!;
     let release = () => {};
@@ -72,8 +73,15 @@ describe('a remote action’s dialog', () => {
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
     const { opener, dialog } = await openAlert();
     fireEvent.change(within(dialog).getByLabelText('Message'), { target: { value: 'Back in five' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(opener.hasAttribute('disabled')).toBe(true), LOAD);
+    const send = within(dialog).getByRole('button', { name: 'Send' });
+    send.focus();
+    fireEvent.click(send);
+    await waitFor(() => expect(opener.getAttribute('aria-disabled')).toBe('true'), LOAD);
+    // Pending, not disabled, so neither drops focus to the page body meanwhile.
+    expect(opener.hasAttribute('disabled')).toBe(false);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(send);
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await new Promise((r) => setTimeout(r, 50));
@@ -81,11 +89,35 @@ describe('a remote action’s dialog', () => {
     // A send that can't be stopped offers no Discard.
     expect(screen.queryByRole('alertdialog')).toBeNull();
 
-    // It closes once queued, while its button is still greyed out for the nudge that follows: focus can't go back to
-    // it (ui/focusPlace).
+    // It closes once queued, while the tile is still pending for the nudge that follows: pending keeps it focusable,
+    // so focus goes back to it.
     release();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Send alert' })).toBeNull(), LOAD);
-    expect(document.activeElement).toBe(document.getElementById('v2-main'));
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    await settled();
+  });
+
+  it('keeps focus on a tile that sends at once (Ring) while it sends', async () => {
+    const fetch = stubApi(api);
+    const answer = fetch.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/commands') && init?.method === 'POST') await held;
+      return answer(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    const card = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    const ring = card.getByRole('button', { name: 'Ring' });
+    await waitFor(() => expect(usable(ring)).toBe(true), LOAD);
+    ring.focus();
+    fireEvent.click(ring);
+    await waitFor(() => expect(ring.getAttribute('aria-disabled')).toBe('true'), LOAD);
+    expect(ring.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(ring);
+    release();
+    await waitFor(() => expect(usable(ring)).toBe(true), LOAD);
+    expect(document.activeElement).toBe(ring);
     await settled();
   });
 });

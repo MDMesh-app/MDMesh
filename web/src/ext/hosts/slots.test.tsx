@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../api/auth';
 import { AppRoutes } from '../../App';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled, stubApi, usable } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -418,7 +418,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.click(main().getByRole('button', { name: 'Throws' }));
     const rejects = main().getByRole('button', { name: 'Rejects' });
     fireEvent.click(rejects);
-    await waitFor(() => expect((rejects as HTMLButtonElement).disabled).toBe(false)); // settled, not stuck busy
+    await waitFor(() => expect(usable(rejects)).toBe(true)); // settled, not stuck busy
     fireEvent.click(main().getByRole('button', { name: 'Run action' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });

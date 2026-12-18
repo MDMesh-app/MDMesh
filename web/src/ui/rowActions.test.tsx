@@ -211,6 +211,14 @@ describe('focusPlace', () => {
     expect(document.activeElement).toBe($('a-link'));
   });
 
+  it('passes over an opener its dialog’s action switched off (Return to kiosk while the device enters it), to the page', () => {
+    const $ = dom('<main id="v2-main" tabindex="-1"><button id="return">Return to kiosk</button></main>');
+    const place = placeOf($('return'));
+    $('return').setAttribute('disabled', '');
+    focusPlace(place);
+    expect(document.activeElement).toBe($('v2-main'));
+  });
+
   it('skips hidden inputs', () => {
     const $ = dom(
       '<ul><li id="a"><button id="a-more">More</button></li><li><input type="hidden" /><a id="b" href="#b">B</a></li></ul>',

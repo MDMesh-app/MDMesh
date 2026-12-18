@@ -1190,8 +1190,8 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     /**
      * <p>Updates the configurations which have the AUTO-UPDATE flag set to true to refer to newly added application
      * version.</p>
-     * <p>The configuration's apps (and its main and content app) move to the new version, so its desired-config
-     * revision changes and its devices get the install at their next check-in.</p>
+     * <p>The configuration's apps (and its main and content app) move to the new version, and its devices get the
+     * install at their next check-in.</p>
      *
      * @param newApplicationVersion a new application version to update the configuration references to.
      */

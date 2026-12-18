@@ -58,8 +58,8 @@ public class Configuration implements CustomerData, Serializable {
     private List<Application> applications;
     @ApiModelProperty(hidden = true)
     private int customerId;
-    @ApiModelProperty(value = "A flag indicating if application versions update is enabled", hidden = true)
-    private final boolean autoUpdate = false;
+    @ApiModelProperty("When on, a new latest version of an app in this configuration replaces the version it uses")
+    private boolean autoUpdate;
     @ApiModelProperty("A flag indicating if status bar is locked")
     private boolean blockStatusBar;
     @ApiModelProperty(value = "A system update type. 0-Default, 1-Immediately, 2-Scheduled, 3-Postponed", allowableValues = "0,1,2,3")
@@ -701,9 +701,9 @@ public class Configuration implements CustomerData, Serializable {
         return autoUpdate;
     }
 
-//    public void setAutoUpdate(boolean autoUpdate) {
-//        this.autoUpdate = autoUpdate;
-//    }
+    public void setAutoUpdate(boolean autoUpdate) {
+        this.autoUpdate = autoUpdate;
+    }
 
     public boolean isBlockStatusBar() {
         return blockStatusBar;
@@ -1090,7 +1090,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setPassword(getPassword());
         copy.setType(getType());
         copy.setCustomerId(getCustomerId());
-//        copy.setAutoUpdate(isAutoUpdate());
+        copy.setAutoUpdate(isAutoUpdate());
         copy.setBlockStatusBar(isBlockStatusBar());
         copy.setSystemUpdateType(getSystemUpdateType());
         copy.setSystemUpdateFrom(getSystemUpdateFrom());

@@ -64,14 +64,13 @@ export interface LinkConfigurationsToAppRequest {
   configurations: AppConfigLink[];
 }
 
-// Library apps fall into three buckets. "uploaded" = the APKs/apps an admin added
-// (non-system); "system" = the large pre-seeded OS app list; "web" = web-app shortcuts.
-export type AppCategory = 'uploaded' | 'system' | 'web';
-
-export function appCategory(a: Application): AppCategory {
+/**
+ * A web-app shortcut, or an app from the pre-seeded system list; null for an app an admin added, whose source
+ * (Uploaded, Link, Split bundle, F-Droid) pages/appsModel.ts `appSourceOf` names.
+ */
+export function systemOrWeb(a: Application): 'system' | 'web' | null {
   if ((a.type ?? 'app') === 'web') return 'web';
-  if (a.system) return 'system';
-  return 'uploaded';
+  return a.system ? 'system' : null;
 }
 
 /** Create (id absent) or update an Android application in the Library. */

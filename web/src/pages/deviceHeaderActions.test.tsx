@@ -4,6 +4,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
+import { ACTION_TEMPLATES } from '../api/commands';
 import { renderInConsole, settled, stubApi } from '../test/console';
 import { render } from '../test/render';
 import { TelemetryTab } from './DeviceDetailTabs';
@@ -41,6 +42,27 @@ describe('device header actions', () => {
     // Lock is the header's: Remote actions doesn't offer it a second time.
     expect(within(card).getByRole('button', { name: 'Reboot' })).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Lock' })).toBeNull();
+    await settled();
+  });
+
+  it('names each action and gives it the danger level the action registry does, as the bulk modal and history do', async () => {
+    stubApi(api);
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    const isDanger = (el: HTMLElement) => el.classList.contains('v2-btn--danger') || el.classList.contains('is-danger');
+    const header = ACTION_TEMPLATES.filter((t) => ['lock', 'ring', 'reboot'].includes(t.key));
+    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
+    const menu = within(await screen.findByRole('menu'));
+    const named = (label: string) => bar.queryByRole('button', { name: label }) ?? menu.getByRole('menuitem', { name: label });
+    expect(header.map((t) => [t.label, isDanger(named(t.label))])).toEqual(header.map((t) => [t.label, !!t.danger]));
+
+    fireEvent.click(menu.getByRole('menuitem', { name: /All actions/ }));
+    const card = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    // Every registry action the card shows as a button (the modes are switches; Lock is the header's).
+    const tiles = ACTION_TEMPLATES.filter((t) => !/^(lock$|power-|location-)/.test(t.key));
+    expect(tiles.map((t) => [t.label, isDanger(card.getByRole('button', { name: t.label }))])).toEqual(
+      tiles.map((t) => [t.label, !!t.danger]),
+    );
     await settled();
   });
 

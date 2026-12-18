@@ -7,6 +7,9 @@
 .v2 .v2-sdot--s6 {
   width: var(--dot-sm);
   height: var(--dot-sm);
+}
+/* At 6 px only the hollow mark draws its outline: a filled one would grow a second colour. */
+.v2 .v2-sdot--s6:not(.v2-sdot--ring) {
   border-width: 0;
 }
 .v2 .v2-sdot--s7 {
@@ -48,10 +51,6 @@
 }
 .v2 .v2-sdot.v2-sdot--ring {
   background: transparent;
-}
-/* A 6px sync dot has no ring, so the idle fill carries it alone. */
-.v2 .v2-sdot--idle.v2-sdot--s6 {
-  background: var(--offline);
 }
 
 /* ---- pill: the tone's soft fill, no line (status, never an action); the mark keeps its shape ---- */

@@ -404,8 +404,8 @@ interface Tile {
   run: () => void;
   /** What it does, in a tooltip. */
   tip?: string;
-  /** Default subtle; the row's main action is primary. */
-  variant?: 'primary' | 'subtle';
+  /** Default subtle; the row's main action is primary, and an action the registry marks `danger` is danger. */
+  variant?: 'primary' | 'subtle' | 'danger';
   /** Can't run on this device: left out, and the row's hint says why. */
   disabled?: boolean;
   /** Whether it is available isn't known yet: a placeholder of its size stands in for it. */
@@ -528,12 +528,14 @@ export function RemoteActions({
         {lockoutTooOld ? `Clear PIN lockout needs agent ${CLEAR_PIN_LOCKOUT_AGENT} or later on the device.` : null}
       </>
     ) : undefined;
-  const tile = (key: string, label: string, icon: ReactNode): Tile => ({
+  // A registry action's name and danger level come from ACTION_TEMPLATES, as in the bulk modal and the history.
+  const tile = (key: string, icon: ReactNode, run = () => onAction(TEMPLATE[key])): Tile => ({
     key,
-    label,
+    label: TEMPLATE[key].label,
     icon,
     tip: TEMPLATE[key].description,
-    run: () => onAction(TEMPLATE[key]),
+    variant: TEMPLATE[key].danger ? 'danger' : undefined,
+    run,
   });
   const send = (key: string) => onAction(TEMPLATE[key]);
 
@@ -545,10 +547,10 @@ export function RemoteActions({
         sub="Get someone’s attention"
         busy={busy}
         tiles={[
-          tile('alert', 'Send alert', <IconAlert />),
-          tile('lockscreen-message', 'Lock-screen message', <IconScreenMessage />),
-          tile('ring', 'Ring', <IconRing />),
-          tile('ring-stop', 'Stop ringing', <IconStopRing />),
+          tile('alert', <IconAlert />),
+          tile('lockscreen-message', <IconScreenMessage />),
+          tile('ring', <IconRing />),
+          tile('ring-stop', <IconStopRing />),
         ]}
       />
       <ActionRow
@@ -570,9 +572,10 @@ export function RemoteActions({
                 },
               ]
             : []),
-          { key: 'kiosk-enter', label: 'Custom kiosk', icon: <IconEnterKiosk />, tip: TEMPLATE['kiosk-enter'].description, run: onEnterKiosk },
-          tile('kiosk-exit', 'Exit kiosk', <IconExitKiosk />),
-          { ...tile('kiosk-clear-lockout', 'Clear PIN lockout', <IconKey />), disabled: lockoutTooOld, loading: settling },
+          tile('kiosk-enter', <IconEnterKiosk />, onEnterKiosk),
+          tile('kiosk-exit', <IconExitKiosk />),
+          { ...tile('kiosk-clear-lockout', <IconKey />), disabled: lockoutTooOld, loading: settling },
+          // Not a registry action: it queues an app.install for each app the configuration marks Install.
           {
             key: 'config-apps',
             label: 'Install configuration apps',
@@ -583,7 +586,7 @@ export function RemoteActions({
         ]}
       />
       {/* Lock is the page header's quick action, so it isn't repeated here. */}
-      <ActionRow title="Device" sub="Interrupts the user" busy={busy} tiles={[tile('reboot', 'Reboot', <IconPower />)]}
+      <ActionRow title="Device" sub="Interrupts the user" busy={busy} tiles={[tile('reboot', <IconPower />)]}
       />
       <div className="v2-device-actions__row" role="group" aria-labelledby={`${titleId}-pw`}>
         <ActionHead id={`${titleId}-pw`} title="Power use" sub="How often it reports" />
@@ -651,12 +654,12 @@ export function RemoteActions({
         <div className="v2-device-actions__tiles">
           <Tooltip content={TEMPLATE['passcode-reset'].description}>
             <Button variant="danger" icon={<IconKey />} disabled={busy} onClick={() => send('passcode-reset')}>
-              Reset passcode
+              {TEMPLATE['passcode-reset'].label}
             </Button>
           </Tooltip>
           <Tooltip content={TEMPLATE.wipe.description}>
             <Button variant="danger" icon={<IconFactoryReset />} disabled={busy} onClick={() => send('wipe')}>
-              Factory reset
+              {TEMPLATE.wipe.label}
             </Button>
           </Tooltip>
         </div>

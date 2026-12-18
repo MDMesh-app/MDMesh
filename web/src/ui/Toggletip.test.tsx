@@ -1,4 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigSync } from './DeviceCells';
 import { Toggletip } from './Toggletip';
@@ -64,6 +66,27 @@ describe('Toggletip', () => {
     expect(dot.hasAttribute('aria-describedby')).toBe(false);
     fireEvent.click(dot);
     expect((await screen.findByRole('tooltip')).textContent).toBe('In sync');
+  });
+
+  it('on the Devices table’s quiet sync mark: In sync a dot, Not reported a ring, so colour isn’t all that differs', () => {
+    const style = document.createElement('style');
+    style.textContent = ['../tokens.css', 'Status.css'].map((f) => readFileSync(resolve(import.meta.dirname, f), 'utf8')).join('\n');
+    document.head.append(style);
+    render(
+      <div className="v2">
+        <ConfigSync name="Warehouse" sync="inSync" />
+        <ConfigSync name="Lobby" sync="notReported" />
+      </div>,
+    );
+    const mark = (name: string) => {
+      const css = getComputedStyle(screen.getByRole('button', { name }).querySelector('.v2-sdot')!);
+      return { fill: css.backgroundColor !== 'rgba(0, 0, 0, 0)', outline: css.borderTopWidth !== '0px' };
+    };
+    expect([mark('In sync'), mark('Not reported')]).toEqual([
+      { fill: true, outline: false },
+      { fill: false, outline: true },
+    ]);
+    style.remove();
   });
 });
 

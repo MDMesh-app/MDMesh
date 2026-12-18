@@ -27,8 +27,9 @@
 #                      (a clone on it verifies the release with its own key), so its agent APK is not verified
 #             rollback the code under test, then T2_FROM_REF's installer over it: it must keep data, settings, Tomcat
 #             nosystemd  the code under test on a host without systemd, first with PostgreSQL stopped (nothing starts
-#                      it there), then with it read-only: each install must stop and say why on screen. Then the install
-#                      and a re-run: the installer starts Tomcat itself, and Tomcat must not keep the update lock it holds
+#                      it there), then read-only, then with template1 busy: each install must stop and say why on
+#                      screen. Then the install and a re-run: the installer starts Tomcat itself, and Tomcat must not
+#                      keep the update lock it holds or the run's screen output
 #
 # Environment (optional unless said):
 #   T2_FROM_REF   the release to upgrade from (required by upgrade, killed and rollback). CI passes the latest release.
@@ -200,12 +201,20 @@ case "$SCENARIO" in
     check "the install with PostgreSQL read-only exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
     check "it shows the abort on screen" "$(on_screen pg-read-only '✗ install aborted')" yes
     check "and the error from the log" "$(on_screen pg-read-only 'read-only transaction')" yes
+    # The same inside a function (as_postgres): CREATE DATABASE, refused while a session holds template1.
+    guest pg-hold-template on || die "could not hold template1"
+    rc=0; run_install pg-template-busy || rc=$?
+    guest pg-hold-template off
+    check "the install with template1 busy exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
+    check "it shows the abort on screen" "$(on_screen pg-template-busy '✗ install aborted')" yes
+    check "and the error from the log" "$(on_screen pg-template-busy 'being accessed by other users')" yes
     for label in install rerun; do   # the re-run keeps the port and the base URL the install has
       omit=$([ "$label" = rerun ] && echo 1 || echo 0)
       rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit run_install "$label" || rc=$?
       check "the $label exits 0" "$rc" 0
       check "Tomcat answers after the $label" "$(wait_api 120 || true; http_code /rest/public/name)" 200
       check_update_lock "after the $label"
+      check "no process keeps the $label's screen output open (Tomcat started without fd 3)" "$(guest out-holders "/t2/out/$label.out")" 0
     done
     result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "$(minutes "$T0") min"
     ;;

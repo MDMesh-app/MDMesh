@@ -140,10 +140,13 @@ _spin_stop() {
 # fd 3 is the terminal (this run's stdout) for the whole run. The failure messages below go there, so a command that
 # fails inside a block whose output goes to the log (`{ … } >> "$LOGFILE"`) is still shown on screen; the log keeps its
 # output. Tomcat, the one daemon this run starts itself, is started without fd 3, so it doesn't hold the terminal.
+# set -E: the ERR trap also fires for a command that fails inside a function (as_postgres, say), not only in the main
+# script. It prints only from the main shell: a subshell that fails ($(…), a pipe) is reported by the command around it.
 exec 3>&1
+set -E
 _show_log() { [ "$_log_started" = 1 ] || return 0; hr; tail -n 30 "$LOGFILE" 2>/dev/null | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; hr; printf '  full log: %s\n' "$LOGFILE"; }
 _fail()     { { _spin_stop; printf '  %s✗ %s%s\n' "$c_red" "$1" "$c_reset"; printf '\n  %sIt failed — last lines of the log:%s\n' "$c_yel" "$c_reset"; _show_log; } >&3; exit 1; }
-trap '{ _spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log; } >&3' ERR
+trap '[ "$BASHPID" != "$$" ] || { _spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log; } >&3' ERR
 
 # run "Label" cmd...  — run a command with a ✓/✗ summary. -v streams everything inline; on a TTY the
 # default shows the command's latest output line live next to a spinner (so you can watch progress) and
@@ -994,8 +997,7 @@ trap agent_fetch_cleanup EXIT
 fetch_agent_apk() {
   local problem="" v
   AGENT_CK=""; MDM_RELEASE_NOTE=""
-  # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
-  # would end without a word.
+  # A failure here is caught here: the release check must never stop the install.
   if [ -z "$GITHUB_REPO" ]; then
     problem="No GitHub repo detected (set GITHUB_REPO=owner/name), so the release fetch was skipped"
   elif ! AGENT_FETCH_DIR=$(mktemp -d); then
@@ -1404,7 +1406,8 @@ else
   # No systemd (container/chroot): fall back to catalina.sh under the service user.
   # Without fd 9: a ./setup.sh that ran this holds the install's update lock on it, and Tomcat, a daemon, would keep
   # it for as long as it runs. Without fd 3, the terminal, for the same reason.
-  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- 3>&- >> "$LOGFILE" 2>&1
+  # Its failure is caught here: with fd 3 closed for it, the ERR trap could not show it.
+  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- 3>&- >> "$LOGFILE" 2>&1 || _fail "Tomcat did not start (catalina.sh start)"
   ok "Tomcat started as $SVC_USER (no systemd — not supervised)"
 fi
 

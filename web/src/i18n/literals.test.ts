@@ -192,17 +192,21 @@ export function literalsIn(file: SourceFile): Literal[] {
 
 /** A word right before a closing "…" or "...": "Saving…", not the "…" of a menu or of text cut short (`${t}…`). */
 const TRAILING_ELLIPSIS = /\p{L}(…|\.\.\.)$/u;
+/** The same with the "…" character, which code has no use for: any string ending so is text, wherever it goes. */
+const TRAILING_ELLIPSIS_CHAR = /\p{L}…$/u;
 const PLACEHOLDER = /^(aria-)?placeholder$/;
 
 /**
  * Text shown to people that ends in an ellipsis: JSX text, a shown string or template or a sentence (as the ratchet
- * counts them, literal or not) and a message's defaultMessage. Labels say what is happening without one ("Saving";
- * the spinner or placeholder shows it is still going). A field's placeholder keeps its own ("Search devices…").
+ * counts them, literal or not) and a message's defaultMessage, with "…" or "..."; and any other string or
+ * template that ends in a word and "…" (a toast's `'Saving…'`, a const later passed as a label). Labels say what is
+ * happening without one ("Saving"; the spinner or placeholder shows it is still going). A field's placeholder keeps
+ * its own ("Search devices…").
  */
 export function trailingEllipsesIn(file: SourceFile): Literal[] {
   const found: Literal[] = [];
-  const check = (node: Node, text: string) => {
-    if (TRAILING_ELLIPSIS.test(text.trimEnd())) {
+  const check = (node: Node, text: string, ending = TRAILING_ELLIPSIS) => {
+    if (ending.test(text.trimEnd())) {
       found.push({ text: text.trim(), line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1 });
     }
   };
@@ -214,10 +218,11 @@ export function trailingEllipsesIn(file: SourceFile): Literal[] {
       const message = isDescriptorField(to) && nameOf(to) === 'defaultMessage';
       const isKey = isPropertyAssignment(node.parent) && node.parent.name === node;
       const shown = message || isShown(to) || SENTENCE.test(textOf(node));
-      if (shown && !isKey && !isForDevelopers(to) && !PLACEHOLDER.test(nameOf(to))) {
+      if (!isKey && !isForDevelopers(to) && !PLACEHOLDER.test(nameOf(to))) {
         // A template's own text after its last ${}: what it ends with.
         const spans = isTemplateExpression(node) ? node.templateSpans : [];
-        check(node, spans.length ? spans[spans.length - 1].literal.text : textOf(node));
+        const end = spans.length ? spans[spans.length - 1].literal.text : textOf(node);
+        check(node, end, shown ? TRAILING_ELLIPSIS : TRAILING_ELLIPSIS_CHAR);
       }
     }
     node.forEachChild(visit);
@@ -298,6 +303,24 @@ describe('labels', () => {
     const found = scanTree(trailingEllipsesIn);
     const listed = Object.entries(found).flatMap(([f, ls]) => ls.map((l) => `${f}:${l.line}: ${l.text}`));
     expect(listed, 'drop the trailing "…": "Saving", not "Saving…" (a placeholder keeps its own)').toEqual([]);
+  });
+
+  it('finds a word and "…" in any string, wherever it goes, and "..." only in shown text', () => {
+    const [found] = scanSnippets(
+      trailingEllipsesIn,
+      `
+        const L1 = 'Uploading…';
+        const rest = 'args...';
+        export function f(toast: { push: (k: string, t: string) => void }, p: { verb: string }) {
+          toast.push('ok', 'Saving…');
+          toast.push('ok', 'saving changes…');
+          toast.push('ok', 'Done');
+          console.warn('still loading…');
+          return [<Button status="Syncing…" pendingLabel={L1} />, \`\${p.verb}…\`];
+        }
+      `,
+    );
+    expect(found.map((l) => l.text)).toEqual(['Uploading…', 'Saving…', 'saving changes…', 'Syncing…']);
   });
 
   it('finds an ellipsis in a label, a status line and a message, not in a placeholder, a menu or cut text', () => {

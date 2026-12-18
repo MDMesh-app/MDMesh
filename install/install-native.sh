@@ -89,7 +89,7 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   if mdm_given base-url || [ "$ASSUME_YES" != 1 ]; then mdm_plan_line base-url ''
   else mdm_plan_row base-url '(current)' keep; _keep=1; fi
   ! mdm_given base-url || ! http_refused "$BASE_URL" \
-    || echo "  base-url: http:// stops a new install unless MDMESH_ALLOW_HTTP=1; a re-run keeps the install's current one."
+    || echo "  base-url: http:// stops the install unless MDMESH_ALLOW_HTTP=1 or it is the install's current base URL."
   mdm_plan_line http-port 8080 "$ASSUME_YES"
   mdm_plan_line replace-data no "$ASSUME_YES"
   [ "$_keep" = 0 ] || echo "  base-url: a re-run keeps the current one; a fresh install stops without one (set MDMESH_BASE_URL)."
@@ -557,11 +557,15 @@ fi
 # install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
 [ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
 # A new http:// base URL stops here (http_refused); the install's current one (a re-run, an update) is kept as it is.
-_root_url=$(old_root_param base.url)
-if http_refused "$BASE_URL" && [ "${BASE_URL,,}" != "${_root_url,,}" ]; then
+# Compared as an address: the host in any case, a trailing / or none.
+_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}
+if http_refused "$BASE_URL" && [ "${_new_url,,}" != "${_root_url,,}" ]; then
   printf '  %s✗ %s is plain http://.%s Android 9 and later phones can'\''t enroll against an http:// address,\n' "$c_red" "$BASE_URL" "$c_reset"
   printf '    and the address can'\''t change once devices have enrolled. Use https:// (your TLS proxy in front of MDMesh).\n'
-  printf '    For a lab or test install, allow http:// with MDMESH_ALLOW_HTTP=1.\n'
+  printf '    For a lab or test install, allow http:// with MDMESH_ALLOW_HTTP=1, as in\n'
+  printf '      sudo MDMESH_ALLOW_HTTP=1 BASE_URL=%s ./setup.sh --native\n' "$BASE_URL"
+  [ "$_old_root_deferred" != 1 ] \
+    || printf '    If it is this install'\''s current address, leave BASE_URL out: the run keeps the one in ROOT.xml.\n'
   exit 1
 fi
 # AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before

@@ -236,7 +236,8 @@ case "$SCENARIO" in
     fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
-    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?
+    # Without MDMESH_ALLOW_HTTP=1 too: the install's own http:// base URL is kept.
+    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 ALLOW_HTTP=0 run_install upgrade || rc=$?
     check "the upgrade's installer exits 0" "$rc" 0
     check "the upgraded database keeps configuration names unique (its index)" "$(guest dup-config)" indexed
     settings_kept upgrade

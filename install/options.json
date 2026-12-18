@@ -127,7 +127,7 @@
       "required": "fresh-install", "requiredNote": "On a fresh install. A re-run keeps the install's current base URL unless one is given.",
       "when": null, "secret": false, "rule": "base-url",
       "regex": "^[Hh][Tt][Tt][Pp][Ss]?://(\\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]|[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*)(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(/[A-Za-z0-9._:/+=,-]*)?$",
-      "description": "The public base URL devices and the console use, behind your own TLS proxy (https://…; http:// is accepted too).",
+      "description": "The public base URL devices and the console use, behind your own TLS proxy (https://…; the native installer takes a new http:// one only with MDMESH_ALLOW_HTTP=1).",
       "prompts": [
         { "id": "base-url.fresh", "text": "Public base URL (e.g. https://mdm.example.com):", "script": "  Public base URL (e.g. https://mdm.example.com): " },
         { "id": "base-url.current", "text": "Public base URL [<current>]:", "script": "  Public base URL [${_cur_url}]: " },

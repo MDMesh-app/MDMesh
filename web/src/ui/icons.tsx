@@ -190,9 +190,11 @@ export const IconAndroid = make('0 0 16 16', 15, 1.5, <>
   <path d="M5 5l-1.2-2M11 5l1.2-2M6 9h.01M10 9h.01" />
 </>, { strokeLinecap: 'round' });
 
-/* ---- the Update dialog's points (settings/UpdatesSection.tsx): Lucide's hourglass, database-backup and undo-2 ----
+/* ---- the Update dialog's points (settings/UpdatesSection.tsx): Lucide's hourglass, database-backup and undo-2; the
+ * Agent rollout's stages (settings/RolloutSection.tsx): Lucide's bird and users ----
  *
- * Their SVG paths are copied from Lucide (https://lucide.dev, lucide-react 1.84.0) and keep its licence:
+ * Their SVG paths are copied from Lucide (https://lucide.dev; lucide-react 1.84.0 for the Update dialog's, 1.89.0 for
+ * the rollout's) and keep its licence:
  *
  *   ISC License
  *
@@ -225,4 +227,20 @@ export const IconDatabaseBackup = make('0 0 24 24', 14, 2, <>
 export const IconUndo = make('0 0 24 24', 14, 2, <>
   <path d="M9 14 4 9l5-5" />
   <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+</>, lucideLine);
+/** The canary stage: Lucide's bird. */
+export const IconCanary = make('0 0 24 24', 16, 2, <>
+  <path d="M16 7h.01" />
+  <path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20" />
+  <path d="m20 7 2 .5-2 .5" />
+  <path d="M10 18v3" />
+  <path d="M14 17.75V21" />
+  <path d="M7 18a6 6 0 0 0 3.84-10.61" />
+</>, lucideLine);
+/** Everyone else: Lucide's users. */
+export const IconUsers = make('0 0 24 24', 16, 2, <>
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+  <circle cx="9" cy="7" r="4" />
 </>, lucideLine);

@@ -268,7 +268,10 @@ describe('Enroll on a phone', () => {
   it('numbers the steps where they read 1 then 2, and drops the numbers where the code comes first', async () => {
     serve([]);
     await (await page()).findByRole('heading', { name: 'Enroll the device' });
-    expect(titles().slice(0, 2)).toEqual([expect.stringMatching(/^1\s*Choose/), expect.stringMatching(/^2\s*Enroll/)]);
+    expect(titles().slice(0, 2)).toEqual([
+      expect.stringMatching(/^Step 1 of 2\s*Choose/),
+      expect.stringMatching(/^Step 2 of 2\s*Enroll/),
+    ]);
     cleanup();
 
     vi.spyOn(window, 'matchMedia').mockImplementation(
@@ -277,7 +280,7 @@ describe('Enroll on a phone', () => {
     serve([]);
     await (await page()).findByRole('heading', { name: 'Enroll the device' });
     expect(titles()[0]).toMatch(/^Enroll the device/);
-    expect(document.querySelector('.v2-cardhead--numbered')).toBeNull();
+    expect(titles().join(' ')).not.toMatch(/Step \d/);
     await settled();
   });
 });

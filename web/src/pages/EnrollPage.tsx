@@ -636,6 +636,7 @@ export function EnrollPage() {
     <Card gap={16} aria-labelledby="v2-enroll-choose" className="v2-enroll__choose">
       <CardHeader
         number={step(1)}
+        of={2}
         title="Choose what the device gets"
         titleId="v2-enroll-choose"
         subtitle={
@@ -816,6 +817,7 @@ export function EnrollPage() {
     <Card gap={16} aria-labelledby="v2-enroll-device" className="v2-enroll__device">
       <CardHeader
         number={step(2)}
+        of={2}
         title="Enroll the device"
         titleId="v2-enroll-device"
         actions={

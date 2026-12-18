@@ -21,6 +21,8 @@ import {
   Checkbox,
   ErrorState,
   IconAlert,
+  IconCanary,
+  IconUsers,
   Modal,
   RelativeTime,
   RolloutSteps,
@@ -97,6 +99,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       key: 'canary',
       step: 'Step 1',
       name: 'Canary',
+      icon: <IconCanary />,
       state: canaryOk ? 'Done' : eligibleOf(c) === 0 ? 'Blocked' : stalled ? 'Stalled' : 'In progress',
       stateTone: canaryOk ? 'ok' : eligibleOf(c) === 0 ? 'warn' : stalled ? 'alert' : 'warn',
       active: r.stage === 'canary',
@@ -113,6 +116,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
+      icon: <IconUsers />,
       state: done ? 'Done' : stalled ? 'Stalled' : 'In progress',
       stateTone: done ? 'ok' : stalled ? 'alert' : 'warn',
       active: true,
@@ -126,6 +130,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
+      icon: <IconUsers />,
       state: 'Not needed',
       stateTone: 'muted',
       done: 0,
@@ -138,6 +143,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean, stalled: boolean): Rollout
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
+      icon: <IconUsers />,
       state: 'Waiting',
       stateTone: 'muted',
       done: 0,
@@ -433,16 +439,6 @@ export function RolloutSection({
     confirm && active ? { kind: confirm, finishing, remaining, version: active.targetVersion } : null,
   );
 
-  const stopButton = !canEdit ? undefined : finishing ? (
-    <Button size="sm" onClick={() => setConfirm('cancel')} disabled={busy}>
-      Finish rollout
-    </Button>
-  ) : (
-    <Button size="sm" variant="danger" onClick={() => setConfirm('cancel')} disabled={busy}>
-      Cancel rollout
-    </Button>
-  );
-
   return (
     <Card id={id} aria-labelledby={titleId} gap={12} className="v2-settings-card">
       {active ? (
@@ -458,29 +454,25 @@ export function RolloutSection({
               Started {formatRelative(active.createdAt, Date.now(), 'long')}.
             </>
           }
-          // Stalled, it follows the callout that says why.
-          actions={stalledOn ? undefined : stopButton}
         />
       ) : (
         <CardHeader title="Agent rollout" titleId={titleId} />
       )}
 
       {active && stalledOn ? (
-        <>
-          <Callout tone="alert" role="status" icon={<IconAlert />}>
-            {/* It names the button that follows: Finish in the fleet stage or a canary of every device. */}
-            <FormattedMessage
-              id="rollout.stalled"
-              defaultMessage="This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
-              values={{
-                version: <span className="v2-num">{active.targetVersion}</span>,
-                server: <span className="v2-num">{stalledOn}</span>,
-                finishing: String(finishing),
-              }}
-            />
-          </Callout>
-          {stopButton ? <div className="v2-settings-promote">{stopButton}</div> : null}
-        </>
+        <Callout tone="alert" role="status" icon={<IconAlert />}>
+          {/* It names the button in the action row under the stages: Finish in the fleet stage or a canary of every
+              device, Cancel otherwise. */}
+          <FormattedMessage
+            id="rollout.stalled"
+            defaultMessage="This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
+            values={{
+              version: <span className="v2-num">{active.targetVersion}</span>,
+              server: <span className="v2-num">{stalledOn}</span>,
+              finishing: String(finishing),
+            }}
+          />
+        </Callout>
       ) : null}
       {loadError ? (
         <Callout tone="warn" icon={<IconAlert />}>
@@ -496,32 +488,42 @@ export function RolloutSection({
       {active ? (
         <>
           <RolloutSteps steps={items} />
-          {finishing && !fleet ? (
+          {/* One action row under the stages and any stall notice: Promote, then Cancel right of it at every width. */}
+          <div className="v2-settings-promote">
+            {canEdit ? (
+              <div className="v2-settings-promote__actions">
+                {finishing ? (
+                  <Button onClick={() => setConfirm('cancel')} disabled={busy}>
+                    Finish rollout
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      variant="primary"
+                      disabled={busy || !cohortDone(active.progress.canary)}
+                      onClick={() => setConfirm('promote')}
+                    >
+                      Promote to everyone else
+                    </Button>
+                    <Button variant="danger" onClick={() => setConfirm('cancel')} disabled={busy}>
+                      Cancel rollout
+                    </Button>
+                  </>
+                )}
+              </div>
+            ) : null}
             <p className="v2-settings-promote__hint">
-              {remaining === 0
-                ? 'Every device is in the canary, so there is no one to promote to. Finish the rollout to close it.'
-                : 'Every device is in the canary. The rollout closes once they’ve updated; if one can’t, finish it.'}
+              {finishing && !fleet
+                ? remaining === 0
+                  ? 'Every device is in the canary, so there is no one to promote to. Finish the rollout to close it.'
+                  : 'Every device is in the canary. The rollout closes once they’ve updated; if one can’t, finish it.'
+                : !fleet
+                  ? promoteHint(active.progress.canary)
+                  : remaining === 0
+                    ? 'Every device that can update has the new agent. Finish the rollout to close it.'
+                    : 'Devices that are offline get the update when they next check in. Finish the rollout once you’re done.'}
             </p>
-          ) : !fleet ? (
-            <div className="v2-settings-promote">
-              {canEdit ? (
-                <Button
-                  variant="primary"
-                  disabled={busy || !cohortDone(active.progress.canary)}
-                  onClick={() => setConfirm('promote')}
-                >
-                  Promote to everyone else
-                </Button>
-              ) : null}
-              <span className="v2-settings-promote__hint">{promoteHint(active.progress.canary)}</span>
-            </div>
-          ) : (
-            <p className="v2-settings-promote__hint">
-              {remaining === 0
-                ? 'Every device that can update has the new agent. Finish the rollout to close it.'
-                : 'Devices that are offline get the update when they next check in. Finish the rollout once you’re done.'}
-            </p>
-          )}
+          </div>
         </>
       ) : !loaded || (!statusLoaded && !loadError) ? (
         <div className="v2-settings-skel" role="status">

@@ -298,12 +298,12 @@ export function GalleryMore() {
         <Stepper steps={['File', 'Check details', 'Add']} current={1} />
         <RolloutSteps
           steps={[
-            { key: 1, step: 'Step 1', name: 'Canary', state: 'In progress', stateTone: 'warn', active: true, done: 1, busy: 1, total: 2, note: 'PHN-0027 updated · PHN-0032 installing' },
-            { key: 2, step: 'Step 2', name: 'Everyone else', state: 'Waiting', done: 0, total: 7, note: 'Starts when you promote the rollout.' },
+            { key: 1, step: 'Step 1', name: 'Canary', icon: <Icons.IconCanary />, state: 'In progress', stateTone: 'warn', active: true, done: 1, busy: 1, total: 2, note: 'PHN-0027 updated · PHN-0032 installing' },
+            { key: 2, step: 'Step 2', name: 'Everyone else', icon: <Icons.IconUsers />, state: 'Waiting', done: 0, total: 7, note: 'Starts when you promote the rollout.' },
           ]}
         />
         <Card padding="roomy" gap={16}>
-          <CardHeader number={2} size={17} title="Enroll the device" actions={<span className="gal-sub">(QR / Token tabs)</span>} />
+          <CardHeader number={2} of={2} size={17} title="Enroll the device" actions={<span className="gal-sub">(QR / Token tabs)</span>} />
           <NumberedSteps
             steps={[
               'Factory-reset the device, or start with one fresh from the box.',

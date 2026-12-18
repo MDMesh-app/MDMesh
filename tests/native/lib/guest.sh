@@ -158,6 +158,7 @@ cmd_install() {
   local env_args=""
   [ -z "${T2_BASE_URL:-}" ] || env_args+="BASE_URL='$T2_BASE_URL' "
   [ -z "${T2_HTTP_PORT:-}" ] || env_args+="HTTP_PORT='$T2_HTTP_PORT' "
+  [ "${T2_ALLOW_HTTP:-1}" != 1 ] || env_args+="MDMESH_ALLOW_HTTP=1 "   # the rig's lab URL is http://
   [ -z "${T2_GITHUB_REPO+x}" ] || env_args+="GITHUB_REPO='$T2_GITHUB_REPO' "
   [ -z "${T2_GITHUB_TOKEN+x}" ] || env_args+="GITHUB_TOKEN='$T2_GITHUB_TOKEN' "
   if [ -n "$point" ]; then

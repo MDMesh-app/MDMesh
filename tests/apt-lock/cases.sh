@@ -163,9 +163,9 @@ chmod +x /work/stubs/* /work/jdk/bin/javac
 hold 15 "$LISTS" "$ARCHIVES" "$FRONTEND"; h=$HOLDER
 t=$SECONDS; RC=0
 if command -v script > /tmp/ignored; then
-  script -qfec "env PATH=/work/stubs:$PATH JAVA17_HOME=/work/jdk MDMESH_BASE_URL=http://localhost:8080 bash $N/install/install-native.sh -y" /work/native.typescript < /dev/null > "$OUT" 2>&1 || RC=$?
+  script -qfec "env PATH=/work/stubs:$PATH JAVA17_HOME=/work/jdk MDMESH_BASE_URL=http://localhost:8080 MDMESH_ALLOW_HTTP=1 bash $N/install/install-native.sh -y" /work/native.typescript < /dev/null > "$OUT" 2>&1 || RC=$?
 else
-  env PATH="/work/stubs:$PATH" JAVA17_HOME=/work/jdk MDMESH_BASE_URL=http://localhost:8080 bash "$N/install/install-native.sh" -y < /dev/null > "$OUT" 2>&1 || RC=$?
+  env PATH="/work/stubs:$PATH" JAVA17_HOME=/work/jdk MDMESH_BASE_URL=http://localhost:8080 MDMESH_ALLOW_HTTP=1 bash "$N/install/install-native.sh" -y < /dev/null > "$OUT" 2>&1 || RC=$?
 fi
 TOOK=$((SECONDS - t)); wait "$h" || true
 t; { [ "$RC" = 0 ] && has "APT STEPS DONE" && command -v python3 > /tmp/ignored; } || bad "native: its apt steps succeed"
@@ -205,7 +205,7 @@ t; { [ -n "$old" ] && [ "$old" != "$new" ]; } || bad "jdk: apt offers an older o
 apt-get -qq install -y "openjdk-17-jdk-headless=$old" "openjdk-17-jre-headless=$old" >> /tmp/jdk-old.log 2>&1 \
   || { cat /tmp/jdk-old.log; echo "FAIL: could not install openjdk-17 $old" >&2; exit 1; }
 RC=0
-"${GERMAN[@]}" PATH="/work/stubs:$PATH" MDMESH_BASE_URL=http://localhost:8080 bash "$J/install/install-native.sh" -y < /dev/null > "$OUT" 2>&1 || RC=$?
+"${GERMAN[@]}" PATH="/work/stubs:$PATH" MDMESH_BASE_URL=http://localhost:8080 MDMESH_ALLOW_HTTP=1 bash "$J/install/install-native.sh" -y < /dev/null > "$OUT" 2>&1 || RC=$?
 # shellcheck disable=SC2016  # a dpkg-query format
 now=$(dpkg-query -W -f='${Version}' openjdk-17-jdk-headless)
 t; { [ "$RC" = 0 ] && has "APT STEPS DONE"; } || bad "jdk: the apt steps succeed"

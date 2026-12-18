@@ -5,8 +5,8 @@
 # (stream all output instead of hiding it in the log). Best-effort + idempotent; review before prod use.
 # Each question can be answered in advance with an environment variable (MDMESH_ASSUME_YES, MDMESH_BASE_URL,
 # MDMESH_HTTP_PORT, MDMESH_REPLACE_DATA; the older BASE_URL, HTTP_PORT, REPLACE_DATA and ASSUME_YES still work) or an
-# answers file (MDMESH_ANSWERS). MDMESH_DRY_RUN=1 only checks the answers and prints the plan (no root needed). See
-# install/options.json and DEPLOY.md.
+# answers file (MDMESH_ANSWERS). A new http:// base URL needs MDMESH_ALLOW_HTTP=1. MDMESH_DRY_RUN=1 only checks the
+# answers and prints the plan (no root needed). See install/options.json and DEPLOY.md.
 # shellcheck source-path=SCRIPTDIR  # lets shellcheck -x follow lib/*.sh from any working directory
 set -euo pipefail
 # An exported CDPATH makes cd (here and in every child, e.g. `bash -c 'cd web && …'`) resolve a relative path against
@@ -54,6 +54,9 @@ mdm_answer assume-yes ASSUME_YES flag MDMESH_ASSUME_YES ASSUME_YES
 mdm_answer base-url BASE_URL base-url MDMESH_BASE_URL BASE_URL
 mdm_answer http-port HTTP_PORT port MDMESH_HTTP_PORT HTTP_PORT
 mdm_answer replace-data REPLACE_DATA yes-no MDMESH_REPLACE_DATA REPLACE_DATA
+# http_refused URL: URL is http:// and MDMESH_ALLOW_HTTP=1 (a lab or test install) is not set. A new such base URL stops
+# the install: Android 9 and later phones can't enroll against it, and enrolled devices keep the address they got.
+http_refused() { [ "${1%%://*}" = http ] && [ "${MDMESH_ALLOW_HTTP:-0}" != 1 ]; }
 
 ASSUME_YES="${ASSUME_YES:-0}"; VERBOSE="${VERBOSE:-0}"
 for a in "$@"; do
@@ -85,6 +88,8 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   _keep=0
   if mdm_given base-url || [ "$ASSUME_YES" != 1 ]; then mdm_plan_line base-url ''
   else mdm_plan_row base-url '(current)' keep; _keep=1; fi
+  ! mdm_given base-url || ! http_refused "$BASE_URL" \
+    || echo "  base-url: http:// stops the install unless MDMESH_ALLOW_HTTP=1 or it is the install's current base URL."
   mdm_plan_line http-port 8080 "$ASSUME_YES"
   mdm_plan_line replace-data no "$ASSUME_YES"
   [ "$_keep" = 0 ] || echo "  base-url: a re-run keeps the current one; a fresh install stops without one (set MDMESH_BASE_URL)."
@@ -558,6 +563,20 @@ if [ -z "$BASE_URL" ]; then
 fi
 # install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
 [ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# A new http:// base URL stops here (http_refused); the install's current one (a re-run, an update) is kept as it is.
+# Compared in any case, with a trailing / or none.
+_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}
+if http_refused "$BASE_URL" && [ "${_new_url,,}" != "${_root_url,,}" ]; then
+  printf '  %s✗ %s is plain http://.%s Android 9 and later phones can'\''t enroll against an http:// address,\n' "$c_red" "$BASE_URL" "$c_reset"
+  printf '    and the address can'\''t change once devices have enrolled. Use https:// (your TLS proxy in front of MDMesh).\n'
+  printf '    For a lab or test install, allow http:// with MDMESH_ALLOW_HTTP=1, as in\n'
+  printf '      sudo MDMESH_ALLOW_HTTP=1 BASE_URL=%s ./setup.sh --native\n' "$BASE_URL"
+  if [ "$_old_root_deferred" = 1 ]; then
+    printf '    If it is this install'\''s current address, leave BASE_URL out (or press Enter at the question):\n'
+    printf '    the run keeps the one in ROOT.xml.\n'
+  fi
+  exit 1
+fi
 # AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before
 # the running server stops.
 mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1

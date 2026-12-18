@@ -179,6 +179,12 @@ case "$SCENARIO" in
   fresh)
     start_container "$NAME" "$IMAGE"
     prepare_checkout "$TO_SHA"
+    # A new http:// base URL stops the install, saying why, unless MDMESH_ALLOW_HTTP=1 (the rig's default, below).
+    if [ "${T2_BASE_URL%%://*}" = http ]; then
+      rc=0; ALLOW_HTTP=0 run_install http-refused || rc=$?
+      check "a new http:// base URL without MDMESH_ALLOW_HTTP=1 stops the install" "$([ "$rc" = 0 ] && echo went-on || echo stopped)" stopped
+      check "it says why on screen" "$(grep -qF "Android 9 and later phones can't enroll" "$OUT/http-refused.out" && echo yes || echo no)" yes
+    fi
     install_and_sign_in fresh "$TO_SHA"
     check "a fresh install creates new devices, in its first configuration" "$(guest new-devices)" "true 1"
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
@@ -212,7 +218,8 @@ case "$SCENARIO" in
     check "and the error from the log" "$(on_screen pg-template-busy 'being accessed by other users')" yes
     for label in install rerun; do   # the re-run keeps the port and the base URL the install has
       omit=$([ "$label" = rerun ] && echo 1 || echo 0)
-      rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit run_install "$label" || rc=$?
+      # The re-run without MDMESH_ALLOW_HTTP=1 too: the install's own http:// base URL is kept.
+      rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit ALLOW_HTTP=$((1 - omit)) run_install "$label" || rc=$?
       check "the $label exits 0" "$rc" 0
       check "Tomcat answers after the $label" "$(wait_api 120 || true; http_code /rest/public/name)" 200
       check_update_lock "after the $label"
@@ -253,7 +260,8 @@ case "$SCENARIO" in
     fi
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
-    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?
+    # Without MDMESH_ALLOW_HTTP=1 too: the install's own http:// base URL is kept.
+    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 ALLOW_HTTP=0 run_install upgrade || rc=$?
     check "the upgrade's installer exits 0" "$rc" 0
     check "the upgraded database keeps configuration names unique (its index)" "$(guest dup-config)" indexed
     settings_kept upgrade

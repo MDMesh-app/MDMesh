@@ -661,7 +661,15 @@ dry install-native.sh BASE_URL=https://old.example.com MDMESH_BASE_URL=https://n
 { [ "$RC" != 0 ] && grep -q 'both set' "$WORK/out/e"; } || fail "different MDMESH_BASE_URL and BASE_URL are not refused"
 dry install-native.sh MDMESH_NONINTERACTIVE=1 MDMESH_BASE_URL=https://mdm.example.com
 { [ "$RC" != 0 ] && grep -q 'MDMESH_ASSUME_YES' "$WORK/out/e"; } || fail "a non-interactive native run without MDMESH_ASSUME_YES is not refused"
-CHECKS=$((CHECKS + 9))
+# A new http:// base URL needs MDMESH_ALLOW_HTTP=1 (the run itself stops on one: tests/native): the plan says so.
+dry install-native.sh MDMESH_BASE_URL=HTTP://mdm.example.com ASSUME_YES=1
+{ [ "$RC" = 0 ] && grep -qF 'http:// stops the install unless MDMESH_ALLOW_HTTP=1' "$WORK/out/o"; } \
+  || { fail "the native plan does not say a new http:// base URL needs MDMESH_ALLOW_HTTP=1"; show; }
+dry install-native.sh MDMESH_BASE_URL=http://mdm.example.com ASSUME_YES=1 MDMESH_ALLOW_HTTP=1
+{ [ "$RC" = 0 ] && ! grep -qF 'MDMESH_ALLOW_HTTP' "$WORK/out/o"; } || { fail "MDMESH_ALLOW_HTTP=1 does not allow http://"; show; }
+dry install-native.sh MDMESH_BASE_URL=http://mdm.example.com ASSUME_YES=1 MDMESH_ALLOW_HTTP=yes
+{ [ "$RC" != 0 ] && grep -qF 'MDMESH_ALLOW_HTTP must be 1 or 0' "$WORK/out/e"; } || { fail "MDMESH_ALLOW_HTTP=yes is not refused"; show; }
+CHECKS=$((CHECKS + 12))
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Hosting modes (install/lib/modes.sh): the flags, the menu, answers from 0.5.x, and the .env each mode writes.

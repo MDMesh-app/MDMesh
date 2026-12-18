@@ -93,7 +93,8 @@ The installers check `BASE_URL` before they change anything (on a native re-run 
 only once the old server is stopped). The rule is an allowlist
 ([`install/lib/url.sh`](../install/lib/url.sh)):
 
-- `http://` or `https://`, in any case (stored in lowercase);
+- `http://` or `https://`, in any case (stored in lowercase). The native installer takes a new `http://` one only with
+  `MDMESH_ALLOW_HTTP=1`, for a lab: the agent on Android 9 and later can't reach it;
 - a host name or IPv4 address (letters, digits, `.`, `-`; no leading or trailing `.` or `-`; no `..`), or a
   `[bracketed]` IPv6 address, then an optional `:port`;
 - an optional path of letters, digits and `. _ : / + = , -`.

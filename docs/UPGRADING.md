@@ -143,7 +143,8 @@ the port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Kee
 and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](OPERATIONS.md#backups-and-restore)).
 
 - **Base URL:** kept from the last run (`base.url` in `ROOT.xml`). An interactive run offers it as the default, and
-  `--update` and `-y` use it. Set `BASE_URL` to change it.
+  `--update` and `-y` use it, even when it is `http://`. Set `BASE_URL` to change it; a new `http://` one also needs
+  `MDMESH_ALLOW_HTTP=1` ([why](../DEPLOY.md#option-c--native-no-docker)).
 - **Unattended (`--update`, `-y`):** never erases unless you set `REPLACE_DATA=yes`. It keeps the current port unless you set
   `HTTP_PORT`.
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.

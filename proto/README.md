@@ -5,10 +5,13 @@ Language-neutral contract between the **device agent** (Kotlin) and the **contro
 REST API.
 
 This directory is the canonical definition. Implementations mirror it:
-- Agent: `agent-android/proto/` (kotlinx.serialization `@Serializable` data classes), called from `core/net/MdmApi`.
+- Agent: `agent-android/proto/` (kotlinx.serialization `@Serializable` data classes), sent by `MdmApi` in
+  `agent-android/core/`.
 - Server: plain Java DTOs in `common/src/main/java/com/hmdm/rest/json/agent/`, served by `AgentResource`.
-- Golden fixtures: `common/src/test/resources/contract/v1/` holds what a 1.0 agent sends. `AgentV1ContractTest` fails
-  the build when a change to the server DTOs would stop that agent from enrolling or checking in.
+
+Golden fixtures in `common/src/test/resources/contract/v1/` include the enroll and check-in requests a 1.0 agent sends.
+`AgentV1ContractTest` reads them and fails the build when a server DTO change would stop that agent enrolling or
+checking in.
 
 ## Design goals (the "evolvable / dynamically-typed" requirement)
 
@@ -38,8 +41,9 @@ This directory is the canonical definition. Implementations mirror it:
 
 `config.apply` is a declarative complement to the imperative commands. Instead of telling the device what to do, it
 carries the whole desired-state document (policies/kiosk/location) plus a content-addressed `revision`. The server
-re-sends it only when the revision the device last applied differs from the one it just computed. See `payloads/config-apply.schema.json` for the command payload and
-`payloads/config-apply-result.schema.json` for the per-key outcome shape in the command result's `detail`.
+re-sends it only when the revision the device last applied differs from the one it just computed. See
+`payloads/config-apply.schema.json` for the command payload and `payloads/config-apply-result.schema.json` for the
+per-key outcome shape in the command result's `detail`.
 
 ## Shared vectors
 

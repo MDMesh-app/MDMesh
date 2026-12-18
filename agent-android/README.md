@@ -2,7 +2,7 @@
 
 A new, self-hosted **custom DPC** (Device Owner) Android MDM agent, with some parts ported from
 the upstream project's agent (see [NOTICE](../NOTICE)).
-Modern Kotlin: coroutines/Flow, Hilt, Room, DataStore, WorkManager,
+Modern Kotlin: coroutines/Flow, Hilt, DataStore, WorkManager,
 kotlinx.serialization + Retrofit.
 
 - `applicationId` / base namespace: `com.mdmesh.agent`
@@ -18,7 +18,7 @@ kotlinx.serialization + Retrofit.
 | Module | Type | Responsibility |
 |--------|------|----------------|
 | `:proto` | Kotlin/JVM lib | `@Serializable` wire contract mirroring `../proto/` (`CapabilityMatrix`, `CommandEnvelope`, `CommandResult`, `ProtocolJson`). No Android deps. |
-| `:policy` | android-lib | **Capability-abstraction layer.** `DeviceControl`, `PolicyStrategy`, SDK-gated `WifiPolicy` (modern/legacy strategies + factory), `CapabilityRegistry`. All `DevicePolicyManager` calls stay behind interfaces. |
+| `:policy` | android-lib | **Capability-abstraction layer.** `DeviceControl`, `PolicyStrategy`, SDK-gated `WifiPolicy` (modern/legacy strategies + factory), `CapabilityRegistry`. |
 | `:core` | android-lib | Sync/check-in: Retrofit `MdmApi`, `CapabilityCollector`, `CommandDispatcher` (+ handlers), `DeviceIdStore` (DataStore), `CheckInCoordinator`/`CheckInWorker`. Base URL from the enrollment QR (`com.mdmesh.SERVER_URL`, kept in `ServerConfigStore`); `BuildConfig.MDM_BASE_URL` is the fallback for ADB enrollment. |
 | `:devicepolicy` | android-lib | `DpmWrites`: the `DevicePolicyManager` writes `:policy` and `:kiosk` share, which skip a value already set on verified API levels. Depends on no other module. |
 | `:kiosk` | android-lib | COSU lock-task: `KioskController`, its real impl `LockTaskKioskController` (+ `StubKioskController`), `CrashLoopGuard`, `ExitPinGate`. |

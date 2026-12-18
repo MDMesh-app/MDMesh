@@ -1,8 +1,8 @@
 # :policy
 
-The **capability-abstraction layer**. Each policy listed under "Shape" is an interface here. The
-`DevicePolicyManager` setters that `DpmWrites` gates are called only in `:devicepolicy`'s `DpmWrites`. Other
-`DevicePolicyManager` calls, such as reboot and wipe, are direct.
+The **capability-abstraction layer**. Each policy directory under "Shape" holds an interface with SDK-gated
+strategies. The `DevicePolicyManager` setters that `DpmWrites` gates are called only in `:devicepolicy`'s `DpmWrites`.
+Other `DevicePolicyManager` calls, such as reboot and wipe, are direct.
 
 ## Shape
 

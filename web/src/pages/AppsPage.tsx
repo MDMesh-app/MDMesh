@@ -118,7 +118,7 @@ export function AppsPage() {
 
   return (
     <>
-      <PageHeader title="Apps" subtitle="Apps in the library can be added to a configuration or pushed straight to devices." />
+      <PageHeader title="Apps" subtitle="Apps in the library can be added to a configuration or installed once on chosen devices." />
 
       {source === 'library' ? (
         <AppsLibrary

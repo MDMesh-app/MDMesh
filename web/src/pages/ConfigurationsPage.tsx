@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { getConfigurationApps, getConfigurations, type ConfigApp, type Configuration } from '../api/configurations';
+import {
+  configReachMessages,
+  getConfigurationApps,
+  getConfigurations,
+  type ConfigApp,
+  type Configuration,
+} from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
 import { getSyncSummary, type ConfigSyncSummary } from '../api/configSync';
 import { apiErrorText } from '../api/errorText';
@@ -51,6 +58,7 @@ const APPS_IN_FLIGHT = 4;
 
 /** Configurations list. Classic: pages/ConfigurationsPage.tsx. */
 export function ConfigurationsPage() {
+  const intl = useIntl();
   const navigate = useNavigate();
   const location = useLocation();
   const [configs, setConfigs] = useState<Configuration[] | null>(null);
@@ -296,7 +304,7 @@ export function ConfigurationsPage() {
     <>
       <PageHeader
         title="Configurations"
-        subtitle="The apps, kiosk rules and restrictions a device follows. Devices pick up changes on their next sync."
+        subtitle={intl.formatMessage(configReachMessages.listSubtitle)}
         subtitleMaxCh={72}
         actions={
           canAdd ? (

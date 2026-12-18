@@ -107,6 +107,7 @@ export function AppsFdroid({
       packageName: a.packageName,
       url: a.apkUrl,
       versionCode: a.versionCode,
+      versionName: a.versionName ?? undefined,
       // The hex sha256 from the F-Droid index pins the APK the admin picked.
       sha256: a.sha256,
       applicationId: libraryIdFor(a),

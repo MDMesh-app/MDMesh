@@ -30,7 +30,8 @@ The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, *
 Select **Add apps** to pick apps from your app library (the **Uploaded** and **System** tabs). For each app, **On
 devices** says what happens:
 
-- **Install**: devices install it. Apps added to a configuration install at each device's next check-in.
+- **Install**: devices install it. Devices with a live connection get an app added to a configuration within seconds,
+  the others at their next check-in.
 - **Do not install**: the app stays listed but is not installed.
 - **Remove**: the app is taken out of this configuration. It is **not** uninstalled from devices.
 

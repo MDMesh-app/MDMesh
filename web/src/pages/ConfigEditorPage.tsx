@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { defineMessage, defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
+  configReachMessages,
   extensionErrorsOf,
   getConfiguration,
   getConfigurationApps,
@@ -411,13 +412,13 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
 const changedLabel = (n: number) => (n > 0 ? `${n} changed` : '');
 
 /** Save-bar sentence for a configuration devices use: agents too old for config.apply never pick a change up. */
-function syncMessage(row: ConfigSyncSummary): string {
+function syncMessage(row: ConfigSyncSummary, intl: IntlShape): string {
   const old = Math.min(row.unsupported, row.total);
-  if (old === 0) return 'Devices using this configuration pick up the changes on their next sync.';
+  if (old === 0) return intl.formatMessage(configReachMessages.editorReach);
   const tooOld = (n: number) => `${n === 1 ? 'has an agent' : 'have agents'} too old for configuration sync`;
   if (old === row.total)
     return `${row.total === 1 ? 'The device' : `All ${row.total} devices`} using this configuration ${tooOld(row.total)}, so ${row.total === 1 ? 'it does' : 'they do'} not pick up changes until the agent is updated.`;
-  return `Devices using this configuration pick up the changes on their next sync, except ${plural(old, 'device')} that ${tooOld(old)}.`;
+  return intl.formatMessage(configReachMessages.editorReachExcept, { count: old });
 }
 
 const FOCUSABLE = ['input', 'select', 'textarea', 'button'].map((tag) => `${tag}:not(:disabled)`).join(', ');
@@ -677,7 +678,9 @@ function Editor({
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
       await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
-      toast.push('ok', isNew ? 'Configuration created' : 'Configuration saved', name);
+      // A new configuration has no devices yet.
+      if (isNew) toast.push('ok', 'Configuration created', name);
+      else toast.push('ok', 'Configuration saved', intl.formatMessage(configReachMessages.saved, { name }));
       const watch: ConfigWatch | undefined =
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
       guard.exit(paths.configurations, watch ? { watch } : undefined);
@@ -1032,7 +1035,7 @@ function Editor({
   else if (kioskKeys.length > 0 && deviceCount == null)
     message = 'Kiosk settings change on the devices that use this configuration, at their next check-in.';
   else if (isNew) message = 'This configuration is not saved yet.';
-  else if (syncRow && syncRow.total > 0) message = syncMessage(syncRow);
+  else if (syncRow && syncRow.total > 0) message = syncMessage(syncRow, intl);
   else if (wipedOnly(syncRow) > 0) message = `${wipedOnlyLine(syncRow)}.`;
   else if (syncKnown) message = 'No device uses this configuration yet.';
 

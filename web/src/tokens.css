@@ -620,6 +620,21 @@ body,
     transform: translate(-50%, -50%) scale(var(--scale-in));
   }
 }
+/* Something leaving or joining the flow (ui/Reveal.tsx Collapse): its row and the gap beside it, with a fade. */
+@keyframes v2-collapse-in {
+  from {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(var(--collapse-gap, 0px) * -1);
+    opacity: 0;
+  }
+}
+@keyframes v2-collapse-out {
+  to {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(var(--collapse-gap, 0px) * -1);
+    opacity: 0;
+  }
+}
 @keyframes v2-spin {
   to {
     transform: rotate(360deg);

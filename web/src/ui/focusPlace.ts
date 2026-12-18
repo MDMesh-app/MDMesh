@@ -50,7 +50,8 @@ export function focusPlace(place: FocusPlace, options?: FocusOptions) {
   }
   const active = document.activeElement;
   if (active && active !== document.body) return;
-  const first = (x: Element | null) => (usable(x) ? x.querySelector<HTMLElement>(FOCUSABLE) : null);
+  const first = (x: Element | null) =>
+    usable(x) ? (Array.from(x.querySelectorAll<HTMLElement>(FOCUSABLE)).find(usable) ?? null) : null;
   const near = first(place.item) ?? first(place.next) ?? first(place.prev);
   if (near) {
     near.focus(options);

@@ -69,7 +69,7 @@ export { useLeaveGuard } from './useLeaveGuard';
 // Not exported here, import them by path: QrPanel (pulls in `qrcode`), LocationMap (Leaflet), and the dialogs with
 // their own API calls and CSS: DeployModal, BulkModals.
 export { Grid, GridCell } from './Grid';
-export { Reveal } from './Reveal';
+export { Collapse, Reveal } from './Reveal';
 export type { GridProps, GridCellProps, GridSpan } from './Grid';
 export { Skeleton, SkeletonRows, SkeletonFacts } from './Skeleton';
 export { ErrorState } from './ErrorState';

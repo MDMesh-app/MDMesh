@@ -80,7 +80,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     },
   };
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
-  init.signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+  init.signal = opts.signal ? either(opts.signal, timeout) : timeout;
 
   if (opts.body !== undefined) {
     if (opts.body instanceof FormData) {
@@ -151,6 +151,23 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     );
   }
   return envelope.data;
+}
+
+/**
+ * A signal that aborts when either does. AbortSignal.any where the browser has it; the build targets Safari 16.4,
+ * and AbortSignal.any is Safari 17.4+.
+ */
+function either(a: AbortSignal, b: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+  const both = new AbortController();
+  for (const s of [a, b]) {
+    if (s.aborted) {
+      both.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => both.abort(s.reason), { once: true });
+  }
+  return both.signal;
 }
 
 /** The message of a 400 that carries the usual envelope (a refused configuration save says why), or null. */

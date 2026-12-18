@@ -80,26 +80,40 @@ describe('request timeout', () => {
     expect((e as ApiError).httpStatus).toBe(0);
   });
 
-  it("the caller's own cancel stays a cancel, not unreachable", async () => {
-    const fetch = hangingServer();
-    const caller = new AbortController();
-    const call = failure(apiClient.get('/private/devices', caller.signal));
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
-    caller.abort();
-    const e = await call;
-    expect(e).not.toBeInstanceOf(ApiError);
-    expect((e as DOMException).name).toBe('AbortError');
-  });
+  // The build targets Safari 16.4, and AbortSignal.any is Safari 17.4+.
+  describe.each([
+    ['', false],
+    [' (a browser without AbortSignal.any)', true],
+  ])('with a caller signal%s', (_name, withoutAny) => {
+    const any = AbortSignal.any;
+    beforeEach(() => {
+      if (withoutAny) (AbortSignal as { any?: unknown }).any = undefined;
+    });
+    afterEach(() => {
+      AbortSignal.any = any;
+    });
 
-  it('a timeout is not taken for the caller cancelling', async () => {
-    hangingServer();
-    const caller = new AbortController();
-    const call = failure(apiClient.get('/private/devices', caller.signal));
-    await vi.waitFor(() => expect(budgets).toHaveLength(1));
-    timeUp();
-    expect(await call).toBeInstanceOf(ApiError);
-    // The caller's guard (`if (signal.aborted) return`) lets the failure show.
-    expect(caller.signal.aborted).toBe(false);
+    it("the caller's own cancel stays a cancel, not unreachable", async () => {
+      const fetch = hangingServer();
+      const caller = new AbortController();
+      const call = failure(apiClient.get('/private/devices', caller.signal));
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+      caller.abort();
+      const e = await call;
+      expect(e).not.toBeInstanceOf(ApiError);
+      expect((e as DOMException).name).toBe('AbortError');
+    });
+
+    it('a timeout is not taken for the caller cancelling', async () => {
+      hangingServer();
+      const caller = new AbortController();
+      const call = failure(apiClient.get('/private/devices', caller.signal));
+      await vi.waitFor(() => expect(budgets).toHaveLength(1));
+      timeUp();
+      expect(await call).toBeInstanceOf(ApiError);
+      // The caller's guard (`if (signal.aborted) return`) lets the failure show.
+      expect(caller.signal.aborted).toBe(false);
+    });
   });
 
   it('uploads and requests the server answers after fetching elsewhere get the longer budgets', async () => {

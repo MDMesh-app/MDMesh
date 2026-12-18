@@ -96,10 +96,11 @@ Third-party fonts bundled with the web console (web/):
 -------------------------------------------------------------------------
 Third-party code copied into the web console (web/):
 
-  Five of the console's icons (hourglass, database-backup, undo-2, bird
-  and users in web/src/ui/icons.tsx) are SVG paths from Lucide
+  The console's icons (web/src/ui/icons.tsx) are SVG paths from Lucide
   (https://lucide.dev), Copyright (c) 2026 Lucide Icons and Contributors,
-  licensed under the ISC License. The file carries the notice.
+  licensed under the ISC License; those Lucide derived from Feather are
+  also Copyright (c) 2013-present Cole Bemis, under the MIT License. The
+  file carries both notices.
 
 -------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:

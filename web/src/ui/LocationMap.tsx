@@ -9,15 +9,17 @@ import { fmtDateTime } from './format';
 
 /**
  * The console's icons (icons.tsx) as markup, for the controls Leaflet draws itself: IconPlus, its minus, and
- * IconClose, same viewBox, paths and stroke (LocationMap.test.tsx keeps them in step).
+ * IconClose, same box, class and paths (LocationMap.test.tsx keeps them in step).
  */
-const svg = (viewBox: string, size: number, stroke: number, d: string, cap = '') =>
-  `<svg width="${size}" height="${size}" viewBox="${viewBox}" fill="none" stroke="currentColor" ` +
-  `stroke-width="${stroke}"${cap && ` stroke-linecap="${cap}"`} aria-hidden="true" focusable="false"><path d="${d}"></path></svg>`;
+const svg = (size: number, paths: string[]) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" ` +
+  `stroke-linejoin="round" aria-hidden="true" focusable="false" class="v2-icon">` +
+  paths.map((d) => `<path d="${d}"></path>`).join('') +
+  '</svg>';
 export const MAP_ICONS = {
-  zoomIn: svg('0 0 16 16', 15, 1.8, 'M8 2.5v11M2.5 8h11'),
-  zoomOut: svg('0 0 16 16', 15, 1.8, 'M2.5 8h11'),
-  close: svg('0 0 16 16', 16, 1.6, 'M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5', 'round'),
+  zoomIn: svg(15, ['M5 12h14', 'M12 5v14']),
+  zoomOut: svg(15, ['M5 12h14']),
+  close: svg(16, ['M18 6 6 18', 'm6 6 12 12']),
 };
 
 /** A fix's popup: the console's popover, no tip, a few px off its marker. */

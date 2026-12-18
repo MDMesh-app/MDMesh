@@ -102,7 +102,7 @@ export function RuleList({ rules, id, className }: { rules: ReadonlyArray<Rule>;
         return (
           <li key={r.key} className={`is-${state}`}>
             <span className="v2-rules__tile" aria-hidden="true">
-              {state === 'ok' ? <IconCheckSmall /> : state === 'alert' ? <IconCrossSmall size={10} strokeWidth={2} /> : <IconDashSmall size={10} />}
+              {state === 'ok' ? <IconCheckSmall /> : state === 'alert' ? <IconCrossSmall size={10} /> : <IconDashSmall size={10} />}
             </span>
             <span className="v2-visually-hidden">{state === 'ok' ? 'Met: ' : state === 'alert' ? 'Not met: ' : ''}</span>
             {r.label}

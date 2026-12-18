@@ -99,8 +99,9 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
 }
 
 /**
- * Section side-nav (configuration editor, Settings): nav-item-height rows; the current one a fill with the 500 ink
- * label and `aria-current="location"`. Real `href="#id"` anchors. Narrow screens: a scrollable row.
+ * Section side-nav (configuration editor, Settings): a quiet rail, the current item marked by an ink bar on its left
+ * edge, ink text at 500 and `aria-current="location"`. Real `href="#id"` anchors. Narrow screens: a scrollable line
+ * menu, the current item underlined.
  * The current item follows the scroll position, except that a section jumped to stays current until the user
  * scrolls by hand.
  */
@@ -154,8 +155,11 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
 }
 
 /**
- * Two-column layout for SectionNav pages: nav (180-240px) beside the content; stacks under 900px.
+ * Two-column layout for SectionNav pages: a 160px rail on the side nav's edge beside the content; under 900px, a line
+ * menu over it.
  * `contentMax` caps the content column (px); a page may instead cap it from its CSS (Settings: --prose-max).
+ * `contentBasis` no longer changes the layout: above 900px the columns never wrap, so the content takes what the rail
+ * leaves. It stays so callers that pass it still compile.
  */
 export function SectionLayout({
   nav,

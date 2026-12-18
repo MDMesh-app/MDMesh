@@ -81,6 +81,7 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `modifyAccounts`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
+| Wi-Fi networks | `wifiNetworks` (the list the agent keeps on the device; passwords never logged, 1.13) |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
 
 **Kiosk colours on the device** (agent 0.5.0+, `KioskPalette`). A colour is `#RRGGBB`, `#AARRGGBB` or one of

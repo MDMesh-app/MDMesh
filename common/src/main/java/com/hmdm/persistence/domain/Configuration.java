@@ -253,6 +253,11 @@ public class Configuration implements CustomerData, Serializable {
     /** Explicit managed runtime permissions. Null on an update preserves rules for older console clients. */
     private List<ManagedAppPermission> managedAppPermissions;
 
+    @ApiModelProperty("Wi-Fi networks on the devices: managed when wifiNetworksManaged is true (an empty list removes them), "
+            + "left alone when it is null or false, and the stored ones are kept when it is not sent")
+    private Boolean wifiNetworksManaged;
+    private List<WifiNetwork> wifiNetworks;
+
     @ApiModelProperty("A list of files to be used on devices")
     private List<ConfigurationFile> files;
 
@@ -777,6 +782,10 @@ public class Configuration implements CustomerData, Serializable {
         this.applicationSettings = applicationSettings;
     }
 
+    public Boolean getWifiNetworksManaged() { return wifiNetworksManaged; }
+    public void setWifiNetworksManaged(Boolean wifiNetworksManaged) { this.wifiNetworksManaged = wifiNetworksManaged; }
+    public List<WifiNetwork> getWifiNetworks() { return wifiNetworks; }
+    public void setWifiNetworks(List<WifiNetwork> wifiNetworks) { this.wifiNetworks = wifiNetworks; }
     public List<ManagedAppPermission> getManagedAppPermissions() { return managedAppPermissions; }
     public void setManagedAppPermissions(List<ManagedAppPermission> managedAppPermissions) { this.managedAppPermissions = managedAppPermissions; }
 
@@ -1085,6 +1094,8 @@ public class Configuration implements CustomerData, Serializable {
         // Same applications, so the same app ids: a copy keeps the app permission rules.
         copy.setManagedAppPermissions(getManagedAppPermissions() == null ? null
                 : new java.util.ArrayList<ManagedAppPermission>(getManagedAppPermissions()));
+        copy.setWifiNetworksManaged(getWifiNetworksManaged());
+        copy.setWifiNetworks(getWifiNetworks());
         copy.setApplicationUsageParameters(getApplicationUsageParameters());
         copy.setFiles(getFiles());
         copy.setPassword(getPassword());

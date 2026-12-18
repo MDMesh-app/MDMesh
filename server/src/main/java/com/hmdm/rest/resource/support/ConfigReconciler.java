@@ -9,6 +9,7 @@ import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.rest.json.agent.DesiredConfig;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.ConfigReconcileDecision;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -97,6 +98,7 @@ public class ConfigReconciler {
             // Null means a legacy server did not understand the section; an empty list deliberately means release
             // every explicit app-permission override the agent applied previously.
             cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
+            if (Boolean.TRUE.equals(cfg.getWifiNetworksManaged())) cfg.setWifiNetworks(unsecureDAO.getWifiNetworks(cfg.getId()));
             return new Snapshot(cfg, unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId()));
         });
     }
@@ -142,9 +144,11 @@ public class ConfigReconciler {
 
     /** {@code doc} as an agent with {@code deviceTokens} receives it ({@link #currentDocument(Device, Set)}). */
     private static DesiredConfig forAgent(DesiredConfig doc, Set<String> deviceTokens) {
-        if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
-            doc.setAppPermissions(null);
-            doc.setRevision(DesiredConfigBuilder.revision(doc));
+        if (doc != null && (doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)
+                || doc.getWifiNetworks() != null && !managesWifiNetworks(deviceTokens))) {
+            doc.setRevision(revisionWithout(doc, deviceTokens));
+            if (!managesAppPermissions(deviceTokens)) doc.setAppPermissions(null);
+            if (!managesWifiNetworks(deviceTokens)) doc.setWifiNetworks(null);
         }
         return doc;
     }
@@ -160,7 +164,7 @@ public class ConfigReconciler {
     public static boolean appPermissionsUnsupported(DesiredConfig doc, Set<String> deviceTokens,
                                                     String appliedRevision) {
         if (doc == null || appliedRevision == null || !hasRulesItCantApply(doc, deviceTokens)) return false;
-        return appliedRevision.equals(revisionWithout(doc));
+        return appliedRevision.equals(revisionWithout(doc, deviceTokens));
     }
 
     private static boolean hasRulesItCantApply(DesiredConfig doc, Set<String> deviceTokens) {
@@ -168,15 +172,25 @@ public class ConfigReconciler {
                 && !managesAppPermissions(deviceTokens);
     }
 
-    /** The revision of {@code doc} without its app permission section; {@code doc} is left as it was. */
-    private static String revisionWithout(DesiredConfig doc) {
+    /**
+     * The revision of {@code doc} without the sections the agent can't apply (app permissions, Wi-Fi networks), which
+     * it gets left out; {@code doc} is left as it was.
+     */
+    private static String revisionWithout(DesiredConfig doc, Set<String> deviceTokens) {
         List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        doc.setAppPermissions(null);
+        List<DesiredWifiNetwork> networks = doc.getWifiNetworks();
+        if (!managesAppPermissions(deviceTokens)) doc.setAppPermissions(null);
+        if (!managesWifiNetworks(deviceTokens)) doc.setWifiNetworks(null);
         try {
             return DesiredConfigBuilder.revision(doc);
         } finally {
             doc.setAppPermissions(rules);
+            doc.setWifiNetworks(networks);
         }
+    }
+
+    private static boolean managesWifiNetworks(Set<String> deviceTokens) {
+        return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.WIFI_NETWORKS_CAPABILITY, deviceTokens);
     }
 
     private static boolean managesAppPermissions(Set<String> deviceTokens) {
@@ -194,8 +208,12 @@ public class ConfigReconciler {
     public static String statusRevision(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
         List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        return revisionWithout(doc);
+        List<DesiredWifiNetwork> networks = doc.getWifiNetworks();
+        boolean rulesLeftOut = rules != null && !managesAppPermissions(deviceTokens);
+        boolean networksLeftOut = networks != null && !managesWifiNetworks(deviceTokens);
+        if (!rulesLeftOut && !networksLeftOut) return doc.getRevision();
+        if (rulesLeftOut && !rules.isEmpty() || networksLeftOut && !networks.isEmpty()) return doc.getRevision();
+        return revisionWithout(doc, deviceTokens);
     }
 
     /**

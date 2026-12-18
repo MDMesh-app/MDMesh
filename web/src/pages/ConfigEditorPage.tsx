@@ -40,6 +40,7 @@ import {
 } from '../data/configurationRules';
 import { configuredKiosk } from '../data/kiosk';
 import { kioskAffectingChanges } from '../data/kioskChanges';
+import { WifiNetworks, wifiNetworksSignature, type WifiNetwork } from './configurations/WifiNetworks';
 import { manageableAppPermissions, managedAppPermissionLabel } from '../data/managedAppPermissions';
 import {
   Badge,
@@ -405,6 +406,8 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
+  if (wifiNetworksSignature(before.wifiNetworksManaged, before.wifiNetworks)
+    !== wifiNetworksSignature(after.wifiNetworksManaged, after.wifiNetworks)) out.add('wifiNetworks');
   return out;
 }
 
@@ -540,6 +543,7 @@ function Editor({
     for (const k of changed) {
       if (k === 'applications') n += sec === 'apps' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
+      else if (k === 'wifiNetworks') n += sec === 'network' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
     return readOnly ? 0 : n;
@@ -952,6 +956,16 @@ function Editor({
     <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
       <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
       {renderItems(LAYOUT[id])}
+      {id === 'network' ? (
+        <WifiNetworks
+          id={`${ids}-wifiNetworks`}
+          managed={draft.wifiNetworksManaged === true}
+          networks={Array.isArray(draft.wifiNetworks) ? (draft.wifiNetworks as WifiNetwork[]) : []}
+          changed={changed.has('wifiNetworks')}
+          disabled={readOnly}
+          onChange={(managed, networks) => setDraft((d) => ({ ...d, wifiNetworksManaged: managed, wifiNetworks: networks }))}
+        />
+      ) : null}
       {id === 'kiosk' ? backgroundImageRow : null}
       {id === 'kiosk' ? gallery : null}
     </Card>

@@ -72,6 +72,57 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.wifiNetworks.add": {
+    "defaultMessage": "Add network"
+  },
+  "configEditor.wifiNetworks.empty": {
+    "defaultMessage": "Saving removes the networks the agent added."
+  },
+  "configEditor.wifiNetworks.emptyTitle": {
+    "defaultMessage": "No networks yet"
+  },
+  "configEditor.wifiNetworks.help": {
+    "defaultMessage": "Networks the agent keeps on the device. Not managed leaves its Wi-Fi alone."
+  },
+  "configEditor.wifiNetworks.hidden": {
+    "defaultMessage": "Hidden network"
+  },
+  "configEditor.wifiNetworks.hiddenHeader": {
+    "defaultMessage": "Hidden"
+  },
+  "configEditor.wifiNetworks.label": {
+    "defaultMessage": "Wi-Fi networks"
+  },
+  "configEditor.wifiNetworks.managed": {
+    "defaultMessage": "Managed"
+  },
+  "configEditor.wifiNetworks.name": {
+    "defaultMessage": "Name (SSID)"
+  },
+  "configEditor.wifiNetworks.notManaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.wifiNetworks.open": {
+    "defaultMessage": "Open"
+  },
+  "configEditor.wifiNetworks.password": {
+    "defaultMessage": "Password"
+  },
+  "configEditor.wifiNetworks.remove": {
+    "defaultMessage": "Remove network"
+  },
+  "configEditor.wifiNetworks.security": {
+    "defaultMessage": "Security"
+  },
+  "configEditor.wifiNetworks.table": {
+    "defaultMessage": "Wi-Fi networks"
+  },
+  "configEditor.wifiNetworks.wpa2": {
+    "defaultMessage": "WPA / WPA2"
+  },
+  "configEditor.wifiNetworks.wpa3": {
+    "defaultMessage": "WPA3"
+  },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

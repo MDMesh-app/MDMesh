@@ -114,9 +114,10 @@ public class AuditBodyMaskingTest {
             + "\"extensions\":{\"acme\":{\"token\":\"ext-7\",\"region\":\"eu\"}},"
             + "\"files\":[{\"url\":\"https://u:file-8@files.example/x\",\"devicePath\":\"/sdcard/x\"}],"
             + "\"applications\":[{\"id\":7,\"pkg\":\"com.acme\"}],\"launcherUrl\":\"https://ops:url-9@cdn.example/l.apk\","
+            + "\"wifiNetworksManaged\":true,\"wifiNetworks\":[{\"ssid\":\"Warehouse-5G\",\"password\":\"net-12\"}],"
             + "\"someNewField\":\"new-10\",\"WifiPassword\":\"case-11\"}";
     private static final String[] CONFIGURATION_SECRETS = {"exit-pin-4711", "wifi-secret-1", "qr-wifi-2", "extras-3",
-            "qr-key-4", "app-value-5", "app-value-6", "ext-7", "file-8", "url-9", "new-10", "case-11", "api_key"};
+            "qr-key-4", "app-value-5", "app-value-6", "ext-7", "file-8", "url-9", "new-10", "case-11", "net-12", "api_key"};
 
     @Test
     public void aConfigurationSaveKeepsOnlyTheFieldsWithNoSecret() throws IOException, ServletException {
@@ -143,6 +144,7 @@ public class AuditBodyMaskingTest {
             assertEquals("<1 entries>", body.get("extensions").asText());
             assertEquals("<1 items>", body.get("files").asText());
             assertEquals("<1 items>", body.get("applications").asText());
+            assertEquals("<1 items>", body.get("wifiNetworks").asText());
             // A field this release doesn't know is named, never stored
             assertEquals("<set>", body.get("someNewField").asText());
             assertEquals("<set>", body.get("WifiPassword").asText());

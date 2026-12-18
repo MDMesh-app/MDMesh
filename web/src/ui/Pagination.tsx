@@ -97,7 +97,7 @@ export function ShowMore({
 }) {
   return (
     <div className="v2-showmore">
-      <Button className="v2-showmore__btn" onClick={onClick} pending={busy}>
+      <Button className="v2-showmore__btn" onClick={onClick} disabled={busy}>
         {busy ? busyLabel : label}
       </Button>
     </div>

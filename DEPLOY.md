@@ -420,7 +420,7 @@ printed.
 | `MDMESH_REPO` | A | the GitHub repo to install from, `owner/name` | asked, default `MDMesh-app/MDMesh` |
 | `MDMESH_IMAGE_OWNER` | A | the GHCR owner of the images, lowercase | asked, default `mdmesh-app` |
 | `MDMESH_ASSUME_YES` | C | `1`: the same as `-y` | you're asked to type `yes` |
-| `MDMESH_BASE_URL` | C | the public base URL, `https://…` (`http://` works too) | asked; a re-run keeps the current one |
+| `MDMESH_BASE_URL` | C | the public base URL, `https://…` (the installer takes `http://`, but Android 9 and later devices can't reach it) | asked; a re-run keeps the current one |
 | `MDMESH_HTTP_PORT` | C | the HTTP port, 1-65535 | asked, default 8080 or the current port |
 | `MDMESH_REPLACE_DATA` | C | `no` (Keep) or `yes` (Erase), when the database holds data | asked; `-y` keeps the data |
 

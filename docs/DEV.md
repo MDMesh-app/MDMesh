@@ -117,9 +117,10 @@ adb install app/build/outputs/apk/debug/app-debug.apk && adb shell dpm set-devic
 ```
 
 The full ADB enrollment steps are in "ADB Device-Owner dev enrollment loop" in `agent-android/README.md`. Without a
-QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`). The agent
-only talks HTTPS, so a real device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)); the
-loopback dev stack is enough for the scripted loop below.
+QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`). A real
+device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)): on Android 9 and later the agent can't
+reach a plain `http://` server, and on Android 7.0 to 8.1 it talks to one unencrypted. The loopback dev stack is enough
+for the scripted loop below.
 
 ## End-to-end agent loop (Agent v1)
 

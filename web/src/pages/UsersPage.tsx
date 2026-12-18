@@ -1,6 +1,6 @@
 // Users & roles (/users): console accounts and their roles. Who reaches it follows `settings` (ext/core/access.ts);
 // whether this account administers users is the server's call (a super-admin or an org admin), asked here.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
@@ -37,10 +37,14 @@ export function UsersPage() {
   // An answer for an earlier sign-in is no answer.
   const current = answer?.user === user ? answer : null;
 
+  const header = (actions?: ReactNode) => (
+    <PageHeader title={intl.formatMessage(m.title)} subtitle={intl.formatMessage(m.subtitle)} actions={actions} />
+  );
+  // The section draws the header itself, with its New button as the page's primary.
+  if (current?.capabilities?.users) return <UsersSection capabilities={current.capabilities} header={header} />;
+
   let body;
-  if (current?.capabilities?.users) {
-    body = <UsersSection capabilities={current.capabilities} />;
-  } else if (current?.error) {
+  if (current?.error) {
     body = (
       <Card>
         <ErrorState
@@ -71,7 +75,7 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title={intl.formatMessage(m.title)} subtitle={intl.formatMessage(m.subtitle)} />
+      {header()}
       {body}
     </>
   );

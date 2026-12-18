@@ -17,17 +17,16 @@
   gap: var(--space-3) var(--space-4);
   padding: 0 var(--card-pad) var(--space-3);
 }
-/* Search and New stay together, at the right, or on their own line under the tabs when narrow. */
-.v2 .v2-users-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  margin-left: auto;
-}
+/* The search sits at the right of the tabs; on a phone it takes its own full line under them. */
 .v2 .v2-users-search {
   flex: 0 1 240px;
   min-width: 0;
+  margin-left: auto;
+}
+@media (max-width: 860px) {
+  .v2 .v2-users-search {
+    flex-basis: 100%;
+  }
 }
 .v2 .v2-users-panel {
   min-width: 0;

@@ -95,9 +95,15 @@ function refuseWrites(fetch: ReturnType<typeof open>, message: string) {
       : original(input, init),
   );
 }
+/** The header's New user, once the accounts and roles its dialog needs are in: until then it waits, disabled. */
+async function newUserButton() {
+  const button = await screen.findByRole('button', { name: 'New user' });
+  await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+  return button;
+}
 /** A new user's form, filled in up to the caller's current password. */
 async function fillNewUser() {
-  fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+  fireEvent.click(await newUserButton());
   const dialog = within(await screen.findByRole('dialog'));
   const login = await dialog.findByLabelText('Login');
   fireEvent.change(login, { target: { value: 'new-operator' } });
@@ -115,9 +121,10 @@ describe('Users & roles administration', () => {
     fireEvent.click(admin.getByRole('link', { name: 'Users & roles' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Users & roles' })).toBeTruthy();
     expect(await screen.findByRole('table', { name: 'Users' })).toBeTruthy();
-    // The page's header names it, so the card doesn't again; its New button moves to the toolbar.
+    // The page's header names it, so the card doesn't again; New user is the header's primary, as on other pages.
     expect(screen.getAllByRole('heading', { name: 'Users & roles' })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'New user' })).toBeTruthy();
+    const header = screen.getByRole('heading', { level: 1 }).closest('header')!;
+    expect(within(header).getByRole('button', { name: 'New user' })).toBeTruthy();
   });
 
   it('leaves a link in Settings, where an old /settings#users bookmark lands', async () => {
@@ -191,7 +198,7 @@ describe('Users & roles administration', () => {
 
   it('creates an account with a wire-compatible hashed password and the selected access scopes', async () => {
     const fetch = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const dialog = within(await screen.findByRole('dialog'));
     const login = await dialog.findByLabelText('Login');
     fireEvent.change(login, { target: { value: 'new-operator' } });
@@ -265,7 +272,7 @@ describe('Users & roles administration', () => {
 
   it('refuses mismatching passwords without sending a write', async () => {
     const fetch = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const dialog = within(await screen.findByRole('dialog'));
     const login = await dialog.findByLabelText('Login');
     fireEvent.change(login, { target: { value: 'new' } });
@@ -279,7 +286,7 @@ describe('Users & roles administration', () => {
 
   it('marks a new account’s too-short password once the field is left or Enter is pressed', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const dialog = within(await screen.findByRole('dialog'));
     const password = await dialog.findByLabelText('Password');
     const rule = () => dialog.getByText('At least 8 characters').closest('li')?.className;
@@ -289,7 +296,7 @@ describe('Users & roles administration', () => {
     expect(rule()).toBe('is-alert');
 
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const again = within(await screen.findByRole('dialog'));
     const fresh = await again.findByLabelText('Password');
     fireEvent.change(fresh, { target: { value: 'short' } });
@@ -309,7 +316,7 @@ describe('Users & roles administration', () => {
 
   it('applies Change password’s minimum length to a new account’s password', async () => {
     const fetch = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const dialog = within(await screen.findByRole('dialog'));
     const login = await dialog.findByLabelText('Login');
     fireEvent.change(login, { target: { value: 'new' } });
@@ -328,7 +335,7 @@ describe('Users & roles administration', () => {
 
   it('starts a new account with no access until it is chosen', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const dialog = within(await screen.findByRole('dialog'));
     const all = (await dialog.findByRole('checkbox', { name: 'All device groups' })) as HTMLInputElement;
     expect(all.checked).toBe(false);
@@ -340,7 +347,7 @@ describe('Users & roles administration', () => {
   it('offers a limited admin only the access they have, and never a checked box they cannot clear', async () => {
     const limited: AuthUser = { ...ROLES.admin, allDevicesAvailable: false, allConfigAvailable: false };
     open({ user: limited, current: limited });
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    fireEvent.click(await newUserButton());
     const dialog = within(await screen.findByRole('dialog'));
     const all = (await dialog.findByRole('checkbox', { name: 'All device groups' })) as HTMLInputElement;
     expect(all.checked).toBe(false);

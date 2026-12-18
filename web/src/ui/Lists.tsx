@@ -1,7 +1,9 @@
-import { useRef, type Key, type ReactNode } from 'react';
+import { useId, useRef, useState, type Key, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { StatusPill, StatusText, type StatusKind, type StatusShape, type StatusTone } from './Status';
 import { cx } from './cx';
+import { IconChevronDown } from './icons';
+import { Reveal } from './Reveal';
 import { scrollStopProps, useScrollStop } from './Table';
 import './Table.css';
 import './Lists.css';
@@ -65,12 +67,43 @@ export interface ActivityRowProps {
   /** "USB storage needs device owner" (13px secondary). */
   detail?: ReactNode;
   when: ReactNode;
+  /** What the row opens to show (the device page's events). The row becomes the button that opens it; no `whoTo`. */
+  more?: ReactNode;
 }
 
 /** One feed row: 30px r9 tile, who/what/detail, time right-aligned; 10×24, top rule. */
-export function ActivityRow({ icon, tone, who, whoTo, what, detail, when }: ActivityRowProps) {
+export function ActivityRow({ more, ...row }: ActivityRowProps) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!more) {
+    return (
+      <li className="v2-activity__row">
+        <ActivityLine {...row} />
+      </li>
+    );
+  }
   return (
-    <li className="v2-activity__row">
+    <li className="v2-activity__item">
+      <button
+        type="button"
+        className="v2-activity__row v2-activity__toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <ActivityLine {...row} whoTo={undefined} />
+        <IconChevronDown className="v2-activity__chevron" aria-hidden="true" />
+      </button>
+      <Reveal open={open} id={id} className="v2-activity__more">
+        {more}
+      </Reveal>
+    </li>
+  );
+}
+
+function ActivityLine({ icon, tone, who, whoTo, what, detail, when }: Omit<ActivityRowProps, 'more'>) {
+  return (
+    <>
       <span className={cx('v2-activity__icon', `is-${tone}`)} aria-hidden="true">
         {icon}
       </span>
@@ -91,7 +124,7 @@ export function ActivityRow({ icon, tone, who, whoTo, what, detail, when }: Acti
         ) : null}
       </span>
       <span className="v2-activity__when">{when}</span>
-    </li>
+    </>
   );
 }
 

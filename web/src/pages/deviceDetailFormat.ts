@@ -1,6 +1,7 @@
 // Pure display helpers for the device detail page. No React here.
 import { DEVICE_RESET_REVISION, type ConfigStatus } from '../api/configSync';
 import type { Outcome } from '../data/configOutcomes';
+import { parseCommandResult } from '../data/deviceActivity';
 import { LOCATION_HISTORY_LIMIT, type LocationFix } from '../api/deviceLocations';
 import { formatRelative } from '../ui/RelativeTime';
 import type { StatusKind, StatusTone } from '../ui/Status';
@@ -229,4 +230,32 @@ export function eventTone(type: string): StatusTone {
   if (WARN_EVENTS.has(type)) return 'warn';
   if (type === 'enrolled' || type === 'appInstalled') return 'ok';
   return 'idle';
+}
+
+/** The Events filter's kinds. An event is in at most one besides Problems; enrolled and the like are under All only. */
+export type EventKind = 'problems' | 'apps' | 'kiosk' | 'power' | 'commands';
+
+const EVENT_KINDS: Record<string, Exclude<EventKind, 'problems'>> = {
+  appInstalled: 'apps',
+  appUninstalled: 'apps',
+  appsNotHidden: 'apps',
+  launchersUnhidden: 'apps',
+  kioskPinLockout: 'kiosk',
+  kioskCrashLoop: 'kiosk',
+  kioskExit: 'kiosk',
+  kioskReturn: 'kiosk',
+  boot: 'power',
+  connectivityChange: 'power',
+  lowBattery: 'power',
+  commandResult: 'commands',
+};
+
+/** A command result that ended badly is a problem too, though its tone stays quiet. */
+const BAD_STEPS: ReadonlySet<string> = new Set(['failed', 'expired', 'unsupported']);
+
+export function eventInKind(e: { type: string; detail?: string | null }, kind: EventKind): boolean {
+  if (kind !== 'problems') return EVENT_KINDS[e.type] === kind;
+  if (eventTone(e.type) === 'alert' || eventTone(e.type) === 'warn') return true;
+  const r = e.type === 'commandResult' ? parseCommandResult(e.detail) : null;
+  return r != null && BAD_STEPS.has(r.status.toLowerCase());
 }

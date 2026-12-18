@@ -116,6 +116,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A row that opens (ActivityRow's `more`): the whole row is the button, its hover a tint that moves nothing. */
+.v2 .v2-activity__item {
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-activity__toggle {
+  width: 100%;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease);
+}
+.v2 .v2-activity__item > .v2-activity__toggle {
+  border-top: 0;
+}
+@media (hover: hover) {
+  .v2 .v2-activity__toggle:hover {
+    background: var(--hover);
+  }
+}
+/* Inside a clipped card, so the ring sits inside the row. */
+.v2 .v2-activity__toggle:focus-visible {
+  outline-offset: calc(var(--indicator) * -1);
+}
+.v2 .v2-activity__chevron {
+  flex: 0 0 auto;
+  color: var(--secondary);
+  transition: transform var(--dur-micro) var(--ease);
+}
+.v2 .v2-activity__toggle[aria-expanded='true'] .v2-activity__chevron {
+  transform: rotate(180deg);
+}
+.v2 .v2-activity__more .v2-reveal__in > * {
+  margin: 0 var(--card-pad) var(--space-3) calc(var(--card-pad) + var(--control-xs) + var(--space-3));
+}
+
 /* ---- recent commands ---- */
 .v2 .v2-cmds {
   width: 100%;

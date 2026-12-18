@@ -1,10 +1,11 @@
 // The activity wording on the Overview feed and the device's Activity tab: a command result names its command and
 // step (from the device's command history), kiosk exit and return have labels, and the Overview shows an event's own
 // detail, never the device's description in its place. Rendered through the real routes, against a stubbed API.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { chooseOption } from '../test/select';
 
 const LOAD = { timeout: 10_000 };
 const NOW = Date.now();
@@ -139,7 +140,95 @@ describe('activity wording', () => {
     expect(list.getByText('Install app: failed · com.acme.scan · checksum mismatch')).toBeTruthy();
     expect(list.getByText('Left kiosk mode')).toBeTruthy();
     expect(list.getByText('Returned to kiosk mode')).toBeTruthy();
-    expect(list.queryByText('kioskExit')).toBeNull();
+    // The raw type is in a row's details only, never on the row.
+    expect(list.queryByRole('button', { name: /kioskExit/ })).toBeNull();
     await settled();
+  });
+});
+
+describe('device Events: search, kinds, details, paging', () => {
+  /** The Activity tab of WH-1 with `events` (the default five), its list and its rows' visible lines. */
+  async function openEvents(events: unknown[] = EVENTS) {
+    const own = (path: string) => new URL(path, 'http://console').pathname.endsWith('/WH-1/events');
+    stubApi((path, init) => (own(path) ? events : api(path, init)));
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const list = await screen.findByRole('list', { name: 'Device events' }, LOAD);
+    await within(list).findByText('Lock: done', undefined, LOAD);
+    await settled();
+    return list;
+  }
+  const rows = () =>
+    within(screen.getByRole('list', { name: 'Device events' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent ?? '');
+
+  it('searches the label, the detail and the raw type, and says how many match', async () => {
+    await openEvents();
+    const search = screen.getByRole('searchbox', { name: 'Search events' });
+    fireEvent.change(search, { target: { value: 'kiosk mode' } });
+    expect(rows().map((r) => r.slice(0, 15))).toEqual(['Left kiosk mode', 'Returned to kio']);
+    expect(screen.getByText('2 of 5 events')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'CHECKSUM' } });
+    expect(rows()).toHaveLength(1);
+    fireEvent.change(search, { target: { value: 'commandResult' } });
+    expect(rows()).toHaveLength(2);
+    fireEvent.change(search, { target: { value: 'nothing like it' } });
+    expect(screen.queryByRole('list', { name: 'Device events' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('No events match.');
+  });
+
+  it('filters by kind: Problems has the failed command, Kiosk exit and return, Network & power the boot', async () => {
+    await openEvents();
+    const kind = screen.getByRole('combobox', { name: 'Kind' });
+    chooseOption(kind, 'Problems');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain('Install app: failed');
+    chooseOption(kind, 'Kiosk');
+    expect(rows()).toHaveLength(2);
+    chooseOption(kind, 'Network & power');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain('Boot');
+    chooseOption(kind, 'All');
+    expect(rows()).toHaveLength(5);
+  });
+
+  it('opens a row in place: its exact device-clock time, raw type and detail, and its command', async () => {
+    const list = within(await openEvents());
+    const row = list.getByRole('button', { name: /Install app: failed/ });
+    const more = document.getElementById(row.getAttribute('aria-controls')!)!;
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(more.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(more.getAttribute('aria-hidden')).toBeNull();
+    const facts = within(more);
+    expect(facts.getByText(/:\d\d:\d\d.* · device clock$/)).toBeTruthy(); // seconds, then the zone
+    expect(facts.getByText('commandResult')).toBeTruthy();
+    expect(facts.getByText('1300:failed')).toBeTruthy();
+    expect(facts.getByText(/^Install app #1300 · /)).toBeTruthy();
+    expect(facts.getByText('checksum mismatch')).toBeTruthy();
+    fireEvent.click(row);
+    expect(more.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('shows 50 at a time, and says when the server sent only its newest 200', async () => {
+    const boot = (i: number) => ({ id: 100 + i, type: 'boot', ts: NOW - (i + 6) * MIN, detail: null });
+    const many = Array.from({ length: 200 }, (_, i) => boot(i));
+    await openEvents([...EVENTS, ...many].slice(0, 200));
+    expect(rows()).toHaveLength(50);
+    expect(screen.queryByText(/newest 200/)).toBeNull();
+    for (const n of [100, 150, 200]) {
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(rows()).toHaveLength(n);
+    }
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(screen.getByText('Showing the newest 200 events. Older ones aren’t loaded.')).toBeTruthy();
+  });
+
+  it('has no Show more or newest-200 line for a short history', async () => {
+    await openEvents();
+    expect(rows()).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(screen.queryByText(/newest/)).toBeNull();
   });
 });

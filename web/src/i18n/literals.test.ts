@@ -195,6 +195,18 @@ const TRAILING_ELLIPSIS = /\p{L}(…|\.\.\.)$/u;
 /** The same with the "…" character, which code has no use for: any string ending so is text, wherever it goes. */
 const TRAILING_ELLIPSIS_CHAR = /\p{L}…$/u;
 const PLACEHOLDER = /^(aria-)?placeholder$/;
+/** A placeholder (ICU's `{name}`, a template's `${…}`, JSX's `{…}`) right before a closing "…" or "...". */
+const PLACEHOLDER_ELLIPSIS = /\}(…|\.\.\.)$/;
+const PLACEHOLDER_ELLIPSIS_CHAR = /\}…$/;
+
+/** "Reading {name}…" ends in an ellipsis just as "Saving…" does, but `${t}…` is text cut short: the placeholder only
+ * counts when the text has a word of its own. ICU nests (`{n, plural, one {# app} other {# apps}}`), so the innermost
+ * placeholders go first. */
+function wordsBeside(text: string): boolean {
+  let rest = text;
+  for (let was = ''; was !== rest; ) [was, rest] = [rest, rest.replace(/\{[^{}]*\}/g, '')];
+  return /\p{L}/u.test(rest);
+}
 
 /**
  * Text shown to people that ends in an ellipsis: JSX text, a shown string or template or a sentence (as the ratchet
@@ -205,14 +217,24 @@ const PLACEHOLDER = /^(aria-)?placeholder$/;
  */
 export function trailingEllipsesIn(file: SourceFile): Literal[] {
   const found: Literal[] = [];
-  const check = (node: Node, text: string, ending = TRAILING_ELLIPSIS) => {
-    if (ending.test(text.trimEnd())) {
-      found.push({ text: text.trim(), line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1 });
+  // `text` is what the node ends with; `whole` is all of it, each placeholder written `{}`.
+  const check = (node: Node, text: string, shown: boolean, whole = text) => {
+    const word = (shown ? TRAILING_ELLIPSIS : TRAILING_ELLIPSIS_CHAR).test(text.trimEnd());
+    const end = shown ? PLACEHOLDER_ELLIPSIS : PLACEHOLDER_ELLIPSIS_CHAR;
+    if (word || (end.test(whole.trimEnd()) && wordsBeside(whole))) {
+      const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+      found.push({ text: (word ? text : whole).trim(), line });
     }
   };
   const visit = (node: Node): void => {
     if (isJsxElement(node) && ['code', 'kbd'].includes(node.openingElement.tagName.getText())) return;
-    if (node.kind === SyntaxKind.JsxText) check(node, textOf(node));
+    if (node.kind === SyntaxKind.JsxText) {
+      // The element's text up to here, so "Reading {name}…" is seen whole.
+      const siblings = isJsxElement(node.parent) || isJsxFragment(node.parent) ? [...node.parent.children] : [node];
+      const upTo = siblings.slice(0, siblings.indexOf(node) + 1);
+      const whole = upTo.map((c) => (c.kind === SyntaxKind.JsxText ? c.getText() : '{}')).join('');
+      check(node, textOf(node), true, whole.replace(/\s+/g, ' '));
+    }
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node) || isTemplateExpression(node)) {
       const to = destination(node);
       const message = isDescriptorField(to) && nameOf(to) === 'defaultMessage';
@@ -222,7 +244,8 @@ export function trailingEllipsesIn(file: SourceFile): Literal[] {
         // A template's own text after its last ${}: what it ends with.
         const spans = isTemplateExpression(node) ? node.templateSpans : [];
         const end = spans.length ? spans[spans.length - 1].literal.text : textOf(node);
-        check(node, end, shown ? TRAILING_ELLIPSIS : TRAILING_ELLIPSIS_CHAR);
+        const whole = isTemplateExpression(node) ? node.head.text + spans.map((sp) => `{}${sp.literal.text}`).join('') : end;
+        check(node, end, shown, whole);
       }
     }
     node.forEachChild(visit);
@@ -346,6 +369,32 @@ describe('labels', () => {
       `,
     );
     expect(found.map((l) => l.text)).toEqual(['Deploying…', 'Saving…', 'Searching F-Droid...', 'Adding…', 'devices…']);
+  });
+
+  it('finds an ellipsis right after a placeholder in text with words, not in text cut short', () => {
+    const [found] = scanSnippets(
+      trailingEllipsesIn,
+      `
+        import { defineMessages } from 'react-intl';
+        const m = defineMessages({
+          a: { id: 'x.y.reading', defaultMessage: 'Reading {name}…' },
+          b: { id: 'x.y.adding', defaultMessage: 'Adding {n, plural, one {# app} other {# apps}}...' },
+          c: { id: 'x.y.cut', defaultMessage: '{name}…' },
+        });
+        export const A = (p: { name: string; toast: (t: string) => void }) => {
+          p.toast(\`Removing \${p.name}…\`);
+          return (
+            <div>
+              <span>Reading {p.name}…</span>
+              <b>{p.name}…</b>
+              <i>{\`\${p.name.slice(0, 9)}…\`}</i>
+            </div>
+          );
+        };
+      `,
+    );
+    const adding = 'Adding {n, plural, one {# app} other {# apps}}...';
+    expect(found.map((l) => l.text)).toEqual(['Reading {name}…', adding, 'Removing {}…', 'Reading {}…']);
   });
 });
 

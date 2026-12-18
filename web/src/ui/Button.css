@@ -50,8 +50,9 @@
   height: var(--control-lg);
   padding-inline: var(--space-4);
 }
-/* A label holding a typed name (Button `wrap`) wraps in full instead of widening the page (no ellipsis): it grows from
-   its size's height. :where lets the phone layout's 44px touch target win over these. */
+/* A label holding a typed name wraps in full instead of widening the page (no ellipsis): it grows from its size's
+   height. A console-only class, not a Button prop (the SDK's Button has no such option). :where lets the phone
+   layout's 44px touch target win over these. */
 .v2 .v2-btn--wrap {
   height: auto;
   padding-block: var(--space-1);

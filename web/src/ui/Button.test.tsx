@@ -1,5 +1,5 @@
-// A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why; a `wrap` one
-// wraps its label instead of widening the page.
+// A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why; one with the
+// console's `v2-btn--wrap` class wraps its label instead of widening the page.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { useState } from 'react';
@@ -90,7 +90,7 @@ describe('Button disabledReason', () => {
   });
 });
 
-describe('Button wrap', () => {
+describe('Button v2-btn--wrap', () => {
   it('wraps a label that holds a typed name, and grows from its height; other buttons stay on one line', () => {
     const style = document.createElement('style');
     style.textContent = readFileSync(resolve(import.meta.dirname, 'Button.css'), 'utf8');
@@ -98,7 +98,7 @@ describe('Button wrap', () => {
     render(
       <MemoryRouter>
         <div className="v2">
-          <ButtonLink to="/configurations/4" wrap>
+          <ButtonLink to="/configurations/4" className="v2-btn--wrap">
             Edit Warehouse scanners for the north distribution centre
           </ButtonLink>
           <Button>Cancel</Button>

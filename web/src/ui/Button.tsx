@@ -36,22 +36,13 @@ interface CommonProps {
   strong?: boolean;
   /** Stretch to the container width. */
   block?: boolean;
-  /** A label that holds a name someone typed (a configuration's): it wraps, in full, rather than widening the page. */
-  wrap?: boolean;
 }
 
 function classes(
-  { variant = 'secondary', size = 'md', block, wrap }: CommonProps,
+  { variant = 'secondary', size = 'md', block }: CommonProps,
   className?: string,
 ) {
-  return cx(
-    'v2-btn',
-    `v2-btn--${variant}`,
-    `v2-btn--${SIZE[size]}`,
-    (block || size === 'auth') && 'v2-btn--block',
-    wrap && 'v2-btn--wrap',
-    className,
-  );
+  return cx('v2-btn', `v2-btn--${variant}`, `v2-btn--${SIZE[size]}`, (block || size === 'auth') && 'v2-btn--block', className);
 }
 
 function Inner({ icon, iconEnd, children }: { icon?: ReactNode; iconEnd?: ReactNode; children?: ReactNode }) {
@@ -89,7 +80,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     iconEnd,
     strong,
     block,
-    wrap,
     className,
     children,
     type = 'button',
@@ -116,7 +106,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
-      className={classes({ variant, size, strong, block, wrap }, cx(pending && 'is-pending', className))}
+      className={classes({ variant, size, strong, block }, cx(pending && 'is-pending', className))}
       aria-disabled={pending || undefined}
       onClick={pending ? (e: MouseEvent<HTMLButtonElement>) => e.preventDefault() : onClick}
       {...rest}
@@ -131,9 +121,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 export type ButtonLinkProps = CommonProps & LinkProps;
 
 /** A router link that looks like a button (e.g. "Enroll device" in a page header). */
-export function ButtonLink({ variant, size, icon, iconEnd, strong, block, wrap, className, children, ...rest }: ButtonLinkProps) {
+export function ButtonLink({ variant, size, icon, iconEnd, strong, block, className, children, ...rest }: ButtonLinkProps) {
   return (
-    <Link className={classes({ variant, size, strong, block, wrap }, className)} {...rest}>
+    <Link className={classes({ variant, size, strong, block }, className)} {...rest}>
       <Inner icon={icon} iconEnd={iconEnd}>{children}</Inner>
     </Link>
   );
@@ -142,9 +132,9 @@ export function ButtonLink({ variant, size, icon, iconEnd, strong, block, wrap, 
 export type ButtonAnchorProps = CommonProps & AnchorHTMLAttributes<HTMLAnchorElement>;
 
 /** An external link styled as a button ("APKMirror ↗"). */
-export function ButtonAnchor({ variant, size, icon, iconEnd, strong, block, wrap, className, children, ...rest }: ButtonAnchorProps) {
+export function ButtonAnchor({ variant, size, icon, iconEnd, strong, block, className, children, ...rest }: ButtonAnchorProps) {
   return (
-    <a className={classes({ variant, size, strong, block, wrap }, className)} {...rest}>
+    <a className={classes({ variant, size, strong, block }, className)} {...rest}>
       <Inner icon={icon} iconEnd={iconEnd}>{children}</Inner>
     </a>
   );

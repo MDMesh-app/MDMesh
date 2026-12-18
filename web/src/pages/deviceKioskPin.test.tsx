@@ -134,7 +134,7 @@ describe('Retry apply', () => {
 });
 
 describe('Edit configuration', () => {
-  it('wraps the configuration’s name rather than widening the page (Button wrap)', async () => {
+  it('wraps the configuration’s name rather than widening the page (v2-btn--wrap)', async () => {
     openControl({ failed: true });
     const edit = await screen.findByRole('link', { name: 'Edit configuration' });
     expect(edit.classList.contains('v2-btn--wrap')).toBe(true);

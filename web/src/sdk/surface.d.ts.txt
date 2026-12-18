@@ -533,7 +533,6 @@ interface CommonProps {
     iconEnd?: ReactNode;
     strong?: boolean;
     block?: boolean;
-    wrap?: boolean;
 }
 export type ButtonProps = CommonProps & ButtonHTMLAttributes<HTMLButtonElement> & {
     pending?: boolean;
@@ -546,9 +545,9 @@ export declare const Button: import("react").ForwardRefExoticComponent<CommonPro
     disabledReason?: ReactNode;
 } & import("react").RefAttributes<HTMLButtonElement>>;
 export type ButtonLinkProps = CommonProps & LinkProps;
-export declare function ButtonLink({ variant, size, icon, iconEnd, strong, block, wrap, className, children, ...rest }: ButtonLinkProps): import("react").JSX.Element;
+export declare function ButtonLink({ variant, size, icon, iconEnd, strong, block, className, children, ...rest }: ButtonLinkProps): import("react").JSX.Element;
 export type ButtonAnchorProps = CommonProps & AnchorHTMLAttributes<HTMLAnchorElement>;
-export declare function ButtonAnchor({ variant, size, icon, iconEnd, strong, block, wrap, className, children, ...rest }: ButtonAnchorProps): import("react").JSX.Element;
+export declare function ButtonAnchor({ variant, size, icon, iconEnd, strong, block, className, children, ...rest }: ButtonAnchorProps): import("react").JSX.Element;
 export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
     label: string;

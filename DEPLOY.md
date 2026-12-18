@@ -33,7 +33,8 @@ builds the images on your host from base images that cover both; CI builds them 
 `setup.sh` there. 32-bit Arm is not supported.
 
 The quick start and from source ask for the public hostname and set `BASE_URL=https://<hostname>`. Native asks for the
-full base URL (`https://…`; `http://` is accepted too). See the [rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
+full base URL (`https://…`; a new `http://` one only with `MDMESH_ALLOW_HTTP=1`, for a lab). See the
+[rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
 
 ## Option A — quick start, no clone (published images)
 
@@ -368,7 +369,9 @@ The installer asks you to type `yes`, then asks for the base URL and the HTTP po
 answers Keep on an upgrade), and so does `--update` over an install. `-v` shows the full output:
 
 - **Base URL:** set `MDMESH_BASE_URL=https://mdm.example.com` to answer it in advance. `-y` requires it on a fresh
-  install; re-runs keep the current one unless you set it ([Upgrading](docs/UPGRADING.md#native-installs)).
+  install; re-runs keep the current one unless you set it ([Upgrading](docs/UPGRADING.md#native-installs)). The
+  installer stops on a new `http://` base URL: Android 9 and later phones can't enroll against it, and the address
+  can't change once devices have enrolled. For a lab or test install, set `MDMESH_ALLOW_HTTP=1` to allow it.
 - **Port:** set `MDMESH_HTTP_PORT=9090` to answer it in advance. The default is the port the install already uses
   (8080 on a fresh install), and `-y` takes that default.
 
@@ -423,7 +426,8 @@ printed.
 | `MDMESH_REPO` | A | the GitHub repo to install from, `owner/name` | asked, default `MDMesh-app/MDMesh` |
 | `MDMESH_IMAGE_OWNER` | A | the GHCR owner of the images, lowercase | asked, default `mdmesh-app` |
 | `MDMESH_ASSUME_YES` | C | `1`: the same as `-y` | you're asked to type `yes` |
-| `MDMESH_BASE_URL` | C | the public base URL, `https://…` (the installer takes `http://`, but Android 9 and later devices can't reach it) | asked; a re-run keeps the current one |
+| `MDMESH_BASE_URL` | C | the public base URL, `https://…` (a new `http://` one needs `MDMESH_ALLOW_HTTP=1`) | asked; a re-run keeps the current one |
+| `MDMESH_ALLOW_HTTP` | C | `1`: allow a new `http://` base URL, for a lab or test install (Android 9 and later phones can't enroll against it, and the address can't change once devices have enrolled) | not asked: `0`, so a new `http://` base URL stops the installer |
 | `MDMESH_HTTP_PORT` | C | the HTTP port, 1-65535 | asked, default 8080 or the current port |
 | `MDMESH_REPLACE_DATA` | C | `no` (Keep) or `yes` (Erase), when the database holds data | asked; `-y` keeps the data |
 

@@ -35,6 +35,8 @@ export interface SegmentedProps<V extends SegmentValue> {
   'aria-labelledby'?: string;
   'aria-describedby'?: string;
   disabled?: boolean;
+  /** @deprecated Ignored: options no longer wrap, a track too narrow for them is a dropdown. Kept for extensions. */
+  wrap?: boolean;
   className?: string;
   id?: string;
 }
@@ -98,10 +100,12 @@ export function Segmented<V extends SegmentValue>({
   onChange,
   size = 'md',
   disabled,
+  wrap,
   className,
   id,
   ...aria
 }: SegmentedProps<V>) {
+  void wrap;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);
   const asSelect = useFitsOrSelect(track);

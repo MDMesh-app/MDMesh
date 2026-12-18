@@ -9,23 +9,26 @@ const WAREHOUSE = { id: 7, name: 'Warehouse', description: 'Scanners and shared 
 const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
-function open(configs: Array<Record<string, unknown>>, listed: Promise<void> = Promise.resolve()) {
+const NO_DEVICES = [{ configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
+
+function open(configs: Array<Record<string, unknown>> | null, listed: Promise<void> = Promise.resolve(), sync: unknown = NO_DEVICES) {
   let list = configs;
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest', '');
     if (init?.method === 'DELETE') {
       // The server forgets it: the reload after a delete no longer lists it.
       const id = Number(p.split('/').pop());
-      list = list.filter((c) => c.id !== id);
+      list = (list ?? []).filter((c) => c.id !== id);
       return null;
     }
-    if (p === '/private/configurations/search') return list;
+    if (p === '/private/configurations/search') {
+      if (!list) throw new Error('down');
+      return list;
+    }
     if (p.startsWith('/private/configurations/applications/')) return [];
     if (p === '/private/configurations/7') return { ...WAREHOUSE, extensions: {} };
     if (p === '/private/configurations/2') return { ...TEMPLATE, extensions: {} };
-    if (p === '/private/agent/v1/configurations/syncSummary') {
-      return [{ configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
-    }
+    if (p === '/private/agent/v1/configurations/syncSummary') return sync;
     if (p.startsWith('/private/applications/search')) return [];
     return null;
   });
@@ -60,6 +63,31 @@ describe('configurations list', () => {
     expect(card.getByRole('link', { name: /Edit/ }).getAttribute('href')).toBe('/configurations/7');
     expect(card.getByRole('button', { name: /Duplicate/ })).toBeTruthy();
     expect(card.getByRole('button', { name: 'More for Warehouse' })).toBeTruthy();
+  });
+
+  it('lists custom configurations by how many devices use them, then the built-ins; an unused one draws no bar', async () => {
+    const used = (configurationId: number, total: number) => ({ configurationId, total, inSync: total, outOfSync: 0, unsupported: 0, neverSeen: 0 });
+    open([TEMPLATE, LOBBY, WAREHOUSE, { id: 9, name: 'Annex', kioskMode: false }], undefined, [used(2, 4), used(7, 3), used(9, 3)]);
+    const list = await screen.findByRole('list', { name: 'Configurations' });
+    await loaded();
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
+      'Annex',
+      'Warehouse',
+      'Lobby',
+      'MIUI (Xiaomi Redmi)',
+    ]);
+    const bar = (name: string) => within(list).getByRole('article', { name }).querySelector('.v2-stack');
+    expect(bar('Warehouse')).not.toBeNull();
+    expect(bar('Lobby')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).getByText('Not used by any device yet')).toBeTruthy();
+  });
+
+  it('shows a failed load under the header, before the toolbar, as the other list pages do', async () => {
+    open(null);
+    const error = await screen.findByRole('alert');
+    await loaded();
+    const search = screen.getByRole('searchbox', { name: 'Search configurations' });
+    expect(error.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('tags a kiosk configuration whose exit PIN predates the 6-to-12-digit rule, and no other', async () => {

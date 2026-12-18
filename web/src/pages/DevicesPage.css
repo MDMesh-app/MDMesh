@@ -1,6 +1,11 @@
 /* Devices list (table, cards). Shared parts (table, status, identity, bulk bar, pager) come from ui/. */
 
-/* ---- attention strip ---- */
+/* ---- attention strip ----
+   In the table's card it is a band across the top, ruled off from the rows; over the cards it keeps its own frame. */
+.v2 .v2-card > .v2-devices-attn {
+  border-width: 0 0 var(--hairline);
+  border-radius: 0;
+}
 .v2 .v2-devices-attn__title {
   font-weight: var(--weight-medium);
 }

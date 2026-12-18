@@ -16,7 +16,8 @@ for each setting.
 
 The built-in templates (marked **Built-in**) are view only. Use **Duplicate to edit** to make an editable copy. Any
 configuration can be copied with **Duplicate**; devices stay on the configuration they had. When the list has both
-kinds, **All**, **Custom** (made on this server) and **Built-in** filter it.
+kinds, **All**, **Custom** (made on this server) and **Built-in** filter it. The list shows custom configurations
+first, the ones the most devices use at the top, then the built-in templates.
 
 **Delete** is refused while devices still use the configuration: move them to another one first.
 

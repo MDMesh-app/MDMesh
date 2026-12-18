@@ -1,0 +1,142 @@
+// Sorting Devices, and the look it keeps: table and cards share one default (needs attention first, then the most
+// recently seen); a header sorts, again reverses; the Sort picker under Filter goes back; the sort, view and page size
+// are saved per signed-in user (data/useSavedView.ts), and the URL's view wins over the saved one.
+// Rendered through the real routes, against a stubbed API.
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../App';
+import { savedViewKey } from '../data/useSavedView';
+import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+import { chooseOption, selectValue } from '../test/select';
+
+const LOAD = { timeout: 10_000 };
+const SLOW = 20_000;
+const NOW = Date.now();
+const MIN = 60_000;
+// Zulu is out of sync (needs attention) and seen longest ago; Bravo was seen last.
+const DEVICES = [
+  { id: 1, number: 'D-1', description: 'Zulu', configurationId: 3, lastUpdate: NOW - 20 * MIN },
+  { id: 2, number: 'D-2', description: 'Bravo', lastUpdate: NOW },
+  { id: 3, number: 'D-3', description: 'Charlie', lastUpdate: NOW - 5 * MIN },
+];
+
+function api(path: string): unknown {
+  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  if (p === '/devices/search') {
+    return { devices: { items: DEVICES, totalItemsCount: DEVICES.length }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+  }
+  if (p === '/configurations/search') return [{ id: 3, name: 'Warehouse' }];
+  if (p === '/agent/v1/configurations/syncSummary') {
+    return [{ configurationId: 3, total: 1, inSync: 0, outOfSync: 1, unsupported: 0, neverSeen: 0, deferred: 0 }];
+  }
+  if (p.endsWith('/configStatus')) {
+    return { configurationId: 3, currentRevision: 'b', appliedRevision: 'a', inSync: false, supported: true, lastCommand: { id: 5, status: 'done' } };
+  }
+  return null;
+}
+
+async function open(path = '/devices', user = ROLES.admin) {
+  stubApi(api);
+  renderInConsole(<AppRoutes />, { path, user });
+  await main().findAllByText('Bravo', {}, LOAD);
+  await settled();
+}
+
+const main = () => within(screen.getByRole('main'));
+/** Device names in the order the table rows, or the cards, show them. */
+const order = () =>
+  main()
+    .getAllByRole('link', { name: /Zulu|Bravo|Charlie/ })
+    .map((a) => /Zulu|Bravo|Charlie/.exec(a.textContent ?? '')?.[0]);
+const isCards = () => main().queryByRole('table', { name: 'Devices' }) === null;
+const filterButton = () => main().getByRole('button', { name: /^Filter/ });
+const sortPicker = () => {
+  fireEvent.click(filterButton());
+  return screen.getByRole('combobox', { name: 'Sort' });
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('sorting Devices', () => {
+  it.each([
+    ['the table', '/devices'],
+    ['the cards', '/devices?view=cards'],
+  ])('%s list needs attention first, then the most recently seen', async (_view, path) => {
+    await open(path);
+    expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
+  }, SLOW);
+
+  it('a header sorts, a second click reverses, and the Sort picker goes back; the Filter button counts the sort', async () => {
+    await open();
+    expect(filterButton().getAttribute('aria-label')).toBe('Filter');
+    fireEvent.click(main().getByRole('button', { name: 'Device' }));
+    expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
+    fireEvent.click(main().getByRole('button', { name: /Device/ }));
+    expect(order()).toEqual(['Zulu', 'Charlie', 'Bravo']);
+    expect(filterButton().getAttribute('aria-label')).toBe('Filter, sorted by Name, reversed');
+    expect(filterButton().textContent).toBe('Filter1');
+
+    const picker = sortPicker();
+    expect(picker.textContent).toBe('Name, reversed');
+    chooseOption(picker, 'Needs attention first');
+    expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
+    expect(filterButton().getAttribute('aria-label')).toBe('Filter');
+    expect(filterButton().textContent).toBe('Filter');
+  }, SLOW);
+
+  it('saves the sort, view and page size per user; the URL’s view wins; the default sort saves as none', async () => {
+    await open();
+    fireEvent.click(main().getByRole('button', { name: 'Device' }));
+    chooseOption(main().getByRole('combobox', { name: 'Rows per page' }), '50');
+    fireEvent.click(main().getByRole('radio', { name: /Cards/ }));
+    cleanup();
+
+    // The same user, later: cards, sorted by name.
+    await open();
+    expect(isCards()).toBe(true);
+    expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
+    cleanup();
+
+    // A link to the table wins over the saved cards, and keeps the saved sort and page size.
+    await open('/devices?view=table');
+    expect(isCards()).toBe(false);
+    expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
+    expect(selectValue(main().getByRole('combobox', { name: 'Rows per page' }))).toBe('50');
+    // Back to the default sort: nothing saved for it.
+    chooseOption(sortPicker(), 'Needs attention first');
+    expect(JSON.parse(localStorage.getItem(savedViewKey(ROLES.admin.id, 'devices')) ?? '{}')).toEqual({
+      sort: null,
+      view: 'cards',
+      pageSize: 50,
+    });
+    cleanup();
+
+    // Another user in the same browser starts from the defaults.
+    await open('/devices', ROLES.user);
+    expect(isCards()).toBe(false);
+    expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
+  }, 40_000);
+
+  it('ignores saved data it can’t read, and takes the old view key while nothing is saved', async () => {
+    localStorage.setItem(savedViewKey(ROLES.admin.id, 'devices'), '{"sort":{"key":5},"view":"grid","pageSize":7}');
+    localStorage.setItem('mdmesh-v2-devices-view', 'cards');
+    await open();
+    expect(isCards()).toBe(false);
+    expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
+    expect(selectValue(main().getByRole('combobox', { name: 'Rows per page' }))).toBe('10');
+    cleanup();
+
+    localStorage.setItem(savedViewKey(ROLES.admin.id, 'devices'), 'not json');
+    await open();
+    expect(isCards()).toBe(true);
+  }, SLOW);
+
+  it('still sorts when storage refuses writes', async () => {
+    await open();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    fireEvent.click(main().getByRole('button', { name: 'Device' }));
+    expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
+  }, SLOW);
+});

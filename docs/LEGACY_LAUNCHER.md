@@ -38,7 +38,7 @@ A value stored for the legacy launcher isn't applied the way it was. Set each of
 | **Background image URL** | **Background image** takes an uploaded file only, not a web address ([Launcher look](KIOSK.md#launcher-look)). |
 | **Bluetooth** on or off | **Bluetooth** has Block and Allow. Allow lifts a block, but doesn't turn Bluetooth on. |
 | **GPS / location** | The legacy launcher asked the device user to turn location on or off. **Location services** switches it, on Android 11 or later. |
-| **Remove** an app from a configuration | The app leaves the configuration but stays installed on devices ([#147](https://github.com/MDMesh-app/MDMesh/pull/147)). |
+| **Remove** an app from a configuration | The app leaves the configuration but stays installed on devices. |
 | Push options and keep-alive | **Connectivity**: **Battery-saver** holds the live connection while the screen is on or the device charges, and **Always-on** holds it on battery too. |
 | Messages to devices | **Send alert** shows a message on the device, with no read status. |
 | Plugins | Plugins have no console screens. The audit log is recorded in the server log and the database ([Server logs](OPERATIONS.md#server-logs)). |

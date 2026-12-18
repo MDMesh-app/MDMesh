@@ -2,6 +2,9 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · **Upgrading** · [Operations](OPERATIONS.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
+This page follows `main`, which can be ahead of the latest release: **Unreleased** holds the next release's notes.
+For the release you update to, read the page at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
+
 | Install | Update with | One-click rollback |
 |---------|-------------|--------------------|
 | Quick start (Option A) | **Update** in the console, or automatic updates | Yes, from `/recovery` |
@@ -466,6 +469,9 @@ exited or credentials cleared while the older agent ran.
 
 ### Unreleased
 
+<details>
+<summary>The next release's notes. Open them when you update to it or to one of its release candidates.</summary>
+
 Update the server, then roll out agent 0.7.0 from **Settings → Agent rollout**. Older agents keep working
 ([Agent compatibility](#agent-compatibility)).
 
@@ -501,6 +507,8 @@ From 0.6.x, in this order:
   managed stays until you choose Allow. The exception is a device that updated before it received that
   configuration, or while that configuration still had a failed setting. Agent 0.7.0 lifts the block when it applies
   the configuration. On a device in kiosk, the Factory reset block stays until kiosk ends.
+- **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
+  before the update isn't retried by itself: on its page, run **Install configuration apps**.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
@@ -566,6 +574,11 @@ From 0.6.x, in this order:
   forms, an earlier release's reads only the members: after going back to an earlier release without restoring its
   database, remove the outer braces from the field of each configuration saved since, or its legacy QR is not valid
   JSON. The MDMesh agent's enrollment is not affected.
+- **New installs start with no devices; the update leaves yours as they are.** Earlier releases seeded a device
+  that was never enrolled, "My first Android device" (h0001), shown as offline. To delete it, open **Devices**,
+  select **⋯** on its row, then **Delete** and **Delete h0001**.
+
+</details>
 
 ### v0.6.4
 

@@ -17,8 +17,10 @@ import { getConfigStatus, getSyncSummary, summarizeStatus, type ConfigSyncSummar
 import { searchDevices, type ConfigurationLookup, type DeviceView } from '../../api/devices';
 import { getEvents, type DeviceEvent } from '../../api/events';
 import { getActiveRollout, type ActiveRollout } from '../../api/rollout';
+import type { UpdateStatus } from '../../api/updates';
 import { ATTENTION_PROBE_CAP, isConfigIssue, suspectDevices, type SyncCheck } from '../../data/fleetHealth';
 import { rolloutActive } from '../../data/rollout';
+import { useSupervisor } from '../../data/useSupervisor';
 import { LOAD_DEVICES_FAILED } from '../../data/useDevices';
 import type { ConfigIssue } from './attention';
 
@@ -58,6 +60,8 @@ export interface OverviewData {
   /** Newest first; null while loading. */
   activity: ActivityItem[] | null;
   appNames: Record<string, string>;
+  /** Supervisor status, for the rollout card's stalled line; null when it is unreachable (no supervisor in dev / source installs without it). */
+  update: UpdateStatus | null;
   rollout: ActiveRollout | null;
   refresh: () => void;
 }
@@ -85,6 +89,9 @@ export function useOverviewData(): OverviewData {
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [appNames, setAppNames] = useState<Record<string, string>>({});
   const [rollout, setRollout] = useState<ActiveRollout | null>(null);
+  // The shell's supervisor status (kept 5 min fresh while the Overview is open); null while unreachable.
+  const sup = useSupervisor(DEEP_REFRESH_MS);
+  const update: UpdateStatus | null = sup.reachable ? sup.status : null;
   /** When the latest refresh started: the next one is due REFRESH_MS later. */
   const [ranAt, setRanAt] = useState<number | null>(null);
 
@@ -284,6 +291,7 @@ export function useOverviewData(): OverviewData {
     syncCheck,
     activity,
     appNames,
+    update,
     rollout,
     refresh: () => void refresh(true),
   };

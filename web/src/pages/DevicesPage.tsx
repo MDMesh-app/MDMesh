@@ -949,16 +949,18 @@ export function DevicesPage() {
             ) : undefined
           }
         >
-          <span className="v2-devices-attn__title">{attentionText} need attention</span>
-          {issueEntries.length > 0 ? (
-            <span className="v2-devices-attn__chips">
-              {issueEntries.map((k) => (
-                <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
-                  {ISSUE_CHIP[k].text(issues[k] ?? 0)}
-                </Chip>
-              ))}
-            </span>
-          ) : null}
+          <div className="v2-notice__row">
+            <span className="v2-devices-attn__title">{attentionText} need attention</span>
+            {issueEntries.length > 0 ? (
+              <span className="v2-devices-attn__chips">
+                {issueEntries.map((k) => (
+                  <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
+                    {ISSUE_CHIP[k].text(issues[k] ?? 0)}
+                  </Chip>
+                ))}
+              </span>
+            ) : null}
+          </div>
         </Notice>
       ) : null}
 

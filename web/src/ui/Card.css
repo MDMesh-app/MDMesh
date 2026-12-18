@@ -111,8 +111,8 @@
 }
 
 /* ---- notice strip (attention / missing checksum) ----
-   A grid: the icon beside the body (title and chips in one wrapping row), the action at the right; where the strip
-   is narrow the action drops under the body, still aligned with it (a container query, so it follows the strip). */
+   A grid: the icon beside the body (one block of text), the action at the right; where the strip is narrow the action
+   drops under the body, still aligned with it (a container query, so it follows the strip). */
 .v2 .v2-notice {
   container: v2-notice / inline-size;
   background: var(--surface);
@@ -138,19 +138,23 @@
   width: var(--icon-md);
   height: var(--icon-md);
 }
+/* Text, not flex items: a flex body made each piece its own box, which dropped the spaces between them and split a
+   sentence into columns. The padding centres the first line on the icon box (one control tall) however it wraps. */
 .v2 .v2-notice__body {
   min-width: 0;
+  padding-block: calc((var(--control-sm) - var(--lh-ui)) / 2);
+}
+/* A phrase with chips beside it ("14 need attention" and its filters): one wrapping row, its lines as tall as the
+   icon box. */
+.v2 .v2-notice__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-height: var(--control-sm);
 }
-/* The first line (the title) is as tall as the icon box, so the icon sits on its centre however the body wraps. */
-.v2 .v2-notice__body > :first-child {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-sm);
+.v2 .v2-notice__body:has(> .v2-notice__row) {
+  padding-block: 0;
 }
 .v2 .v2-notice__action {
   display: flex;
@@ -173,15 +177,10 @@
   height: var(--lh-ui);
 }
 .v2 .v2-notice--titled .v2-notice__body {
+  display: flex;
   flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
   gap: var(--space-2);
-  min-height: 0;
-}
-.v2 .v2-notice--titled .v2-notice__body > :first-child {
-  display: block;
-  min-height: 0;
+  padding-block: 0;
 }
 .v2 .v2-notice__title {
   font-weight: var(--weight-semibold);

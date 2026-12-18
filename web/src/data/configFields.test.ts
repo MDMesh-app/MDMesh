@@ -36,6 +36,27 @@ describe('Accounts field', () => {
   });
 });
 
+describe('System fields', () => {
+  const get = (key: string) => CONFIG_FIELDS.find((f) => f.key === key);
+
+  // Stored as manageTimeout (null or false = not managed, true = on), timeout in seconds and timeZone as text.
+  it('are enforced on the agent and in the System group, the timeout following its switch', () => {
+    for (const key of ['manageTimeout', 'timeout', 'timeZone']) {
+      expect(get(key)?.enforced, key).toBe(true);
+      expect(get(key)?.group, key).toBe('System');
+    }
+    expect(get('manageTimeout')?.agent).toBe('0.7.0');
+    expect(get('timeZone')?.agent).toBe('0.7.0');
+    expect(get('manageTimeout')?.flagLabels).toEqual(['Not managed', 'Set']);
+    expect(get('timeout')?.dependsOn).toBe('manageTimeout');
+    expect([get('timeout')?.min, get('timeout')?.max]).toEqual([1, 86400]);
+  });
+
+  it('do not call themselves legacy', () => {
+    for (const key of ['manageTimeout', 'timeout', 'timeZone']) expect(JSON.stringify(get(key)), key).not.toMatch(/legacy/i);
+  });
+});
+
 describe('wire keys', () => {
   const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../proto/payloads/config-apply.schema.json'), 'utf8')) as {
     properties: Record<string, { properties?: Record<string, unknown> }>;

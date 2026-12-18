@@ -54,5 +54,5 @@ Probes are resolved per call until a strategy is supported (Device Owner arrives
 provisioning, after the process started), and that instance is then kept. Consumers take
 `registry::togglePolicies` and read it once per operation; never inject or store the resulting map.
 
-A `config.apply` section that isn't an on/off toggle (location, connectivity, app permissions) is an agent
+A `config.apply` section that isn't an on/off toggle (location, connectivity, app permissions, organization) is an agent
 `ConfigSection` in `:core` (`core/config/ConfigSection.kt`), listed once in `standardSections`.

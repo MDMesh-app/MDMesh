@@ -36,6 +36,23 @@ describe('Accounts field', () => {
   });
 });
 
+describe('Organization fields', () => {
+  const fields = CONFIG_FIELDS.filter((f) => f.key.startsWith('organization'));
+
+  // The limits the server refuses a longer value at (ConfigurationResource).
+  it('are text fields limited like the server', () => {
+    expect(fields.map((f) => [f.key, f.type, f.maxLength])).toEqual([
+      ['organizationName', 'text', 100],
+      ['organizationSupportMessage', 'text', 200],
+      ['organizationLockScreenInfo', 'text', 200],
+    ]);
+  });
+
+  it('are applied by the agent, so not legacy fields', () => {
+    for (const f of fields) expect(f.enforced).toBe(true);
+  });
+});
+
 describe('wire keys', () => {
   const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../proto/payloads/config-apply.schema.json'), 'utf8')) as {
     properties: Record<string, { properties?: Record<string, unknown> }>;

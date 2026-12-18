@@ -187,6 +187,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           {...aria}
           className="v2-cfged-ctl v2-cfged-ctl--wide"
           size="sm"
+          maxLength={def.maxLength}
           value={value == null ? '' : String(value)}
           disabled={disabled}
           onChange={(e) => onChange(textValue(e.target.value, stored))}

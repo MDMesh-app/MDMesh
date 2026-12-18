@@ -1,8 +1,18 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LinkButton } from '../ui/Button';
-import { IconChevronDown } from '../ui/icons';
+import { IconAlert, IconChevronDown, IconCircleArrowUp, IconShield, IconSparkles, IconWrench } from '../ui/icons';
 import { sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { sectionKey, type DigestKey } from './digest';
+
+/** A section's icon, by the group it counts in; Under the hood has none. */
+const ICON: Partial<Record<DigestKey | 'upgrading', ReactNode>> = {
+  new: <IconSparkles />,
+  headsUp: <IconAlert />,
+  fixes: <IconWrench />,
+  security: <IconShield />,
+  upgrading: <IconCircleArrowUp />,
+};
 
 /**
  * Which links render as links. `bundled`: the CHANGELOG built into this console (trusted): http(s) and paths in the
@@ -133,7 +143,10 @@ export function Section({ section, onNavigate, sub = false }: { section: NotesSe
   // A plain block under its heading, not a landmark: a dialog full of regions is noise to a screen reader.
   return (
     <div className="v2-whatsnew__section">
-      <H className="v2-whatsnew__h">{section.title}</H>
+      <H className="v2-whatsnew__h">
+        {ICON[sectionKey(section)]}
+        {section.title}
+      </H>
       <Blocks blocks={section.blocks} onNavigate={onNavigate} />
     </div>
   );

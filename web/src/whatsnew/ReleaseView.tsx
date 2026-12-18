@@ -3,6 +3,7 @@
 // Overview with each release's opening lines and upgrade steps (digest.ts).
 import { useRef, useState } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
+import { fmtDate } from '../ui/format';
 import { StatCell, StatGrid } from '../ui/Stats';
 import { TabPanel, Tabs } from '../ui/Tabs';
 import { releaseNotesUrl, type ReleaseGap } from './bundle';
@@ -36,7 +37,11 @@ function VersionHeading({ version, date }: { version: string | null; date?: stri
   return (
     <h3 className="v2-whatsnew__version">
       <span className="v2-num">{version}</span>
-      {date ? <span className="v2-whatsnew__date">{date}</span> : null}
+      {date && fmtDate(date) ? (
+        <time className="v2-whatsnew__date" dateTime={date}>
+          {fmtDate(date)}
+        </time>
+      ) : null}
     </h3>
   );
 }

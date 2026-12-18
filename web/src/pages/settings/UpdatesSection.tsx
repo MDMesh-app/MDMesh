@@ -37,6 +37,7 @@ import { rolloutActive } from '../../data/rollout';
 import { applyRunning, type SupervisorState } from '../../data/useSupervisor';
 import { entrySize, type ReleaseEntry } from '../../data/releaseNotes';
 import { sectionSize, type Block } from '../../whatsnew/changelog';
+import { fmtDate } from '../../ui/format';
 import { InlineText, NotesList } from '../../whatsnew/NotesView';
 import {
   agentAfterServerUpdate,
@@ -74,13 +75,6 @@ const MANUAL_STEPS = [
 const DONE_NOTICE_MS = 24 * 60 * 60 * 1000;
 const UPDATING_FROM_06 = 'https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#updating-from-06x';
 
-function releasedOn(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return null;
-  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
 /** "3 minutes ago", "yesterday", or a date, for use mid-sentence. */
 function ago(ms: number): string {
   return formatRelative(ms, Date.now(), 'long');
@@ -95,13 +89,6 @@ function channelLabel(ch: string | null | undefined): string | null {
 const FOLDED_ITEMS = 3;
 /** Notes longer than this (items and paragraphs, all entries) start folded. */
 const FOLD_OVER = 6;
-
-/** "22 Oct 2026" from a heading's date or an ISO time. */
-function noteDate(d: string | null): string | null {
-  if (!d) return null;
-  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00` : d);
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
-}
 
 const noNavigation = () => {};
 function NotesBlocks({ blocks, folded }: { blocks: Block[]; folded: boolean }) {
@@ -129,7 +116,7 @@ function NotesBlocks({ blocks, folded }: { blocks: Block[]; folded: boolean }) {
 /** One release: version and date, its one-line summary, then its items grouped under New, Fixes, Security and so on. */
 function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boolean }) {
   const headId = useId();
-  const date = noteDate(entry.date);
+  const date = fmtDate(entry.date);
   const groups = folded ? entry.groups.filter((g) => g.kind !== 'underTheHood') : entry.groups;
   return (
     <article className="v2-relnotes__entry" aria-labelledby={headId}>
@@ -683,9 +670,9 @@ export function UpdatesSection({
                 Signature not verified
               </Badge>
             )}
-            {channelLabel(s.channel) || releasedOn(s.release?.publishedAt) ? (
+            {channelLabel(s.channel) || fmtDate(s.release?.publishedAt) ? (
               <span className="v2-settings-meta">
-                {[channelLabel(s.channel), releasedOn(s.release?.publishedAt) && `released ${releasedOn(s.release?.publishedAt)}`]
+                {[channelLabel(s.channel), fmtDate(s.release?.publishedAt) && `released ${fmtDate(s.release?.publishedAt)}`]
                   .filter(Boolean)
                   .join(' · ')}
               </span>

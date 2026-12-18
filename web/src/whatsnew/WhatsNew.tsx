@@ -5,6 +5,8 @@ import { defineMessages, useIntl } from 'react-intl';
 import { useAuth } from '../auth/AuthContext';
 import { applyRunning, useSupervisor } from '../data/useSupervisor';
 import { Button, ButtonAnchor } from '../ui/Button';
+import { cx } from '../ui/cx';
+import { fmtDate } from '../ui/format';
 import { Modal } from '../ui/Modal';
 import { useStickyValue } from '../ui/useStickyValue';
 import { BUILD_VERSION, loadGap, releaseNotesUrl, whatsNewTarget, type ReleaseGap, type WhatsNewTarget } from './bundle';
@@ -130,8 +132,8 @@ function WhatsNewDialog({ shown: current, onClose }: { shown: Shown | null; onCl
       ? 'Not released yet: this dev build shows the Unreleased notes.'
       : gap?.since && releases > 1
         ? intl.formatMessage(messages.since, { since: gap.since, count: releases })
-        : gap?.sections[0].date
-          ? `Released ${gap.sections[0].date}.`
+        : fmtDate(gap?.sections[0].date)
+          ? `Released ${fmtDate(gap?.sections[0].date)}.`
           : undefined;
   return (
     <Modal
@@ -139,10 +141,11 @@ function WhatsNewDialog({ shown: current, onClose }: { shown: Shown | null; onCl
       onClose={onClose}
       // Tabs need the width; a short run reads at the notes' measure (md: about 75 characters a line).
       size={d && !d.flat ? 'lg' : 'md'}
+      // Tabs keep one height (the body scrolls), so the dialog doesn't jump from tab to tab.
+      className={cx('v2-whatsnew-modal', d && !d.flat && 'v2-whatsnew-modal--tabs')}
       title={title}
       description={description}
       initialFocus={startRef}
-      className="v2-whatsnew-modal"
       footer={
         t ? (
           <>

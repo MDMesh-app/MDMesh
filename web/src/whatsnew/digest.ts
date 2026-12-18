@@ -49,7 +49,8 @@ const TITLE: Readonly<Record<DigestKey, string>> = {
   underTheHood: FRAGMENT_TYPES['under-the-hood'],
 };
 
-function keyOf(s: NotesSection): DigestKey | 'upgrading' {
+/** Which group a section counts in: Security by its label (isSecurityGroup), the rest by kind. */
+export function sectionKey(s: NotesSection): DigestKey | 'upgrading' {
   if (isSecurityGroup(s)) return 'security';
   if (s.kind === 'new' || s.kind === 'headsUp' || s.kind === 'fixes' || s.kind === 'upgrading') return s.kind;
   return 'underTheHood';
@@ -61,7 +62,7 @@ export function digest(sections: readonly ParsedSection[]): Digest {
   const byKey = new Map<DigestKey | 'upgrading', VersionGroup[]>();
   for (const e of entries) {
     const own = new Map<DigestKey | 'upgrading', NotesSection[]>();
-    for (const s of e.groups) own.set(keyOf(s), [...(own.get(keyOf(s)) ?? []), s]);
+    for (const s of e.groups) own.set(sectionKey(s), [...(own.get(sectionKey(s)) ?? []), s]);
     for (const [k, list] of own) byKey.set(k, [...(byKey.get(k) ?? []), { version: e.version, sections: list }]);
   }
   const groups = (Object.keys(TITLE) as DigestKey[]).flatMap((key) => {

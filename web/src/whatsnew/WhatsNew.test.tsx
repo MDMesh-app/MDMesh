@@ -5,6 +5,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+import { fmtDate } from '../ui/format';
+import { IconAlert, IconCircleArrowUp, IconShield, IconSparkles, IconWrench } from '../ui/icons';
 import { parseNotes } from './markdown';
 import { NotesView } from './NotesView';
 import { readHistoryAgain, seenKey } from './seen';
@@ -110,7 +112,11 @@ describe('What’s new: when it opens by itself', () => {
   it('opens once after an upgrade (this browser used the console before), and not again', async () => {
     visit('/devices', { before: SIGNED_IN });
     const d = await screen.findByRole('dialog', { name: 'What’s new in 0.4.0' });
-    expect(within(d).getByText('Released 2026-11-04.')).toBeTruthy();
+    // The date as the console writes dates, not ISO.
+    expect(fmtDate('2026-11-04')).not.toContain('2026-11-04');
+    expect(within(d).getByText(`Released ${fmtDate('2026-11-04')}.`)).toBeTruthy();
+    // Flat notes: the dialog fits them.
+    expect(d.classList).not.toContain('v2-whatsnew-modal--tabs');
     expect(localStorage.getItem(seenKey('0.4.0'))).toBe('seen');
     fireEvent.click(within(d).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(dialog()).toBeNull());
@@ -350,6 +356,14 @@ describe('NotesView', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  it('marks each kind of section with its icon, Security by its label, and Under the hood with none', () => {
+    show(['New', '- a', '', 'Heads-up', '- b', '', 'Upgrading', '- c', '', 'Fixes', '- d', '', 'Security (agent 0.3.4)', '- e', '', 'CI / release', '- f'].join('\n'));
+    const icon = (name: string) => screen.getByRole('heading', { name }).querySelector('svg')?.outerHTML ?? null;
+    const shown = ['New', 'Heads-up', 'Upgrading', 'Fixes', 'Security (agent 0.3.4)', 'CI / release'].map(icon);
+    const drawn = [IconSparkles, IconAlert, IconCircleArrowUp, IconWrench, IconShield].map((I) => render(<I />).container.innerHTML);
+    expect(shown).toEqual([...drawn, null]);
+  });
+
   it('shows Under the hood without a toggle when it is all there is', () => {
     show('Under the hood\n- Tests.');
     expect(screen.getByRole('heading', { name: 'Under the hood' })).toBeTruthy();
@@ -381,14 +395,15 @@ describe('What’s new: a run of releases', () => {
     expect(within(d).getByText('Since 0.3.7 in this browser: 3 releases.')).toBeTruthy();
     // 0.5.0's and 0.4.0's together; Upgrading and "CI / release" not counted.
     expect(tiles(d)).toEqual(['New6', 'Heads-up1', 'Fixes6', 'Security1']);
-    // Wide, for the tabs.
+    // Wide, for the tabs, and one height whatever the tab holds.
     expect(d.classList).toContain('v2-modal--lg');
+    expect(d.classList).toContain('v2-whatsnew-modal--tabs');
     expect(within(d).getByText(/Notes for 0\.4\.1 aren’t in this console/)).toBeTruthy();
     expect(within(d).getByRole('link', { name: 'Read them on GitHub ↗' }).getAttribute('href')).toBe(
       'https://github.com/MDMesh-app/MDMesh/releases/tag/v0.4.1',
     );
     // Each release under its version, newest first.
-    expect(within(d).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['0.5.02026-12-01', '0.4.02026-11-04']);
+    expect(within(d).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([`0.5.0${fmtDate('2026-12-01')}`, `0.4.0${fmtDate('2026-11-04')}`]);
   });
 
   it('has a tab per section, moved through with the arrow keys, Home and End', async () => {

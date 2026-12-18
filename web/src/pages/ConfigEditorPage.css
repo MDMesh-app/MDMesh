@@ -124,6 +124,15 @@
 .v2 .v2-cfged-apps .v2-table td {
   padding-block: var(--space-1);
 }
+.v2 .v2-cfged-apps__ctl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* a stacked row's column header, over its control (below) */
+.v2 .v2-cfged-apps__label {
+  display: none;
+}
 .v2 .v2-cfged-app {
   display: flex;
   align-items: center;
@@ -313,6 +322,19 @@
   .v2 .v2-cfged-apps__rm {
     grid-area: rm;
     justify-self: end;
+  }
+  /* the column's header over its control */
+  .v2 .v2-cfged-apps__ctl {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+  .v2 .v2-cfged-apps__label {
+    display: block;
+    font-size: var(--text-meta);
+    line-height: var(--lh-meta);
+    color: var(--secondary);
+    white-space: nowrap;
   }
 }
 

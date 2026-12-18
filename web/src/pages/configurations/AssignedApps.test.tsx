@@ -358,4 +358,27 @@ describe('assigned apps table width', () => {
     }
     document.body.classList.remove('v2');
   });
+
+  // The header row is hidden while the rows stack, so each control shows its column's header over it instead.
+  it('shows each column header over its control only while the row stacks, for sighted users only', async () => {
+    open(assigned(), { kioskMode: true });
+    await loaded();
+    document.body.classList.add('v2');
+    const headers = [...table().querySelectorAll('thead th')].map((th) => th.textContent);
+    const labels = [...table().querySelectorAll('tbody tr:first-child .v2-cfged-apps__label')];
+    expect(labels.map((l) => l.textContent)).toEqual(['On devices', 'Show in kiosk']);
+    expect(labels.every((l) => headers.includes(l.textContent))).toBe(true);
+    for (const [win, column] of [[390, 324], [1000, 518], [1100, 618], [1440, 958]]) {
+      const sheet = applyCssAt(CSS, win, { 'v2-cfged-apps': column });
+      const shown = labels.map((l) => getComputedStyle(l).display !== 'none');
+      expect(shown, `${column}px column`).toEqual([column < 600, column < 600]);
+      sheet.remove();
+    }
+    document.body.classList.remove('v2');
+    // The controls keep their own names: the header isn't read out twice.
+    expect(labels.every((l) => l.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(actionOf('Chrome')).toBeTruthy();
+    // (The test DOM's name computation drops the space before the visually hidden part.)
+    expect(screen.getByRole('checkbox', { name: /^Shown ?in kiosk: Chrome$/ })).toBeTruthy();
+  });
 });

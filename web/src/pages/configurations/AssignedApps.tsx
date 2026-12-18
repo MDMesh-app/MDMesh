@@ -32,6 +32,9 @@ const ACTION: Record<Exclude<StateFilter, 'all'>, number> = { install: 1, skip: 
 const STATE_RANK: Record<number, number> = { 1: 0, 0: 1, 2: 2 };
 
 const SORT_LABEL: Record<SortKey, string> = { name: 'Name', pkg: 'Package', state: 'On devices' };
+/** The column headers that a stacked row (a narrow column) shows over their controls. */
+const ACTION_HEADER = 'On devices';
+const KIOSK_HEADER = 'Show in kiosk';
 
 const actionOf = (a: ConfigApp) => a.action ?? 1;
 const nameOf = (a: ConfigApp) => a.name ?? a.pkg ?? `#${a.id}`;
@@ -136,9 +139,31 @@ export function AssignedApps({
   const edit = { readOnly, onAction, onKioskVisibility, onRemove };
   const columns: Column<ConfigApp>[] = [
     { key: 'app', header: 'App', className: 'v2-cfged-apps__app', cell: (a) => <AppCell app={a} details={renderAppDetails?.(a)} /> },
-    { key: 'action', header: 'On devices', shrink: true, className: 'v2-cfged-apps__action', cell: (a) => <ActionCell app={a} {...edit} /> },
+    {
+      key: 'action',
+      header: ACTION_HEADER,
+      shrink: true,
+      className: 'v2-cfged-apps__action',
+      cell: (a) => (
+        <StackedControl header={ACTION_HEADER}>
+          <ActionCell app={a} {...edit} />
+        </StackedControl>
+      ),
+    },
     ...(kioskColumn
-      ? [{ key: 'kiosk', header: 'Show in kiosk', shrink: true, className: 'v2-cfged-apps__kiosk', cell: (a: ConfigApp) => <KioskCell app={a} {...edit} /> }]
+      ? [
+          {
+            key: 'kiosk',
+            header: KIOSK_HEADER,
+            shrink: true,
+            className: 'v2-cfged-apps__kiosk',
+            cell: (a: ConfigApp) => (
+              <StackedControl header={KIOSK_HEADER}>
+                <KioskCell app={a} {...edit} />
+              </StackedControl>
+            ),
+          },
+        ]
       : []),
     {
       key: 'rm',
@@ -225,6 +250,21 @@ export function AssignedApps({
         />
       )}
     </>
+  );
+}
+
+/**
+ * A cell's control, with its column's header over it when the row stacks and the header row is hidden. The header
+ * shows for sighted users only: the control's own name already says what it is.
+ */
+function StackedControl({ header, children }: { header: string; children: ReactNode }) {
+  return (
+    <div className="v2-cfged-apps__ctl">
+      <span className="v2-cfged-apps__label" aria-hidden="true">
+        {header}
+      </span>
+      {children}
+    </div>
   );
 }
 

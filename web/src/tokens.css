@@ -67,6 +67,7 @@
   /* ---- location map: drawn on the light map tiles in both themes, so the dark theme keeps these ---- */
   --map-trail: #1a3a7a; /* the path and its markers: 3:1 on every tile fill, dimmed too (mapContrast.test.ts) */
   --map-halo: #ffffff; /* the casing under the path and the markers' rings */
+  --map-latest: #13915a; /* the latest fix's ring and accuracy circle: 3:1 on --map-halo (mapContrast.test.ts) */
 
   /* ---- status: dot / ink / soft / line ---- */
   --online: #189c5f;

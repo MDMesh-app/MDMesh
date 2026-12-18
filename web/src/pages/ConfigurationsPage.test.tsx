@@ -11,7 +11,11 @@ const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
 const NO_DEVICES = [{ configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
 
-function open(configs: Array<Record<string, unknown>> | null, listed: Promise<void> = Promise.resolve(), sync: unknown = NO_DEVICES) {
+/** `listed` and `synced` hold the list's and the device counts' answers until they resolve. */
+function open(
+  configs: Array<Record<string, unknown>> | null,
+  { listed = Promise.resolve(), sync = NO_DEVICES as unknown, synced = Promise.resolve() } = {},
+) {
   let list = configs;
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest', '');
@@ -35,6 +39,7 @@ function open(configs: Array<Record<string, unknown>> | null, listed: Promise<vo
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (input, init) => {
     if (String(input).includes('/configurations/search')) await listed;
+    if (String(input).includes('/syncSummary')) await synced;
     return base(input, init);
   });
   renderInConsole(<AppRoutes />, { path: '/configurations' });
@@ -67,7 +72,15 @@ describe('configurations list', () => {
 
   it('lists custom configurations by how many devices use them, then the built-ins; an unused one draws no bar', async () => {
     const used = (configurationId: number, total: number) => ({ configurationId, total, inSync: total, outOfSync: 0, unsupported: 0, neverSeen: 0 });
-    open([TEMPLATE, LOBBY, WAREHOUSE, { id: 9, name: 'Annex', kioskMode: false }], undefined, [used(2, 4), used(7, 3), used(9, 3)]);
+    let counted = () => {};
+    const fetch = open([TEMPLATE, LOBBY, WAREHOUSE, { id: 9, name: 'Annex', kioskMode: false }], {
+      sync: [used(2, 4), used(7, 3), used(9, 3)],
+      synced: new Promise<void>((r) => (counted = r)),
+    });
+    // The cards wait for the counts they are ordered by, so none moves once shown.
+    await waitFor(() => expect(fetch.mock.calls.some(([input]) => String(input).includes('/syncSummary'))).toBe(true));
+    expect(screen.queryByRole('list', { name: 'Configurations' })).toBeNull();
+    counted();
     const list = await screen.findByRole('list', { name: 'Configurations' });
     await loaded();
     expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
@@ -164,7 +177,7 @@ describe('configurations list', () => {
 
   it('New configuration waits for the list, so templates arriving late still get the chooser', async () => {
     let arrive = () => {};
-    open([WAREHOUSE, TEMPLATE], new Promise<void>((r) => (arrive = r)));
+    open([WAREHOUSE, TEMPLATE], { listed: new Promise<void>((r) => (arrive = r)) });
     const button = await screen.findByRole('button', { name: 'New configuration' });
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);

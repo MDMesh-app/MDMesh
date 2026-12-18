@@ -37,7 +37,7 @@
     "defaultMessage": "Enter the package name."
   },
   "apps.custom.upload.reading": {
-    "defaultMessage": "Reading {name}…"
+    "defaultMessage": "Reading {name}"
   },
   "apps.custom.upload.sending": {
     "defaultMessage": "Uploading {name}"

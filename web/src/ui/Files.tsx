@@ -123,7 +123,7 @@ export function FileDropZone({
     />
   );
 
-  // Announces "Reading app.apk…", without the percentage, which would be read out at every step. Keyed and in both
+  // Announces "Reading app.apk", without the percentage, which would be read out at every step. Keyed and in both
   // layouts, so it stays the same node (the root div is reused) when a file chosen from the result panel turns it back
   // into the busy zone.
   const live = (

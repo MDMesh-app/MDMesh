@@ -242,6 +242,19 @@ describe('Users & roles administration', () => {
     await settled();
   });
 
+  it('names the new password’s eye for its field on an edit', async () => {
+    open();
+    await rowAction('operator', 'Edit');
+    const dialog = within(await screen.findByRole('dialog'));
+    const field = (await dialog.findByLabelText('New password')) as HTMLInputElement;
+    expect(field.type).toBe('password');
+    expect(dialog.queryByRole('button', { name: 'Show password' })).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Show new password' }));
+    expect(field.type).toBe('text');
+    expect(dialog.getByRole('button', { name: 'Show password confirmation' })).toBeTruthy();
+    await settled();
+  });
+
   it('closes an untouched account on Escape, and asks first once a field is edited', async () => {
     open();
     await rowAction('operator', 'Edit');

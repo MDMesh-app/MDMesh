@@ -9,6 +9,17 @@ Unreleased.
 
 ## Unreleased
 
+Upgrading
+- Update the server. Devices need no new agent. This is a security release, so it doesn't wait for 0.7.0.
+- An install whose first setup never finished has no working `admin` password after the update. Run `./setup.sh`
+  once ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+
+Security
+- On a new install, the `admin` account no longer signs in with the password `admin` before the installer has set a
+  random one ([GHSA-q358-54h2-36c3](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-q358-54h2-36c3)).
+  The installer now sets that password in the same transaction as the rest of its setup. The server log warns at
+  every start while `admin` still has the password `admin`, also on an install whose setup never finished.
+
 ## v0.6.4 — 2026-12-09
 
 Upgrading

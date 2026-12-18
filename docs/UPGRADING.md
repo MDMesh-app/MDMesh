@@ -309,6 +309,22 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
+### Unreleased
+
+**New databases no longer have a working `admin` password.** The server used to create the `admin` account with the
+password `admin`. That password worked until the installer finished and set a random one. Now the account has no
+usable password until the installer sets it. A seeded install is not changed.
+
+If you start the containers yourself on an empty database instead of running `./setup.sh`, run `./setup.sh` once. It
+seeds the database and prints the admin password. The same applies to an install whose first setup never finished
+(no settings saved, no devices). After this update, no password opens its `admin` account until you run
+`./setup.sh`.
+
+If an install of yours failed partway, or was made with v0.2.2 to v0.2.6 ([notes](#v022-to-v026)), sign in once as
+`admin` with the password `admin`. If that works, change the password now. Also check that the `admin` account's email
+address is yours, and look under Users for accounts you didn't create. From 0.6.5 the server log warns at every start
+while `admin` still has the password `admin`.
+
 ### v0.6.4
 
 Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from

@@ -13,6 +13,9 @@ For the release you update to, read the page at [its tag](https://github.com/MDM
 
 Before you update, read the [version notes](#version-notes) for each release you are moving past.
 
+Devices or configurations from the legacy launcher: [Moving from the legacy launcher](LEGACY_LAUNCHER.md) lists the
+settings to set again.
+
 ## How updates work
 
 The **supervisor** offers only GitHub releases whose signed manifest verifies. On quick-start installs it also

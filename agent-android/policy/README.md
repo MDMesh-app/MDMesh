@@ -40,7 +40,7 @@ restriction), deferred while Wi-Fi is the only validated non-VPN network, plus `
 (lifted again when the configuration stops managing the key).
 Keeping them apart means a configuration stored with `wifi = false` never starts turning Wi-Fi off on upgrade.
 
-Adding a new policy (mobileData, gps, ...) means: define its
+Adding a new policy (passwordComplexity, systemUpdatePolicy, ...) means: define its
 interface, write its strategies, add a factory, and register the probe in
 `CapabilityRegistry`. Nothing in `:core`/`:app` needs to know the SDK details.
 

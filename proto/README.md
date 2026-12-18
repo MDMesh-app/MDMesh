@@ -36,10 +36,9 @@ This directory is the canonical definition. Implementations mirror it:
 | server → device | **`config.apply` payload** | `payloads/config-apply.schema.json` | in a `config.apply` command |
 | device → server | **`config.apply` result** | `payloads/config-apply-result.schema.json` | in the command result's `detail` |
 
-`config.apply` is a declarative complement to the imperative commands: instead of
-telling the device what to do, it carries the whole desired-state document (policies/kiosk/location) plus
-a content-addressed `revision`, and the server re-sends it only when the revision the device last applied
-differs from the one it just computed. See `payloads/config-apply.schema.json` for the command payload and
+`config.apply` is a declarative complement to the imperative commands. Instead of telling the device what to do, it
+carries the whole desired-state document (policies/kiosk/location) plus a content-addressed `revision`. The server
+re-sends it only when the revision the device last applied differs from the one it just computed. See `payloads/config-apply.schema.json` for the command payload and
 `payloads/config-apply-result.schema.json` for the per-key outcome shape in the command result's `detail`.
 
 ## Shared vectors

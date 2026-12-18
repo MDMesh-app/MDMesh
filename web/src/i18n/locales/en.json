@@ -296,6 +296,15 @@
   "ui.discard.keep": {
     "defaultMessage": "Keep editing"
   },
+  "ui.steps.done": {
+    "defaultMessage": "Done"
+  },
+  "ui.steps.step": {
+    "defaultMessage": "Step {n}"
+  },
+  "ui.steps.stepOf": {
+    "defaultMessage": "Step {n} of {of}"
+  },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"
   },

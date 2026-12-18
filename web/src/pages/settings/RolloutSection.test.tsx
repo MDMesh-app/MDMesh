@@ -140,6 +140,15 @@ describe('Agent rollout: a rollout newer than the server', () => {
       'This rollout is stalled: agent 0.5.0 is newer than the server (0.4.9), so the updater won’t give it to devices. Cancel the rollout, or update the server to 0.5.0.',
     );
   });
+  it('puts Cancel right after Promote, under the stall notice that says why', async () => {
+    open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null), { ...STATUS, current: '0.4.9', apk: { ...STATUS.apk, version: '0.4.9', of: 'running' } });
+    const note = await main().findByText(/This rollout is stalled/);
+    await settled();
+    const promote = main().getByRole('button', { name: 'Promote to everyone else' });
+    const cancel = main().getByRole('button', { name: 'Cancel rollout' });
+    expect(promote.nextElementSibling).toBe(cancel);
+    expect(note.compareDocumentPosition(promote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it('is not marked on a server that runs the rollout’s release', async () => {
     const fetch = open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null));
     await main().findByText(/Updating the agent to/);

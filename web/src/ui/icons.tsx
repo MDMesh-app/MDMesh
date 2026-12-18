@@ -189,3 +189,38 @@ export const IconAndroid = make('0 0 16 16', 15, 1.5, <>
   <rect x="2.5" y="5" width="11" height="8.5" rx="2" />
   <path d="M5 5l-1.2-2M11 5l1.2-2M6 9h.01M10 9h.01" />
 </>, { strokeLinecap: 'round' });
+
+/* ---- the Agent rollout's stages (settings/RolloutSection.tsx): Lucide's bird and users ----
+ *
+ * Their SVG paths are copied from Lucide (https://lucide.dev, lucide-react 1.89.0) and keep its licence:
+ *
+ *   ISC License
+ *
+ *   Copyright (c) 2026 Lucide Icons and Contributors
+ *
+ *   Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+ *   granted, provided that the above copyright notice and this permission notice appear in all copies.
+ *
+ *   THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING
+ *   ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+ *   DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+ *   WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE
+ *   USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+const lucideLine = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+/** The canary stage: Lucide's bird. */
+export const IconCanary = make('0 0 24 24', 16, 2, <>
+  <path d="M16 7h.01" />
+  <path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20" />
+  <path d="m20 7 2 .5-2 .5" />
+  <path d="M10 18v3" />
+  <path d="M14 17.75V21" />
+  <path d="M7 18a6 6 0 0 0 3.84-10.61" />
+</>, lucideLine);
+/** Everyone else: Lucide's users. */
+export const IconUsers = make('0 0 24 24', 16, 2, <>
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+  <circle cx="9" cy="7" r="4" />
+</>, lucideLine);

@@ -19,6 +19,8 @@ import {
   Checkbox,
   ErrorState,
   IconAlert,
+  IconCanary,
+  IconUsers,
   Modal,
   RelativeTime,
   RolloutSteps,
@@ -88,6 +90,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
       key: 'canary',
       step: 'Step 1',
       name: 'Canary',
+      icon: <IconCanary />,
       state: canaryOk ? 'Done' : eligibleOf(c) === 0 ? 'Blocked' : 'In progress',
       stateTone: canaryOk ? 'ok' : 'warn',
       active: r.stage === 'canary',
@@ -104,6 +107,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
+      icon: <IconUsers />,
       state: done ? 'Done' : 'In progress',
       stateTone: done ? 'ok' : 'warn',
       active: true,
@@ -117,6 +121,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
+      icon: <IconUsers />,
       state: 'Not needed',
       stateTone: 'muted',
       done: 0,
@@ -129,6 +134,7 @@ function steps(r: ActiveRollout, wholeFleet: boolean): RolloutStep[] {
       key: 'fleet',
       step: 'Step 2',
       name: 'Everyone else',
+      icon: <IconUsers />,
       state: 'Waiting',
       stateTone: 'muted',
       done: 0,
@@ -439,17 +445,6 @@ export function RolloutSection({
               Started {formatRelative(active.createdAt, Date.now(), 'long').replace(/^Y/, 'y')}.
             </>
           }
-          actions={
-            !canEdit ? undefined : finishing ? (
-              <Button size="sm" onClick={() => setConfirm('cancel')} disabled={busy}>
-                Finish rollout
-              </Button>
-            ) : (
-              <Button size="sm" variant="danger" onClick={() => setConfirm('cancel')} disabled={busy}>
-                Cancel rollout
-              </Button>
-            )
-          }
         />
       ) : (
         <CardHeader title="Agent rollout" titleId={titleId} />
@@ -476,32 +471,42 @@ export function RolloutSection({
       {active ? (
         <>
           <RolloutSteps steps={items} />
-          {finishing && !fleet ? (
+          {/* One action row under the stages and any stall notice: Promote, then Cancel right of it at every width. */}
+          <div className="v2-settings-promote">
+            {canEdit ? (
+              <div className="v2-settings-promote__actions">
+                {finishing ? (
+                  <Button onClick={() => setConfirm('cancel')} disabled={busy}>
+                    Finish rollout
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      variant="primary"
+                      disabled={busy || !cohortDone(active.progress.canary)}
+                      onClick={() => setConfirm('promote')}
+                    >
+                      Promote to everyone else
+                    </Button>
+                    <Button variant="danger" onClick={() => setConfirm('cancel')} disabled={busy}>
+                      Cancel rollout
+                    </Button>
+                  </>
+                )}
+              </div>
+            ) : null}
             <p className="v2-settings-promote__hint">
-              {remaining === 0
-                ? 'Every device is in the canary, so there is no one to promote to. Finish the rollout to close it.'
-                : 'Every device is in the canary. The rollout closes once they’ve updated; if one can’t, finish it.'}
+              {finishing && !fleet
+                ? remaining === 0
+                  ? 'Every device is in the canary, so there is no one to promote to. Finish the rollout to close it.'
+                  : 'Every device is in the canary. The rollout closes once they’ve updated; if one can’t, finish it.'
+                : !fleet
+                  ? promoteHint(active.progress.canary)
+                  : remaining === 0
+                    ? 'Every device that can update has the new agent. Finish the rollout to close it.'
+                    : 'Devices that are offline get the update when they next check in. Finish the rollout once you’re done.'}
             </p>
-          ) : !fleet ? (
-            <div className="v2-settings-promote">
-              {canEdit ? (
-                <Button
-                  variant="primary"
-                  disabled={busy || !cohortDone(active.progress.canary)}
-                  onClick={() => setConfirm('promote')}
-                >
-                  Promote to everyone else
-                </Button>
-              ) : null}
-              <span className="v2-settings-promote__hint">{promoteHint(active.progress.canary)}</span>
-            </div>
-          ) : (
-            <p className="v2-settings-promote__hint">
-              {remaining === 0
-                ? 'Every device that can update has the new agent. Finish the rollout to close it.'
-                : 'Devices that are offline get the update when they next check in. Finish the rollout once you’re done.'}
-            </p>
-          )}
+          </div>
         </>
       ) : !loaded || (!statusLoaded && !loadError) ? (
         <div className="v2-settings-skel" role="status">

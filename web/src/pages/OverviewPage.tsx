@@ -175,6 +175,7 @@ export function OverviewPage() {
             subtitle="The fleet, its health and its activity show here once a device reports in."
           />
           <NumberedSteps
+            mark="rows"
             steps={[
               <>
                 Pick what new devices get in <Link to={paths.configurations}>Configurations</Link> (the default one works to

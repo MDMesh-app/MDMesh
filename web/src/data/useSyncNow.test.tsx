@@ -7,7 +7,7 @@ import { forceSync } from '../api/commands';
 import type { ConfigStatus } from '../api/configSync';
 import { IntlRoot } from '../i18n/IntlRoot';
 import { ToastProvider } from '../ui/toast';
-import { CHECKED_IN_MS, SYNC_WAIT_MS, useSyncProgress, type SyncSeen } from './useSyncNow';
+import { CHECKED_IN_MS, SYNC_WAIT_MS, useSyncNow, useSyncProgress, type SyncSeen } from './useSyncNow';
 
 vi.mock('../api/commands', async (original) => ({ ...(await original<typeof import('../api/commands')>()), forceSync: vi.fn() }));
 const sync = vi.mocked(forceSync);
@@ -126,5 +126,24 @@ describe('useSyncProgress', () => {
     expect(stage()).toBe('applying');
     act(() => vi.advanceTimersByTime(SYNC_WAIT_MS));
     expect(stage()).toBeNull();
+  });
+});
+
+describe('useSyncNow', () => {
+  it('marks only the device whose request is out, until the server answers, and says it was asked', async () => {
+    let answer!: (r: { connected: boolean }) => void;
+    sync.mockReturnValue(new Promise((r) => (answer = r)));
+    const { result } = renderHook(() => useSyncNow(), { wrapper });
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current.sync('WH-1');
+    });
+    expect([result.current.sending('WH-1'), result.current.sending('WH-2')]).toEqual([true, false]);
+    await act(async () => {
+      answer({ connected: true });
+      await done;
+    });
+    expect(result.current.sending('WH-1')).toBe(false);
+    expect(toasts()).toEqual(['Sync requestedWH-1 checks in now.']);
   });
 });

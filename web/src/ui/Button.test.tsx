@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
+import { ShowMore } from './Pagination';
 import { render } from '../test/render';
 
 /** A form whose Save goes pending until the test answers it, as a page's save does. */
@@ -65,6 +66,15 @@ describe('Button pending', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('ShowMore', () => {
+  it('stays focusable while it loads (pending, not disabled)', () => {
+    render(<ShowMore onClick={() => undefined} busy />);
+    const more = screen.getByRole('button', { name: 'Loading…' });
+    expect(more.getAttribute('aria-disabled')).toBe('true');
+    expect(more.hasAttribute('disabled')).toBe(false);
   });
 });
 

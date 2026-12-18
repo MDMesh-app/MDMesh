@@ -423,6 +423,26 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
+  it('keeps a bulk action focusable while its run is in flight (pending, not disabled)', async () => {
+    let finish = () => {};
+    const slow = ext('slow', [
+      { slot: 'list.bulkAction', id: 'slow', list: 'devices', order: 1000, label: 'Slow', run: () => new Promise<void>((r) => (finish = r)) },
+    ]);
+    open('/devices', { registry: registryOf(slow) });
+    await main().findByRole('link', { name: /Front desk/ });
+    await settled();
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
+    await screen.findByRole('region', { name: 'Selection' });
+    const button = main().getByRole('button', { name: 'Slow' });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(button);
+    await act(async () => finish());
+    await waitFor(() => expect(usable(button)).toBe(true));
+  });
+
   it('puts an extension row action among core’s, and hands it that row’s device', async () => {
     const fetch = open('/devices');
     await main().findByRole('link', { name: /Back office/ });

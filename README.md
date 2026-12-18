@@ -31,6 +31,25 @@ From the web console you then install apps on it, lock it into kiosk mode, see i
 actions. On quick-start installs, the server updates from signed releases; agents update from the signed release's
 APK.
 
+### Start here
+
+1. [Is MDMesh for you?](#is-mdmesh-for-you)
+2. [Choose and run an install](DEPLOY.md#which-install-is-for-me)
+3. [Enroll your first device](DEPLOY.md#first-login-and-enrolling-devices)
+4. [Give devices apps and a kiosk](docs/CONFIGURATIONS.md)
+5. [Update, with backups and rollback](docs/UPGRADING.md)
+
+### Is MDMesh for you?
+
+- **It manages phones and tablets your organisation owns.** A device enrolls from a factory reset and the agent
+  becomes its Device Owner, so enrolling wipes it. It needs Android 7.0 or later.
+- **Apps come from you, not Google Play.** MDMesh doesn't manage Google Play. You add apps from your own APK uploads,
+  the F-Droid catalog or a link to an APK.
+- **Phones reach it at a public HTTPS address you keep.** Enrolled phones keep the address they enrolled with until
+  they are factory-reset or re-provisioned ([moving to a new address](docs/OPERATIONS.md#moving-to-a-new-base_url)).
+- **You run the server.** It runs on Docker, or natively on Debian 12/13 and Ubuntu 24.04
+  ([what each install needs](DEPLOY.md#which-install-is-for-me)).
+
 ### Why MDMesh
 
 - **There is no paid edition.** Kiosk mode, app installs, location and the installers are all open source under
@@ -120,7 +139,8 @@ password. Then enroll a device:
    scanner.
 4. Scan the code. The device enrolls as Device Owner and checks in.
 
-On a test device you can also use `adb shell dpm set-device-owner` ([docs/DEV.md](docs/DEV.md)).
+On a test device you can also use `adb shell dpm set-device-owner`
+([the agent's adb steps](agent-android/README.md#adb-device-owner-dev-enrollment-loop)).
 
 **[DEPLOY.md](DEPLOY.md)** covers the hosting modes and the native install, and
 **[docs/UPGRADING.md](docs/UPGRADING.md)** covers updates.
@@ -194,4 +214,5 @@ is derived from and says where the third-party licences are listed
 ([why and how: ADR-0008](docs/adr/0008-licensing-and-rebrand.md)).
 Trademarks and brand names belong to their owners.
 
-<div align="center"><sub><a href="DEPLOY.md">Install</a> · <a href="docs/UPGRADING.md">Upgrading</a> · <a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/USER_MANAGEMENT.md">Users and roles</a> · <a href="docs/CONFIGURATIONS.md">Configurations</a> · <a href="docs/KIOSK.md">Kiosk mode</a> · <a href="STRUCTURE.md">Structure</a> · <a href="docs/DEV.md">Development</a> · <a href="docs/agent-architecture.md">Agent internals</a> · <a href="RELEASING.md">Releasing</a></sub></div>
+<div align="center"><sub><b>Run it:</b> <a href="DEPLOY.md">Install</a> · <a href="docs/UPGRADING.md">Upgrading</a> · <a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/USER_MANAGEMENT.md">Users and roles</a> · <a href="docs/CONFIGURATIONS.md">Configurations</a> · <a href="docs/KIOSK.md">Kiosk mode</a></sub></div>
+<div align="center"><sub><b>Build it:</b> <a href="STRUCTURE.md">Structure</a> · <a href="docs/DEV.md">Development</a> · <a href="docs/agent-architecture.md">Agent internals</a> · <a href="RELEASING.md">Releasing</a></sub></div>

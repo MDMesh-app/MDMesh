@@ -286,7 +286,8 @@ public class ConfigAppInstallerTest {
     @Test
     public void anotherCpuIsToldToUploadAUniversalApk() throws Exception {
         perCpuApp(null, ARM64, ARMEABI, "x86_64", "x86");
-        assertNotSent("no APK for the device's CPU (x86_64): upload a universal APK, then run Install configuration apps");
+        assertNotSent(
+                "no APK for the device's CPU (x86_64): upload a universal APK, then run Install configuration apps");
     }
 
     @Test

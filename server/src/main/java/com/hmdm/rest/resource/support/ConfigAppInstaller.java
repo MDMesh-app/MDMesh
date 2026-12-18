@@ -79,9 +79,9 @@ public class ConfigAppInstaller {
     /**
      * Queue an {@code app.install} for every action=install app of the device's configuration
      * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored), or that has no
-     * APK for the device's CPU, is recorded as a failed command saying so instead of being sent. An install of the app still open on the device is replaced
-     * ({@link AgentCommandDAO#insertNewestInstall}). An app that fails to queue (a lookup or the database) is logged
-     * and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
+     * APK for the device's CPU, is recorded as a failed command saying so instead of being sent. An install of the
+     * app still open on the device is replaced ({@link AgentCommandDAO#insertNewestInstall}). An app that fails to
+     * queue (a lookup or the database) is logged and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
      *
      * @throws com.hmdm.persistence.DeviceGoneException the device was deleted meanwhile
      * @throws RuntimeException the configuration's apps could not be read: nothing was queued
@@ -143,8 +143,8 @@ public class ConfigAppInstaller {
 
     /**
      * The {@code app.install} for one of {@link #installableApps}, not yet inserted: pending, or already failed with
-     * the reason when the APK's SHA-256 can't be had or no APK fits the device's CPU. @throws InstallIntegrity.LookupFailedException when looking a
-     * hash up failed (retry later).
+     * the reason when the APK's SHA-256 can't be had or no APK fits the device's CPU.
+     * @throws InstallIntegrity.LookupFailedException when looking a hash up failed (retry later).
      */
     public AgentCommand installCommand(Device device, Application app, long now) {
         String url = null;

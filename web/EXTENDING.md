@@ -105,7 +105,10 @@ export function NetworkPage() {
 }
 ```
 
-- `apiClient` prefixes `/rest` and unwraps the server's envelope; a refusal throws an `ApiError`.
+- `apiClient` prefixes `/rest` and unwraps the server's envelope; a refusal throws an `ApiError`. A call with no answer
+  after 30 seconds (`postForm`: 30 minutes) throws an `ApiError` with status 0, as an unreachable server does. A call
+  can't raise its limit, so an endpoint that works for longer should answer at once and let the page poll.
+  A call cancelled through its `signal` rejects with the signal's reason (an `AbortError`), not an `ApiError`.
 - The page renders inside the app shell. A role that fails its `requires` sees "You don't have access to this page"
   there, not a redirect, so a shared link explains itself.
 - `path` is lowercase kebab-case segments or `:params` after a fixed first segment (`/network-map/:id`). It may not use

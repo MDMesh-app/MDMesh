@@ -19,6 +19,43 @@
   margin: 0;
   color: var(--text-2);
 }
+/* The Update dialog: what happens (short points on icon tiles), then "Right now" and "Keep this". */
+.v2 .v2-settings-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* What an update does: one short point per line, each on a small tonal icon tile. */
+.v2 .v2-settings-plan__points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+.v2 .v2-settings-plan__points > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.v2 .v2-settings-plan__tile {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  color: var(--text-2);
+}
+.v2 .v2-settings-plan__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.v2 .v2-settings-plan__notes {
+  align-self: flex-start;
+}
 /* An external link inside a panel ("Full release notes ↗"): a quiet text action. */
 .v2 .v2-settings-link {
   border-radius: var(--radius-chip);

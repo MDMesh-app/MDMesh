@@ -94,6 +94,14 @@ Third-party fonts bundled with the web console (web/):
   (web/public/licenses/Roboto-OFL-1.1.txt).
 
 -------------------------------------------------------------------------
+Third-party code copied into the web console (web/):
+
+  Three of the console's icons (hourglass, database-backup and undo-2 in
+  web/src/ui/icons.tsx) are SVG paths from Lucide (https://lucide.dev),
+  Copyright (c) 2026 Lucide Icons and Contributors, licensed under the
+  ISC License. The file carries the notice.
+
+-------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:
 
   The MDMesh container images (mdmesh-server, mdmesh-web and

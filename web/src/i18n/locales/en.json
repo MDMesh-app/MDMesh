@@ -287,6 +287,48 @@
   "settings.updates.oldUpdater": {
     "defaultMessage": "This install runs an updater from before 0.7.0, and updates don’t move it to newer versions. Move it once by hand: <link>Updating from 0.6.x</link>."
   },
+  "settings.updates.plan.backup": {
+    "defaultMessage": "Database backed up first"
+  },
+  "settings.updates.plan.devices": {
+    "defaultMessage": "Devices keep working and reconnect"
+  },
+  "settings.updates.plan.downtime": {
+    "defaultMessage": "About 2 minutes of downtime"
+  },
+  "settings.updates.plan.keep": {
+    "defaultMessage": "Keep this"
+  },
+  "settings.updates.plan.notes": {
+    "defaultMessage": "Full release notes ↗"
+  },
+  "settings.updates.plan.now": {
+    "defaultMessage": "Right now"
+  },
+  "settings.updates.plan.recovery": {
+    "defaultMessage": "If the console doesn’t come back, recovery can roll it back to the backup."
+  },
+  "settings.updates.plan.recoveryLabel": {
+    "defaultMessage": "Recovery address"
+  },
+  "settings.updates.plan.rollback": {
+    "defaultMessage": "Rolls back on its own if it fails"
+  },
+  "settings.updates.plan.rollout": {
+    "defaultMessage": "Agent rollout"
+  },
+  "settings.updates.plan.rolloutValue": {
+    "defaultMessage": "{version}, {stage, select, canary {Canary} other {Everyone else}} stage"
+  },
+  "settings.updates.plan.security": {
+    "defaultMessage": "Security"
+  },
+  "settings.updates.plan.securityValue": {
+    "defaultMessage": "Also brings {count, plural, one {security release} other {security releases}} {versions}"
+  },
+  "settings.updates.plan.version": {
+    "defaultMessage": "Version"
+  },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   },

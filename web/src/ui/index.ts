@@ -63,7 +63,8 @@ export { PasswordInput, RuleList, useRuleMarks } from './Password';
 export type { Rule } from './Password';
 export { AppTile } from './AppTile';
 export { RelativeTime, formatRelative } from './RelativeTime';
-export { CopyField } from './CopyField';
+export { breakAfter } from './breakAfter';
+export { CopyField, CopyText } from './CopyField';
 export { useLeaveGuard } from './useLeaveGuard';
 // Not exported here, import them by path: QrPanel (pulls in `qrcode`), LocationMap (Leaflet), and the dialogs with
 // their own API calls and CSS: DeployModal, BulkModals.

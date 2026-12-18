@@ -73,6 +73,22 @@
   opacity: var(--disabled-opacity);
   cursor: default;
 }
+/* An item that can't run now, with its reason under the label (MenuItem.reason): quiet text, full contrast, no red. */
+.v2 .v2-menu__item.is-unavailable {
+  padding-block: var(--space-1);
+  color: var(--secondary);
+  white-space: normal;
+  cursor: default;
+}
+.v2 .v2-menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.v2 .v2-menu__reason {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
 .v2 .v2-menu__sep {
   height: var(--hairline);
   margin: var(--space-1) calc(var(--space-1) * -1);

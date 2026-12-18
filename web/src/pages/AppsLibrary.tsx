@@ -237,10 +237,11 @@ export function AppsLibrary({
         const reason = usedInReason(a);
         return {
           key: 'remove',
-          label: reason ?? (removing === a.id ? 'Removing…' : 'Remove from library'),
+          label: removing === a.id ? 'Removing…' : 'Remove from library',
           textValue: 'Remove from library',
           danger: true,
-          disabled: removing != null || !!reason,
+          disabled: removing != null && !reason,
+          reason: reason ?? undefined,
           onSelect: () => {
             removeFocus.remember();
             void askRemove(a);

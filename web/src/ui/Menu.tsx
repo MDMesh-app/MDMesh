@@ -15,6 +15,11 @@ export interface MenuItem {
   /** Destructive action (Delete, Factory reset): alert ink. */
   danger?: boolean;
   disabled?: boolean;
+  /**
+   * Why the item can't run now ("Used in Field Ops: remove it there first"), said under its label. Unlike `disabled`,
+   * the item stays reachable by the arrow keys so the reason can be read, and choosing it does nothing.
+   */
+  reason?: string;
   /** The item moves focus itself (to the part of the page it shows), so the menu doesn't return it to the trigger. */
   movesFocus?: boolean;
 }
@@ -111,9 +116,15 @@ export function Menu({
                 <DM.Item
                   key={it.key}
                   disabled={it.disabled}
+                  // Only when set: undefined would clear the aria-disabled Radix gives a `disabled` item.
+                  {...(it.reason ? { 'aria-disabled': true } : {})}
                   textValue={it.textValue ?? (typeof it.label === 'string' ? it.label : undefined)}
-                  className={cx('v2-menu__item', it.danger && 'is-danger')}
-                  onSelect={() => {
+                  className={cx('v2-menu__item', it.reason ? 'is-unavailable' : it.danger && 'is-danger')}
+                  onSelect={(e) => {
+                    if (it.reason) {
+                      e.preventDefault();
+                      return;
+                    }
                     // Focus goes back to the trigger first: a dialog the item opens then returns focus there when it
                     // closes (the item itself is gone by then). An item that moves focus itself keeps it there.
                     keepFocus.current = !!it.movesFocus;
@@ -126,7 +137,14 @@ export function Menu({
                       {it.icon}
                     </span>
                   ) : null}
-                  {it.label}
+                  {it.reason ? (
+                    <span className="v2-menu__text">
+                      {it.label}
+                      <span className="v2-menu__reason">{it.reason}</span>
+                    </span>
+                  ) : (
+                    it.label
+                  )}
                 </DM.Item>
               ),
             )}

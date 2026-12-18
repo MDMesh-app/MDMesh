@@ -159,6 +159,7 @@ function checkedItem(entry: SlotEntry, value: unknown): MenuItem | null {
     ) : undefined,
     danger: item.danger === true,
     disabled: item.disabled === true,
+    reason: typeof item.reason === 'string' && item.reason.trim() !== '' ? item.reason : undefined,
     onSelect: () => safeCall(onSelect, [], undefined, `${entry.key}.onSelect`),
   };
 }

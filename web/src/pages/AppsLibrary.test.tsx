@@ -81,15 +81,23 @@ describe('Library row actions', () => {
     [[link(4, 'Field Ops')], 'Used in Field Ops: remove it there first'],
     [[link(4, 'Field Ops'), link(5, 'Front desk')], 'Used in Field Ops and Front desk: remove it there first'],
     [[link(4, 'Field Ops'), link(5, 'Front desk'), link(6, 'Kiosk')], 'Used in 3 configurations: remove it there first'],
-  ])('an app a configuration uses says where in place of Remove, and can’t be picked (%#)', async (used, text) => {
+  ])('an app a configuration uses says where under Remove, which the keys reach and which does nothing (%#)', async (used, text) => {
     open((id) => (id === 1 ? used : []));
     await loaded();
-    fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
+    const more = main().getByRole('button', { name: 'More for Scanner' });
+    more.focus();
+    fireEvent.keyDown(more, { key: 'Enter' });
     const item = within(await screen.findByRole('menu')).getByRole('menuitem');
-    expect(item.textContent).toBe(text);
+    expect(item.textContent).toBe(`Remove from library${text}`);
+    expect(within(item).getByText(text).className).toBe('v2-menu__reason');
     expect(item.getAttribute('aria-disabled')).toBe('true');
+    // The keyboard lands on it, so the reason is read out, as it would not be from a disabled item.
+    await waitFor(() => expect(document.activeElement).toBe(item));
+    fireEvent.keyDown(item, { key: 'Enter' });
     fireEvent.click(item);
+    await settled();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('menu')).toBeTruthy();
   });
 });
 

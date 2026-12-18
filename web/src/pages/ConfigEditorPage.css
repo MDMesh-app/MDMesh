@@ -88,9 +88,6 @@
 }
 
 /* Apps: main app row and the app table */
-.v2 .v2-cfged-mainrow .v2-fieldrow__control {
-  flex: 0 1 320px;
-}
 .v2 .v2-cfged-appselect {
   width: 100%;
   min-width: 0;
@@ -316,8 +313,8 @@
   }
 }
 
-/* A tall control (the background image's thumbnail, facts and buttons) goes under its label, full width from the left
-   edge, rather than far right with the label stranded on its own. */
+/* A tall or wide control (the background image, the main app, the kiosk exit, PIN, colours and icon size) goes under
+   its label from the left edge, rather than far right with the label stranded on its own. */
 .v2 .v2-cfged-row--under > .v2-fieldrow__control {
   flex-basis: 100%;
   margin-left: 0;

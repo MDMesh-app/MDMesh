@@ -636,6 +636,22 @@ describe('the configuration editor', () => {
     expect(rule).toMatch(/margin-left:\s*0/);
   });
 
+  it('puts the wide controls under their labels too, and leaves switches and Allow/Block on the right', async () => {
+    open(withImage);
+    await screen.findByRole('img', { name: /Current kiosk background: beach\.jpg/ });
+    const row = (label: string) =>
+      [...document.querySelectorAll('.v2-fieldrow')].find((r) => r.querySelector('.v2-fieldrow__label')?.textContent === label);
+    for (const label of ['Main app', 'Kiosk exit', 'Kiosk exit PIN', 'Background color', 'Text color', 'Icon size']) {
+      expect(row(label)?.classList.contains('v2-cfged-row--under'), label).toBe(true);
+    }
+    for (const label of ['Kiosk mode', 'Home button', 'System info', 'Lock hardware buttons']) {
+      expect(row(label)?.classList.contains('v2-cfged-row--under'), label).toBe(false);
+    }
+    // The focal point picker, inside the background image's row, goes under its own label the same way.
+    const css = readFileSync(resolve(import.meta.dirname, 'KioskPlacement.css'), 'utf8');
+    expect(css.match(/\.v2-kbp__row--top > \.v2-kbp__label \{([^}]*)\}/)?.[1] ?? '').toMatch(/flex-basis:\s*100%/);
+  });
+
   it('asks for nothing without an image', async () => {
     const calls = open({});
     expect(await screen.findByRole('button', { name: 'Choose image' })).toBeTruthy();

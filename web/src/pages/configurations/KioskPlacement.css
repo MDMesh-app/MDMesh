@@ -16,6 +16,10 @@
 .v2 .v2-kbp__row--top {
   align-items: flex-start;
 }
+/* The focal point picker goes under its label, as the row's wide controls do. */
+.v2 .v2-kbp__row--top > .v2-kbp__label {
+  flex-basis: 100%;
+}
 
 .v2 .v2-kbp__label {
   min-width: 96px;

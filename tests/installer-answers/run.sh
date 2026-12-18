@@ -1401,7 +1401,8 @@ qs_run STUB_DOCKER_PS="$(printf '%s\n/project' "$WORK/qs7/mdmesh")" STUB_DOCKER_
 grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh does not resume beside its own containers"; show; }
 ok
 # The pull fails (the stub): the message says what to check on this host.
-{ grep -qF 'Check that this host reaches ghcr.io' "$WORK/out/e" && ! grep -qF 'RELEASING.md' "$WORK/out/e"; } \
+{ grep -qF 'Check that this host reaches ghcr.io' "$WORK/out/e" && grep -qF 'docker logout ghcr.io' "$WORK/out/e" \
+  && ! grep -qF 'RELEASING.md' "$WORK/out/e"; } \
   || { fail "quickstart.sh's pull failure does not say what to check on this host"; show; }
 ok
 qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"

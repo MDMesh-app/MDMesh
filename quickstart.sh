@@ -1312,8 +1312,8 @@ finish_install() {
   say "Pulling images…"
   docker compose pull || { err "Could not pull the v${RELEASE} images from ghcr.io/${IMAGE_OWNER} (Docker's reason is above)."
     err "Check that this host reaches ghcr.io (a firewall, or an HTTP proxy Docker isn't set up for) and has free disk space (df -h)."
-    err "If it said denied or unauthorized, an old ghcr.io login may be in the way: docker logout ghcr.io. If it said manifest"
-    err "unknown, ghcr.io/${IMAGE_OWNER} has no v${RELEASE} images (MDMESH_IMAGE_OWNER names the owner)."
+    err "If it said denied or unauthorized, an old ghcr.io login may be in the way: run docker logout ghcr.io as the user"
+    err "running this. If it said manifest unknown, ghcr.io/${IMAGE_OWNER} has no v${RELEASE} images (not published, or private)."
     err "$RESUME_HINT"; exit 1; }
   # The init marker the wait below reads is on the server's data volume, and the server writes it only when it is absent.
   # The entrypoint removes the previous start's marker only in images after v0.3.1, and this script (the latest

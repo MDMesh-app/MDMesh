@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { defineMessages, FormattedMessage } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { fetchCurrentUser } from '../../api/auth';
 import {
   getUser,
@@ -125,6 +125,7 @@ export function UserEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const intl = useIntl();
   const [draft, setDraft] = useState<ManagedUser | null>(
     target === 'new'
       ? {
@@ -337,6 +338,7 @@ export function UserEditor({
                 value={password}
                 required={target === 'new'}
                 autoComplete="new-password"
+                toggleLabel={target === 'new' ? undefined : intl.formatMessage({ id: 'users.editor.showNewPassword', defaultMessage: 'Show new password' })}
                 onChange={(e) => setPassword(e.target.value)}
                 onBlur={() => marks.leave('password')}
               />

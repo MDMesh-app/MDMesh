@@ -673,6 +673,9 @@
   "users.editor.blocked.role": {
     "defaultMessage": "Pick a role."
   },
+  "users.editor.showNewPassword": {
+    "defaultMessage": "Show new password"
+  },
   "whatsNew.dialog.since": {
     "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."
   },

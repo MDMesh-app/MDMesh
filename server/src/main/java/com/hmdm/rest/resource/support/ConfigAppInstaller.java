@@ -10,6 +10,8 @@
 
 package com.hmdm.rest.resource.support;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.rest.json.InstallPayloadBuilder;
 import com.hmdm.persistence.DeviceGoneException;
@@ -19,6 +21,7 @@ import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.ApplicationVersion;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.RolloutProgress;
 import com.hmdm.util.InstallIntegrity;
@@ -27,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +44,7 @@ import java.util.List;
 public class ConfigAppInstaller {
 
     private static final Logger logger = LoggerFactory.getLogger(ConfigAppInstaller.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final UnsecureDAO unsecureDAO;
     private final AgentCommandDAO commandDAO;
@@ -142,10 +147,11 @@ public class ConfigAppInstaller {
      * hash up failed (retry later).
      */
     public AgentCommand installCommand(Device device, Application app, long now) {
-        String url = firstUsableUrl(app);
+        String url = null;
         String payload;
         String problem = null;
         try {
+            url = apkUrl(device, app);
             payload = installPayload(app, url);
         } catch (IllegalArgumentException e) {
             // Recorded as an already-failed command, never sent: the device's history shows why, and an
@@ -191,15 +197,71 @@ public class ConfigAppInstaller {
      */
     static String firstUsableUrl(Application app) {
         for (String candidate : new String[]{app.getUrl(), app.getUrlArm64(), app.getUrlArmeabi()}) {
-            if (candidate == null) {
-                continue;
-            }
-            String u = candidate.trim();
-            if ((u.startsWith("https://") || u.startsWith("http://")) && !u.contains("_HMDM_") && !isHeadwindHost(u)) {
+            String u = usable(candidate);
+            if (u != null) {
                 return u;
             }
         }
         return null;
+    }
+
+    private static String usable(String candidate) {
+        if (candidate == null) {
+            return null;
+        }
+        String u = candidate.trim();
+        return (u.startsWith("https://") || u.startsWith("http://")) && !u.contains("_HMDM_") && !isHeadwindHost(u)
+                ? u : null;
+    }
+
+    /**
+     * The APK URL this device is sent. A version with an APK per CPU (Headwind's split versions) sends the one for
+     * the first of the device's ABIs that has one, else its universal APK; with neither it is refused rather than
+     * send an APK the phone may not run. A bundle's parts install as they are.
+     *
+     * @throws IllegalArgumentException what to upload
+     */
+    private String apkUrl(Device device, Application app) {
+        String universal = usable(app.getUrl());
+        String arm64 = usable(app.getUrlArm64());
+        String armeabi = usable(app.getUrlArmeabi());
+        boolean hasParts = app.getParts() != null && !app.getParts().trim().isEmpty();
+        if (hasParts || (arm64 == null && armeabi == null)) {
+            return universal;
+        }
+        List<String> abis = reportedAbis(device.getNumber());
+        for (String abi : abis) {
+            String url = "arm64-v8a".equals(abi) ? arm64 : "armeabi-v7a".equals(abi) ? armeabi : null;
+            if (url != null) {
+                return url;
+            }
+        }
+        if (universal != null) {
+            return universal;
+        }
+        throw new IllegalArgumentException(abis.isEmpty()
+                ? "this version has an APK per CPU and the device hasn't reported its CPU yet: upload a universal APK"
+                : "this version has no APK for the device's CPU (" + abis.get(0) + "): upload a universal APK or one"
+                        + " for " + abis.get(0));
+    }
+
+    /** The ABIs in the device's last telemetry (hardware.abis, most preferred first); empty when it reported none. */
+    private List<String> reportedAbis(String deviceNumber) {
+        List<String> out = new ArrayList<>();
+        DeviceState state = commandDAO.getState(deviceNumber);
+        if (state == null || state.getTelemetry() == null) {
+            return out;
+        }
+        try {
+            for (JsonNode abi : JSON.readTree(state.getTelemetry()).path("hardware").path("abis")) {
+                if (abi.isTextual()) {
+                    out.add(abi.asText());
+                }
+            }
+        } catch (IOException e) {
+            logger.warn("Device {} has unreadable telemetry: its CPU is taken as unknown", deviceNumber);
+        }
+        return out;
     }
 
     private static boolean isHeadwindHost(String url) {

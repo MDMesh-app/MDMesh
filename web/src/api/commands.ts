@@ -1,4 +1,4 @@
-import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
+import { defineMessage, defineMessages, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { ApiError, apiClient } from './client';
 import { apiErrorText } from './errorText';
 
@@ -153,6 +153,8 @@ export interface ActionParam {
   kind: 'text' | 'password' | 'number';
   required?: boolean;
   placeholder?: string;
+  /** A password field's eye: what it shows ("Show passcode"); PasswordInput's default is "Show password". */
+  toggleLabel?: MessageDescriptor;
 }
 
 export interface CommandTemplateExt extends CommandTemplate {
@@ -218,7 +220,7 @@ export const ACTION_TEMPLATES: CommandTemplateExt[] = [
   {
     key: 'passcode-reset', label: 'Reset passcode', title: 'Reset passcode?', group: 'destructive', danger: true,
     description: 'The current passcode stops working. Leave the new one blank to remove it.', confirm: 'simple',
-    params: [{ key: 'newPassword', label: 'New passcode (blank to clear)', kind: 'password' }],
+    params: [{ key: 'newPassword', label: 'New passcode (blank to clear)', kind: 'password', toggleLabel: defineMessage({ id: 'actions.passcodeReset.show', defaultMessage: 'Show passcode' }) }],
     request: { type: 'device.passcodeReset', requiresCapability: 'device.passcodeReset' },
     build: (v) => ({
       type: 'device.passcodeReset', requiresCapability: 'device.passcodeReset',

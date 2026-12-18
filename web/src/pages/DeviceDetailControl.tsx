@@ -700,6 +700,7 @@ export function ActionDialog({
   onCancel: () => void;
   onSend: (values: Record<string, string>) => void;
 }) {
+  const intl = useIntl();
   const [values, setValues] = useState<Record<string, string>>({});
   const [confirmText, setConfirmText] = useState('');
   const formId = useId();
@@ -758,6 +759,7 @@ export function ActionDialog({
                   size="md"
                   autoComplete="new-password"
                   placeholder={p.placeholder}
+                  toggleLabel={p.toggleLabel && intl.formatMessage(p.toggleLabel)}
                   required={p.required}
                   value={values[p.key] ?? ''}
                   onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}

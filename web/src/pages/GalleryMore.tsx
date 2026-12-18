@@ -333,10 +333,10 @@ export function GalleryMore() {
         </FieldRow>
         <div className="gal-grid" style={{ padding: '13px 0', borderTop: '1px solid var(--line-soft)' }}>
           <Field label="New password">
-            <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" aria-describedby="gal-rules" />
+            <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" toggleLabel="Show new password" aria-describedby="gal-rules" />
           </Field>
           <Field label="Type it again">
-            <PasswordInput value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" tone={pw2 && pw2 !== pw ? 'invalid' : 'default'} aria-describedby="gal-rules" />
+            <PasswordInput value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" toggleLabel="Show the password typed again" tone={pw2 && pw2 !== pw ? 'invalid' : 'default'} aria-describedby="gal-rules" />
           </Field>
           <RuleList
             id="gal-rules"

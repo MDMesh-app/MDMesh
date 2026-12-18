@@ -1,4 +1,7 @@
 {
+  "actions.passcodeReset.show": {
+    "defaultMessage": "Show passcode"
+  },
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },

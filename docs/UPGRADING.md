@@ -326,6 +326,8 @@ If you already use such an install, with configurations or apps you added, don't
 the configurations. Set the admin password by hand instead. From the clone, `. install/lib/db.sh; mdm_pwhash
 'NEW-PASSWORD'` prints the hash. Then run `UPDATE users SET password = '<the hash>' WHERE login = 'admin';` in psql
 (`docker compose exec -T postgres psql -U mdmesh -d mdmesh`, native: `sudo -u postgres psql -d mdmesh`).
+Then sign in and save the Settings page once. Until a settings row exists, every `./setup.sh` run, `--update`
+included, treats the database as new and seeds it again.
 
 If an install of yours failed partway, or was made with v0.2.2 to v0.2.6 ([notes](#v022-to-v026)), sign in once as
 `admin` with the password `admin`. If that works, change the password now. Also check that the `admin` account's email

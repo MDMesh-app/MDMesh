@@ -111,7 +111,7 @@ def main():
     if problems:
         print("\n".join(problems.values()))
         print("A released changeSet must stay byte for byte: undo the edit, and put the change in a new changeSet at "
-              "the end of the changelog.", file=sys.stderr)
+              "the end of the changelog.")
         return 1
     if not checked:
         sys.exit("no released changeSets found: are the tags fetched?")

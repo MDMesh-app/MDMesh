@@ -37,6 +37,7 @@ import {
   GridCell,
   MetaGrid,
   ButtonLink,
+  isRowClick,
   type MenuEntry,
 } from '../ui';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -552,12 +553,17 @@ function ConfigCard({
 }) {
   const locked = isLocked(c);
   const to = paths.configuration(c.id ?? '');
+  const navigate = useNavigate();
   const devices = sync?.total ?? (syncFailed ? '—' : syncLoaded ? 0 : undefined);
   return (
     <Card
       as="article"
       aria-label={c.name}
-      className={cx('v2-configs-card', settle && 'v2-configs-card--settle')}
+      className={cx('v2-configs-card v2-configs-card--open', settle && 'v2-configs-card--settle')}
+      // The whole card opens it, as Edit (View for a built-in one) does; its controls keep their own clicks.
+      onClick={(e) => {
+        if (isRowClick(e)) navigate(to);
+      }}
       onAnimationEnd={settle ? (e) => e.target === e.currentTarget && onSettled?.() : undefined}
     >
       <div className="v2-configs-card__top">

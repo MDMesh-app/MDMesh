@@ -6,3 +6,5 @@ address is known, and a device's location.
 Every fold-out in the console (Revision, Show settings, Reset and wipe, app permissions, How to scan the code and
 others) now glides open and shut like the rest of the console instead of jumping, and Revision opens below its row
 without moving its own button.
+A configuration card opens from anywhere on it, as its Edit or View button does, and shows it on hover; switches
+answer the pointer with a light tint.

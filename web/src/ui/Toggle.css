@@ -48,6 +48,12 @@
 .v2 .v2-toggle.is-on .v2-toggle__track {
   background: var(--switch-on);
 }
+/* A hover wash on the track, so the switch answers the pointer before it is pressed. */
+@media (hover: hover) {
+  .v2 .v2-toggle:not(:disabled, [aria-disabled='true']):hover .v2-toggle__track {
+    background-image: linear-gradient(var(--hover), var(--hover));
+  }
+}
 /* Travel: track width - 2 x padding - knob = 12px. */
 .v2 .v2-toggle.is-on .v2-toggle__knob {
   background: var(--switch-on-knob);

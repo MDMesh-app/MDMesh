@@ -61,6 +61,19 @@
 .v2 .v2-configs-card {
   gap: var(--space-3);
 }
+/* The whole card opens the configuration (ConfigCard), so it looks clickable at rest and answers a hover, as the
+   Devices cards do. */
+.v2 .v2-configs-card--open {
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
+}
+@media (hover: hover) {
+  .v2 .v2-configs-card--open:hover {
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
+  }
+}
 /* The card just saved settles into place once on the way back to the list: a lift and a fade, no scale. */
 .v2 .v2-configs-card--settle {
   --pop-from: var(--lift);

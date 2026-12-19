@@ -202,6 +202,31 @@ describe('configurations list', () => {
     expect(builtIn.getByRole('button', { name: 'Duplicate to edit' })).toBeTruthy();
   });
 
+  it('opens a configuration from anywhere on its card, but not from its buttons', async () => {
+    open([WAREHOUSE, TEMPLATE]);
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate to edit' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Configurations' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Scanners and shared handhelds'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Warehouse' })).toBeTruthy();
+    await settled();
+  });
+
+  it('opens a built-in configuration from its card as View does', async () => {
+    open([WAREHOUSE, TEMPLATE]);
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    const card = screen.getByRole('article', { name: 'MIUI (Xiaomi Redmi)' });
+    const view = within(card).getByRole('link', { name: 'View' }).getAttribute('href');
+    fireEvent.click(card);
+    expect(await screen.findByRole('heading', { level: 1, name: 'MIUI (Xiaomi Redmi)' })).toBeTruthy();
+    expect(view).toBe('/configurations/2');
+    await settled();
+  });
+
   it('a Duplicate under a name in use says what the rule is', async () => {
     const fetch = open([WAREHOUSE, LOBBY]);
     const base = fetch.getMockImplementation()!;

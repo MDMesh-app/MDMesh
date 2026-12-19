@@ -87,6 +87,15 @@ describe('a page whose heading is replaced as it loads', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  // A page that polls changes its content every few seconds; the hold watched it for as long as the user only read.
+  it('lets go once the page has had time to load', async () => {
+    const { load } = await arrive();
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 60_000);
+    await load();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('leaves focus in a dialog that opened meanwhile', async () => {
     const { load } = await arrive();
     fireEvent.click(screen.getByRole('button', { name: /^Account/ }));

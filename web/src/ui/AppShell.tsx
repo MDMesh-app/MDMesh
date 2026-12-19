@@ -35,8 +35,11 @@ function PageSkeleton() {
   );
 }
 
-/** How long a #hash target is kept in view while the page above it is still loading. */
-const HASH_SETTLE_MS = 4000;
+/**
+ * How long a new page counts as still loading: its heading keeps focus (holdPageFocus), and a #hash target is kept
+ * in view (useHashTarget).
+ */
+const SETTLE_MS = 4000;
 
 function focusTarget(el: HTMLElement) {
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
@@ -46,9 +49,11 @@ function focusTarget(el: HTMLElement) {
 /**
  * A page change's focus: the page's h1, else main, and kept there while the page renders, so a heading the page
  * replaces as it loads (an editor's, once its data is in) hands focus to the current h1 rather than dropping it to the
- * body. Holds until focus goes anywhere else or the pointer goes down. Returns the stop.
+ * body. Holds until focus goes anywhere else, the pointer goes down, or the page changes after SETTLE_MS (a page that
+ * polls changes every few seconds). Returns the stop.
  */
 function holdPageFocus(main: HTMLElement) {
+  const until = performance.now() + SETTLE_MS;
   let held = main;
   const place = () => {
     held = main.querySelector<HTMLElement>('h1') ?? main;
@@ -59,7 +64,8 @@ function holdPageFocus(main: HTMLElement) {
   };
   // Only while it holds: focus going anywhere else, or the pointer going down, ends it (stop).
   const observer = new MutationObserver(() => {
-    if (held === main || !held.isConnected) place();
+    if (performance.now() > until) stop();
+    else if (held === main || !held.isConnected) place();
   });
   const stop = () => {
     observer.disconnect();
@@ -76,14 +82,14 @@ function holdPageFocus(main: HTMLElement) {
 /**
  * A navigation to `#id` (a deep link such as /settings#updates, or the same link followed again) scrolls the
  * element into view and focuses it once the page has rendered it. Sections above it grow as their data arrives, so
- * it is put back in view on every layout change until the user scrolls, types or clicks, or HASH_SETTLE_MS pass.
+ * it is put back in view on every layout change until the user scrolls, types or clicks, or SETTLE_MS pass.
  */
 function useHashTarget(main: RefObject<HTMLElement | null>) {
   const { hash, key } = useLocation();
   useEffect(() => {
     const id = decodeURIComponent(hash.replace(/^#/, ''));
     if (!id) return;
-    const until = performance.now() + HASH_SETTLE_MS;
+    const until = performance.now() + SETTLE_MS;
     let frame = 0;
     let target: HTMLElement | null = null;
     let observer: ResizeObserver | null = null;

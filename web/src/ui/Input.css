@@ -57,6 +57,11 @@
 .v2 .v2-input.is-invalid {
   border-color: var(--alert);
 }
+/* Focused while invalid (where a refused save leaves the cursor): the ring turns the alert colour, so the field still
+   reads as wrong rather than only as focused. */
+.v2 .v2-input.is-invalid:focus-visible {
+  outline-color: var(--alert);
+}
 .v2 .v2-input.is-warn {
   border-color: var(--warn);
 }

@@ -146,6 +146,26 @@ export function buildFixtures(now = Date.now()) {
   return { user, configurations, configList, devices, events, state, telemetry, locations, applications, updateStatus, activeRollout, authOptions };
 }
 
+// --- role permissions ---
+// What GET /rest/private/roles/permissions answers on a fresh install: every permission the server's Liquibase seed
+// (server/…/liquibase/db.changelog.xml) and its bundled plugins' changelogs insert, less `superadmin`, which the query
+// leaves out. Ids 2–6 are fixed in the seed; the rest come from the sequence (from 100), in changelog order.
+const SEEDED_PERMISSIONS = [
+  'edit_device_desc', 'edit_device_app_settings', 'push_api', 'get_updates', 'applications', 'edit_applications',
+  'edit_application_versions', 'files', 'edit_files', 'enroll_devices', 'plugins_customer_access_management',
+  'plugin_devicelog_access', 'plugin_deviceinfo_access', 'plugin_audit_access', 'plugin_messaging_send',
+  'plugin_messaging_delete', 'plugin_xtra_access', 'plugin_push_send', 'plugin_push_delete',
+];
+export const PERMISSIONS = [
+  { id: 2, name: 'settings' },
+  { id: 3, name: 'configurations' },
+  { id: 4, name: 'edit_devices' },
+  { id: 5, name: 'add_config' },
+  { id: 6, name: 'copy_config' },
+  ...SEEDED_PERMISSIONS.map((name, i) => ({ id: 100 + i, name })),
+];
+// --- end role permissions ---
+
 // --- update status scenarios ---
 // The supervisor's /update/status in other situations than the default (0.1.14, 0.1.15 ready). `missedSecurity`: the
 // server runs 0.1.12 and the offered 0.1.15 skips the security release 0.1.13 (the signed manifest's securityReleases);

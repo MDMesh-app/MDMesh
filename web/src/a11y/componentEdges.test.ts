@@ -28,7 +28,7 @@ const STRONG_EDGES: Array<[what: string, file: string, selector: string, token: 
   ['selected kiosk preview thumbnail (ring around the device)', 'pages/configurations/KioskPreview.css', ".v2 .v2-kbg__thumb-button[aria-pressed='true'] .v2-kbg__device {", 'ink'],
   ['toggle (off) track, filled', 'ui/Toggle.css', '.v2 .v2-toggle__track {', 'switch-off'],
   ['selected card (2px ink ring)', 'ui/Card.css', '.v2 .v2-card--selected {', 'ink'],
-  ['focus ring', 'tokens.css', '.v2 :focus-visible {', 'focus'],
+  ['focus ring', 'tokens.css', '.v2 :where(:focus-visible) {', 'focus'],
   ['not-reported bar segment', 'ui/Bars.css', '.v2 .v2-bar--pending {', 'muted'],
 ];
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { cx } from './cx';
 import './Field.css';
 
@@ -22,7 +22,10 @@ export interface FieldProps {
   help?: ReactNode;
   /** Tone of the help line: `ok` for "✓ Worked out from the uploaded file". */
   helpTone?: 'default' | 'ok';
-  /** Error under the control; also sets aria-invalid on the control. */
+  /**
+   * Error under the control; also sets aria-invalid on the control. Without one, a control the browser refused on
+   * submit (required, type="email", min…) shows the browser's own message here until its value is valid.
+   */
   error?: ReactNode;
   /** `sm` = 13px label (Enroll Wi-Fi fields). */
   size?: 'md' | 'sm';
@@ -39,27 +42,53 @@ export interface FieldProps {
 export function Field({ label, help, helpTone = 'default', error, size = 'md', id, className, children }: FieldProps) {
   const auto = useId();
   const controlId = id ?? `f${auto}`;
+  // The browser's message for a control it refused on submit; the browser still focuses it and scrolls to it.
+  const [refused, setRefused] = useState('');
+  const refusedControl = useRef<EventTarget | null>(null);
+  const recheck = (e: SyntheticEvent) => {
+    if (refused) setRefused(validationMessage(e.target));
+  };
+  // Re-asked after every render too: the control can turn valid without an edit (required, pattern or type dropped).
+  useEffect(() => {
+    if (refused && refusedControl.current) setRefused(validationMessage(refusedControl.current));
+  });
+  const shown = error || refused || undefined;
   const helpId = help ? `${controlId}-help` : undefined;
-  const errorId = error ? `${controlId}-err` : undefined;
+  const errorId = shown ? `${controlId}-err` : undefined;
   const describedBy = [helpId, errorId].filter(Boolean).join(' ') || undefined;
   return (
-    <div className={cx('v2-field', size === 'sm' && 'v2-field--sm', className)}>
+    <div
+      className={cx('v2-field', size === 'sm' && 'v2-field--sm', className)}
+      onInvalidCapture={(e) => {
+        refusedControl.current = e.target;
+        setRefused(validationMessage(e.target));
+      }}
+      onChangeCapture={recheck}
+      onInputCapture={recheck}
+    >
       <label className="v2-field__label" htmlFor={controlId}>
         {label}
       </label>
-      <Ctx.Provider value={{ id: controlId, describedBy, invalid: !!error }}>{children}</Ctx.Provider>
+      <Ctx.Provider value={{ id: controlId, describedBy, invalid: !!shown }}>{children}</Ctx.Provider>
       {help ? (
         <span id={helpId} className={cx('v2-field__help', helpTone === 'ok' && 'is-ok')}>
           {help}
         </span>
       ) : null}
-      {error ? (
+      {shown ? (
         <span id={errorId} className="v2-field__error">
-          {error}
+          {shown}
         </span>
       ) : null}
     </div>
   );
+}
+
+/** What the browser says is wrong with a form control's value ('' once it is valid). */
+function validationMessage(target: EventTarget) {
+  return target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
+    ? target.validationMessage
+    : '';
 }
 
 export interface FieldRowProps {

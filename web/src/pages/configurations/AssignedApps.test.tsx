@@ -110,6 +110,7 @@ describe('assigned apps: search, filter and sort', () => {
     });
     await loaded();
     const row = screen.getByText('Chrome', { selector: '.v2-cfged-app__name' }).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Permissions · 2 available' }));
     const camera = within(row).getByRole('combobox', { name: /Camera/ });
     chooseOption(camera, { value: 'default' });
     expect(saveBar()?.textContent).toContain('1 unsaved change');

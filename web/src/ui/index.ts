@@ -72,6 +72,7 @@ export { useLeaveGuard } from './useLeaveGuard';
 // their own API calls and CSS: DeployModal, BulkModals.
 export { Grid, GridCell } from './Grid';
 export { Collapse, Reveal } from './Reveal';
+export { Disclosure } from './Disclosure';
 export type { GridProps, GridCellProps, GridSpan } from './Grid';
 export { Skeleton, SkeletonRows, SkeletonFacts } from './Skeleton';
 export { ErrorState } from './ErrorState';

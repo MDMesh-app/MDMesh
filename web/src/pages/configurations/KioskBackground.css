@@ -99,7 +99,7 @@
   color: var(--secondary);
 }
 
-.v2 .v2-kbg__how > summary {
+.v2 .v2-kbg__how > .v2-disclosure__summary {
   cursor: pointer;
   width: fit-content;
   padding: var(--space-1) 0;

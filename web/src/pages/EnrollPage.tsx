@@ -55,6 +55,7 @@ import {
 } from '../ui';
 import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
+import { Disclosure } from '../ui/Disclosure';
 import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
 import { apiErrorText } from '../api/errorText';
@@ -892,10 +893,9 @@ export function EnrollPage() {
               {qrPanel}
               <KeyValueList variant="facts" items={facts(true)} className="v2-enroll__facts" />
             </div>
-            <details className="v2-enroll__how">
-              <summary>How to scan the code</summary>
+            <Disclosure className="v2-enroll__how" summary="How to scan the code">
               <NumberedSteps steps={qrSteps(wifiInCode)} />
-            </details>
+            </Disclosure>
           </div>
         ) : (
           <div className="v2-enroll__token">

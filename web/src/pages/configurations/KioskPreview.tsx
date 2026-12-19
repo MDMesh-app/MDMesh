@@ -21,7 +21,7 @@ import {
   type KioskColours,
   type Legibility,
 } from '../../data/kioskScrim';
-import { Button, Callout, Collapse, IconCheckSmall, IconCrossSmall, IconInfo, IconSync, IconWarning, Segmented } from '../../ui';
+import { Button, Callout, Collapse, Disclosure, IconCheckSmall, IconCrossSmall, IconInfo, IconSync, IconWarning, Segmented } from '../../ui';
 import { iconLetter } from '../../data/kioskLabelLines';
 import './kioskFonts.css';
 import './KioskPreview.css';
@@ -169,7 +169,7 @@ export function KioskBackgroundPreview({
   // The device font (Roboto, kioskFonts.css) is used, so loaded, only once the preview is shown: its section open
   // and on screen. Until then the screens use the browser's fonts and nothing downloads.
   const [open, setOpen] = useState(true);
-  const section = useRef<HTMLDetailsElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const inView = useInView(section);
   const [seen, setSeen] = useState(false);
   if (!seen && open && inView) setSeen(true); // once shown, it stays in the device font
@@ -300,13 +300,14 @@ export function KioskBackgroundPreview({
             : null;
 
   return (
-    <details
+    <Disclosure
       ref={section}
       className={`v2-kbg__preview${seen ? ' is-shown' : ''}`}
       open={open}
-      onToggle={(e) => setOpen(e.currentTarget.open)}
+      onOpenChange={setOpen}
+      summaryId={headingId}
+      summary="Preview on devices"
     >
-      <summary id={headingId}>Preview on devices</summary>
       {isPinned ? (
         <p className="v2-kbg__lede">
           This kiosk pins {pinned}, which opens over the image and covers the screen, so devices show the image only
@@ -455,7 +456,7 @@ export function KioskBackgroundPreview({
           are shown in this browser’s fonts.
         </p>
       )}
-    </details>
+    </Disclosure>
   );
 }
 

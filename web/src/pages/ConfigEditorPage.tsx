@@ -77,6 +77,7 @@ import {
   useLeaveGuard,
   useToast,
 } from '../ui';
+import { Disclosure } from '../ui/Disclosure';
 import { scrollToProblem } from '../ui/scrollToProblem';
 import { CORE_ACTION_ACCESS, CORE_PAGE_ACCESS } from '../ext/core/access';
 import { CoreConfigProvider, type CoreConfigSection } from '../ext/core/config';
@@ -1203,8 +1204,7 @@ function Editor({
             const permissions = manageableAppPermissions(app.requestedPermissions, configured);
             if (permissions.length === 0) return null;
             return (
-              <details className="v2-cfged-permission-app">
-                <summary>Permissions · {permissions.length} available</summary>
+              <Disclosure className="v2-cfged-permission-app" summary={`Permissions · ${permissions.length} available`}>
                 <p>Each device applies what its Android and the app support. Default lifts the override.</p>
                 {permissions.map((permission) => (
                   <label className="v2-cfged-permission-app__row" key={permission}>
@@ -1215,18 +1215,17 @@ function Editor({
                     </Select>
                   </label>
                 ))}
-              </details>
+              </Disclosure>
             );
           }}
         />
-        <details className="v2-cfged-apps__note">
-          <summary>What On devices does</summary>
+        <Disclosure className="v2-cfged-apps__note" summary="What On devices does">
           <p>
             “Do not install” keeps an app listed without installing it. “Remove” takes the app out of this
             configuration; it is not uninstalled from devices yet.
             {kioskOn ? ' “Show in kiosk” sets whether an installed app appears in the kiosk launcher.' : ''}
           </p>
-        </details>
+        </Disclosure>
       </Card>
     ),
     kiosk: section('kiosk', 'Kiosk'),

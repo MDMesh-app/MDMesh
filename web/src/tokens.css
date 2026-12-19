@@ -457,22 +457,17 @@ body,
   opacity: 1;
 }
 
-/* Disclosures (<details>): one look everywhere, a drawn chevron that turns as it opens (summaries with their own class
-   draw their own). */
-.v2 summary:not([class]) {
+/* Disclosures (ui/Disclosure): one look everywhere, a drawn chevron that turns as it opens. */
+.v2 .v2-disclosure__summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-xs);
   border-radius: var(--radius-chip);
-  list-style: none;
   font-weight: var(--weight-medium);
   cursor: pointer;
 }
-.v2 summary:not([class])::-webkit-details-marker {
-  display: none;
-}
-.v2 summary:not([class])::before {
+.v2 .v2-disclosure__summary::before {
   content: '';
   flex: 0 0 auto;
   width: var(--icon-sm);
@@ -482,11 +477,11 @@ body,
     center / contain no-repeat;
   transition: transform var(--dur-micro) var(--ease);
 }
-.v2 details[open] > summary:not([class])::before {
+.v2 .v2-disclosure__summary[aria-expanded='true']::before {
   transform: rotate(90deg);
 }
 @media (max-width: 860px) {
-  .v2 summary:not([class]) {
+  .v2 .v2-disclosure__summary {
     min-height: var(--touch);
   }
 }

@@ -76,12 +76,11 @@ describe('Reset and wipe', () => {
     openControl();
     const actions = await screen.findByRole('region', { name: 'Remote actions' });
     await settled();
-    const reset = actions.lastElementChild as HTMLDetailsElement;
-    expect(reset.tagName).toBe('DETAILS');
-    expect(reset.open).toBe(false);
-    expect(reset.querySelector('summary')!.textContent).toBe('Reset and wipe');
+    const reset = actions.lastElementChild as HTMLElement;
+    expect(within(reset).getByRole('button', { name: 'Reset and wipe' }).getAttribute('aria-expanded')).toBe('false');
     for (const name of ['Reset passcode', 'Factory reset']) {
-      expect(screen.getByRole('button', { name, hidden: true }).closest('details')).toBe(reset);
+      expect(screen.queryByRole('button', { name })).toBeNull();
+      expect(reset.contains(screen.getByRole('button', { name, hidden: true }))).toBe(true);
     }
     expect(within(actions).queryByText('Destructive')).toBeNull();
   });

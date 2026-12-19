@@ -218,12 +218,12 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-cfged-apps__note > summary {
+.v2 .v2-cfged-apps__note > .v2-disclosure__summary {
   width: fit-content;
   cursor: pointer;
   color: var(--text-2);
 }
-.v2 .v2-cfged-apps__note > p {
+.v2 .v2-cfged-apps__note .v2-reveal__in > p {
   margin: var(--space-2) 0 0;
   max-width: 80ch;
 }
@@ -234,7 +234,7 @@
 .v2 .v2-cfged-permission-app {
   max-width: 440px;
 }
-.v2 .v2-cfged-permission-app summary {
+.v2 .v2-cfged-permission-app > .v2-disclosure__summary {
   width: fit-content;
   padding-bottom: var(--space-1);
   cursor: pointer;
@@ -242,7 +242,7 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
-.v2 .v2-cfged-permission-app > p {
+.v2 .v2-cfged-permission-app .v2-reveal__in > p {
   margin: 0 0 var(--space-2);
   color: var(--secondary);
   font-size: var(--text-meta);

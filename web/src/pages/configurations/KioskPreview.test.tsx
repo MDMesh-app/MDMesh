@@ -231,20 +231,19 @@ describe('KioskBackgroundPreview', () => {
           <KioskBackgroundPreview src="/x.jpg" width={3840} height={2160} colours={kioskColours(null, null)} appNames={['Notes']} exitVisible loadImage={fakeImage} />
         </div>,
       );
-      const details = document.querySelector('details')!;
+      const details = document.querySelector('.v2-kbg__preview')!;
+      const summary = screen.getByRole('button', { name: 'Preview on devices' });
       // Open but not on screen yet: nothing loads.
       await new Promise((r) => setTimeout(r, 0));
       expect(load).not.toHaveBeenCalled();
       expect(details.classList.contains('is-shown')).toBe(false);
       // Closed, then scrolled into view: still nothing.
-      details.open = false;
-      fireEvent(details, new Event('toggle'));
+      fireEvent.click(summary);
       act(() => report(true));
       await new Promise((r) => setTimeout(r, 0));
       expect(load).not.toHaveBeenCalled();
       // Opened while on screen: both weights load, and the screens switch to the device font.
-      details.open = true;
-      fireEvent(details, new Event('toggle'));
+      fireEvent.click(summary);
       await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
       expect(load.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['400 14px "Kiosk Roboto", system-ui, sans-serif', '500 14px "Kiosk Roboto", system-ui, sans-serif']);
       expect(details.classList.contains('is-shown')).toBe(true);
@@ -357,8 +356,8 @@ describe('KioskBackgroundPreview', () => {
 
   it('is a disclosure the keyboard can fold, and says the contrast is the worst case', () => {
     preview();
-    const summary = screen.getByText('Preview on devices');
-    expect(summary.tagName).toBe('SUMMARY');
+    const summary = screen.getByRole('button', { name: 'Preview on devices' });
+    expect(summary.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText(/against every pixel under each text/)).toBeTruthy();
   });
 

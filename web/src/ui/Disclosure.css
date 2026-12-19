@@ -1,0 +1,8 @@
+/* Disclosure: the summary is a bare button (its look, the chevron, is tokens.css's), the body a Reveal. */
+.v2 .v2-disclosure__summary {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}

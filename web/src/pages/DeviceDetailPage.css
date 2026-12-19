@@ -281,8 +281,8 @@
   gap: var(--space-2) var(--space-3);
 }
 /* Disclosures in the panel ("Show 6 settings", "Revision"): quiet text summaries. */
-.v2 .v2-device-cfg__more > summary,
-.v2 .v2-device-cfg__rev > summary {
+.v2 .v2-device-cfg__more > .v2-disclosure__summary,
+.v2 .v2-device-cfg__rev > .v2-disclosure__summary {
   width: fit-content;
   border-radius: var(--radius-chip);
   font-size: var(--text-meta);
@@ -291,21 +291,27 @@
   color: var(--secondary);
   cursor: pointer;
 }
-.v2 .v2-device-cfg__more > summary:hover,
-.v2 .v2-device-cfg__rev > summary:hover {
+.v2 .v2-device-cfg__more > .v2-disclosure__summary:hover,
+.v2 .v2-device-cfg__rev > .v2-disclosure__summary:hover {
   color: var(--ink);
 }
-.v2 .v2-device-cfg__more[open] > summary {
-  margin-bottom: var(--space-2);
+.v2 .v2-device-cfg__more .v2-reveal__in > :first-child {
+  margin-top: var(--space-2);
 }
-.v2 .v2-device-cfg__rev > p {
-  margin-top: var(--space-1);
+/* Revision sits in the actions row: its summary stays beside Edit, and the text opens on a row of its own below. The
+   row gap is drawn inside the text, so it opens and folds with it. */
+.v2 .v2-device-cfg__rev {
+  display: contents;
+}
+.v2 .v2-device-cfg__rev > .v2-disclosure__body {
+  flex-basis: 100%;
+  margin-top: calc(var(--space-2) * -1);
+}
+.v2 .v2-device-cfg__rev .v2-reveal__in > p {
+  margin-top: calc(var(--space-2) + var(--space-1));
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
-}
-.v2 .v2-device-cfg__rev[open] {
-  flex-basis: 100%;
 }
 
 /* ---- remote actions: a label column, then the buttons; every row on a hairline ---- */
@@ -341,7 +347,7 @@
 .v2 .v2-device-actions__reset {
   display: block;
 }
-.v2 .v2-device-actions__reset > .v2-device-actions__tiles {
+.v2 .v2-device-actions__reset .v2-reveal__in > .v2-device-actions__tiles {
   padding-top: var(--space-3);
 }
 .v2 .v2-device-actions__head {

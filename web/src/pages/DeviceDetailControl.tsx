@@ -53,6 +53,7 @@ import type { DeviceView } from '../api/devices';
 import { classifyOutcome, outcomeSummary, unsupportedOutcomeReason, type Outcome } from '../data/configOutcomes';
 import { commandBy, commandDetail, commandName, commandTime, type CommandBy } from '../data/deviceActivity';
 import { parseOutcomes } from '../api/configSync';
+import { Disclosure } from '../ui/Disclosure';
 import { fmtDateTime } from '../ui/format';
 import { versionAtLeast } from '../data/kiosk';
 
@@ -186,8 +187,7 @@ export function ConfigPanel({
   );
   const sameRevision = !!status.appliedRevision && status.appliedRevision === status.currentRevision;
   const revisionLine = (
-    <details className="v2-device-cfg__rev">
-      <summary>Revision</summary>
+    <Disclosure className="v2-device-cfg__rev" summary="Revision">
       <p>
         {sameRevision ? (
           <>
@@ -208,7 +208,7 @@ export function ConfigPanel({
           </>
         )}
       </p>
-    </details>
+    </Disclosure>
   );
   const edit = (
     <ButtonLink to={paths.configuration(cfgId)}>
@@ -227,12 +227,9 @@ export function ConfigPanel({
         text={<>{strongName} is applied on this device.</>}
       >
         {outcomes.length ? (
-          <details className="v2-device-cfg__more">
-            <summary>
-              Show {outcomes.length} setting{outcomes.length === 1 ? '' : 's'}
-            </summary>
+          <Disclosure className="v2-device-cfg__more" summary={`Show ${outcomes.length} setting${outcomes.length === 1 ? '' : 's'}`}>
             <OutcomeGrid list={outcomes} />
-          </details>
+          </Disclosure>
         ) : null}
         <div className="v2-device-cfg__actions">
           {edit}
@@ -649,8 +646,7 @@ export function RemoteActions({
         </div>
       </div>
       {/* Closed at the end, so they never sit beside Ring; each opens a confirmation. */}
-      <details className="v2-device-actions__row v2-device-actions__reset">
-        <summary>Reset and wipe</summary>
+      <Disclosure className="v2-device-actions__row v2-device-actions__reset" summary="Reset and wipe">
         <div className="v2-device-actions__tiles">
           <Tooltip content={TEMPLATE['passcode-reset'].description}>
             <Button variant="danger" icon={<IconKey />} disabled={busy} onClick={() => send('passcode-reset')}>
@@ -663,7 +659,7 @@ export function RemoteActions({
             </Button>
           </Tooltip>
         </div>
-      </details>
+      </Disclosure>
     </Card>
   );
 }

@@ -126,7 +126,7 @@
 }
 
 /* "How to scan the code": the steps behind a disclosure, so the card stays the height of the code. */
-.v2 .v2-enroll__how > .v2-numsteps {
+.v2 .v2-enroll__how .v2-reveal__in > .v2-numsteps {
   margin-top: var(--space-3);
 }
 

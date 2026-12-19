@@ -4,7 +4,9 @@ import { fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
+import { chooseOption } from '../test/select';
 import { releaseFloor } from './keepInPlace';
+import { Pagination } from './Pagination';
 import { Segmented } from './Segmented';
 
 /**
@@ -78,6 +80,30 @@ describe('keepInPlace', () => {
     scrollTo(40);
     expect(floor()).toBe(940);
     scrollTo(0);
+    expect(floor()).toBe(0);
+  });
+
+  it('gives a pager under its list no floor', () => {
+    function Paged() {
+      const [size, setSize] = useState(10);
+      return (
+        <div className="v2-shell">
+          <main id="v2-main">
+            <ol>
+              {Array.from({ length: size }, (_, i) => (
+                <li key={i}>Row {i}</li>
+              ))}
+            </ol>
+            <Pagination page={1} pageSize={size} total={60} onPageChange={() => {}} pageSizeOptions={[10, 50]} onPageSizeChange={setSize} />
+          </main>
+        </div>
+      );
+    }
+    render(<Paged />);
+    chooseOption(screen.getByRole('combobox', { name: 'Rows per page' }), '50');
+    scrollTo(5000);
+    expect(scrollY()).toBe(4300);
+    chooseOption(screen.getByRole('combobox', { name: 'Rows per page' }), '10');
     expect(floor()).toBe(0);
   });
 });

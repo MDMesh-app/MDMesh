@@ -34,9 +34,10 @@ export function releaseFloor() {
  * so the switcher snapped up under the pointer. At the press the shell takes the bottom of the view as its least
  * height (`--shell-floor`), so nothing has to scroll; the floor comes down as the user scrolls up and goes on a page
  * change. Nothing animates. Only on the page (a dialog scrolls its own body). Called by the controls that swap content
- * below them (Segmented, Tabs, LinkTabs, Toggle, Select, a filter Chip) before they report the change.
+ * below them (Segmented, Tabs, LinkTabs, Toggle, Select, a filter Chip) before they report the change. A control
+ * under what it changes sits in `[data-no-floor]` (the pager): the floor would leave it above the view, over blank page.
  */
 export function keepInPlace(pressed: HTMLElement | null) {
-  if (!pressed || !main()?.contains(pressed)) return;
+  if (!pressed || !main()?.contains(pressed) || pressed.closest('[data-no-floor]')) return;
   setFloor(Math.max(floor, window.scrollY + window.innerHeight));
 }

@@ -44,7 +44,8 @@ export function Pagination({
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
   return (
-    <nav aria-label={`Pages of ${noun}`} className={cx('v2-pager', `v2-pager--${variant}`, className)}>
+    // Under the list it changes: no floor at a press (ui/keepInPlace), so a shorter page brings the pager back into view.
+    <nav data-no-floor="" aria-label={`Pages of ${noun}`} className={cx('v2-pager', `v2-pager--${variant}`, className)}>
       <span className="v2-pager__count" aria-live="polite">
         Showing{' '}
         <span className="v2-num">

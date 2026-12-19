@@ -76,12 +76,18 @@ export function useScrollStop(wrap: { current: HTMLDivElement | null }): boolean
   useEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => setStop(el.scrollWidth > el.clientWidth + 1 && !el.querySelector(FOCUSABLE));
+    // Kept while it has focus, as Modal's: dropping it then would drop focus to the page body.
+    const update = () =>
+      setStop((was) => (el.scrollWidth > el.clientWidth + 1 && !el.querySelector(FOCUSABLE)) || (was && document.activeElement === el));
     const ro = new ResizeObserver(update);
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener('focusout', update); // a stop kept only for focus goes once focus leaves
     update();
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('focusout', update);
+    };
   }, [wrap]);
   return stop;
 }

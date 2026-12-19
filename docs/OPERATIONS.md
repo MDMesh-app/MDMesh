@@ -76,8 +76,8 @@ those makes it fail (0.5.0 adds one). Without a transaction, it stops halfway.
 > Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
 > so a tampered database could gain superuser rights.
 
-Restoring as `mdmesh` needs PostgreSQL 15 or newer, because before 15, `postgres` owns the `public` schema. With the
-install present, as root:
+On a native install, restoring as `mdmesh` needs PostgreSQL 15 or newer, because before 15, `postgres` owns the `public`
+schema. With the install present, as root:
 
 ```bash
 systemctl stop mdmesh-server
@@ -479,12 +479,13 @@ On Docker installs, the edge can log every request it answers; a native install 
 the client's address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the
 status, the size, how long it took and the user agent.
 
-The access log also holds requests the server's logs never see: those the edge answers itself, such as one
+The access log also holds requests the server's logs never see: those the edge answers itself, such as a request
 [your own edge rules](../DEPLOY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
 
 #### Turn the access log on
 
-The access log is off until you add these lines to `.env` and run `docker compose up -d`:
+The access log is off until you set `EDGE_ACCESS_LOG=1` in `.env` and run `docker compose up -d` (`EDGE_ACCESS_LOG_DAYS`
+is optional):
 
 ```bash
 EDGE_ACCESS_LOG=1
@@ -519,8 +520,8 @@ it. `access.log` holds one JSON line per request. A new file starts at 00:00 UTC
 Earlier ones are gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 × `EDGE_ACCESS_LOG_DAYS` files are
 kept in all, so a flood of requests shortens what is kept.
 
-These settings limit how long the log is kept and how many files it has, not how much disk space the files take under
-heavy traffic. The files share the volume with the edge's certificates and CA: watch the free space on Docker's disk.
+These rules limit how long the log is kept and how many files it has, not how much disk space the files take under heavy
+traffic. The files share the volume with the edge's certificates and CA: watch the free space on Docker's disk.
 
 </details>
 
@@ -648,7 +649,7 @@ refused attempt isn't checked, and every limit's refusal looks the same:
 
 #### What is limited
 
-The limits count failed sign-ins at all of these together:
+The limits cover all of these, counted together:
 
 - the console (`/rest/public/auth/login`);
 - API clients (`/rest/public/jwt/login`);

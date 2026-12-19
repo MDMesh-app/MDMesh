@@ -53,7 +53,7 @@ not supported.
 The quick start and from source ask for the public hostname and set `BASE_URL=https://<hostname>`. Native asks for the
 full base URL, `https://…`.
 
-Native refuses a new `http://` one ([below](#the-installers-questions-and-options), and the
+Native refuses a new `http://` base URL ([below](#the-installers-questions-and-options), and the
 [rules](docs/OPERATIONS.md#base-url-and-hostname-rules)).
 
 > [!IMPORTANT]
@@ -64,9 +64,9 @@ Native refuses a new `http://` one ([below](#the-installers-questions-and-option
 
 ### Run the checked install
 
-Run it from where you want `./mdmesh` created. This downloads `quickstart.sh` and the signed manifest from the latest
-release, checks the manifest's signature with `minisign` against the release key (the key line of
-`release/minisign.pub`), checks that the manifest is that release's and that it holds `quickstart.sh`'s SHA-256, and
+Run the block below from the directory where you want `./mdmesh` created. It downloads `quickstart.sh` and the signed
+manifest from the latest release, checks the manifest's signature with `minisign` against the release key (the key line
+of `release/minisign.pub`), checks that the manifest is that release's and that it holds `quickstart.sh`'s SHA-256, and
 only then runs the script with `MDMESH_VERSION` set to that release, so it installs exactly the release it checked:
 
 ```bash
@@ -85,7 +85,7 @@ only then runs the script with `MDMESH_VERSION` set to that release, so it insta
 )
 ```
 
-If a download or check fails, the block says so and nothing runs. The block runs in a subshell and removes its temporary
+If a download or check fails, the block says so and nothing runs. It runs in a subshell and removes its temporary
 directory afterwards.
 
 The checked install needs releases from 0.5.0 on (earlier ones don't publish `quickstart.sh`). The README's one-line
@@ -94,9 +94,9 @@ command runs the same release asset without these checks.
 <details>
 <summary><b>Unchecked shortcut</b>, without minisign</summary>
 
-Without `minisign`, this looks up the latest release's tag and runs `quickstart.sh` from
-`refs/tags/<tag>` in the repository, **without checking it** (the script still verifies everything it downloads, but
-not itself). It accepts only a `vX.Y.Z` release tag and stops otherwise; what protects that tag is in
+Without `minisign`, the block below looks up the latest release's tag and runs `quickstart.sh` from `refs/tags/<tag>` in
+the repository, **without checking it** (the script still verifies everything it downloads, but not itself). It accepts
+only a `vX.Y.Z` release tag and stops otherwise; what protects that tag is in
 [RELEASING.md](RELEASING.md#how-a-deployment-trusts-a-release):
 
 ```bash
@@ -144,8 +144,8 @@ have changed it.
 
 ### If the quick start stops partway
 
-If the quick start stops after it wrote `.env` (an image pull, a port in use), fix the cause and run it again with
-`MDMESH_DIR` set to that directory, as it says: it finishes the install with the same `.env`.
+If the quick start stops after it wrote `.env` (an image pull fails, a port is in use), fix the cause and run it again
+with `MDMESH_DIR` set to that directory, as its message says. It finishes the install with the same `.env`.
 
 If it had already seeded the database, it shows a new temporary admin password (the earlier one was never shown),
 unless you had set your own.

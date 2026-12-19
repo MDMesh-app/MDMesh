@@ -283,9 +283,9 @@ with `scripts/pg-upgrade-18.sh`.
 
 ### What the move needs
 
-Run the script in the install directory, as the user who runs `docker compose` there. The script needs Docker Compose
-2.3 or newer, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the
-size of the PostgreSQL 14 volume (measured on the 14 volume's disk).
+Run the script in the install directory, as the user who runs `docker compose` there. It needs Docker Compose 2.3 or
+newer, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the size of
+the PostgreSQL 14 volume (measured on the 14 volume's disk).
 
 ### What the script does
 
@@ -309,12 +309,13 @@ The script never changes or removes the PostgreSQL 14 volume. Run it again and i
 After an error, Ctrl-C or the machine going down, `pgdata18` has no mark: the postgres container won't start on it, and
 running the script again starts the move over from the 14 volume.
 
-The script removes a `pgdata18` only when that is its own unfinished move. Next to any other `pgdata18` with data in it,
-or when Docker can't tell it what the volumes hold, it stops and changes nothing.
+The script removes a `pgdata18` only when that is its own unfinished move. If there is any other `pgdata18` with data in
+it, or Docker can't say what the volumes hold, the script stops and changes nothing.
 
-When it stops after the stack stopped, it says how to start it again: on a quick start `docker compose start` (or
-`docker compose up -d`, as it says); on a from-source install, `docker compose start` while the old 14 container is
-still there, otherwise check out the release you ran before and run `./setup.sh`.
+If the script stops after it has stopped the stack, it prints how to start the stack again: on a quick start
+`docker compose start` (or `docker compose up -d`, as the message says); on a from-source install,
+`docker compose start` while the old 14 container is still there, otherwise check out the release you ran before and run
+`./setup.sh`.
 
 The 14 volume keeps using its disk space until you remove it (Afterwards, below).
 
@@ -340,14 +341,14 @@ Quick-start installs keep running PostgreSQL 14 after the 0.7.0 update: updates 
 Until the script has run, don't copy the `postgres` `image:` line of a 0.7.0 or later `docker-compose.release.yml`
 into your compose file: PostgreSQL 18 does not start on the PostgreSQL 14 volume.
 
-The script writes that line (a compose file whose `image:` line was changed by hand, as `postgres:14-trixie`, stops
-it: put back the line as the release had it).
+The script writes that line itself. If you changed the `image:` line by hand (to `postgres:14-trixie`, for example), the
+script stops: put the line back as the release had it.
 
 Move the database when you can be offline for a few minutes, after the update to 0.7.0 or later.
 
-The block below downloads the script and the release's `docker-compose.release.yml` (whose postgres service it moves to)
-for the release in `.env`, checks the release's signed `manifest.json` against the release key, checks both files
-against it, and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
+The block below downloads the script and the release's `docker-compose.release.yml` (whose postgres service the script
+moves to) for the release in `.env`, checks the release's signed `manifest.json` against the release key, checks both
+files against it, and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
 
 ```bash
 cd /path/to/install     # the directory with .env and docker-compose.yml

@@ -144,7 +144,7 @@ rollout scenarios. It signs in as `admin` with `ADMIN_PW` (default `admin`). If 
 are testing another server, pass that password as `ADMIN_PW=<password>`.
 
 CI runs this loop as tier T1 (see [CI](../CONTRIBUTING.md#ci)). The one step that needs a provisioned machine is the
-**real on-device run**: enroll an AOSP emulator via ADB and watch a `policy.apply` reach the device.
+**real on-device run**: enroll an AOSP emulator via ADB and watch a `policy.apply` reach the device and take effect.
 
 ## T2 native rig (native install + upgrade)
 
@@ -156,8 +156,8 @@ T2_KILL_POINTS=mid-deploy,migrating tests/native/run.sh debian-12 killed
 
 The rig runs the native install ([DEPLOY.md Option C](../DEPLOY.md#option-c--native-no-docker)) in a throwaway systemd
 container that looks like a fresh VPS, with the documented command:
-`sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`. An upgrade moves the checkout to the new commit and runs it again
-without `BASE_URL` and `HTTP_PORT`, which it must keep.
+`sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`. An upgrade moves the checkout to the new commit and runs the same
+command again without `BASE_URL` and `HTTP_PORT`: the upgrade must keep the base URL and port the install has.
 
 | Scenario | What it proves |
 |----------|----------------|

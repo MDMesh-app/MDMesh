@@ -93,7 +93,7 @@ its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGU
 </picture>
 </p>
 
-<p align="center">When you save a configuration, the server wakes the devices on it, and each device reports what it applied.</p>
+<p align="center">When you save and apply a configuration, the server wakes the devices that use it, and each device reports what it applied.</p>
 
 ## ■ Architecture
 
@@ -119,15 +119,16 @@ On a Linux host with Docker and a domain:
 bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
 ```
 
-The script asks how your phones will reach the server: a Cloudflare Tunnel, your own domain, or behind a proxy you
-already run. Then the script starts MDMesh and prints the console's address and a temporary admin password.
+The script asks how your phones will reach the server: through a Cloudflare Tunnel, on your own domain, or behind a
+proxy you already run. Then it starts MDMesh and prints the console's address and a temporary admin password.
 
-Sign in, open **Enroll**, and scan its QR code from a factory-reset phone. [DEPLOY.md](DEPLOY.md#which-install-is-for-me)
-covers the other installs and [enrolling devices](DEPLOY.md#first-login-and-enrolling-devices) step by step.
+Sign in, open **Enroll** and scan the QR code it shows from a factory-reset phone.
+[DEPLOY.md](DEPLOY.md#which-install-is-for-me) covers the other installs and
+[enrolling devices](DEPLOY.md#first-login-and-enrolling-devices) step by step.
 
 ## <a id="-roadmap"></a><a id="start-here"></a><a id="documentation"></a>■ Documentation
 
-| Run it | Use it | Build on it |
+| Running MDMesh | Using MDMesh | Developing |
 |---|---|---|
 | [Install](DEPLOY.md) | [Devices](docs/DEVICES.md) | [Contributing](CONTRIBUTING.md) |
 | [Upgrading](docs/UPGRADING.md) | [Configurations](docs/CONFIGURATIONS.md) | [Development](docs/DEV.md) |

@@ -40,6 +40,11 @@ describe('Enroll: no agent to install', () => {
     expect(await main.findByText(/This server has no agent app to give new devices/, undefined, LOAD)).toBeTruthy();
     expect(main.getByText('No QR code: there is no agent to install yet.')).toBeTruthy();
     expect(main.queryByRole('img', { name: /Enrollment QR code/ })).toBeNull();
+    // This warning and the address one (jsdom's page is at localhost) are the page as it loads, not news: no live
+    // region reads them out.
+    for (const text of [/no agent app to give new devices/, /which only this computer can reach/]) {
+      expect(main.getByText(text).closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+    }
   });
 
   it('shows the QR code when the updater offers an agent (the running release’s, here)', async () => {

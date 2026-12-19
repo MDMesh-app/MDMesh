@@ -842,7 +842,7 @@ export function EnrollPage() {
         }
       />
       {noAgent ? (
-        <Callout tone="alert" icon={<IconAlert />} role="status">
+        <Callout tone="alert" icon={<IconAlert />}>
           This server has no agent app to give new devices, so a device that scans a code can&rsquo;t install it. The
           updater hasn&rsquo;t verified an agent for this server: GitHub didn&rsquo;t answer (it tries again every few
           minutes), the release this server runs has a signed manifest that doesn&rsquo;t check out, or no release with
@@ -850,9 +850,10 @@ export function EnrollPage() {
           updater&rsquo;s log. Devices that already run the agent can still use a token.
         </Callout>
       ) : null}
-      {/* Pre-flight problems, not failures: amber (nothing has gone wrong yet; the admin can still fix it here). */}
+      {/* Pre-flight problems, not failures: amber (nothing has gone wrong yet; the admin can still fix it here). This
+          and the no-agent warning are facts of the page as it loads, not news, so no live region reads them out. */}
       {address ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
+        <Callout tone="warn" icon={<IconWarning size={16} />}>
           {address.text}
         </Callout>
       ) : null}

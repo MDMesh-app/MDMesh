@@ -35,6 +35,11 @@
   outline: none;
 }
 
+/* A heading focused by a navigation (AppShell) is a reading place, not a control: no ring, as for main above. */
+.v2 .v2-shell__main h1[tabindex='-1']:focus {
+  outline: none;
+}
+
 /* Room under the last row for the floating selection bar while it shows. */
 .v2 .v2-shell__main:has(.v2-bulkbar[data-state='open']) {
   padding-bottom: calc(var(--row) + var(--space-12));
@@ -129,6 +134,12 @@
     transition:
       transform var(--dur-exit) var(--ease),
       visibility 0s linear var(--dur-exit);
+  }
+  /* The drawer's close button, level with the wordmark row (Sidebar.css: padding-top on a phone). */
+  .v2 .v2-shell__close {
+    position: absolute;
+    top: var(--space-6);
+    right: var(--space-3);
   }
   .v2 .v2-shell__side.is-open {
     transform: none;

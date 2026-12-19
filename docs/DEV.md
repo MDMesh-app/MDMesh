@@ -3,6 +3,11 @@
 How to run each plane locally. You only need the toolchain for the plane you are changing. Test and build commands,
 and what CI runs, are in [CONTRIBUTING.md](../CONTRIBUTING.md#build-and-test).
 
+**On this page:** [Prerequisites](#prerequisites) · [Control plane](#1-control-plane-the-dev-stack) ·
+[Admin frontend](#2-admin-frontend-react) · [Device agent](#3-device-agent-kotlin) ·
+[Agent end-to-end loop](#end-to-end-agent-loop-agent-v1) · [Native rig](#t2-native-rig-native-install--upgrade) ·
+[Behind your own proxy](#behind-your-own-proxy-docker-end-to-end)
+
 ## Prerequisites
 
 | Plane | Needs |
@@ -68,8 +73,12 @@ were created with `docker-compose.dev.yml`, so it never seeds a production insta
 ### Logging
 
 The server logs to stdout at INFO, from `server/src/main/resources/log4j.xml`. For DEBUG, raise a level there locally
-and use the fast Java loop. Don't commit it: `LoggingConfigTest` fails unless the root and `AuditLogger` levels are
-INFO. If an older dev stack ignores the change, recreate the server once:
+and use the fast Java loop.
+
+> [!WARNING]
+> Don't commit it: `LoggingConfigTest` fails unless the root and `AuditLogger` levels are INFO.
+
+If an older dev stack ignores the change, recreate the server once:
 `docker compose --env-file docker/dev.env up -d --force-recreate server`.
 
 ### Fast Java loop
@@ -117,10 +126,11 @@ adb install app/build/outputs/apk/debug/app-debug.apk && adb shell dpm set-devic
 ```
 
 The full ADB enrollment steps are in "ADB Device-Owner dev enrollment loop" in `agent-android/README.md`. Without a
-QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`). A real
-device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)): on Android 9 and later the agent can't
-reach a plain `http://` server, and on Android 7.0 to 8.1 it talks to one unencrypted. The loopback dev stack is enough
-for the scripted loop below.
+QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`).
+
+A real device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)): on Android 9 and later the agent
+can't reach a plain `http://` server, and on Android 7.0 to 8.1 it talks to one unencrypted. The loopback dev stack is
+enough for the scripted loop below.
 
 ## End-to-end agent loop (Agent v1)
 
@@ -198,8 +208,16 @@ tests/proxy-e2e/run.sh                     # phases: nginx tls proxies update (d
 ```
 
 It installs the proxy mode as the quick start writes it, in a throwaway docker:dind with a registry that answers as
-ghcr.io, puts each configuration in [`docs/proxies`](proxies/) in front, and checks from a client on another machine:
-the console, sign-in, the client address the server records (forged headers refused), the agent's wake socket, large
-uploads, the HTTPS origin, then an update and a Roll back. Run it after changing `docker/Caddyfile`,
-`docker/edge-peers.sh`, `docker-compose.proxy.yml` or `docs/proxies`. About 15 minutes; the rest is in the script's
-header. `scripts/edge-check.sh` (CI, T0) covers the edge's side of the mode without a stack.
+ghcr.io, and puts each configuration in [`docs/proxies`](proxies/) in front. Then it checks from a client on another
+machine:
+
+- the console and sign-in;
+- the client address the server records (forged headers refused);
+- the agent's wake socket and large uploads;
+- the HTTPS origin;
+- an update and a Roll back.
+
+Run it after changing `docker/Caddyfile`, `docker/edge-peers.sh`, `docker-compose.proxy.yml` or `docs/proxies`. It
+takes about 15 minutes; the rest is in the script's header.
+
+`scripts/edge-check.sh` (CI, T0) covers the edge's side of the mode without a stack.

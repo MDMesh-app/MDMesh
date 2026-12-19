@@ -40,14 +40,19 @@ cooperating planes plus shared protocol and docs.
 
 ## Two load-bearing architecture patterns
 
-- **Capability-abstraction layer** (`agent-android/policy/`): each policy directory holds an interface with
-  `SDK_INT`-gated strategies. A new Android version swaps one strategy instead of a rewrite. Outside tests, the
-  `DevicePolicyManager` setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only in `DpmWrites`
-  (`agent-android/devicepolicy/`), which skips a value already set on verified API levels. Each Android module's
-  `detektDebug` fails on a call anywhere else in its app code. Other `DevicePolicyManager` calls are direct.
-- **Server-driven command model + capability handshake** (`proto/`): the device advertises a
-  capability matrix on check-in; the server only issues commands the device advertises. The
-  protocol is versioned and schema-evolvable so old agents degrade gracefully.
+### Capability-abstraction layer
+
+In `agent-android/policy/`, each policy directory holds an interface with `SDK_INT`-gated strategies. A new Android
+version swaps one strategy instead of a rewrite.
+
+Outside tests, the `DevicePolicyManager` setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only
+in `DpmWrites` (`agent-android/devicepolicy/`), which skips a value already set on verified API levels. Each Android
+module's `detektDebug` fails on a call anywhere else in its app code. Other `DevicePolicyManager` calls are direct.
+
+### Server-driven commands and the capability handshake
+
+In `proto/`, the device advertises a capability matrix on check-in, and the server only issues commands the device
+advertises. The protocol is versioned and schema-evolvable so old agents degrade gracefully.
 
 ## Why the existing server stays at repo root
 
@@ -58,7 +63,13 @@ own top-level directories.
 
 ## Build & verify
 
-See `docs/DEV.md` for the local dev loop. Server builds with Maven, web with npm/Vite, agent
-with Gradle + the Android SDK. CI (`.github/workflows/`) runs in tiers: T0 builds and unit-tests the
-planes a change touches, T1 runs the Agent v1 end-to-end suite, T2 the native install/upgrade rig. See
-"CI" in [CONTRIBUTING.md](CONTRIBUTING.md#ci).
+See `docs/DEV.md` for the local dev loop. Server builds with Maven, web with npm/Vite, agent with Gradle + the Android
+SDK.
+
+CI (`.github/workflows/`) runs in tiers ("CI" in [CONTRIBUTING.md](CONTRIBUTING.md#ci)):
+
+| Tier | Runs |
+|---|---|
+| T0 | Builds and unit-tests the planes a change touches |
+| T1 | The Agent v1 end-to-end suite |
+| T2 | The native install/upgrade rig |

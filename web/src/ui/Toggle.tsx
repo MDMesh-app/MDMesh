@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import { cx } from './cx';
+import { keepInPlace } from './keepInPlace';
 import './Toggle.css';
 
 export interface ToggleProps
@@ -34,7 +35,9 @@ export const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle
       className={cx('v2-toggle', checked && 'is-on', !showState && 'v2-toggle--bare', className)}
       onClick={(e) => {
         onClick?.(e);
-        if (!e.defaultPrevented) onChange(!checked);
+        if (e.defaultPrevented) return;
+        keepInPlace(e.currentTarget);
+        onChange(!checked);
       }}
       {...rest}
     >

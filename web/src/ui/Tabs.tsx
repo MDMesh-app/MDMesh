@@ -2,6 +2,7 @@ import { useCallback, useId, useLayoutEffect, useRef, type KeyboardEvent, type R
 import { Link, NavLink } from 'react-router';
 import { Badge } from './Badge';
 import { cx } from './cx';
+import { keepInPlace } from './keepInPlace';
 import { useFitSteps } from './useFitSteps';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './Tabs.css';
@@ -135,6 +136,7 @@ export function Tabs<K extends string>({ items, value, onChange, idBase, size = 
     else if (e.key === 'End') next = step(0, -1);
     if (next < 0) return;
     e.preventDefault();
+    keepInPlace(list.current);
     refs.current[next]?.focus();
     onChange(items[next].key, 'keyboard');
   };
@@ -158,7 +160,10 @@ export function Tabs<K extends string>({ items, value, onChange, idBase, size = 
             tabIndex={i === focusable ? 0 : -1}
             disabled={t.disabled}
             className={cx('v2-tabs__tab', on && 'is-selected')}
-            onClick={() => onChange(t.key, 'click')}
+            onClick={() => {
+              keepInPlace(list.current);
+              onChange(t.key, 'click');
+            }}
             onKeyDown={(e) => onKeyDown(e, i)}
           >
             {t.icon ? <span className="v2-tabs__icon">{t.icon}</span> : null}
@@ -233,7 +238,14 @@ export function LinkTabs({
     </>
   );
   return (
-    <nav ref={row.ref} aria-label={ariaLabel} className={cx('v2-tabs', sizeClass(size), row.compact && 'is-compact', className)}>
+    <nav
+      ref={row.ref}
+      aria-label={ariaLabel}
+      className={cx('v2-tabs', sizeClass(size), row.compact && 'is-compact', className)}
+      onClick={(e) => {
+        if ((e.target as Element).closest('a')) keepInPlace(list.current);
+      }}
+    >
       {items.map((t) =>
         t.disabled ? (
           <span key={t.key} aria-disabled="true" className="v2-tabs__tab is-disabled">

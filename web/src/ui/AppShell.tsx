@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import { Outlet, useLocation } from 'react-router';
 import { ConnectionNotice } from './ConnectionNotice';
@@ -7,6 +7,7 @@ import { SupervisorProvider } from '../data/useSupervisor';
 import { WhatsNewProvider } from '../whatsnew/WhatsNew';
 import { IconButton } from './Button';
 import { IconClose, IconMenu } from './icons';
+import { releaseFloor } from './keepInPlace';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
@@ -149,6 +150,9 @@ export function AppShell() {
     main.scrollIntoView({ block: 'start' });
     main.focus({ preventScroll: true });
   };
+
+  // A page is its own height: the floor a pressed control held the last one at goes (ui/keepInPlace).
+  useLayoutEffect(releaseFloor, [location.pathname]);
 
   // Navigation closes the drawer.
   useEffect(() => {

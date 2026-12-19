@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { cx } from './cx';
+import { keepInPlace } from './keepInPlace';
 import { Select } from './Input';
 import './Segmented.css';
 
@@ -154,6 +155,7 @@ export function Segmented<V extends SegmentValue>({
     else if (e.key === 'End') next = move(0, -1);
     if (next < 0) return;
     e.preventDefault();
+    keepInPlace(track.current);
     refs.current[next]?.focus();
     // Always report the focused option: comparing with the last render's selection drifts when the parent's
     // state lands asynchronously (e.g. the theme switch runs inside a view transition). Parents ignore repeats.
@@ -259,7 +261,9 @@ export function Segmented<V extends SegmentValue>({
             disabled={!enabled(i)}
             className={cx('v2-seg__opt', on && 'is-selected')}
             onClick={() => {
-              if (!on) onChange(o.value);
+              if (on) return;
+              keepInPlace(track.current);
+              onChange(o.value);
             }}
             onKeyDown={(e) => onKeyDown(e, i)}
           >

@@ -1,6 +1,7 @@
-/* Shell: a sticky --sidebar-w sidebar and a left-anchored page column (max 1440, 24px gutters). */
+/* Shell: a sticky --sidebar-w sidebar and a left-anchored page column (max 1440, 24px gutters). --shell-floor: the
+   height a pressed control holds the page at while what it changed is shorter (ui/keepInPlace). */
 .v2 .v2-shell {
-  min-height: 100vh;
+  min-height: max(100vh, var(--shell-floor, 0px));
   display: flex;
   flex-wrap: nowrap;
   background: var(--app);

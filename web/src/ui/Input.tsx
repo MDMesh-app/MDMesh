@@ -24,6 +24,7 @@ import * as RSelect from '@radix-ui/react-select';
 import { cx } from './cx';
 import { useFieldControl } from './Field';
 import { IconCheck, IconChevronDown, IconSearch } from './icons';
+import { keepInPlace } from './keepInPlace';
 import './Input.css';
 
 /** Height (the control scale): `sm` (PIN, compact rows) · `md` (default) · `lg` (sign-in, prominent forms). */
@@ -424,6 +425,7 @@ const ListboxSelect = forwardRef<SelectHandle, SelectProps>(function ListboxSele
       value={known ? toItem(current) : ''}
       onValueChange={(v) => {
         const next = fromItem(v);
+        keepInPlace(trigger.current);
         if (value === undefined) setOwn(next);
         onChange?.(changeEvent(next, name));
       }}

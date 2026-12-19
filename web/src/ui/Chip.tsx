@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cx } from './cx';
+import { keepInPlace } from './keepInPlace';
 import './Badge.css';
 
 export interface ChipProps {
@@ -36,7 +37,16 @@ export function Chip({ children, tone = 'warn', to, onClick, pressed, icon, clas
     );
   }
   return (
-    <button type="button" className={cls} onClick={onClick} aria-pressed={pressed}>
+    <button
+      type="button"
+      className={cls}
+      onClick={(e) => {
+        // A filter chip swaps the list under it: the chip stays where it was pressed (ui/keepInPlace).
+        if (pressed !== undefined) keepInPlace(e.currentTarget);
+        onClick?.();
+      }}
+      aria-pressed={pressed}
+    >
       {body}
     </button>
   );

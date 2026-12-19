@@ -433,7 +433,8 @@ jobs:
   arm64:
     name: arm64 ${{ matrix.image }}
     needs: [paths, maven]
-    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images
+    # Also when the maven job failed: web and supervisor still build, and server fails at its restore.
+    if: ${{ !cancelled() && needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
@@ -455,7 +456,8 @@ jobs:
         with:
           mode: restore
           key: ${{ needs.maven.outputs.key }}
-      # The server image offline (MVN_ARGS=-o) from the maven job's repository, under the name compose runs.
+      # The server image offline (MVN_ARGS=-o) from the maven job's repository, under the name compose runs
+      # (--no-build: a name that didn't match fails, rather than compose building it online).
       - if: matrix.image == 'server'
         name: Build the server image, start it on postgres, and check it serves
         env:
@@ -464,7 +466,7 @@ jobs:
           img=$(docker compose --env-file docker/dev.env config --format json \
                 | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
           docker build --build-context m2="$M2" --build-arg MVN_ARGS=-o -f docker/server.Dockerfile -t "$img" .
-          docker compose --env-file docker/dev.env up -d postgres server
+          docker compose --env-file docker/dev.env up -d --no-build postgres server
           docker compose --env-file docker/dev.env exec -T server uname -m | grep -qx aarch64
           # -XX:-UseBASE64Intrinsics in effect on Arm64 too (install/tomcat-setenv.sh), as release.yml checks it there.
           scripts/server-jvm-check.sh --container "$(docker compose --env-file docker/dev.env ps -q server)"

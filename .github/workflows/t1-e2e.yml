@@ -102,8 +102,8 @@ jobs:
           key: ${{ needs.maven.outputs.key }}
 
       # The server image as compose would build it, but offline (MVN_ARGS=-o) from the maven job's repository, under the
-      # name compose runs. The suite talks to the API directly; caddy and supervisor are not needed (server depends only
-      # on postgres).
+      # name compose runs (--no-build: a name that didn't match fails, rather than compose building it online). The
+      # suite talks to the API directly; caddy and supervisor are not needed (server depends only on postgres).
       - name: Build + start the dev stack's postgres + server
         env:
           M2: ${{ steps.m2.outputs.path }}
@@ -112,7 +112,7 @@ jobs:
                 | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
           echo "SERVER_IMG=$img" >> "$GITHUB_ENV"
           docker build --build-context m2="$M2" --build-arg MVN_ARGS=-o -f docker/server.Dockerfile -t "$img" .
-          docker compose --env-file docker/dev.env up -d postgres server
+          docker compose --env-file docker/dev.env up -d --no-build postgres server
 
       # The dev stack sets CATALINA_OPTS (the debugger agent): -XX:-UseBASE64Intrinsics (install/tomcat-setenv.sh) must
       # still be in effect, as with a deployment's SERVER_JAVA_OPTS. release.yml checks the published image the same way.

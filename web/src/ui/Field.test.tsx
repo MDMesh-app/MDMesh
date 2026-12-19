@@ -123,6 +123,25 @@ describe('Field: a control the browser refuses on submit', () => {
     expect(confirm.getAttribute('aria-describedby')).toBeNull();
   });
 
+  it('keeps the refused control’s message while another control in the same field is edited', () => {
+    render(
+      <form onSubmit={(e) => e.preventDefault()}>
+        <Field label="Port">
+          <Input required />
+          <input aria-label="Note" />
+        </Field>
+        <button type="submit">Save</button>
+      </form>,
+    );
+    const port = screen.getByLabelText('Port');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(port.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'x' } });
+    expect(port.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(port, { target: { value: '8080' } });
+    expect(port.getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('lets an explicit error win over the browser’s message', () => {
     render(
       <form>

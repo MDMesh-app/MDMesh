@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cx } from './cx';
 import { Collapse } from './Reveal';
 import './Field.css';
@@ -45,13 +45,12 @@ export function Field({ label, help, helpTone = 'default', error, size = 'md', i
   // The browser's message for a control it refused on submit; the browser still focuses it and scrolls to it.
   const [refused, setRefused] = useState('');
   const refusedControl = useRef<EventTarget | null>(null);
-  const recheck = (e: SyntheticEvent) => {
-    if (refused) setRefused(validationMessage(e.target));
-  };
-  // Re-asked after every render too: the control can turn valid without an edit (required, pattern or type dropped).
-  useEffect(() => {
+  // Re-asked of the refused control on each edit in the field (an uncontrolled one doesn't re-render) and after every
+  // render: it can turn valid without an edit (required, pattern or type dropped).
+  const reread = () => {
     if (refused && refusedControl.current) setRefused(validationMessage(refusedControl.current));
-  });
+  };
+  useEffect(reread);
   const shown = error || refused || undefined;
   const helpId = help ? `${controlId}-help` : undefined;
   const errorId = shown ? `${controlId}-err` : undefined;
@@ -63,8 +62,8 @@ export function Field({ label, help, helpTone = 'default', error, size = 'md', i
         refusedControl.current = e.target;
         setRefused(validationMessage(e.target));
       }}
-      onChangeCapture={recheck}
-      onInputCapture={recheck}
+      onChangeCapture={reread}
+      onInputCapture={reread}
     >
       <label className="v2-field__label" htmlFor={controlId}>
         {label}

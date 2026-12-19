@@ -307,7 +307,7 @@ async function filterBy(page, label, value) {
   await page.waitForTimeout(300);
   ok('cards view + URL', page.url().includes('view=cards') && (await page.locator('.v2-devices-card').count()) === 8, `${await page.locator('.v2-devices-card').count()} ${page.url()}`);
   ok('view remembered', (await page.evaluate(() => localStorage.getItem('mdmesh-v2-devices-view'))) === 'cards');
-  await page.locator('.v2-devices-card', { hasText: 'KIOSK-CAFE' }).locator('.v2-devices-card__facts').click();
+  await page.locator('.v2-devices-card', { hasText: 'KIOSK-CAFE' }).locator('.v2-listcard__facts').click();
   ok('card click opens detail', /\/devices\/KIOSK-CAFE$/.test(page.url()));
   ok('no console errors (fleet 8)', errors.length === 0, errors.join(' | '));
   await context.close();

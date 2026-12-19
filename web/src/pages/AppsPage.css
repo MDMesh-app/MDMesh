@@ -42,9 +42,8 @@
   flex-direction: column;
   min-width: 0;
 }
-/* A name wraps in full: no tooltip could show a cut one on a phone. A package or source note stays on one line in the
-   table, which needs that width (so it leaves out columns rather than squash them), and in a card breaks after its
-   dots (breakAfter), mid-word only where one part is wider than the card. */
+/* A name wraps in full: no tooltip could show a cut one on a phone. A package or host breaks after its dots
+   (breakAfter); in a card also mid-word where one part is wider than the card, never in the table, which widens. */
 .v2 .v2-apps-lib__nameline {
   display: flex;
   flex-wrap: wrap;
@@ -65,9 +64,13 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-apps-lib__table .v2-apps-lib__pkg,
+/* The table keeps room for a usual package and source note on one line, so it leaves out columns before it squashes
+   them; a longer package wraps after a dot rather than forcing cards. */
+.v2 .v2-apps-lib__table .v2-apps-lib__pkg {
+  min-width: 24ch;
+}
 .v2 .v2-apps-lib__table .v2-apps-lib__srcnote {
-  white-space: nowrap;
+  min-width: 18ch;
 }
 .v2 .v2-apps-lib__src {
   display: flex;

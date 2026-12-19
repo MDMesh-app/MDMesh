@@ -320,9 +320,6 @@ export function AppsLibrary({
     </Toggletip>
   );
 
-  // A package or host: one line in the table, which needs that width (AppsPage.css); in a card, breaks after its dots.
-  const dotted = (text: string) => (view === 'cards' ? breakAfter(text, '.') : text);
-
   // `badge`: the table has left out Checksum, so a missing one shows here.
   const appCell = (a: Application, badge = false) => (
     <div className="v2-apps-lib__app">
@@ -332,7 +329,7 @@ export function AppsLibrary({
           <span className="v2-apps-lib__name">{a.name}</span>
           {badge && missingChecksum(a, baseUrl) ? missingBadge : null}
         </span>
-        <span className="v2-apps-lib__pkg">{dotted(a.pkg)}</span>
+        <span className="v2-apps-lib__pkg">{breakAfter(a.pkg, '.')}</span>
       </span>
     </div>
   );
@@ -343,7 +340,7 @@ export function AppsLibrary({
       <div className="v2-apps-lib__src">
         <span>{SOURCE_LABEL[s.kind]}</span>
         {s.note ? (
-          <span className="v2-apps-lib__srcnote">{dotted(s.note)}</span>
+          <span className="v2-apps-lib__srcnote">{breakAfter(s.note, '.')}</span>
         ) : null}
       </div>
     );

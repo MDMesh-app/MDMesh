@@ -51,8 +51,8 @@ async function rowAction(app, item) {
 // ---------------- Library ----------------
 await page.goto(`${base}/apps`);
 await page.locator('table[aria-label="Library"] tbody tr').first().waitFor();
-check('library rows', (await page.locator('table[aria-label="Library"] tbody tr').count()) === 8);
-check('tab count', (await page.locator('nav[aria-label="App source"] .v2-tabs__count').innerText()) === '8');
+check('library rows', (await page.locator('table[aria-label="Library"] tbody tr').count()) === 9);
+check('tab count', (await page.locator('nav[aria-label="App source"] .v2-tabs__count').innerText()) === '9');
 check('play store tab dropped', (await page.getByText('Play Store').count()) === 0);
 await page.waitForTimeout(400);
 check('not used yet x2', (await page.getByText('Not used yet').count()) === 2);
@@ -392,7 +392,7 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
     };
   });
   check('1280: library table fits its wrapper, no sideways scroll', fit.sideways <= 0 && fit.table <= fit.wrap, JSON.stringify(fit));
-  check('1280: every row shows its actions at rest, in view', fit.rows === 8 && fit.hidden === 0 && fit.past === 0, JSON.stringify(fit));
+  check('1280: every row shows its actions at rest, in view', fit.rows === 9 && fit.hidden === 0 && fit.past === 0, JSON.stringify(fit));
   await c.close();
 }
 
@@ -400,13 +400,13 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
 {
   const { c, p } = await freshPage({ viewport: { width: 390, height: 844 } });
   await p.goto(`${base}/apps`);
-  await p.locator('.v2-apps-libcard').first().waitFor();
+  await p.locator('.v2-listcard').first().waitFor();
   await p.waitForTimeout(500);
-  check('390: library cards, no table', (await p.locator('.v2-apps-libcard').count()) === 8 && (await p.locator('table[aria-label="Library"]').count()) === 0);
-  check('390: Used in on the cards', (await p.locator('.v2-apps-libcard', { hasText: 'Retail Kiosk, Field Ops' }).count()) === 1);
+  check('390: library cards, no table', (await p.locator('.v2-listcard').count()) === 9 && (await p.locator('table[aria-label="Library"]').count()) === 0);
+  check('390: Used in on the cards', (await p.locator('.v2-listcard', { hasText: 'Retail Kiosk, Field Ops' }).count()) === 1);
   const over = await p.evaluate(() => {
     const W = document.documentElement.clientWidth;
-    const out = [...document.querySelectorAll('.v2-apps-libcard, .v2-apps-libcard *')].filter((e) => e.getBoundingClientRect().right > W + 1).length;
+    const out = [...document.querySelectorAll('.v2-listcard, .v2-listcard *')].filter((e) => e.getBoundingClientRect().right > W + 1).length;
     return { sw: document.documentElement.scrollWidth - W, out };
   });
   check('390: no horizontal scroll, nothing past the edge', over.sw <= 0 && over.out === 0, JSON.stringify(over));

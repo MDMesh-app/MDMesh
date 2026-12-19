@@ -4,12 +4,15 @@
 // A table too wide for its box leaves out Version, then Checksum (a missing checksum then shows by the name); the
 // Table / Cards choice is saved per user.
 // Rendered through the real routes, against a stubbed API.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
 import { savedViewKey } from '../data/useSavedView';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { applyCssAt } from '../test/cssAt';
 import { narrowBox } from '../test/layout';
 
 const LOAD = { timeout: 10_000 };
@@ -17,6 +20,8 @@ const SCANNER = { id: 1, name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0
 const LEGACY = { id: 2, name: 'Legacy', pkg: 'com.acme.legacy', version: '0.9', type: 'app', url: 'https://cdn.example.com/legacy.apk', hasApkHash: true };
 /** A link with no SHA-256: devices refuse it, and the Library says so. */
 const UNCHECKED = { ...LEGACY, hasApkHash: false };
+/** A package as long as many real ones (54 characters). */
+const LONG = { ...SCANNER, id: 3, name: 'Inspections', pkg: 'com.example.enterprise.fieldservice.inspections.mobile' };
 
 /** May remove library records (edit_applications) but not set checksums or push to devices: Remove is its one entry. */
 const REMOVER: AuthUser = {
@@ -231,5 +236,26 @@ describe('the Library’s Table / Cards switch', () => {
     await loaded();
     expect(isCards()).toBe(false);
     expect(saved()).toEqual({ view: 'cards' });
+  });
+});
+
+describe('a long package name in the Library table', () => {
+  const CSS = readFileSync(resolve(import.meta.dirname, 'AppsPage.css'), 'utf8');
+
+  // On one line it would set the table's width: 54 characters leave no room at 1024, and the table becomes cards with
+  // no way back. It wraps after its dots instead, never mid-word, and copies as the whole name.
+  it('wraps after its dots, not as one unbreakable line', async () => {
+    open(undefined, { apps: [SCANNER, LONG] });
+    await loaded();
+    document.body.classList.add('v2'); // as index.html sets it
+    const sheet = applyCssAt(CSS, 1024);
+    const pkg = main().getByText(LONG.pkg);
+    expect(pkg.closest('table')).toBeTruthy();
+    expect(pkg.querySelectorAll('wbr')).toHaveLength(5);
+    expect([...pkg.childNodes].map((n) => n.textContent).filter(Boolean)).toEqual(['com.', 'example.', 'enterprise.', 'fieldservice.', 'inspections.', 'mobile']);
+    expect(getComputedStyle(pkg).whiteSpace).not.toBe('nowrap');
+    expect(getComputedStyle(pkg).overflowWrap).not.toBe('anywhere');
+    sheet.remove();
+    document.body.classList.remove('v2');
   });
 });

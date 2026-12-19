@@ -30,6 +30,7 @@ import {
   Button,
   Callout,
   Checkbox,
+  Collapse,
   Field,
   IconWarning,
   KeyValueList,
@@ -322,11 +323,13 @@ export function DeviceKioskDialog({
             Loading the configuration’s launcher look
           </span>
         ) : null}
-        {themeError ? (
-          <Callout tone="warn" icon={<IconWarning size={16} />}>
-            {themeError}
-          </Callout>
-        ) : null}
+        <Collapse show={!!themeError}>
+          {themeError ? (
+            <Callout tone="warn" icon={<IconWarning size={16} />}>
+              {themeError}
+            </Callout>
+          ) : null}
+        </Collapse>
 
         <div className="v2-device-kiosk__row">
           <span className="v2-device-kiosk__label" id={`${ids}-src`}>
@@ -637,11 +640,13 @@ export function ConfiguredKioskDialog({
         </Callout>
       ) : null}
       {waitsForSetup ? <SetupWaitHint /> : null}
-      {error ? (
-        <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
-          Couldn’t queue the command: {asSentence(error)}
-        </Callout>
-      ) : null}
+      <Collapse show={!!error}>
+        {error ? (
+          <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
+            Couldn’t queue the command: {asSentence(error)}
+          </Callout>
+        ) : null}
+      </Collapse>
     </Modal>
   );
 }

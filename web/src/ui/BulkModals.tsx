@@ -46,6 +46,7 @@ import { Eyebrow, Field } from './Field';
 import { Checkbox, Input, SearchInput, Select } from './Input';
 import { Modal } from './Modal';
 import { PasswordInput } from './Password';
+import { Collapse } from './Reveal';
 import { Segmented } from './Segmented';
 import { SkeletonRows } from './Skeleton';
 import { Tooltip } from './Tooltip';
@@ -545,11 +546,13 @@ export function RunActionModal({
             ))}
           </ul>
         )}
-        {sendErr ? (
-          <Callout tone="alert" role="alert">
-            {sendErr}
-          </Callout>
-        ) : null}
+        <Collapse show={!!sendErr}>
+          {sendErr ? (
+            <Callout tone="alert" role="alert">
+              {sendErr}
+            </Callout>
+          ) : null}
+        </Collapse>
       </>
     );
     footer = (

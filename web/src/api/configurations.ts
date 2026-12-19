@@ -223,8 +223,48 @@ export function extensionErrorsOf(error: unknown): ExtensionError[] | null {
   return rows.length ? rows : null;
 }
 
-export async function deleteConfiguration(id: number): Promise<void> {
-  await apiClient.del(`/private/configurations/${id}`);
+/** What keeps a configuration from being deleted: GET /rest/private/configurations/{id}/usage. */
+export interface ConfigurationUsage {
+  /** Devices on it, wiped ones included. */
+  devices: number;
+  wiped: number;
+  /** It is the configuration for new devices. */
+  newDevices: boolean;
+  /** Enrollment codes that name it and still work, and when the last of them expires (ms). */
+  codes: number;
+  codesUntil?: number | null;
+}
+
+export async function getConfigurationUsage(id: number, signal?: AbortSignal): Promise<ConfigurationUsage> {
+  return apiClient.get<ConfigurationUsage>(`/private/configurations/${id}/usage`, signal);
+}
+
+/**
+ * Deletes it, or refuses with an ApiError whose data is the ConfigurationUsage. `stopCodes` first stops the enrollment
+ * codes that name it (undone when refused).
+ */
+export async function deleteConfiguration(id: number, stopCodes = false): Promise<void> {
+  await apiClient.del(`/private/configurations/${id}${stopCodes ? '?stopCodes=true' : ''}`);
+}
+
+/** The configuration for new devices: GET and PUT /rest/private/settings/newDevices. */
+export interface NewDevicesSetting {
+  /** False on an install with several customers, which has none. */
+  available: boolean;
+  configurationId: number | null;
+  name: string | null;
+}
+
+export async function getNewDevicesSetting(signal?: AbortSignal): Promise<NewDevicesSetting> {
+  return apiClient.get<NewDevicesSetting>('/private/settings/newDevices', signal);
+}
+
+/**
+ * Sets it (null: none, and codes must name a configuration). Clearing it while codes made with the server default still
+ * work is refused with `error.enrollment.default.codes` and their number as data, unless `stopCodes` stops them too.
+ */
+export async function setNewDevicesConfiguration(configurationId: number | null, stopCodes = false): Promise<void> {
+  await apiClient.put('/private/settings/newDevices', stopCodes ? { configurationId, stopCodes } : { configurationId });
 }
 
 export async function copyConfiguration(

@@ -42,6 +42,10 @@ RUN mkdir -p /opt/mdmesh/files /opt/mdmesh/plugins \
 COPY install/emails /opt/mdmesh/emails
 COPY docker/entrypoint.sh /entrypoint.sh
 COPY install/tomcat-setenv.sh /usr/local/tomcat/bin/setenv.sh
+# Tomcat's error pages leave out its version, as in a native install; the grep fails the build if the edit didn't land.
+COPY install/tomcat-server.sed /tmp/tomcat-server.sed
+RUN sed -i -E -z -f /tmp/tomcat-server.sed /usr/local/tomcat/conf/server.xml && rm /tmp/tomcat-server.sed \
+ && grep -q 'ErrorReportValve" showServerInfo="false"' /usr/local/tomcat/conf/server.xml
 RUN chmod +x /entrypoint.sh
 # NOTE: full uploaded-APK metadata parsing uses `aapt`; install android build-tools aapt into the
 # image for the richest parse (the Java apk-parser fallback covers basic package/version otherwise).

@@ -2,7 +2,7 @@
 //   node scripts/shots/v2-parity/settings.mjs [--dist <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
-import { DIALOG, dist, pickOption } from './lib.mjs';
+import { DIALOG, dist, pickOption, pickedValue } from './lib.mjs';
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
 const results = [];
@@ -117,6 +117,17 @@ try {
   // ---- server, appearance, enrollment ----
   {
     const { ctx, p } = await page();
+    // The configuration for new devices, kept on the server; this browser still has an earlier console's Enroll pick.
+    let newDevices = { available: true, configurationId: 4, name: 'Default' };
+    const puts = [];
+    await ctx.route('**/rest/private/settings/newDevices', (r) => {
+      if (r.request().method() !== 'PUT') return json(r, env(newDevices));
+      const { configurationId } = JSON.parse(r.request().postData());
+      puts.push(configurationId);
+      newDevices = { ...newDevices, configurationId };
+      return json(r, env(null));
+    });
+    await ctx.addInitScript(() => localStorage.setItem('mdmesh-default-config', '5'));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('#server');
     await p.waitForTimeout(500);
@@ -140,11 +151,17 @@ try {
     const opts = await p.getByRole('listbox').getByRole('option').allTextContents();
     await p.keyboard.press('Escape');
     await p.getByRole('listbox').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
-    check('the Enroll pick lists None + sorted configurations', opts.join('|') === 'None|Background (Agent) Mode|Default|Field Ops|Managed Launcher|MIUI (Xiaomi Redmi)|Retail Kiosk', opts.join('|'));
-    await pickOption(p, defSel, 'Retail Kiosk');
-    check('choosing a default stores it per browser', (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === '5');
-    await pickOption(p, defSel, 'None');
-    check('None clears it', (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === null);
+    check('new devices: None + sorted configurations, the server’s one chosen', opts.join('|') === 'None (codes must name a configuration)|Background (Agent) Mode|Default|Field Ops|Managed Launcher|MIUI (Xiaomi Redmi)|Retail Kiosk' && (await pickedValue(defSel)) === '4', opts.join('|'));
+    check('the browser’s old Enroll pick is offered', await p.getByText('This browser used to pre-select Retail Kiosk on Enroll.').isVisible());
+    await p.getByRole('button', { name: 'Use Retail Kiosk for new devices' }).click();
+    await p.waitForTimeout(300);
+    check('…using it saves it on the server and forgets it here', puts.join() === '5' && (await pickedValue(defSel)) === '5' && (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === null && (await p.getByText('This browser used to pre-select').count()) === 0, `${puts.join()} ${await pickedValue(defSel)}`);
+    await pickOption(p, defSel, 'Field Ops');
+    await p.waitForTimeout(300);
+    check('choosing one saves it on the server', puts.at(-1) === 6 && (await pickedValue(defSel)) === '6', puts.join());
+    await pickOption(p, defSel, 'None (codes must name a configuration)');
+    await p.waitForTimeout(300);
+    check('None saves none', puts.at(-1) === null && (await pickedValue(defSel)) === '', puts.join());
     await p.click('#enrollment a:has-text("Enroll a device")');
     await p.waitForTimeout(300);
     check('Enroll a device goes to /enroll', p.url().endsWith('/enroll'), p.url());

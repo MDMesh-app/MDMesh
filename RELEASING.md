@@ -44,7 +44,9 @@
    by hand. The script refuses a released section with an HTML comment in it. Sum up the Dependabot bumps in Under the
    hood. Then trim it to [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things
    new in this release, and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`,
-   which warns past 120 lines.
+   which warns past 120 lines. In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and
+   remove the `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a
+   new `### Unreleased`, folded the same way.
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:
 
@@ -124,8 +126,9 @@ The notes are for the person running MDMesh. They read them to decide when to up
 ### Release candidates
 
 Volunteers test each feature release on their own devices first, as a release candidate `vX.Y.0-rc.N` built like the
-release and signed with its keys. It is a GitHub pre-release: only `UPDATE_CHANNEL=beta` updaters are offered it, the
-quick start and `setup.sh --update` take only `vX.Y.Z`, and `:latest` stays on the last release.
+release and signed with its keys. It is a GitHub pre-release: only `UPDATE_CHANNEL=beta` updaters are offered it,
+`setup.sh --update` takes only `vX.Y.Z`, and `:latest` stays on the last release. The quick start installs one when
+`MDMESH_VERSION` names it, and [TESTING-RC](docs/TESTING-RC.md#get-the-release-candidate) has the checked native steps.
 
 1. **Cut it from `main`.** rc.1 starts the freeze. The annotation is one line linking the testing issue; the notes are
    that line under a "not for production" banner. The gate takes only a `.0` on `main` with N from 1 to 9, and only

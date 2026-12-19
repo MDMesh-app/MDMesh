@@ -40,19 +40,20 @@ workflow token, so CI doesn't run on it until a maintainer closes and reopens it
 | `banner-{light,dark}.svg` | ■ MDMesh and three console status cards that arrive like notifications; plays once (5.95 s) | `svg/banner.py` |
 | `hero-{light,dark}.webp` | The Overview screen as a flat cutout, with two floating status cards | `compose.mjs` |
 | `features-{light,dark}.webp` | The bento grid: six tiles, each a crop of one real card | `compose.mjs` |
+| `screen-<name>-{light,dark}.webp` | Whole console screens for the README's "What you get" grid: `devices`, `device`, `configuration` and `apps` | `compose.mjs` |
 | `how-it-works-{light,dark}.svg` | A configuration change travelling from "Save and apply" to a device; loops (6.15 s) | `compose.mjs` (raster parts) + `svg/howitworks.py` |
 | `architecture-{light,dark}.svg` | The system diagram | `svg/architecture.py` |
 
 The steps, in `generate.sh`:
 
 1. **`capture.mjs`** shoots the console at 2x: the Overview screen and seven cards, each clipped to its DOM box
-   (`.cache/shots/`). The configuration-editor crops come from real clicks on Default's Security settings.
-   README images show the newest release everywhere (`versions.mjs`, from the git tags): the console runs it and is
-   up to date. The shared fixtures keep their own versions for the parity tests, and a shot page that still shows
-   one of them fails the capture.
-2. **`compose.mjs`** lays out the hero and the bento in HTML and encodes them as WebP. It also renders the two "How it
-   works" parts, the console panel and the phone, tilted toward each other with CSS 3D, and measures where the line
-   attaches (`.cache/parts/`).
+   (`.cache/shots/`), and the four whole screens of the grid (`SCREENS`). The configuration-editor crops come from
+   real clicks on Default's Security settings. README images show the newest release everywhere (`versions.mjs`, from
+   the git tags): the console runs it and is up to date. The shared fixtures keep their own versions for the parity
+   tests, and a shot page that still shows one of them fails the capture.
+2. **`compose.mjs`** lays out the hero, the bento and the screen grid in HTML and encodes them as WebP. It also
+   renders the two "How it works" parts, the console panel and the phone, tilted toward each other with CSS 3D, and
+   measures where the line attaches (`.cache/parts/`).
 3. **`svg/build.py`** writes the three SVGs. `svg/kit.py` has the shared pieces: outlined text, the console's colour
    tokens, its status components (StatusDot, StatusPill, Card) drawn as vectors, the engraved background grid and a
    keyframe helper.

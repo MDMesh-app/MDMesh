@@ -1,17 +1,18 @@
 // Step 1: capture the console crops the README images are built from, at 2x, in light and dark, from the REAL
 // built SPA (web/dist) answered by the screenshot harness's fixtures (scripts/shots/harness.mjs).
 //
-// Output (.cache/shots/): screen-overview-<theme>.png (1440x900 viewport) and one PNG per card, clipped to its
-// DOM box: attention, sync, enroll, remote, rollout, cfg (Security card after three real edits), cfgbar (the
-// sticky "3 unsaved changes · Save and apply" bar). Card sizes in CSS px go to .cache/shots/cards.json.
+// Output (.cache/shots/): screen-<name>-<theme>.png, one per page in SCREENS (1440x900 viewport), and one PNG per
+// card, clipped to its DOM box: attention, sync, enroll, remote, rollout, cfg (Security card after three real
+// edits), cfgbar (the sticky "3 unsaved changes · Save and apply" bar). Card sizes in CSS px go to
+// .cache/shots/cards.json.
 // The sample versions are overridden for the README (versions.mjs); a page that still shows an old one fails.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fx, newContext, startServer, DIST } from '../shots/harness.mjs';
+import { fx, appsFx, newContext, startServer, DIST } from '../shots/harness.mjs';
 import { SHOTS, THEMES, launch, closeBrowser } from './common.mjs';
 import { applyReadmeVersions, STALE } from './versions.mjs';
 
-applyReadmeVersions(fx); // README-only sample versions (see versions.mjs)
+applyReadmeVersions(fx, appsFx); // README-only sample versions (see versions.mjs)
 
 if (!fs.existsSync(path.join(DIST, 'index.html'))) {
   console.error('web/dist not found: run `npm run build` in web/ first (or ./generate.sh --build).');
@@ -19,6 +20,9 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
 }
 
 const cards = {};
+
+// Whole screens: the Overview for the hero, the rest for the README's screen grid (compose.mjs SCREEN_GRID).
+const SCREENS = [['overview', '/'], ['devices', '/devices'], ['device', '/devices/WH-SCAN-07'], ['configuration', '/configurations/4'], ['apps', '/apps']];
 
 async function open(browser, theme, route, height) {
   const ctx = await newContext(browser, fx.user, { theme, viewport: { width: 1440, height }, deviceScaleFactor: 2, blockGoogleFonts: true });
@@ -59,6 +63,7 @@ async function clip(page, name, theme, box) {
   cards[name] = { w: box.width, h: box.height };
 }
 
+// Buttons are matched by innerText, the text on show: a Button with a pendingLabel also holds that label, hidden.
 /** Click the segmented option `option` in the setting row titled `title` (a real UI edit). */
 function pick(page, title, option) {
   return page.evaluate(([title, option]) => {
@@ -66,7 +71,7 @@ function pick(page, title, option) {
     let row = label;
     for (let i = 0; i < 8 && row; i++) {
       row = row.parentElement;
-      const b = [...row.querySelectorAll('button,[role=radio],label')].find((x) => x.textContent.trim() === option);
+      const b = [...row.querySelectorAll('button,[role=radio],label')].find((x) => x.innerText.trim() === option);
       if (b) { b.click(); return true; }
     }
     return false;
@@ -77,9 +82,9 @@ const { server, base } = await startServer(DIST, 47321); // a fixed port: the en
 const browser = await launch();
 try {
   for (const theme of THEMES) {
-    {
-      const { ctx, page } = await open(browser, theme, '/', 900);
-      await page.screenshot({ path: path.join(SHOTS, `screen-overview-${theme}.png`) });
+    for (const [name, route] of SCREENS) {
+      const { ctx, page } = await open(browser, theme, route, 900);
+      await page.screenshot({ path: path.join(SHOTS, `screen-${name}-${theme}.png`) });
       await ctx.close();
     }
     {
@@ -98,7 +103,7 @@ try {
       const { ctx, page } = await open(browser, theme, '/enroll', 1120);
       const card = await cardBox(page, 'Enroll the device');
       const bottom = await page.evaluate(() => {
-        const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Full screen');
+        const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Full screen');
         const steps = [...document.querySelectorAll('ol,ul')].find((l) => /Wait a few minutes/.test(l.textContent));
         return Math.max(...[btn, steps].filter(Boolean).map((e) => e.getBoundingClientRect().bottom + scrollY));
       });
@@ -130,7 +135,7 @@ try {
         const up = (el, ok) => { while (el && !ok(el)) el = el.parentElement; return el; };
         const rounded = (min) => (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 8 && el.getBoundingClientRect().width > min;
         const h = [...document.querySelectorAll('h2,h3')].find((e) => e.textContent.trim() === 'Security and restrictions');
-        const save = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save and apply');
+        const save = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Save and apply');
         return { card: box(up(h, rounded(300))), bar: box(up(save, rounded(500))), barText: up(save, rounded(500)).innerText };
       });
       if (!/3 unsaved changes/.test(geo.barText)) throw new Error(`config editor: unexpected bar "${geo.barText}"`);

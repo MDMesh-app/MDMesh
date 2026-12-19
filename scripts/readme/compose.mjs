@@ -2,6 +2,7 @@
 //   docs/readme/hero-<theme>.webp       flat cutout of the Overview screen in a soft card, with two floating
 //                                        status cards drawn with the console's own component styles
 //   docs/readme/features-<theme>.webp   the bento grid: six tiles, each a crop of one real card
+//   docs/readme/screen-<name>-<theme>.webp  one whole console screen each, for the README's screen grid
 //   .cache/parts/hiw-{console,phone}-<theme>.webp + hiw-geom.json
 //                                        the "How it works" parts, tilted toward each other with real CSS 3D,
 //                                        and the projected anchors svg/howitworks.py attaches the line to
@@ -46,6 +47,24 @@ async function webp(pngBuffer, file, quality = 86) {
   console.log('wrote', path.relative(process.cwd(), file), `${Math.round(fs.statSync(file).size / 1024)} KB`);
 }
 
+// The card a whole-screen capture sits in: a soft tile, the screen inset at (ox, oy) at `zoom` x CSS px, bleeding off
+// the right and bottom edges with fades of fadeR / fadeB px. Shared by the hero and the screen grid.
+function cutoutCSS(theme, { W, H, M, ox, oy, zoom, fadeR, fadeB }) {
+  const c = T[theme]; const dark = theme === 'dark';
+  return `
+.card{position:absolute;left:${M}px;top:${M}px;width:${W - 2 * M}px;height:${H - 2 * M}px;border-radius:32px;overflow:hidden;background:${tileBg(dark)};
+  box-shadow:0 0 0 1px ${tileRing(dark)},0 1px 0 ${dark ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.9)'} inset,0 18px 30px -22px rgba(${c.shadow},${dark ? '.7' : '.16'})}
+.card::before{content:'';position:absolute;inset:0;background:radial-gradient(1100px 600px at 88% 100%,${dark ? 'rgba(43,185,121,.10)' : 'rgba(26,167,102,.07)'},transparent 70%),
+  radial-gradient(900px 500px at 0% 0%,${dark ? 'rgba(224,151,58,.04)' : 'rgba(217,138,43,.035)'},transparent 70%)}
+.shot{position:absolute;left:${ox}px;top:${oy}px;right:0;bottom:0;border-top-left-radius:${12 * zoom}px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - ${fadeR}px),transparent calc(100% - 20px)),linear-gradient(180deg,#000 calc(100% - ${fadeB}px),transparent calc(100% - 10px));
+  -webkit-mask-composite:source-in}
+.shot img{display:block;width:${1440 * zoom}px;height:${900 * zoom}px}
+.shot .frame{position:absolute;inset:0;border-top-left-radius:${12 * zoom}px;box-shadow:inset 1px 1px 0 ${dark ? 'rgba(255,255,255,.09)' : 'rgba(21,24,29,.10)'}}
+.under{position:absolute;left:${ox}px;top:${oy}px;right:0;bottom:0;border-top-left-radius:${12 * zoom}px;box-shadow:-10px -6px 60px -10px rgba(${c.shadow},${dark ? '.6' : '.12'});
+  -webkit-mask-image:linear-gradient(90deg,#000 50%,transparent),linear-gradient(180deg,#000 50%,transparent);-webkit-mask-composite:source-in}`;
+}
+
 // ---------- 1. hero: the Overview screen as a flat cutout, with two floating console status cards ----------
 function heroHTML(theme) {
   const c = T[theme]; const dark = theme === 'dark';
@@ -58,18 +77,7 @@ function heroHTML(theme) {
 .sdot{display:inline-block;width:${8 * k}px;height:${8 * k}px;background:${c.warn};border-radius:${k}px;transform:rotate(45deg)}
 .okb{display:inline-flex;align-items:center;gap:${6 * k}px;padding:${k}px ${9 * k}px;border:${k}px solid ${c.okLine};background:${c.okSoft};color:${c.okInk};border-radius:999px;font-size:${12.5 * k}px;font-weight:500}`;
   const check = `<svg viewBox="0 0 16 16" width="${12 * k}" height="${12 * k}"><path d="M3.5 8.2l2.9 2.9L12.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const css = `${gridCSS(theme, { recede: 14, mask: 'ellipse 60% 70% at 62% 62%' })}${card}
-.card{position:absolute;left:${M}px;top:${M}px;width:${W - 2 * M}px;height:${H - 2 * M}px;border-radius:32px;overflow:hidden;background:${tileBg(dark)};
-  box-shadow:0 0 0 1px ${tileRing(dark)},0 1px 0 ${dark ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.9)'} inset,0 18px 30px -22px rgba(${c.shadow},${dark ? '.7' : '.16'})}
-.card::before{content:'';position:absolute;inset:0;background:radial-gradient(1100px 600px at 88% 100%,${dark ? 'rgba(43,185,121,.10)' : 'rgba(26,167,102,.07)'},transparent 70%),
-  radial-gradient(900px 500px at 0% 0%,${dark ? 'rgba(224,151,58,.04)' : 'rgba(217,138,43,.035)'},transparent 70%)}
-.shot{position:absolute;left:${ox}px;top:${oy}px;right:0;bottom:0;border-top-left-radius:${12 * zoom}px;overflow:hidden;
-  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 360px),transparent calc(100% - 20px)),linear-gradient(180deg,#000 calc(100% - 300px),transparent calc(100% - 10px));
-  -webkit-mask-composite:source-in}
-.shot img{display:block;width:${1440 * zoom}px;height:${900 * zoom}px}
-.shot .frame{position:absolute;inset:0;border-top-left-radius:${12 * zoom}px;box-shadow:inset 1px 1px 0 ${dark ? 'rgba(255,255,255,.09)' : 'rgba(21,24,29,.10)'}}
-.under{position:absolute;left:${ox}px;top:${oy}px;right:0;bottom:0;border-top-left-radius:${12 * zoom}px;box-shadow:-10px -6px 60px -10px rgba(${c.shadow},${dark ? '.6' : '.12'});
-  -webkit-mask-image:linear-gradient(90deg,#000 50%,transparent),linear-gradient(180deg,#000 50%,transparent);-webkit-mask-composite:source-in}`;
+  const css = `${gridCSS(theme, { recede: 14, mask: 'ellipse 60% 70% at 62% 62%' })}${card}${cutoutCSS(theme, { W, H, M, ox, oy, zoom, fadeR: 360, fadeB: 300 })}`;
   // The floating cards repeat what the screen says (2 devices need attention) and show the newest release, verified.
   const body = `<div class="card"><div class="sg"></div><div class="sgv"></div><div class="under"></div>
   <div class="shot"><img src="${shot('screen-overview', theme)}"><div class="frame"></div></div>
@@ -78,7 +86,17 @@ function heroHTML(theme) {
   return page(theme, W, H, css, body);
 }
 
-// ---------- 2. features: the bento grid ----------
+// ---------- 2. the screen grid: one whole console screen per image, shown two to a row in the README ----------
+const SCREEN_GRID = ['devices', 'device', 'configuration', 'apps'];
+function screenHTML(theme, name) {
+  const W = 1600, H = 1000;
+  const css = `${gridCSS(theme, { mask: 'ellipse 60% 70% at 62% 62%' })}${cutoutCSS(theme, { W, H, M: 16, ox: 72, oy: 72, zoom: 1.4, fadeR: 240, fadeB: 200 })}`;
+  const body = `<div class="card"><div class="sg"></div><div class="sgv"></div><div class="under"></div>
+  <div class="shot"><img src="${shot(`screen-${name}`, theme)}"><div class="frame"></div></div></div>`;
+  return page(theme, W, H, css, body);
+}
+
+// ---------- 3. features: the bento grid ----------
 // Tile layout on a 2400x1500 canvas. img: k = card, z = zoom (x CSS px; the captures are 2x, so z <= 2 stays crisp),
 // x/y = position in the tile, cy = card CSS offset shown at the crop's top, ch = visible CSS height,
 // fadeR/fadeB/fadeT = soft bleed edges, yb = distance from the tile's bottom, float = lifted shadow.
@@ -144,7 +162,7 @@ function featuresHTML(theme) {
   return page(theme, 2400, 1500, css, body);
 }
 
-// ---------- 3. "How it works" parts ----------
+// ---------- 4. "How it works" parts ----------
 // The agent's status screen (agent-android/app/.../StatusActivity.kt buildUi): INK background, 28/40dp padding,
 // "MDMesh" 30sp bold SIGNAL, "Device agent" 14sp MUTED, then label (11sp FAINT, 0.10em) + value pairs with a 16dp
 // spacer, and "Managed by MDMesh" 12sp centred. 1 CSS px = 1 dp here. Values are the sample device WH-SCAN-07.
@@ -241,7 +259,8 @@ async function hiwParts() {
 
 try {
   for (const theme of THEMES) {
-    for (const [name, html, w, h] of [['hero', heroHTML(theme), 2400, 1300], ['features', featuresHTML(theme), 2400, 1500]]) {
+    const screens = SCREEN_GRID.map((s) => [`screen-${s}`, screenHTML(theme, s), 1600, 1000]);
+    for (const [name, html, w, h] of [['hero', heroHTML(theme), 2400, 1300], ['features', featuresHTML(theme), 2400, 1500], ...screens]) {
       const p = await openPage(`${name}-${theme}`, html, { w, h, scale: 1 });
       const png = await p.screenshot({ omitBackground: true });
       await p.close();

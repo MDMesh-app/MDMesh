@@ -96,7 +96,7 @@ Third-party fonts bundled with the web console (web/):
 -------------------------------------------------------------------------
 Third-party artwork in the documentation (docs/):
 
-  The heading icons in docs/icons/ are from Lucide (https://lucide.dev),
+  The icons in docs/icons/ are from Lucide (https://lucide.dev),
   Copyright (c) 2026 Lucide Icons and Contributors, licensed under the ISC
   License; the icons Lucide derived from Feather are Copyright (c)
   2013-present Cole Bemis, licensed under the MIT License. MDMesh

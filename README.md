@@ -23,7 +23,7 @@
 
 </div>
 
-## <a id="is-mdmesh-for-you"></a><a id="why-mdmesh"></a>■ Why MDMesh<img src="docs/icons/smartphone.svg" width="27" height="20" hspace="6" alt="">
+## <a id="is-mdmesh-for-you"></a><a id="why-mdmesh"></a>■ Why MDMesh
 
 MDMesh manages the phones and tablets your organization owns: kiosks, scanners, field devices. It runs on your own
 server, and a device enrolls by scanning a QR code.
@@ -51,7 +51,7 @@ The agent protocol only ever adds fields, and a test in CI checks it, so devices
 **It fits when** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
 enroll. Personal phones, work profiles and Google Play management aren't supported.
 
-## ■ Features<img src="docs/icons/layout-grid.svg" width="27" height="20" hspace="6" alt="">
+## ■ Features
 
 <p align="center">
 <picture>
@@ -84,7 +84,7 @@ You supply the apps as APKs. The Play Store stays on the devices, but to push a 
 The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGURATIONS.md) and [kiosk mode](docs/KIOSK.md) cover
 each feature in full.
 
-## ■ How it works<img src="docs/icons/workflow.svg" width="27" height="20" hspace="6" alt="">
+## ■ How it works
 
 <p align="center">
 <picture>
@@ -95,7 +95,7 @@ each feature in full.
 
 <p align="center">You save a configuration, the server wakes its devices, and each one reports what it applied.</p>
 
-## ■ Architecture<img src="docs/icons/network.svg" width="27" height="20" hspace="6" alt="">
+## ■ Architecture
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/architecture-dark.svg">
@@ -109,7 +109,7 @@ WebSocket open, so the server can wake them.
 
 <p align="center"><a href="STRUCTURE.md">STRUCTURE.md</a> maps the code, and <a href="docs/agent-architecture.md">the agent's internals</a> cover the device side.</p>
 
-## <a id="enroll-a-device"></a>■ Quick start<img src="docs/icons/rocket.svg" width="27" height="20" hspace="6" alt="">
+## <a id="enroll-a-device"></a>■ Quick start
 
 On a Linux host with Docker and a domain:
 
@@ -123,7 +123,7 @@ run. Then it starts everything and prints the console's address and a temporary 
 Sign in, open **Enroll**, and scan its QR code from a factory-reset phone. [DEPLOY.md](DEPLOY.md#which-install-is-for-me)
 covers the other installs and [enrolling devices](DEPLOY.md#first-login-and-enrolling-devices) step by step.
 
-## <a id="-roadmap"></a><a id="start-here"></a><a id="documentation"></a>■ Documentation<img src="docs/icons/book-open.svg" width="27" height="20" hspace="6" alt="">
+## <a id="-roadmap"></a><a id="start-here"></a><a id="documentation"></a>■ Documentation
 
 | Run it | Use it | Build on it |
 |---|---|---|

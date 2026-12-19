@@ -149,6 +149,7 @@ dependencies {
 
     implementation(project(":proto"))
     implementation(project(":core"))
+    implementation(project(":sim-inventory"))
     implementation(project(":policy"))
     implementation(project(":oem"))
     implementation(project(":kiosk"))

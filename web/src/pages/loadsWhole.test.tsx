@@ -73,6 +73,17 @@ describe('the Overview', () => {
     expect(attention().getByText('All clear')).toBeTruthy();
   });
 
+  it('holds an offline device’s row briefly for the sync check, so the check’s rows don’t land above it later', async () => {
+    const { asked, release } = overview('/syncSummary', { ...DEVICE, lastUpdate: Date.now() - 3 * 86_400_000 });
+    await asked();
+    await screen.findByText(/device enrolled/, undefined, LOAD);
+    expect(attention().getByRole('status').textContent).toBe('Loading devices that need attention');
+    expect(attention().queryByRole('link', { name: /WH-1/ })).toBeNull();
+    release();
+    await settled();
+    expect(attention().getByRole('link', { name: /WH-1/ })).toBeTruthy();
+  });
+
   it('shows an offline device’s row while the sync check hangs, rather than hold it behind the check', async () => {
     const { asked, release } = overview('/syncSummary', { ...DEVICE, lastUpdate: Date.now() - 3 * 86_400_000 });
     await asked();

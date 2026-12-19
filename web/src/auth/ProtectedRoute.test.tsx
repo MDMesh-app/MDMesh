@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { AuthUser } from '../api/auth';
+import { apiClient } from '../api/client';
 import { renderInConsole, ROLES, settled, stubApi } from '../test/console';
 import { useAuth } from './AuthContext';
 import { ProtectedRoute } from './ProtectedRoute';
@@ -43,6 +44,24 @@ describe('ProtectedRoute: sign-in redirects', () => {
     stubApi((path) => path.endsWith('/rest/private/users/current') ? ROLES.admin : null);
     renderProtectedDevice(ROLES.admin);
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('status')).textContent).toBe('/login');
+    await settled();
+  });
+
+  it('drops it too when a poll is refused while the sign-out is still in flight', async () => {
+    const api = stubApi((path) => path.endsWith('/rest/private/users/current') ? ROLES.admin : null);
+    renderProtectedDevice(ROLES.admin);
+    const button = await screen.findByRole('button', { name: 'Sign out' });
+    await settled();
+    let answerSignOut!: () => void;
+    api.mockImplementationOnce(() => new Promise((r) => {
+      answerSignOut = () => r(new Response(null, { status: 200 }));
+    }));
+    fireEvent.click(button);
+    // The server has already ended the session, so a poll still out is refused before the sign-out answers.
+    api.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await act(() => apiClient.get('/private/devices/1').catch(() => undefined));
+    act(() => answerSignOut());
     expect((await screen.findByRole('status')).textContent).toBe('/login');
     await settled();
   });

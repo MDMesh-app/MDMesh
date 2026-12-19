@@ -56,8 +56,8 @@ export default defineConfig(({ mode }) => {
                 test: /node_modules[\\/](mdast-util-[^\\/]+|micromark[^\\/]*|decode-named-character-reference|character-entities|devlop|unist-util-[^\\/]+)[\\/]/,
                 priority: 2,
               },
-              // Radix's Select and Popover are for forms and filters, not the shell: their own chunks load with the
-              // first page that shows one, so the shell (menus, dialogs, tooltips) doesn't carry them.
+              // Radix's Select and Popover are for forms and filters, not the shell (menus, dialogs, tooltips): their
+              // own chunks load with the first page that imports the ui/ barrel (Login and Overview do), not the shell.
               { name: 'radix-select', test: /node_modules[\\/]@radix-ui[\\/]react-select[\\/]/, priority: 2 },
               { name: 'radix-popover', test: /node_modules[\\/]@radix-ui[\\/]react-popover[\\/]/, priority: 2 },
               { name: 'vendor', test: /node_modules[\\/]/, priority: 1 },

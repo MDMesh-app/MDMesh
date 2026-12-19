@@ -1,12 +1,11 @@
-import { createElement, Fragment, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createElement, Fragment, Suspense, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
 import { serverAddress } from '../api/client';
 import { roleLabel } from '../auth/roleLabel';
-import type { NavItemContribution } from '../ext/types';
-import { ChangePasswordModal } from '../pages/settings/ChangePasswordModal';
+import { lazyComponent, type NavItemContribution } from '../ext/types';
 import { THEME_PREFERENCES, themeMessages, useTheme, type ThemePreference } from './theme';
 import type { UpdateStatus } from '../api/updates';
 import { useSupervisor } from '../data/useSupervisor';
@@ -201,6 +200,9 @@ function hostOf(address: string): string {
   }
 }
 
+// Its own chunk: the dialog pulls in the ui/ barrel (and Radix Select and Popover), which the shell doesn't need.
+const ChangePasswordModal = lazyComponent(() => import('../pages/settings/ChangePasswordModal'), 'ChangePasswordModal');
+
 /**
  * The signed-in user's row (name and role), and its menu: the server you are signed in to, the theme (Light, Dark,
  * or Match system, as in Settings), Change password and Sign out.
@@ -299,7 +301,9 @@ function AccountMenu() {
           </DM.Content>
         </DM.Portal>
       </DM.Root>
-      <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
+      <Suspense fallback={null}>
+        <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
+      </Suspense>
     </>
   );
 }

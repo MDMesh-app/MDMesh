@@ -15,6 +15,8 @@ const app = (id: number, name: string, more: Partial<Application>) =>
   ({ id, name, pkg: `com.acme.app${id}`, type: 'app', system: false, ...more }) as Application;
 const LIBRARY = [
   app(1, 'Agent', { url: `${HOST}/files/agent.apk` }),
+  // Uploaded per-CPU APKs and no universal one: still an upload.
+  app(8, 'Scanner', { urlArmeabi: `${HOST}/files/scanner-armeabi.apk`, urlArm64: `${HOST}/files/scanner-arm64.apk` }),
   app(2, 'Chrome', { url: 'https://cdn.example/chrome.apk' }),
   app(3, 'Organic Maps', { url: 'https://f-droid.org/repo/app.organicmaps_1.apk' }),
   app(4, 'DataWedge', { parts: JSON.stringify([{ url: `${HOST}/files/a.apk` }, { url: `${HOST}/files/b.apk` }]) }),
@@ -48,6 +50,7 @@ describe('app sources', () => {
     const badge = (name: string) => dialog.getByText(name).closest('label')?.lastElementChild?.textContent;
     expect(Object.fromEntries([...LIBRARY, WEB].map((a) => [a.name, badge(a.name)]))).toEqual({
       Agent: 'Uploaded',
+      Scanner: 'Uploaded',
       Chrome: 'Link',
       'Organic Maps': 'F-Droid',
       DataWedge: 'Split bundle',
@@ -63,14 +66,14 @@ describe('app sources', () => {
     await settled();
     const tabs = within(screen.getByRole('radiogroup', { name: 'Source' }));
     expect(tabs.getAllByRole('radio').map((t) => t.textContent)).toEqual([
-      'Uploaded 1',
+      'Uploaded 2',
       'Link 1',
       'Split bundle 1',
       'F-Droid 1',
       'System 2',
     ]);
     const listed = () => within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('checkbox').map((c) => c.closest('label')?.textContent);
-    expect(listed()).toEqual([expect.stringContaining('Agent')]);
+    expect(listed()).toEqual([expect.stringContaining('Agent'), expect.stringContaining('Scanner')]);
     fireEvent.click(tabs.getByRole('radio', { name: /Link/ }));
     expect(listed()).toEqual([expect.stringContaining('Chrome')]);
   });

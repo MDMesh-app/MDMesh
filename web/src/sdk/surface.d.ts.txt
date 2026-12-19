@@ -83,6 +83,8 @@ export interface Application {
     commonApplication?: boolean;
     deletionProhibited?: boolean;
     parts?: string;
+    urlArmeabi?: string;
+    urlArm64?: string;
 }
 
 // ---- api/client ----

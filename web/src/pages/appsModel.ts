@@ -69,12 +69,14 @@ export type AppSource = LibrarySource | 'system' | 'web';
 export const APP_SOURCE_LABEL: Record<AppSource, string> = { ...SOURCE_LABEL, system: 'System', web: 'Web app' };
 
 /**
- * The one app classifier, for pickers as well as the Library. An app with no APK and no parts counts as System: as for
- * a system app, MDMesh has nothing to install.
+ * The one app classifier, for pickers as well as the Library. A version with only per-CPU APKs is named by where they
+ * are, as a universal APK is. An app with no APK of any kind and no parts counts as System: as for a system app, MDMesh
+ * has nothing to install.
  */
 export function appSourceOf(app: Application, baseUrl: string | null): AppSource {
-  const nothingToInstall = !app.url && partCount(app.parts) === 0;
-  return systemOrWeb(app) ?? (nothingToInstall ? 'system' : sourceOf(app, baseUrl).kind);
+  const url = app.url || app.urlArm64 || app.urlArmeabi;
+  const nothingToInstall = !url && partCount(app.parts) === 0;
+  return systemOrWeb(app) ?? (nothingToInstall ? 'system' : sourceOf({ ...app, url }, baseUrl).kind);
 }
 
 /** An app MDMesh doesn't host and that has no stored SHA-256: devices refuse to install it. */

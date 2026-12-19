@@ -31,6 +31,9 @@ export interface Application {
   /** Split-bundle parts as a raw JSON string `[{url,sha256,name}]` (server stores it as text);
    *  present only for multi-part bundles. Use JSON.parse to read, JSON.stringify to send. */
   parts?: string;
+  /** The latest version's per-CPU APKs: a version can have these instead of a universal one (`url`). */
+  urlArmeabi?: string;
+  urlArm64?: string;
 }
 
 export interface ApplicationVersion {

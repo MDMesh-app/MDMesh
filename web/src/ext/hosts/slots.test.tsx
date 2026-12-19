@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../api/auth';
+import { ACTION_TEMPLATES } from '../../api/commands';
 import { AppRoutes } from '../../App';
 import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
 import demo from '../__fixtures__/demo';
@@ -304,6 +305,19 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
     expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Delete']);
+  });
+
+  it('names the row menu’s Lock and Ring, and marks their danger, as the action registry does', async () => {
+    open('/devices', { registry: registryOf() });
+    await main().findByRole('link', { name: /Front desk/ });
+    await settled();
+    const menu = await openMenu('WH-1');
+    const registry = ACTION_TEMPLATES.filter((t) => t.key === 'lock' || t.key === 'ring').map((t) => [t.label, !!t.danger]);
+    expect(registry).toEqual([['Ring', false], ['Lock', true]]);
+    const shown = registry.map(([label]) => [label, menu.getByRole('menuitem', { name: String(label) }).classList.contains('is-danger')]);
+    expect(shown).toEqual(registry);
+    fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
+    await settled();
   });
 
   it('places an extension column among core’s, and sorts by its value', async () => {

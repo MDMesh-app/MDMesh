@@ -123,16 +123,16 @@ export interface Configuration {
  * Every configuration's columns — same endpoint as the list. A row has no `files`, `applicationSettings`,
  * `applicationUsageParameters`, `extensions` or assigned `applications`, so never save one: edit from getConfiguration.
  */
-export async function getConfigurations(): Promise<Configuration[]> {
-  return apiClient.get<Configuration[]>('/private/configurations/search');
+export async function getConfigurations(signal?: AbortSignal): Promise<Configuration[]> {
+  return apiClient.get<Configuration[]>('/private/configurations/search', signal);
 }
 
 /**
  * The server's own base URL (its `base.url` setting), which the server puts on every configuration it
  * returns. null when there is no configuration to read it from.
  */
-export async function getServerBaseUrl(): Promise<string | null> {
-  const list = await getConfigurations();
+export async function getServerBaseUrl(signal?: AbortSignal): Promise<string | null> {
+  const list = await getConfigurations(signal);
   const u = list.map((c) => c.baseUrl).find((v): v is string => typeof v === 'string' && v.trim() !== '');
   return u ?? null;
 }

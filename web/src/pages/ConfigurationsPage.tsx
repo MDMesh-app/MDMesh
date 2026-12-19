@@ -49,6 +49,7 @@ import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
 import { CopyConfigModal, DeleteConfigModal, NewConfigChooser } from './configurations/modals';
 import { devicesBlockingDelete, syncLine } from './configurations/sync';
 import type { ConfigWatch } from './configurations/watch';
+import { useHold } from '../ui/useHold';
 import './ConfigurationsPage.css';
 
 /** Custom: made on this server (by any admin), as opposed to the built-in templates the server seeds. */
@@ -228,16 +229,10 @@ export function ConfigurationsPage() {
   const listing = configs === null && error === null;
 
   // The cards land once, in their final order: they wait for the device counts they sort by, for 2s at most.
-  const listed = configs !== null;
-  const [waitedForCounts, setWaitedForCounts] = useState(false);
-  useEffect(() => {
-    if (!listed) return;
-    const t = window.setTimeout(() => setWaitedForCounts(true), 2000);
-    return () => window.clearTimeout(t);
-  }, [listed]);
+  const countsHold = useHold(configs !== null && !syncLoaded);
 
   let body: ReactNode = null;
-  if (configs === null || (configs.length > 0 && !syncLoaded && !waitedForCounts)) {
+  if (configs === null || (configs.length > 0 && countsHold)) {
     body = error !== null ? null : (
       <div role="status">
         <span className="v2-visually-hidden">Loading configurations</span>

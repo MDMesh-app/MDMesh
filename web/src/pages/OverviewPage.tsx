@@ -52,6 +52,7 @@ import type { SyncCheck } from '../data/fleetHealth';
 import { wipedOnlyLine } from './configurations/sync';
 import { bucketOf, reasonFor, topReason, type ConfigIssue } from './overview/attention';
 import { useOverviewData, type ActivityItem, type OverviewData } from './overview/useOverviewData';
+import { useHold } from '../ui/useHold';
 import './OverviewPage.css';
 
 /** Rows in "Needs attention" and "Recent activity". */
@@ -110,11 +111,13 @@ export function OverviewPage() {
   const extensionStats = useHasExtensionStats();
 
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
+  // The rollout's slot holds briefly for its answer; one that hangs leaves the slot to the cards that are in.
+  const rolloutHold = useHold(data.rollout === undefined);
   const core = {
     sync: <SyncStat summary={data.summary} failed={data.summaryFailed} />,
     // Its slot holds a skeleton until the first answer, so a running rollout doesn't push in after the page draws.
     rollout:
-      data.rollout === undefined ? (
+      rolloutHold ? (
         <StatCell label="Agent rollout" value={<Skeleton width="3ch" />} notes={[{ text: <Skeleton width="12ch" /> }]} />
       ) : data.rollout ? (
         <RolloutStat rollout={data.rollout} update={data.update} />
@@ -448,6 +451,7 @@ function NeedsAttention({
     };
   });
 
+  const syncHold = useHold(syncCheck === 'pending');
   let body: ReactNode;
   const skeleton = <SkeletonRows count={5} label="Loading devices that need attention" />;
   if (loading) body = skeleton;
@@ -469,17 +473,19 @@ function NeedsAttention({
         Every enrolled device was wiped.
       </EmptyState>
     );
-  // The first sync check adds rows (configurations that didn't apply), above the offline ones: until it answers, the
-  // list stays a skeleton, so it lands once.
-  else if (syncCheck === 'pending') body = skeleton;
+  // With nothing offline, the first sync check decides between rows and "All clear": the skeleton holds briefly for it.
+  // Offline rows the device list already gives never wait for it; its rows join them as they come.
+  else if (items.length === 0 && syncHold) body = skeleton;
   else if (items.length === 0)
     body = (
       <EmptyState bare icon={<IconCheck />} title={syncCheck === 'complete' ? 'All clear' : 'All online'}>
         {syncCheck === 'complete'
           ? 'Every device is online and in sync.'
-          : syncCheck === 'failed'
-            ? 'Every device is online. Configuration sync could not be checked.'
-            : 'Every device is online. Configuration sync was only partly checked.'}
+          : syncCheck === 'pending'
+            ? 'Every device is online. Checking configuration sync'
+            : syncCheck === 'failed'
+              ? 'Every device is online. Configuration sync could not be checked.'
+              : 'Every device is online. Configuration sync was only partly checked.'}
       </EmptyState>
     );
   else body = <AttentionList aria-label="Devices that need attention" items={items} />;
@@ -491,7 +497,7 @@ function NeedsAttention({
         title="Needs attention"
         titleId="v2-ov-att"
         actions={
-          !loading && syncCheck !== 'pending' && rows.length > 0 ? (
+          !loading && rows.length > 0 ? (
             <CountMeta shown={shown.length} total={rows.length} to={`${paths.devices}?status=attention`} />
           ) : null
         }

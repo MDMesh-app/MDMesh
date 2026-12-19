@@ -8,20 +8,24 @@ import { renderInConsole, settled, stubApi } from '../test/console';
 
 const LOAD = { timeout: 10_000 };
 
-/** Answers through `data`, except the path ending in `held`, which waits for `release()`. */
-function openHolding(path: string, held: string, data: (p: string) => unknown) {
+/** Answers through `data`, except the path ending in `held` (its first call only, with `once`), which waits for `release()`. */
+function openHolding(path: string, held: string, data: (p: string) => unknown, once = false) {
   const api = stubApi((url) => data(new URL(url, 'http://console').pathname.replace('/rest/private', '')));
   const answer = api.getMockImplementation()!;
   let release = () => {};
+  let holds = 0;
   api.mockImplementation((input, init) =>
-    new URL(String(input), 'http://console').pathname.endsWith(held)
+    new URL(String(input), 'http://console').pathname.endsWith(held) && !(once && holds++ > 0)
       ? new Promise<Response>((done) => (release = () => done(answer(input, init))))
       : answer(input, init),
   );
   renderInConsole(<AppRoutes />, { path });
   const asked = () => waitFor(() => expect(api.mock.calls.some(([url]) => String(url).includes(held))).toBe(true));
-  return { asked, release: () => release() };
+  return { api, asked, release: () => release() };
 }
+
+/** Past the 2s a part may hold its place for (ui/useHold). */
+const PAST_HOLD = { timeout: 4000 };
 
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 const counts = (c: Partial<Record<'total' | 'updated' | 'pending' | 'outstanding' | 'ineligible', number>>) => ({
@@ -69,15 +73,21 @@ describe('the Overview', () => {
     expect(attention().getByText('All clear')).toBeTruthy();
   });
 
-  it('holds an offline device’s row too until the sync check answers, so its rows land at once', async () => {
+  it('shows an offline device’s row while the sync check hangs, rather than hold it behind the check', async () => {
     const { asked, release } = overview('/syncSummary', { ...DEVICE, lastUpdate: Date.now() - 3 * 86_400_000 });
     await asked();
-    await screen.findByText(/device enrolled/, undefined, LOAD);
-    expect(attention().getByRole('status').textContent).toBe('Loading devices that need attention');
-    expect(attention().queryByRole('link', { name: /WH-1/ })).toBeNull();
+    expect(await within(await screen.findByRole('region', { name: 'Needs attention' }, LOAD)).findByRole('link', { name: /WH-1/ }, LOAD)).toBeTruthy();
     release();
     await settled();
-    expect(attention().getByRole('link', { name: /WH-1/ })).toBeTruthy();
+  });
+
+  it('holds an online fleet’s list only briefly when the sync check hangs, then says what it knows', async () => {
+    const { asked, release } = overview('/syncSummary');
+    await asked();
+    expect(await within(await screen.findByRole('region', { name: 'Needs attention' }, LOAD)).findByText('All online', undefined, PAST_HOLD)).toBeTruthy();
+    expect(attention().queryByRole('status')).toBeNull();
+    release();
+    await settled();
   });
 });
 
@@ -99,6 +109,41 @@ describe('the Apps library', () => {
     expect(screen.queryByText('com.acme.scanner')).toBeNull();
     expect(screen.queryByText(/has no SHA-256 checksum/)).toBeNull();
     release();
+    await screen.findByText('com.acme.scanner', undefined, LOAD);
+    await settled();
+    expect(screen.queryByText(/has no SHA-256 checksum/)).toBeNull();
+  });
+
+  const library = (p: string) => {
+    if (p === '/applications/search') return [HOSTED];
+    if (p === '/configurations/search') return [{ id: 3, name: 'Desk', baseUrl: 'https://mdm.example' }];
+    if (p.startsWith('/applications/configurations/')) return [];
+    return null;
+  };
+
+  it('draws the table when the server’s address hangs, after a brief hold', async () => {
+    const { asked, release } = openHolding('/apps', '/configurations/search', library);
+    await asked();
+    expect(await screen.findByText('com.acme.scanner', undefined, PAST_HOLD)).toBeTruthy();
+    release();
+    await settled();
+  });
+
+  it('Retry drops a hung question for the server’s address and asks again', async () => {
+    let failList = true;
+    const { api, asked } = openHolding('/apps', '/configurations/search', (p) => {
+      if (p === '/applications/search' && failList) {
+        failList = false;
+        throw new Error('offline');
+      }
+      return library(p);
+    }, true);
+    await asked();
+    const searches = () => api.mock.calls.filter(([url]) => String(url).includes('/configurations/search'));
+    (await screen.findByRole('button', { name: 'Retry' }, LOAD)).click();
+    await waitFor(() => expect(searches()).toHaveLength(2), LOAD);
+    expect(searches()[0][1]?.signal?.aborted).toBe(true);
+    // The second answer is in: the app on the server's own address needs no checksum.
     await screen.findByText('com.acme.scanner', undefined, LOAD);
     await settled();
     expect(screen.queryByText(/has no SHA-256 checksum/)).toBeNull();

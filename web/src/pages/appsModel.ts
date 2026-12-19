@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAppConfigLinks, listApplications, systemOrWeb, type Application } from '../api/applications';
 import { getServerBaseUrl } from '../api/configurations';
+import { useHold } from '../ui/useHold';
 import { isDeployableLibraryApp, isHostedHere } from '../data/apps';
 import { apiErrorText } from '../api/errorText';
 
@@ -100,27 +101,30 @@ export interface LibraryState {
 
 /**
  * The server's base.url, which decides which APK URLs it hosts (and hashes itself): undefined until read, null when
- * there is none or it couldn't be read.
+ * there is none or it couldn't be read. Until it is read, a change of `retry` drops the question asked and asks again,
+ * so a Retry recovers from an answer that never came.
  */
-export function useServerBaseUrl(): string | null | undefined {
+export function useServerBaseUrl(retry = 0): string | null | undefined {
   const [baseUrl, setBaseUrl] = useState<string | null>();
+  const known = baseUrl !== undefined;
   useEffect(() => {
-    let cancelled = false;
-    getServerBaseUrl()
-      .then((u) => !cancelled && setBaseUrl(u))
-      .catch(() => !cancelled && setBaseUrl(null));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (known) return;
+    const ask = new AbortController();
+    getServerBaseUrl(ask.signal)
+      .then(setBaseUrl)
+      .catch(() => !ask.signal.aborted && setBaseUrl(null));
+    return () => ask.abort();
+  }, [retry, known]);
   return baseUrl;
 }
 
 export function useLibrary(): LibraryState {
   const [apps, setAppsState] = useState<Application[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const baseUrl = useServerBaseUrl();
   const [tick, setTick] = useState(0);
+  const baseUrl = useServerBaseUrl(tick);
+  // The table waits briefly for the base URL, so a checksum notice doesn't come and go; one that hangs doesn't hold it.
+  const baseUrlHold = useHold(baseUrl === undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,7 +148,7 @@ export function useLibrary(): LibraryState {
     setAppsState((cur) => (cur ? update(cur) : cur));
   }, []);
 
-  return { apps: baseUrl === undefined ? null : apps, error, baseUrl: baseUrl ?? null, reload, setApps };
+  return { apps: baseUrlHold ? null : apps, error, baseUrl: baseUrl ?? null, reload, setApps };
 }
 
 /** The source tabs the role has something to do on, besides the Library (which every role with the page sees). */

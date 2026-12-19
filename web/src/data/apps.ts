@@ -1,6 +1,6 @@
 // App library rules for the Apps pages: what a library app installs, which URLs this server hosts (and hashes
 // itself), what the Deploy list offers, and the deploy subject the deploy dialog takes.
-import { appCategory, getVersions, type Application, type ApplicationVersion } from '../api/applications';
+import { getVersions, systemOrWeb, type Application, type ApplicationVersion } from '../api/applications';
 import { serverBaseUrl } from '../enroll/provisioning';
 
 /** An app resolved to everything needed to deploy it. */
@@ -121,9 +121,9 @@ export async function resolveApp(app: Application): Promise<DeploySubject> {
 // any it could not (e.g. still referenced elsewhere) off the Deploy list. Only `url` reaches the console.
 const HEADWIND_SEED_URL = /^https?:\/\/([^/]*\.)?h-mdm\.com\/|_HMDM_/i;
 
-/** Only uploaded apps with something to install (an APK URL or split-bundle parts) are deployable. */
+/** Only an app an admin added (no system app or web shortcut) with an APK URL or bundle parts is deployable. */
 export function isDeployableLibraryApp(app: Application): boolean {
   if (app.url && HEADWIND_SEED_URL.test(app.url)) return false;
-  return appCategory(app) === 'uploaded' && Boolean(app.url || app.parts);
+  return !systemOrWeb(app) && Boolean(app.url || app.parts);
 }
 

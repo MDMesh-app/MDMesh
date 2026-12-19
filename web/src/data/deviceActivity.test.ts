@@ -1,7 +1,7 @@
 import { createIntl } from 'react-intl';
 import { describe, expect, it } from 'vitest';
-import type { CommandHistoryItem } from '../api/commands';
-import { EVENT_LABELS, EVENT_VERBS, commandBy, eventDetail, eventLabel, eventLabelMessages } from './deviceActivity';
+import { ACTION_TEMPLATES, type CommandHistoryItem } from '../api/commands';
+import { EVENT_LABELS, EVENT_VERBS, commandBy, commandName, eventDetail, eventLabel, eventLabelMessages } from './deviceActivity';
 
 const cmd = (c: Partial<CommandHistoryItem> & { id: number | string; type: string }): CommandHistoryItem => ({ status: 'done', ...c });
 const commands = [
@@ -46,6 +46,16 @@ describe('eventDetail: commandResult', () => {
   it('keeps a detail it can’t parse as it is', () => {
     expect(eventDetail({ type: 'commandResult', detail: 'odd text' }, { commands })).toBe('odd text');
     expect(eventDetail({ type: 'commandResult', detail: null })).toBeUndefined();
+  });
+});
+
+describe('commandName', () => {
+  it('names a command as the action that sends it ("Set lock-screen message", as its button and the bulk modal say)', () => {
+    // kiosk.enter and the two modes are sent by more than one action, so they keep a name of their own.
+    const sole = ACTION_TEMPLATES.filter((t) => ACTION_TEMPLATES.filter((o) => o.request.type === t.request.type).length === 1);
+    const named = sole.filter((t) => t.request.type !== 'kiosk.enter');
+    expect(named.map((t) => commandName(t.request.type))).toEqual(named.map((t) => t.label));
+    expect(named.length).toBeGreaterThan(8);
   });
 });
 

@@ -1,7 +1,7 @@
 // Apps page model on top of the shared library rules (web/src/data/apps.ts): file types, where a library app
 // installs from, and the library loader the three sources share. No JSX.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAppConfigLinks, listApplications, type Application } from '../api/applications';
+import { getAppConfigLinks, listApplications, systemOrWeb, type Application } from '../api/applications';
 import { getServerBaseUrl } from '../api/configurations';
 import { isDeployableLibraryApp, isHostedHere } from '../data/apps';
 import { apiErrorText } from '../api/errorText';
@@ -63,6 +63,22 @@ export function sourceOf(app: Application, baseUrl: string | null): SourceInfo {
   return { kind: 'link', note: app.url ? hostOf(app.url) : '', hosted: false };
 }
 
+/** What every app list calls an app: its Library source, or System / Web app for the apps the Library leaves out. */
+export type AppSource = LibrarySource | 'system' | 'web';
+
+export const APP_SOURCE_LABEL: Record<AppSource, string> = { ...SOURCE_LABEL, system: 'System', web: 'Web app' };
+
+/**
+ * The one app classifier, for pickers as well as the Library. A version with only per-CPU APKs is named by where they
+ * are, as a universal APK is. An app with no APK of any kind and no parts counts as System: as for a system app, MDMesh
+ * has nothing to install.
+ */
+export function appSourceOf(app: Application, baseUrl: string | null): AppSource {
+  const url = app.url || app.urlArm64 || app.urlArmeabi;
+  const nothingToInstall = !url && partCount(app.parts) === 0;
+  return systemOrWeb(app) ?? (nothingToInstall ? 'system' : sourceOf({ ...app, url }, baseUrl).kind);
+}
+
 /** An app MDMesh doesn't host and that has no stored SHA-256: devices refuse to install it. */
 export function missingChecksum(app: Application, baseUrl: string | null): boolean {
   return !!app.url && !sourceOf(app, baseUrl).hosted && app.hasApkHash === false;
@@ -79,11 +95,25 @@ export interface LibraryState {
   setApps: (update: (current: Application[]) => Application[]) => void;
 }
 
+/** The server's base.url, which decides which APK URLs it hosts (and hashes itself); null until read. */
+export function useServerBaseUrl(): string | null {
+  const [baseUrl, setBaseUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getServerBaseUrl()
+      .then((u) => !cancelled && setBaseUrl(u))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return baseUrl;
+}
+
 export function useLibrary(): LibraryState {
   const [apps, setAppsState] = useState<Application[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The server's base.url decides which APK URLs it hosts (and hashes itself); null until read.
-  const [baseUrl, setBaseUrl] = useState<string | null>(null);
+  const baseUrl = useServerBaseUrl();
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -102,16 +132,6 @@ export function useLibrary(): LibraryState {
       cancelled = true;
     };
   }, [tick]);
-
-  useEffect(() => {
-    let cancelled = false;
-    getServerBaseUrl()
-      .then((u) => !cancelled && setBaseUrl(u))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const setApps = useCallback((update: (current: Application[]) => Application[]) => {

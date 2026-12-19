@@ -14,7 +14,8 @@ import {
 import { CORE_ACTION_ACCESS } from '../../ext/core/access';
 import { usePermission } from '../../ext/permissions';
 import { paths } from '../../routes';
-import { appCategory, type AppCategory, type Application } from '../../api/applications';
+import type { Application } from '../../api/applications';
+import { APP_SOURCE_LABEL, appSourceOf, useServerBaseUrl, type AppSource } from '../appsModel';
 import { CONFIG_FIELDS } from '../../data/configFields';
 import {
   AppTile,
@@ -581,11 +582,11 @@ export function KioskConfirmModal({
   );
 }
 
-const CAT_LABEL: Record<AppCategory, string> = { uploaded: 'Uploaded', system: 'System', web: 'Web apps' };
-// Web apps are not offered: configurations assign installable apps only (the editor leaves them out of the library).
-const CAT_ORDER: AppCategory[] = ['uploaded', 'system'];
+// The Apps library's sources, then System. Web apps are not offered: configurations assign installable apps only (the
+// editor leaves them out of the library).
+const CAT_ORDER: AppSource[] = ['uploaded', 'link', 'bundle', 'fdroid', 'system'];
 
-/** Searchable, categorised, multi-select app picker (classic AppPicker). Defaults to "Uploaded". */
+/** Searchable, multi-select app picker by source (classic AppPicker). Opens on the first source that has apps. */
 export function AppPickerModal({
   open,
   apps,
@@ -606,39 +607,48 @@ export function AppPickerModal({
     setWasOpen(open);
     if (open) setSession((n) => n + 1);
   }
+  // Read once with the editor, so the sources are known by the time it opens.
+  const baseUrl = useServerBaseUrl();
   return (
     <Modal open={open} onClose={onClose} title="Add apps" size="lg">
-      <PickerBody key={session} apps={apps} excludeIds={excludeIds} onAdd={onAdd} onClose={onClose} />
+      <PickerBody key={session} apps={apps} baseUrl={baseUrl} excludeIds={excludeIds} onAdd={onAdd} onClose={onClose} />
     </Modal>
   );
 }
 
 function PickerBody({
   apps,
+  baseUrl,
   excludeIds,
   onAdd,
   onClose,
 }: {
   apps: Application[];
+  baseUrl: string | null;
   excludeIds: Set<number>;
   onAdd: (apps: Application[]) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  const available = useMemo(() => apps.filter((a) => !excludeIds.has(a.id)), [apps, excludeIds]);
+  const available = useMemo(
+    () => apps.filter((a) => !excludeIds.has(a.id)).map((a) => ({ a, source: appSourceOf(a, baseUrl) })),
+    [apps, excludeIds, baseUrl],
+  );
   const counts = useMemo(() => {
-    const c: Record<AppCategory, number> = { uploaded: 0, system: 0, web: 0 };
-    for (const a of available) c[appCategory(a)]++;
+    const c: Partial<Record<AppSource, number>> = {};
+    for (const { source } of available) c[source] = (c[source] ?? 0) + 1;
     return c;
   }, [available]);
-  const tabs = CAT_ORDER.filter((c) => counts[c] > 0);
-  const [cat, setCat] = useState<AppCategory>(counts.uploaded > 0 ? 'uploaded' : (tabs[0] ?? 'uploaded'));
+  const tabs = CAT_ORDER.filter((c) => counts[c]);
+  const [chosen, setChosen] = useState<AppSource | null>(null);
+  const cat = chosen && tabs.includes(chosen) ? chosen : tabs[0];
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return available
-      .filter((a) => appCategory(a) === cat)
+      .filter(({ source }) => source === cat)
+      .map(({ a }) => a)
       .filter((a) => !needle || `${a.name} ${a.pkg}`.toLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [available, cat, q]);
@@ -664,10 +674,10 @@ function PickerBody({
         />
         {tabs.length > 0 ? (
           <Segmented
-            aria-label="Category"
+            aria-label="Source"
             value={cat}
-            onChange={setCat}
-            options={tabs.map((c) => ({ value: c, label: CAT_LABEL[c], count: counts[c] }))}
+            onChange={setChosen}
+            options={tabs.map((c) => ({ value: c, label: APP_SOURCE_LABEL[c], count: counts[c] }))}
           />
         ) : null}
       </div>

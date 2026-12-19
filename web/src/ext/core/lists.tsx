@@ -53,11 +53,12 @@ export function withCoreAppsParts(helpers: RowActionHelpers, parts: CoreAppsPart
 const editDevices = CORE_ACTION_ACCESS.editDevices;
 
 /**
- * A command sent straight from the menu, as before: no confirmation. Its toasts say "Lock queued". Greyed out
- * for a wiped device: it erased itself, so nothing would run it.
+ * A command sent straight from the menu, as before: no confirmation. Its label and danger level are the action
+ * registry's, as on the device page and in Run action, and its toasts say "Lock queued". Greyed out for a wiped
+ * device: it erased itself, so nothing would run it.
  */
-function command(id: 'lock' | 'ring', label: string): ListRowActionContribution {
-  const request = ACTION_TEMPLATES.find((t) => t.key === id)?.request;
+function command(id: 'lock' | 'ring'): ListRowActionContribution {
+  const template = ACTION_TEMPLATES.find((t) => t.key === id);
   return {
     slot: 'list.rowAction',
     list: 'devices',
@@ -65,12 +66,13 @@ function command(id: 'lock' | 'ring', label: string): ListRowActionContribution 
     order: ORDER.devicesRowAction[id],
     requires: editDevices,
     item: (device, helpers) =>
-      request
+      template
         ? {
             key: id,
-            label,
+            label: template.label,
+            ...(template.danger ? { danger: true } : {}),
             disabled: device.wipedAt != null,
-            onSelect: () => void helpers.sendCommand([device], { label, request }),
+            onSelect: () => void helpers.sendCommand([device], { label: template.label, request: template.request }),
           }
         : null,
   };
@@ -117,8 +119,8 @@ function bulk(id: 'run' | 'move' | 'delete', label: string, icon: ListBulkAction
  * their endpoint checks (core/access.ts), and the page decides per app, as before.
  */
 export const CORE_LIST_ACTIONS: readonly (ListRowActionContribution | ListBulkActionContribution)[] = [
-  command('lock', 'Lock'),
-  command('ring', 'Ring'),
+  command('lock'),
+  command('ring'),
   deviceRow('move'),
   deviceRow('delete'),
   appRow('checksum'),

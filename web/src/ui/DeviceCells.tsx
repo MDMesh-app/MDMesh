@@ -139,7 +139,7 @@ export function ConfigSync({ name, to, sync, syncLabel, layout = 'stack', classN
       {quiet ? (
         // A tap or Enter says what the dot means; a screen reader hears it as the button's name.
         <Toggletip className="v2-cfgsync__mark" label={words} content={words}>
-          <StatusDot tone={STATUS_META[sync].tone} shape="circle" size={6} />
+          <StatusDot tone={STATUS_META[sync].tone} shape={STATUS_META[sync].shape} size={6} />
         </Toggletip>
       ) : (
         <StatusText status={sync}>{syncLabel}</StatusText>

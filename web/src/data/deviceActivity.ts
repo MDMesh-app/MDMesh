@@ -1,25 +1,19 @@
 // Device activity wording shared by the Overview feed and the device page: command names, the detail line of a
 // command, and device event labels. Pure, no React.
 import { defineMessages, type IntlShape, type MessageDescriptor } from 'react-intl';
-import type { CommandHistoryItem } from '../api/commands';
+import { ACTION_TEMPLATES, type CommandHistoryItem } from '../api/commands';
 import { classifyOutcome, outcomeSummary } from './configOutcomes';
 
+// A command is named as the action that sends it (api/commands.ts ACTION_TEMPLATES), so the history says what the
+// button said. The rest have no action, or more than one: two modes each, and kiosk.enter is both Custom kiosk and
+// Return to configured kiosk.
 const COMMAND_NAMES: Record<string, string> = {
+  ...Object.fromEntries(ACTION_TEMPLATES.map((t) => [t.request.type, t.label])),
   'config.apply': 'Apply configuration',
   'config.sync': 'Sync configuration',
-  'device.lock': 'Lock',
-  'device.reboot': 'Reboot',
-  'device.wipe': 'Factory reset',
-  'device.passcodeReset': 'Reset passcode',
-  'device.alert': 'Send alert',
-  'device.lockscreenMessage': 'Lock-screen message',
-  'device.ring': 'Ring',
-  'device.ringStop': 'Stop ringing',
   'device.powerMode': 'Connection mode',
   'device.locationMode': 'Location mode',
   'kiosk.enter': 'Enter kiosk',
-  'kiosk.exit': 'Exit kiosk',
-  'kiosk.clearPinLockout': 'Clear PIN lockout',
   'app.install': 'Install app',
   'app.uninstall': 'Uninstall app',
   'apps.scan': 'Scan apps',

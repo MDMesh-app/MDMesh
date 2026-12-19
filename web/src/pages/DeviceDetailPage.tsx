@@ -1251,8 +1251,13 @@ export function DeviceDetailPage() {
               </span>
               <div className="v2-device-id__more">
                 <Tooltip content={TEMPLATE.lock.description}>
-                  <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
-                    Lock
+                  <Button
+                    variant={TEMPLATE.lock.danger ? 'danger' : undefined}
+                    icon={<IconLock />}
+                    disabled={busy || wiped}
+                    onClick={() => runAction(TEMPLATE.lock)}
+                  >
+                    {TEMPLATE.lock.label}
                   </Button>
                 </Tooltip>
                 {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
@@ -1265,15 +1270,16 @@ export function DeviceDetailPage() {
                     // While a command is sending, only the commands wait: All actions is navigation.
                     {
                       key: 'ring',
-                      label: 'Ring',
+                      label: TEMPLATE.ring.label,
                       icon: <IconRing />,
                       disabled: busy,
                       onSelect: () => runAction(TEMPLATE.ring),
                     },
                     {
                       key: 'reboot',
-                      label: 'Reboot',
+                      label: TEMPLATE.reboot.label,
                       icon: <IconPower />,
+                      danger: TEMPLATE.reboot.danger,
                       disabled: busy,
                       onSelect: () => runAction(TEMPLATE.reboot),
                     },

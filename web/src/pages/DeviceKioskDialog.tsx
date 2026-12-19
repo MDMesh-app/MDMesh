@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { scanApps, fetchIcons, getLatestScan, type AppInfo } from '../api/deviceApps';
-import { listApplications, appCategory, type Application } from '../api/applications';
+import { listApplications, type Application } from '../api/applications';
 import { getConfiguration } from '../api/configurations';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { Link } from 'react-router';
@@ -45,6 +45,7 @@ import {
 } from '../ui';
 import { DialogTarget } from './DeviceDetailControl';
 import { apiErrorText, asSentence } from '../api/errorText';
+import { APP_SOURCE_LABEL, appSourceOf, useServerBaseUrl, type AppSource } from './appsModel';
 
 type Mode = 'launcher' | 'single';
 type Source = 'library' | 'device';
@@ -56,10 +57,8 @@ interface PickItem {
   label: string;
   iconUrl?: string;
   system: boolean;
-  badge?: string;
+  badge?: AppSource;
 }
-
-const CATEGORY_LABEL: Record<string, string> = { uploaded: 'Uploaded', system: 'System', web: 'Web app' };
 
 /**
  * Custom kiosk (classic KioskEnterModal on the console's Modal): a one-time kiosk the configuration doesn't define. Pick
@@ -102,6 +101,7 @@ export function DeviceKioskDialog({
 
   const [lib, setLib] = useState<Application[] | null>(null);
   const [libErr, setLibErr] = useState<string | null>(null);
+  const baseUrl = useServerBaseUrl();
 
   const [apps, setApps] = useState<AppInfo[] | null>(null);
   const [scannedAt, setScannedAt] = useState<number | null>(null);
@@ -192,16 +192,13 @@ export function DeviceKioskDialog({
     const q = query.trim().toLowerCase();
     const match = (label: string, pkg: string) => !q || label.toLowerCase().includes(q) || pkg.toLowerCase().includes(q);
     if (source === 'library') {
-      // The library is a curated catalogue: all of it, search-filtered, uploaded and web apps first.
+      // The library is a curated catalogue: all of it, search-filtered, added and web apps before system ones.
       return (lib ?? [])
         .filter((a) => a.pkg)
-        .map((a) => ({
-          pkg: a.pkg,
-          label: a.name || a.pkg,
-          iconUrl: a.icon || undefined,
-          system: appCategory(a) === 'system',
-          badge: appCategory(a),
-        }))
+        .map((a) => {
+          const badge = appSourceOf(a, baseUrl);
+          return { pkg: a.pkg, label: a.name || a.pkg, iconUrl: a.icon || undefined, system: badge === 'system', badge };
+        })
         .filter((i) => match(i.label, i.pkg))
         .sort((a, b) => Number(a.system) - Number(b.system) || a.label.localeCompare(b.label));
     }
@@ -214,10 +211,10 @@ export function DeviceKioskDialog({
         label: typeof a.label === 'string' && a.label ? a.label : a.pkg,
         iconUrl: deviceIcons[a.pkg],
         system: !!a.system,
-        badge: a.system ? 'system' : undefined,
+        badge: a.system ? ('system' as const) : undefined,
       }))
       .filter((i) => (showAll || !i.system) && match(i.label, i.pkg));
-  }, [source, lib, apps, deviceIcons, query, showAll]);
+  }, [source, lib, baseUrl, apps, deviceIcons, query, showAll]);
 
   async function loadDeviceIcons() {
     if (source !== 'device' || !apps) return;
@@ -447,7 +444,7 @@ export function DeviceKioskDialog({
                   </span>
                   {i.badge ? (
                     <Badge tone={i.system ? 'neutral' : 'outline'} size="sm">
-                      {CATEGORY_LABEL[i.badge] ?? i.badge}
+                      {APP_SOURCE_LABEL[i.badge]}
                     </Badge>
                   ) : null}
                 </label>

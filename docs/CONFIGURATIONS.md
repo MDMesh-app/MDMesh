@@ -28,8 +28,9 @@ The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, *
 
 ### Apps
 
-Select **Add apps** to pick apps from your app library (the **Uploaded** and **System** tabs). For each app, **On
-devices** says what happens:
+Select **Add apps** to pick apps from your app library, with a tab for each source that has apps, named as in the Apps
+library (**Uploaded**, **Link**, **Split bundle**, **F-Droid**), then **System**. For each app, **On devices** says
+what happens:
 
 - **Install**: devices install it. Devices with a live connection get an app added to a configuration within seconds,
   the others at their next check-in.

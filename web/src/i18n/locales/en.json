@@ -565,6 +565,9 @@
   "kiosk.exitPin.show": {
     "defaultMessage": "Show PIN"
   },
+  "overview.attention.checkingSync": {
+    "defaultMessage": "Every device is online. Checking configuration sync"
+  },
   "overview.fresh.check": {
     "defaultMessage": "Configuration check",
     "description": "Freshness card row"

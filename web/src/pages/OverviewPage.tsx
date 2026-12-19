@@ -451,6 +451,7 @@ function NeedsAttention({
     };
   });
 
+  const intl = useIntl();
   const syncHold = useHold(syncCheck === 'pending');
   let body: ReactNode;
   const skeleton = <SkeletonRows count={5} label="Loading devices that need attention" />;
@@ -482,7 +483,7 @@ function NeedsAttention({
         {syncCheck === 'complete'
           ? 'Every device is online and in sync.'
           : syncCheck === 'pending'
-            ? 'Every device is online. Checking configuration sync'
+            ? intl.formatMessage({ id: 'overview.attention.checkingSync', defaultMessage: 'Every device is online. Checking configuration sync' })
             : syncCheck === 'failed'
               ? 'Every device is online. Configuration sync could not be checked.'
               : 'Every device is online. Configuration sync was only partly checked.'}

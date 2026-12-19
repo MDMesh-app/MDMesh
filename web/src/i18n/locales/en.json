@@ -788,6 +788,12 @@
   "sidebar.account.changePassword": {
     "defaultMessage": "Change password"
   },
+  "sidebar.account.changePasswordFailed": {
+    "defaultMessage": "Couldn’t open Change password"
+  },
+  "sidebar.account.reloadHint": {
+    "defaultMessage": "The console was probably updated while this tab was open. Reload to get the current version."
+  },
   "sidebar.account.signOut": {
     "defaultMessage": "Sign out"
   },

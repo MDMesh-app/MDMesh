@@ -372,8 +372,8 @@ export function configSection<T>(section: Omit<ConfigSectionContribution<T>, 'sl
   return { ...section, slot: 'config.section' };
 }
 
-/** Each lazyComponent's chunk download, for preloadComponent. */
-const preloaders = new WeakMap<object, () => void>();
+/** Each lazyComponent's chunk download, for preloadComponent and loadComponent. */
+const loaders = new WeakMap<object, () => Promise<unknown>>();
 
 /**
  * A component from a named export, loaded on first render: `lazyComponent(() => import('./NetworkTab'), 'NetworkTab')`.
@@ -405,7 +405,7 @@ export function lazyComponent<P, K extends string>(
     if (!exported) throw lazyLoadError(`lazyComponent: the module has no export named "${name}"`);
     return { default: exported };
   });
-  preloaders.set(component, () => void once().catch(() => {}));
+  loaders.set(component, once);
   return component;
 }
 
@@ -414,7 +414,15 @@ export function lazyComponent<P, K extends string>(
  * ready by the time it is clicked. Anything else is ignored. Internal: not part of `@mdmesh/console`.
  */
 export function preloadComponent(component: unknown) {
-  if (component && typeof component === 'object') preloaders.get(component)?.();
+  loadComponent(component).catch(() => {});
+}
+
+/**
+ * Download a lazyComponent's chunk: resolves once it is in (at once for anything else), rejects when the download
+ * fails, so a caller can say so before it renders the component. Internal: not part of `@mdmesh/console`.
+ */
+export async function loadComponent(component: unknown): Promise<void> {
+  if (component && typeof component === 'object') await loaders.get(component)?.();
 }
 
 /**

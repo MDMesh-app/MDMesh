@@ -5,10 +5,11 @@ import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
 import { serverAddress } from '../api/client';
 import { roleLabel } from '../auth/roleLabel';
-import { lazyComponent, type NavItemContribution } from '../ext/types';
+import { lazyComponent, loadComponent, preloadComponent, type NavItemContribution } from '../ext/types';
 import { THEME_PREFERENCES, themeMessages, useTheme, type ThemePreference } from './theme';
 import type { UpdateStatus } from '../api/updates';
 import { useSupervisor } from '../data/useSupervisor';
+import { useToast } from './toast';
 import {
   applyOutcome,
   applyPhaseLabel,
@@ -185,10 +186,17 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
   );
 }
 
-const accountMessages = defineMessages<Record<'account' | 'theme' | 'changePassword' | 'signOut', NoMessageValues>>({
+const accountMessages = defineMessages<
+  Record<'account' | 'theme' | 'changePassword' | 'changePasswordFailed' | 'reloadHint' | 'signOut', NoMessageValues>
+>({
   account: { id: 'sidebar.account', defaultMessage: 'Account:', description: 'Read before the user’s name' },
   theme: { id: 'sidebar.account.theme', defaultMessage: 'Theme' },
   changePassword: { id: 'sidebar.account.changePassword', defaultMessage: 'Change password' },
+  changePasswordFailed: { id: 'sidebar.account.changePasswordFailed', defaultMessage: 'Couldn’t open Change password' },
+  reloadHint: {
+    id: 'sidebar.account.reloadHint',
+    defaultMessage: 'The console was probably updated while this tab was open. Reload to get the current version.',
+  },
   signOut: { id: 'sidebar.account.signOut', defaultMessage: 'Sign out' },
 });
 
@@ -201,6 +209,7 @@ function hostOf(address: string): string {
 }
 
 // Its own chunk: the dialog pulls in the ui/ barrel (and Radix Select and Popover), which the shell doesn't need.
+// Fetched when the menu opens and rendered once it is in, so a failed download is a toast, not a crashed console.
 const ChangePasswordModal = lazyComponent(() => import('../pages/settings/ChangePasswordModal'), 'ChangePasswordModal');
 
 /**
@@ -213,6 +222,7 @@ function AccountMenu() {
   const { preference, setPreference } = useTheme();
   const name = user?.login || user?.name || '—';
   const role = roleLabel(intl, user);
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [pwSession, setPwSession] = useState(0);
@@ -223,7 +233,14 @@ function AccountMenu() {
   const whoId = useId();
   return (
     <>
-      <DM.Root modal={false} open={open} onOpenChange={setOpen}>
+      <DM.Root
+        modal={false}
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (o) preloadComponent(ChangePasswordModal);
+        }}
+      >
         <DM.Trigger
           ref={trigger}
           className="v2-account"
@@ -264,8 +281,18 @@ function AccountMenu() {
               pwNext.current = false;
               e.preventDefault();
               trigger.current?.focus();
-              setPwSession((n) => n + 1);
-              setPwOpen(true);
+              loadComponent(ChangePasswordModal).then(
+                () => {
+                  setPwSession((n) => n + 1);
+                  setPwOpen(true);
+                },
+                () =>
+                  toast.push(
+                    'err',
+                    intl.formatMessage(accountMessages.changePasswordFailed),
+                    intl.formatMessage(accountMessages.reloadHint),
+                  ),
+              );
             }}
           >
             <DM.Label id={whoId} className="v2-acctmenu__who">
@@ -301,9 +328,11 @@ function AccountMenu() {
           </DM.Content>
         </DM.Portal>
       </DM.Root>
-      <Suspense fallback={null}>
-        <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
-      </Suspense>
+      {pwSession > 0 ? (
+        <Suspense fallback={null}>
+          <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

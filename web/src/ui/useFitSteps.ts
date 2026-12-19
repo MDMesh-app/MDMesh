@@ -7,8 +7,8 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
  * `overflow(box)` says how many px the content, as drawn now, is wider than the box: 0 or less when it fits, null
  * when nothing is drawn to measure (cards in place of a table). While it overflows, the next step is taken. A step
  * is taken back only once the box is as wide as the content needed at the step before, so the two never flip back
- * and forth. Checks run when the box resizes and after every render (new rows or labels can widen the content
- * without resizing the box), before paint.
+ * and forth. Checks run when the box resizes, when a web font loads, and after every render (new rows or labels can
+ * widen the content without resizing the box), before paint.
  */
 export function useFitSteps(max: number, overflow: (box: HTMLElement) => number | null): [(el: HTMLElement | null) => void, number] {
   const [box, setBox] = useState<HTMLElement | null>(null);
@@ -30,7 +30,13 @@ export function useFitSteps(max: number, overflow: (box: HTMLElement) => number 
     if (!box || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(update);
     ro.observe(box);
-    return () => ro.disconnect();
+    // A web font that loads widens the content, not the box, so no resize says so (as in Segmented).
+    const fonts = document.fonts as FontFaceSet | undefined;
+    fonts?.addEventListener?.('loadingdone', update);
+    return () => {
+      ro.disconnect();
+      fonts?.removeEventListener?.('loadingdone', update);
+    };
   }, [box, update]);
   useLayoutEffect(update);
   return [setBox, Math.min(steps, max)];

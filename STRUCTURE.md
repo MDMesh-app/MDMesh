@@ -16,7 +16,8 @@ cooperating planes plus shared protocol and docs.
 ├── supervisor/                                        # Updater + recovery page (Node): polls releases, verifies, applies/rolls back
 ├── install/                                           # Native installer/uninstaller, shared shell libs (lib/), seed SQL, email templates,
 │                                                      #   options.json (the installers' answers contract)
-├── release/                                           # Release tooling: manifest build/sign/verify, APK checksum, minisign.pub
+├── release/                                           # Release tooling: manifest build/sign/verify, APK checksum, minisign.pub,
+│                                                      #   the released-migration check
 ├── changes/                                           # The next release's changelog lines, one file each (changes/README.md);
 │                                                      #   towncrier (pyproject.toml, uv.lock) renders them into CHANGELOG.md
 ├── scripts/                                           # Dev + CI helpers: Agent v1 e2e, dev seed, edge check, supervisor smoke, release manifest check, shots/, readme/;

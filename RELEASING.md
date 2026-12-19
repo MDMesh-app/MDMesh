@@ -72,12 +72,13 @@
    `gh workflow run t2-native.yml --ref release/vX.Y.Z`
    Check that the native installer's `TOMCAT_VER` is the newest 9.0.x on tomcat.apache.org; if not, merge the Tomcat
    bump first, or bump it by hand when Dependabot hasn't yet. After a release candidate, only whole new changeSets at
-   the end of `db.changelog.xml`, or new files, may follow rc.1: every changeSet and file rc.1 had stays byte for byte
-   ([Release candidates](#release-candidates)). This prints `ok`, and anything else is a migration to fix first:
+   the end of a changelog, or new files, may follow rc.1: every changeSet and file rc.1 had stays byte for byte
+   ([Release candidates](#release-candidates)). t0-fast's `migrations` job checks every changeSet of every `v*` tag,
+   release candidates included, on each PR and push to `main` that touches a changelog. Run it on the release branch
+   too; it prints `ok`, and anything else names a changeSet to put back first:
 
    ```bash
-   f=server/src/main/resources/liquibase/db.changelog.xml; n=$(git show "vX.Y.0-rc.1:$f" | grep -n '</changeSet>' | tail -n 1 | cut -d: -f1)
-   cmp <(git show "vX.Y.0-rc.1:$f" | head -n "$n") <(git show "HEAD:$f" | head -n "$n") && git diff --exit-code --stat --diff-filter=DMRT vX.Y.0-rc.1 HEAD -- "${f%/*}" ':!*.xml' && echo ok
+   git fetch origin --tags && release/liquibase-unchanged.py
    ```
 4. **Release candidate sign-off and emulator checks:** each device family's outcome on the testing issue
    ([Release candidates](#release-candidates)), the emulator checks of the release branch, and the owner's go.

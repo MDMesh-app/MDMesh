@@ -9,7 +9,7 @@ import type { Configuration } from '../../api/configurations';
 import { AppRoutes } from '../../App';
 import { ConfigEditorPage } from '../../pages/ConfigEditorPage';
 import { trimName } from '../../pages/configurations/modals';
-import { ROLES, registryOf, renderInConsole, settled } from '../../test/console';
+import { animationsApi, ROLES, registryOf, renderInConsole, settled } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -196,6 +196,47 @@ describe('configuration sections: changes', () => {
     fireEvent.click(within(saveBar()!).getByRole('button', { name: 'Discard' }));
     expect(((await demoLabel()) as HTMLInputElement).value).toBe('Front');
     expect(saveBar()).toBeNull();
+  });
+
+  it('Leave without saving closes the question first, and the page changes after it', async () => {
+    const undo = animationsApi();
+    try {
+      open({ config });
+      fireEvent.change(await demoLabel(), { target: { value: 'Back' } });
+      fireEvent.click(screen.getAllByRole('link', { name: /^Devices/ })[0]);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Leave without saving' }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByLabelText('Demo label')).toBeTruthy();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Devices' })).toBeTruthy();
+      await settled();
+    } finally {
+      undo();
+    }
+  });
+
+  it('after Delete, focus is on the list’s main region, never back on the editor’s Delete', async () => {
+    const undo = animationsApi();
+    try {
+      open({ config, devices: 0 });
+      await demoLabel();
+      await settled();
+      const opener = screen.getByRole('button', { name: 'Delete' });
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Delete configuration?' });
+      let back = 0;
+      opener.addEventListener('focus', () => (back += 1));
+      const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Delete configuration' });
+      await waitFor(() => expect(confirm.disabled).toBe(false));
+      fireEvent.click(confirm);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Configurations' })).toBeTruthy();
+      await settled();
+      expect(back).toBe(0);
+      expect(document.activeElement).toBe(document.getElementById('v2-main'));
+    } finally {
+      undo();
+    }
   });
 
   it('compares values as JSON, not by their keys’ order (jsonb keeps none)', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useState, type AnimationEvent } from 'react';
+import { leavePage } from './focusPlace';
 import { MOTION_QUERY, useMediaQuery } from './useMediaQuery';
 
 /** Something leaving is gone after this even if its animation never ends (a background tab). */
@@ -41,6 +42,8 @@ export function useExit(shown: boolean) {
  * Runs `then` once the overlays now closing have played their exit (Radix marks a closing dialog, menu or popover
  * `data-state="closed"` until its animation ends), so a page change right after a dialog's action doesn't cut the exit
  * off. Skipped if the page changed meanwhile. Where nothing animates (reduced motion, tests) it doesn't wait.
+ * Meanwhile, and until those overlays have gone and handed focus back, focus they return to the page goes to the main
+ * region instead (ui/focusPlace's leavePage): the page `then` opens would remove their opener.
  */
 export function afterExits(then: () => void) {
   if (typeof document.getAnimations !== 'function') {
@@ -48,17 +51,27 @@ export function afterExits(then: () => void) {
     return;
   }
   const from = window.location.href;
+  const release = leavePage();
+  let closing: Element[] = [];
   let done = false;
   const run = () => {
     if (done) return;
     done = true;
     if (window.location.href === from) then();
+    // Radix hands focus back a task after an overlay unmounts, which follows its animation's end.
+    const until = performance.now() + LEAVE_MS;
+    const gone = () => {
+      if (closing.some((el) => el.isConnected) && performance.now() < until) requestAnimationFrame(gone);
+      else window.setTimeout(release, 0);
+    };
+    gone();
   };
   window.setTimeout(run, LEAVE_MS);
   // Two frames, so a close set after an await has rendered and its exit has started.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const exits = Array.from(document.querySelectorAll('[data-state="closed"]'), (el) => el.getAnimations()).flat();
+      closing = Array.from(document.querySelectorAll('[data-state="closed"]')).filter((el) => el.getAnimations().length);
+      const exits = closing.flatMap((el) => el.getAnimations());
       void Promise.allSettled(exits.map((a) => a.finished)).then(run);
     }),
   );

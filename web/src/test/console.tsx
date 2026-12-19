@@ -196,3 +196,19 @@ export function renderInConsole(
     </IntlRoot>,
   );
 }
+
+/**
+ * Give jsdom the Web Animations calls the console checks for (`document.getAnimations`, `Element.getAnimations`), with
+ * no animation running, so code that waits for exits (ui/useExit's afterExits) takes its browser path: a couple of
+ * frames instead of at once. Returns the undo.
+ */
+export function animationsApi() {
+  document.getAnimations = () => [];
+  Element.prototype.getAnimations = () => [];
+  return () => {
+    // @ts-expect-error jsdom has none; this adds them
+    delete document.getAnimations;
+    // @ts-expect-error as above
+    delete Element.prototype.getAnimations;
+  };
+}

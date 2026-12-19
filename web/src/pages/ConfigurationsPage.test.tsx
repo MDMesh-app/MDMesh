@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import type { AuthUser } from '../api/auth';
-import { renderInConsole, role, ROLES, settled, stubApi } from '../test/console';
+import { animationsApi, renderInConsole, role, ROLES, settled, stubApi } from '../test/console';
 import { chooseOption } from '../test/select';
 
 const WAREHOUSE = { id: 7, name: 'Warehouse', description: 'Scanners and shared handhelds', kioskMode: false };
@@ -256,6 +256,27 @@ describe('configurations list', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(await screen.findByText('Based on “MIUI (Xiaomi Redmi)”. Not saved yet.')).toBeTruthy();
     await loaded();
+  });
+
+  it('after Create, focus is on the new page’s main region, never back on the list’s “New configuration”', async () => {
+    const undo = animationsApi();
+    try {
+      open([WAREHOUSE, TEMPLATE]);
+      await screen.findByRole('link', { name: 'Warehouse' });
+      const opener = screen.getByRole('button', { name: 'New configuration' });
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = await screen.findByRole('dialog', { name: 'New configuration' });
+      let back = 0;
+      opener.addEventListener('focus', () => (back += 1));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+      expect(await screen.findByText('Not saved yet.')).toBeTruthy();
+      await loaded();
+      expect(back).toBe(0);
+      expect(document.activeElement).toBe(document.getElementById('v2-main'));
+    } finally {
+      undo();
+    }
   });
 
   it('Delete, from the keyboard, confirms with “Delete configuration”; a cancel returns focus to the “…”', async () => {

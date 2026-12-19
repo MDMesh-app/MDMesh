@@ -634,8 +634,8 @@ async function sweep(browser, base) {
 const TAB_CAP = 400;
 
 /**
- * Tab through a page, in each theme and viewport: what gets focus, in what order, whether the focus indicator shows
- * and is not covered.
+ * Tab through a page, in each theme and viewport: what gets focus, in what order, whether the focus indicator shows,
+ * is not covered and is drawn once (a search box rings its box, not also the input inside).
  */
 async function keyboardWalk(browser, base) {
   const walks = [];
@@ -650,6 +650,7 @@ async function keyboardWalk(browser, base) {
     ['apps', '/apps', fx.user],
     ['enroll', '/enroll', fx.user],
     ['settings', '/settings', fx.user],
+    ['users', '/users', fx.user, { rest: USERS }],
   ];
   fs.mkdirSync(path.join(out, 'aria'), { recursive: true });
   fs.mkdirSync(path.join(out, 'focus'), { recursive: true });
@@ -678,21 +679,19 @@ async function keyboardWalk(browser, base) {
           const cy = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
           const top = document.elementFromPoint(cx, cy);
           const covered = !!top && top !== el && !el.contains(top) && !top.contains(el);
-          const ring =
-            (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1) ||
-            (s.boxShadow && s.boxShadow !== 'none') ||
-            (() => {
-              const box = el.parentElement?.closest('.v2-search, .v2-lselect');
-              if (!box) return false;
-              const b = getComputedStyle(box);
-              return b.outlineStyle !== 'none' && parseFloat(b.outlineWidth) >= 1;
-            })();
+          const outlined = (st) => st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) >= 1;
+          // A composite (search box, select) rings its box on :focus-within; the control inside must not add its own.
+          const box = el.parentElement?.closest('.v2-search, .v2-lselect');
+          const boxRing = !!box && outlined(getComputedStyle(box));
+          const ring = outlined(s) || (s.boxShadow && s.boxShadow !== 'none') || boxRing;
+          const doubleRing = boxRing && outlined(s);
           const name = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
           return {
             tag: el.tagName.toLowerCase(),
             role: el.getAttribute('role') || '',
             name,
             visibleRing: ring,
+            doubleRing,
             inView: r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth,
             covered,
             coveredBy: covered ? `${top.tagName.toLowerCase()}.${String(top.className).split(' ')[0]}` : '',
@@ -712,8 +711,8 @@ async function keyboardWalk(browser, base) {
         }
       }
       walks.push({ page: name, theme, viewport: vp.name, steps, wrapped });
-      const bad = steps.filter((s) => s.tag !== 'body' && (!s.visibleRing || s.covered || !s.inView));
-      console.log(`keys ${name.padEnd(16)} ${theme.padEnd(5)} ${vp.name}: ${steps.length} stops${wrapped ? '' : ` (cut at ${TAB_CAP})`}, ${bad.length} without a visible/unobscured ring`);
+      const bad = steps.filter((s) => s.tag !== 'body' && (!s.visibleRing || s.doubleRing || s.covered || !s.inView));
+      console.log(`keys ${name.padEnd(16)} ${theme.padEnd(5)} ${vp.name}: ${steps.length} stops${wrapped ? '' : ` (cut at ${TAB_CAP})`}, ${bad.length} with a missing, covered or doubled ring`);
       await context.close();
     }
   }
@@ -860,6 +859,7 @@ function failures(results, keys) {
   for (const w of keys?.walks ?? []) {
     const bad = w.steps.filter((s) => s.tag !== 'body' && (!s.visibleRing || s.covered || !s.inView));
     for (const s of bad) add(`keys ${w.page}/${w.theme}/${w.viewport}`, `focus not visible or covered: ${s.tag} "${s.name}"`);
+    for (const s of w.steps.filter((s) => s.doubleRing)) add(`keys ${w.page}/${w.theme}/${w.viewport}`, `two focus rings: ${s.tag} "${s.name}"`);
   }
   for (const e of keys?.escapes ?? []) {
     const ok = !e.error && e.opened && e.focusInside && e.closed && e.returned;

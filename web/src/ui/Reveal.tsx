@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from './cx';
-import { focusPlace, placeOf, type FocusPlace } from './focusPlace';
+import { handFocusBack, placeOf, type FocusPlace } from './focusPlace';
 import { useExit } from './useExit';
 import './Reveal.css';
 
@@ -69,11 +69,7 @@ export function Collapse({ show, className, children }: { show: boolean; classNa
     const from = focusFrom.current;
     if (show || !from) return;
     focusFrom.current = null;
-    const active = document.activeElement;
-    // Focus that has moved on by itself stays put.
-    if (active && active !== document.body && !ref.current?.contains(active)) return;
-    if (active instanceof HTMLElement && active !== document.body) active.blur();
-    focusPlace(from, { preventScroll: true });
+    handFocusBack(ref.current, from);
   }, [show]);
 
   if (!mounted) return null;

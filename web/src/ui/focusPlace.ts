@@ -93,6 +93,18 @@ export function focusPlace(place: FocusPlace, options?: FocusOptions) {
   }
 }
 
+/**
+ * Something leaving (`el`: a bar, a Collapse) that held focus gives it back to `place`, else to the main region,
+ * without scrolling. Focus that moved on by itself (out of `el`) stays put.
+ */
+export function handFocusBack(el: Element | null, place: FocusPlace | null) {
+  const active = document.activeElement;
+  if (active && active !== document.body && !el?.contains(active)) return;
+  if (active instanceof HTMLElement && active !== document.body) active.blur();
+  if (place) focusPlace(place, { preventScroll: true });
+  else focusMain();
+}
+
 /** The page's main region: where focus goes when nothing it stood on is left (and a dialog had no opener). */
 export function focusMain() {
   document.getElementById('v2-main')?.focus({ preventScroll: true });

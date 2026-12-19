@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { cx } from './cx';
-import { focusMain, focusPlace, placeOf, type FocusPlace } from './focusPlace';
+import { handFocusBack, placeOf, type FocusPlace } from './focusPlace';
 import { useExit } from './useExit';
 import './StickySaveBar.css';
 
@@ -67,13 +67,8 @@ export function StickySaveBar({
   useLayoutEffect(() => {
     if (visible || !holds.current) return;
     holds.current = false;
-    const active = document.activeElement;
-    // Focus that moved on by itself (a field typed back to its saved value) stays put.
-    if (active && active !== document.body && !ref.current?.contains(active)) return;
-    if (active instanceof HTMLElement && active !== document.body) active.blur();
-    // Without scrolling: Discard leaves the page where it is.
-    if (from.current) focusPlace(from.current, { preventScroll: true });
-    else focusMain();
+    // Focus that moved on by itself (a field typed back to its saved value) stays put; Discard doesn't scroll.
+    handFocusBack(ref.current, from.current);
   }, [visible]);
 
   useEffect(() => {

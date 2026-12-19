@@ -189,8 +189,9 @@ export function OverviewPage() {
               <>Factory-reset the device and scan the code at its welcome screen, or type the token on a device that's set up.</>,
             ]}
           />
+          {/* Secondary: the header's Enroll device is the page's one primary, in the same place in every state. */}
           <div>
-            <ButtonLink to={paths.enroll} variant="primary" icon={<IconPlus />}>
+            <ButtonLink to={paths.enroll} icon={<IconPlus />}>
               Enroll device
             </ButtonLink>
           </div>

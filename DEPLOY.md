@@ -10,17 +10,11 @@ password on first login.
 
 Stuck, or not sure which install fits? Ask in [Discussions](https://github.com/MDMesh-app/MDMesh/discussions).
 
-**On this page**
-
-- [Which install is for me?](#which-install-is-for-me)
-- [A: Quick start](#option-a--quick-start-no-clone-published-images) ·
-  [How phones reach MDMesh](#how-phones-reach-mdmesh): [Cloudflare Tunnel](#1-cloudflare-tunnel),
-  [your own domain](#2-your-own-domain), [behind your own proxy](#3-behind-your-own-proxy) ·
-  [Your own edge rules](#your-own-edge-rules)
-- [B: From source](#option-b--from-source-clone--build) · [C: Native](#option-c--native-no-docker) ·
-  [Answering the questions in advance](#answering-the-questions-in-advance)
-- [First login and enrolling devices](#first-login-and-enrolling-devices) ·
-  [Updates, recovery and logs](#updates-recovery-and-logs)
+**On this page:** [Which install is for me?](#which-install-is-for-me) · [A: Quick
+start](#option-a--quick-start-no-clone-published-images) · [How phones reach MDMesh](#how-phones-reach-mdmesh) · [B:
+From source](#option-b--from-source-clone--build) · [C: Native](#option-c--native-no-docker) · [Answering the
+questions in advance](#answering-the-questions-in-advance) · [First login](#first-login-and-enrolling-devices) ·
+[Updates, recovery and logs](#updates-recovery-and-logs)
 
 ## Which install is for me?
 
@@ -38,9 +32,9 @@ one question, how your phones will reach MDMesh:
 
 | Install | Needs |
 |---|---|
-| Quick start | An x86_64 host, or Arm64 from 0.6.0; Docker with Compose v2, `curl`, `minisign` to check the script, `openssl` 3.0+ (or an older `openssl` and `minisign`) |
+| Quick start | Docker with Compose v2, `curl`, `minisign` to check the script, `openssl` 3.0+ (or an older `openssl` and `minisign`) |
 | From source | Docker with Compose v2, a clone, and for `./setup.sh --update`: `git`, `curl`, `openssl` 3.0+ (or an older `openssl` and `minisign`). `python3` to verify the release for the QR (optional) |
-| Native | Debian 12/13 or Ubuntu 24.04 on x86_64 or Arm64, root, `git` (`--update` installs `curl` and `openssl` when they are missing) |
+| Native | Debian 12/13 or Ubuntu 24.04, root, `git` (`--update` installs `curl` and `openssl` when they are missing) |
 
 ### x86_64 and Arm64
 
@@ -59,8 +53,8 @@ not supported.
 The quick start and from source ask for the public hostname and set `BASE_URL=https://<hostname>`. Native asks for the
 full base URL, `https://…`.
 
-Native refuses a new `http://` one unless `MDMESH_ALLOW_HTTP=1` is set, for a lab: the agent on Android 9 and later
-can't reach an `http://` server. See the [rules](docs/OPERATIONS.md#base-url-and-hostname-rules).
+Native refuses a new `http://` one ([below](#its-questions-and-options), and the
+[rules](docs/OPERATIONS.md#base-url-and-hostname-rules)).
 
 > [!IMPORTANT]
 > Pick an address you can keep. Enrolled phones keep the address they enrolled with until they are factory-reset or
@@ -118,9 +112,8 @@ not itself). It accepts only a `vX.Y.Z` release tag and stops otherwise; what pr
 
 ### What it needs
 
-It needs Docker with Compose v2, curl, and OpenSSL 3.0 or newer to check the release signature. On a host with
-OpenSSL 1.1.1 (Ubuntu 20.04, RHEL/Alma/Rocky 8, Amazon Linux 2), install `minisign` first; the quick start then uses
-it instead.
+It checks the release signature with OpenSSL 3.0 or newer. On a host with OpenSSL 1.1.1 (Ubuntu 20.04, RHEL/Alma/Rocky
+8, Amazon Linux 2), install `minisign` first; the quick start then uses it instead.
 
 This needs a published release whose GHCR packages (`mdmesh-server`, `mdmesh-web`, `mdmesh-supervisor`) are public.
 If they aren't, run `docker login ghcr.io` first ([RELEASING.md](RELEASING.md)).
@@ -220,11 +213,7 @@ For a machine where nginx, Apache, Caddy or Traefik already does HTTPS for other
 and its certificate, and forwards one hostname to MDMesh.
 
 MDMesh's edge gets no certificate of its own and listens on one address, `127.0.0.1:8080` by default. It asks three
-questions.
-
-#### The public hostname
-
-The hostname your proxy serves, e.g. `mdm.example.com` (`BASE_URL=https://mdm.example.com`).
+questions. The first is the hostname your proxy serves, e.g. `mdm.example.com` (`BASE_URL=https://mdm.example.com`).
 
 #### Where MDMesh listens
 
@@ -258,11 +247,9 @@ audit log and a device's public IP) and `X-Forwarded-Proto` from these addresses
 connections can arrive from that same gateway (Docker Desktop, rootless Docker, IPv6), so the installers and the edge
 refuse it there.
 
-> [!WARNING]
-> `host` trusts every program on this machine, not only your proxy: anyone who can run commands here can reach the
-> edge from that gateway and name any client address (past the sign-in limits, and a `client_ip` rule of your own).
-> Keep it for a machine where only your proxy runs, or nobody else has a shell; otherwise list your proxy's own
-> address.
+`host` trusts every program on this machine, not only your proxy: anyone who can run commands here can reach the edge
+from that gateway and name any client address (past the sign-in limits, and a `client_ip` rule of your own). Keep it
+for a machine where only your proxy runs, or nobody else has a shell; otherwise list your proxy's own address.
 
 #### What setup writes
 
@@ -331,6 +318,10 @@ Add an IP allowlist for the console, an extra header or a redirect. The edge imp
 `site.d/` in the install directory into its site, after MDMesh's own settings. Hidden ones (`.*.caddy`, such as an
 editor's lock file or a rule you set aside as `.office.caddy`) are skipped.
 
+`.env`'s `MDMESH_SITE_DIR` names the directory (an absolute path, so the updater mounts the same one). An install from
+before 0.6.0 gets it at its first `./setup.sh` run (from source), or as in
+[Upgrading, v0.6.0](docs/UPGRADING.md#v060) (quick start).
+
 Updates and rollbacks never touch `site.d`, and the installers create it (with a short README). For example,
 `site.d/office-only.caddy`:
 
@@ -387,26 +378,19 @@ docker compose exec -e MDMESH_RAW_SITE_D=1 caddy caddy validate --config /etc/ca
 `MDMESH_RAW_SITE_D=1` checks `site.d` as it is now, through the same per-file check as a start: it validates exactly
 the files a restart would load. It fails, saying why, if a restart would leave any file out (hidden ones aside: they
 are never rules), couldn't read `site.d`, or finds no `*.caddy` file at all (most likely `site.d` isn't mounted: see
-`MDMESH_SITE_DIR` below).
+`MDMESH_SITE_DIR` above).
 
 So the restart after `&&` never runs without a rule you expect. The start itself still starts without such a file.
 
 #### When a rule breaks the edge
 
-> [!CAUTION]
-> A rule that doesn't parse stops the edge, and with it the console and `/recovery`, until it is fixed.
+A rule that doesn't parse stops the edge, and with it the console and `/recovery`, until it is fixed.
 
 The check above needs a running edge, so it can't run then: fix or remove the file, and Docker's next restart of the
 edge loads it (`docker compose logs caddy` says why it stopped).
 
 An update whose edge doesn't start with your rules (a rule the new Caddy refuses) is rolled back by itself, like one
 whose server fails its health check; `docker compose logs caddy` says which rule.
-
-#### Where site.d lives
-
-`.env`'s `MDMESH_SITE_DIR` names the directory (an absolute path, so the updater mounts the same one). An install from
-before 0.6.0 gets it at its first `./setup.sh` run (from source), or as in
-[Upgrading, v0.6.0](docs/UPGRADING.md#v060) (quick start).
 
 ## Option B — from source (clone + build)
 
@@ -445,8 +429,7 @@ The wizard asks how your phones will reach MDMesh, as the quick start does ([the
 `./setup.sh --tunnel`, `--domain` or `--proxy` answers it. It writes `.env` (mode 600), builds the images, starts the
 stack, seeds the database, and prints the console URL and the **admin** password.
 
-> [!IMPORTANT]
-> The password is shown only once, so save it.
+The password is shown only once, so save it.
 
 If the release's signed manifest verifies, setup.sh puts the agent's signing checksum in the enrollment QR. If it
 doesn't, it keeps the checksum an earlier run verified, or with none the debug enrollment defaults
@@ -498,8 +481,7 @@ and `openssl` when they are missing, to check the release). Two runtimes the dis
 Both downloads are pinned for x86_64 and Arm64 (aarch64), and the apt packages the installer uses are built for both.
 CI tests the native install on x86_64.
 
-On another 64-bit architecture, install both runtimes yourself first; it is untested there. 32-bit Arm is not
-supported.
+On another 64-bit architecture, install both runtimes yourself first; it is untested there.
 
 Use PostgreSQL 15 or newer, as on the tested distros. With an older one already installed, the installer
 warns: the install works, but [restoring a backup](docs/OPERATIONS.md#backups-and-restore) needs 15 or newer.
@@ -545,9 +527,8 @@ journalctl -u mdmesh-server -f        # follow Tomcat's stdout/stderr
 The installer doesn't open ports 80/443, so put your own TLS proxy in front. Tomcat serves plain HTTP on its port, on
 every network interface, and the installer leaves it that way because a proxy on another machine must reach it.
 
-> [!WARNING]
-> Let only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
-> ([how](docs/OPERATIONS.md#device-public-address)).
+Let only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
+([how](docs/OPERATIONS.md#device-public-address)).
 
 With the proxy on another machine, run the installer with `PROXY_ADDRESSES=<its address>` (comma-separated for
 several), or every client behind it shares one sign-in limit ([details](docs/OPERATIONS.md#the-client-address)). The
@@ -587,10 +568,9 @@ stops the installer before it changes anything. The tunnel token is never printe
 
 setup.sh (B) asks only when it writes a new `.env`; a re-run reuses its `.env` and ignores these answers.
 
-> [!WARNING]
-> The native installer runs under `sudo`, so put its variables after `sudo`:
-> `sudo MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --native`. Set before `sudo`, or exported, they don't reach
-> the installer, and nothing says so: `sudo` drops them.
+The native installer runs under `sudo`, so put its variables after `sudo`:
+`sudo MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --native`. Set before `sudo`, or exported, they don't reach
+the installer, and nothing says so: `sudo` drops them.
 
 ### How the answers are read
 

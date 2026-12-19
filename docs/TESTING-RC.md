@@ -71,9 +71,8 @@ starts. On native, run `sudo ./setup.sh --update --native`.
 
 ## What to check
 
-> [!IMPORTANT]
-> A way out of the kiosk, or any other security problem, doesn't go in the testing issue, which is public: report it
-> privately, as [SECURITY.md](../SECURITY.md#reporting) says.
+A way out of the kiosk, or any other security problem, doesn't go in the testing issue, which is public: report it
+privately, as [SECURITY.md](../SECURITY.md#reporting) says.
 
 1. QR enrollment after a factory reset.
 2. An agent rollout from the previous release.

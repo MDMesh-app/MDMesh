@@ -46,8 +46,6 @@ a 0.4.x server sees no warning on its way to 0.5.0.
 
 ## Quick-start installs
 
-### Update from the console
-
 The install's admin (a super-admin, or the org admin of a single-customer install) selects **Review update** on the
 console's server-update card, then **Update server and console**. A failed update rolls back by itself.
 
@@ -125,8 +123,6 @@ supervisor.
 `--update` moves the clone to the newest signed release tag and runs its setup.sh (see
 [DEPLOY](../DEPLOY.md#option-b--from-source-clone--build)).
 
-### What it needs
-
 It needs `git`, `curl` and `openssl` 3.0+ (or an older `openssl` and `minisign`), and says which are missing before it
 does anything (Debian/Ubuntu: `sudo apt-get install git curl openssl`); as root with `--native` it installs them
 itself.
@@ -148,9 +144,8 @@ stops before it changes the install when it can't, with the clone left on the ne
 to do then, and how to restore one](OPERATIONS.md#backups-and-restore)). The update to 0.6.0 is the first that does:
 it is 0.6.0's setup.sh that runs it.
 
-> [!WARNING]
-> Don't use `docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the
-> checkout's release tag. Without a release tag, it keeps the old values and warns.
+Don't use `docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the
+checkout's release tag. Without a release tag, it keeps the old values and warns.
 
 ### When setup.sh refuses to build
 
@@ -594,11 +589,6 @@ exited or credentials cleared while the older agent ran.
 ## Version notes
 
 Read the notes of each release you move past, oldest first.
-
-| 0.6 | 0.5 | 0.4 and older |
-|---|---|---|
-| [Unreleased](#unreleased) · [v0.6.4](#v064) · [v0.6.3](#v063) · [v0.6.2](#v062) · [v0.6.1](#v061) | [v0.5.1](#v051) · [v0.5.0](#v050) | [v0.4.0](#v040) · [v0.3.9](#v039) · [v0.3.8](#v038) · [v0.3.7](#v037) · [v0.3.6](#v036) |
-| [v0.6.0](#v060) · [for forks](#v060-for-forks) · [for forks that change the console](#v060-for-forks-that-change-the-console) | | [v0.4.0 for forks](#v040-for-forks) · [v0.3.4](#v034) · [v0.3.3](#v033) · [v0.3.1](#v031) · [v0.3.0](#v030) · [v0.2.2 to v0.2.6](#v022-to-v026) |
 
 ### Unreleased
 

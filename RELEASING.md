@@ -2,12 +2,9 @@
 
 <sub>[← README](README.md) · [Deploy](DEPLOY.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · **Releasing**</sub>
 
-**On this page:** [Release cycle](#release-cycle) ([writing the notes](#writing-the-notes),
-[release candidates](#release-candidates), [patch releases](#patch-releases), [security fixes](#security-fixes)) ·
-[What the release workflow does](#what-the-release-workflow-does) ·
-[One-time setup](#one-time-setup-you-own-the-keys--do-this-offline) ·
-[How a deployment trusts a release](#how-a-deployment-trusts-a-release) ·
-[Verifying a published release](#verifying-a-published-release)
+**On this page:** [Release cycle](#release-cycle) · [What the release workflow does](#what-the-release-workflow-does)
+· [One-time setup](#one-time-setup-you-own-the-keys--do-this-offline) · [How a deployment trusts a
+release](#how-a-deployment-trusts-a-release) · [Verifying a published release](#verifying-a-published-release)
 
 ## Release cycle
 
@@ -389,10 +386,9 @@ SHA-256 against the manifest) and find out who changed it; then publish it
 `:VERSION` images are published and fine, but `:latest` may point at the previous release for some or all of the three
 images.
 
-> [!CAUTION]
-> Don't re-run it, neither "Re-run failed jobs" (it would re-tag `:VERSION` and try to recreate the Release) nor
-> "Re-run all jobs" (that also rebuilds and re-pushes every image, so `:VERSION` would point at new digests the signed
-> manifest doesn't pin).
+Don't re-run it, neither "Re-run failed jobs" (it would re-tag `:VERSION` and try to recreate the Release) nor "Re-run
+all jobs" (that also rebuilds and re-pushes every image, so `:VERSION` would point at new digests the signed manifest
+doesn't pin).
 
 A re-run on an older release's tag, once a newer one exists, stops before tagging anything. Fix `:latest` by hand,
 logged in to GHCR with `write:packages`:
@@ -525,8 +521,7 @@ The quick start verifies the same signature with `openssl` against a copy of the
 the image digests and the downloaded files' SHA-256. DEPLOY.md carries the same key in its install block (`-P`).
 T0 (`scripts/release-manifest-check.sh`) fails if either differs from `release/minisign.pub`.
 
-> [!IMPORTANT]
-> If you ever rotate the minisign key, update both copies (quickstart.sh, DEPLOY.md) in the same PR.
+If you ever rotate the minisign key, update both copies (quickstart.sh, DEPLOY.md) in the same PR.
 
 ## Verifying a published release
 

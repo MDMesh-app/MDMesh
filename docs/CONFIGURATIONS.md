@@ -9,15 +9,10 @@ setting.
 A configuration sets up to 26 device settings, from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. It can
 also grant or deny each app's permissions.
 
-**On this page**
-
-- [Create a configuration](#create-a-configuration) · [What a configuration contains](#what-a-configuration-contains):
-  [Apps](#apps), [Kiosk](#kiosk), [Network and Security](#network-and-security), [Enrollment](#enrollment),
-  [Legacy launcher settings](#legacy-launcher-settings)
-- [Put devices on a configuration](#put-devices-on-a-configuration) ·
-  [How a configuration reaches devices](#how-a-configuration-reaches-devices) · [Sync status](#sync-status)
-- [When a configuration doesn't apply](#when-a-configuration-doesnt-apply) ·
-  [Who can edit configurations](#who-can-edit-configurations)
+**On this page:** [Create a configuration](#create-a-configuration) · [What a configuration
+contains](#what-a-configuration-contains) · [Put devices on a configuration](#put-devices-on-a-configuration) · [How a
+configuration reaches devices](#how-a-configuration-reaches-devices) · [When a configuration doesn't
+apply](#when-a-configuration-doesnt-apply) · [Who can edit configurations](#who-can-edit-configurations)
 
 ## Create a configuration
 
@@ -92,9 +87,8 @@ Most of these settings have three states:
 
 #### Lift a block
 
-> [!IMPORTANT]
-> **Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
-> blocked included. To lift a block, set the setting to **Allow**.
+**Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
+blocked included. To lift a block, set the setting to **Allow**.
 
 The exceptions:
 

@@ -105,9 +105,10 @@ contract test enforces this in CI ([ADR-0009](docs/adr/0009-agent-v1-contract-st
 
 ## Rules and the checks that hold them
 
-This table lists the rules a change must keep. The middle column names what fails in CI when a change breaks the
-rule. "Review" means no check can see the break, so the reviewer looks for it. When review finds the same mistake
-twice, we add a check and change its row.
+The middle column names what fails in CI when a change breaks a rule. "Review" means no check can see the break, so
+the reviewer looks for it.
+
+When review finds the same mistake twice, we add a check and change its row.
 
 | Rule | What fails when it breaks | Written in full |
 |---|---|---|

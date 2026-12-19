@@ -2,12 +2,14 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
-This page is for people who run an MDMesh server: backups, logs, health checks, settings and security. To install
-MDMesh, see [DEPLOY.md](../DEPLOY.md). To update it, see [UPGRADING.md](UPGRADING.md).
+Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md); to update it,
+[UPGRADING.md](UPGRADING.md).
 
 **On this page**
 
-- **Routine tasks:** [Backups and restore](#backups-and-restore) · [Server logs](#server-logs) · [Health checks](#health-checks) · [Moving to a new BASE_URL](#moving-to-a-new-base_url) · [Removing a customer](#removing-a-customer) · [Uninstalling](#uninstalling)
+- **Routine tasks:** [Backups and restore](#backups-and-restore) · [Server logs](#server-logs) · [Health
+  checks](#health-checks) · [Moving to a new BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords)
+  · [Removing a customer](#removing-a-customer) · [Uninstalling](#uninstalling)
 - **Settings:** [Configuration reference](#configuration-reference) · [Base URL and hostname rules](#base-url-and-hostname-rules) · [Access log](#access-log)
 - **Networking and security:** [Device public address](#device-public-address) · [Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust chain](#agent-apk-trust-chain) · [Security notes](#security-notes)
 - **[Older installs](#older-installs)**
@@ -65,9 +67,8 @@ git checkout vX.Y.Z && ./setup.sh      # the release you upgraded from
 The restore empties the database and loads the dump in one transaction. It prints `Restored.` when it committed.
 Anything else, an error or no `Restored.`, means nothing changed: the database is as it was.
 
-> [!CAUTION]
-> Don't use `pg_restore -c` instead. It drops only what the dump has, so a table the upgrade added that refers to one
-> of those makes it fail (0.5.0 adds one). Without a transaction, it stops halfway.
+Don't use `pg_restore -c` instead. It drops only what the dump has, so a table the upgrade added that refers to one of
+those makes it fail (0.5.0 adds one). Without a transaction, it stops halfway.
 
 #### Restore on a native install
 
@@ -106,12 +107,9 @@ The server logs to stdout at INFO.
 While the account `admin` (or `superadmin`, on a multi-customer install) still has the password `admin`, the server
 logs a warning at every start.
 
-> [!IMPORTANT]
-> The enrollment QR's key is part of its URL (`/rest/public/qr/<key>`), so the access logs of Tomcat and of a reverse
-> proxy record it. The key fetches the QR, Wi-Fi password included: keep those logs as private as the database. The
-> edge's own [access log](#access-log) replaces the key.
-
-#### Cap Docker's log size
+The enrollment QR's key is part of its URL (`/rest/public/qr/<key>`), so the access logs of Tomcat and of a reverse
+proxy record it. The key fetches the QR, Wi-Fi password included: keep those logs as private as the database. The
+edge's own [access log](#access-log) replaces the key.
 
 Docker keeps container logs without a size limit. To cap them, set this in `/etc/docker/daemon.json`, then recreate
 the containers:
@@ -130,8 +128,6 @@ edits, commands sent to devices, and agent rollouts started, promoted or stopped
 docker compose logs server | grep AuditLogger
 ```
 
-What a record keeps:
-
 | Record | What is stored |
 |---|---|
 | A configuration or device change | Only the fields that hold no secret. |
@@ -146,8 +142,7 @@ signed in as (Support, for an admin of another customer). The audit log names th
 
 Write a log4j 1.2 XML config, `log4j-debug.xml`, then point the JVM at it.
 
-> [!WARNING]
-> Undo it afterwards: DEBUG logs every SQL statement.
+Undo it afterwards: DEBUG logs every SQL statement.
 
 On **Docker**:
 
@@ -175,22 +170,24 @@ A trailing slash works too.
 
 No answer means the edge is down. For the database, `docker compose ps` shows whether `postgres` is healthy.
 
-#### Monitor a native install
-
 Native installs answer `404` on both paths. Point the monitor at `https://<host>/rest/public/name`. On the host, check
 `curl -fsS 127.0.0.1:9000/healthz` or `systemctl is-active mdmesh-supervisor`.
 
 ### Moving to a new BASE_URL
 
-> [!IMPORTANT]
-> Enrolled devices keep polling the old URL until you factory-reset or re-provision them. Keep the old address
-> reachable, or point its DNS at the new host.
+Enrolled devices keep polling the old URL until you factory-reset or re-provision them. Keep the old address
+reachable, or point its DNS at the new host.
 
 Library APKs keep the address they were uploaded under, and agents from v0.3.2 on download from exactly that
 address. After a move, re-upload them.
 
 With `AGENT_ADDRESSES` set, keep at most 2 addresses in it besides the new `BASE_URL`, or the server won't start. A
 native re-run keeps the old list unless you pass a new one, and checks it before it stops the running server.
+
+### Lost passwords
+
+The console has no password recovery. An account administrator can set a new password for another account in
+**Settings → Users & roles**, and only a super-admin can for a super-admin ([details](USER_MANAGEMENT.md)).
 
 ### Removing a customer
 
@@ -347,7 +344,7 @@ there. A hand-edited `GITHUB_REPO` also needs `GITHUB_REPO_FROM=setting`, or the
 | `SMTP_SSL`, `SMTP_STARTTLS` | same | `false` | `SMTP_SSL=true` for port 465, `SMTP_STARTTLS=true` for 587. |
 | `PROXY_ADDRESSES` | native env → `ROOT.xml` `proxy.addresses` | empty | Reverse proxies on other hosts whose `X-Forwarded-For` the server believes, comma-separated ([details](#the-client-address)). |
 
-The Docker wizard also writes settings for the hosting mode you choose, and two more turn on the edge's access log:
+The Docker wizard also writes these:
 
 | Setting | Written for | See |
 |---|---|---|
@@ -355,9 +352,6 @@ The Docker wizard also writes settings for the hosting mode you choose, and two 
 | `MDMESH_BIND`, `TRUSTED_PROXIES`, `MDMESH_ORIGIN_TLS` | Behind your own proxy | [DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy) |
 | `MDMESH_SITE_DIR` | The `site.d` directory of your own edge rules | [Your own edge rules](../DEPLOY.md#your-own-edge-rules) |
 | `EDGE_ACCESS_LOG`, `EDGE_ACCESS_LOG_DAYS` | Turning on the edge's access log, and how long it is kept | [Access log](#access-log) |
-
-<details>
-<summary>More about the server settings</summary>
 
 ##### BASE_URL and AGENT_ADDRESSES
 
@@ -396,11 +390,6 @@ devices, or one of its device groups).
 At most one alert per device, and ten per customer, per hour. This needs `SMTP_HOST`; without it the lockout only
 shows in the device's events.
 
-The console has no password recovery. An account administrator can set a new password for another account in
-**Settings → Users & roles**, and only a super-admin can for a super-admin ([details](USER_MANAGEMENT.md)).
-
-</details>
-
 #### Email on native installs
 
 Keep the password off the command line, where `ps` and shell history would show it:
@@ -434,9 +423,6 @@ number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
 `./setup.sh` rewrites the version variables and `APPLY_SUPPORTED` from the clone on every run
 ([Upgrading](UPGRADING.md#from-source-docker-installs)).
 
-<details>
-<summary>More about the updater settings</summary>
-
 ##### SUPERVISOR_VERSION
 
 When `SUPERVISOR_VERSION` is `latest` or a digest pin, each update moves it to the release's signed digest, and from
@@ -450,8 +436,6 @@ included, is ignored, and the supervisor's log says so: `0` doesn't mean "no lim
 
 Raise it when a release's database update may take longer on your data. The updater reads it from `.env` when an
 update starts, so adding a line there is enough. Supervisors before 0.6.0 ignore it ([Upgrading](UPGRADING.md#v060)).
-
-</details>
 
 ##### GitHub token
 
@@ -500,7 +484,7 @@ That includes what the server's logs never see: requests the edge answers itself
 
 #### Turn the access log on
 
-The log is off until you turn it on in `.env`, then run `docker compose up -d`:
+It is off until you set it in `.env` and run `docker compose up -d`:
 
 ```bash
 EDGE_ACCESS_LOG=1
@@ -514,9 +498,8 @@ starts without the log and says why there.
 Turning the log off (`EDGE_ACCESS_LOG=0`, then `docker compose up -d`) keeps what it wrote. A quick start set up
 before 0.7.0 needs a line in its compose file first ([Older installs](#older-installs)).
 
-> [!IMPORTANT]
-> The log still records who asked for what. Keep it as private as the database, and no longer than your retention
-> rules allow.
+The log still records who asked for what. Keep it as private as the database, and no longer than your retention rules
+allow.
 
 #### Read or delete the access log
 
@@ -599,9 +582,8 @@ own address counts ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-o
 Tomcat's port (`HTTP_PORT`, default `8080`) serves plain HTTP on every network interface. Keep it reachable only by
 your proxy.
 
-> [!WARNING]
-> A device on a private network that reaches Tomcat's port directly is trusted like a proxy, so it can set its own
-> address.
+A device on a private network that reaches Tomcat's port directly is trusted like a proxy, so it can set its own
+address.
 
 Either firewall the port, or bind it to loopback. To bind it, in `/opt/mdmesh-tc/conf/server.xml`, add
 `address="127.0.0.1"` to the HTTP connector, after `protocol="HTTP/1.1"`, then run `systemctl restart mdmesh-server`.
@@ -638,8 +620,7 @@ reverse_proxy 127.0.0.1:8080 {
 }
 ```
 
-<details>
-<summary><a id="why-overwrite-the-headers"></a>Why overwrite the headers</summary>
+##### Why overwrite the headers
 
 The server reads the last `X-Forwarded-For` entry, so a proxy that appends still gets the right address recorded.
 Overwriting leaves a device nothing to set.
@@ -650,22 +631,16 @@ allowlists `ui.allowed.address` and `device.allowed.address`, and the audit log.
 
 When the proxy sends no `X-Real-IP`, the audit log takes the last `X-Forwarded-For` entry, as the sign-in limit does.
 
-</details>
-
 ### Sign-in limits
 
 Failed sign-ins are limited per browser, per address and per account. Someone failing sign-ins for your account
 locks out only browsers and addresses new to it: your browser, your office or home, and the host your API client runs
 on keep signing in.
 
-While an account is over its limit, new browsers on new addresses are refused for it, even with the right password.
-A refused attempt isn't checked.
+While an account is over its limit, new browsers on new addresses are refused for it, even with the right password. A
+refused attempt isn't checked, and every limit's refusal looks the same:
 
-#### What a refusal looks like
-
-A refusal looks the same whichever limit refused:
-
-| Where | What a refusal looks like |
+| Where | What it shows |
 |---|---|
 | The console | "Too many failed sign-ins" |
 | `/rest/public/jwt/login` | `429` with `Retry-After: 900`, the 15-minute window: try again then |
@@ -673,7 +648,7 @@ A refusal looks the same whichever limit refused:
 
 #### What is limited
 
-The limits cover these, all together:
+They cover, all together:
 
 - the console (`/rest/public/auth/login`);
 - API clients (`/rest/public/jwt/login`);
@@ -765,9 +740,9 @@ Two setups make every client look alike. The server logs a warning the first tim
 
 ##### A proxy that isn't listed
 
-A missing entry has this expected effect: every client behind the proxy shares the proxy's address limit, and 10
-failed sign-ins from anyone refuse every new browser for 15 minutes (longer once there have been 50 in 6 hours).
-Browsers and addresses that signed in before keep signing in.
+Every client behind the proxy shares the proxy's address limit, and 10 failed sign-ins from anyone refuse every new
+browser for 15 minutes (longer once there have been 50 in 6 hours). Browsers and addresses that signed in before keep
+signing in.
 
 The log names each such peer:
 `A sign-in from <proxy> carried X-Forwarded-For, but <proxy> is not a trusted proxy`.
@@ -860,48 +835,49 @@ Until a check passes, the QR keeps the agent an earlier run verified, since the 
 takes its checksum from `.env`, and the native installer from the supervisor's kept signed manifest (from 0.6.0 on,
 checked again with `minisign`).
 
-> [!WARNING]
-> With nothing to keep, the console keeps its debug enrollment defaults: the debug agent's package
-> (`com.mdmesh.agent.debug`) and its signing checksum. Phones then can't enroll with the release agent from that QR.
+With nothing to keep, the console keeps its debug enrollment defaults: the debug agent's package
+(`com.mdmesh.agent.debug`) and its signing checksum. Phones then can't enroll with the release agent from that QR.
 
 ### Security notes
 
 | Area | What MDMesh does |
 |---|---|
 | Secrets | Each install generates its own secrets. `.env` is mode 600. |
-| Transport | Traffic uses TLS: on Docker through Cloudflare, Caddy or your own proxy, on native through your own proxy. Docker never publishes the database and server ports. |
-| First sign-in | The admin must set a new password at first sign-in. |
 | Legacy and push | The legacy launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket. |
-| Updater | The supervisor mounts the Docker socket, so it is trusted. |
 | Passwords | Setting a password ends that account's other sessions and API tokens. Password reset links work once, for 24 hours. |
-| Enrollment codes | Stored hashed. A batch code enrolls devices for anyone who has it. |
 | Sessions | The console session cookie is `SameSite=Lax`, and `Secure` when `BASE_URL` is https. |
 | Sign-ins | Failed sign-ins are limited per address and per account ([Sign-in limits](#sign-in-limits)). |
 | Headers | Responses carry no-framing, `nosniff`, `Referrer-Policy` and, on https, HSTS headers. A request path with a `;` or an encoded separator or dot is refused (400). |
 
 #### Transport
 
+Traffic uses TLS: on Docker through Cloudflare, Caddy or your own proxy, on native through your own proxy. Docker
+never publishes the database and server ports.
+
 Behind your own proxy, the hop from it to MDMesh's edge is plain HTTP unless `MDMESH_ORIGIN_TLS=1`
 ([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)).
 
-> [!IMPORTANT]
-> Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android
-> 9 and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.
+Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android 9
+and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.
 
 #### First sign-in
 
-A database the server created without an installer run has an admin no password works for, until an installer (or
-`scripts/dev-seed.sh`) sets one.
+The admin must set a new password at first sign-in. A database the server created without an installer run has an
+admin no password works for, until an installer (or `scripts/dev-seed.sh`) sets one.
 
 #### The updater
 
-The supervisor acts only on minisign-verified manifests, runs only the images they pin by digest, and answers only
-authorized callers. Those are the recovery token, or the session of an admin who may update: a super-admin, or the org
-admin of a single-customer install. Apply and rollback only recreate `server` and `caddy`.
+The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, runs only the
+images they pin by digest, and answers only authorized callers. Those are the recovery token, or the session of an
+admin who may update: a super-admin, or the org admin of a single-customer install.
+
+Apply and rollback only recreate
+`server` and `caddy`.
 
 #### Enrollment codes
 
-A code for a batch enrolls devices for anyone who has it until it expires or its devices are used up.
+Enrollment codes are stored hashed. A code for a batch enrolls devices for anyone who has it until it expires or its
+devices are used up.
 
 If one is shared further than meant, use **Stop all codes** on the Enroll page (or
 `POST /rest/private/agent/v1/token/revoke-all`). Every code of the customer that still works stops, and enrolled
@@ -946,33 +922,17 @@ hand. Add each line under the named service's `environment:` in `docker-compose.
 | v0.3.9 | `caddy:` | `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` | [A CDN in front of Caddy](#a-cdn-or-another-proxy-in-front-of-dockers-caddy) |
 | 0.7.0, quick start | `caddy:` | `EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}` and `EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}` | The [access log](#access-log) |
 
-The compose file passes `TRUSTED_PROXIES` from `.env` to the `caddy` service from v0.3.9 on. To check an older
-install, run `grep TRUSTED_PROXIES docker-compose.yml`: if nothing is found, add the line.
+To see whether a line is there, grep for its variable, such as `grep TRUSTED_PROXIES docker-compose.yml`. Without
+`COMPOSE_PROFILES`, Caddy looks for the `cloudflared` container instead.
 
-Without `COMPOSE_PROFILES`, Caddy on a quick-start install from before v0.3.5 looks for the `cloudflared` container
-instead.
+Older native installs:
 
-A quick start set up before 0.7.0 keeps its compose file, which doesn't pass the access-log settings to the edge. Add
-both lines:
-
-```yaml
-    EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}
-    EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}
-```
-
-### Health-check paths on native
-
-A native install from before v0.3.2 serves the console on the health-check paths until you
-[re-run the installer](UPGRADING.md#native-installs).
-
-### Log files
-
-Installs upgraded from v0.2.1–v0.3.x may still have `/opt/mdmesh/log4j-mdmesh.xml` and `/opt/mdmesh/logs/`. Both are
-unused and safe to delete.
-
-### Uninstalling an old native install
-
-A pre-0.2.9 install that ran Tomcat as root may need `--no-backup`, when `ROOT.xml` is gone or unreadable.
+- One from before v0.3.2 serves the console on the health-check paths until you [re-run the
+  installer](UPGRADING.md#native-installs).
+- One upgraded from v0.2.1–v0.3.x may still have `/opt/mdmesh/log4j-mdmesh.xml` and `/opt/mdmesh/logs/`. Both are
+  unused and safe to delete.
+- A pre-0.2.9 install that ran Tomcat as root may need `--no-backup` to uninstall, when `ROOT.xml` is gone or
+  unreadable.
 
 ### Audit records after 0.5.1
 

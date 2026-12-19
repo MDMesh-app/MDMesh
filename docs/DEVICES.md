@@ -3,7 +3,7 @@
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · **Devices** · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md)</sub>
 
 Once a device is enrolled ([enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)), the console shows
-what it reports and lets you act on it. This page is a short tour.
+what it reports and lets you act on it.
 
 ## Find a device
 
@@ -27,10 +27,8 @@ factory-reset a device.
 - Passcode reset and factory reset ask you to confirm.
 - An alert that can't show, because notifications are off on the device, is reported as failed.
 
-> [!TIP]
-> By default the agent keeps its live connection only while the screen is on or the device is charging. Set
-> **Connectivity** to Always-on in the configuration so commands reach a locked device right away
-> ([Network and Security](CONFIGURATIONS.md#network-and-security)).
+For commands to reach a locked device right away, set **Connectivity** to Always-on in its configuration ([Network and
+Security](CONFIGURATIONS.md#network-and-security)).
 
 ## Location
 

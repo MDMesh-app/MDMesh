@@ -75,8 +75,7 @@ were created with `docker-compose.dev.yml`, so it never seeds a production insta
 The server logs to stdout at INFO, from `server/src/main/resources/log4j.xml`. For DEBUG, raise a level there locally
 and use the fast Java loop.
 
-> [!WARNING]
-> Don't commit it: `LoggingConfigTest` fails unless the root and `AuditLogger` levels are INFO.
+Don't commit it: `LoggingConfigTest` fails unless the root and `AuditLogger` levels are INFO.
 
 If an older dev stack ignores the change, recreate the server once:
 `docker compose --env-file docker/dev.env up -d --force-recreate server`.

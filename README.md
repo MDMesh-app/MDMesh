@@ -45,15 +45,16 @@ by itself if it fails.
 </td>
 <td width="33%" valign="top">
 
-**Older agents keep working**<br>
-The agent protocol only ever adds fields, so devices on an older agent keep working after a server update.
+**Older agents keep working**<br> The agent protocol only ever adds fields, and a test in CI checks it, so devices on
+an older agent keep working after a server update.
 
 </td>
 </tr>
 </table>
 
 **It fits when** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
-enroll. You supply the apps as APKs. Personal phones, work profiles and Google Play management aren't supported.
+enroll. You supply the apps as APKs: the Play Store stays on the devices, but to push a Play Store app, you add its
+APK. Personal phones, work profiles and Google Play management aren't supported.
 
 ## <a id="-features"></a><img src="docs/icons/layout-grid.svg" width="27" height="20" alt="">What you get
 
@@ -114,6 +115,11 @@ enroll. You supply the apps as APKs. Personal phones, work profiles and Google P
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/architecture-dark.svg">
   <img src="docs/readme/architecture-light.svg" alt="Architecture diagram: the console and the agents reach the server through Caddy or a Cloudflare Tunnel; the server keeps its data in PostgreSQL; the updater verifies minisign-signed releases from GitHub and applies them" width="100%">
 </picture>
+
+The server is a Java (Jersey) REST API with a PostgreSQL database. On Docker, Caddy serves the React console, passes
+API requests to the server and gets the TLS certificate, unless a Cloudflare Tunnel or your own proxy handles TLS; a
+native install serves the console from Tomcat, behind your own TLS proxy. Agents check in over REST and keep a
+WebSocket open, so the server can wake them.
 
 <p align="center"><a href="STRUCTURE.md">STRUCTURE.md</a> maps the code, and <a href="docs/agent-architecture.md">the agent's internals</a> cover the device side.</p>
 

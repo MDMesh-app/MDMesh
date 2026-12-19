@@ -6,18 +6,9 @@ Kiosk mode locks a device to the apps you choose. People on the device can't ope
 back to the kiosk after a restart. You turn it on in a [configuration](CONFIGURATIONS.md), so every device that uses
 the configuration gets the same kiosk.
 
-**On this page**
-
-- [Before you start](#before-you-start) · [Set up a kiosk](#set-up-a-kiosk) ·
-  [One app or a grid of apps](#one-app-or-a-grid-of-apps)
-- [Kiosk settings](#kiosk-settings): [Buttons and system screens](#buttons-and-system-screens),
-  [Edge swipes](#edge-swipes), [Emergency calls](#emergency-calls), [Launcher look](#launcher-look)
-- [What the device user sees](#what-the-device-user-sees) ·
-  [While a device is in kiosk](#while-a-device-is-in-kiosk) ·
-  [App permissions outside kiosk](#app-permissions-outside-kiosk)
-- [Leaving kiosk mode](#leaving-kiosk-mode): [with the exit PIN](#on-the-device-with-the-exit-pin),
-  [wrong PINs](#wrong-pins-lock-the-exit), [from the console](#from-the-console) ·
-  [Offline devices](#offline-devices) · [Troubleshooting](#troubleshooting)
+**On this page:** [Before you start](#before-you-start) · [Set up a kiosk](#set-up-a-kiosk) · [Kiosk
+settings](#kiosk-settings) · [What the device user sees](#what-the-device-user-sees) · [Leaving kiosk
+mode](#leaving-kiosk-mode) · [Offline devices](#offline-devices) · [Troubleshooting](#troubleshooting)
 
 ## Before you start
 
@@ -122,8 +113,7 @@ either way.
 
 The cost: with **Allow**, the kiosk app can also open the phone's full dialer app, where anyone can call any number.
 
-> [!WARNING]
-> Try an emergency call on your own devices before relying on it.
+Try an emergency call on your own devices before relying on it.
 
 ### Launcher look
 
@@ -210,10 +200,9 @@ An app permission rule always wins.
 
 The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
 
-> [!NOTE]
-> Both are on the MDMesh kiosk screen, not inside the kiosk's apps. In a one-app kiosk the pinned app covers that
-> screen, so the exit shows only when the screen does, for example on the **App closed** screen. Plan to end a one-app
-> kiosk from the console.
+Both are on the MDMesh kiosk screen, not inside the kiosk's apps. In a one-app kiosk the pinned app covers that
+screen, so the exit shows only when the screen does, for example on the **App closed** screen. Plan to end a one-app
+kiosk from the console.
 
 Choose a PIN only your staff know: 6 to 12 digits. With agent 0.5.0 or later the device asks for it on a number pad.
 The console marks a configuration whose PIN is still the old well-known default with **Default PIN**, and one without

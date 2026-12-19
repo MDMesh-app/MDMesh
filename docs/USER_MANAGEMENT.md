@@ -28,9 +28,8 @@ password reset policy.
 Creating an account, deleting one, and changing another account's email or password ask for your own current
 password, on the server too.
 
-> [!NOTE]
-> API clients send its MD5 (hex) as `oldPassword` in the body of `PUT /rest/private/users` or
-> `DELETE /rest/private/users/other/{id}`.
+API clients send its MD5 (hex) as `oldPassword` in the body of `PUT /rest/private/users` or
+`DELETE /rest/private/users/other/{id}`.
 
 ### Limit what an account reaches
 
@@ -72,13 +71,10 @@ permissions their own role holds.
 A role assigned to any account cannot be deleted: reassign the accounts first. Role and permission changes are
 transactional and recorded in the audit log. Role descriptions survive list/edit/save round trips.
 
-### When changes take effect
-
 Permission checks run on every server request. An open console refreshes its role when the tab becomes visible again
 or the page is reloaded, as in v0.4.0.
 
 ## Related
 
-Failed sign-ins are limited per browser, per address and per account ([sign-in limits](OPERATIONS.md#sign-in-limits)). The audit
-log records sign-ins, changes and the commands sent to devices, with who did it and from where
-([audit events](OPERATIONS.md#audit-events)).
+[Sign-in limits](OPERATIONS.md#sign-in-limits) per browser, address and account, and the [audit
+log](OPERATIONS.md#audit-events) of who did what, and from where.

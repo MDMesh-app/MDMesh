@@ -3,7 +3,7 @@ import { useLocation } from 'react-router';
 import { searchDevices } from '../../api/devices';
 import { Badge } from '../../ui/Badge';
 
-const DEVICE_COUNT_POLL_MS = 30_000;
+export const DEVICE_COUNT_POLL_MS = 30_000;
 
 /** Refresh on navigation and periodically while the console is visible. */
 function useDeviceTotal(): number | null {

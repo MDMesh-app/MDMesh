@@ -3,10 +3,10 @@
 #
 # Usage: tests/liquibase/unchanged-test.sh
 #
-# Checks that it passes an untouched tree, a new changeSet at the end and a new property, and fails, naming the
-# changeSet, property or file, an edited, removed or self-closing-edited changeSet, a changed or removed changelog
-# property, a changed sqlFile, a removed changelog and a changed logicalFilePath; and that it refuses a tree with no
-# tags. Needs: bash, git, python3.
+# Checks that it passes an untouched tree, a new changeSet at the end and a property with a new name, and fails, naming
+# the changeSet, property or file, an edited, removed or self-closing-edited changeSet, a changed or removed changelog
+# property, a released property name defined again, a changed sqlFile, a removed changelog and a changed
+# logicalFilePath; and that it refuses a tree with no tags. Needs: bash, git, python3.
 set -euo pipefail
 HERE=$(cd -P -- "$(dirname -- "$0")" && pwd)
 S="$HERE/../../release/liquibase-unchanged.py"
@@ -51,10 +51,16 @@ sed -i 's|^    <property .*|&\n    <property name="url2" value="http://b"/>|' "$
 expect 0 '^ok$' 'a new property'
 reset
 sed -i 's|http://a|http://b|' "$L/db.changelog.xml"
-expect 1 'property name=url context=c changed [(]released in v1[.]0[.]0[)]' 'a changed property value'
+expect 1 'property name=url changed [(]released in v1[.]0[.]0[)]' 'a changed property value'
 reset
 sed -i '/<property /d' "$L/db.changelog.xml"
-expect 1 'property name=url context=c removed' 'a removed property'
+expect 1 'property name=url removed' 'a removed property'
+reset
+sed -i 's|^    <property .*|    <property name="url" value="http://b"/>\n&|' "$L/db.changelog.xml"
+expect 1 'property name=url changed' 'a released property name defined again before it'
+reset
+sed -i 's|^    <property .*|&\n    <property name="url" value="http://b"/>|' "$L/db.changelog.xml"
+expect 1 'property name=url changed' 'a released property name defined again after it'
 reset
 sed -i 's/id int/id bigint/' "$L/db.changelog.xml"
 expect 1 'changeSet id=1 author=a changed [(]released in v1[.]0[.]0[)]' 'an edited changeSet'

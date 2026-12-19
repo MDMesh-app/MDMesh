@@ -5,8 +5,9 @@ Liquibase stores a checksum of every changeSet it has run, and refuses to start 
 since: an edited released changeSet stops every upgraded server. So every changeSet a release tag had, in every
 changelog in a module's src/main/resources/liquibase/, must still be in the working tree, in the same file, with the
 same bytes from `<changeSet` to `</changeSet>`; so must every top-level <property>, whose value a changeSet's ${name}
-puts into its checksum. A changelog's logicalFilePath (part of each changeSet's identity) must not change, and the other
-files there (SQL that a changeSet's sqlFile runs) stay whole. New changeSets, properties and files are fine.
+puts into its checksum, and no new definition of a released property's name may join it. A changelog's logicalFilePath
+(part of each changeSet's identity) must not change, and the other files there (SQL that a changeSet's sqlFile runs)
+stay whole. New changeSets, properties with new names, and files are fine.
 
   release/liquibase-unchanged.py [TAG...]
       check the working tree against the given tags; by default every v* tag (releases and release candidates)
@@ -38,8 +39,9 @@ def git(*args):
 
 
 def changesets(data, where):
-    """The changelog's logicalFilePath, and {what: exact bytes} for each changeSet and each top-level <property> (a
-    changeSet's ${name} takes its value into the checksum), read with a real XML parser."""
+    """The changelog's logicalFilePath, and {what: exact bytes} for each changeSet and each top-level <property> name,
+    read with a real XML parser. A changeSet's ${name} takes the property's value into its checksum, and Liquibase uses
+    the first definition of a name that applies, so a name's bytes are all its definitions, in order."""
     found, open_, root = {}, [], {}
     parser = xml.parsers.expat.ParserCreate()
 
@@ -50,8 +52,7 @@ def changesets(data, where):
         if name == "changeSet":
             what = f"changeSet id={attrs.get('id')} author={attrs.get('author')}"
         elif name == "property" and len(open_) == 1:
-            what = " ".join(["property"] + [f"{k}={attrs[k]}" for k in ("name", "context", "dbms", "labels")
-                                            if k in attrs])
+            what = f"property name={attrs.get('name')}"
         open_.append((parser.CurrentByteIndex, what))
 
     def end(name):
@@ -61,9 +62,12 @@ def changesets(data, where):
         at = parser.CurrentByteIndex
         # An end tag's index is where `</changeSet` starts; a self-closing <changeSet .../> reports where it ends.
         stop = data.index(b">", at) + 1 if data.startswith(b"</", at) else at
-        if what in found:
+        if what.startswith("property "):
+            found[what] = found.get(what, b"") + b"\0" + data[begin:stop]  # NUL can't occur in XML
+        elif what in found:
             sys.exit(f"{where}: {what} appears twice")
-        found[what] = data[begin:stop]
+        else:
+            found[what] = data[begin:stop]
 
     parser.StartElementHandler, parser.EndElementHandler = start, end
     try:
@@ -116,8 +120,9 @@ def main():
                 problems.setdefault((path, key), f"{path}: {key} {what} (released in {tag})")
     if problems:
         print("\n".join(problems.values()))
-        print("Released changeSets and changelog properties must stay byte for byte: undo the edit, and put the change "
-              "in a new changeSet or property.")
+        print("Released changeSets and changelog properties must stay byte for byte, and a released property's name "
+              "can't be defined again: undo the edit, and put the change in a new changeSet, or a property with a new "
+              "name.")
         return 1
     if not checked:
         sys.exit("no released changeSets found: are the tags fetched?")

@@ -38,7 +38,7 @@ cooperating planes plus shared protocol and docs.
 | 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
 | 4. Remote control | `agent-android/remote/` + server signaling | MediaProjection + AccessibilityService, WebRTC, coturn | Stubbed |
 
-## Two load-bearing architecture patterns
+## <a id="two-load-bearing-architecture-patterns"></a>Architecture patterns
 
 ### Capability-abstraction layer
 

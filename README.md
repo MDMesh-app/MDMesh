@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Quick start](#-quick-start) · [What you get](#what-you-get) · [How it works](#-how-it-works) · [Documentation](#documentation)
+[Quick start](#-quick-start) · [Features](#-features) · [How it works](#-how-it-works) · [Architecture](#-architecture) · [Documentation](#-documentation)
 
 <br>
 
@@ -23,82 +23,68 @@
 
 </div>
 
-## <a id="is-mdmesh-for-you"></a><img src="docs/icons/smartphone.svg" width="27" height="20" alt="">Why MDMesh
+## <a id="is-mdmesh-for-you"></a><a id="why-mdmesh"></a>■ Why MDMesh<img src="docs/icons/smartphone.svg" width="27" height="20" hspace="6" alt="">
 
 MDMesh manages the phones and tablets your organization owns: kiosks, scanners, field devices. It runs on your own
 server, and a device enrolls by scanning a QR code.
 
 <table>
 <tr>
-<td width="33%" valign="top">
-
-**All of it is open source**<br>
-Apache-2.0, with no paid edition. Kiosk mode, app installs, location and the installers are all in it.
-
+<td width="33%" align="center" valign="top">
+<img src="docs/icons/code.svg" width="43" height="32" alt=""><br>
+<b>Open source, no paid edition</b><br>
+Under Apache-2.0. Kiosk mode, app installs, location and the installers are all in it.
 </td>
-<td width="33%" valign="top">
-
-**Updates you can trust**<br>
-Releases are signed. On quick-start installs, an update is one click: it backs up the database first and rolls back
-by itself if it fails.
-
+<td width="33%" align="center" valign="top">
+<img src="docs/icons/shield-check.svg" width="43" height="32" alt=""><br>
+<b>Signed updates, with rollback</b><br>
+Releases are signed. On quick-start installs, an update is one click: it backs up the database first and rolls back by itself if it fails.
 </td>
-<td width="33%" valign="top">
-
-**Older agents keep working**<br> The agent protocol only ever adds fields, and a test in CI checks it, so devices on
-an older agent keep working after a server update.
-
+<td width="33%" align="center" valign="top">
+<img src="docs/icons/history.svg" width="43" height="32" alt=""><br>
+<b>Older agents keep working</b><br>
+The agent protocol only ever adds fields, and a test in CI checks it, so devices on an older agent keep working after a server update.
 </td>
 </tr>
 </table>
 
 **It fits when** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
-enroll. You supply the apps as APKs: the Play Store stays on the devices, but to push a Play Store app, you add its
-APK. Personal phones, work profiles and Google Play management aren't supported.
+enroll. Personal phones, work profiles and Google Play management aren't supported.
 
-## <a id="-features"></a><img src="docs/icons/layout-grid.svg" width="27" height="20" alt="">What you get
+## ■ Features<img src="docs/icons/layout-grid.svg" width="27" height="20" hspace="6" alt="">
 
+<p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-dark.webp">
-  <img src="docs/readme/features-light.webp" alt="Six parts of the console: devices that need attention, sync per configuration, the enrollment QR code, three-state configuration settings, remote actions, and a staged agent rollout" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/feature-devices-dark.webp">
+  <img src="docs/readme/feature-devices-light.webp" alt="Device list: each device with its status, configuration and last check-in, with search, filters and sorting" width="49%">
 </picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/feature-enroll-dark.webp">
+  <img src="docs/readme/feature-enroll-light.webp" alt="Enrollment QR code: factory-reset a device, tap its welcome screen six times, then scan this code" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/feature-configurations-dark.webp">
+  <img src="docs/readme/feature-configurations-light.webp" alt="Three-state configuration settings: each setting is Not managed, Allow or Block, and changed settings are marked until you save and apply them" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/feature-remote-dark.webp">
+  <img src="docs/readme/feature-remote-light.webp" alt="Remote actions: lock or reboot a device; passcode reset and factory reset ask you to confirm" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/feature-apps-dark.webp">
+  <img src="docs/readme/feature-apps-light.webp" alt="App library: your own APK uploads, links to an APK and the F-Droid catalog; every install is checked against the app's SHA-256" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/feature-rollout-dark.webp">
+  <img src="docs/readme/feature-rollout-light.webp" alt="Staged agent rollout: a new agent version goes to canary devices first, then to all other devices when you promote it" width="49%">
+</picture>
+</p>
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screen-devices-dark.webp">
-  <img src="docs/readme/screen-devices-light.webp" alt="The Devices page: every device with its status, configuration and last check-in" width="100%">
-</picture>
-<p align="center"><b>Devices</b> · the whole fleet at a glance</p>
-</td>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screen-device-dark.webp">
-  <img src="docs/readme/screen-device-light.webp" alt="One device's page: its status, details and remote actions" width="100%">
-</picture>
-<p align="center"><b>A device</b> · its status, location and remote actions</p>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screen-configuration-dark.webp">
-  <img src="docs/readme/screen-configuration-light.webp" alt="A configuration: the apps and settings it applies to its devices" width="100%">
-</picture>
-<p align="center"><b>Configurations</b> · apps, kiosk mode and settings</p>
-</td>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screen-apps-dark.webp">
-  <img src="docs/readme/screen-apps-light.webp" alt="The Apps page: the app library, from uploads, links and F-Droid" width="100%">
-</picture>
-<p align="center"><b>Apps</b> · uploads, links and the F-Droid catalog</p>
-</td>
-</tr>
-</table>
+You supply the apps as APKs. The Play Store stays on the devices, but to push a Play Store app, you add its APK.
+The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGURATIONS.md) and [kiosk mode](docs/KIOSK.md) cover
+each feature in full.
 
-## <a id="-how-it-works"></a><a id="-architecture"></a><img src="docs/icons/workflow.svg" width="27" height="20" alt="">How it works
+## ■ How it works<img src="docs/icons/workflow.svg" width="27" height="20" hspace="6" alt="">
 
 <p align="center">
 <picture>
@@ -109,7 +95,7 @@ APK. Personal phones, work profiles and Google Play management aren't supported.
 
 <p align="center">You save a configuration, the server wakes its devices, and each one reports what it applied.</p>
 
-<br>
+## ■ Architecture<img src="docs/icons/network.svg" width="27" height="20" hspace="6" alt="">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/architecture-dark.svg">
@@ -123,7 +109,7 @@ WebSocket open, so the server can wake them.
 
 <p align="center"><a href="STRUCTURE.md">STRUCTURE.md</a> maps the code, and <a href="docs/agent-architecture.md">the agent's internals</a> cover the device side.</p>
 
-## <a id="-quick-start"></a><a id="enroll-a-device"></a><img src="docs/icons/rocket.svg" width="27" height="20" alt="">Quick start
+## <a id="enroll-a-device"></a>■ Quick start<img src="docs/icons/rocket.svg" width="27" height="20" hspace="6" alt="">
 
 On a Linux host with Docker and a domain:
 
@@ -137,7 +123,7 @@ run. Then it starts everything and prints the console's address and a temporary 
 Sign in, open **Enroll**, and scan its QR code from a factory-reset phone. [DEPLOY.md](DEPLOY.md#which-install-is-for-me)
 covers the other installs and [enrolling devices](DEPLOY.md#first-login-and-enrolling-devices) step by step.
 
-## <a id="-roadmap"></a><a id="start-here"></a><img src="docs/icons/book-open.svg" width="27" height="20" alt="">Documentation
+## <a id="-roadmap"></a><a id="start-here"></a><a id="documentation"></a>■ Documentation<img src="docs/icons/book-open.svg" width="27" height="20" hspace="6" alt="">
 
 | Run it | Use it | Build on it |
 |---|---|---|

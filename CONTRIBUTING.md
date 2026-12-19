@@ -95,7 +95,7 @@ A failed T1 uploads its logs as the `t1-e2e-logs` artifact, and a red T1 on `mai
 Short, imperative, prefixed: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`. Explain the
 *why* in the body when it isn't obvious.
 
-### The one hard rule: the agent ↔ server contract is additive-only
+### <a id="the-one-hard-rule-the-agent--server-contract-is-additive-only"></a>The agent ↔ server contract is additive-only
 
 The `/agent/v1` contract must keep older agents working: **new request fields are optional and defaulted; never
 remove, rename or repurpose a field, and never add a required one.** A real break means a new `/agent/v2`. A golden
@@ -112,7 +112,7 @@ When review finds the same mistake twice, we add a check and change its row.
 
 | Rule | What fails when it breaks | Written in full |
 |---|---|---|
-| The `/agent/v1` contract is additive-only. | `AgentV1ContractTest` (server) for the fields it reads; Review for the rest | [The one hard rule](#the-one-hard-rule-the-agent--server-contract-is-additive-only) |
+| The `/agent/v1` contract is additive-only. | `AgentV1ContractTest` (server) for the fields it reads; Review for the rest | [The contract rule](#the-agent--server-contract-is-additive-only) |
 | A wire change goes in the open release's row of proto/VERSIONING.md. | Review; `AgentProtocolVersionTest` holds the advertised version to the highest row | [proto/VERSIONING.md](proto/VERSIONING.md) |
 | A format that two planes read has one shared file that each reader's test loads. | Review; the readers' tests fail when they disagree | [Shared vectors](proto/README.md#shared-vectors) |
 | Every private route passes `AuthFilter`, and a plugin's private routes also pass `PluginAccessFilter`. | `PrivateRouteFilterTest` (server) for Guice and resource routes; Review for `web.xml` servlets | |

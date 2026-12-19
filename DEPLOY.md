@@ -118,7 +118,7 @@ It checks the release signature with OpenSSL 3.0 or newer. On a host with OpenSS
 This needs a published release whose GHCR packages (`mdmesh-server`, `mdmesh-web`, `mdmesh-supervisor`) are public.
 If they aren't, run `docker login ghcr.io` first ([RELEASING.md](RELEASING.md)).
 
-### What it asks, and what you get
+### What it asks and creates
 
 It asks how your phones will reach MDMesh ([the three modes](#how-phones-reach-mdmesh) below), the GitHub repo and
 GHCR owner to pull from, and the hostname.

@@ -1,8 +1,8 @@
 // Step 2: compose the raster README images from the captures (capture.mjs), in light and dark.
 //   docs/readme/hero-<theme>.webp       flat cutout of the Overview screen in a soft card, with two floating
 //                                        status cards drawn with the console's own component styles
-//   docs/readme/features-<theme>.webp   the bento grid: six tiles, each a crop of one real card
-//   docs/readme/screen-<name>-<theme>.webp  one whole console screen each, for the README's screen grid
+//   docs/readme/features-<theme>.webp   the bento grid: six tiles, each a crop of one real card (the website's enroll page)
+//   docs/readme/feature-<name>-<theme>.webp  one tile per README feature, in the bento's style
 //   .cache/parts/hiw-{console,phone}-<theme>.webp + hiw-geom.json
 //                                        the "How it works" parts, tilted toward each other with real CSS 3D,
 //                                        and the projected anchors svg/howitworks.py attaches the line to
@@ -48,7 +48,7 @@ async function webp(pngBuffer, file, quality = 86) {
 }
 
 // The card a whole-screen capture sits in: a soft tile, the screen inset at (ox, oy) at `zoom` x CSS px, bleeding off
-// the right and bottom edges with fades of fadeR / fadeB px. Shared by the hero and the screen grid.
+// the right and bottom edges with fades of fadeR / fadeB px.
 function cutoutCSS(theme, { W, H, M, ox, oy, zoom, fadeR, fadeB }) {
   const c = T[theme]; const dark = theme === 'dark';
   return `
@@ -86,19 +86,9 @@ function heroHTML(theme) {
   return page(theme, W, H, css, body);
 }
 
-// ---------- 2. the screen grid: one whole console screen per image, shown two to a row in the README ----------
-const SCREEN_GRID = ['devices', 'device', 'configuration', 'apps'];
-function screenHTML(theme, name) {
-  const W = 1600, H = 1000;
-  const css = `${gridCSS(theme, { mask: 'ellipse 60% 70% at 62% 62%' })}${cutoutCSS(theme, { W, H, M: 16, ox: 72, oy: 72, zoom: 1.4, fadeR: 240, fadeB: 200 })}`;
-  const body = `<div class="card"><div class="sg"></div><div class="sgv"></div><div class="under"></div>
-  <div class="shot"><img src="${shot(`screen-${name}`, theme)}"><div class="frame"></div></div></div>`;
-  return page(theme, W, H, css, body);
-}
-
-// ---------- 3. features: the bento grid ----------
-// Tile layout on a 2400x1500 canvas. img: k = card, z = zoom (x CSS px; the captures are 2x, so z <= 2 stays crisp),
-// x/y = position in the tile, cy = card CSS offset shown at the crop's top, ch = visible CSS height,
+// ---------- 2. features: the bento grid (the website's enroll page) and one tile per feature (the README) ----------
+// Tile layout on a 2400x1500 canvas. img: k = card or whole screen, z = zoom (x CSS px; the captures are 2x, so z <= 2
+// stays crisp), x/y = position in the tile, cy = card CSS offset shown at the crop's top, ch = visible CSS height,
 // fadeR/fadeB/fadeT = soft bleed edges, yb = distance from the tile's bottom, float = lifted shadow.
 const R1 = 64, R2 = 762, TH = 674;
 const TILES = [
@@ -122,25 +112,35 @@ const TILES = [
     imgs: [{ k: 'rollout', z: 1.2, x: 40, y: 236, fadeR: true }] },
 ];
 
-function featuresHTML(theme) {
+// The README's Features: one image per feature, two to a row, each a tile in the bento's style. Same w and h for all,
+// so the rows line up. Whole screens (screen-<name>) are 1440x900 CSS px.
+const FW = 1120, FH = 800, FM = 40;
+const FEATURES = [
+  { name: 'devices', eyebrow: 'Devices', title: 'Device list',
+    line: 'Each device with its status, configuration and last check-in, with search, filters and sorting.',
+    imgs: [{ k: 'screen-devices', z: 1, x: 56, y: 236, fadeR: true, fadeB: true }] },
+  { name: 'enroll', eyebrow: 'Enroll', title: 'Enrollment QR code',
+    line: 'Factory-reset a device, tap its welcome screen six times, then scan this code.',
+    imgs: [{ k: 'enroll', z: 1.3, x: 56, y: 236, cy: 140, fadeR: true, fadeB: true, fadeT: true }] },
+  { name: 'configurations', eyebrow: 'Configurations', title: 'Three-state configuration settings',
+    line: 'Each setting is Not managed, Allow or Block. Changed settings are marked until you save and apply them.',
+    imgs: [{ k: 'cfg', z: 1.12, x: 56, y: 222, cy: 84, ch: 300, fadeR: true, fadeT: true }, { k: 'cfgbar', z: 1.12, x: 56, yb: 40, fadeR: true, float: true }] },
+  { name: 'remote', eyebrow: 'Device', title: 'Remote actions',
+    line: 'Lock or reboot a device. Passcode reset and factory reset ask you to confirm.',
+    imgs: [{ k: 'remote', z: 1.3, x: 56, y: 236, cy: 120, fadeR: true, fadeB: true, fadeT: true }] },
+  { name: 'apps', eyebrow: 'Apps', title: 'App library',
+    line: 'Your own APK uploads, links to an APK and the F-Droid catalog. Every install is checked against the app\'s SHA-256.',
+    imgs: [{ k: 'screen-apps', z: 1, x: 56, y: 236, fadeR: true, fadeB: true }] },
+  { name: 'rollout', eyebrow: 'Settings', title: 'Staged agent rollout',
+    line: 'A new agent version goes to canary devices first, then to all other devices when you promote it.',
+    imgs: [{ k: 'rollout', z: 1.45, x: 56, y: 236, fadeR: true }] },
+];
+
+const size = (k) => CARDS[k] ?? (k.startsWith('screen-') ? { w: 1440, h: 900 } : null);
+function tileCSS(theme) {
   const c = T[theme]; const dark = theme === 'dark';
-  const crop = (t, m) => {
-    const { w: cw0, h: ch0 } = CARDS[m.k];
-    const cy = m.cy || 0;
-    let vw = cw0 * m.z, vh = (m.ch || ch0 - cy) * m.z;
-    if (m.fadeR) vw = Math.min(vw, t.w - m.x);
-    if (m.fadeB) vh = Math.min(vh, TH - m.y);
-    const top = m.yb != null ? `bottom:${m.yb}px` : `top:${m.y}px`;
-    const r = 12 * m.z;
-    const rad = `${cy === 0 ? r : 0}px ${cy === 0 ? r : 0}px ${!m.ch ? r : 0}px ${!m.ch ? r : 0}px`;
-    const mask = [m.fadeR && 'linear-gradient(90deg,#000 calc(100% - 150px),transparent)', m.fadeB && 'linear-gradient(180deg,#000 calc(100% - 130px),transparent)',
-      m.fadeT && 'linear-gradient(0deg,#000 calc(100% - 46px),transparent)'].filter(Boolean);
-    const maskCss = mask.length ? `-webkit-mask-image:${mask.join(',')};-webkit-mask-composite:source-in;` : '';
-    return `<div class="crop${m.float ? ' float' : ''}"${m.yb == null ? ` data-min="${m.y}"` : ''}${m.fadeB ? ' data-fadeb' : ''} style="left:${m.x}px;${top};width:${vw}px;height:${vh}px;border-radius:${rad};${maskCss}">
-      <img src="${shot(m.k, theme)}" style="width:${cw0 * m.z}px;height:${ch0 * m.z}px;margin-top:${-cy * m.z}px"></div>`;
-  };
-  const css = `${gridCSS(theme, { mask: 'ellipse 70% 75% at 50% 60%' })}
-.tile{position:absolute;height:${TH}px;border-radius:32px;overflow:hidden;background:${tileBg(dark)};
+  return `
+.tile{position:absolute;border-radius:32px;overflow:hidden;background:${tileBg(dark)};
   box-shadow:0 0 0 1px ${tileRing(dark)},0 1px 0 ${dark ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.9)'} inset,0 30px 60px -40px rgba(${c.shadow},${dark ? '.8' : '.18'})}
 .tile::before{content:'';position:absolute;inset:0;background:radial-gradient(700px 360px at 85% 100%,${dark ? 'rgba(43,185,121,.07)' : 'rgba(26,167,102,.05)'},transparent 70%)}
 .txt{position:absolute;left:64px;top:56px;right:64px}
@@ -150,19 +150,45 @@ function featuresHTML(theme) {
 .crop{position:absolute;overflow:hidden;box-shadow:0 0 0 1px ${dark ? 'rgba(255,255,255,.06)' : 'rgba(21,24,29,.06)'},0 24px 50px -24px rgba(${c.shadow},${dark ? '.9' : '.22'})}
 .crop img{display:block}
 .crop.float{box-shadow:0 0 0 1px ${dark ? 'rgba(255,255,255,.10)' : 'rgba(21,24,29,.08)'},0 30px 60px -20px rgba(${c.shadow},${dark ? '.95' : '.35'}),0 10px 20px -10px rgba(${c.shadow},${dark ? '.6' : '.15'})}`;
-  const body = TILES.map((t) => `<div class="tile" style="left:${t.x}px;top:${t.y}px;width:${t.w}px"><div class="sg"></div><div class="sgv"></div>
-    <div class="txt"><div class="eb">${t.eyebrow}</div><div class="tt">${t.title}</div><div class="ln">${t.line}</div></div>${t.imgs.map((m) => crop(t, m)).join('')}</div>`).join('')
-    // A crop starts at its own y, or 26px below the tile's text when the description wraps further down.
-    + `<script>document.fonts.ready.then(() => { for (const tile of document.querySelectorAll('.tile')) {
-        const txt = tile.querySelector('.txt'); const bottom = txt.offsetTop + txt.offsetHeight;
-        for (const c of tile.querySelectorAll('.crop[data-min]')) {
-          const top = Math.max(+c.dataset.min, bottom + 26);
-          if (c.hasAttribute('data-fadeb')) c.style.height = Math.min(c.offsetHeight, ${TH} - top) + 'px';  // keep the bottom fade inside the tile
-          c.style.top = top + 'px'; } } });</script>`;
-  return page(theme, 2400, 1500, css, body);
+}
+/** One tile at (x, y), w x h: eyebrow, title and line, then its crops. */
+function tileHTML(theme, t, { x, y, w, h }) {
+  const crop = (m) => {
+    const { w: cw0, h: ch0 } = size(m.k);
+    const cy = m.cy || 0;
+    let vw = cw0 * m.z, vh = (m.ch || ch0 - cy) * m.z;
+    if (m.fadeR) vw = Math.min(vw, w - m.x);
+    if (m.fadeB) vh = Math.min(vh, h - m.y);
+    const top = m.yb != null ? `bottom:${m.yb}px` : `top:${m.y}px`;
+    const r = 12 * m.z;
+    const rad = `${cy === 0 ? r : 0}px ${cy === 0 ? r : 0}px ${!m.ch ? r : 0}px ${!m.ch ? r : 0}px`;
+    const mask = [m.fadeR && 'linear-gradient(90deg,#000 calc(100% - 150px),transparent)', m.fadeB && 'linear-gradient(180deg,#000 calc(100% - 130px),transparent)',
+      m.fadeT && 'linear-gradient(0deg,#000 calc(100% - 46px),transparent)'].filter(Boolean);
+    const maskCss = mask.length ? `-webkit-mask-image:${mask.join(',')};-webkit-mask-composite:source-in;` : '';
+    return `<div class="crop${m.float ? ' float' : ''}"${m.yb == null ? ` data-min="${m.y}"` : ''}${m.fadeB ? ' data-fadeb' : ''} style="left:${m.x}px;${top};width:${vw}px;height:${vh}px;border-radius:${rad};${maskCss}">
+      <img src="${shot(m.k, theme)}" style="width:${cw0 * m.z}px;height:${ch0 * m.z}px;margin-top:${-cy * m.z}px"></div>`;
+  };
+  return `<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="sg"></div><div class="sgv"></div>
+    <div class="txt"><div class="eb">${t.eyebrow}</div><div class="tt">${t.title}</div><div class="ln">${t.line}</div></div>${t.imgs.map(crop).join('')}</div>`;
+}
+// A crop starts at its own y, or 26px below the tile's text when the description wraps further down.
+const placeCrops = `<script>document.fonts.ready.then(() => { for (const tile of document.querySelectorAll('.tile')) {
+  const txt = tile.querySelector('.txt'); const bottom = txt.offsetTop + txt.offsetHeight;
+  for (const c of tile.querySelectorAll('.crop[data-min]')) {
+    const top = Math.max(+c.dataset.min, bottom + 26);
+    if (c.hasAttribute('data-fadeb')) c.style.height = Math.min(c.offsetHeight, tile.offsetHeight - top) + 'px';  // keep the bottom fade inside the tile
+    c.style.top = top + 'px'; } } });</script>`;
+
+function featuresHTML(theme) {
+  const body = TILES.map((t) => tileHTML(theme, t, { x: t.x, y: t.y, w: t.w, h: TH })).join('') + placeCrops;
+  return page(theme, 2400, 1500, `${gridCSS(theme, { mask: 'ellipse 70% 75% at 50% 60%' })}${tileCSS(theme)}`, body);
+}
+function featureHTML(theme, t) {
+  const body = tileHTML(theme, t, { x: FM, y: FM, w: FW, h: FH }) + placeCrops;
+  return page(theme, FW + 2 * FM, FH + 2 * FM, `${gridCSS(theme, { mask: 'ellipse 70% 75% at 50% 60%' })}${tileCSS(theme)}`, body);
 }
 
-// ---------- 4. "How it works" parts ----------
+// ---------- 3. "How it works" parts ----------
 // The agent's status screen (agent-android/app/.../StatusActivity.kt buildUi): INK background, 28/40dp padding,
 // "MDMesh" 30sp bold SIGNAL, "Device agent" 14sp MUTED, then label (11sp FAINT, 0.10em) + value pairs with a 16dp
 // spacer, and "Managed by MDMesh" 12sp centred. 1 CSS px = 1 dp here. Values are the sample device WH-SCAN-07.
@@ -259,8 +285,8 @@ async function hiwParts() {
 
 try {
   for (const theme of THEMES) {
-    const screens = SCREEN_GRID.map((s) => [`screen-${s}`, screenHTML(theme, s), 1600, 1000]);
-    for (const [name, html, w, h] of [['hero', heroHTML(theme), 2400, 1300], ['features', featuresHTML(theme), 2400, 1500], ...screens]) {
+    const features = FEATURES.map((t) => [`feature-${t.name}`, featureHTML(theme, t), FW + 2 * FM, FH + 2 * FM]);
+    for (const [name, html, w, h] of [['hero', heroHTML(theme), 2400, 1300], ['features', featuresHTML(theme), 2400, 1500], ...features]) {
       const p = await openPage(`${name}-${theme}`, html, { w, h, scale: 1 });
       const png = await p.screenshot({ omitBackground: true });
       await p.close();

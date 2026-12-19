@@ -21,8 +21,8 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
 
 const cards = {};
 
-// Whole screens: the Overview for the hero, the rest for the README's screen grid (compose.mjs SCREEN_GRID).
-const SCREENS = [['overview', '/'], ['devices', '/devices'], ['device', '/devices/WH-SCAN-07'], ['configuration', '/configurations/4'], ['apps', '/apps']];
+// Whole screens: the Overview for the hero, the rest for the README's feature tiles (compose.mjs FEATURES).
+const SCREENS = [['overview', '/'], ['devices', '/devices'], ['apps', '/apps']];
 
 async function open(browser, theme, route, height) {
   const ctx = await newContext(browser, fx.user, { theme, viewport: { width: 1440, height }, deviceScaleFactor: 2, blockGoogleFonts: true });

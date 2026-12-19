@@ -526,7 +526,7 @@ jobs:
           got=$(sha256sum quickstart.sh | cut -d' ' -f1)
           [ "$want" = "$got" ] || { echo "::error::quickstart.sh is ${got}, but the signed manifest has ${want}"; exit 1; }
       # Always a draft: the step after the readback publishes it (immutable releases take no assets once published).
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           draft: true
           body_path: release-notes.md

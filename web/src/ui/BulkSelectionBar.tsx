@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { cx } from './cx';
-import { handFocusBack, placeOf, type FocusPlace } from './focusPlace';
+import { useFocusHandBack } from './useFocusHandBack';
 import './BulkSelectionBar.css';
 
 export interface BulkSelectionBarProps {
@@ -61,13 +61,7 @@ export function BulkSelectionBar({
   }, [live, noun]);
   // Clear switches the bar off (inert) under focus: focus goes back to where it came into the bar from, else to main.
   const ref = useRef<HTMLElement>(null);
-  const from = useRef<FocusPlace | null>(null);
-  const holds = useRef(false);
-  useLayoutEffect(() => {
-    if (open || !holds.current) return;
-    holds.current = false;
-    handFocusBack(ref.current, from.current);
-  }, [open]);
+  const focusBack = useFocusHandBack(open, ref);
   return (
     <>
       <span className="v2-visually-hidden" role="status">
@@ -80,14 +74,7 @@ export function BulkSelectionBar({
         data-state={open ? 'open' : 'closed'}
         inert={!open || undefined}
         aria-hidden={!open || undefined}
-        onFocus={(e) => {
-          holds.current = true;
-          const was = e.relatedTarget;
-          if (was instanceof HTMLElement && !e.currentTarget.contains(was)) from.current = placeOf(was);
-        }}
-        onBlur={(e) => {
-          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) holds.current = false;
-        }}
+        {...focusBack}
       >
         <span className="v2-bulkbar__count">
           {shown} {noun ? `${noun} ` : ''}selected

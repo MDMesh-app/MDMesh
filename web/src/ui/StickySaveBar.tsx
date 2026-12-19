@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { cx } from './cx';
-import { handFocusBack, placeOf, type FocusPlace } from './focusPlace';
 import { useExit } from './useExit';
+import { useFocusHandBack } from './useFocusHandBack';
 import './StickySaveBar.css';
 
 /**
@@ -61,15 +61,8 @@ export function StickySaveBar({
   // What the bar last said, kept while it leaves (the count is 0 by then).
   const last = useRef({ count, message, busy });
   if (visible) last.current = { count, message, busy };
-  // Where focus came into the bar from (the field before it, for the keyboard), and whether it is still in the bar (a removed bar fires no blur).
-  const from = useRef<FocusPlace | null>(null);
-  const holds = useRef(false);
-  useLayoutEffect(() => {
-    if (visible || !holds.current) return;
-    holds.current = false;
-    // Focus that moved on by itself (a field typed back to its saved value) stays put; Discard doesn't scroll.
-    handFocusBack(ref.current, from.current);
-  }, [visible]);
+  // Focus that moved on by itself (a field typed back to its saved value) stays put; Discard doesn't scroll.
+  const focusBack = useFocusHandBack(visible, ref);
 
   useEffect(() => {
     if (!visible || !ref.current) return;
@@ -103,14 +96,7 @@ export function StickySaveBar({
       aria-hidden={leaving || undefined}
       inert={leaving}
       onAnimationEnd={onAnimationEnd}
-      onFocus={(e) => {
-        holds.current = true;
-        const was = e.relatedTarget;
-        if (was instanceof HTMLElement && !e.currentTarget.contains(was)) from.current = placeOf(was);
-      }}
-      onBlur={(e) => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) holds.current = false;
-      }}
+      {...focusBack}
       className={cx('v2-savebar', long && 'v2-savebar--long', leaving && 'v2-savebar--leaving', className)}
     >
       <span className="v2-savebar__count" aria-live={leaving ? undefined : 'polite'}>

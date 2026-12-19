@@ -593,6 +593,13 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
+Read the notes of each release you move past, oldest first.
+
+| 0.6 | 0.5 | 0.4 and older |
+|---|---|---|
+| [Unreleased](#unreleased) · [v0.6.4](#v064) · [v0.6.3](#v063) · [v0.6.2](#v062) · [v0.6.1](#v061) | [v0.5.1](#v051) · [v0.5.0](#v050) | [v0.4.0](#v040) · [v0.3.9](#v039) · [v0.3.8](#v038) · [v0.3.7](#v037) · [v0.3.6](#v036) |
+| [v0.6.0](#v060) · [for forks](#v060-for-forks) · [for forks that change the console](#v060-for-forks-that-change-the-console) | | [v0.4.0 for forks](#v040-for-forks) · [v0.3.4](#v034) · [v0.3.3](#v033) · [v0.3.1](#v031) · [v0.3.0](#v030) · [v0.2.2 to v0.2.6](#v022-to-v026) |
+
 ### Unreleased
 
 <details>
@@ -628,21 +635,25 @@ From 0.6.x, in this order:
 - **New: the edge's access log**, off until you turn it on ([OPERATIONS, Access log](OPERATIONS.md#access-log)). A
   quick start keeps the compose file it was set up with: on one from before 0.7.0, add the two `EDGE_ACCESS_LOG` lines
   that page shows before you turn it on.
-- **Bluetooth, USB storage, Wi-Fi settings, Screenshots and Factory reset: Not managed lifts a block.** To keep one
-  of these settings blocked, choose Block, not Not managed. A block that an older agent kept after a switch to Not
-  managed stays until you choose Allow. The exception is a device that updated before it received that
-  configuration, or while that configuration still had a failed setting. Agent 0.7.0 lifts the block when it applies
-  the configuration. On a device in kiosk, the Factory reset block stays until kiosk ends.
+- **Bluetooth, USB storage, Wi-Fi settings, Screenshots and Factory reset: Not managed lifts a block.** To keep one of
+  these settings blocked, choose Block, not Not managed.
+
+  A block that an older agent kept after a switch to Not managed stays until you choose Allow. The exception is a
+  device that updated before it received that configuration, or while that configuration still had a failed setting.
+
+  Agent 0.7.0 lifts the block when it applies the configuration. On a device in kiosk, the Factory reset block stays
+  until kiosk ends.
 - **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
   before the update isn't retried by itself: on its page, run **Install configuration apps**.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
   recorded* after you update again.
-- **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45
-  minutes or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or
-  earlier, or 0.6.2). While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**,
-  waits again. With an agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next
-  configuration change or agent update. While it does, a kiosk that is off reads **Waiting for setup to finish**,
-  even once setup is done.
+- **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45 minutes
+  or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or earlier,
+  or 0.6.2).
+
+  While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**, waits again. With an
+  agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next configuration change or agent
+  update. While it does, a kiosk that is off reads **Waiting for setup to finish**, even once setup is done.
 - **Configuration names must be unique within a customer before you update.** The rule ignores upper and lower case
   and spaces at either end. On a quick start, run this check before you select **Update**:
 
@@ -651,9 +662,10 @@ From 0.6.x, in this order:
   ```
 
   Rename all but one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update`
-  runs the same check and stops until you have renamed them. So does the native installer, which leaves the server
-  running when it stops. If the server doesn't start after an update because of duplicate names, rename with SQL, then start
-  it again:
+  runs the same check and stops until you have renamed them.
+
+  So does the native installer, which leaves the server running when it stops. If the server doesn't start after an
+  update because of duplicate names, rename with SQL, then start it again:
 
   ```sh
   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE configurations SET name = 'Kiosk 2' WHERE id = 31"
@@ -662,16 +674,22 @@ From 0.6.x, in this order:
   On a native install, run the same `UPDATE` with `sudo -u postgres psql mdmesh`. The update stopped before
   configurations changed. Going back to 0.6.x keeps the rule: a 0.6.x save that breaks it fails with a general error.
 - **What the update changes in the database.** Configuration names get a unique index per customer. Commands and
-  enrollment codes get columns for who made them; earlier rows stay *not recorded*. Commands also get columns for
-  Return to configured kiosk, and devices a column for when telemetry was last reported. Configurations get a column
-  for blocking accounts (`modifyAccounts`); existing configurations leave accounts unmanaged. Devices and the
-  configuration for new devices get a key to their configuration (see the next bullet). Where a device has more than
-  one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
+  enrollment codes get columns for who made them; earlier rows stay *not recorded*.
+
+  Commands also get columns for Return to configured kiosk, and devices a column for when telemetry was last reported.
+  Configurations get a column for blocking accounts (`modifyAccounts`); existing configurations leave accounts
+  unmanaged.
+
+  Devices and the configuration for new devices get a key to their configuration (see the next bullet). Where a device
+  has more than one install of the same app waiting, the update keeps the newest, ends the others as expired and logs
+  how many.
 - **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a
   configuration are then refused, and the legacy launcher creates no devices without a configuration, until you choose
-  one on **Settings**. Devices an earlier version left on a deleted configuration stay on it. **Devices** doesn't list
-  them, and an API save of one is refused with `error.configuration.not.found` and changes nothing, unless it moves the
-  device to another configuration. To list them on a quick start:
+  one on **Settings**.
+
+  Devices an earlier version left on a deleted configuration stay on it. **Devices** doesn't list them, and an API
+  save of one is refused with `error.configuration.not.found` and changes nothing, unless it moves the device to
+  another configuration. To list them on a quick start:
 
   ```sh
   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT id, number FROM devices d WHERE configurationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM configurations c WHERE c.id = d.configurationId)"
@@ -712,10 +730,11 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 **Settings → Agent rollout** is optional.
 
 - **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). /recovery shows it right only
-  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor. On a quick start, run
-  `docker compose pull && docker compose up -d` after the update ([Quick-start installs](#quick-start-installs)).
-  From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs, /recovery shows a Roll back that
-  worked as a failed update.
+  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor.
+
+  On a quick start, run `docker compose pull && docker compose up -d` after the update ([Quick-start
+  installs](#quick-start-installs)). From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs,
+  /recovery shows a Roll back that worked as a failed update.
 - **After a Roll back to 0.6.3 or earlier**, the console comes back as that release's and reads the Roll back the old
   way. Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's
   Server card show "Update rolled back" with **Open recovery**. /recovery shows the Roll back right once the 0.6.4
@@ -725,17 +744,22 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 
 - **App permissions outside kiosk.** Outside kiosk, apps MDMesh didn't install now show Android's permission question
   for any permission they don't have yet. On a device nobody uses, the app then waits on that question while the
-  console shows the device in sync. To have MDMesh grant an app's permissions, MDMesh must install it: its APK must be
-  newer than the version on the device, or remove the app first. An app Google Play updates afterwards may ask again
-  for permissions added by the update. Preinstalled apps can't be given permissions this way: run them in a kiosk
+  console shows the device in sync.
+
+  To have MDMesh grant an app's permissions, MDMesh must install it: its APK must be newer than the version on the
+  device, or remove the app first. An app Google Play updates afterwards may ask again for permissions added by the
+  update.
+
+  Preinstalled apps can't be given permissions this way: run them in a kiosk
   ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
 - **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
   either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
 - **Roll back undoes only the last one-click update** ([What a rollback does](#what-a-rollback-does)). The fix comes
   with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run
-  it: until then the 0.6.2 supervisor's Roll back undoes the update as before. 0.6.3's Roll back doesn't use a backup
-  taken before 0.6.3, because such a backup doesn't record which update it undoes. To undo such an update, restore
-  by hand ([Restoring by hand](#restoring-by-hand)).
+  it: until then the 0.6.2 supervisor's Roll back undoes the update as before.
+
+  0.6.3's Roll back doesn't use a backup taken before 0.6.3, because such a backup doesn't record which update it
+  undoes. To undo such an update, restore by hand ([Restoring by hand](#restoring-by-hand)).
 
 ### v0.6.2
 
@@ -758,53 +782,71 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   needs free space there of at least the database's size, and stops before it changes the install when it can't take
   the dump; run it again once fixed, or `git checkout -` to go back ([Backups and restore](OPERATIONS.md#backups-and-restore)).
 - **The database update deletes the history of deleted devices.** Before, deleting a device left its commands, state,
-  events and locations behind, and a device added later with the same number showed them. On its first start the
-  server deletes those rows (no screen showed them), then links each history table to its device, so deleting a device
-  deletes its history from then on. Devices that still exist keep everything. To keep the old rows, back up the
-  database first.
+  events and locations behind, and a device added later with the same number showed them.
+
+  On its first start the server deletes those rows (no screen showed them), then links each history table to its
+  device, so deleting a device deletes its history from then on. Devices that still exist keep everything. To keep the
+  old rows, back up the database first.
 - **The first start reads each history table twice** (once to delete the old rows, once to check the links).
   Measured on a 6-core test server with 5 million events and 1 million locations (1.3 GB, 9% of it from deleted
   devices): 2.4 seconds, on top of the usual start. Expect longer on slow disks. The server answers once it is done,
   and agents retry their check-ins meanwhile.
 - **The database update adds `device_state.reportedImeis`**, filled once from each device's last check-in, so the
   device search finds the IMEIs agents report, also for a device that hasn't checked in since the update.
-- **Quick start rolls an update back when the new server isn't healthy within 180 seconds.** With a very large
-  history (tens of GB) or very slow storage, this first start could take longer, and the update would be rolled back
-  each time. Take a backup first. To give it longer, add `HEALTH_TIMEOUT=900` (seconds, at least 30) to `.env` in
-  the install directory. The 0.5.x supervisor doesn't read it, so get this release's supervisor first: set
-  `SUPERVISOR_VERSION=latest` in `.env`, then, when no update or rollback is running, run
+- **Quick start rolls an update back when the new server isn't healthy within 180 seconds.** With a very large history
+  (tens of GB) or very slow storage, this first start could take longer, and the update would be rolled back each
+  time. Take a backup first.
+
+  To give it longer, add `HEALTH_TIMEOUT=900` (seconds, at least 30) to `.env` in the install directory.
+
+  The 0.5.x supervisor doesn't read it, so get this release's supervisor first: set `SUPERVISOR_VERSION=latest` in
+  `.env`, then, when no update or rollback is running, run
   `docker compose pull supervisor && docker compose up -d supervisor`, then apply the update from **Settings →
-  Updates**. That update pins `SUPERVISOR_VERSION` to the release's supervisor by digest again. With automatic
-  updates on (`AUTO_UPDATE=1`), do this as soon as you can: until then the old supervisor may apply the release
-  itself, with its 180-second limit.
+  Updates**. That update pins `SUPERVISOR_VERSION` to the release's supervisor by digest again.
+
+  With automatic updates on (`AUTO_UPDATE=1`), do this as soon as you can: until then the old supervisor may apply the
+  release itself, with its 180-second limit.
 - **The unused two-factor setting is removed.** MDMesh has no second sign-in step, so an organization whose settings
-  had two-factor sign-in on (a database carried over from the upstream project, or edited by hand) couldn't sign in at all.
+  had two-factor sign-in on (a database carried over from the upstream project, or edited by hand) couldn't sign in at
+  all.
+
   On its first start the server drops the setting. Those accounts then sign in with their password alone (no
   authenticator code is asked for), and get API tokens again. Two-factor sign-in for each user is planned for a later
-  release. If an organization had it on, have its users change their passwords after the update: the password alone
-  now signs in. API tokens issued before the setting was turned on work again until they expire (24 hours after
-  they were issued, by default); changing a user's password ends that user's tokens at once. **Roll back** restores the old database,
-  setting included, so such an organization can't sign in again until it updates again.
+  release.
+
+  If an organization had it on, have its users change their passwords after the update: the password alone now signs
+  in. API tokens issued before the setting was turned on work again until they expire (24 hours after they were
+  issued, by default); changing a user's password ends that user's tokens at once.
+
+  **Roll back** restores the old database, setting included, so such an organization can't sign in again until it
+  updates again.
 - **Going back to 0.5.1 without a restore** (`--allow-downgrade`, or a native install's WAR swapped back) works: 0.5.1
   starts on the new database unchanged. It keeps the links, so in 0.5.1 too, deleting a device deletes its history and
-  renaming one carries it. A check-in or command that races a delete gets a server error in 0.5.1 (this release
-  answers it as for an unknown device). The two-factor setting stays off: 0.5.1 reads it as off once it is gone.
-- **The server first, then its agent.** New devices and rollouts get the agent of the release the server runs, never
-  a newer one. Update the server, then roll out its agent from **Settings → Agent rollout**. After a rollback, a
-  rollout of the newer agent stops: cancel it, or update the server again. A server whose release isn't published
-  (a development build), or has no agent in its manifest, gets the latest release's agent.
+  renaming one carries it.
+
+  A check-in or command that races a delete gets a server error in 0.5.1 (this release answers it as for an unknown
+  device). The two-factor setting stays off: 0.5.1 reads it as off once it is gone.
+- **The server first, then its agent.** New devices and rollouts get the agent of the release the server runs, never a
+  newer one. Update the server, then roll out its agent from **Settings → Agent rollout**.
+
+  After a rollback, a rollout of the newer agent stops: cancel it, or update the server again. A server whose release
+  isn't published (a development build), or has no agent in its manifest, gets the latest release's agent.
 - **Kiosk devices need agent 0.6.0** (security fix,
   [GHSA-m47r-3wjg-qx79](https://github.com/MDMesh-app/MDMesh/security/advisories/GHSA-m47r-3wjg-qx79)). Once the
-  server is updated, roll it out from **Settings → Agent rollout**. Nothing to configure. A device updated while in
-  kiosk returns to its kiosk by itself within seconds; if a launcher-grid device may not be showing its kiosk after the
-  update, exit kiosk and enter it again from the console.
+  server is updated, roll it out from **Settings → Agent rollout**. Nothing to configure.
+
+  A device updated while in kiosk returns to its kiosk by itself within seconds; if a launcher-grid device may not be
+  showing its kiosk after the update, exit kiosk and enter it again from the console.
 - **In kiosk, the device protects its kiosk.** It answers app permission requests itself, and the kiosk apps can't be
   stopped, cleared or uninstalled, the device reset, or apps from unknown sources installed, from the device until
-  kiosk mode ends ([what changes](KIOSK.md#while-a-device-is-in-kiosk)). Devices already in kiosk get this at the
-  update. On Android 12 or later devices set up without letting the admin grant sensor permissions, the agent leaves
-  requests for camera, microphone, location, physical activity and body sensors to Android, and denies the kiosk's apps
-  the background ones (location and body sensors) they don't already have, unless an app permission rule covers them.
-  This case is untested on hardware.
+  kiosk mode ends ([what changes](KIOSK.md#while-a-device-is-in-kiosk)).
+
+  Devices already in kiosk get this at the update.
+
+  On Android 12 or later devices set up without letting the admin grant sensor permissions, the agent leaves requests
+  for camera, microphone, location, physical activity and body sensors to Android, and denies the kiosk's apps the
+  background ones (location and body sensors) they don't already have, unless an app permission rule covers them. This
+  case is untested on hardware.
 - **Factory reset: Allow waits for kiosk to end.** A configuration applied in kiosk reports it as deferred, so such a
   device shows **In sync (some settings deferred)**. The result shown refreshes with the next configuration change, not
   when a device enters or leaves kiosk by itself. The console's Wipe still works.
@@ -818,23 +860,27 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   source, keep their mode and the `.env` an installer wrote through the update. Answers files and `MDMESH_MODE=1` or
   `2` mean what they meant before; `3` (or `proxy`) is the new mode. Native is unchanged.
 - **From source, with `COMPOSE_FILE` or `COMPOSE_PROFILES` edited by hand**: `./setup.sh` and `--update` now start the
-  files `COMPOSE_FILE` names (without one, as before). 0.5.x, outside the tunnel, always started `docker-compose.yml` and
-  `docker-compose.domain.yml`, whatever it said. So on your own domain, with a list that leaves
-  `docker-compose.domain.yml` out and publishes neither port itself, the edge would lose ports 80 and 443. Both commands
-  then stop, before any container is touched, and show the line for `.env`: your list with the domain file added, for
-  example
+  files `COMPOSE_FILE` names (without one, as before). 0.5.x, outside the tunnel, always started `docker-compose.yml`
+  and `docker-compose.domain.yml`, whatever it said.
+
+  So on your own domain, with a list that leaves `docker-compose.domain.yml` out and publishes neither port itself,
+  the edge would lose ports 80 and 443. Both commands then stop, before any container is touched, and show the line
+  for `.env`: your list with the domain file added, for example
 
   ```bash
   COMPOSE_FILE='docker-compose.yml:docker-compose.override.yml:docker-compose.domain.yml'
   ```
 
   Set it and run `./setup.sh` (or `./setup.sh --update`) again, before any update or rollback in the console: the
-  supervisor keeps the old list until that run recreates it, and would close the ports. At the stop the clone is
-  already on the new release, and the containers still run the old one. If the edge should give up its ports,
-  `docker compose rm -sf caddy` and run it again (phones can't reach MDMesh until that run ends). With such a
-  list, a run that ends with neither port found published says so in its last lines. With `COMPOSE_PROFILES` listing
-  `cloudflare` and others (`cloudflare,backup`), 0.5.x published 80/443 as well as running the tunnel; now it is a
-  tunnel install, and they close unless the files `COMPOSE_FILE` lists publish them.
+  supervisor keeps the old list until that run recreates it, and would close the ports.
+
+  At the stop the clone is already on the new release, and the containers still run the old one.
+
+  If the edge should give up its ports, `docker compose rm -sf caddy` and run it again (phones can't reach MDMesh
+  until that run ends). With such a list, a run that ends with neither port found published says so in its last lines.
+
+  With `COMPOSE_PROFILES` listing `cloudflare` and others (`cloudflare,backup`), 0.5.x published 80/443 as well as
+  running the tunnel; now it is a tunnel install, and they close unless the files `COMPOSE_FILE` lists publish them.
 - **New: behind your own proxy** (Docker). For a machine where nginx, Apache, Caddy or Traefik already does HTTPS
   ([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)). To move an existing install to it, update to 0.6.0 first, then
   [change the hosting mode](#changing-the-hosting-mode).
@@ -858,12 +904,15 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 - **PostgreSQL and cloudflared run exact images.** Both compose files name them by tag and digest:
   `postgres:14.25-trixie` (the same PostgreSQL 14 and Debian release that `postgres:14` is) and `cloudflared`
   2026.11.2. From source, `./setup.sh --update` pulls them and restarts the database for a few seconds; the data is
-  not touched. A quick start keeps the compose file it was set up with: one from before 0.6.0 keeps `postgres:14` and
-  `cloudflared:latest`, and one from 0.6.0 on keeps its pinned cloudflared until you change that line. Cloudflare
-  supports cloudflared releases up to a year old, so at least once a year copy the `cloudflared` and `postgres`
-  `image:` lines from the release's `docker-compose.release.yml` (on GitHub, at the release's tag) into
-  `docker-compose.yml`, then run `docker compose up -d`. (From 0.7.0, the `cloudflared` line only: see
-  [PostgreSQL 18](#postgresql-18).) Native installs use neither image.
+  not touched.
+
+  A quick start keeps the compose file it was set up with: one from before 0.6.0 keeps `postgres:14` and
+  `cloudflared:latest`, and one from 0.6.0 on keeps its pinned cloudflared until you change that line.
+
+  Cloudflare supports cloudflared releases up to a year old, so at least once a year copy the `cloudflared` and
+  `postgres` `image:` lines from the release's `docker-compose.release.yml` (on GitHub, at the release's tag) into
+  `docker-compose.yml`, then run `docker compose up -d`. (From 0.7.0, the `cloudflared` line only: see [PostgreSQL
+  18](#postgresql-18).) Native installs use neither image.
 
 ### v0.6.0 for forks
 
@@ -875,11 +924,14 @@ tags or publishes anything, but either may leave untagged images in your GHCR pa
   `release/apk-checksum.sh` prints it for an APK signed with your key, and it is `components.apk.signatureChecksum`
   in your earlier releases' signed manifests.
 - **Arm64 runners.** The images are built for linux/amd64 and linux/arm64, each on its own runner; Arm64 on
-  `ubuntu-24.04-arm`, which GitHub provides free for public repositories only. Without one, the release doesn't fail:
-  its Arm64 `images` jobs wait for a runner that never comes, and GitHub cancels them after 24 hours. A private fork
-  needs a paid Arm runner under that label, or drops Arm64: remove `arm64` from the `images` job's `matrix.arch` and
-  `linux/arm64` from the release job's `PLATFORMS`, in the same commit. Its releases then serve x86_64 only, and its
-  quick start and updater say so on Arm64.
+  `ubuntu-24.04-arm`, which GitHub provides free for public repositories only.
+
+  Without one, the release doesn't fail: its Arm64 `images` jobs wait for a runner that never comes, and GitHub
+  cancels them after 24 hours.
+
+  A private fork needs a paid Arm runner under that label, or drops Arm64: remove `arm64` from the `images` job's
+  `matrix.arch` and `linux/arm64` from the release job's `PLATFORMS`, in the same commit. Its releases then serve
+  x86_64 only, and its quick start and updater say so on Arm64.
 
 For forks with their own server code: `Settings.twoFactor`, `User.twoFactor`, `UnsecureDAO.isTwoFactorRequired` and
 `AuthFilter.twoFactorNeeded` are gone, so code that used them no longer compiles. There is no replacement until
@@ -892,10 +944,14 @@ saves it.
 ### v0.6.0 for forks that change the console
 
 New text in core console files should be a react-intl message; `npm test` fails on most text that isn't
-(`web/src/i18n/literals.test.ts` names the file and lists its strings). That includes text you added before merging
-this release: make it a message ([web/README.md](../web/README.md#translatable-text)), or raise that file's count in
-`web/src/i18n/literals-baseline.json`. If you removed core text, it fails with "fewer literals": run
-`npm run i18n:baseline` in `web/`. Extensions in `web/src/extensions/` are not checked.
+(`web/src/i18n/literals.test.ts` names the file and lists its strings).
+
+That includes text you added before merging this release: make it a message
+([web/README.md](../web/README.md#translatable-text)), or raise that file's count in
+`web/src/i18n/literals-baseline.json`.
+
+If you removed core text, it fails with "fewer literals": run `npm run i18n:baseline` in `web/`. Extensions in
+`web/src/extensions/` are not checked.
 
 `Configuration.applications` is typed `ConfigApp[] | null`: the server answers null where it answered an empty list
 (read the apps with `getConfigurationApps`). Code that checks it only against `undefined` must also handle `null`.
@@ -905,13 +961,16 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
 
 ### v0.5.1
 
-- **Account changes take your own password.** Scripts and API clients that create or delete users or customers,
-  change another account's password or email, change a customer's email (`PUT /rest/private/customers`), or call
+- **Account changes take your own password.** Scripts and API clients that create or delete users or customers, change
+  another account's password or email, change a customer's email (`PUT /rest/private/customers`), or call
   `PUT /rest/private/users/superadmin/password` must now send `oldPassword`: the MD5 (hex) of the caller's own
-  password, as the console does. `DELETE /rest/private/users/other/{id}`
-  and `DELETE /rest/private/customers/{id}` now take a JSON body, `{"oldPassword": "..."}`. A wrong one counts as a
-  failed sign-in for the caller's account, toward the lockout ([Sign-in limits](OPERATIONS.md#sign-in-limits)), so stop
-  at the first `error.password.wrong`. A session signed in as another account can't make these changes at all.
+  password, as the console does.
+
+  `DELETE /rest/private/users/other/{id}` and `DELETE /rest/private/customers/{id}` now take a JSON body,
+  `{"oldPassword": "..."}`. A wrong one counts as a failed sign-in for the caller's account, toward the lockout
+  ([Sign-in limits](OPERATIONS.md#sign-in-limits)), so stop at the first `error.password.wrong`.
+
+  A session signed in as another account can't make these changes at all.
 - **Admins limited to some device groups or configurations** can't give anyone access beyond their own, and can't
   change, delete or sign in as an account that reaches more than they do.
 - **New accounts start with no access** in the console: choose their device groups and configurations.
@@ -956,15 +1015,18 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   rollback, and prune the old logs. The access logs of Tomcat and of a reverse proxy also record the enrollment QR's
   key, which is part of its URL (`/rest/public/qr/<key>`) and fetches the QR with the Wi-Fi password in it: prune
   those too.
-- **With `LEGACY_DEVICE_API=1`, keep legacy launcher devices and MDMesh agent devices in separate
-  configurations.** The launcher's routes no longer serve a configuration that an agent device uses, or that an
-  agent enrollment code can still enroll devices into, nor create launcher devices in it: the launcher gets the error
-  `error.configuration.agent.managed`, and the server log says which configuration. A code enrolls into the
-  configuration it names or, if it names none, into the default configuration for new devices (**Settings**), which
-  then counts too. A configuration named by its QR code key counts the same way, and the server no longer makes its
-  legacy launcher QR code. The routes answer requests for an agent device with the launcher's device-not-found error. To fix
-  a launcher device that gets the error, move it to a configuration no agent device or enrollment code uses. With
-  `LEGACY_DEVICE_API` off (the default), nothing changes.
+- **With `LEGACY_DEVICE_API=1`, keep legacy launcher devices and MDMesh agent devices in separate configurations.**
+  The launcher's routes no longer serve a configuration that an agent device uses, or that an agent enrollment code
+  can still enroll devices into, nor create launcher devices in it: the launcher gets the error
+  `error.configuration.agent.managed`, and the server log says which configuration.
+
+  A code enrolls into the configuration it names or, if it names none, into the default configuration for new devices
+  (**Settings**), which then counts too. A configuration named by its QR code key counts the same way, and the server
+  no longer makes its legacy launcher QR code.
+
+  The routes answer requests for an agent device with the launcher's device-not-found error. To fix a launcher device
+  that gets the error, move it to a configuration no agent device or enrollment code uses. With `LEGACY_DEVICE_API`
+  off (the default), nothing changes.
 - With `LEGACY_DEVICE_API=1`, the launcher's sync now works for a configuration without a kiosk exit PIN. Before, it
   failed with a server error.
 - **CVE-2026-114938 (OpenJDK).** The Base64 code of JDK 17.0.6 to 17.0.21 is affected on x86_64 CPUs with AVX-512.
@@ -1010,25 +1072,30 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   ```
 
   when no update or rollback is running (Settings → Updates, or `/recovery`), then apply 0.5.0 from **Settings →
-  Updates** (**Update server and console**). The quick start set `SUPERVISOR_VERSION=latest`, so this starts the 0.5.0 supervisor (if you set a version in `.env` yourself, change it
-  to `0.5.0` first). It works with your 0.4.x server and console as before, and it is the one that then applies 0.5.0,
-  pinned by digest, and rolls it back if needed: by itself if 0.5.0 fails its health check, or from **Roll back** on
-  `/recovery`. A supervisor from before 0.5.0 can't roll 0.5.0 back (see *Going back to 0.4.0, if an old supervisor
-  applied 0.5.0* below). With automatic updates on, run the command as soon as you can: until then the old supervisor
-  may apply 0.5.0 itself.
+  Updates** (**Update server and console**). The quick start set `SUPERVISOR_VERSION=latest`, so this starts the 0.5.0
+  supervisor (if you set a version in `.env` yourself, change it to `0.5.0` first).
+
+  It works with your 0.4.x server and console as before, and it is the one that then applies 0.5.0, pinned by digest,
+  and rolls it back if needed: by itself if 0.5.0 fails its health check, or from **Roll back** on `/recovery`.
+
+  A supervisor from before 0.5.0 can't roll 0.5.0 back (see *Going back to 0.4.0, if an old supervisor applied 0.5.0*
+  below). With automatic updates on, run the command as soon as you can: until then the old supervisor may apply 0.5.0
+  itself.
 - **From source with a registry `IMAGE_OWNER`: don't apply 0.5.0 from the console.** Your supervisor is tied to
   your checkout, so the command above keeps the old one. Move the clone to 0.5.0 instead (below), which updates the
   supervisor and the server together. Turn automatic updates off until you have.
 - **The database update is automatic.** On start, the server adds `devices.wipedAt` and
-  `devices.agentEnrollAttemptHash`; `configurations.camera`, `configurations.locationServices` and the kiosk background
-  image columns (`backgroundImageFileId`, `backgroundImageSha256`, `backgroundImageFit`, `backgroundImageFocalX`,
-  `backgroundImageFocalY`); `device_state.kioskGeneration` and `device_state.kioskReturnGeneration`;
-  `applicationVersions.requestedPermissions`; `maxUses`, `useCount` and `revokedAt` on enrollment tokens; the
-  `configurationAppPermissions` and `agentEnrollmentKey` tables; and three indexes (on
-  `devices.agentEnrollAttemptHash`, on each customer's devices by enrollment time, and on
-  `configurations.backgroundImageFileId`). It also widens `users.password` to 100 characters, for bcrypt. Every new
-  column is empty for existing configurations, so no device re-applies its configuration until its agent is updated.
-  Devices wiped before the update aren't marked Wiped.
+  `devices.agentEnrollAttemptHash`; `configurations.camera`, `configurations.locationServices` and the kiosk
+  background image columns (`backgroundImageFileId`, `backgroundImageSha256`, `backgroundImageFit`,
+  `backgroundImageFocalX`, `backgroundImageFocalY`); `device_state.kioskGeneration` and
+  `device_state.kioskReturnGeneration`; `applicationVersions.requestedPermissions`; `maxUses`, `useCount` and
+  `revokedAt` on enrollment tokens; the `configurationAppPermissions` and `agentEnrollmentKey` tables; and three
+  indexes (on `devices.agentEnrollAttemptHash`, on each customer's devices by enrollment time, and on
+  `configurations.backgroundImageFileId`).
+
+  It also widens `users.password` to 100 characters, for bcrypt. Every new column is empty for existing
+  configurations, so no device re-applies its configuration until its agent is updated. Devices wiped before the
+  update aren't marked Wiped.
 - **PostgreSQL older than 11: existing enrollment codes stop working.** The update hashes existing codes with a
   function PostgreSQL 11 added; on an older server it marks them used instead. Make a new code on the Enroll page.
 - **Native on PostgreSQL older than 15: there is no way back to 0.4.0.** Native has no one-click rollback, and the
@@ -1036,13 +1103,17 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   to PostgreSQL 15 or newer before you update.
 - **From source and native: move the clone to 0.5.0 once.** 0.4.x has no `./setup.sh --update`. Run
   `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
-  `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`). It works on a clone of `main` and on one checked
-  out at a release tag (where `git pull` fails). The checkout leaves the clone on the v0.5.0 tag, which is where
-  `--update` starts; `--update` then checks the release's signature and runs its setup.sh (or moves on to a newer
-  release, if there is one). Git refuses the checkout if it would overwrite local changes, and `--update` stops on any
-  it would carry along. Then use `./setup.sh --update` (native: `sudo ./setup.sh --update --native`) for every later
-  release. Don't run `--update` on a 0.4.x checkout: 0.4.x's setup.sh refuses it as an unknown option, and with
-  `--native` it ignores it and installs 0.4.x again.
+  `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
+
+  It works on a clone of `main` and on one checked out at a release tag (where `git pull` fails). The checkout leaves
+  the clone on the v0.5.0 tag, which is where `--update` starts; `--update` then checks the release's signature and
+  runs its setup.sh (or moves on to a newer release, if there is one).
+
+  Git refuses the checkout if it would overwrite local changes, and `--update` stops on any it would carry along. Then
+  use `./setup.sh --update` (native: `sudo ./setup.sh --update --native`) for every later release.
+
+  Don't run `--update` on a 0.4.x checkout: 0.4.x's setup.sh refuses it as an unknown option, and with `--native` it
+  ignores it and installs 0.4.x again.
 - **Update the supervisor once, or updates stay unpinned.** Updates now run the images the signed release names, by
   digest ([how](#quick-start-installs)). The supervisor you run does that, and server updates never replace it, so one
   from before 0.5.0 applies 0.5.0 by tag and goes on applying every later release by tag, without a message.
@@ -1061,8 +1132,9 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   unreachable for a while, a device's live connection can take up to 5 minutes to come back (it was up to 1 minute), so
   Sync now may say the device isn't connected a little longer. The connection comes back at once when the device's
   network returns or its next check-in gets through. Check-ins are not affected.
-- **Native installer and answers.** The installer stops on a command-line option it doesn't take, instead of
-  ignoring it. `REPLACE_DATA` must be `yes` or `no`, and `ASSUME_YES` `1` or `0`; empty means not set (the default).
+- **Native installer and answers.** The installer stops on a command-line option it doesn't take, instead of ignoring
+  it. `REPLACE_DATA` must be `yes` or `no`, and `ASSUME_YES` `1` or `0`; empty means not set (the default).
+
   Any other value stops it before it changes anything; before 0.5.0, another `REPLACE_DATA` meant Keep and another
   `ASSUME_YES` meant ask. An answers file (`MDMESH_ANSWERS`, new in 0.5.0) must be owned by you or root and give no
   access to group or others (for example `chmod 600`). Check scripts that run the installer unattended.
@@ -1071,27 +1143,35 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   must use the current release workflow ([RELEASING.md](../RELEASING.md)). An install that follows upstream releases
   with its own `IMAGE_OWNER` must set `GITHUB_REPO` to the repository that publishes its images, or `IMAGE_OWNER` to
   `mdmesh-app`.
-- **Going back to 0.4.0, if an old supervisor applied 0.5.0.** A supervisor from before 0.5.0 can't roll 0.5.0
-  back: its restore stops at `cannot drop constraint configurations_pr_key ... because other objects depend on it` (0.5.0 adds a
-  table that refers to configurations). Nothing changes: the database stays as it was, and `server` is left stopped.
+- **Going back to 0.4.0, if an old supervisor applied 0.5.0.** A supervisor from before 0.5.0 can't roll 0.5.0 back:
+  its restore stops at `cannot drop constraint configurations_pr_key ... because other objects depend on it` (0.5.0
+  adds a table that refers to configurations). Nothing changes: the database stays as it was, and `server` is left
+  stopped.
+
   Restore that backup by hand instead, which empties the schema first: [Restoring by hand](#restoring-by-hand). A
   supervisor from 0.6.3 on doesn't use it for **Roll back**, because it was taken before 0.6.3. To stay on 0.5.0
   instead, run `docker compose up -d server`.
-- **Going back to 0.4.0: enrollment codes.** The update stores enrollment codes hashed, the existing ones included
-  (on PostgreSQL older than 11 it marks them used instead, see above). A one-click rollback, and the restores in
-  [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the database from before the update, with its
-  codes as they were. A 0.4.0 server started on the 0.5.0 database instead, without a restore (`--allow-downgrade`,
-  say), finds none of them: every code made before the downgrade is refused as unknown, including one already printed
-  or in a QR. Make a new code on the Enroll page. If you then update that same database to 0.5.0 again, codes made
-  while 0.4.0 ran don't work either: make new ones.
+- **Going back to 0.4.0: enrollment codes.** The update stores enrollment codes hashed, the existing ones included (on
+  PostgreSQL older than 11 it marks them used instead, see above).
+
+  A one-click rollback, and the restores in [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the
+  database from before the update, with its codes as they were. A 0.4.0 server started on the 0.5.0 database instead,
+  without a restore (`--allow-downgrade`, say), finds none of them: every code made before the downgrade is refused as
+  unknown, including one already printed or in a QR.
+
+  Make a new code on the Enroll page. If you then update that same database to 0.5.0 again, codes made while 0.4.0 ran
+  don't work either: make new ones.
 - **Going back to 0.4.0: passwords.** 0.5.0 stores passwords as bcrypt; an existing password is converted at its
-  user's next sign-in, and 0.4.0 can't check a converted one. A one-click rollback, and the restores in
-  [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the database from before the update, with every
-  password as it was then (one changed after the update is back to the old one). A 0.4.0 server started on the 0.5.0
-  database instead, without a restore, refuses every user who signed in or changed their password on 0.5.0, the admin
-  who applied the update included. Restore the backup. If you can't, set a password 0.4.0 can check for each of those
-  users, then sign in and change it (the 0.4.0 console has no page for setting another user's password). From the
-  clone, `. install/lib/db.sh; mdm_pwhash 'NEW-PASSWORD'` prints the hash; then run
+  user's next sign-in, and 0.4.0 can't check a converted one.
+
+  A one-click rollback, and the restores in [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the
+  database from before the update, with every password as it was then (one changed after the update is back to the old
+  one). A 0.4.0 server started on the 0.5.0 database instead, without a restore, refuses every user who signed in or
+  changed their password on 0.5.0, the admin who applied the update included.
+
+  Restore the backup. If you can't, set a password 0.4.0 can check for each of those users, then sign in and change it
+  (the 0.4.0 console has no page for setting another user's password). From the clone,
+  `. install/lib/db.sh; mdm_pwhash 'NEW-PASSWORD'` prints the hash; then run
   `UPDATE users SET password = '<the hash>' WHERE login = '<login>';` in psql
   (`docker compose exec -T postgres psql -U mdmesh -d mdmesh`, native: `sudo -u postgres psql -d mdmesh`).
 - **App permissions (agent 0.5.0):** a configuration can Grant or Deny an installed app's runtime permissions. Devices
@@ -1114,11 +1194,14 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   instructions that name it or show its icon.
 - **Kiosk exit PINs are 6 to 12 digits:** the console and the API (`PUT /rest/private/configurations`) refuse a new or
   changed PIN that isn't, with HTTP 400. A `kiosk.enter` command whose `password` isn't is refused too (an ERROR).
+
   Return to configured kiosk sends no PIN: its payload has `"configuredPin": true`, and the server puts in each
   device's own configuration PIN as stored (refused, or skipped in bulk, for a device without a configuration), so it
-  keeps working on configurations with an older PIN, and agents of any version get an ordinary `kiosk.enter`. A PIN saved before keeps working on devices and keeps its configuration
-  saveable while it stays as it is; the console marks it **Old PIN** and `legacyKioskPin` is true in the API. Set new
-  PINs before staff need them: a device on agent 0.5.0 shows a number pad for a PIN of digits.
+  keeps working on configurations with an older PIN, and agents of any version get an ordinary `kiosk.enter`.
+
+  A PIN saved before keeps working on devices and keeps its configuration saveable while it stays as it is; the
+  console marks it **Old PIN** and `legacyKioskPin` is true in the API. Set new PINs before staff need them: a device
+  on agent 0.5.0 shows a number pad for a PIN of digits.
 - **Wrong exit PINs (agent 0.5.0):** 5 wrong PINs lock the exit for 1 minute, then each further 3 for 5 minutes, then
   15 minutes, then 1 hour; after that every wrong PIN locks it for another hour (agents 0.3.6 to 0.4.x: 3 wrong PINs,
   then every one, up to 1 hour). A new PIN, or **Clear PIN
@@ -1148,17 +1231,23 @@ or add server plugins also read [v0.4.0 for forks](#v040-for-forks) below.
 
   No device re-applies its configuration: the empty columns leave every configuration's revision as it was.
 - **New agent: 0.4.0.** It shows alerts on devices enrolled by QR code, and applies a configuration's connectivity
-  mode (Configuration → Network), which older agents ignore. Once the updater has downloaded it,
-  **Settings → Agent rollout** offers it: pick a few canary devices, then promote it to everyone else. Only devices
-  whose agent can install silently (Device Owner, which a QR-code enrollment sets up) update this way. A device that
-  takes the new agent applies its configuration once more, as after every agent update; it changes nothing unless the
-  configuration sets a connectivity mode.
+  mode (Configuration → Network), which older agents ignore.
+
+  Once the updater has downloaded it, **Settings → Agent rollout** offers it: pick a few canary devices, then promote
+  it to everyone else. Only devices whose agent can install silently (Device Owner, which a QR-code enrollment sets
+  up) update this way.
+
+  A device that takes the new agent applies its configuration once more, as after every agent update; it changes
+  nothing unless the configuration sets a connectivity mode.
 - **Configuration apps install at check-in.** An app added to a configuration, in the editor or with Deploy's "Add to
-  a configuration", now installs on its devices at their next check-in, without **Install configuration apps**, also on a
-  device that was offline. A device moved to another configuration gets that configuration's apps it doesn't have. A
-  failed install is tried up to three times (after 15 minutes, then an hour), then left to Install configuration apps. Apps
-  a configuration had before the update are not sent again: use Install configuration apps for a device still missing one.
-  It needs no new agent: every agent that can install silently (Device Owner) does it.
+  a configuration", now installs on its devices at their next check-in, without **Install configuration apps**, also
+  on a device that was offline.
+
+  A device moved to another configuration gets that configuration's apps it doesn't have. A failed install is tried up
+  to three times (after 15 minutes, then an hour), then left to Install configuration apps.
+
+  Apps a configuration had before the update are not sent again: use Install configuration apps for a device still
+  missing one. It needs no new agent: every agent that can install silently (Device Owner) does it.
 - **Rolling back to 0.3.9 is safe.** A one-click rollback, and the restores in
   [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the database from before the update,
   without the new columns and index. A 0.3.9 server started on the 0.4.0 database works too:
@@ -1184,6 +1273,7 @@ or add server plugins also read [v0.4.0 for forks](#v040-for-forks) below.
 
 **Pages and actions follow the role.** The console hides what the server, or the updater, would refuse for the
 signed-in role. Super-admin, Admin and User roles see every page; Observer sees Overview, Devices, Apps and Settings.
+
 Configurations need the `configurations` permission, Apps `applications` and Enroll `edit_devices`, and a link to a
 hidden page says "You don't have access to this page". The buttons follow these permissions:
 
@@ -1268,12 +1358,14 @@ and a message says so. Without extensions, the console is as it is for everyone 
 
 **Server plugins** go in `plugins/fork/<id>/`. `init-plugin.sh` registers a plugin folder by editing core's poms: it
 adds a `<dependency>` to `server/pom.xml` and a `<module>` to `plugins/pom.xml`. (The `<module>` line it writes is
-literally `<module>%~1</module>`, not the plugin's name.) For such a plugin, move its folder under `plugins/fork/`,
-set its parent to `fork`, take its lines out of those two poms, and add it to `plugins/fork/pom.xml` and
-`plugins/fork/bundle/pom.xml`. The plugin scan now also covers `com.mdmesh`. Keep the conventions (web/EXTENDING.md,
-Server plugin): REST under `/rest/plugins/<id>/`, tables `plugin_<id>_*` and permissions `plugin_<id>_*` (dashes as
-underscores), changeSet ids `plugin-<id>-*`, and one `plugins` row, without which the plugin is off for every
-customer.
+literally `<module>%~1</module>`, not the plugin's name.)
+
+For such a plugin, move its folder under `plugins/fork/`, set its parent to `fork`, take its lines out of those two
+poms, and add it to `plugins/fork/pom.xml` and `plugins/fork/bundle/pom.xml`.
+
+The plugin scan now also covers `com.mdmesh`. Keep the conventions (web/EXTENDING.md, Server plugin): REST under
+`/rest/plugins/<id>/`, tables `plugin_<id>_*` and permissions `plugin_<id>_*` (dashes as underscores), changeSet ids
+`plugin-<id>-*`, and one `plugins` row, without which the plugin is off for every customer.
 
 **The AngularJS parts of plugins are dead.** The server no longer copies a plugin's `src/main/webapp` (its AngularJS
 module, views and translations) into the WAR, as the console that loaded them is gone. The `plugins` row's
@@ -1287,11 +1379,14 @@ installs apply it from **Settings → Updates**, from-source installs run `./set
 `sudo ./setup.sh --update --native`.
 
 - **Sign-in limits.** Failed sign-ins are limited per address and per account, for the console, for API clients
-  (`/rest/public/jwt/login`) and for the current-password check of a password or e-mail change. A browser or API
-  client that signed in to an account before (it keeps the `MDMESH_SIGNIN` cookie), and an address that signed in to
-  it in the last 30 days, keep signing in while the account is limited; a new browser on a new address waits. The
-  console says "Too many failed sign-ins"; the API answers `429` with `Retry-After: 900`.
-  [Sign-in limits](OPERATIONS.md#sign-in-limits) has the numbers and what to do during an attack.
+  (`/rest/public/jwt/login`) and for the current-password check of a password or e-mail change.
+
+  A browser or API client that signed in to an account before (it keeps the `MDMESH_SIGNIN` cookie), and an address
+  that signed in to it in the last 30 days, keep signing in while the account is limited; a new browser on a new
+  address waits.
+
+  The console says "Too many failed sign-ins"; the API answers `429` with `Retry-After: 900`. [Sign-in
+  limits](OPERATIONS.md#sign-in-limits) has the numbers and what to do during an attack.
 - **API clients:** a token sign-in now also sets the `MDMESH_SIGNIN` cookie (path `/rest/public`). Keep it and send it
   with the next sign-in to be spared someone else's failed sign-ins. Clients that ignore cookies work as before.
 - **https installs: the session cookie is Secure.** When `BASE_URL` starts with `https://`, the browser sends the
@@ -1307,12 +1402,16 @@ installs apply it from **Settings → Updates**, from-source installs run `./set
   can't be downloaded any more: upload it again (uploads replace `;` with `_` now).
 - **Native installs behind a proxy on another host: list it in `proxy.addresses`.** The server believes
   `X-Forwarded-For` for the sign-in limit only from a proxy on loopback or one listed there (a proxy in a container
-  counts as another host). Without the entry, the proxy is taken for a single client, so every client behind it
-  shares one address limit: 10 failed sign-ins from anyone refuse every new browser for 15 minutes (browsers and
-  addresses that signed in before keep signing in). The server logs a warning naming the proxy (`... is not a trusted
-  proxy`): re-run the installer with `PROXY_ADDRESSES=<its address>`, or add it to `proxy.addresses` in `ROOT.xml`
-  and restart. Installer re-runs keep it from now on. A LAN-only install with no proxy needs nothing: each client
-  counts by its own address ([Sign-in limits](OPERATIONS.md#sign-in-limits)).
+  counts as another host).
+
+  Without the entry, the proxy is taken for a single client, so every client behind it shares one address limit: 10
+  failed sign-ins from anyone refuse every new browser for 15 minutes (browsers and addresses that signed in before
+  keep signing in).
+
+  The server logs a warning naming the proxy (`... is not a trusted proxy`): re-run the installer with
+  `PROXY_ADDRESSES=<its address>`, or add it to `proxy.addresses` in `ROOT.xml` and restart. Installer re-runs keep it
+  from now on. A LAN-only install with no proxy needs nothing: each client counts by its own address ([Sign-in
+  limits](OPERATIONS.md#sign-in-limits)).
 - **Docker behind a CDN or another proxy in front of Caddy** (Cloudflare's proxy in own-domain mode, a load
   balancer): add its ranges to `TRUSTED_PROXIES` in `.env`, or every client shares one address limit. A compose file
   from before v0.3.9 (updates keep yours) doesn't pass that variable to Caddy: add one line to it first
@@ -1338,10 +1437,13 @@ A security release. Update every server. Devices need no new agent.
   customer 1, update.
 - **Who can update:** the admin who runs the install. That is a super-admin, or the org admin (the built-in
   Administrator role) of a single-customer install. Every install made with quick start, `setup.sh` or the native
-  installer is single-customer and has no super-admin, so its admin keeps updating. Another admin with a custom role
-  can't, even with the Settings permission. Once an install has a second customer, only a super-admin can apply an
-  update, roll back, check for updates or switch automatic updates. The updater refuses everyone else, and the
-  console hides the buttons from them. The recovery token still rolls back when the server is down.
+  installer is single-customer and has no super-admin, so its admin keeps updating.
+
+  Another admin with a custom role can't, even with the Settings permission. Once an install has a second customer,
+  only a super-admin can apply an update, roll back, check for updates or switch automatic updates. The updater
+  refuses everyone else, and the console hides the buttons from them.
+
+  The recovery token still rolls back when the server is down.
 - **Customers you didn't create:** check every single-customer install ([below](#customers-you-didnt-create)).
 - **A new password signs the account out elsewhere:** setting a password (a reset link, the change at first sign-in,
   the user's own change, an admin's change) ends that account's other console sessions and its API tokens
@@ -1373,9 +1475,11 @@ docker compose exec -T postgres psql -X -U mdmesh -d mdmesh -c \
   "SELECT id, name, email, to_timestamp(registrationTime / 1000) AS created FROM customers WHERE id > 1"
 ```
 
-No rows means you are not affected. Remove each customer you didn't add yourself, with
-[Removing a customer](OPERATIONS.md#removing-a-customer). Until then the install counts as multi-customer: only a
-super-admin may update it, and it has none. Removing them restores that.
+No rows means you are not affected. Remove each customer you didn't add yourself, with [Removing a
+customer](OPERATIONS.md#removing-a-customer).
+
+Until then the install counts as multi-customer: only a super-admin may update it, and it has none. Removing them
+restores that.
 
 ### v0.3.7
 
@@ -1405,9 +1509,11 @@ rollout**, to one device first.
   ([Kiosk alerts](OPERATIONS.md#server)).
 - **Safe Mode:** kiosk configurations whose Safe Mode setting is **Not managed** now block Safe Mode. Kiosk devices
   get their configuration again once after the server update, which also applies it to devices that hadn't received
-  the latest version. That puts a device you took out with **Exit kiosk** back into its configuration's kiosk, and
-  starts kiosk on configurations whose Recents or Notifications without Home had kept it from starting. To allow Safe
-  Mode, set it to **Allow**. See v0.3.7 for kiosks started from the device page.
+  the latest version.
+
+  That puts a device you took out with **Exit kiosk** back into its configuration's kiosk, and starts kiosk on
+  configurations whose Recents or Notifications without Home had kept it from starting. To allow Safe Mode, set it to
+  **Allow**. See v0.3.7 for kiosks started from the device page.
 - **A kiosk app that keeps stopping** leaves the device in kiosk on an "App closed" screen with an **Open again**
   button. Before, kiosk ended.
 - **Apps page:** saving app assignments no longer changes other configurations' settings. With `LEGACY_DEVICE_API=1`,

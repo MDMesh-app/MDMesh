@@ -164,7 +164,9 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
   show them, and a preinstalled system app's overlay may still show on the home screen.
 - **A kiosk app can draw over other apps** on Android 10 or later, such as a remote support app, once it has
   **Display over other apps** in Android settings. Turn that on before the kiosk starts, or in the kiosk if Android
-  settings is one of its apps. While a kiosk app has it, other apps that have it can draw over the kiosk too. On
+  settings is one of its apps.
+
+  While a kiosk app has it, other apps that have it can draw over the kiosk too. On
   Android 9 or earlier, a kiosk app can't.
 
 #### When kiosk mode ends

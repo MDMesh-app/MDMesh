@@ -46,7 +46,7 @@ jobs:
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
             # proto/vectors/** (server, web, installers), proto/payloads/** (web): shared files their tests read.
-            server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**
+            server: pom.xml, .mvn/**, tests/maven-retry/**, docker/server.Dockerfile, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**
             # CHANGELOG.md is built into the console (What's new) and its tests read every release's section, checked
             # against release/changelog-section.sh, and its Security labels against release/security-releases.py.
             web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**, proto/payloads/**
@@ -127,7 +127,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
+      # The runner Maven's repository. A new pom set starts from the closest earlier entry and downloads only what changed
+      # (setup-java's cache: maven has no fallback, so every pom change downloaded every artifact again).
+      - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: t0-m2-${{ hashFiles('**/pom.xml', '.mvn/**') }}
+          restore-keys: t0-m2-
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Provide build.properties
         run: cp server/build.properties.example server/build.properties
@@ -147,13 +154,12 @@ jobs:
         name: Build WAR
         run: mvn -B -DskipTests package
       # .mvn/maven.config against a stub repository on 127.0.0.1 that answers 429 more often than Maven's defaults retry.
-      # It runs in the server image's build-stage Maven, pinned, so the runner's own Maven doesn't matter.
+      # It runs in the server image's build-stage Maven (pinned there), so the runner's own Maven doesn't matter.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Maven retries a 429
-        run: >-
-          docker run --rm -v "$PWD:/repo:ro" -w /repo
-          maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584
-          tests/maven-retry/run.sh
+        run: |
+          img=$(awk '$1 == "FROM" && $2 ~ /^maven:/ { print $2; exit }' docker/server.Dockerfile)
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$img" tests/maven-retry/run.sh
       # The WAR's LICENSE, NOTICE and third-party list: every jar listed, each under an allowed licence (or a recorded
       # choice), compared with docs/licenses/inventory/ (docs/licenses/policy.md). Differences there only warn.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
@@ -403,6 +409,22 @@ jobs:
       - name: The fragments in changes/ render
         run: uv run --locked towncrier build --draft --version 0.0.0
 
+  # The server's Maven repository for the arm64 server build (.github/actions/server-m2): downloads only for a dependency
+  # set CI hasn't built yet, once, here.
+  maven:
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   # The release images on Arm64, built on GitHub's Arm runner as release.yml builds them: a base image, Alpine package
   # or npm binary without an arm64 build would otherwise first fail in a release. The supervisor also runs its unit
   # tests and smoke there, and the server starts on the dev stack's postgres, runs with -XX:-UseBASE64Intrinsics, and
@@ -410,8 +432,9 @@ jobs:
   # and edge entries, and T1's server.)
   arm64:
     name: arm64 ${{ matrix.image }}
-    needs: paths
-    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images
+    needs: [paths, maven]
+    # Also when the maven job failed: web and supervisor still build, and server fails at its restore.
+    if: ${{ !cancelled() && needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
@@ -428,9 +451,22 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: docker build --platform linux/arm64 -f "docker/${IMAGE}.Dockerfile" -t "$IMG" .
       - if: matrix.image == 'server'
+        id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
+      # The server image offline (MVN_ARGS=-o) from the maven job's repository, under the name compose runs
+      # (--no-build: a name that didn't match fails, rather than compose building it online).
+      - if: matrix.image == 'server'
         name: Build the server image, start it on postgres, and check it serves
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
-          docker compose --env-file docker/dev.env up -d --build postgres server
+          img=$(docker compose --env-file docker/dev.env config --format json \
+                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
+          docker build --build-context m2="$M2" --build-arg MVN_ARGS=-o -f docker/server.Dockerfile -t "$img" .
+          docker compose --env-file docker/dev.env up -d --no-build postgres server
           docker compose --env-file docker/dev.env exec -T server uname -m | grep -qx aarch64
           # -XX:-UseBASE64Intrinsics in effect on Arm64 too (install/tomcat-setenv.sh), as release.yml checks it there.
           scripts/server-jvm-check.sh --container "$(docker compose --env-file docker/dev.env ps -q server)"

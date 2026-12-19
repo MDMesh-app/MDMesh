@@ -2,6 +2,7 @@
 // section jumped to by name. A glide, unless the user asked for reduced motion; focus that doesn't jump it again.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { revealAndFocus, scrollToProblem } from './scrollToProblem';
+import { matchQueries } from '../test/dom';
 
 function page(html: string) {
   document.body.innerHTML = html;
@@ -10,10 +11,6 @@ function page(html: string) {
   return { scrolled, focused };
 }
 const byId = (id: string) => document.getElementById(id)!;
-function reduceMotion() {
-  const real = window.matchMedia;
-  vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ ...real(q), matches: q === '(prefers-reduced-motion: reduce)' }));
-}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -41,7 +38,7 @@ describe('scrollToProblem', () => {
 
   it('jumps instead of gliding under reduced motion', () => {
     const { scrolled } = page('<textarea id="qr"></textarea>');
-    reduceMotion();
+    matchQueries((q) => q === '(prefers-reduced-motion: reduce)');
     scrollToProblem(byId('qr'));
     expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
   });

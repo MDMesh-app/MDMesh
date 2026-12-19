@@ -6,6 +6,7 @@ import { AppRoutes } from '../App';
 import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { MOBILE_QUERY } from '../ui/useMediaQuery';
 import { chooseOption } from '../test/select';
+import { matchQueries } from '../test/dom';
 
 // The code's content as text, and every content the page ever drew.
 const drawn: string[] = [];
@@ -273,9 +274,7 @@ describe('Enroll on a phone', () => {
     ]);
     cleanup();
 
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (q: string) => ({ matches: q === MOBILE_QUERY, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
-    );
+    matchQueries((q) => q === MOBILE_QUERY);
     serve([]);
     await (await page()).findByRole('heading', { name: 'Enroll the device' });
     expect(titles()[0]).toMatch(/^Enroll the device/);

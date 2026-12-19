@@ -2,13 +2,11 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider, useToast, type ToastApi } from './toast';
 import { render } from '../test/render';
-
-const REAL_MATCH_MEDIA = Object.getOwnPropertyDescriptor(window, 'matchMedia')!;
+import { matchQueries } from '../test/dom';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  Object.defineProperty(window, 'matchMedia', REAL_MATCH_MEDIA);
   vi.useRealTimers();
 });
 
@@ -36,11 +34,7 @@ const toastNode = (title: string) =>
 function hover(on: boolean, { canHover = true } = {}) {
   const el = stack();
   vi.spyOn(el, 'matches').mockImplementation((sel: string) => (sel === ':hover' ? on : Element.prototype.matches.call(el, sel)));
-  const real = REAL_MATCH_MEDIA.value as typeof window.matchMedia;
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: (q: string) => (q === '(hover: hover)' ? { ...real(q), matches: canHover } : real(q)),
-  });
+  matchQueries((q) => q === '(hover: hover)' && canHover);
 }
 
 describe('ToastProvider', () => {
@@ -174,9 +168,7 @@ describe('ToastProvider', () => {
   });
 
   it('shows 2 toasts at once on a screen 360px wide or less', () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (q: string) => ({ matches: q.includes('360px'), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
-    );
+    matchQueries((q) => q.includes('360px'));
     const { api } = renderProvider();
     for (const t of ['One', 'Two', 'Three']) act(() => api.push('err', t, ''));
     expect(toastTitles()).toEqual(['Two', 'Three']);

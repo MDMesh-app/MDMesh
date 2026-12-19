@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import type { DeviceView } from '../api/devices';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { matchQueries } from '../test/dom';
 
 const IMEI = '359881234567890';
 const main = () => within(screen.getByRole('main'));
@@ -73,15 +74,7 @@ describe.each(['manual', 'legacy', 'current'] as const)('device search by %s IME
 describe('the device list toolbar on a phone', () => {
   it('reads search, Filter, then the status filter, which starts the next line', async () => {
     // A 390px screen: every max-width query of 390 or more matches.
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (q: string) =>
-        ({
-          matches: Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0) >= 390,
-          media: q,
-          addEventListener() {},
-          removeEventListener() {},
-        }) as unknown as MediaQueryList,
-    );
+    matchQueries((q) => Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0) >= 390);
     stubApi((path) => {
       if (path.endsWith('/devices/search'))
         return { devices: { items: [{ id: 2, number: 'TEST-2', description: 'Office', lastUpdate: Date.now() }], totalItemsCount: 1 } };

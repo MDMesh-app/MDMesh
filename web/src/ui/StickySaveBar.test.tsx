@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MOTION_QUERY } from './useMediaQuery';
 import { StickySaveBar } from './StickySaveBar';
 import { render } from '../test/render';
+import { matchQueries } from '../test/dom';
 
 const noop = () => {};
 
@@ -46,10 +47,7 @@ describe('StickySaveBar', () => {
   });
 
   describe('leaving', () => {
-    const motion = (on: boolean) =>
-      vi.spyOn(window, 'matchMedia').mockImplementation(
-        (q: string) => ({ matches: on && q === MOTION_QUERY, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
-      );
+    const motion = (on: boolean) => matchQueries((q) => on && q === MOTION_QUERY);
     const bar = (count: number) => <StickySaveBar count={count} message="Saved soon." busy onDiscard={noop} onSave={noop} />;
 
     it('pops out as it was once saved, out of reach meanwhile, then goes', () => {
@@ -101,9 +99,6 @@ describe('StickySaveBar', () => {
 
   // Scrolled to the bottom of the editor, Discard took the bar's 114px out of the page, so the page jumped up.
   it('holds its place at the end of the page while it is gone, at the height it was drawn', () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
-    );
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('v2-savebar') ? 98 : 0;
     });
@@ -121,10 +116,7 @@ describe('StickySaveBar', () => {
 
   // Discard took focus to the page body as the bar went inert, so the next Tab started over at "Skip to content".
   describe('focus on Discard', () => {
-    const motion = (on: boolean) =>
-      vi.spyOn(window, 'matchMedia').mockImplementation(
-        (q: string) => ({ matches: on && q === MOTION_QUERY, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
-      );
+    const motion = (on: boolean) => matchQueries((q) => on && q === MOTION_QUERY);
     function Editor() {
       const [name, setName] = useState('Warehouse');
       return (

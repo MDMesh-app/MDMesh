@@ -32,6 +32,7 @@ vi.mock('../../data/kioskScrim', async (importOriginal) => {
 import { kioskColours } from '../../data/kioskScrim';
 import { KioskBackgroundPreview, ROTATE_MS, THUMBNAILS, readout, thumbnailGrid, viewLabel } from './KioskPreview';
 import { render } from '../../test/render';
+import { matchQueries } from '../../test/dom';
 
 const INFO: KioskBackgroundImageInfo = {
   fileId: 42,
@@ -63,13 +64,6 @@ async function violations(): Promise<string[]> {
     rules: { 'color-contrast': { enabled: false } },
   });
   return res.violations.map((v) => `${v.id}: ${v.help} — ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-}
-
-function reducedMotion(on: boolean) {
-  const original = window.matchMedia;
-  const stub = ((q: string) => ({ ...original(q), matches: on && q.includes('reduce') })) as typeof window.matchMedia;
-  Object.defineProperty(window, 'matchMedia', { configurable: true, value: stub });
-  return () => Object.defineProperty(window, 'matchMedia', { configurable: true, value: original });
 }
 
 afterEach(() => {
@@ -255,7 +249,6 @@ describe('KioskBackgroundPreview', () => {
   });
 
   it('rotates: re-crops for the turned window and recomputes the dim and plates', async () => {
-    const restore = reducedMotion(false);
     sampling.paint = BRIGHT_BAND;
     preview({ apps: ['Scanner', 'Notes', 'Maps', 'Browser'] });
     await waitFor(() => expect(liveText()).toMatch(/Phone, portrait.*Image not dimmed/));
@@ -284,22 +277,20 @@ describe('KioskBackgroundPreview', () => {
     expect(liveText()).toMatch(/on plate/);
     expect(large().querySelector('[data-plate^="label-"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Rotate to portrait' })).toBeTruthy();
-    restore();
   });
 
   it('turns at once when the viewer prefers reduced motion', async () => {
-    const restore = reducedMotion(true);
+    matchQueries((q) => q.includes('reduce'));
     sampling.paint = DARK;
     preview();
     await waitFor(() => expect(liveText()).toMatch(/Pass/));
     fireEvent.click(screen.getByRole('button', { name: 'Rotate to landscape' }));
     expect(document.querySelector('.v2-kbg__large-turn.is-turning')).toBeNull();
     expect(liveText()).toMatch(/^Phone, landscape/);
-    restore();
   });
 
   it('switches between phone and tablet, keeping the orientation', async () => {
-    const restore = reducedMotion(true);
+    matchQueries((q) => q.includes('reduce'));
     sampling.paint = DARK;
     preview();
     await waitFor(() => expect(liveText()).toMatch(/Pass/));
@@ -310,7 +301,6 @@ describe('KioskBackgroundPreview', () => {
     expect(liveText()).toMatch(/^Tablet 4:3, landscape/);
     fireEvent.click(within(device).getByRole('radio', { name: 'Phone' }));
     expect(liveText()).toMatch(/^Phone, landscape/);
-    restore();
   });
 
   it('has four thumbnails that select the large view, each with its own readout', async () => {
@@ -503,7 +493,7 @@ describe('labels', () => {
 
 describe('the camera hole', () => {
   it('sits in the bezel, outside the screen, top in portrait and left in landscape', async () => {
-    const restore = reducedMotion(true);
+    matchQueries((q) => q.includes('reduce'));
     sampling.paint = DARK;
     preview();
     const device = large().parentElement!;
@@ -515,7 +505,6 @@ describe('the camera hole', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rotate to landscape' }));
     const cam2 = large().parentElement!.querySelector<HTMLElement>(':scope > .v2-kbg__camera')!;
     expect(cam2.style.top).toBe('50%');
-    restore();
   });
 });
 

@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { matchQueries } from '../test/dom';
 
 /** An empty server: no configurations, no devices. */
 const empty = () =>
@@ -103,15 +104,7 @@ describe('a page whose heading is replaced as it loads', () => {
 describe('the phone drawer', () => {
   it('has a Close navigation button outside the inert page, which closes it and gives focus back to the menu', async () => {
     // A 390px screen: every max-width query of 390 or more matches.
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (q: string) =>
-        ({
-          matches: Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0) >= 390,
-          media: q,
-          addEventListener() {},
-          removeEventListener() {},
-        }) as unknown as MediaQueryList,
-    );
+    matchQueries((q) => Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0) >= 390);
     empty();
     renderInConsole(<AppRoutes />, { path: '/configurations' });
     const menu = await screen.findByRole('button', { name: 'Open navigation' });

@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { Modal } from './Modal';
 import { Tooltip } from './Tooltip';
 import { render } from '../test/render';
+import { matchQueries } from '../test/dom';
 
 /** A tooltip'd button that goes busy while its confirmation dialog runs (Reset passcode, Factory reset). */
 function BusyAction() {
@@ -63,13 +64,6 @@ describe('Tooltip placement', () => {
   const tip = () => document.querySelector<HTMLElement>('.v2-tooltip');
   const hover = (el: Element, x: number, y: number, pointerType = 'mouse') =>
     fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerType });
-  /** Answers `matches` for the queries given, as a browser with those settings would. */
-  function mediaMatching(...queries: string[]) {
-    const plain = window.matchMedia;
-    const set = (value: typeof plain) => Object.defineProperty(window, 'matchMedia', { configurable: true, value });
-    set((query: string) => ({ ...plain(query), matches: queries.includes(query) }));
-    return () => set(plain);
-  }
 
   it('opened by the pointer, starts below-right of it and follows it', async () => {
     render(
@@ -121,20 +115,16 @@ describe('Tooltip placement', () => {
   });
 
   it('with reduced motion, sits beside the control even when the pointer opened it', async () => {
-    const restore = mediaMatching('(prefers-reduced-motion: reduce)');
-    try {
-      render(
-        <Tooltip content="Kiosk">
-          <button type="button">Glyph</button>
-        </Tooltip>,
-      );
-      hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50);
-      await screen.findByRole('tooltip');
-      expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(false);
-      expect(tip()!.style.transform).toBe('');
-    } finally {
-      restore();
-    }
+    matchQueries((q) => q === '(prefers-reduced-motion: reduce)');
+    render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50);
+    await screen.findByRole('tooltip');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(false);
+    expect(tip()!.style.transform).toBe('');
   });
 
   /** Overlay.css's style rules, as a CSS parser reads them. */

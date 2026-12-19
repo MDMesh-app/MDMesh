@@ -11,19 +11,25 @@ import { takePendingCalls } from './pending';
 configure({ asyncUtilTimeout: 10_000 });
 
 // jsdom has no matchMedia; the shell and the theme read it. Every query answers "no match" (desktop, light).
-Object.defineProperty(window, 'matchMedia', {
-  configurable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  }),
+const mediaList = (query: string, matches = false) => ({
+  matches,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
 });
+Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => mediaList(query) });
+
+/**
+ * For one test, matchMedia answers as a browser whose settings match `matches` (a phone width, reduced motion). The
+ * afterEach below restores it.
+ */
+export function matchQueries(matches: (query: string) => boolean) {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => mediaList(query, matches(query)) as unknown as MediaQueryList);
+}
 
 // Radix (Select, menus, popovers) uses pointer capture and scrollIntoView, which jsdom lacks.
 if (!Element.prototype.hasPointerCapture) {

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Collapse, Reveal } from './Reveal';
 import { MOTION_QUERY } from './useMediaQuery';
 import { render } from '../test/render';
+import { matchQueries } from '../test/dom';
 
 describe('Reveal', () => {
   it('keeps its content mounted while closed, but out of the tab order and the accessibility tree', () => {
@@ -29,10 +30,7 @@ describe('Reveal', () => {
 });
 
 describe('Collapse', () => {
-  const motion = (on: boolean) =>
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (q: string) => ({ matches: on && q === MOTION_QUERY, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
-    );
+  const motion = (on: boolean) => matchQueries((q) => on && q === MOTION_QUERY);
   // jsdom has no AnimationEvent, so React listens for the prefixed name there.
   const animationEnd = (el: Element) => fireEvent(el, new Event('webkitAnimationEnd', { bubbles: true }));
   const box = (c: HTMLElement) => c.querySelector('.v2-collapse');

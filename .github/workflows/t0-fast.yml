@@ -79,6 +79,8 @@ jobs:
             canary: scripts/secret-canary.sh, tests/secret-canary/**
             # The changelog job: released sections stay as they were, and the fragments in changes/ render.
             changelog: CHANGELOG.md, release/changelog-section.sh, tests/changelog/**, changes/**, pyproject.toml, uv.lock, release/changelog-template.md
+            # The migrations job: released Liquibase changeSets stay byte for byte.
+            migrations: **/src/main/resources/liquibase/**, release/liquibase-unchanged.py, tests/liquibase/**
 
   build:
     name: ${{ matrix.name }}
@@ -408,6 +410,25 @@ jobs:
       - uses: ./.github/actions/ci-kit/setup-uv
       - name: The fragments in changes/ render
         run: uv run --locked towncrier build --draft --version 0.0.0
+
+  # Released Liquibase changeSets are unchanged: an edited one stops every upgraded server at its next start (Liquibase
+  # checks each ran changeSet's checksum). Every v* tag, release candidates included, against the tree. On push to main
+  # too: a PR that passed before a release candidate's tag existed may merge after it.
+  migrations:
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).migrations
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: liquibase-unchanged.py's fixture test
+        run: tests/liquibase/unchanged-test.sh
+      - name: Released changeSets are unchanged
+        run: |
+          git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          release/liquibase-unchanged.py
 
   # The server's Maven repository for the arm64 server build (.github/actions/server-m2): downloads only for a dependency
   # set CI hasn't built yet, once, here.

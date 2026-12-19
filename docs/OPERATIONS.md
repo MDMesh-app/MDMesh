@@ -14,7 +14,7 @@ Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md
 - **Networking and security:** [Device public address](#device-public-address) · [Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust chain](#agent-apk-trust-chain) · [Security notes](#security-notes)
 - **[Older installs](#older-installs)**
 
-## <img src="icons/wrench.svg" width="27" height="20" alt="">Routine tasks
+## Routine tasks
 
 ### Backups and restore
 
@@ -307,7 +307,7 @@ never touches apt packages, your proxy or the git checkout. It removes:
 | `-y` | Skips the prompt. |
 | `--no-backup` | Skips the dump. You need it if `ROOT.xml` is gone or unreadable, because the dump is taken as the `mdmesh` role ([Older installs](#older-installs)). |
 
-## <img src="icons/settings.svg" width="27" height="20" alt="">Settings
+## Settings
 
 ### Configuration reference
 
@@ -544,7 +544,7 @@ is logged as `http://host/REDACTED`, without any `user:password@`.
 
 </details>
 
-## <img src="icons/shield-check.svg" width="27" height="20" alt="">Networking and security
+## Networking and security
 
 ### Device public address
 
@@ -910,7 +910,7 @@ new to the [sign-in limits](#the-key-that-signs-the-cookies).
 The key must be hex, a multiple of 4 characters, and at least 128 long. The Docker server refuses to start with any
 other `SERVER_JWT_SECRET`, and the native installer replaces an invalid `jwt.secretkey`.
 
-## <img src="icons/history.svg" width="27" height="20" alt="">Older installs
+## Older installs
 
 Updates don't change your `docker-compose.yml`, so an install set up by an older release may need a line added by
 hand. Add each line under the named service's `environment:` in `docker-compose.yml`, indented like the lines there.

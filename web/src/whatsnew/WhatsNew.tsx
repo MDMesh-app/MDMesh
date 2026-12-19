@@ -11,7 +11,7 @@ import { Modal } from '../ui/Modal';
 import { useStickyValue } from '../ui/useStickyValue';
 import { BUILD_VERSION, loadGap, releaseNotesUrl, whatsNewTarget, type ReleaseGap, type WhatsNewTarget } from './bundle';
 import { digest } from './digest';
-import { ReleaseView } from './ReleaseView';
+import type { ReleaseView } from './ReleaseView';
 import { markSeen, markShownByItself, whatsNewOnSignIn } from './seen';
 import './WhatsNew.css';
 
@@ -32,6 +32,8 @@ interface Shown {
   target: WhatsNewTarget;
   /** Null when the notes couldn't be loaded. */
   gap: ReleaseGap | null;
+  /** ReleaseView, from its own chunk (a dialog shown once per version); null when it couldn't be loaded. */
+  View: typeof ReleaseView | null;
 }
 
 const messages = defineMessages<{ since: { since: string; count: number } }>({
@@ -66,11 +68,11 @@ export function WhatsNewProvider({ children }: { children: ReactNode }) {
   /** Whether it opened. */
   const show = useCallback(
     async (t: WhatsNewTarget, auto: boolean) => {
-      const gap = await loadGap(t, known);
-      if (!mounted.current || (auto && !gap)) return false;
+      const [gap, View] = await Promise.all([loadGap(t, known), import('./ReleaseView').then((m) => m.ReleaseView, () => null)]);
+      if (!mounted.current || (auto && !(gap && View))) return false;
       // Seen once it is on screen: notes that never load are not marked, and open on the next page load.
       markSeen(t.id);
-      setShown({ target: t, gap });
+      setShown({ target: t, gap, View });
       return true;
     },
     [known],
@@ -122,6 +124,7 @@ function WhatsNewDialog({ shown: current, onClose }: { shown: Shown | null; onCl
   const startRef = useRef<HTMLDivElement>(null);
   const intl = useIntl();
   const gap = shown?.gap;
+  const View = shown?.View;
   const d = useMemo(() => (gap ? digest(gap.sections) : null), [gap]);
   const t = shown?.target;
   const releases = gap ? gap.sections.length + gap.missing.length : 0;
@@ -160,8 +163,8 @@ function WhatsNewDialog({ shown: current, onClose }: { shown: Shown | null; onCl
       }
     >
       <div ref={startRef} tabIndex={-1} className="v2-whatsnew__start">
-        {gap && d ? (
-          <ReleaseView gap={gap} digest={d} onNavigate={onClose} />
+        {gap && d && View ? (
+          <View gap={gap} digest={d} onNavigate={onClose} />
         ) : (
           <p className="v2-whatsnew__p">Couldn’t load the release notes. Read them on GitHub.</p>
         )}

@@ -490,7 +490,15 @@ it against the installers.
 
 ## First login and enrolling devices
 
-Sign in as **admin** with the temporary password the installer printed, then set your own.
+Sign in as **admin** with the temporary password the installer printed, then set your own. To enroll a device:
+
+1. Open **Enroll** and choose a configuration. The page shows its QR code.
+2. Factory-reset an Android device (Android 7.0 or later) and tap the welcome screen six times to open the QR
+   scanner.
+3. Scan the code. The device enrolls as Device Owner and checks in.
+
+For agent development, a debug build can also become Device Owner over adb with `adb shell dpm set-device-owner`
+([the agent's adb steps](agent-android/README.md#adb-device-owner-dev-enrollment-loop)).
 
 One prebuilt agent APK works for every deployment. The server URL travels in the enrollment QR
 (`com.mdmesh.SERVER_URL`), not in the APK. The updater serves the agent of the release the server runs at

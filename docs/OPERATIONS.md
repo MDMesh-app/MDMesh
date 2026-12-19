@@ -5,11 +5,11 @@
 This page is for people who run an MDMesh server: backups, logs, health checks, settings and security. To install
 MDMesh, see [DEPLOY.md](../DEPLOY.md). To update it, see [UPGRADING.md](UPGRADING.md).
 
-| Look after it | Change it | How it works |
-|---|---|---|
-| [Backups and restore](#backups-and-restore)<br>[Server logs](#server-logs)<br>[Health checks](#health-checks)<br>[Moving to a new BASE_URL](#moving-to-a-new-base_url)<br>[Removing a customer](#removing-a-customer)<br>[Uninstalling](#uninstalling) | [Configuration reference](#configuration-reference)<br>[Base URL and hostname rules](#base-url-and-hostname-rules)<br>[Access log](#access-log)<br>[Older installs](#older-installs) | [Device public address](#device-public-address)<br>[Sign-in limits](#sign-in-limits)<br>[Enrollment under load](#enrollment-under-load)<br>[Agent APK trust chain](#agent-apk-trust-chain)<br>[Security notes](#security-notes) |
+## <img src="icons/wrench.svg" width="27" height="20" alt="">Routine tasks
 
-## <img src="icons/database.svg" width="27" height="20" alt="">Backups and restore
+[Backups and restore](#backups-and-restore) · [Server logs](#server-logs) · [Health checks](#health-checks) · [Moving to a new BASE_URL](#moving-to-a-new-base_url) · [Removing a customer](#removing-a-customer) · [Uninstalling](#uninstalling)
+
+### Backups and restore
 
 Updates and the uninstaller dump the database first:
 
@@ -22,9 +22,6 @@ Updates and the uninstaller dump the database first:
 
 In a setup.sh dump's name, `<time>` is in UTC and `<version>` is the release the dump belongs to.
 
-<details>
-<summary>When setup.sh takes its dump, and when it stops</summary>
-
 setup.sh dumps with the command in [Back up by hand](#back-up-by-hand). The dumps are readable by their owner only,
 and they stay until you remove them. A checkout without a release tag takes none: make one by hand. A stopped postgres
 is started for the dump.
@@ -34,9 +31,7 @@ fails, or `backups/` has less free space than the database takes. Free some spac
 directory on a larger disk. The install still runs its version, and only the clone has moved (to the new release,
 after `--update`). Run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install runs.
 
-</details>
-
-### Back up by hand
+#### Back up by hand
 
 On Docker, at any time:
 
@@ -44,7 +39,7 @@ On Docker, at any time:
 docker compose exec -T postgres pg_dump -U mdmesh -Fc mdmesh > mdmesh-pre-upgrade.dump
 ```
 
-### Restore on Docker
+#### Restore on Docker
 
 Stop the server, restore, then build the release the dump was taken on. For one of setup.sh's dumps, use its
 `backups/…` file in place of `mdmesh-pre-upgrade.dump`. With a registry `IMAGE_OWNER`, add `--allow-downgrade` to
@@ -64,7 +59,7 @@ Anything else, an error or no `Restored.`, means nothing changed: the database i
 Don't use `pg_restore -c` instead. It drops only what the dump has, so a table the upgrade added that refers to one of
 those makes it fail (0.5.0 adds one). Without a transaction, it stops halfway.
 
-### Restore on a native install
+#### Restore on a native install
 
 > [!WARNING]
 > Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
@@ -87,7 +82,7 @@ systemctl start mdmesh-server
 As on Docker, it prints `Restored.` when it committed; anything else means nothing changed. The installer and
 uninstaller print this command next to each dump they write. To restore an uninstall dump, install again first.
 
-## <img src="icons/scroll-text.svg" width="27" height="20" alt="">Server logs
+### Server logs
 
 The server logs to stdout at INFO.
 
@@ -107,14 +102,11 @@ Docker keeps container logs without a size limit. To cap them, set
 > proxy record it. The key fetches the QR, Wi-Fi password included: keep those logs as private as the database. The
 > edge's own [access log](#access-log) replaces the key.
 
-### Audit events
+#### Audit events
 
 `AuditLogger` logs sign-ins, password changes and resets, account and role changes, signing in as another account,
 edits, commands sent to devices, and agent rollouts started, promoted or stopped. For example:
 `docker compose logs server | grep AuditLogger`. The events are also stored in the `plugin_audit_log` table.
-
-<details>
-<summary>What an audit record keeps, and what it masks</summary>
 
 A configuration or device change keeps only the fields that hold no secret. Every other body has its passwords,
 tokens, PINs and signed-URL parameters masked. A body that can't be read as JSON, or is over 1 MB, is not stored.
@@ -126,9 +118,7 @@ keeps at most its first 8 KB, masked, then "(truncated)". Its login is cut to 10
 To users with the settings permission, a device's command history names the admin who signed in and the account they
 signed in as (Support, for an admin of another customer). The audit log names the account acted as.
 
-</details>
-
-### Temporary DEBUG log
+#### Temporary DEBUG log
 
 Write a log4j 1.2 XML config, `log4j-debug.xml`, then point the JVM at it. Undo it afterwards: DEBUG logs every SQL
 statement.
@@ -147,7 +137,7 @@ On a **native** install:
    `Environment=JAVA_OPTS=-Dlog4j.configuration=file:///opt/mdmesh/log4j-debug.xml`.
 3. `systemctl restart mdmesh-server`
 
-## <img src="icons/heart-pulse.svg" width="27" height="20" alt="">Health checks
+### Health checks
 
 Docker installs have two unauthenticated probes for uptime monitors. Each answers `200 ok`, or `503` with a reason.
 A trailing slash works too.
@@ -162,7 +152,7 @@ No answer means the edge is down. For the database, `docker compose ps` shows wh
 Native installs answer `404` on both paths. Point the monitor at `https://<host>/rest/public/name`, and on the host
 check `curl -fsS 127.0.0.1:9000/healthz` or `systemctl is-active mdmesh-supervisor`.
 
-## <img src="icons/arrow-right-left.svg" width="27" height="20" alt="">Moving to a new BASE_URL
+### Moving to a new BASE_URL
 
 Enrolled devices keep polling the old URL until you factory-reset or re-provision them. Keep the old address
 reachable, or point its DNS at the new host.
@@ -173,21 +163,16 @@ address. After a move, re-upload them.
 With `AGENT_ADDRESSES` set, keep at most 2 addresses in it besides the new `BASE_URL`, or the server won't start. A
 native re-run keeps the old list unless you pass a new one, and checks it before it stops the running server.
 
-## <img src="icons/user-x.svg" width="27" height="20" alt="">Removing a customer
+### Removing a customer
 
 A single-customer install has no super-admin, so the console can't delete a customer. To remove one, such as one the
 self-signup API made before 0.3.8 ([Upgrading](UPGRADING.md#customers-you-didnt-create)), follow these steps once per
-customer. The SQL refuses customer 1, and if any statement fails, nothing changes.
-
-<details>
-<summary>What the SQL deletes, and what it keeps</summary>
+customer.
 
 The SQL deletes the customer with its users, devices, configurations, applications, groups, uploaded-file records,
 settings and plugin data, and the agent data of its devices. It runs in one transaction, so if any statement fails,
 nothing changes. It refuses customer 1. It keeps the customer's rows in `plugin_audit_log`, a record of what the
 account did that nothing else reads.
-
-</details>
 
 1. Dump the database ([Backups and restore](#backups-and-restore)). Then, in the install directory (Docker) or as
    root (native), set up the `psql` command, which runs as the `mdmesh` role:
@@ -262,9 +247,9 @@ Deleting the customer removes the rest through `ON DELETE CASCADE`.
 
 </details>
 
-## <img src="icons/trash-2.svg" width="27" height="20" alt="">Uninstalling
+### Uninstalling
 
-### Docker (`setup.sh` or the quick start)
+#### Docker (`setup.sh` or the quick start)
 
 ```bash
 docker compose exec -T postgres pg_dump -U mdmesh -Fc mdmesh > mdmesh-final.dump
@@ -276,7 +261,7 @@ docker image rm $(docker image ls 'ghcr.io/mdmesh-app/mdmesh-*' -q) 2>/dev/null 
 To keep the data volumes instead, run `docker compose down` without `-v`. A later `./setup.sh` picks up where you
 left off.
 
-### Native
+#### Native
 
 ```bash
 sudo ./install/uninstall-native.sh
@@ -293,7 +278,11 @@ packages, your proxy or the git checkout.
 | `-y` | Skips the prompt. |
 | `--no-backup` | Skips the dump. You need it if `ROOT.xml` is gone or unreadable, because the dump is taken as the `mdmesh` role ([Older installs](#older-installs)). |
 
-## <img src="icons/settings.svg" width="27" height="20" alt="">Configuration reference
+## <img src="icons/settings.svg" width="27" height="20" alt="">Settings
+
+[Configuration reference](#configuration-reference) · [Base URL and hostname rules](#base-url-and-hostname-rules) · [Access log](#access-log)
+
+### Configuration reference
 
 On **Docker**, settings live in `.env`, in the install directory (template: [`.env.example`](../.env.example)). After
 you edit it, run `docker compose up -d`.
@@ -301,18 +290,13 @@ you edit it, run `docker compose up -d`.
 On a **native** install, pass a setting to `sudo ./setup.sh --native` in its environment. The installer writes it to
 `/opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml` or `/etc/mdmesh/supervisor.env`.
 
-<details>
-<summary>Which native settings later runs keep</summary>
-
 Later runs keep `BASE_URL`, `SMTP_*`, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and
 `GITHUB_TOKEN` until you pass a new value. `HTTP_PORT` follows the port the install serves on, and `REPLACE_DATA`
 applies to one run. The rest of `supervisor.env` is rewritten on every run: only `GITHUB_REPO` and `GITHUB_TOKEN`
 survive a hand edit there. A hand-edited `GITHUB_REPO` also needs `GITHUB_REPO_FROM=setting`, or the next run follows
 `origin` again.
 
-</details>
-
-### Server
+#### Server
 
 | Setting | Where | Default | Meaning |
 |---------|-------|---------|---------|
@@ -340,7 +324,7 @@ edge's [access log](#access-log) and set how long it is kept.
 <details>
 <summary>More about the server settings</summary>
 
-#### BASE_URL and AGENT_ADDRESSES
+##### BASE_URL and AGENT_ADDRESSES
 
 Open the console at `BASE_URL` to make enrollment QR codes: a code carries the address the console is open at, and
 Enroll warns when that isn't `BASE_URL`.
@@ -349,23 +333,23 @@ Enroll warns when that isn't `BASE_URL`.
 isn't an address, or more than 3 addresses in all, stops the server from starting. Each address is as sensitive as
 `BASE_URL`: remove one before you lose control of its name. Devices don't use the list yet.
 
-#### DB_PASSWORD and HASH_SECRET
+##### DB_PASSWORD and HASH_SECRET
 
 The database keeps its original password. A new `HASH_SECRET` breaks devices running the legacy launcher; MDMesh
 agents don't use it.
 
-#### SERVER_JAVA_OPTS
+##### SERVER_JAVA_OPTS
 
 The server always adds `-XX:-UseBASE64Intrinsics` after your flags (CVE-2026-114938, OpenJDK).
 
-#### LEGACY_DEVICE_API
+##### LEGACY_DEVICE_API
 
 The legacy launcher (`com.hmdm.launcher`) is the app devices ran before the MDMesh agent, and some may still run it.
 Launcher devices need a configuration that no MDMesh agent device uses and no agent enrollment code enrolls into. A
 code without a configuration enrolls into the default one for new devices. In any other configuration, the launcher
 gets an error. The routes answer requests for an agent device with the launcher's device-not-found error.
 
-#### Kiosk alerts
+##### Kiosk alerts
 
 When too many wrong exit PINs lock a device's kiosk exit (agent 0.3.6 or later), the server emails the users of that
 device's customer who have an email address, may edit devices (or are super-admins) and can see the device (all
@@ -377,7 +361,7 @@ The console has no password recovery. An account administrator can set a new pas
 
 </details>
 
-### Email on native installs
+#### Email on native installs
 
 Keep the password off the command line, where `ps` and shell history would show it:
 
@@ -391,7 +375,7 @@ unset SMTP_PASSWORD
 Later runs keep these settings unless you pass them again. An empty value clears a setting. `SMTP_PORT` must be a
 number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
 
-### Updater (supervisor)
+#### Updater (supervisor)
 
 | Setting | Where | Default | Meaning |
 |---------|-------|---------|---------|
@@ -413,13 +397,13 @@ number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
 <details>
 <summary>More about the updater settings</summary>
 
-#### SUPERVISOR_VERSION
+##### SUPERVISOR_VERSION
 
 When `SUPERVISOR_VERSION` is `latest` or a digest pin, each update moves it to the release's signed digest, and from
 0.7.0 the supervisor then moves itself to that image ([Upgrading](UPGRADING.md#quick-start-installs)). Any other
 value is left alone.
 
-#### HEALTH_TIMEOUT
+##### HEALTH_TIMEOUT
 
 An update whose new server doesn't answer in time is rolled back. The value is at least `30`. A smaller value, `0`
 included, is ignored, and the supervisor's log says so: `0` doesn't mean "no limit". Raise it when a release's
@@ -428,7 +412,7 @@ there is enough. Supervisors before 0.6.0 ignore it ([Upgrading](UPGRADING.md#v0
 
 </details>
 
-#### GitHub token
+##### GitHub token
 
 Use a read-only token, either fine-grained with **Contents: read** on the repo or classic with `repo` scope. On
 native, the `mdmesh` user can read it. Pass it once, off the command line. Later runs keep it (and `GITHUB_REPO`)
@@ -440,7 +424,7 @@ sudo --preserve-env=GITHUB_TOKEN ./setup.sh --native     # add GITHUB_REPO=owner
 unset GITHUB_TOKEN
 ```
 
-## <img src="icons/link.svg" width="27" height="20" alt="">Base URL and hostname rules
+### Base URL and hostname rules
 
 The installers check `BASE_URL` before they change anything. On a native re-run after an interrupted run, the check
 may come only once the old server is stopped. The rule is an allowlist
@@ -462,7 +446,7 @@ The hostname prompts take the host alone, with an optional port, such as `mdm.ex
 `mdm.example.com:8443`. In own-domain mode, Caddy also gets its certificate for that name. When you re-run
 `./setup.sh`, it checks the `BASE_URL` already in `.env` against the same rule.
 
-## <img src="icons/file-text.svg" width="27" height="20" alt="">Access log
+### Access log
 
 On Docker installs, the edge can log every request it answers. A native install has no edge. The log holds the time,
 the client's address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the
@@ -527,7 +511,11 @@ is logged as `http://host/REDACTED`, without any `user:password@`.
 
 </details>
 
-## <img src="icons/globe.svg" width="27" height="20" alt="">Device public address
+## <img src="icons/shield-check.svg" width="27" height="20" alt="">Networking and security
+
+[Device public address](#device-public-address) · [Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust chain](#agent-apk-trust-chain) · [Security notes](#security-notes)
+
+### Device public address
 
 A device page shows the public IP the device last checked in from. The server reads it from a header only when the
 request comes from a loopback or private address, which it takes to be your proxy. From such a peer, the server takes,
@@ -540,11 +528,7 @@ in order:
 
 A value that isn't an IP address is ignored. A request from any other address is recorded at that address.
 
-On **Docker**, Caddy sets these headers, so there is nothing to do. On a **native** install, protect Tomcat's port and
-[set the headers at your proxy](#set-the-headers-at-your-proxy).
-
-<details>
-<summary>How Caddy sets the headers on Docker</summary>
+#### On Docker
 
 Caddy sets these headers. It sends the server one `X-Forwarded-For` value, its own view of the client, and drops any
 `CF-Connecting-IP` a device sends.
@@ -558,14 +542,12 @@ Caddy sets these headers. It sends the server one `X-Forwarded-For` value, its o
 Caddy knows the Cloudflare mode from `COMPOSE_PROFILES=cloudflare` in `.env`, which the installers write. Older
 quick-start installs need a line in their compose file ([Older installs](#older-installs)).
 
-#### Behind your own proxy
+##### Behind your own proxy
 
 Your proxy is an address in `TRUSTED_PROXIES`, or `host` for one on the same machine. From anyone else, the request's
 own address counts ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)).
 
-</details>
-
-### On a native install
+#### On a native install
 
 Tomcat's port (`HTTP_PORT`, default `8080`) serves plain HTTP on every network interface. Keep it reachable only by
 your proxy. A device on a private network that reaches it directly is trusted like a proxy, so it can set its own
@@ -575,7 +557,7 @@ Either firewall the port, or bind it to loopback. To bind it, in `/opt/mdmesh-tc
 `address="127.0.0.1"` to the HTTP connector, after `protocol="HTTP/1.1"`, then run `systemctl restart mdmesh-server`.
 Installer re-runs keep it there.
 
-### Set the headers at your proxy
+#### Set the headers at your proxy
 
 Your proxy must set the headers itself and not pass on what the device sent:
 
@@ -619,7 +601,7 @@ entry, as the sign-in limit does.
 
 </details>
 
-## <img src="icons/key-round.svg" width="27" height="20" alt="">Sign-in limits
+### Sign-in limits
 
 Failed sign-ins are limited per browser, per address and per account. Someone failing sign-ins for your account
 locks out only browsers and addresses new to it. Your browser, your office or home, and the host your API client runs
@@ -634,9 +616,6 @@ A refused attempt isn't checked, even with the right password. A refusal looks t
 | `/rest/public/jwt/login` | `429` with `Retry-After: 900`, the 15-minute window: try again then |
 | `/rest/private/users`, `/rest/private/customers` | HTTP `200` with `{"status":"ERROR","message":"error.auth.too.many.attempts"}` and no `Retry-After`: a script has to read `message` |
 
-<details>
-<summary>What is limited, and how attempts are counted</summary>
-
 The limits cover the console (`/rest/public/auth/login`), API clients (`/rest/public/jwt/login`) and the
 current-password check of account changes, all together. Those account changes are creating or deleting an account
 or customer, changing another account's password or e-mail (`/rest/private/users`, including `/users/details` and
@@ -650,9 +629,7 @@ Each attempt is counted under the first of these that applies:
 | Known address | It completed a sign-in to the account in the last 30 days (up to 16 per account) | 10 failures in 15 minutes, for that account, on top of the account's limit |
 | Anything else | Every other attempt | Per address: 10 failures in 15 minutes, and 50 in 6 hours, across all accounts. Per account: 20 failures in 15 minutes, from all addresses together |
 
-</details>
-
-### During an attack
+#### During an attack
 
 1. Sign in from a browser or an address you signed in from before. Each limit lifts by itself as failures age out of
    its window: a new browser on a new address waits until the attack has paused for 15 minutes.
@@ -689,13 +666,10 @@ flood of requests; a rate limit at your proxy does.
 
 </details>
 
-### The key that signs the cookies
+#### The key that signs the cookies
 
 Every completed sign-in, console or API, sets a cookie that names the account: `MDMESH_SIGNIN`, HttpOnly,
 SameSite=Strict, sent only to `/rest/public`, for 30 days, and Secure when `BASE_URL` is https.
-
-<details>
-<summary>How the cookies are signed</summary>
 
 The cookies are signed with a key derived from the API signing key (`jwt.secretkey`, see
 [API signing key](#api-signing-key-jwt)) with HMAC and a fixed label. They stay valid across restarts and upgrades.
@@ -703,9 +677,7 @@ Changing the API signing key (a new `SERVER_JWT_SECRET`, `docker compose down -v
 every cookie invalid, as it signs out every API client. A server with no `jwt.secretkey` of at least 32 characters (a
 dev setup from source) uses a key of its own process, logs a warning, and forgets every browser when it restarts.
 
-</details>
-
-### The client address
+#### The client address
 
 The address is the one your proxy reports in `X-Forwarded-For` (its last entry), never `CF-Connecting-IP`.
 
@@ -726,8 +698,7 @@ Two setups make every client look alike. The server logs a warning the first tim
 | A proxy that isn't listed in `proxy.addresses`: on another host, or in a container on this one | The server takes the proxy for a single client ([more](#a-proxy-that-isnt-listed)). Add its address to `proxy.addresses` and restart the server. |
 | A proxy that sends no `X-Forwarded-For` | The server can't tell the clients behind it apart and limits by account only. Set the header as in [Device public address](#set-the-headers-at-your-proxy). |
 
-<details>
-<summary><a id="a-proxy-that-isnt-listed"></a>A proxy that isn't listed</summary>
+##### A proxy that isn't listed
 
 A missing entry has this expected effect: every client behind the proxy shares the proxy's address limit, and 10
 failed sign-ins from anyone refuse every new browser for 15 minutes (longer once there have been 50 in 6 hours).
@@ -737,10 +708,7 @@ Browsers and addresses that signed in before keep signing in. The log names each
 The server doesn't guess that a private peer sending the header is a proxy: any LAN client can send one, and it would
 then pick its own address.
 
-</details>
-
-<details>
-<summary>A CDN or another proxy in front of Docker's Caddy</summary>
+##### A CDN or another proxy in front of Docker's Caddy
 
 This covers Cloudflare's proxy in own-domain mode, or a load balancer. Caddy believes `X-Forwarded-For` only from the
 addresses in `TRUSTED_PROXIES`, by default none. Without them, Caddy reports the CDN as the client, and every client
@@ -759,8 +727,6 @@ when Cloudflare changes it. An install set up before v0.3.9 may need a line in i
 Behind your own proxy, `TRUSTED_PROXIES` names your proxy instead, and a CDN in front of it is your proxy's to read:
 see the notes in [DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy).
 
-</details>
-
 <details>
 <summary>IPv6 clients of a Docker own-domain install</summary>
 
@@ -774,7 +740,7 @@ The Cloudflare tunnel mode is not affected.
 
 </details>
 
-## <img src="icons/qr-code.svg" width="27" height="20" alt="">Enrollment under load
+### Enrollment under load
 
 Each enrollment is one database transaction that waits for its code's lock, at most 15 s. On an install with several
 customers and a device limit, it also waits for the customer's lock. Meanwhile it holds one of the server's 30
@@ -785,8 +751,7 @@ per code, the server answers the rest "try again" at once, and the agents retry 
 instance: with several behind a load balancer, each allows 8 per code. Nothing is kept from an enrollment that had to
 retry.
 
-<details>
-<summary><a id="enrollment-key"></a>The enrollment key, and how to rotate it</summary>
+#### Enrollment key
 
 An agent that enrolls with an attempt id (MDMesh agent 0.5.0 and later) gets a device secret derived from that attempt
 with a key only the server has. The key is 32 random bytes the server makes the first time a device enrolls, kept in
@@ -798,9 +763,7 @@ To rotate the key, delete the row and restart the server. Devices already enroll
 inside its 24 h retry window gets a secret derived with the new key on its next retry, or recovers it on a refused
 check-in.
 
-</details>
-
-## <img src="icons/shield-check.svg" width="27" height="20" alt="">Agent APK trust chain
+### Agent APK trust chain
 
 `setup.sh` and the native installer trust a release's agent APK only after three checks pass:
 
@@ -815,9 +778,6 @@ the same and keeps serving it.
 If a check fails, or `minisign` is missing, the install still completes and prints the reason. Re-run once the check
 passes.
 
-<details>
-<summary>What the QR uses until a check passes</summary>
-
 Until then, the QR keeps the agent an earlier run verified, since the supervisor keeps serving it. setup.sh
 takes its checksum from `.env`, and the native installer from the supervisor's kept signed manifest (from 0.6.0 on,
 checked again with `minisign`). With nothing to keep, the console keeps its debug enrollment defaults: the debug
@@ -827,9 +787,7 @@ from that QR.
 For `setup.sh`, a missing `python3` or `curl` has the same effect. When it runs as root on Debian/Ubuntu, setup.sh
 installs `minisign` itself; otherwise it uses the copy inside the supervisor image.
 
-</details>
-
-## <img src="icons/lock.svg" width="27" height="20" alt="">Security notes
+### Security notes
 
 | Area | What MDMesh does |
 |---|---|
@@ -843,9 +801,6 @@ installs `minisign` itself; otherwise it uses the copy inside the supervisor ima
 | Sessions | The console session cookie is `SameSite=Lax`, and `Secure` when `BASE_URL` is https. |
 | Sign-ins | Failed sign-ins are limited per address and per account ([Sign-in limits](#sign-in-limits)). |
 | Headers | Responses carry no-framing, `nosniff`, `Referrer-Policy` and, on https, HSTS headers. A request path with a `;` or an encoded separator or dot is refused (400). |
-
-<details>
-<summary>More on transport, the first sign-in, the updater and enrollment codes</summary>
 
 #### Transport
 
@@ -873,9 +828,7 @@ devices stay enrolled. The server log names the token that enrolled each device,
 its reason: unknown, expired, used up or stopped code, never the code itself. The audit log records making and
 stopping codes.
 
-</details>
-
-### Native installs
+#### Native installs
 
 - Tomcat and the supervisor run as the unprivileged `mdmesh` user, which can read `GITHUB_TOKEN`
   ([use a read-only one](#github-token)).
@@ -884,7 +837,7 @@ stopping codes.
 - The installer stops if the `mdmesh` user has crontab or `at` jobs. Inspect them (`crontab -l -u mdmesh`, `atq`),
   remove them (`crontab -r -u mdmesh`, `atrm <id>`), then re-run.
 
-### API signing key (JWT)
+#### API signing key (JWT)
 
 This key signs tokens for REST API clients (`/rest/public/jwt/login`); the console uses a session cookie. The key is
 generated once and kept, so tokens survive restarts and upgrades. Changing it also makes every browser and API client
@@ -908,8 +861,8 @@ hand. Add each line under the named service's `environment:` in `docker-compose.
 |---|---|---|---|
 | v0.3.2, quick start | `server:` | `JAVA_OPTS: ${SERVER_JAVA_OPTS:-}` | [`SERVER_JAVA_OPTS`](#temporary-debug-log) |
 | v0.3.2, quick start | `server:` | `JWT_SECRET: ${SERVER_JWT_SECRET:-}` | [`SERVER_JWT_SECRET`](#api-signing-key-jwt) |
-| v0.3.5, quick start | `caddy:` | `COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}` | Caddy knowing the [Cloudflare mode](#device-public-address) |
-| v0.3.9 | `caddy:` | `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` | A CDN in front of Caddy ([The client address](#the-client-address)) |
+| v0.3.5, quick start | `caddy:` | `COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}` | Caddy knowing the [Cloudflare mode](#on-docker) |
+| v0.3.9 | `caddy:` | `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` | [A CDN in front of Caddy](#a-cdn-or-another-proxy-in-front-of-dockers-caddy) |
 | 0.7.0, quick start | `caddy:` | `EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}` and `EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}` | The [access log](#access-log) |
 
 The compose file passes `TRUSTED_PROXIES` from `.env` to the `caddy` service from v0.3.9 on. To check an older

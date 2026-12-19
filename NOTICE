@@ -103,10 +103,6 @@ Third-party artwork in the documentation (docs/):
   recoloured them and widened their viewBox. The licence is in
   docs/icons/LICENSE.
 
-  The MDMesh wordmark in docs/brand/ is drawn from IBM Plex glyph outlines,
-  licensed under the SIL Open Font License, Version 1.1
-  (web/public/licenses/IBM-Plex-OFL-1.1.txt).
-
 -------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:
 

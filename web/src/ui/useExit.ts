@@ -43,9 +43,9 @@ export function useExit(shown: boolean) {
  * `data-state="closed"` until its animation ends) and handed focus back, so a page change right after a dialog's
  * action doesn't cut the exit off, and a dialog that opens next (the leave question) sees where focus came from.
  * Skipped if the page changed meanwhile. Where nothing animates (reduced motion, tests) it doesn't wait.
- * `pageChange`: `then` changes the route, so focus those overlays hand back to the page goes to the main region
- * instead (ui/focusPlace's leavePage): the next page would remove it. False where `then` may not leave (a navigation
- * the leave guard will hold): focus goes back as usual.
+ * `pageChange`: `then` changes the route, so focus those overlays hand back to the page isn't put back (ui/focusPlace's
+ * leavePage): the next page would remove it, and the shell moves focus to that page. False where `then` may not leave
+ * (a navigation the leave guard will hold): focus goes back as usual.
  */
 export function afterExits(then: () => void, { pageChange = true }: { pageChange?: boolean } = {}) {
   if (typeof document.getAnimations !== 'function') {

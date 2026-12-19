@@ -258,7 +258,7 @@ describe('configurations list', () => {
     await loaded();
   });
 
-  it('after Create, focus is on the new page’s main region, never back on the list’s “New configuration”', async () => {
+  it('after Create, focus is on the new page’s heading, never back on the list’s “New configuration”', async () => {
     const undo = animationsApi();
     try {
       open([WAREHOUSE, TEMPLATE]);
@@ -269,11 +269,19 @@ describe('configurations list', () => {
       const dialog = await screen.findByRole('dialog', { name: 'New configuration' });
       let back = 0;
       opener.addEventListener('focus', () => (back += 1));
+      const headings: Element[] = [];
+      const onFocus = (e: FocusEvent) => {
+        if (e.target instanceof HTMLHeadingElement) headings.push(e.target);
+      };
+      document.addEventListener('focusin', onFocus);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
       expect(await screen.findByText('Not saved yet.')).toBeTruthy();
       await loaded();
+      document.removeEventListener('focusin', onFocus);
       expect(back).toBe(0);
-      expect(document.activeElement).toBe(document.getElementById('v2-main'));
+      // The editor replaces the heading it first showed once its data is in; focus moves on to the new one.
+      expect(headings[0]?.isConnected).toBe(false);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'New configuration' }));
     } finally {
       undo();
     }

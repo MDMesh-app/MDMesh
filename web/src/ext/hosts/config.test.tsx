@@ -215,7 +215,7 @@ describe('configuration sections: changes', () => {
     }
   });
 
-  it('after Delete, focus is on the list’s main region, never back on the editor’s Delete', async () => {
+  it('after Delete, focus is on the list’s heading, never back on the editor’s Delete', async () => {
     const undo = animationsApi();
     try {
       open({ config, devices: 0 });
@@ -230,10 +230,10 @@ describe('configuration sections: changes', () => {
       const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Delete configuration' });
       await waitFor(() => expect(confirm.disabled).toBe(false));
       fireEvent.click(confirm);
-      expect(await screen.findByRole('heading', { level: 1, name: 'Configurations' })).toBeTruthy();
+      const heading = await screen.findByRole('heading', { level: 1, name: 'Configurations' });
       await settled();
       expect(back).toBe(0);
-      expect(document.activeElement).toBe(document.getElementById('v2-main'));
+      expect(document.activeElement).toBe(heading);
     } finally {
       undo();
     }

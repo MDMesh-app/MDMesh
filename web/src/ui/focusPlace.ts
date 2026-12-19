@@ -41,8 +41,9 @@ let leaving = 0;
 /**
  * A page change is on its way, once the dialogs and menus now closing have played their exit (ui/useExit's
  * afterExits). Until `release` is called, focus going back to a place on the page in the main region (a closing
- * dialog's opener) goes to the main region itself, which stays: the next page removes that place, and focus with it.
- * A place outside the page (a sidebar link) gets focus back as usual. Returns `release`.
+ * dialog's opener) isn't put back: the next page removes that place, and the shell's page-change focus (AppShell's
+ * holdPageFocus) moves focus to the new page. A place outside the page (a sidebar link) gets focus back as usual.
+ * Returns `release`.
  */
 export function leavePage() {
   leaving += 1;
@@ -66,14 +67,11 @@ function onPage(el: Element) {
  * control changed), of the next item, or of the previous one (the item went: a Delete); else the dialog it was in (as
  * when it opened: a control in its body, else its footer's first, the safe Cancel); else the page's main region. So
  * focus never falls to the page body, nor out of an open dialog. Focus that something else has taken by then (a page
- * the action opened) stays where it is. While a page change is on its way (leavePage), a place on the page gives way to
- * the main region. `options` go to the focus call (`preventScroll` keeps the page where it is).
+ * the action opened) stays where it is. While a page change is on its way (leavePage), a place on the page, or one
+ * already gone, is left to the page change. `options` go to the focus call (`preventScroll` keeps the page where it is).
  */
 export function focusPlace(place: FocusPlace, options?: FocusOptions) {
-  if (leaving > 0 && onPage(place.el)) {
-    focusMain();
-    return;
-  }
+  if (leaving > 0 && (!place.el.isConnected || onPage(place.el))) return;
   if (usable(place.el)) {
     place.el.focus(options);
     return;

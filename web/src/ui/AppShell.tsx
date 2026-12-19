@@ -35,12 +35,43 @@ function PageSkeleton() {
   );
 }
 
-/** How long a #hash target is kept in view, and a navigation waits for the page's heading, while the page loads. */
+/** How long a #hash target is kept in view while the page above it is still loading. */
 const HASH_SETTLE_MS = 4000;
 
 function focusTarget(el: HTMLElement) {
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll: true });
+}
+
+/**
+ * A page change's focus: the page's h1, else main, and kept there while the page renders, so a heading the page
+ * replaces as it loads (an editor's, once its data is in) hands focus to the current h1 rather than dropping it to the
+ * body. Holds until focus goes anywhere else or the pointer goes down. Returns the stop.
+ */
+function holdPageFocus(main: HTMLElement) {
+  let held = main;
+  const place = () => {
+    held = main.querySelector<HTMLElement>('h1') ?? main;
+    focusTarget(held);
+  };
+  const onFocus = (e: FocusEvent) => {
+    if (e.target !== held) stop();
+  };
+  const observer = new MutationObserver(() => {
+    const active = document.activeElement;
+    if (held.isConnected ? active !== held : active && active !== document.body) stop();
+    else if (held === main || !held.isConnected) place();
+  });
+  const stop = () => {
+    observer.disconnect();
+    document.removeEventListener('focusin', onFocus, true);
+    document.removeEventListener('pointerdown', stop, true);
+  };
+  place();
+  observer.observe(main, { childList: true, subtree: true });
+  document.addEventListener('focusin', onFocus, true);
+  document.addEventListener('pointerdown', stop, true);
+  return stop;
 }
 
 /**
@@ -125,27 +156,17 @@ export function AppShell() {
     setOpen(false);
   }, [location.pathname]);
 
-  // A navigation moves focus off the link to the new page's heading, where a page load puts a screen reader: to main
-  // at once, then to the h1 when the page shows it (a first visit's chunk or data may still be on its way), unless
-  // something else has taken focus by then. Not the first page, nor a #hash link (useHashTarget focuses its target),
-  // and only once the drawer has closed: the page is inert while it's open.
+  // A navigation moves focus off the link to the new page's heading, where a page load puts a screen reader
+  // (holdPageFocus). The one place focus is set on a page change: a dialog whose action changes the page leaves focus
+  // to it (ui/focusPlace's leavePage). Not the first page, nor a #hash link (useHashTarget focuses its target), and
+  // only once the drawer has closed: the page is inert while it's open.
   const arrived = useRef(location.pathname);
   useEffect(() => {
     const main = mainRef.current;
     if (open || !main || arrived.current === location.pathname) return;
     arrived.current = location.pathname;
     if (location.hash) return;
-    main.focus({ preventScroll: true });
-    const until = performance.now() + HASH_SETTLE_MS;
-    let frame = 0;
-    const find = () => {
-      if (document.activeElement !== main) return;
-      const heading = main.querySelector<HTMLElement>('h1');
-      if (heading) focusTarget(heading);
-      else if (performance.now() < until) frame = requestAnimationFrame(find);
-    };
-    find();
-    return () => cancelAnimationFrame(frame);
+    return holdPageFocus(main);
   }, [location.pathname, location.hash, open]);
 
   // Leaving the mobile layout closes it too.

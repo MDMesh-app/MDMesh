@@ -28,7 +28,6 @@ export interface SectionNavProps {
  * Tracks which section's top has passed `offset`; the last one wins, and the final one when a scrolling page is
  * scrolled to its end. A page too short to scroll never jumps to the final section.
  */
-// eslint-disable-next-line react-refresh/only-export-components
 export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string | undefined {
   const [active, setActive] = useState<string | undefined>(ids[0]);
   const key = ids.join('|');
@@ -59,7 +58,6 @@ export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string |
       window.removeEventListener('resize', onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, offset]);
   return active;
 }
@@ -79,7 +77,6 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
   useEffect(() => {
     const id = decodeURIComponent(hash.replace(/^#/, ''));
     if (id && ids.includes(id)) setPinned(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, key, idsKey]);
   useEffect(() => {
     if (!pinned) return;

@@ -111,7 +111,6 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
     if (summary === 'pending') return;
     probe(visible.filter((d) => syncOf(d) === undefined && !failed[d.id]));
     // visibleKey stands in for `visible`
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleKey, summary, probe]);
 
   const presenceOf = useCallback(

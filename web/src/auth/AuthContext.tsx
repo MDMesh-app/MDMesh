@@ -59,7 +59,6 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** Persist the UI hint, without the tokens. */
 function storeUser(u: AuthUser) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { passwordResetToken, authToken, ...rest } = u as AuthUser & { authToken?: unknown };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
@@ -76,7 +75,6 @@ function loadStoredUser(): AuthUser | null {
     if (!parsed || typeof parsed !== 'object') return null;
     // Scrub a copy an older console stored.
     if ('passwordResetToken' in parsed || 'authToken' in parsed) storeUser(parsed);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { authToken, ...u } = parsed;
     return u;
   } catch {
@@ -196,7 +194,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }), [replaceUser]);
 
   const signIn = useCallback(async (username: string, password: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { authToken, ...u } = (await apiLogin(username, password)) as AuthUser & { authToken?: unknown };
     replaceUser(u);
     setSessionExpired(false);
@@ -224,7 +221,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {

@@ -12,7 +12,6 @@ const AUTH_PAGE = /^\/(?:v2\/)?(?:login|set-password)(?:\/|$)/i;
 export function safeReturnPath(raw: unknown, fallback: string): string {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return fallback;
   if (!/^\/(?![/\\])/.test(raw)) return fallback;
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\s\\]/.test(raw)) return fallback;
   let url: URL;
   try {

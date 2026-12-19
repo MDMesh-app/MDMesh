@@ -12,7 +12,6 @@ interface FieldCtx {
 const Ctx = createContext<FieldCtx | null>(null);
 
 /** Inside a <Field>, the control's id / aria-describedby / aria-invalid. Input, Select and Textarea use it. */
-// eslint-disable-next-line react-refresh/only-export-components
 export function useFieldControl() {
   return useContext(Ctx);
 }

@@ -338,7 +338,6 @@ export type Contribution =
   | DeviceTabContribution
   | DeviceRailGroupContribution
   // `any`: each section has its own value type, which a union member cannot name. `configSection<T>()` checks it.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | ConfigSectionContribution<any>
   | SettingsSectionContribution
   | OverviewCardContribution

@@ -155,7 +155,6 @@ export function ProgressBar({ value, tone = 'ok', label, size = 'md', className,
 }
 
 /** Battery colour rule from the boards: < 15% alert, < 40% warn, otherwise neutral grey. */
-// eslint-disable-next-line react-refresh/only-export-components
 export function batteryTone(pct: number): BarTone {
   return pct < 15 ? 'alert' : pct < 40 ? 'warn' : 'neutral';
 }

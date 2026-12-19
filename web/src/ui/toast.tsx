@@ -189,7 +189,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       expire(t.id, TOAST_MS[t.kind], token);
     }
     // timedIds stands for `timed`, which is a new array every render
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timedIds, expire]);
   const more = toasts.length - shown.length;
 
@@ -214,7 +213,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       if (mounted.current) setLeaving((l) => l.filter((x) => !ids.includes(x.toast.id)));
     }, LEAVE_MS);
     // shownIds stands for `shown`, a new array every render
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownIds, motion]);
   const dropLeaving = (id: number) => setLeaving((l) => l.filter((x) => x.toast.id !== id));
   const renderLeaving = (t: Toast) => (
@@ -342,7 +340,6 @@ function BangMark() {
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useToast(): ToastApi {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error('useToast must be used within ToastProvider');

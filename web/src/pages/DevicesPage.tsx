@@ -418,7 +418,6 @@ export function DevicesPage() {
   useEffect(() => {
     setVisible(pageRows);
     // pageKey stands in for pageRows
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageKey]);
 
   // Back to the first page when the question changes.

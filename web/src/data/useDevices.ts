@@ -80,7 +80,6 @@ export function useDevices(
 
   useEffect(() => {
     void reload(initialValue);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reload]);
 
   return { devices, total, configurations, loading, error, known, query, reload };

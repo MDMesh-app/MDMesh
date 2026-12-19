@@ -4,14 +4,15 @@
 Liquibase stores a checksum of every changeSet it has run, and refuses to start when a changeSet it ran has changed
 since: an edited released changeSet stops every upgraded server. So every changeSet a release tag had, in every
 changelog in a module's src/main/resources/liquibase/, must still be in the working tree, in the same file, with the
-same bytes from `<changeSet` to `</changeSet>`. A changelog's logicalFilePath (part of each changeSet's identity) must
-not change, and the other files there (SQL that a changeSet's sqlFile runs) stay whole. New changeSets and files are
-fine.
+same bytes from `<changeSet` to `</changeSet>`; so must every top-level <property>, whose value a changeSet's ${name}
+puts into its checksum. A changelog's logicalFilePath (part of each changeSet's identity) must not change, and the other
+files there (SQL that a changeSet's sqlFile runs) stay whole. New changeSets, properties and files are fine.
 
   release/liquibase-unchanged.py [TAG...]
       check the working tree against the given tags; by default every v* tag (releases and release candidates)
 
-It prints `ok`, or one line per changeSet or file that changed, naming the earliest tag that had it, and exits 1.
+It prints `ok`, or one line per changeSet, property or file that changed, naming the earliest tag that had it, and
+exits 1.
 t0-fast's migrations job runs it on every change to a changelog; RELEASING.md step 3 runs it on the release branch.
 """
 import hashlib
@@ -37,26 +38,32 @@ def git(*args):
 
 
 def changesets(data, where):
-    """The changelog's logicalFilePath, and {(id, author): the changeSet's exact bytes}, read with a real XML parser."""
-    found, starts, root = {}, [], {}
+    """The changelog's logicalFilePath, and {what: exact bytes} for each changeSet and each top-level <property> (a
+    changeSet's ${name} takes its value into the checksum), read with a real XML parser."""
+    found, open_, root = {}, [], {}
     parser = xml.parsers.expat.ParserCreate()
 
     def start(name, attrs):
         if not root:
             root["logicalFilePath"] = attrs.get("logicalFilePath")
+        what = None
         if name == "changeSet":
-            starts.append((parser.CurrentByteIndex, attrs.get("id"), attrs.get("author")))
+            what = f"changeSet id={attrs.get('id')} author={attrs.get('author')}"
+        elif name == "property" and len(open_) == 1:
+            what = " ".join(["property"] + [f"{k}={attrs[k]}" for k in ("name", "context", "dbms", "labels")
+                                            if k in attrs])
+        open_.append((parser.CurrentByteIndex, what))
 
     def end(name):
-        if name != "changeSet":
+        begin, what = open_.pop()
+        if what is None:
             return
-        begin, cs_id, author = starts.pop()
         at = parser.CurrentByteIndex
         # An end tag's index is where `</changeSet` starts; a self-closing <changeSet .../> reports where it ends.
         stop = data.index(b">", at) + 1 if data.startswith(b"</", at) else at
-        if (cs_id, author) in found:
-            sys.exit(f"{where}: changeSet id={cs_id} author={author} appears twice")
-        found[(cs_id, author)] = data[begin:stop]
+        if what in found:
+            sys.exit(f"{where}: {what} appears twice")
+        found[what] = data[begin:stop]
 
     parser.StartElementHandler, parser.EndElementHandler = start, end
     try:
@@ -106,12 +113,11 @@ def main():
                     what = "changed"
                 else:
                     continue
-                problems.setdefault((path, key), f"{path}: changeSet id={key[0]} author={key[1]} {what} "
-                                                 f"(released in {tag})")
+                problems.setdefault((path, key), f"{path}: {key} {what} (released in {tag})")
     if problems:
         print("\n".join(problems.values()))
-        print("A released changeSet must stay byte for byte: undo the edit, and put the change in a new changeSet at "
-              "the end of the changelog.")
+        print("Released changeSets and changelog properties must stay byte for byte: undo the edit, and put the change "
+              "in a new changeSet or property.")
         return 1
     if not checked:
         sys.exit("no released changeSets found: are the tags fetched?")

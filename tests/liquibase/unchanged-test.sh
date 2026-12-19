@@ -3,9 +3,10 @@
 #
 # Usage: tests/liquibase/unchanged-test.sh
 #
-# Checks that it passes an untouched tree and a new changeSet at the end, and fails, naming the changeSet or file, an
-# edited, removed or self-closing-edited changeSet, a changed sqlFile, a removed changelog and a changed
-# logicalFilePath; and that it refuses a tree with no tags. Needs: bash, git, python3.
+# Checks that it passes an untouched tree, a new changeSet at the end and a new property, and fails, naming the
+# changeSet, property or file, an edited, removed or self-closing-edited changeSet, a changed or removed changelog
+# property, a changed sqlFile, a removed changelog and a changed logicalFilePath; and that it refuses a tree with no
+# tags. Needs: bash, git, python3.
 set -euo pipefail
 HERE=$(cd -P -- "$(dirname -- "$0")" && pwd)
 S="$HERE/../../release/liquibase-unchanged.py"
@@ -25,6 +26,7 @@ L=m/src/main/resources/liquibase
 changelog() {
   printf '<?xml version="1.0" encoding="UTF-8"?>\n'
   printf '<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="%s">\n' "$1"
+  printf '    <property name="url" value="http://a" context="c"/>\n'
   printf '    <changeSet id="1" author="a">\n        <sql>CREATE TABLE t (id int);</sql>\n    </changeSet>\n'
   printf '    <changeSet id="2" author="a"><sqlFile path="two.sql" relativeToChangelogFile="true"/></changeSet>\n'
   printf '    <changeSet id="3" author="b"/>\n%s</databaseChangeLog>\n' "$2"
@@ -44,6 +46,15 @@ expect 0 '^ok$' 'untouched'
 changelog db.changelog.xml $'    <changeSet id="4" author="a"><sql/></changeSet>\n' > "$L/db.changelog.xml"
 echo 'SELECT 5;' > "$L/five.sql"
 expect 0 '^ok$' 'a new changeSet and a new file'
+reset
+sed -i 's|^    <property .*|&\n    <property name="url2" value="http://b"/>|' "$L/db.changelog.xml"
+expect 0 '^ok$' 'a new property'
+reset
+sed -i 's|http://a|http://b|' "$L/db.changelog.xml"
+expect 1 'property name=url context=c changed [(]released in v1[.]0[.]0[)]' 'a changed property value'
+reset
+sed -i '/<property /d' "$L/db.changelog.xml"
+expect 1 'property name=url context=c removed' 'a removed property'
 reset
 sed -i 's/id int/id bigint/' "$L/db.changelog.xml"
 expect 1 'changeSet id=1 author=a changed [(]released in v1[.]0[.]0[)]' 'an edited changeSet'

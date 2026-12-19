@@ -72,10 +72,11 @@
    `gh workflow run t2-native.yml --ref release/vX.Y.Z`
    Check that the native installer's `TOMCAT_VER` is the newest 9.0.x on tomcat.apache.org; if not, merge the Tomcat
    bump first, or bump it by hand when Dependabot hasn't yet. After a release candidate, only whole new changeSets at
-   the end of a changelog, or new files, may follow rc.1: every changeSet and file rc.1 had stays byte for byte
-   ([Release candidates](#release-candidates)). t0-fast's `migrations` job checks every changeSet of every `v*` tag,
-   release candidates included, on each PR and push to `main` that touches a changelog. Run it on the release branch
-   too; it prints `ok`, and anything else names a changeSet to put back first:
+   the end of a changelog, or new files, may follow rc.1: every changeSet, changelog `<property>` and file rc.1 had
+   stays byte for byte ([Release candidates](#release-candidates)). t0-fast's `migrations` job checks those of every
+   `v*` tag, release candidates included, on each PR and push to `main` that touches a changelog; that new changeSets
+   go at the end is for the review to check. Run it on the release branch too; it prints `ok`, and anything else names
+   a changeSet, property or file to put back first:
 
    ```bash
    git fetch origin --tags && release/liquibase-unchanged.py

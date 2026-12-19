@@ -256,6 +256,11 @@
   margin: 0;
   color: var(--text-2);
 }
+/* The notes as written, when the Markdown reader couldn't load: their lines kept. */
+.v2 .v2-relnotes__plain {
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
 
 /* Source installs: the update commands. */
 .v2 .v2-settings-manual {

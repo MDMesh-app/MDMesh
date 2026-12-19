@@ -3,11 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseNotes, releaseSection, releaseVersions, type Block, type ChangelogSection } from './changelog';
+import { releaseSection, releaseVersions, type Block, type ParsedSection } from './changelog';
+import { parseNotes } from './markdown';
 import { digest, FLAT_UP_TO } from './digest';
 
 const CHANGELOG = readFileSync(resolve(import.meta.dirname, '../../../CHANGELOG.md'), 'utf8');
-const section = (version: string, ...lines: string[]): ChangelogSection => ({ version, date: null, body: lines.join('\n') });
+const section = (version: string, ...lines: string[]): ParsedSection => ({ version, date: null, notes: parseNotes(lines.join('\n')) });
 const bullets = (n: number, what = 'Item') => Array.from({ length: n }, (_, i) => `- ${what} ${i + 1}.`);
 
 describe('digest', () => {
@@ -43,8 +44,8 @@ describe('digest', () => {
   it('reads a release with no sections as its intro alone: no groups, flat', () => {
     const d = digest([section('0.3.0', 'The first release.', '', 'It has no sections.')]);
     expect(d.groups).toEqual([]);
-    expect(d.entries[0].headline).toBe('The first release.');
-    expect(d.entries[0].intro).toEqual([{ kind: 'para', text: 'It has no sections.' }]);
+    expect(d.entries[0].headline).toEqual([{ kind: 'text', text: 'The first release.' }]);
+    expect(d.entries[0].intro).toEqual([{ kind: 'para', inlines: [{ kind: 'text', text: 'It has no sections.' }] }]);
     expect(d.flat).toBe(true);
   });
 
@@ -60,10 +61,10 @@ describe('digest', () => {
     for (const v of releaseVersions(CHANGELOG)) {
       const s = releaseSection(CHANGELOG, v)!;
       const notes = parseNotes(s.body);
-      const d = digest([s]);
+      const d = digest([{ version: s.version, date: s.date, notes }]);
       const e = d.entries[0];
       const shown = [
-        ...(e.headline ? blocks([{ kind: 'para', text: e.headline }]) : []),
+        ...(e.headline ? blocks([{ kind: 'para', inlines: e.headline }]) : []),
         ...blocks(e.intro),
         ...[...d.upgrading, ...d.groups.flatMap((g) => g.versions)].flatMap((g) => g.sections.flatMap((x) => blocks(x.blocks))),
       ];

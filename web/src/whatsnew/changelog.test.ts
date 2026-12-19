@@ -5,17 +5,16 @@ import { describe, expect, it } from 'vitest';
 import { compareVersions } from '../data/releaseNotes';
 import {
   FRAGMENT_TYPES,
-  lintNotes,
   normalize,
-  parseInline,
-  parseNotes,
   releaseSection,
   releaseVersions,
   safeHref,
   unreleasedSection,
   type Block,
+  type Inline,
   type ListItem,
 } from './changelog';
+import { lintNotes, parseNotes } from './markdown';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const CHANGELOG = readFileSync(resolve(ROOT, 'CHANGELOG.md'), 'utf8');
@@ -112,7 +111,24 @@ describe('the section of a release, as release/changelog-section.sh cuts it', ()
   });
 });
 
-const texts = (item: ListItem) => item.parts.map((p) => (p.kind === 'text' ? p.text : `[${p.items.length} items]`));
+/** Inline marks written back as the Markdown they were read from, so an expectation reads as the notes do. */
+const md = (nodes: Inline[]): string =>
+  nodes
+    .map((n) => {
+      if (n.kind === 'text') return n.text;
+      if (n.kind === 'code') return `\`${n.text}\``;
+      return n.kind === 'strong' ? `**${md(n.children)}**` : `[${md(n.children)}](${n.href})`;
+    })
+    .join('');
+/** A paragraph of plain text. */
+const para = (text: string): Block => ({ kind: 'para', inlines: [{ kind: 'text', text }] });
+/** A line's inline marks: its paragraph's, as the reader reads it on its own. */
+const inline = (text: string): Inline[] => {
+  const [b] = parseNotes(text).intro;
+  if (b?.kind !== 'para') throw new Error(`not a paragraph: ${JSON.stringify(b)}`);
+  return b.inlines;
+};
+const texts = (item: ListItem) => item.parts.map((p) => (p.kind === 'text' ? md(p.inlines) : `[${p.items.length} items]`));
 const list = (b: Block | undefined) => {
   if (b?.kind !== 'list') throw new Error(`not a list: ${JSON.stringify(b)}`);
   return b.items;
@@ -135,24 +151,31 @@ describe('a section’s text as blocks', () => {
   });
 
   it('joins a bullet’s wrapped lines, and nests an indented bullet under its item, with the text after it', () => {
-    const notes = parseNotes(
-      [
-        'Heads-up',
-        '- It also hides the buttons the server',
-        '  would refuse:',
-        '  - `edit_devices`: device actions and kiosk, Sync',
-        '    now.',
-        '  - `settings`: Check now.',
-        '  Every role still sees what it saw before.',
-        '- Second.',
-      ].join('\n'),
-    );
-    const items = list(notes.sections[0].blocks[0]);
-    expect(items).toHaveLength(2);
-    expect(texts(items[0])).toEqual(['It also hides the buttons the server would refuse:', '[2 items]', 'Every role still sees what it saw before.']);
-    const nested = items[0].parts[1];
-    expect(nested.kind === 'list' && nested.items.map(texts)).toEqual([['`edit_devices`: device actions and kiosk, Sync now.'], ['`settings`: Check now.']]);
-    expect(texts(items[1])).toEqual(['Second.']);
+    const lines = [
+      'Heads-up',
+      '- It also hides the buttons the server',
+      '  would refuse:',
+      '  - `edit_devices`: device actions and kiosk, Sync',
+      '    now.',
+      '  - `settings`: Check now.',
+      '  Every role still sees what it saw before.',
+      '- Second.',
+    ];
+    // Right under a nested bullet, the line is more of that bullet (CommonMark's lazy continuation, as GitHub shows the
+    // release notes); after a blank line it is the outer item's own text, after its list.
+    for (const [body, after] of [
+      [lines, []],
+      [[...lines.slice(0, 6), '', ...lines.slice(6)], ['Every role still sees what it saw before.']],
+    ] as const) {
+      const notes = parseNotes(body.join('\n'));
+      const items = list(notes.sections[0].blocks[0]);
+      expect(items).toHaveLength(2);
+      expect(texts(items[0])).toEqual(['It also hides the buttons the server would refuse:', '[2 items]', ...after]);
+      const nested = items[0].parts[1];
+      const last = after.length ? '`settings`: Check now.' : '`settings`: Check now. Every role still sees what it saw before.';
+      expect(nested.kind === 'list' && nested.items.map(texts)).toEqual([['`edit_devices`: device actions and kiosk, Sync now.'], [last]]);
+      expect(texts(items[1])).toEqual(['Second.']);
+    }
   });
 
   it('keeps an opening line before the sections, a "Label: text" section, and closing thanks after them', () => {
@@ -170,24 +193,24 @@ describe('a section’s text as blocks', () => {
         'Thanks @someone for the report.',
       ].join('\n'),
     );
-    expect(notes.intro).toEqual([{ kind: 'para', text: 'A follow-up security release. Please update every server.' }]);
+    expect(notes.intro).toEqual([para('A follow-up security release. Please update every server.')]);
     expect(notes.sections.map((s) => s.title)).toEqual(['Fixes', 'Under the hood']);
-    expect(notes.sections[1].blocks).toEqual([{ kind: 'para', text: 'Agent protocol 1.3 (additive), Node 24 across the build.' }]);
-    expect(notes.outro).toEqual([{ kind: 'para', text: 'Thanks @someone for the report.' }]);
+    expect(notes.sections[1].blocks).toEqual([para('Agent protocol 1.3 (additive), Node 24 across the build.')]);
+    expect(notes.outro).toEqual([para('Thanks @someone for the report.')]);
   });
 
   it('keeps a paragraph inside its section when another section follows it', () => {
     const notes = parseNotes(['Upgrading', '- Do X.', '', 'Back up first, then:', '- step two', '', 'Fixes', '- f', '', 'Thanks @a.'].join('\n'));
     expect(notes.sections[0].title).toBe('Upgrading');
     expect(notes.sections[0].blocks).toHaveLength(3);
-    expect(notes.sections[0].blocks[1]).toEqual({ kind: 'para', text: 'Back up first, then:' });
+    expect(notes.sections[0].blocks[1]).toEqual(para('Back up first, then:'));
     expect(notes.sections[1].blocks).toHaveLength(1);
-    expect(notes.outro).toEqual([{ kind: 'para', text: 'Thanks @a.' }]);
+    expect(notes.outro).toEqual([para('Thanks @a.')]);
   });
 
   it('reads a word that only starts like a heading as text', () => {
     const notes = parseNotes('New installs get a random PIN.\n\nFixes\n- Fixed.');
-    expect(notes.intro).toEqual([{ kind: 'para', text: 'New installs get a random PIN.' }]);
+    expect(notes.intro).toEqual([para('New installs get a random PIN.')]);
   });
 
   it('parses every released section of CHANGELOG.md and the fragments in changes/ into at least one block', () => {
@@ -230,7 +253,7 @@ describe('lintNotes: a mistyped label fails here, not in the dialog', () => {
 
 describe('inline marks', () => {
   it('reads `code`, **bold** and links, and leaves unmatched marks as written', () => {
-    expect(parseInline('Set `LEGACY_DEVICE_API=1` **now**, see [the notes](https://github.com/MDMesh-app/MDMesh/releases).')).toEqual([
+    expect(inline('Set `LEGACY_DEVICE_API=1` **now**, see [the notes](https://github.com/MDMesh-app/MDMesh/releases).')).toEqual([
       { kind: 'text', text: 'Set ' },
       { kind: 'code', text: 'LEGACY_DEVICE_API=1' },
       { kind: 'text', text: ' ' },
@@ -239,25 +262,25 @@ describe('inline marks', () => {
       { kind: 'link', href: 'https://github.com/MDMesh-app/MDMesh/releases', internal: false, children: [{ kind: 'text', text: 'the notes' }] },
       { kind: 'text', text: '.' },
     ]);
-    expect(parseInline('a ` b ** c [d](')).toEqual([{ kind: 'text', text: 'a ` b ** c [d](' }]);
-    expect(parseInline('**`x` y**')).toEqual([{ kind: 'strong', children: [{ kind: 'code', text: 'x' }, { kind: 'text', text: ' y' }] }]);
+    expect(inline('a ` b ** c [d](')).toEqual([{ kind: 'text', text: 'a ` b ** c [d](' }]);
+    expect(inline('**`x` y**')).toEqual([{ kind: 'strong', children: [{ kind: 'code', text: 'x' }, { kind: 'text', text: ' y' }] }]);
   });
 
   it('keeps only http(s) and console paths as links; any other address shows its label as text', () => {
-    expect(parseInline('[Updates](/settings#updates)')).toEqual([
+    expect(inline('[Updates](/settings#updates)')).toEqual([
       { kind: 'link', href: '/settings#updates', internal: true, children: [{ kind: 'text', text: 'Updates' }] },
     ]);
     for (const bad of ['javascript:alert`1`', 'JAVASCRIPT:void0', 'data:text/html,x', '//evil.example/x', 'RELEASING.md', 'mailto:a@b.c', 'vbscript:x']) {
-      expect(parseInline(`[click](${bad})`), bad).toEqual([{ kind: 'text', text: 'click' }]);
+      expect(inline(`[click](${bad})`), bad).toEqual([{ kind: 'text', text: 'click' }]);
     }
     // An address the link syntax doesn't take (parentheses in it) stays text as written, never a link.
-    expect(parseInline('[click](javascript:alert(1))').some((n) => n.kind === 'link')).toBe(false);
+    expect(inline('[click](javascript:alert(1))').some((n) => n.kind === 'link')).toBe(false);
     expect(safeHref('https://example.com/a b')).toBeNull();
     expect(safeHref('/\\evil.example')).toBeNull();
     expect(safeHref('http://example.com')).toEqual({ href: 'http://example.com/', internal: false });
   });
 
   it('never turns text into markup: angle brackets stay text', () => {
-    expect(parseInline('<img src=x onerror=alert(1)>')).toEqual([{ kind: 'text', text: '<img src=x onerror=alert(1)>' }]);
+    expect(inline('<img src=x onerror=alert(1)>')).toEqual([{ kind: 'text', text: '<img src=x onerror=alert(1)>' }]);
   });
 });

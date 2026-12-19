@@ -5,7 +5,8 @@
   flex-direction: column;
   gap: var(--space-6);
   color: var(--text-2);
-  overflow-wrap: anywhere;
+  /* A long word or code span moves to the next line whole, and breaks only when it is wider than the line. */
+  overflow-wrap: break-word;
 }
 .v2 .v2-whatsnew__section {
   display: flex;
@@ -13,6 +14,9 @@
   gap: var(--space-2);
 }
 .v2 .v2-whatsnew__h {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
@@ -26,15 +30,41 @@
 .v2 .v2-whatsnew__more {
   margin-top: var(--space-1);
 }
+.v2 .v2-whatsnew__h .v2-icon {
+  flex: none;
+  color: var(--secondary);
+}
+/* Bullets, the items split by inset rules: each rule starts at the text, past the bullet (K35). A nested list
+   keeps bullets only. */
 .v2 .v2-whatsnew__list {
   margin: 0;
   padding-left: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
+}
+.v2 .v2-whatsnew__list > li {
+  position: relative;
+}
+.v2 .v2-whatsnew__list > li + li {
+  padding-top: var(--space-2);
+}
+.v2 .v2-whatsnew__list > li + li::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--hairline);
+  background: var(--line-soft);
 }
 .v2 .v2-whatsnew__list .v2-whatsnew__list {
   margin-top: var(--space-1);
+  gap: var(--space-1);
+}
+.v2 .v2-whatsnew__list .v2-whatsnew__list > li + li {
+  padding-top: 0;
+}
+.v2 .v2-whatsnew__list .v2-whatsnew__list > li + li::before {
+  content: none;
 }
 .v2 .v2-whatsnew__code {
   font-family: var(--font-mono);
@@ -74,6 +104,50 @@
 }
 .v2 .v2-whatsnew__folded[hidden] {
   display: none;
+}
+/* Tabs: one height whatever the tab holds (the body scrolls), at most the window's. */
+.v2 .v2-whatsnew-modal--tabs {
+  height: min(720px, calc(100dvh - var(--space-12)));
+}
+.v2 .v2-whatsnew-modal--tabs .v2-modal__body {
+  flex: 1 1 auto;
+}
+/* A release's highlights (highlights.json): each a picture at 16:9 (another shape fits inside it), then its title
+   and text. */
+.v2 .v2-whatsnew__highlights {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.v2 .v2-whatsnew__highlight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.v2 .v2-whatsnew__shot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  margin-bottom: var(--space-1);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-card-sm);
+  background: var(--surface-sunken);
+}
+.v2 .v2-whatsnew__highlight-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.v2 .v2-whatsnew__highlight-title .v2-icon {
+  flex: none;
+  color: var(--accent);
 }
 /* Where focus starts when the dialog opens (not in the Tab order). */
 .v2 .v2-whatsnew__start:focus {

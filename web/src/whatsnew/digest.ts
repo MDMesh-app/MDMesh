@@ -1,9 +1,9 @@
 // A run of releases (bundle.ts loadGap) as What's new counts and groups them: a count per section across the run,
 // the run's items by section, and each release's upgrade steps. Built on releaseEntry (data/releaseNotes.ts), so the
-// sections, headline and intro are the ones Settings' Updates card reads. Any parsed input gives a digest: nothing
+// sections, headline and intro are the ones Settings' Updates card reads. Any read notes give a digest: nothing
 // here throws on odd notes.
 import { releaseEntry, type ReleaseEntry } from '../data/releaseNotes';
-import { FRAGMENT_TYPES, isSecurityGroup, sectionSize, type ChangelogSection, type NotesSection } from './changelog';
+import { FRAGMENT_TYPES, isSecurityGroup, sectionSize, type NotesSection, type ParsedSection } from './changelog';
 
 /** What What's new groups by: a CHANGELOG section, Security by its label, everything else Under the hood. */
 export type DigestKey = 'new' | 'headsUp' | 'fixes' | 'security' | 'underTheHood';
@@ -49,19 +49,20 @@ const TITLE: Readonly<Record<DigestKey, string>> = {
   underTheHood: FRAGMENT_TYPES['under-the-hood'],
 };
 
-function keyOf(s: NotesSection): DigestKey | 'upgrading' {
+/** Which group a section counts in: Security by its label (isSecurityGroup), the rest by kind. */
+export function sectionKey(s: NotesSection): DigestKey | 'upgrading' {
   if (isSecurityGroup(s)) return 'security';
   if (s.kind === 'new' || s.kind === 'headsUp' || s.kind === 'fixes' || s.kind === 'upgrading') return s.kind;
   return 'underTheHood';
 }
 
 /** The run's sections (newest first, as loadGap gives them) as a digest. */
-export function digest(sections: readonly ChangelogSection[]): Digest {
-  const entries = sections.map((s) => releaseEntry(s.version, s.date, s.body));
+export function digest(sections: readonly ParsedSection[]): Digest {
+  const entries = sections.map((s) => releaseEntry(s.version, s.date, s.notes));
   const byKey = new Map<DigestKey | 'upgrading', VersionGroup[]>();
   for (const e of entries) {
     const own = new Map<DigestKey | 'upgrading', NotesSection[]>();
-    for (const s of e.groups) own.set(keyOf(s), [...(own.get(keyOf(s)) ?? []), s]);
+    for (const s of e.groups) own.set(sectionKey(s), [...(own.get(sectionKey(s)) ?? []), s]);
     for (const [k, list] of own) byKey.set(k, [...(byKey.get(k) ?? []), { version: e.version, sections: list }]);
   }
   const groups = (Object.keys(TITLE) as DigestKey[]).flatMap((key) => {

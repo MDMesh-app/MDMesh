@@ -5,8 +5,13 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
-import { parseNotes } from './changelog';
+import { fmtDate } from '../ui/format';
+import { IconAlert, IconCircleArrowUp, IconShield, IconSparkles, IconWrench } from '../ui/icons';
+import { parseNotes } from './markdown';
 import { NotesView } from './NotesView';
+import { ReleaseView } from './ReleaseView';
+import { digest } from './digest';
+import type { Highlight, ParsedSection } from './changelog';
 import { readHistoryAgain, seenKey } from './seen';
 import { render } from '../test/render';
 
@@ -46,15 +51,18 @@ const LONG = [
   '- Signed images.',
 ].join('\n');
 
+/** A section as the build carries it: read into blocks (vite.changelog.ts). */
+const read = (version: string, date: string, body: string) => ({ version, date, notes: parseNotes(body) });
+
 vi.mock('virtual:mdmesh-changelog', () => ({
   // 0.3.6's section is listed but doesn't load.
   versions: ['0.5.0', '0.4.0', '0.3.7', '0.3.6'],
   hasUnreleased: false,
   load: async () => ({
     sections: {
-      '0.5.0': { version: '0.5.0', date: '2026-12-01', body: LONG },
-      '0.4.0': { version: '0.4.0', date: '2026-11-04', body: BODY },
-      '0.3.7': { version: '0.3.7', date: '2026-10-22', body: 'Fixes\n- Kiosk fixes.' },
+      '0.5.0': read('0.5.0', '2026-12-01', LONG),
+      '0.4.0': read('0.4.0', '2026-11-04', BODY),
+      '0.3.7': read('0.3.7', '2026-10-22', 'Fixes\n- Kiosk fixes.'),
     },
     unreleased: null,
   }),
@@ -107,7 +115,11 @@ describe('What’s new: when it opens by itself', () => {
   it('opens once after an upgrade (this browser used the console before), and not again', async () => {
     visit('/devices', { before: SIGNED_IN });
     const d = await screen.findByRole('dialog', { name: 'What’s new in 0.4.0' });
-    expect(within(d).getByText('Released 2026-11-04.')).toBeTruthy();
+    // The date as the console writes dates, not ISO.
+    expect(fmtDate('2026-11-04')).not.toContain('2026-11-04');
+    expect(within(d).getByText(`Released ${fmtDate('2026-11-04')}.`)).toBeTruthy();
+    // Flat notes: the dialog fits them.
+    expect(d.classList).not.toContain('v2-whatsnew-modal--tabs');
     expect(localStorage.getItem(seenKey('0.4.0'))).toBe('seen');
     fireEvent.click(within(d).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(dialog()).toBeNull());
@@ -347,6 +359,14 @@ describe('NotesView', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  it('marks each kind of section with its icon, Security by its label, and Under the hood with none', () => {
+    show(['New', '- a', '', 'Heads-up', '- b', '', 'Upgrading', '- c', '', 'Fixes', '- d', '', 'Security (agent 0.3.4)', '- e', '', 'CI / release', '- f'].join('\n'));
+    const icon = (name: string) => screen.getByRole('heading', { name }).querySelector('svg')?.outerHTML ?? null;
+    const shown = ['New', 'Heads-up', 'Upgrading', 'Fixes', 'Security (agent 0.3.4)', 'CI / release'].map(icon);
+    const drawn = [IconSparkles, IconAlert, IconCircleArrowUp, IconWrench, IconShield].map((I) => render(<I />).container.innerHTML);
+    expect(shown).toEqual([...drawn, null]);
+  });
+
   it('shows Under the hood without a toggle when it is all there is', () => {
     show('Under the hood\n- Tests.');
     expect(screen.getByRole('heading', { name: 'Under the hood' })).toBeTruthy();
@@ -378,14 +398,15 @@ describe('What’s new: a run of releases', () => {
     expect(within(d).getByText('Since 0.3.7 in this browser: 3 releases.')).toBeTruthy();
     // 0.5.0's and 0.4.0's together; Upgrading and "CI / release" not counted.
     expect(tiles(d)).toEqual(['New6', 'Heads-up1', 'Fixes6', 'Security1']);
-    // Wide, for the tabs.
+    // Wide, for the tabs, and one height whatever the tab holds.
     expect(d.classList).toContain('v2-modal--lg');
+    expect(d.classList).toContain('v2-whatsnew-modal--tabs');
     expect(within(d).getByText(/Notes for 0\.4\.1 aren’t in this console/)).toBeTruthy();
     expect(within(d).getByRole('link', { name: 'Read them on GitHub ↗' }).getAttribute('href')).toBe(
       'https://github.com/MDMesh-app/MDMesh/releases/tag/v0.4.1',
     );
     // Each release under its version, newest first.
-    expect(within(d).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['0.5.02026-12-01', '0.4.02026-11-04']);
+    expect(within(d).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([`0.5.0${fmtDate('2026-12-01')}`, `0.4.0${fmtDate('2026-11-04')}`]);
   });
 
   it('has a tab per section, moved through with the arrow keys, Home and End', async () => {
@@ -460,5 +481,47 @@ describe('What’s new: a run of releases', () => {
     fireEvent.keyDown(d, { key: 'Escape' });
     await waitFor(() => expect(dialog()).toBeNull());
     expect(document.activeElement).toBe(link);
+  });
+});
+
+describe('What’s new: highlights', () => {
+  const HIGHLIGHTS: Highlight[] = [
+    { title: 'Kiosk mode', text: 'Lock a device to one app.', icon: 'sparkles', image: '/assets/kiosk-abc123.png' },
+    { title: 'Maps', text: 'See devices on a map.' },
+  ];
+  function view(sections: ParsedSection[]) {
+    const gap = { since: null, sections, missing: [] };
+    const router = createMemoryRouter([{ path: '*', element: <ReleaseView gap={gap} digest={digest(sections)} onNavigate={() => {}} /> }]);
+    return render(<RouterProvider router={router} />);
+  }
+  const before = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('shows a release’s highlights above its notes: picture, icon, title and text', () => {
+    view([{ ...read('0.4.0', '2026-11-04', BODY), highlights: HIGHLIGHTS }]);
+    const list = screen.getByRole('list', { name: 'Highlights' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Kiosk modeLock a device to one app.', 'MapsSee devices on a map.']);
+    const img = items[0].querySelector('img');
+    expect(img?.getAttribute('src')).toBe('/assets/kiosk-abc123.png');
+    // The title and text say what the picture shows.
+    expect(img?.getAttribute('alt')).toBe('');
+    expect(items[0].querySelector('svg')?.outerHTML).toBe(render(<IconSparkles />).container.innerHTML);
+    expect(items[1].querySelector('img, svg')).toBeNull();
+    expect(before(list, screen.getByRole('heading', { name: 'New' }))).toBe(true);
+  });
+
+  it('shows them in a long run’s Overview, under their own release', () => {
+    view([{ ...read('0.5.0', '2026-12-01', LONG), highlights: HIGHLIGHTS }, read('0.4.0', '2026-11-04', BODY)]);
+    expect(screen.getByRole('tab', { name: /^Overview/ }).getAttribute('aria-selected')).toBe('true');
+    const list = screen.getByRole('list', { name: 'Highlights' });
+    const [v5, v4] = screen.getAllByRole('heading', { level: 3 });
+    expect(v5.textContent).toContain('0.5.0');
+    expect(before(v5, list) && before(list, v4)).toBe(true);
+  });
+
+  it('shows the notes alone for a release without highlights', () => {
+    view([read('0.4.0', '2026-11-04', BODY)]);
+    expect(screen.queryByRole('list', { name: 'Highlights' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'New' })).toBeTruthy();
   });
 });

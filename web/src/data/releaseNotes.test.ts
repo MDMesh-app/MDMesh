@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { releaseSection, releaseVersions } from '../whatsnew/changelog';
-import { entrySize, parseReleaseEntries } from './releaseNotes';
+import { parseReleaseEntries } from './feedNotes';
+import { entrySize, releaseTexts, textHasSecurity } from './releaseNotes';
 
 const CHANGELOG = readFileSync(resolve(import.meta.dirname, '../../../CHANGELOG.md'), 'utf8');
 /** A release's GitHub notes as the supervisor hands them over: the title line, then its CHANGELOG section. */
@@ -19,7 +20,7 @@ describe('parseReleaseEntries', () => {
     expect(rest).toEqual([]);
     expect(e.version).toBe('0.1.15');
     expect(e.date).toBe('2026-11-09T10:00:00Z');
-    expect(e.headline).toBe('Faster moves.');
+    expect(e.headline).toEqual([{ kind: 'text', text: 'Faster moves.' }]);
     expect(e.groups.map((g) => g.title)).toEqual(['New', 'Security']);
     expect(e.security).toBe(true);
     expect(entrySize(e)).toBe(3);
@@ -54,14 +55,14 @@ describe('parseReleaseEntries', () => {
   it('takes the summary from the opening line only, never a closing thank-you', () => {
     const [e] = parseReleaseEntries('Fixes\n- A fix.\n\nThanks @someone for the report.', '1.0.0');
     expect(e.headline).toBeNull();
-    expect(e.intro).toEqual([{ kind: 'para', text: 'Thanks @someone for the report.' }]);
+    expect(e.intro).toEqual([{ kind: 'para', inlines: [{ kind: 'text', text: 'Thanks @someone for the report.' }] }]);
   });
 
   it('keeps notes that name no version, and one entry for a release whose heading follows its preamble', () => {
     expect(parseReleaseEntries('Fixes\n- A fix.', null).map((e) => e.version)).toEqual([null]);
     const entries = parseReleaseEntries('Intro line.\n\n## v1.0.0\nFixes\n- A fix.', '1.0.0');
     expect(entries.map((e) => e.version)).toEqual(['1.0.0']);
-    expect(entries[0].headline).toBe('Intro line.');
+    expect(entries[0].headline).toEqual([{ kind: 'text', text: 'Intro line.' }]);
   });
 
   it('starts a new entry only at a release heading, not a sub-heading that opens with a version', () => {
@@ -70,6 +71,23 @@ describe('parseReleaseEntries', () => {
     // …and it reads as its text, without the marks.
     expect(JSON.stringify(entries[0])).toContain('0.5.0 database changes');
     expect(JSON.stringify(entries[0])).not.toContain('###');
+  });
+});
+
+describe('textHasSecurity', () => {
+  it('agrees with the read notes on every release and on labels written either way, so the sidebar needs no reader', () => {
+    const bodies = [
+      ...releaseVersions(CHANGELOG).map(releaseBody),
+      '### Security\n- A fix.',
+      'Security (agent 0.5.0)\n- A fix.',
+      'Security\n\nFixes\n- A fix.',
+      'Fixes\n- Patches CVE-2026-1234 in the security check.',
+    ];
+    expect(bodies.filter((b) => parseReleaseEntries(b, '1.0.0')[0]?.security).length).toBeGreaterThan(5);
+    for (const raw of bodies) {
+      const [text] = releaseTexts(raw, '1.0.0');
+      expect(textHasSecurity(text.body), raw.slice(0, 40)).toBe(parseReleaseEntries(raw, '1.0.0')[0].security);
+    }
   });
 });
 

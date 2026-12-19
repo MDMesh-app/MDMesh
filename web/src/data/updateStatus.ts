@@ -1,7 +1,7 @@
 // Wording and rules for the supervisor's update status, shared by the sidebar's update card and Settings → Updates.
 import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { isApplyTerminal, type ApplyState, type UpdateStatus } from '../api/updates';
-import { compareVersions, parseReleaseEntries } from './releaseNotes';
+import { compareVersions, releaseTexts, textHasSecurity } from './releaseNotes';
 
 /** The live line for each apply phase (the v0.3 console's UpdateBanner wording). */
 export const APPLY_PHASE_LABEL: Readonly<Record<string, string>> = {
@@ -105,7 +105,7 @@ export function offerHasSecurityNotes(s: UpdateStatus | null | undefined): boole
     const notes = s?.release?.notes;
     if (!s?.verified || !s.latest || typeof notes !== 'string' || !notes) return false;
     const offered = s.latest.replace(/^v/i, '');
-    return parseReleaseEntries(notes, s.latest).some((e) => e.version === offered && e.security);
+    return releaseTexts(notes, s.latest).some((t) => t.version === offered && textHasSecurity(t.body));
   } catch {
     return false;
   }

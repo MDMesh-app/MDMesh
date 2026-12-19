@@ -3,12 +3,13 @@
 // Overview with each release's opening lines and upgrade steps (digest.ts).
 import { useRef, useState } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
+import { fmtDate } from '../ui/format';
 import { StatCell, StatGrid } from '../ui/Stats';
 import { TabPanel, Tabs } from '../ui/Tabs';
 import { releaseNotesUrl, type ReleaseGap } from './bundle';
-import { FRAGMENT_TYPES, parseNotes, sectionSize, type NotesSection } from './changelog';
+import { FRAGMENT_TYPES, sectionSize, type NotesSection } from './changelog';
 import { COUNTED, type Digest, type DigestKey, type VersionGroup } from './digest';
-import { Blocks, Fold, NotesView, Section } from './NotesView';
+import { Blocks, Fold, Highlights, NotesView, Section } from './NotesView';
 
 const messages = defineMessages<{ overview: NoMessageValues; sections: NoMessageValues; folded: { title: string; count: number } }>({
   overview: { id: 'whatsNew.release.overview', defaultMessage: 'Overview' },
@@ -36,7 +37,11 @@ function VersionHeading({ version, date }: { version: string | null; date?: stri
   return (
     <h3 className="v2-whatsnew__version">
       <span className="v2-num">{version}</span>
-      {date ? <span className="v2-whatsnew__date">{date}</span> : null}
+      {date && fmtDate(date) ? (
+        <time className="v2-whatsnew__date" dateTime={date}>
+          {fmtDate(date)}
+        </time>
+      ) : null}
     </h3>
   );
 }
@@ -96,7 +101,8 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
         {gap.sections.map((s) => (
           <div key={s.version ?? 'unreleased'} className="v2-whatsnew__release">
             {several ? <VersionHeading version={s.version} date={s.date} /> : null}
-            <NotesView notes={parseNotes(s.body)} onNavigate={onNavigate} sub={several} />
+            <Highlights items={s.highlights} />
+            <NotesView notes={s.notes} onNavigate={onNavigate} sub={several} />
           </div>
         ))}
       </div>
@@ -106,11 +112,13 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
   const steps = (version: string | null) => d.upgrading.find((g) => g.version === version)?.sections ?? [];
   const overview = d.entries.map((e, i) => {
     const up = steps(e.version);
-    if (!e.headline && !e.intro.length && !up.length) return null;
+    const highlights = gap.sections.find((s) => s.version === e.version)?.highlights;
+    if (!highlights?.length && !e.headline && !e.intro.length && !up.length) return null;
     return (
       <div key={e.version} className="v2-whatsnew__release">
         {several ? <VersionHeading version={e.version} date={e.date} /> : null}
-        {e.headline ? <Blocks blocks={[{ kind: 'para', text: e.headline }]} onNavigate={onNavigate} /> : null}
+        <Highlights items={highlights} />
+        {e.headline ? <Blocks blocks={[{ kind: 'para', inlines: e.headline }]} onNavigate={onNavigate} /> : null}
         <Blocks blocks={e.intro} onNavigate={onNavigate} />
         {i === 0 ? (
           up.map((s, j) => <Section key={j} section={s} onNavigate={onNavigate} sub={several} />)

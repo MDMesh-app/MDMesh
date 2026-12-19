@@ -1,8 +1,28 @@
 import { useId, useState, type ReactNode } from 'react';
+import { defineMessage, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { LinkButton } from '../ui/Button';
-import { IconChevronDown } from '../ui/icons';
-import { parseInline, sectionSize, type Block, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { IconAlert, IconChevronDown, IconCircleArrowUp, IconShield, IconSparkles, IconWrench } from '../ui/icons';
+import { sectionSize, type Block, type Highlight, type HighlightIcon, type Inline, type ListItem, type Notes, type NotesSection } from './changelog';
+import { sectionKey, type DigestKey } from './digest';
+
+/** The icons a highlight can name (highlights.json). */
+const ICONS: Record<HighlightIcon, ReactNode> = {
+  sparkles: <IconSparkles />,
+  'triangle-alert': <IconAlert />,
+  wrench: <IconWrench />,
+  'shield-alert': <IconShield />,
+  'circle-arrow-up': <IconCircleArrowUp />,
+};
+
+/** A section's icon, by the group it counts in; Under the hood has none. */
+const ICON: Partial<Record<DigestKey | 'upgrading', ReactNode>> = {
+  new: ICONS.sparkles,
+  headsUp: ICONS['triangle-alert'],
+  fixes: ICONS.wrench,
+  security: ICONS['shield-alert'],
+  upgrading: ICONS['circle-arrow-up'],
+};
 
 /**
  * Which links render as links. `bundled`: the CHANGELOG built into this console (trusted): http(s) and paths in the
@@ -13,15 +33,15 @@ export type LinkPolicy = 'bundled' | 'feed';
 
 /** Inline marks as React elements (text is always text: nothing here is HTML). */
 export function InlineText({
-  text,
+  inlines,
   onNavigate,
   links = 'bundled',
 }: {
-  text: string;
+  inlines: Inline[];
   onNavigate: () => void;
   links?: LinkPolicy;
 }) {
-  return <>{renderInline(parseInline(text), onNavigate, links)}</>;
+  return <>{renderInline(inlines, onNavigate, links)}</>;
 }
 
 function renderInline(nodes: Inline[], onNavigate: () => void, links: LinkPolicy = 'bundled'): ReactNode[] {
@@ -81,10 +101,10 @@ export function NotesList({
             p.kind === 'list' ? (
               <NotesList key={j} items={p.items} onNavigate={onNavigate} className={className} links={links} />
             ) : j === 0 ? (
-              <InlineText key={j} text={p.text} onNavigate={onNavigate} links={links} />
+              <InlineText key={j} inlines={p.inlines} onNavigate={onNavigate} links={links} />
             ) : (
               <p key={j} className="v2-whatsnew__more">
-                <InlineText text={p.text} onNavigate={onNavigate} links={links} />
+                <InlineText inlines={p.inlines} onNavigate={onNavigate} links={links} />
               </p>
             ),
           )}
@@ -102,7 +122,7 @@ export function Blocks({ blocks, onNavigate }: { blocks: Block[]; onNavigate: ()
           <NotesList key={i} items={b.items} onNavigate={onNavigate} />
         ) : (
           <p key={i} className="v2-whatsnew__p">
-            <InlineText text={b.text} onNavigate={onNavigate} />
+            <InlineText inlines={b.inlines} onNavigate={onNavigate} />
           </p>
         ),
       )}
@@ -127,13 +147,43 @@ export function Fold({ label, children }: { label: ReactNode; children: ReactNod
   );
 }
 
+const highlightsLabel = defineMessage({
+  id: 'whatsNew.highlights',
+  defaultMessage: 'Highlights',
+  description: 'The list of a release’s highlights, above its notes',
+});
+
+/** A release's highlights (highlights.json), above its notes: each its picture, then its title and text. */
+export function Highlights({ items }: { items?: readonly Highlight[] }) {
+  const intl = useIntl();
+  if (!items?.length) return null;
+  return (
+    <ul className="v2-whatsnew__highlights" aria-label={intl.formatMessage(highlightsLabel)}>
+      {items.map((h, i) => (
+        <li key={i} className="v2-whatsnew__highlight">
+          {/* The picture shows what the title and text say, so it has no text of its own. */}
+          {h.image ? <img className="v2-whatsnew__shot" src={h.image} alt="" loading="lazy" /> : null}
+          <p className="v2-whatsnew__highlight-title">
+            {h.icon ? ICONS[h.icon] : null}
+            {h.title}
+          </p>
+          <p className="v2-whatsnew__p">{h.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A section under its heading; `sub` when it sits under a release's own heading (h4, not h3). */
 export function Section({ section, onNavigate, sub = false }: { section: NotesSection; onNavigate: () => void; sub?: boolean }) {
   const H = sub ? 'h4' : 'h3';
   // A plain block under its heading, not a landmark: a dialog full of regions is noise to a screen reader.
   return (
     <div className="v2-whatsnew__section">
-      <H className="v2-whatsnew__h">{section.title}</H>
+      <H className="v2-whatsnew__h">
+        {ICON[sectionKey(section)]}
+        {section.title}
+      </H>
       <Blocks blocks={section.blocks} onNavigate={onNavigate} />
     </div>
   );

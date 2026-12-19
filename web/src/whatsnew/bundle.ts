@@ -7,7 +7,7 @@
 // has no section for shows nothing. In a dev build (`vite`) with fragments in changes/, it is Unreleased.
 import { hasUnreleased, load, versions } from 'virtual:mdmesh-changelog';
 import { compareVersions } from '../data/releaseNotes';
-import { RELEASE_VERSION, type ChangelogSection } from './changelog';
+import { RELEASE_VERSION, type ParsedSection } from './changelog';
 import { sinceVersion } from './seen';
 
 /** The notes a console shows: `id` keys "seen" (seen.ts); `version` is null for Unreleased. */
@@ -36,8 +36,8 @@ export function whatsNewTarget(candidates: ReadonlyArray<string | null | undefin
   return null;
 }
 
-/** The section's text (its chunk loads on first use); null if it isn't there or the chunk can't load. */
-export async function loadSection(target: WhatsNewTarget): Promise<ChangelogSection | null> {
+/** The section's notes (their chunk loads on first use); null if they aren't there or the chunk can't load. */
+export async function loadSection(target: WhatsNewTarget): Promise<ParsedSection | null> {
   try {
     const notes = await load();
     return target.version === null ? notes.unreleased : (notes.sections[target.version] ?? null);
@@ -51,7 +51,7 @@ export interface ReleaseGap {
   /** The version this browser saw before (seen.ts sinceVersion); null when the gap is the target alone. */
   since: string | null;
   /** The sections of the gap's releases this console carries, newest first: the target's always, first. */
-  sections: ChangelogSection[];
+  sections: ParsedSection[];
   /** Releases known to be in the gap whose notes this console doesn't carry (a patch released from maint/*). */
   missing: string[];
 }

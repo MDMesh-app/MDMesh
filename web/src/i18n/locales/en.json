@@ -892,6 +892,10 @@
   "whatsNew.dialog.since": {
     "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."
   },
+  "whatsNew.highlights": {
+    "defaultMessage": "Highlights",
+    "description": "The list of a release’s highlights, above its notes"
+  },
   "whatsNew.release.folded": {
     "defaultMessage": "{title} ({count})",
     "description": "An older release’s folded section: its title (Upgrading) and how many items it holds"

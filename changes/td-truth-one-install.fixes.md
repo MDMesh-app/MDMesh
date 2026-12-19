@@ -1,3 +1,2 @@
-A device has at most one install of an app waiting at a time. Installing an app again from the console, or with Sync
-apps, replaces the one still waiting, which shows as expired in the device's history. The update ends any duplicates
-already waiting, keeps the newest of each and logs how many it ended.
+A device has at most one install of an app waiting: a new one, from the console or Sync apps, replaces it (shown as
+expired), and the update ends duplicates already waiting, keeping the newest and logging how many.

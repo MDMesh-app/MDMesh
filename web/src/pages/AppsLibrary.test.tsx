@@ -2,7 +2,7 @@
 // destructive action is never a bare button), and removing an app moves focus to the next row, not to the page. An app
 // a configuration uses says where in place of Remove. A failed "Used in" is one line with Retry, not a reason per row.
 // A table too wide for its box leaves out Version, then Checksum (a missing checksum then shows by the name); the
-// Table / Cards choice is saved per user.
+// Table / Cards choice is saved per user. The source tabs are one row across sources: a pressed tab keeps focus.
 // Rendered through the real routes, against a stubbed API.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -257,5 +257,22 @@ describe('a long package name in the Library table', () => {
     expect(getComputedStyle(pkg).overflowWrap).not.toBe('anywhere');
     sheet.remove();
     document.body.classList.remove('v2');
+  });
+});
+
+describe('Source tabs', () => {
+  it('keep focus on the pressed tab when the source changes', async () => {
+    stubApi((path) => (new URL(path, 'http://console').pathname.endsWith('/applications/search') ? [SCANNER] : null));
+    renderInConsole(<AppRoutes />, { path: '/apps' });
+    await loaded();
+    const sources = () => within(screen.getByRole('navigation', { name: 'App source' }));
+    for (const name of [/^Custom APK/, /^F-Droid/, /^Library/]) {
+      const tab = sources().getByRole('link', { name });
+      tab.focus();
+      fireEvent.click(tab);
+      await waitFor(() => expect(sources().getByRole('link', { name }).getAttribute('aria-current')).toBe('page'), LOAD);
+      expect(document.activeElement).toBe(sources().getByRole('link', { name }));
+    }
+    await settled();
   });
 });

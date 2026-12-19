@@ -10,6 +10,10 @@
 .v2 .v2-apps-toolbar__spacer {
   flex: 1 1 0;
 }
+/* A source's tools (AppsPage): items of the toolbar's own row. */
+.v2 .v2-apps-toolbar__tools {
+  display: contents;
+}
 .v2 .v2-apps-lib__search,
 .v2 .v2-apps-fd__search {
   flex: 1 1 200px;

@@ -93,6 +93,7 @@ export function AppsPage() {
     library.reload(); // an app that was unused is now in use (deletionProhibited)
   }
 
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const tabs = (
     <LinkTabs
       aria-label="App source"
@@ -120,9 +121,15 @@ export function AppsPage() {
     <>
       <PageHeader title="Apps" subtitle="Apps in the library can be added to a configuration or installed once on chosen devices." />
 
+      {/* One tab row for every source, so a pressed tab keeps focus; each source puts its tools after the tabs. */}
+      <div className="v2-apps-toolbar">
+        {tabs}
+        <div ref={setTools} className="v2-apps-toolbar__tools" />
+      </div>
+
       {source === 'library' ? (
         <AppsLibrary
-          tabs={tabs}
+          tools={tools}
           library={library}
           sources={sources}
           onDeploy={mayDeploy ? deployLibraryApp : undefined}
@@ -132,14 +139,13 @@ export function AppsPage() {
         />
       ) : source === 'custom' ? (
         <AppsCustom
-          tabs={tabs}
           baseUrl={library.baseUrl}
           onDeploy={mayDeploy ? openDeploy : undefined}
           onLibraryChanged={library.reload}
         />
       ) : (
         <AppsFdroid
-          tabs={tabs}
+          tools={tools}
           library={library.apps}
           deployModes={deployModes}
           onDeploy={mayDeploy ? openDeploy : undefined}

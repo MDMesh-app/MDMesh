@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
   deleteApplication,
@@ -105,7 +106,7 @@ function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boole
  * shown at rest.
  */
 export function AppsLibrary({
-  tabs,
+  tools,
   library,
   sources,
   onDeploy,
@@ -113,7 +114,8 @@ export function AppsLibrary({
   usedIn,
   onRetryUsedIn,
 }: {
-  tabs: ReactNode;
+  /** The page's toolbar after the source tabs, where the search and filters go (AppsPage). */
+  tools: HTMLElement | null;
   library: LibraryState;
   /** The source tabs shown: the empty library links to these only. */
   sources: Sources;
@@ -469,9 +471,8 @@ export function AppsLibrary({
 
   return (
     <>
-      <div className="v2-apps-toolbar">
-        {tabs}
-        {hasApps ? (
+      {hasApps && tools
+        ? createPortal(
           <>
             <span className="v2-apps-toolbar__spacer" />
             <SearchInput
@@ -489,9 +490,10 @@ export function AppsLibrary({
               <option value="fdroid">{SOURCE_LABEL.fdroid}</option>
             </LabelledSelect>
             {!narrow && tableFits ? <ViewSwitch value={view} onChange={setView} /> : null}
-          </>
-        ) : null}
-      </div>
+          </>,
+          tools,
+        )
+        : null}
 
       {error !== null ? <ErrorState thing="the app library" detail={error || undefined} onRetry={reload} /> : null}
       {usedInFailed || retryingUsedIn ? (

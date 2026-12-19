@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
@@ -71,12 +71,10 @@ interface FileInfo {
  * once; "Add to library" is the manual path for links and the retry when that registration failed.
  */
 export function AppsCustom({
-  tabs,
   baseUrl,
   onDeploy,
   onLibraryChanged,
 }: {
-  tabs: ReactNode;
   baseUrl: string | null;
   /** Left out for a role that may not deploy at all (neither push to devices nor add to a configuration). */
   onDeploy?: (s: DeploySubject) => void;
@@ -453,8 +451,6 @@ export function AppsCustom({
 
   return (
     <>
-      <div className="v2-apps-toolbar">{tabs}</div>
-
       <Grid className="v2-apps-custom">
         <GridCell span={8}>
           <Card as="section" gap={16} className="v2-apps-custom__main" aria-labelledby={headId}>

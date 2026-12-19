@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { listApplications, saveAndroidApplication, type Application } from '../api/applications';
 import { searchFdroid, type FDroidApp } from '../api/fdroid';
 import {
@@ -30,13 +31,14 @@ const PAGE = 12;
  * f-droid.org. Apps without a SHA-256 in the index can't be deployed (devices could not verify them).
  */
 export function AppsFdroid({
-  tabs,
+  tools,
   library,
   deployModes,
   onDeploy,
   onLibraryChanged,
 }: {
-  tabs: ReactNode;
+  /** The page's toolbar after the source tabs, where the search goes (AppsPage). */
+  tools: HTMLElement | null;
   /** Deployable library apps (null while loading): drives "In library". */
   library: Application[] | null;
   deployModes: DeployModes;
@@ -153,17 +155,21 @@ export function AppsFdroid({
 
   return (
     <>
-      <div className="v2-apps-toolbar">
-        {tabs}
-        <span className="v2-apps-toolbar__spacer" />
-        <SearchInput
-          className="v2-apps-fd__search"
-          aria-label="Search F-Droid"
-          placeholder="Search the F-Droid catalogue"
-          value={q}
-          onChange={setQ}
-        />
-      </div>
+      {tools
+        ? createPortal(
+          <>
+            <span className="v2-apps-toolbar__spacer" />
+            <SearchInput
+              className="v2-apps-fd__search"
+              aria-label="Search F-Droid"
+              placeholder="Search the F-Droid catalogue"
+              value={q}
+              onChange={setQ}
+            />
+          </>,
+          tools,
+        )
+        : null}
 
       <p className="v2-apps-fd__info">
         <IconInfo size={16} />

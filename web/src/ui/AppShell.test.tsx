@@ -1,5 +1,6 @@
-// The signed-in shell: a navigation puts focus on the new page's heading, and the phone drawer has a close button a
-// keyboard or screen reader can reach. Rendered through the real routes against a stubbed API.
+// The signed-in shell: a navigation puts focus on the new page's heading, and keeps it on the heading the page shows
+// until the user moves it; the phone drawer has a close button a keyboard or screen reader can reach. Rendered
+// through the real routes against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
@@ -29,6 +30,73 @@ describe('a navigation', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Devices' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     await settled();
+  });
+});
+
+describe('a page whose heading is replaced as it loads', () => {
+  const WAREHOUSE = { id: 7, name: 'Warehouse', kioskMode: false };
+
+  /**
+   * From Configurations to Warehouse's editor, with the configuration's answer held: the editor shows a placeholder
+   * heading and focus goes to it. Returns that heading and `load`, which answers and waits until the editor has
+   * replaced it with Warehouse's.
+   */
+  async function arrive() {
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    const fetch = stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/configurations/search' || p === '/private/configurations/list') return [WAREHOUSE];
+      if (p === '/private/configurations/7') return { ...WAREHOUSE, extensions: {} };
+      return /\/configurations|\/applications/.test(p) ? [] : null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/private/configurations/7')) await held;
+      return base(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/configurations' });
+    fireEvent.click(await screen.findByRole('link', { name: 'Warehouse' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H1'));
+    const heading = document.activeElement as HTMLElement;
+    const load = async () => {
+      answer();
+      // hidden: a dialog open over the page hides it from the accessibility tree.
+      await screen.findByRole('heading', { level: 1, name: 'Warehouse', hidden: true });
+      await settled();
+      expect(heading.isConnected).toBe(false);
+    };
+    return { heading, load };
+  }
+
+  it('leaves focus on the control the user moved it to', async () => {
+    const { load } = await arrive();
+    const link = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^Devices/ });
+    link.focus();
+    await load();
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('leaves focus alone once the pointer goes down', async () => {
+    const { heading, load } = await arrive();
+    // A press on text that takes no focus: the browser moves focus to the body.
+    fireEvent.pointerDown(heading);
+    heading.blur();
+    await load();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves focus in a dialog that opened meanwhile', async () => {
+    const { load } = await arrive();
+    fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Change password/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Change password/ });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    // The dialog's focus trap would keep focus in, so what counts is that nothing tried to take it out.
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await load();
+    expect(focus.mock.contexts.filter((el) => !dialog.contains(el as Node))).toEqual([]);
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 });
 

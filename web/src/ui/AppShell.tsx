@@ -57,10 +57,9 @@ function holdPageFocus(main: HTMLElement) {
   const onFocus = (e: FocusEvent) => {
     if (e.target !== held) stop();
   };
+  // Only while it holds: focus going anywhere else, or the pointer going down, ends it (stop).
   const observer = new MutationObserver(() => {
-    const active = document.activeElement;
-    if (held.isConnected ? active !== held : active && active !== document.body) stop();
-    else if (held === main || !held.isConnected) place();
+    if (held === main || !held.isConnected) place();
   });
   const stop = () => {
     observer.disconnect();

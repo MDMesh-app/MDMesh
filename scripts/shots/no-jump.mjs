@@ -6,7 +6,8 @@
 //   node scripts/shots/no-jump.mjs [--dist <dir>] [--port <n>] [--only <substring>] [--reduced-motion] [--verbose]
 //
 // Prints one line per press (site, size, option, how far the control moved, scrollY before and after) and exits 1 if
-// any pressed control moved more than 1 px (for Show more, which adds rows above itself: if the page scrolled). The build must exist (`npm run build` in web/).
+// any pressed control moved more than 1 px (for Show more, which adds rows above itself: if the page scrolled). A move
+// at a site's `known` size prints `known` with the reason and doesn't fail. The build must exist (`npm run build` in web/).
 import { chromium } from 'playwright';
 import { DIST, fx, newContext, restData, startServer } from './harness.mjs';
 
@@ -76,8 +77,10 @@ const chip = async (page, name) => ({ press: page.locator('button[aria-pressed]'
 /**
  * The places a control swaps content in place. `find` gives the control to press for an option name (a RegExp where
  * the accessible name carries a count) and, for a dropdown, the option to pick; `presses` is the order, ending where
- * it started. `setup` adds route overrides.
+ * it started. `setup` adds route overrides. `known` maps a window width to why a move there is expected.
  */
+const PAGER = 'base behaviour: the pager sits under the list it changes, and a shorter page brings it up into view';
+
 const SITES = [
   { name: 'Overview: Recent activity', path: '/', find: choice('Filter activity'), presses: ['Commands', 'Device events', 'All'] },
   { name: 'Overview: Recent activity, one device ran commands', path: '/', setup: oneCommander, find: choice('Filter activity'), presses: ['Commands', 'Device events', 'All', 'Commands', 'All'] },
@@ -94,8 +97,8 @@ const SITES = [
   { name: 'Enroll: Wi-Fi', path: '/enroll', find: toggle, presses: ['Join Wi-Fi during setup', 'Join Wi-Fi during setup'] },
   { name: 'Settings: theme', path: '/settings', find: choice('Theme'), presses: ['Light', 'Match system', 'Dark'] },
   { name: 'Devices: attention chips', path: '/devices', find: chip, presses: [/configuration failed/, /configuration failed/] },
-  { name: 'Devices: pagination', path: '/devices', setup: manyDevices, find: button, presses: ['Next', 'Next', 'Previous', 'Previous'] },
-  { name: 'Devices: rows per page', path: '/devices', setup: manyDevices, find: select('Rows per page'), presses: ['50', '10'], desktop: true },
+  { name: 'Devices: pagination', path: '/devices', setup: manyDevices, find: button, presses: ['Next', 'Next', 'Previous', 'Previous'], known: { 1440: PAGER, 390: PAGER } },
+  { name: 'Devices: rows per page', path: '/devices', setup: manyDevices, find: select('Rows per page'), presses: ['50', '10'], desktop: true, known: { 1440: PAGER, 390: PAGER } },
   // Show more adds rows above itself: the page must not scroll, and the button goes down with the list it ends.
   { name: 'Device: show more events', path: '/devices/WH-SCAN-07?tab=activity', setup: manyEvents, find: button, presses: ['Show more'], grows: true },
 ];
@@ -186,13 +189,15 @@ try {
           const moved = site.grows ? Math.round(Math.max(...rec.map((r) => Math.abs(r.y - rec[0].y))) * 10) / 10 : result.moved;
           const first = rec[0];
           const last = rec.at(-1);
-          const line = `${moved > LIMIT_PX ? 'MOVED' : 'ok   '} ${label}: moved ${moved}px, scrollY ${Math.round(first.y)} -> ${Math.round(last.y)}, page ${first.h} -> ${last.h}`;
+          const known = moved > LIMIT_PX ? site.known?.[viewport.width] : undefined;
+          const status = moved <= LIMIT_PX ? 'ok   ' : known ? 'known' : 'MOVED';
+          const line = `${status} ${label}: moved ${moved}px, scrollY ${Math.round(first.y)} -> ${Math.round(last.y)}, page ${first.h} -> ${last.h}${known ? ` (${known})` : ''}`;
           console.log(line);
           if (verbose) {
             const changes = rec.filter((r, i) => i > 0 && (r.top !== rec[i - 1].top || r.y !== rec[i - 1].y));
             for (const r of changes.slice(0, 8)) console.log(`        ${r.t}ms scrollY ${Math.round(r.y)} top ${Math.round(r.top)} page ${r.h}`);
           }
-          if (moved > LIMIT_PX) failures.push(line);
+          if (status === 'MOVED') failures.push(line);
         } catch (e) {
           const line = `FAIL  ${label}: ${e.message.split('\n')[0]}`;
           console.log(line);

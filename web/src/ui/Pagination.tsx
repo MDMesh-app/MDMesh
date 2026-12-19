@@ -1,9 +1,8 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from './Button';
 import { Select } from './Input';
 import { cx } from './cx';
-import { keepInPlace } from './keepInPlace';
 import './Pagination.css';
 
 export interface PaginationProps {
@@ -41,16 +40,11 @@ export function Pagination({
   className,
 }: PaginationProps) {
   const sizeId = useId();
-  const nav = useRef<HTMLElement>(null);
-  // Space a press kept above the pager (ui/keepInPlace) is for that press only: any other change of page or list drops it.
-  useLayoutEffect(() => {
-    nav.current?.style.removeProperty('margin-top');
-  }, [page, pageSize, total]);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
   return (
-    <nav ref={nav} aria-label={`Pages of ${noun}`} className={cx('v2-pager', `v2-pager--${variant}`, className)}>
+    <nav aria-label={`Pages of ${noun}`} className={cx('v2-pager', `v2-pager--${variant}`, className)}>
       <span className="v2-pager__count" aria-live="polite">
         Showing{' '}
         <span className="v2-num">
@@ -79,24 +73,10 @@ export function Pagination({
       ) : null}
       {pages > 1 || page > 1 ? (
         <div className="v2-pager__buttons">
-          <Button
-            size="sm"
-            disabled={page <= 1}
-            onClick={(e) => {
-              keepInPlace(e.currentTarget, nav.current);
-              onPageChange(page - 1);
-            }}
-          >
+          <Button size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
             Previous
           </Button>
-          <Button
-            size="sm"
-            disabled={page >= pages}
-            onClick={(e) => {
-              keepInPlace(e.currentTarget, nav.current);
-              onPageChange(page + 1);
-            }}
-          >
+          <Button size="sm" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>
             Next
           </Button>
         </div>

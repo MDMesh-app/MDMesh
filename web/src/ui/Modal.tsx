@@ -123,9 +123,9 @@ export function DiscardDialog({
 
 /**
  * Modal dialog on Radix Dialog: the page behind is inert and doesn't scroll, Escape closes, Tab stays inside, and
- * focus returns to the element that opened it. Opens with a short scale-and-fade (180ms) and closes with the same
- * reversed (120ms) while `open` goes false; reduced motion makes both instant. r12 panel on the --elev-3 shadow over a
- * navy scrim; a header (title, description, close) and footer that stay put while a tall body scrolls.
+ * focus returns to the element that opened it. Opens with a short scale-and-fade (--dur-enter) and closes with the
+ * same reversed (--dur-exit) while `open` goes false; reduced motion makes both instant. A --radius-dialog panel on
+ * --elev-dialog over the scrim; a header (title, description, close) and footer that stay put while a tall body scrolls.
  */
 export function Modal({
   open,

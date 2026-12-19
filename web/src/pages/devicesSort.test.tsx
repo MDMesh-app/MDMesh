@@ -2,7 +2,7 @@
 // recently seen); a header sorts, again reverses; the Sort picker under Filter goes back; the sort, view and page size
 // are saved per signed-in user (data/useSavedView.ts), and the URL's view wins over the saved one.
 // Rendered through the real routes, against a stubbed API.
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
@@ -216,5 +216,18 @@ describe('sorting Devices', () => {
     window.removeEventListener('error', onError);
     expect(order()).toEqual(['Bravo', 'Charlie', 'Zulu']);
     expect(uncaught).toEqual([]);
+  }, SLOW);
+});
+
+describe('the Needs attention strip', () => {
+  it('stays on screen while a search reloads the list and asks the sync check again', async () => {
+    await open();
+    const strip = () => main().queryByRole('region', { name: 'Needs attention' });
+    expect(strip()).not.toBeNull();
+    fireEvent.change(main().getByRole('searchbox', { name: 'Search devices' }), { target: { value: 'Zu' } });
+    await waitFor(() => expect(main().getByRole('region', { name: 'Device list' }).getAttribute('aria-busy')).toBe('true'), LOAD);
+    expect(strip()).not.toBeNull();
+    await settled();
+    expect(strip()).not.toBeNull();
   }, SLOW);
 });

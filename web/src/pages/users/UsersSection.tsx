@@ -19,6 +19,7 @@ import {
   Button,
   Callout,
   Card,
+  Collapse,
   EmptyState,
   ErrorState,
   Field,
@@ -526,11 +527,13 @@ export function UsersSection({
               </Field>
             </form>
           ) : null}
-          {deleteError ? (
-            <Callout tone="alert" role="alert">
-              {deleteError}
-            </Callout>
-          ) : null}
+          <Collapse show={!!deleteError}>
+            {deleteError ? (
+              <Callout tone="alert" role="alert">
+                {deleteError}
+              </Callout>
+            ) : null}
+          </Collapse>
         </Modal>
       </Card>
     </>

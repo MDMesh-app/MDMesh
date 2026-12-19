@@ -7,7 +7,7 @@ import {
   TOO_MANY_MESSAGE,
   type AuthUser,
 } from '../../api/auth';
-import { Button, Callout, Field, IconAlert, Modal, PasswordInput, RuleList, useRuleMarks, useToast, type Rule } from '../../ui';
+import { Button, Callout, Collapse, Field, IconAlert, Modal, PasswordInput, RuleList, useRuleMarks, useToast, type Rule } from '../../ui';
 import { apiErrorText } from '../../api/errorText';
 
 /** Also the account editor's minimum (Settings → Users & roles). */
@@ -106,11 +106,13 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
         onKeyDown={marks.onEnter}
         noValidate
       >
-        {err ? (
-          <Callout tone="alert" role="alert" icon={<IconAlert />}>
-            {err}
-          </Callout>
-        ) : null}
+        <Collapse show={!!err}>
+          {err ? (
+            <Callout tone="alert" role="alert" icon={<IconAlert />}>
+              {err}
+            </Callout>
+          ) : null}
+        </Collapse>
         <Field label="Current password" error={wrongCurrent ? 'That isn’t your current password.' : undefined}>
           <PasswordInput
             size="md"

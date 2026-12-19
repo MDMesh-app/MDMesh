@@ -14,6 +14,7 @@ import { apiErrorText } from '../api/errorText';
 import { searchDevices } from '../api/devices';
 import { appNameForVersionId, hasDefaultPin, hasLegacyPin, hasNoPin, isLocked } from '../data/configurationRules';
 import {
+  afterExits,
   Badge,
   Button,
   Card,
@@ -379,7 +380,8 @@ export function ConfigurationsPage() {
         onClose={() => setChooserOpen(false)}
         onPick={(base) => {
           setChooserOpen(false);
-          navigate(base?.id != null ? `${paths.configuration('new')}?from=${base.id}` : paths.configuration('new'));
+          const to = base?.id != null ? `${paths.configuration('new')}?from=${base.id}` : paths.configuration('new');
+          afterExits(() => navigate(to));
         }}
       />
       <CopyConfigModal
@@ -388,7 +390,7 @@ export function ConfigurationsPage() {
         onDone={(_name, id) => {
           setCopyOf(null);
           // Open the copy ("Duplicate to edit"), or show it in the list when its id could not be found.
-          if (id != null) navigate(paths.configuration(id));
+          if (id != null) afterExits(() => navigate(paths.configuration(id)));
           else void load(false);
         }}
       />

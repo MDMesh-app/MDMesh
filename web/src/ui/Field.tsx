@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { cx } from './cx';
+import { Collapse } from './Reveal';
 import './Field.css';
 
 interface FieldCtx {
@@ -36,7 +37,7 @@ export interface FieldProps {
 }
 
 /**
- * Stacked form field: label (14/500) over the control, help / error below, 6px gaps.
+ * Stacked form field: label (14/500) over the control, help / error below, 6px gaps. An error opens and folds in place.
  * The child control picks up id, aria-describedby and aria-invalid from context.
  */
 export function Field({ label, help, helpTone = 'default', error, size = 'md', id, className, children }: FieldProps) {
@@ -75,11 +76,13 @@ export function Field({ label, help, helpTone = 'default', error, size = 'md', i
           {help}
         </span>
       ) : null}
-      {shown ? (
-        <span id={errorId} className="v2-field__error">
-          {shown}
-        </span>
-      ) : null}
+      <Collapse show={!!shown}>
+        {shown ? (
+          <span id={errorId} className="v2-field__error">
+            {shown}
+          </span>
+        ) : null}
+      </Collapse>
     </div>
   );
 }
@@ -101,7 +104,7 @@ export interface FieldRowProps {
    * `aria-labelledby` / `aria-describedby` on a Toggle, TriState or Select.
    */
   children: ReactNode | ((ids: { labelId: string; helpId?: string }) => ReactNode);
-  /** Full-width content under the row (a warning callout). */
+  /** Full-width content under the row (a warning callout); it opens and folds in place as it comes and goes. */
   below?: ReactNode;
   /** Top rule between rows (default true; the card's first row usually keeps it, as on the boards). */
   divider?: boolean;
@@ -153,7 +156,9 @@ export function FieldRow({
       <fieldset className="v2-fieldrow__control" disabled={disabled}>
         {typeof children === 'function' ? children({ labelId, helpId }) : children}
       </fieldset>
-      {below ? <div className="v2-fieldrow__below">{below}</div> : null}
+      <Collapse show={!!below} className="v2-fieldrow__below">
+        {below}
+      </Collapse>
     </div>
   );
 }

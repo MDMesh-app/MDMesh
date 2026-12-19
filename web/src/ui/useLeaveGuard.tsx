@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
 import { DiscardDialog } from './Modal';
+import { afterExits } from './useExit';
 
 /**
  * Asks before unsaved edits are lost ("warn on route leave"): any in-app navigation to another page
@@ -10,7 +11,7 @@ import { DiscardDialog } from './Modal';
  *
  * Returns `navigate` for in-page buttons (it is held like a link), `exit` for the page's own way out after Save or
  * Delete (never held, and it replaces the page's history entry so Back from the next page does not reopen it), and
- * the dialog to render.
+ * the dialog to render. Each goes once a closing dialog or menu has played its exit (afterExits), this one included.
  */
 export function useLeaveGuard(dirty: boolean, count: number) {
   const navigate = useNavigate();
@@ -33,27 +34,38 @@ export function useLeaveGuard(dirty: boolean, count: number) {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  const go = useCallback((to: string) => navigate(to), [navigate]);
+  // Leaving was chosen: the question closes, and the page changes after it.
+  const [going, setGoing] = useState(false);
+  if (going && blocker.state !== 'blocked') setGoing(false);
+
+  // A navigation this guard will hold changes no page: the dialog that asked for it hands focus back as usual, so the
+  // leave question opens from (and Keep editing returns to) its opener.
+  const go = useCallback(
+    (to: string) => afterExits(() => void navigate(to), { pageChange: !dirty || bypassed.current }),
+    [navigate, dirty],
+  );
 
   /** The page's own exit (after Save or Delete): no prompt, and the page's entry is replaced by the destination. */
   const exit = useCallback(
     (to: string, state?: unknown) => {
       bypassed.current = true;
-      navigate(to, { replace: true, state });
+      afterExits(() => void navigate(to, { replace: true, state }));
     },
     [navigate],
   );
 
   const dialog = (
     <DiscardDialog
-      open={blocker.state === 'blocked'}
+      open={blocker.state === 'blocked' && !going}
       title="Leave without saving?"
       description={count === 1 ? '1 unsaved change will be lost.' : `${count} unsaved changes will be lost.`}
       leaveLabel="Leave without saving"
       onKeep={() => blocker.reset?.()}
       onLeave={() => {
         bypassed.current = true;
-        blocker.proceed?.();
+        setGoing(true);
+        const proceed = blocker.proceed;
+        afterExits(() => proceed?.());
       }}
     />
   );

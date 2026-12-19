@@ -15,6 +15,7 @@ import {
   Button,
   Callout,
   Checkbox,
+  Collapse,
   Field,
   Input,
   Modal,
@@ -272,11 +273,13 @@ export function UserEditor({
         </>
       }
     >
-      {error && (
-        <Callout tone="alert" role="alert">
-          {error}
-        </Callout>
-      )}
+      <Collapse show={!!error}>
+        {error && (
+          <Callout tone="alert" role="alert">
+            {error}
+          </Callout>
+        )}
+      </Collapse>
       {!ready || !draft ? (
         error ? null : <FormSkeleton fields={4} />
       ) : (

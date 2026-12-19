@@ -4,6 +4,7 @@ import { applyRunning, useSupervisor } from '../data/useSupervisor';
 import { Notice } from './Card';
 import { IconAlert } from './icons';
 import { RelativeTime } from './RelativeTime';
+import { Collapse } from './Reveal';
 
 /**
  * The console's one "can't reach the server" (api/connection.ts), above the page, so cards don't each report it.
@@ -27,7 +28,7 @@ export function ConnectionNotice() {
           </>
         ) : null}
       </div>
-      {down ? (
+      <Collapse show={down}>
         <Notice tone="warn" icon={<IconAlert size={16} />}>
           {said}{' '}
           {lastAnswerAt !== null ? (
@@ -41,7 +42,7 @@ export function ConnectionNotice() {
           ) : null}
           {trying}
         </Notice>
-      ) : null}
+      </Collapse>
     </>
   );
 }

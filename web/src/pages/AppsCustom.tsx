@@ -17,6 +17,7 @@ import {
   Callout,
   Card,
   CardHeader,
+  Collapse,
   Field,
   FileDropZone,
   Grid,
@@ -505,16 +506,18 @@ export function AppsCustom({
                       : undefined
                   }
                 />
-                {hostFailed ? (
-                  <Callout tone="warn" icon={<IconWarning size={16} />}>
-                    <span className="v2-apps-calloutline">
-                      MDMesh read the file but couldn’t host it. Use a link to the APK to deploy it.
-                      <Button ref={useLinkButton} size="sm" onClick={() => switchMode('link')}>
-                        Use a link
-                      </Button>
-                    </span>
-                  </Callout>
-                ) : null}
+                <Collapse show={!!hostFailed}>
+                  {hostFailed ? (
+                    <Callout tone="warn" icon={<IconWarning size={16} />}>
+                      <span className="v2-apps-calloutline">
+                        MDMesh read the file but couldn’t host it. Use a link to the APK to deploy it.
+                        <Button ref={useLinkButton} size="sm" onClick={() => switchMode('link')}>
+                          Use a link
+                        </Button>
+                      </span>
+                    </Callout>
+                  ) : null}
+                </Collapse>
               </>
             ) : null}
 

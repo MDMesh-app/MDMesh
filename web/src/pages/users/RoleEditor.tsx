@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { managementError, saveRole, type Permission, type UserRole } from '../../api/users';
-import { Button, Callout, Checkbox, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
+import { Button, Callout, Checkbox, Collapse, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
 
 /** A permission's code as words: edit_devices reads "edit devices". */
 const spoken = (p: Permission) => p.name.replace(/_/g, ' ');
@@ -64,11 +64,13 @@ export function RoleEditor({
         </>
       }
     >
-      {error && (
-        <Callout tone="alert" role="alert">
-          {error}
-        </Callout>
-      )}
+      <Collapse show={!!error}>
+        {error && (
+          <Callout tone="alert" role="alert">
+            {error}
+          </Callout>
+        )}
+      </Collapse>
       <form
         id="role-form"
         className="v2-users-form"

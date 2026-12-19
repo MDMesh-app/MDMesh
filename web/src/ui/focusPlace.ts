@@ -35,22 +35,53 @@ export function placeOf(el: HTMLElement): FocusPlace {
 /** On the page and able to take focus: not removed, and not in a region switched off with `inert` (a closed bulk bar). */
 const usable = (el: Element | null): el is Element => !!el?.isConnected && !el.closest('[inert]');
 
+/** Page changes on their way (leavePage). */
+let leaving = 0;
+
+/**
+ * A page change is on its way, once the dialogs and menus now closing have played their exit (ui/useExit's
+ * afterExits). Until `release` is called, focus going back to a place on the page in the main region (a closing
+ * dialog's opener) goes to the main region itself, which stays: the next page removes that place, and focus with it.
+ * A place outside the page (a sidebar link) gets focus back as usual. Returns `release`.
+ */
+export function leavePage() {
+  leaving += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    leaving -= 1;
+  };
+}
+
+/** Inside the page the main region shows, which a page change replaces. */
+function onPage(el: Element) {
+  const main = document.getElementById('v2-main');
+  return !!main && main !== el && main.contains(el);
+}
+
 /**
  * Focus back where `place` was: its element while it is still usable. When that element is gone or switched off,
  * and focus with it, the nearest thing still there: the first control of its own list item (the item stayed, its
  * control changed), of the next item, or of the previous one (the item went: a Delete); else the dialog it was in (as
  * when it opened: a control in its body, else its footer's first, the safe Cancel); else the page's main region. So
  * focus never falls to the page body, nor out of an open dialog. Focus that something else has taken by then (a page
- * the action opened) stays where it is. `options` go to the focus call (`preventScroll` keeps the page where it is).
+ * the action opened) stays where it is. While a page change is on its way (leavePage), a place on the page gives way to
+ * the main region. `options` go to the focus call (`preventScroll` keeps the page where it is).
  */
 export function focusPlace(place: FocusPlace, options?: FocusOptions) {
+  if (leaving > 0 && onPage(place.el)) {
+    focusMain();
+    return;
+  }
   if (usable(place.el)) {
     place.el.focus(options);
     return;
   }
   const active = document.activeElement;
   if (active && active !== document.body) return;
-  const first = (x: Element | null) => (usable(x) ? x.querySelector<HTMLElement>(FOCUSABLE) : null);
+  const first = (x: Element | null) =>
+    usable(x) ? (Array.from(x.querySelectorAll<HTMLElement>(FOCUSABLE)).find(usable) ?? null) : null;
   const near = first(place.item) ?? first(place.next) ?? first(place.prev);
   if (near) {
     near.focus(options);

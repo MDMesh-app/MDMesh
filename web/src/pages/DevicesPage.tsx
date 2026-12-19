@@ -832,7 +832,7 @@ export function DevicesPage() {
 
   // Needs attention: under the toolbar, at the top of the list, so the toolbar stays put when the first load lands.
   const issueEntries = ISSUE_ORDER.filter((k) => (issues[k] ?? 0) > 0);
-  const strip =
+  const liveStrip =
     settled && attentionKnown && counts.attention > 0 ? (
       <Notice
         className="v2-devices-attn"
@@ -860,6 +860,9 @@ export function DevicesPage() {
         </div>
       </Notice>
     ) : null;
+  // A refresh (after a delete or a bulk change) asks the sync check again: the strip on screen stays until it
+  // answers, rather than blinking out and back.
+  const strip = useStickyValue(check === 'pending' ? null : { liveStrip })?.liveStrip ?? null;
 
   let body: ReactNode;
   if (!settled && !(error && devices.length === 0)) {

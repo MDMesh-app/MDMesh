@@ -469,8 +469,9 @@ function NeedsAttention({
         Every enrolled device was wiped.
       </EmptyState>
     );
-  // The first sync check can add rows: until it answers, an empty list stays a skeleton rather than "All online".
-  else if (items.length === 0 && syncCheck === 'pending') body = skeleton;
+  // The first sync check adds rows (configurations that didn't apply), above the offline ones: until it answers, the
+  // list stays a skeleton, so it lands once.
+  else if (syncCheck === 'pending') body = skeleton;
   else if (items.length === 0)
     body = (
       <EmptyState bare icon={<IconCheck />} title={syncCheck === 'complete' ? 'All clear' : 'All online'}>
@@ -490,7 +491,7 @@ function NeedsAttention({
         title="Needs attention"
         titleId="v2-ov-att"
         actions={
-          !loading && rows.length > 0 ? (
+          !loading && syncCheck !== 'pending' && rows.length > 0 ? (
             <CountMeta shown={shown.length} total={rows.length} to={`${paths.devices}?status=attention`} />
           ) : null
         }

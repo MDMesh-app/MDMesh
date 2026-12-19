@@ -998,33 +998,28 @@ export function DeviceDetailPage() {
   // No fix yet is an answer only once the first round and the saved locations are both in; until then the group
   // keeps a fix's four rows, so a fix that lands doesn't push the groups below it down.
   const locationPending = !loc && !doNotTrack && (firstRound || (fixes === null && !fixesError));
-  const locationItems: KeyValueItem[] = locationPending
+  const wait = (width: string) => <Skeleton width={width} />;
+  const locationItems: KeyValueItem[] = loc || locationPending
     ? [
-        { key: 'coords', label: 'Coordinates', value: <Skeleton width="9em" /> },
-        { key: 'acc', label: 'Accuracy', value: <Skeleton width="4em" /> },
-        { key: 'src', label: 'Source', value: <Skeleton width="5em" /> },
-        { key: 'age', label: 'Fix age', value: <Skeleton width="4em" /> },
-      ]
-    : loc
-    ? [
-        { key: 'coords', label: 'Coordinates', value: `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, mono: true },
-        { key: 'acc', label: 'Accuracy', value: loc.accuracyM != null ? `±${Math.round(loc.accuracyM)} m` : DASH },
+        { key: 'coords', label: 'Coordinates', value: loc ? `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}` : wait('9em'), mono: !!loc },
+        { key: 'acc', label: 'Accuracy', value: !loc ? wait('4em') : loc.accuracyM != null ? `±${Math.round(loc.accuracyM)} m` : DASH },
         {
           key: 'src',
           label: 'Source',
-          value: loc.provider ? <span title={loc.provider}>{providerLabel(loc.provider)}</span> : DASH,
+          value: !loc ? wait('5em') : loc.provider ? <span title={loc.provider}>{providerLabel(loc.provider)}</span> : DASH,
         },
         {
           key: 'age',
           label: 'Fix age',
-          value:
-            loc.capturedAt && fixIso ? (
-              <time dateTime={fixIso} title={fmtDateTime(loc.capturedAt)}>
-                {fmtAge(loc.capturedAt, now)}
-              </time>
-            ) : (
-              DASH
-            ),
+          value: !loc ? (
+            wait('4em')
+          ) : loc.capturedAt && fixIso ? (
+            <time dateTime={fixIso} title={fmtDateTime(loc.capturedAt)}>
+              {fmtAge(loc.capturedAt, now)}
+            </time>
+          ) : (
+            DASH
+          ),
         },
       ]
     : [

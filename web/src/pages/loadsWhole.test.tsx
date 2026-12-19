@@ -33,9 +33,9 @@ const ROLLOUT = {
 };
 const IN_SYNC = [{ configurationId: 3, total: 1, inSync: 1, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
 
-function overview(held: string) {
+function overview(held: string, device = DEVICE) {
   return openHolding('/', held, (p) => {
-    if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Desk' } } };
+    if (p === '/devices/search') return { devices: { items: [device], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Desk' } } };
     if (p === '/agent/v1/rollout/active') return ROLLOUT;
     if (p === '/agent/v1/configurations/syncSummary') return IN_SYNC;
     if (p.endsWith('/events')) return [];
@@ -67,6 +67,17 @@ describe('the Overview', () => {
     release();
     await settled();
     expect(attention().getByText('All clear')).toBeTruthy();
+  });
+
+  it('holds an offline device’s row too until the sync check answers, so its rows land at once', async () => {
+    const { asked, release } = overview('/syncSummary', { ...DEVICE, lastUpdate: Date.now() - 3 * 86_400_000 });
+    await asked();
+    await screen.findByText(/device enrolled/, undefined, LOAD);
+    expect(attention().getByRole('status').textContent).toBe('Loading devices that need attention');
+    expect(attention().queryByRole('link', { name: /WH-1/ })).toBeNull();
+    release();
+    await settled();
+    expect(attention().getByRole('link', { name: /WH-1/ })).toBeTruthy();
   });
 });
 

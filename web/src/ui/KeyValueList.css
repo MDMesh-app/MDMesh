@@ -31,6 +31,10 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+/* A value on its way sits on the text's baseline without its margins, so the row is as tall as the value's line. */
+.v2 .v2-kv--rail dd > .v2-skel--line {
+  margin-block: 0;
+}
 
 /* two columns of rows, when there is room */
 .v2 .v2-kv--2col {

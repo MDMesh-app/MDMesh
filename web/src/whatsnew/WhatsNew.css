@@ -154,8 +154,10 @@
   outline: none;
 }
 
-/* A run of releases (ReleaseView): a count per section, then each release under its version. */
-.v2 .v2-whatsnew__tiles {
+/* A run of releases (ReleaseView): a count per section, then each release under its version. The tiles override
+   StatGrid's two columns: named with .v2-statgrid, so they win whichever stylesheet loads last (ReleaseView, and
+   Stats.css with it, load after this file). */
+.v2 .v2-statgrid.v2-whatsnew__tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .v2 .v2-whatsnew__tiles .v2-stat:nth-child(n + 2) {
@@ -163,7 +165,7 @@
   border-left: var(--hairline) solid var(--line-soft);
 }
 @media (max-width: 640px) {
-  .v2 .v2-whatsnew__tiles {
+  .v2 .v2-statgrid.v2-whatsnew__tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .v2 .v2-whatsnew__tiles .v2-stat:nth-child(odd) {

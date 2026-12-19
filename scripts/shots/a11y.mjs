@@ -377,6 +377,16 @@ const STATES = [
   { name: 'settings', route: '/settings' },
   { name: 'settings-change-password', route: '/settings', setup: (p) => click(p, 'button', /Change password/) },
   {
+    // From 0.3.7, so the dialog has releases to count in its tiles.
+    name: 'settings-whatsnew',
+    route: '/settings',
+    updateStatus: { ...fx.updateStatus, current: '0.3.7', updateAvailable: false },
+    setup: async (p) => {
+      await p.locator('#server button:has-text("What’s new")').click();
+      await dialog(p).locator('.v2-whatsnew__tiles').waitFor({ timeout: 5000 });
+    },
+  },
+  {
     name: 'settings-change-password-errors',
     route: '/settings',
     setup: async (p) => {
@@ -544,10 +554,19 @@ async function pageFacts(page) {
         return opts.some((o) => Math.abs(o.top - opts[0].top) > 1 || o.right > box.right + 1 || o.bottom > box.bottom + 1);
       })
       .map(describe);
+    // Above the phone layout (640px), What's new's count tiles sit in one row: a stylesheet that loads after
+    // WhatsNew.css (StatGrid's two columns) folds them into two.
+    const tiles = Array.from(innerWidth > 640 ? document.querySelectorAll('.v2-whatsnew__tiles') : [])
+      .filter((grid) => {
+        const tops = Array.from(grid.children).map((t) => t.getBoundingClientRect().top);
+        return tops.some((top) => Math.abs(top - tops[0]) > 1);
+      })
+      .map(describe);
     return {
       title: document.title,
       lang: doc.lang,
       segments,
+      tiles,
       h1: Array.from(document.querySelectorAll('h1')).map((h) => h.textContent?.trim()),
       overflowX,
       scrollWidth: doc.scrollWidth,
@@ -838,7 +857,7 @@ const EXCEPTIONS = new Set([]);
 /**
  * Everything that fails the run: axe violations; a state whose setup failed (never checked); and the layout and
  * keyboard checks the sweep measures: horizontal scroll (1.4.10), text clipped by WCAG text spacing (1.4.12), a
- * segmented control whose options leave their one line, an uncaught page error, and with --keys a Tab stop without a visible, in-view, uncovered ring (2.4.7/2.4.11) or a
+ * segmented control whose options leave their one line, What's new's tiles off their one row, an uncaught page error, and with --keys a Tab stop without a visible, in-view, uncovered ring (2.4.7/2.4.11) or a
  * dialog/menu/inline editor whose trigger doesn't open it with focus inside, that Escape doesn't close, or that
  * doesn't return focus to its trigger.
  */
@@ -854,6 +873,7 @@ function failures(results, keys) {
     if (r.facts.overflowX) add(where, `horizontal scroll (${r.facts.scrollWidth}px)`);
     if (r.facts.spacingClipped?.length) add(where, `text spacing clips: ${r.facts.spacingClipped.join(', ')}`);
     if (r.facts.segments?.length) add(where, `segmented options off one line: ${r.facts.segments.join(', ')}`);
+    if (r.facts.tiles?.length) add(where, `What's new tiles off one row: ${r.facts.tiles.join(', ')}`);
     for (const e of r.pageErrors) add(where, `page error: ${e}`);
   }
   for (const w of keys?.walks ?? []) {

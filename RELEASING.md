@@ -98,7 +98,9 @@
    (setup step 4); the `release` job asks for it once the `gate` job and the image builds are green.
    The server images build offline from the Maven repository CI saved on `main` for these poms; the `maven` job's
    summary says whether it found one. Without one it downloads them, once; if that download fails, nothing is
-   published: run `gh workflow run t1-e2e.yml --ref main`, which saves one, then re-run the release's failed jobs.
+   published: run `gh workflow run t1-e2e.yml --ref vX.Y.Z`, whose `maven` job saves one for the tag's own poms (a
+   patch tagged from `maint/vX.Y` may differ from `main`), then, once that job is green, re-run the release's failed
+   jobs.
 7. **Verify the published release** ([below](#verifying-a-published-release)): asset SHA-256 against the
    manifest, the minisign signature, the APK's signing certificate, its versionCode, `quickstart.sh`, and the GHCR
    images.

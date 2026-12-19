@@ -5,7 +5,7 @@ const DIALOG_BODY = '.v2-modal__body';
 /** A Modal's footer, with its actions. */
 const DIALOG_FOOT = '.v2-modal__foot';
 
-/** What can take focus (a hidden input can't: focusing it does nothing). Shared with Modal. */
+/** What can take focus (a hidden input can't: focusing it does nothing). Shared with Modal and Table. */
 export const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 

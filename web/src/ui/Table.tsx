@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Checkbox } from './Input';
 import { cx } from './cx';
+import { FOCUSABLE } from './focusPlace';
 import { useFitSteps } from './useFitSteps';
 import './Table.css';
 
@@ -66,8 +67,6 @@ export interface TableProps<Row> {
   className?: string;
 }
 
-const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
-
 /**
  * Whether the table's wrapper must be a Tab stop of its own: while it scrolls sideways (a narrow screen) and nothing
  * inside can take focus, a keyboard could not otherwise reach the hidden columns (2.1.1).
@@ -77,7 +76,7 @@ export function useScrollStop(wrap: { current: HTMLDivElement | null }): boolean
   useEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => setStop(el.scrollWidth > el.clientWidth + 1 && !el.querySelector(TABBABLE));
+    const update = () => setStop(el.scrollWidth > el.clientWidth + 1 && !el.querySelector(FOCUSABLE));
     const ro = new ResizeObserver(update);
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);

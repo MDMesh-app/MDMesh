@@ -94,6 +94,17 @@ Third-party fonts bundled with the web console (web/):
   (web/public/licenses/Roboto-OFL-1.1.txt).
 
 -------------------------------------------------------------------------
+Third-party icons drawn in the web console (web/):
+
+  The settings icon (web/src/ui/icons.tsx) and the check and cross marks
+  of the notifications (web/src/ui/toast.tsx) copy their paths from
+  Lucide (https://lucide.dev), Copyright (c) 2026 Lucide Icons and
+  Contributors, licensed under the ISC License. Lucide takes the check
+  and the cross from Feather, Copyright (c) 2013-present Cole Bemis,
+  licensed under the MIT License. Both licences ship with the console at
+  /licenses/Lucide-LICENSE.txt (web/public/licenses/Lucide-LICENSE.txt).
+
+-------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:
 
   The MDMesh container images (mdmesh-server, mdmesh-web and

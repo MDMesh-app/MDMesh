@@ -239,6 +239,28 @@ describe('configuration sections: changes', () => {
     }
   });
 
+  it('Duplicate with unsaved edits, then Keep editing: nothing navigates, so focus is back on Duplicate', async () => {
+    const undo = animationsApi();
+    try {
+      open({ config });
+      fireEvent.change(await demoLabel(), { target: { value: 'Back' } });
+      await settled();
+      const opener = screen.getByRole('button', { name: 'Duplicate' });
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = await screen.findByRole('dialog', { name: 'Duplicate configuration' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' }));
+      const leave = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+      fireEvent.click(within(leave).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+      expect(screen.getByLabelText('Demo label')).toBeTruthy();
+      await settled();
+    } finally {
+      undo();
+    }
+  });
+
   it('compares values as JSON, not by their keys’ order (jsonb keeps none)', async () => {
     function Reorder({ value, onChange }: ConfigSectionProps<{ a: number; b: number }>) {
       return <button onClick={() => onChange({ b: value.b, a: value.a })}>Rewrite</button>;

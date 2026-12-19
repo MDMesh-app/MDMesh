@@ -25,14 +25,17 @@ describe('afterExits', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('waits for a closing overlay to finish its exit, then runs once', async () => {
-    const { end } = closingOverlay();
+  it('waits for a closing overlay to finish its exit and unmount (it hands focus back), then runs once', async () => {
+    const { el, end } = closingOverlay();
     const then = vi.fn();
     afterExits(then);
     await vi.advanceTimersByTimeAsync(100);
     expect(then).not.toHaveBeenCalled();
     end();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(then).not.toHaveBeenCalled();
+    el.remove();
+    await vi.advanceTimersByTimeAsync(20);
     expect(then).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(LEAVE_MS);
     expect(then).toHaveBeenCalledTimes(1);

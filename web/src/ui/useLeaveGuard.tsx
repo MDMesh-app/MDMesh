@@ -38,7 +38,12 @@ export function useLeaveGuard(dirty: boolean, count: number) {
   const [going, setGoing] = useState(false);
   if (going && blocker.state !== 'blocked') setGoing(false);
 
-  const go = useCallback((to: string) => afterExits(() => void navigate(to)), [navigate]);
+  // A navigation this guard will hold changes no page: the dialog that asked for it hands focus back as usual, so the
+  // leave question opens from (and Keep editing returns to) its opener.
+  const go = useCallback(
+    (to: string) => afterExits(() => void navigate(to), { pageChange: !dirty || bypassed.current }),
+    [navigate, dirty],
+  );
 
   /** The page's own exit (after Save or Delete): no prompt, and the page's entry is replaced by the destination. */
   const exit = useCallback(

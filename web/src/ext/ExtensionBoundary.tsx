@@ -61,8 +61,8 @@ function CrashCallout({ entry, error, note, onRetry }: { entry: SlotEntry; error
 }
 
 /**
- * Around every contribution component: Suspense for its lazy chunk, and an error boundary so a crash or a failed
- * chunk takes out only that contribution. Key it by whatever should reset it (the device, the configuration).
+ * Around every contribution component: Suspense for its lazy chunk (a page's is the shell's), and an error boundary
+ * so a crash or a failed chunk takes out only that contribution. Key it by whatever should reset it (the device, the configuration).
  */
 export class ExtensionBoundary extends Component<Props, State> {
   state: State = { crashed: false, error: null };
@@ -84,7 +84,9 @@ export class ExtensionBoundary extends Component<Props, State> {
   render() {
     const { entry, fallback = 'callout', frame, children } = this.props;
     const { crashed, error } = this.state;
-    if (!crashed) return <Suspense fallback={null}>{children}</Suspense>;
+    // A page suspends to the shell's boundary, which holds the previous page until this one can render (a
+    // navigation is a transition); a Suspense here would show an empty page for React's 300 ms fallback hold.
+    if (!crashed) return fallback === 'page' ? children : <Suspense fallback={null}>{children}</Suspense>;
     if (fallback === 'none') return null;
     if (fallback === 'page') return <PageCrash error={error} onRetry={this.retry} />;
     const shown =

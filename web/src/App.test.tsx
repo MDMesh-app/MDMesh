@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from './App';
 import demo from './ext/__fixtures__/demo';
@@ -128,5 +128,52 @@ describe('permission gating: the console hides what the role cannot use', () => 
 
     renderInConsole(<AppRoutes />, { user: ROLES.admin, registry: registryOf(demo), path: '/demo/admin' });
     expect(await screen.findByText('Demo page')).toBeTruthy();
+  });
+});
+
+describe('moving between pages', () => {
+  it('keeps the previous page on screen while the next page’s chunk loads, never an empty page', async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const two = defineExtension({
+      id: 'two',
+      apiVersion: 1,
+      title: 'Two pages',
+      contributions: [
+        { slot: 'route.page', id: 'one', path: '/one', component: lazyComponent(async () => ({ One: () => <h1>Page one</h1> }), 'One') },
+        {
+          slot: 'route.page',
+          id: 'two',
+          path: '/two',
+          component: lazyComponent(async () => {
+            await held;
+            return { Two: () => <h1>Page two</h1> };
+          }, 'Two'),
+        },
+        { slot: 'nav.item', id: 'two', order: 1, label: 'Two', icon: IconPulse, to: '/two' },
+      ],
+    });
+    stubApi(fleet);
+    const { container } = renderInConsole(<AppRoutes />, { registry: registryOf(two), path: '/one' });
+    expect(await screen.findByRole('heading', { name: 'Page one' })).toBeTruthy();
+    await settled();
+
+    // Every DOM change from the click on: the page area is never left empty.
+    const empty: string[] = [];
+    const watch = new MutationObserver(() => {
+      const route = container.querySelector('.v2-route');
+      if (!route?.textContent) empty.push(route ? 'empty .v2-route' : 'no .v2-route');
+    });
+    watch.observe(container, { childList: true, subtree: true, characterData: true });
+    fireEvent.click(screen.getByRole('link', { name: 'Two' }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.getByRole('heading', { name: 'Page one' })).toBeTruthy();
+
+    release();
+    expect(await screen.findByRole('heading', { name: 'Page two' })).toBeTruthy();
+    watch.disconnect();
+    expect(empty).toEqual([]);
+    expect(screen.queryByRole('heading', { name: 'Page one' })).toBeNull();
+    await settled();
   });
 });

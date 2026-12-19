@@ -76,8 +76,8 @@ those makes it fail (0.5.0 adds one). Without a transaction, it stops halfway.
 > Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
 > so a tampered database could gain superuser rights.
 
-This needs PostgreSQL 15 or newer, because before 15, `postgres` owns the `public` schema. With the install present,
-as root:
+Restoring as `mdmesh` needs PostgreSQL 15 or newer, because before 15, `postgres` owns the `public` schema. With the
+install present, as root:
 
 ```bash
 systemctl stop mdmesh-server
@@ -199,7 +199,7 @@ The SQL deletes the customer with its users, devices, configurations, applicatio
 settings and plugin data, and the agent data of its devices. It keeps the customer's rows in `plugin_audit_log`, a
 record of what the account did that nothing else reads.
 
-It runs in one transaction, so if any statement fails, nothing changes. It refuses customer 1.
+The SQL runs in one transaction, so if any statement fails, nothing changes. It refuses customer 1.
 
 1. Dump the database ([Backups and restore](#backups-and-restore)). Then, in the install directory (Docker) or as
    root (native), set up the `psql` command, which runs as the `mdmesh` role:
@@ -479,12 +479,12 @@ On Docker installs, the edge can log every request it answers; a native install 
 the client's address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the
 status, the size, how long it took and the user agent.
 
-That includes what the server's logs never see: requests the edge answers itself, such as one
+The access log also holds requests the server's logs never see: those the edge answers itself, such as one
 [your own edge rules](../DEPLOY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
 
 #### Turn the access log on
 
-It is off until you set it in `.env` and run `docker compose up -d`:
+The access log is off until you add these lines to `.env` and run `docker compose up -d`:
 
 ```bash
 EDGE_ACCESS_LOG=1
@@ -519,8 +519,8 @@ it. `access.log` holds one JSON line per request. A new file starts at 00:00 UTC
 Earlier ones are gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 × `EDGE_ACCESS_LOG_DAYS` files are
 kept in all, so a flood of requests shortens what is kept.
 
-That limits how long the log is kept and how many files it has, not how much room they take under heavy traffic. The
-files share the volume with the edge's certificates and CA: watch the free space on Docker's disk.
+These settings limit how long the log is kept and how many files it has, not how much disk space the files take under
+heavy traffic. The files share the volume with the edge's certificates and CA: watch the free space on Docker's disk.
 
 </details>
 
@@ -648,7 +648,7 @@ refused attempt isn't checked, and every limit's refusal looks the same:
 
 #### What is limited
 
-They cover, all together:
+The limits count failed sign-ins at all of these together:
 
 - the console (`/rest/public/auth/login`);
 - API clients (`/rest/public/jwt/login`);

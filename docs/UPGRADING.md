@@ -123,13 +123,13 @@ supervisor.
 `--update` moves the clone to the newest signed release tag and runs its setup.sh (see
 [DEPLOY](../DEPLOY.md#option-b--from-source-clone--build)).
 
-It needs `git`, `curl` and `openssl` 3.0+ (or an older `openssl` and `minisign`), and says which are missing before it
-does anything (Debian/Ubuntu: `sudo apt-get install git curl openssl`); as root with `--native` it installs them
-itself.
+`--update` needs `git`, `curl` and `openssl` 3.0+ (or an older `openssl` and `minisign`), and says which are missing
+before it does anything (Debian/Ubuntu: `sudo apt-get install git curl openssl`); as root with `--native` it installs
+them itself.
 
 ### From 0.4.x, or a clone ahead of the release
 
-It comes with 0.5.0: a clone from 0.4.x moves to it once with
+`--update` was added in 0.5.0: a clone from 0.4.x moves to 0.5.0 once with
 `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` ([v0.5.0](#v050)).
 
 A clone that is on `main` and already has `--update` can be ahead of the newest release: over an install, `--update`
@@ -281,15 +281,15 @@ From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier rel
 November 2026). A new major version can't open an older one's data, so an existing install moves its database once,
 with `scripts/pg-upgrade-18.sh`.
 
-### What it needs
+### What the move needs
 
-Run it in the install directory, as the user who runs `docker compose` there. It needs Docker Compose 2.3 or newer,
-and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the size of the
-PostgreSQL 14 volume (measured on the 14 volume's disk).
+Run the script in the install directory, as the user who runs `docker compose` there. The script needs Docker Compose
+2.3 or newer, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the
+size of the PostgreSQL 14 volume (measured on the 14 volume's disk).
 
 ### What the script does
 
-It:
+The script:
 
 1. checks the volumes, the compose file and the free space, and pulls the PostgreSQL 14 image the install ran and
    `postgres:18`, before it changes anything;
@@ -302,15 +302,15 @@ It:
    check that keeps PostgreSQL 18 from starting on an unfinished or out-of-date `pgdata18` (the original is kept in
    `./pg-upgrade-18/`), then starts the stack.
 
-It never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move.
+The script never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move.
 
-### If it stops part way
+### If the script stops part way
 
-If it stops part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the postgres container won't
-start on it, and running the script again starts the move over from the 14 volume.
+After an error, Ctrl-C or the machine going down, `pgdata18` has no mark: the postgres container won't start on it, and
+running the script again starts the move over from the 14 volume.
 
-It removes a `pgdata18` only when that is its own unfinished move. Next to any other `pgdata18` with data in it, or
-when Docker can't tell it what the volumes hold, it stops and changes nothing.
+The script removes a `pgdata18` only when that is its own unfinished move. Next to any other `pgdata18` with data in it,
+or when Docker can't tell it what the volumes hold, it stops and changes nothing.
 
 When it stops after the stack stopped, it says how to start it again: on a quick start `docker compose start` (or
 `docker compose up -d`, as it says); on a from-source install, `docker compose start` while the old 14 container is
@@ -318,7 +318,7 @@ still there, otherwise check out the release you ran before and run `./setup.sh`
 
 The 14 volume keeps using its disk space until you remove it (Afterwards, below).
 
-### What it doesn't move
+### What the script doesn't move
 
 Only the database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the
 restore, and changes nothing, so move those by hand.
@@ -345,9 +345,9 @@ it: put back the line as the release had it).
 
 Move the database when you can be offline for a few minutes, after the update to 0.7.0 or later.
 
-This downloads the script and the release's `docker-compose.release.yml` (whose postgres service it moves to) for the
-release in `.env`, checks the release's signed `manifest.json` against the release key, checks both files against it,
-and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
+The block below downloads the script and the release's `docker-compose.release.yml` (whose postgres service it moves to)
+for the release in `.env`, checks the release's signed `manifest.json` against the release key, checks both files
+against it, and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
 
 ```bash
 cd /path/to/install     # the directory with .env and docker-compose.yml
@@ -538,7 +538,7 @@ docker compose up -d --no-deps server caddy
 and prints `Restored.` when it committed. Anything else (an error, or no `Restored.`) means nothing changed: the
 database is as it was.
 
-It gives up after 60 seconds without a lock.
+The restore gives up after 60 seconds without a lock.
 
 **Keep the `awk` and the `DROP SCHEMA` line.** The `awk` sends the `COMMIT` only after a backup that ends like a
 complete `pg_dump` (one cut short fails with "the backup is incomplete"), and it rewrites the dump's own
@@ -568,14 +568,14 @@ Older agents report Location services unsupported, can't apply app permissions (
 while a configuration has a rule), ignore the background image, and don't get Clear PIN lockout (the console disables
 it for a device on an older agent, and the server holds it from older agents).
 
-It also works with a 0.4.0 server, which sends none of these and ignores the attempt id: an enrollment there works as
-before, it just can't be resumed.
+Agent 0.5.0 also works with a 0.4.0 server, which sends none of these and ignores the attempt id: an enrollment there
+works as before but can't be resumed.
 
 Agent 0.6.0 speaks protocol 1.12: after a long offline period it sends up to 500 kept events in a check-in and sends
 again the ones the server didn't take, and it reports how many a full buffer dropped.
 
-It also works with a 0.5.x server, which takes the first 100 of a check-in's events: the agent then sends at most 100
-at a time ([VERSIONING](../proto/VERSIONING.md)).
+Agent 0.6.0 also works with a 0.5.x server, which takes the first 100 of a check-in's events: the agent then sends at
+most 100 at a time ([VERSIONING](../proto/VERSIONING.md)).
 
 Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, and reports
 when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported.

@@ -25,7 +25,7 @@
 
 ## <a id="is-mdmesh-for-you"></a><a id="why-mdmesh"></a>■ Why MDMesh
 
-MDMesh manages the phones and tablets your organization owns: kiosks, scanners, field devices. It runs on your own
+MDMesh manages the phones and tablets your organization owns: kiosks, scanners, field devices. MDMesh runs on your own
 server, and a device enrolls by scanning a QR code.
 
 <table>
@@ -33,23 +33,23 @@ server, and a device enrolls by scanning a QR code.
 <td width="33%" align="center" valign="top">
 <img src="docs/icons/code.svg" width="43" height="32" alt=""><br>
 <b>Open source, no paid edition</b><br>
-Under Apache-2.0. Kiosk mode, app installs, location and the installers are all in it.
+Licensed under Apache-2.0. Kiosk mode, app installs, location and the installers are all included.
 </td>
 <td width="33%" align="center" valign="top">
 <img src="docs/icons/shield-check.svg" width="43" height="32" alt=""><br>
 <b>Signed updates, with rollback</b><br>
-Releases are signed. On quick-start installs, an update is one click: it backs up the database first and rolls back by itself if it fails.
+Releases are signed. On quick-start installs, you update with one click. The updater backs up the database first and rolls back automatically if the update fails.
 </td>
 <td width="33%" align="center" valign="top">
 <img src="docs/icons/history.svg" width="43" height="32" alt=""><br>
 <b>Older agents keep working</b><br>
-The agent protocol only ever adds fields, and a test in CI checks it, so devices on an older agent keep working after a server update.
+New versions of the agent protocol only add fields, and a CI test checks that. Devices on an older agent keep working after a server update.
 </td>
 </tr>
 </table>
 
-**It fits when** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
-enroll. Personal phones, work profiles and Google Play management aren't supported.
+**MDMesh fits if** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
+enroll. MDMesh doesn't support personal phones, work profiles or Google Play management.
 
 ## ■ Features
 
@@ -80,9 +80,9 @@ enroll. Personal phones, work profiles and Google Play management aren't support
 </picture>
 </p>
 
-You supply the apps as APKs. The Play Store stays on the devices, but to push a Play Store app, you add its APK.
-The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGURATIONS.md) and [kiosk mode](docs/KIOSK.md) cover
-each feature in full.
+You supply the apps as APKs. The Play Store stays on the devices, but to install a Play Store app from MDMesh, you add
+its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGURATIONS.md) and
+[kiosk mode](docs/KIOSK.md) cover each feature in full.
 
 ## ■ How it works
 
@@ -93,7 +93,7 @@ each feature in full.
 </picture>
 </p>
 
-<p align="center">You save a configuration, the server wakes its devices, and each one reports what it applied.</p>
+<p align="center">When you save a configuration, the server wakes the devices on it, and each device reports what it applied.</p>
 
 ## ■ Architecture
 
@@ -102,12 +102,14 @@ each feature in full.
   <img src="docs/readme/architecture-light.svg" alt="Architecture diagram: the console and the agents reach the server through Caddy or a Cloudflare Tunnel; the server keeps its data in PostgreSQL; the updater verifies minisign-signed releases from GitHub and applies them" width="100%">
 </picture>
 
-The server is a Java (Jersey) REST API with a PostgreSQL database. On Docker, Caddy serves the React console, passes
-API requests to the server and gets the TLS certificate, unless a Cloudflare Tunnel or your own proxy handles TLS; a
-native install serves the console from Tomcat, behind your own TLS proxy. Agents check in over REST and keep a
-WebSocket open, so the server can wake them.
+The server is a Java (Jersey) REST API with a PostgreSQL database. Agents check in over REST and keep a WebSocket open,
+so the server can wake them.
 
-<p align="center"><a href="STRUCTURE.md">STRUCTURE.md</a> maps the code, and <a href="docs/agent-architecture.md">the agent's internals</a> cover the device side.</p>
+On a Docker install, Caddy serves the React console, passes API requests to the server and gets the TLS certificate,
+unless a Cloudflare Tunnel or your own proxy handles TLS. A native install serves the console from Tomcat, behind your
+own TLS proxy.
+
+<p align="center"><a href="STRUCTURE.md">STRUCTURE.md</a> maps the code, and the <a href="docs/agent-architecture.md">agent architecture</a> page describes the agent on the device.</p>
 
 ## <a id="enroll-a-device"></a>■ Quick start
 
@@ -117,8 +119,8 @@ On a Linux host with Docker and a domain:
 bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
 ```
 
-It asks how your phones will reach the server: a Cloudflare Tunnel, your own domain, or behind a proxy you already
-run. Then it starts everything and prints the console's address and a temporary admin password.
+The script asks how your phones will reach the server: a Cloudflare Tunnel, your own domain, or behind a proxy you
+already run. Then the script starts MDMesh and prints the console's address and a temporary admin password.
 
 Sign in, open **Enroll**, and scan its QR code from a factory-reset phone. [DEPLOY.md](DEPLOY.md#which-install-is-for-me)
 covers the other installs and [enrolling devices](DEPLOY.md#first-login-and-enrolling-devices) step by step.
@@ -133,7 +135,7 @@ covers the other installs and [enrolling devices](DEPLOY.md#first-login-and-enro
 | [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) | [Users and roles](docs/USER_MANAGEMENT.md) | [Extending](web/EXTENDING.md) · [Releasing](RELEASING.md) |
 | [Testing a release candidate](docs/TESTING-RC.md) | | |
 
-What comes next is on the [roadmap](ROADMAP.md).
+Planned work is on the [roadmap](ROADMAP.md).
 
 <br>
 

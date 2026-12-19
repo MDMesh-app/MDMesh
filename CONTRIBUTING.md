@@ -229,7 +229,7 @@ cd web && npm run build          # build the SPA first
 cd ../scripts/shots && npm install && npx playwright install chromium && node capture.mjs
 ```
 
-They come out in the light theme (`node capture.mjs --theme dark` for dark).
+The screenshots come out in the light theme (`node capture.mjs --theme dark` for dark).
 
 ### Page behaviour checks
 

@@ -41,7 +41,7 @@ one question, how your phones will reach MDMesh:
 | Install | Architectures |
 |---|---|
 | Native | x86_64 and Arm64 (aarch64). |
-| Quick start, and updates from Settings → Updates | The published Docker images hold both from 0.6.0 on, and docker pulls the host's; before 0.6.0 they are x86_64 (amd64) only. |
+| Quick start, and updates from Settings → Updates | The published Docker images hold both from 0.6.0 on, and Docker pulls the one that matches the host; before 0.6.0 they are x86_64 (amd64) only. |
 | From source | Builds the images on your host from base images that cover both; CI builds them on Arm64, but doesn't test `setup.sh` there. |
 
 The 0.6.0 and later quick start stops on Arm64 before it pulls anything when asked for an earlier release
@@ -53,7 +53,7 @@ not supported.
 The quick start and from source ask for the public hostname and set `BASE_URL=https://<hostname>`. Native asks for the
 full base URL, `https://…`.
 
-Native refuses a new `http://` one ([below](#its-questions-and-options), and the
+Native refuses a new `http://` one ([below](#the-installers-questions-and-options), and the
 [rules](docs/OPERATIONS.md#base-url-and-hostname-rules)).
 
 > [!IMPORTANT]
@@ -85,11 +85,11 @@ only then runs the script with `MDMESH_VERSION` set to that release, so it insta
 )
 ```
 
-If a download or check fails, it says so and nothing runs. It runs in a subshell and removes its temporary
+If a download or check fails, the block says so and nothing runs. The block runs in a subshell and removes its temporary
 directory afterwards.
 
-This needs releases from 0.5.0 on (earlier ones don't publish `quickstart.sh`). The README's one-line command runs the
-same release asset without these checks.
+The checked install needs releases from 0.5.0 on (earlier ones don't publish `quickstart.sh`). The README's one-line
+command runs the same release asset without these checks.
 
 <details>
 <summary><b>Unchecked shortcut</b>, without minisign</summary>
@@ -110,18 +110,18 @@ not itself). It accepts only a `vX.Y.Z` release tag and stops otherwise; what pr
 
 </details>
 
-### What it needs
+### What the quick start needs
 
-It checks the release signature with OpenSSL 3.0 or newer. On a host with OpenSSL 1.1.1 (Ubuntu 20.04, RHEL/Alma/Rocky
-8, Amazon Linux 2), install `minisign` first; the quick start then uses it instead.
+The quick start checks the release signature with OpenSSL 3.0 or newer. On a host with OpenSSL 1.1.1 (Ubuntu 20.04,
+RHEL/Alma/Rocky 8, Amazon Linux 2), install `minisign` first; the quick start then uses it instead.
 
-This needs a published release whose GHCR packages (`mdmesh-server`, `mdmesh-web`, `mdmesh-supervisor`) are public.
-If they aren't, run `docker login ghcr.io` first ([RELEASING.md](RELEASING.md)).
+The quick start needs a published release whose GHCR packages (`mdmesh-server`, `mdmesh-web`, `mdmesh-supervisor`) are
+public. If they aren't, run `docker login ghcr.io` first ([RELEASING.md](RELEASING.md)).
 
-### What it asks and creates
+### What the quick start asks and creates
 
-It asks how your phones will reach MDMesh ([the three modes](#how-phones-reach-mdmesh) below), the GitHub repo and
-GHCR owner to pull from, and the hostname.
+The quick start asks how your phones will reach MDMesh ([the three modes](#how-phones-reach-mdmesh) below), the GitHub
+repo and GHCR owner to pull from, and the hostname.
 
 Then it creates `./mdmesh`, downloads the pull-only compose file and the seed, generates secrets, pulls and starts the
 stack, seeds the database, and prints the console URL and a temporary admin password.
@@ -142,7 +142,7 @@ it is read.
 A directory of yours left open (by a `0002` umask) is refused too, with the `chmod go-w` to run if nobody else could
 have changed it.
 
-### If it stops partway
+### If the quick start stops partway
 
 If the quick start stops after it wrote `.env` (an image pull, a port in use), fix the cause and run it again with
 `MDMESH_DIR` set to that directory, as it says: it finishes the install with the same `.env`.
@@ -153,7 +153,7 @@ unless you had set your own.
 > [!WARNING]
 > Don't delete that `.env` while the install's volumes exist: the database keeps the password in it.
 
-### How it checks the release
+### How the quick start checks the release
 
 Before using anything from the release, the quick start checks its `manifest.json` against the release signing key
 (minisign format, checked with `openssl` 3.0+, or with `minisign` when that is installed).
@@ -417,8 +417,9 @@ Before it moves the install to another version, setup.sh dumps the database to `
 
 ### A clone from 0.4.x
 
-It has no `--update` yet. Move it to 0.5.0 once, whether it is on `main` or on a release tag:
-`git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native: `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
+A 0.4.x clone has no `--update` yet. Move it to 0.5.0 once, whether it is on `main` or on a release tag:
+`git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
+`git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
 
 Git refuses the checkout if it would overwrite local changes, and `--update` stops on any it would carry along. From
 then on, `./setup.sh --update` is enough.
@@ -468,7 +469,7 @@ Run it as root from a clone. It is tested on Debian 12, Debian 13 and Ubuntu 24.
 installer never calls `sudo`, so on a root-only host (a Proxmox LXC container, a minimal Debian image) run
 `./setup.sh --update --native` as root.
 
-### What it needs
+### What the native install needs
 
 The only prerequisite is `git`; the rest comes from apt (`sudo ./setup.sh --update --native` first installs `curl`
 and `openssl` when they are missing, to check the release). Two runtimes the distros don't all ship are downloaded into
@@ -481,12 +482,12 @@ and `openssl` when they are missing, to check the release). Two runtimes the dis
 Both downloads are pinned for x86_64 and Arm64 (aarch64), and the apt packages the installer uses are built for both.
 CI tests the native install on x86_64.
 
-On another 64-bit architecture, install both runtimes yourself first; it is untested there.
+On another 64-bit architecture, install both runtimes yourself first; the native install is untested there.
 
 Use PostgreSQL 15 or newer, as on the tested distros. With an older one already installed, the installer
 warns: the install works, but [restoring a backup](docs/OPERATIONS.md#backups-and-restore) needs 15 or newer.
 
-### Its questions and options
+### The installer's questions and options
 
 The installer asks you to type `yes`, then asks for the base URL and the HTTP port. `-y` skips these questions (and
 answers Keep on an upgrade), and so does `--update` over an install. `-v` shows the full output:

@@ -37,7 +37,7 @@ MDMESH_VERSION=X.Y.0-rc.N bash <(curl -fsSL https://raw.githubusercontent.com/MD
 Install `minisign` first (`apt install minisign`). In your clone, put the release candidate's version on the first
 line and run the block.
 
-It checks the release candidate's signed manifest against the release key, checks that its tag is the commit the
+The block checks the release candidate's signed manifest against the release key, checks that its tag is the commit the
 manifest names, checks that commit out, and only then runs the installer. If a download or check fails, it says so and
 installs nothing.
 

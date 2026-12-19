@@ -136,7 +136,7 @@ by piling up.
   extension props, tokens and deprecations in [web/EXTENDING.md](web/EXTENDING.md); new API endpoints in the
   docs for that feature. Write links as full `https://github.com/MDMesh-app/MDMesh/blob/main/…` URLs: the GitHub
   release page doesn't resolve relative ones.
-- **Under the hood is a few lines of links**, for example "Agent protocol 1.11 ([VERSIONING](…))" and one
+- **The Under the hood section is a few lines of links**, for example "Agent protocol 1.11 ([VERSIONING](…))" and one
   Dependencies line naming the notable bumps.
 - **Upgrading and Security are never trimmed to fit.** Every step an admin must take stays, in full.
 
@@ -511,7 +511,7 @@ What the shortcut runs is therefore the commit that tag points at. The `v*` tag 
 ([setup step 4](#4-release-environment-and-tag-protection)) is what stops anyone outside its bypass list from creating,
 moving or deleting a `v*` tag.
 
-It does not protect against a bypass actor. Without the ruleset, anyone with write access could repoint a tag.
+The ruleset does not protect against a bypass actor. Without the ruleset, anyone with write access could repoint a tag.
 
 No path stops a writer who marks an older release as latest: that release is genuine and signed, so each installs it.
 

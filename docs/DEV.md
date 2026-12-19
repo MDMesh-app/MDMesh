@@ -112,9 +112,9 @@ npm install
 npm run dev          # http://localhost:5173 with hot reload, proxied to the dev stack
 ```
 
-It proxies the API routes to the dev stack's Caddy (<http://localhost:8088>); point it elsewhere with
-`VITE_DEV_PROXY_TARGET` (see `web/README.md`). It listens on every interface, so a phone on your LAN can open it.
-Run it only on a network you trust.
+The dev server proxies the API routes to the dev stack's Caddy (<http://localhost:8088>); point it elsewhere with
+`VITE_DEV_PROXY_TARGET` (see `web/README.md`). It listens on every interface, so a phone on your LAN can open it. Run it
+only on a network you trust.
 
 ## 3. Device agent (Kotlin)
 
@@ -139,12 +139,12 @@ On the dev stack, after `scripts/dev-seed.sh`:
 scripts/agent-v1-e2e.sh http://localhost:8080      # expect "RESULT: PASS=<n> FAIL=0"
 ```
 
-It plays the device with `curl`: enroll, mint a token, queue a command, check in, ack, plus the command and rollout
-scenarios. It signs in as `admin` with `ADMIN_PW` (default `admin`). If you seeded with `DEV_ADMIN_PASSWORD`, or
+The script acts as the device, with `curl`: enroll, mint a token, queue a command, check in, ack, plus the command and
+rollout scenarios. It signs in as `admin` with `ADMIN_PW` (default `admin`). If you seeded with `DEV_ADMIN_PASSWORD`, or
 are testing another server, pass that password as `ADMIN_PW=<password>`.
 
-CI runs this loop as tier T1 (see [CI](../CONTRIBUTING.md#ci)). The one step that needs a provisioned box is the
-**real on-device run**: enroll an AOSP emulator via ADB and watch a `policy.apply` land.
+CI runs this loop as tier T1 (see [CI](../CONTRIBUTING.md#ci)). The one step that needs a provisioned machine is the
+**real on-device run**: enroll an AOSP emulator via ADB and watch a `policy.apply` reach the device.
 
 ## T2 native rig (native install + upgrade)
 
@@ -154,10 +154,10 @@ tests/native/run.sh debian-12 upgrade     # scenarios: fresh, upgrade, killed, u
 T2_KILL_POINTS=mid-deploy,migrating tests/native/run.sh debian-12 killed
 ```
 
-It runs the native install ([DEPLOY.md Option C](../DEPLOY.md#option-c--native-no-docker)) in a throwaway systemd
+The rig runs the native install ([DEPLOY.md Option C](../DEPLOY.md#option-c--native-no-docker)) in a throwaway systemd
 container that looks like a fresh VPS, with the documented command:
-`sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`. An upgrade moves the checkout to the new commit and runs it
-again without `BASE_URL` and `HTTP_PORT`, which it must keep.
+`sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`. An upgrade moves the checkout to the new commit and runs it again
+without `BASE_URL` and `HTTP_PORT`, which it must keep.
 
 | Scenario | What it proves |
 |----------|----------------|
@@ -206,8 +206,8 @@ for n in server web supervisor; do docker build -f docker/$n.Dockerfile -t ghcr.
 tests/proxy-e2e/run.sh                     # phases: nginx tls proxies update (default: all)
 ```
 
-It installs the proxy mode as the quick start writes it, in a throwaway docker:dind with a registry that answers as
-ghcr.io, and puts each configuration in [`docs/proxies`](proxies/) in front. Then it checks from a client on another
+The test installs the proxy mode as the quick start writes it, in a throwaway docker:dind with a registry that answers
+as ghcr.io, and puts each configuration in [`docs/proxies`](proxies/) in front. Then it checks from a client on another
 machine:
 
 - the console and sign-in;

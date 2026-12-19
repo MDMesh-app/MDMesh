@@ -2,8 +2,8 @@
 
 <sub>[← README](README.md) · [Deploy](DEPLOY.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · **Structure** · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [ADRs](docs/adr)</sub>
 
-This is a **monorepo** for an MDM product derived from an upstream open-source MDM ([NOTICE](NOTICE)). It contains four
-cooperating planes plus shared protocol and docs.
+This repository is a **monorepo** for an MDM product derived from an upstream open-source MDM ([NOTICE](NOTICE)). It
+contains four cooperating planes plus shared protocol and docs.
 
 ```
 .
@@ -52,14 +52,13 @@ module's `detektDebug` fails on a call anywhere else in its app code. Other `Dev
 ### Server-driven commands and the capability handshake
 
 In `proto/`, the device advertises a capability matrix on check-in, and the server only issues commands the device
-advertises. The protocol is versioned and schema-evolvable so old agents degrade gracefully.
+advertises. The protocol is versioned and schema-evolvable, so old agents keep working and skip what they don't support.
 
 ## Why the existing server stays at repo root
 
-The inherited Maven project (root `pom.xml` + `common/ jwt/ notification/ plugins/ server/`) is
-mature and its build/install scripts assume these paths. Nesting it under `server/` is a
-deferred, optional cleanup — not worth the churn during foundation. New components get their
-own top-level directories.
+The inherited Maven project (root `pom.xml` + `common/ jwt/ notification/ plugins/ server/`) is mature and its
+build/install scripts assume these paths. Nesting it under `server/` is an optional cleanup, deferred because the churn
+isn't worth it yet. New components get their own top-level directories.
 
 ## Build & verify
 

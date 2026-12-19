@@ -217,7 +217,7 @@ There is no separate Save: **Save and apply** saves the configuration and sends 
 The device keeps the last configuration it applied and applies it again after a restart or an agent update, even
 without a network. Apps are installed separately from the settings, at check-in.
 
-### Which agent it needs
+### Which agent a configuration needs
 
 A configuration needs agent 0.3.0 or later. Some settings need a newer agent, as noted next to them.
 

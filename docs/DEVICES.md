@@ -7,7 +7,7 @@ what it reports and lets you act on it.
 
 ## Find a device
 
-The **Devices** page lists every device with its status. Search, filters and sorting narrow it down.
+The **Devices** page lists every device with its status. Search, filters and sorting narrow the list.
 
 The **Overview** lists the devices that need attention. Each row has a button for the next step.
 
@@ -41,8 +41,8 @@ The device page shows the location history on a map, for the last hour, 24 hours
 
 A server update doesn't update the agents. Roll a new agent version out from **Settings → Agent rollout**.
 
-It goes to a set of canary devices first. Once the canaries have updated, you promote it to the other devices
-([agent compatibility](UPGRADING.md#agent-compatibility)).
+A new agent version goes to a set of canary devices first. Once the canaries have updated, you promote it to the other
+devices ([agent compatibility](UPGRADING.md#agent-compatibility)).
 
 ## Where to go next
 

@@ -247,8 +247,8 @@ who can edit the device also get an email, at most one per device per hour
 To let staff try again now, select **Clear PIN lockout** on the device page (**Control → Remote actions → Kiosk &
 apps**; agent 0.5.0 or later). It ends the lockout and gives back the first 5 tries; the device stays in kiosk.
 
-It needs permission to edit devices and is in the audit log. Sent while the device is offline, it runs at the device's
-next check-in. To let someone out without the PIN, end kiosk from the console.
+**Clear PIN lockout** needs permission to edit devices and is recorded in the audit log. Sent while the device is
+offline, it runs at the device's next check-in. To let someone out without the PIN, end kiosk from the console.
 
 ### From the console
 

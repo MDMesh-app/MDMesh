@@ -33,7 +33,7 @@ changed, opens a PR "README images for vX.Y.Z" from `readme/vX.Y.Z` (`readme-pr`
 needs the repository setting "Allow GitHub Actions to create and approve pull requests". The PR is opened with the
 workflow token, so CI doesn't run on it until a maintainer closes and reopens it.
 
-## What it makes
+## <a id="what-it-makes"></a>What the generator makes
 
 | File | What it is | Made by |
 |---|---|---|

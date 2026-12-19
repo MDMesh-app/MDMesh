@@ -28,8 +28,9 @@
   color: var(--text-2);
 }
 
-/* ---- library table: the package under the name and the source's note under the source, so the table fits a 1280
-   window with its actions in view; "Used in" wraps before it widens the table ---- */
+/* ---- library table: the package under the name and the source's note under the source; "Used in" wraps before it
+   widens the table. Where it still doesn't fit, it leaves out Version, then Checksum, then becomes cards
+   (AppsLibrary) ---- */
 .v2 .v2-apps-lib__app {
   display: flex;
   align-items: center;
@@ -41,8 +42,15 @@
   flex-direction: column;
   min-width: 0;
 }
-/* A name, package or source note wraps in full (a package anywhere) rather than widening the table: no tooltip
-   could show a cut one on a phone. */
+/* A name wraps in full: no tooltip could show a cut one on a phone. A package or host breaks after its dots
+   (breakAfter); in a card also mid-word where one part is wider than the card, never in the table, which widens. */
+.v2 .v2-apps-lib__nameline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
 .v2 .v2-apps-lib__name {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -50,14 +58,19 @@
 }
 .v2 .v2-apps-lib__pkg {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-apps-lib__table .v2-apps-lib__text {
-  max-width: 280px;
+/* The table keeps room for a usual package and source note on one line, so it leaves out columns before it squashes
+   them; a longer package wraps after a dot rather than forcing cards. */
+.v2 .v2-apps-lib__table .v2-apps-lib__pkg {
+  min-width: 24ch;
+}
+.v2 .v2-apps-lib__table .v2-apps-lib__srcnote {
+  min-width: 18ch;
 }
 .v2 .v2-apps-lib__src {
   display: flex;
@@ -67,9 +80,8 @@
 }
 .v2 .v2-apps-lib__srcnote {
   min-width: 0;
-  max-width: 220px;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
@@ -83,25 +95,7 @@
   white-space: nowrap;
 }
 
-/* library as cards (≤ 900px): the Devices cards' pattern */
-.v2 .v2-apps-libcards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: var(--grid-gap);
-}
-.v2 .v2-apps-libcard {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--surface);
-  border: var(--hairline) solid transparent;
-  box-shadow: var(--elev-card);
-  border-radius: var(--radius-card);
-}
+/* library as cards (ui/ListView.css) */
 .v2 .v2-apps-libcard__top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -109,38 +103,8 @@
   gap: var(--space-3);
   padding: var(--card-pad);
 }
-.v2 .v2-apps-libcard__facts {
-  margin: 0;
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  background: var(--surface-sunken);
-  border-top: var(--hairline) solid var(--line-soft);
-}
-.v2 .v2-apps-libcard__facts > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: var(--space-2) var(--card-pad);
-}
-.v2 .v2-apps-libcard__facts > div:nth-child(even) {
-  border-left: var(--hairline) solid var(--line-soft);
-}
-.v2 .v2-apps-libcard__facts > div:nth-child(n + 3) {
-  border-top: var(--hairline) solid var(--line-soft);
-}
-.v2 .v2-apps-libcard__facts dt {
-  font-size: var(--text-caps);
-  line-height: var(--lh-caps);
-  color: var(--secondary);
-}
-.v2 .v2-apps-libcard__facts dd {
-  margin: 0;
-  min-width: 0;
-}
 /* A card's cell is narrow: its Used in list wraps between names instead of running past the card. */
-.v2 .v2-apps-libcard__facts .v2-apps-lib__used {
+.v2 .v2-listcard__facts .v2-apps-lib__used {
   overflow-wrap: anywhere;
 }
 

@@ -139,11 +139,9 @@
     min-height: var(--touch);
   }
 }
-/* Small phones: labels only, so a row of five (a device's sections) fits without scrolling. */
-@media (max-width: 480px) {
-  .v2 .v2-tabs__icon {
-    display: none;
-  }
+/* A row too wide for its box with its icons (a phone, the device page's column at 1024): labels only (useTabRow). */
+.v2 .v2-tabs.is-compact .v2-tabs__icon {
+  display: none;
 }
 /* Tabs past an edge scroll sideways; only an edge with more beyond it fades (useOverflowFade). */
 .v2 .v2-tabs[data-overflow='end'] {

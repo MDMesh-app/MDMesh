@@ -396,6 +396,8 @@ export function buildAppsFixtures(base) {
     [6, 'Signage Player', 'com.acme.signage', '2.7.1', 271, `${host}/files/com.acme.signage.apk`, false, null, [5]],
     [7, 'Organic Maps', 'app.organicmaps', '2025.03.02', 25030200, fdroid('app.organicmaps', 25030200), true, null, [6]],
     [8, 'Binary Eye', 'de.markusfisch.android.binaryeye', '1.63.6', 135, fdroid('de.markusfisch.android.binaryeye', 135), true, null, []],
+    // A package as long as many real ones: the library table must wrap it, not give up on the table.
+    [9, 'Field Inspections', 'com.example.enterprise.fieldservice.inspections.mobile', '3.14.0', 3140, `${host}/files/com.example.enterprise.fieldservice.inspections.mobile.apk`, true, null, []],
   ];
   const parts = (pkg, n) =>
     JSON.stringify(Array.from({ length: n }, (_, i) => ({

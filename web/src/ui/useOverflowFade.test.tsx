@@ -25,6 +25,8 @@ let widths: number[] = [];
 let pad = 0;
 /** The strip's border width: the items start inside it. */
 let border = 0;
+/** What each item's icon adds to its width: a tab row drops its icons (`is-compact`) when it doesn't fit. */
+let iconW = 0;
 const jsdomScrollTo = HTMLElement.prototype.scrollTo;
 const jsdomStyle = window.getComputedStyle.bind(window);
 /** The ResizeObservers, and what each observes: a test calls them back as a resize would. */
@@ -38,6 +40,7 @@ beforeEach(() => {
   widths = [150, 150, 150];
   pad = 0;
   border = 0;
+  iconW = 0;
   scrollLeft = 0;
   trackW = 200;
   observers = [];
@@ -45,7 +48,8 @@ beforeEach(() => {
   const index = (el: Element) => Array.from(el.parentElement?.children ?? []).indexOf(el);
   const sum = (n: number) => widths.slice(0, n).reduce((a, b) => a + b, 0);
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return isStrip(this) ? sum(widths.length) + 2 * pad : 0;
+    if (!isStrip(this)) return 0;
+    return sum(widths.length) + 2 * pad - (this.classList.contains('is-compact') ? iconW * widths.length : 0);
   });
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
     return isStrip(this) ? trackW : 0;
@@ -332,5 +336,41 @@ describe('useKeepCurrentInView', () => {
     );
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.calls[0][0]).toEqual({ left: 360 - trackW });
+  });
+});
+
+describe('a tab row too wide for its box', () => {
+  const tabs = () => (
+    <Tabs
+      items={['control', 'apps', 'location'].map((key) => ({ key, label: key, icon: <svg /> }))}
+      value="control"
+      onChange={() => undefined}
+      aria-label="Device"
+    />
+  );
+  const row = () => screen.getByRole('tablist', { name: 'Device' });
+
+  it('drops its icons while it doesn’t fit with them, and takes them back once it has the room', () => {
+    // 3 tabs of 90 (24 of it the icon): 270 with icons, 198 without, in a 240 box (the device page's column at 1024).
+    widths = [90, 90, 90];
+    iconW = 24;
+    trackW = 240;
+    render(tabs());
+    expect(row().classList.contains('is-compact')).toBe(true);
+    // Wider, though still short of the 270 the icons need: no flip back and forth.
+    trackW = 260;
+    resize(row());
+    expect(row().classList.contains('is-compact')).toBe(true);
+    trackW = 270;
+    resize(row());
+    expect(row().classList.contains('is-compact')).toBe(false);
+  });
+
+  it('keeps its icons where it fits', () => {
+    widths = [90, 90, 90];
+    iconW = 24;
+    trackW = 300;
+    render(tabs());
+    expect(row().classList.contains('is-compact')).toBe(false);
   });
 });

@@ -7,8 +7,8 @@ import { fmtDate } from '../ui/format';
 import { StatCell, StatGrid } from '../ui/Stats';
 import { TabPanel, Tabs } from '../ui/Tabs';
 import { releaseNotesUrl, type ReleaseGap } from './bundle';
-import { FRAGMENT_TYPES, sectionSize, type NotesSection } from './changelog';
-import { COUNTED, type Digest, type DigestKey, type VersionGroup } from './digest';
+import { sectionSize, type NotesSection } from './changelog';
+import { COUNTED, TITLE, type Digest, type DigestKey, type VersionGroup } from './digest';
 import { Blocks, Fold, Highlights, NotesView, Section } from './NotesView';
 
 const messages = defineMessages<{ overview: NoMessageValues; sections: NoMessageValues; folded: { title: string; count: number } }>({
@@ -22,15 +22,6 @@ const messages = defineMessages<{ overview: NoMessageValues; sections: NoMessage
 });
 
 type Tab = 'overview' | DigestKey;
-
-/** The tiles' labels, as CHANGELOG.md labels the sections. */
-const TILE: Readonly<Record<DigestKey, string>> = {
-  new: FRAGMENT_TYPES.new,
-  headsUp: FRAGMENT_TYPES['heads-up'],
-  fixes: FRAGMENT_TYPES.fixes,
-  security: FRAGMENT_TYPES.security,
-  underTheHood: FRAGMENT_TYPES['under-the-hood'],
-};
 
 /** A release's heading in a run of several: its version, then its date. */
 function VersionHeading({ version, date }: { version: string | null; date?: string | null }) {
@@ -88,7 +79,7 @@ export function ReleaseView({ gap, digest: d, onNavigate }: { gap: ReleaseGap; d
   const tiles = d.groups.some((g) => COUNTED.includes(g.key)) ? (
     <StatGrid className="v2-whatsnew__tiles">
       {COUNTED.map((key) => (
-        <StatCell key={key} label={TILE[key]} value={d.groups.find((g) => g.key === key)?.size ?? 0} />
+        <StatCell key={key} label={TITLE[key]} value={d.groups.find((g) => g.key === key)?.size ?? 0} />
       ))}
     </StatGrid>
   ) : null;

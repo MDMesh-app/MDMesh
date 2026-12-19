@@ -41,7 +41,8 @@ export const COUNTED: readonly DigestKey[] = ['new', 'headsUp', 'fixes', 'securi
 /** Up to this many counted items, a run reads flat: a patch release stays one scroll. */
 export const FLAT_UP_TO = 12;
 
-const TITLE: Readonly<Record<DigestKey, string>> = {
+/** Each group's title, as CHANGELOG.md labels the sections; the tiles use it too. */
+export const TITLE: Readonly<Record<DigestKey, string>> = {
   new: FRAGMENT_TYPES.new,
   headsUp: FRAGMENT_TYPES['heads-up'],
   fixes: FRAGMENT_TYPES.fixes,

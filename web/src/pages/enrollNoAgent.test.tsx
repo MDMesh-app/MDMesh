@@ -4,7 +4,6 @@ import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../api/updates';
 
-const LOAD = { timeout: 10_000 };
 const STATUS = {
   current: '0.6.0', latest: '0.6.1', updateAvailable: false, verified: true, channel: 'stable', checkedAt: Date.now(),
   error: null, apply: null, auto: false, applySupported: true, release: null, blocked: 'r', blockedCode: 'owner',
@@ -26,7 +25,7 @@ async function render(status: UpdateStatus) {
   const { AppRoutes } = await import('../App');
   const { renderInConsole } = await import('../test/console');
   renderInConsole(<AppRoutes />, { path: '/enroll' });
-  return within(await screen.findByRole('main', undefined, LOAD));
+  return within(await screen.findByRole('main'));
 }
 
 afterEach(() => {
@@ -37,7 +36,7 @@ afterEach(() => {
 describe('Enroll: no agent to install', () => {
   it('warns, and shows no QR code', async () => {
     const main = await render({ ...STATUS, apk: null });
-    expect(await main.findByText(/This server has no agent app to give new devices/, undefined, LOAD)).toBeTruthy();
+    expect(await main.findByText(/This server has no agent app to give new devices/)).toBeTruthy();
     expect(main.getByText('No QR code: there is no agent to install yet.')).toBeTruthy();
     expect(main.queryByRole('img', { name: /Enrollment QR code/ })).toBeNull();
     // This warning and the address one (jsdom's page is at localhost) are the page as it loads, not news: no live
@@ -51,7 +50,7 @@ describe('Enroll: no agent to install', () => {
     const main = await render({
       ...STATUS, apk: { version: '0.6.0', versionCode: 60000, sha256: 'a'.repeat(64), available: true, of: 'running' },
     });
-    expect(await main.findByText('0.6.0', undefined, LOAD)).toBeTruthy();
+    expect(await main.findByText('0.6.0')).toBeTruthy();
     expect(main.queryByText(/no agent app/)).toBeNull();
     expect(main.queryByText(/No QR code/)).toBeNull();
   });

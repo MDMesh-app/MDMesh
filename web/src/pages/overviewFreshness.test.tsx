@@ -39,7 +39,7 @@ function open(down: () => boolean = () => false) {
   return { searches: () => fetch.mock.calls.filter(([url]) => String(url).includes('/devices/search')).length };
 }
 
-const pill = (name: string) => screen.findByRole('button', { name }, { timeout: 10_000 });
+const pill = (name: string) => screen.findByRole('button', { name });
 const dot = () => document.querySelector<HTMLElement>('.v2-ov-fresh__fade');
 const ms = (el: HTMLElement, prop: string) => parseFloat(el.style.getPropertyValue(prop));
 
@@ -129,7 +129,7 @@ describe('the Overview’s freshness pill', () => {
 
   it('shows no pill when the first load fails: nothing loaded yet to be fresh or stale', async () => {
     open(() => true);
-    await within(screen.getByRole('main')).findByRole('button', { name: 'Retry' }, { timeout: 10_000 });
+    await within(screen.getByRole('main')).findByRole('button', { name: 'Retry' });
     await settled();
     expect(document.querySelector('.v2-ov-fresh')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Refresh failed' })).toBeNull();
@@ -139,7 +139,7 @@ describe('the Overview’s freshness pill', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let down = true;
     const { searches } = open(() => down);
-    await within(screen.getByRole('main')).findByRole('button', { name: 'Retry' }, { timeout: 10_000 });
+    await within(screen.getByRole('main')).findByRole('button', { name: 'Retry' });
     // Half a minute later, Retry works: the next refresh is a whole wait after it, not after the page opened.
     await later(REFRESH_MS / 2);
     down = false;

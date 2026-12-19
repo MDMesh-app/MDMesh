@@ -140,6 +140,9 @@ class StubXhr {
 /** The real setTimeout, kept from before a test's vi.useFakeTimers() (which would hold every answer). */
 const laterTask = globalThis.setTimeout.bind(globalThis);
 
+/** A test timeout for the pages that answer after several requests, which a loaded machine stretches. */
+export const SLOW = 20_000;
+
 /**
  * Wait until the page has finished loading: every API call answered and no placeholder (skeleton) left. A test ends
  * with this, or with an assertion on the loaded page, so no load is still running when the next test starts.

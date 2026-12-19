@@ -15,7 +15,6 @@ import { renderInConsole, settled, stubApi } from '../test/console';
 import { applyCssAt } from '../test/cssAt';
 import { narrowBox } from '../test/layout';
 
-const LOAD = { timeout: 10_000 };
 const SCANNER = { id: 1, name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0', type: 'app', url: 'https://cdn.example.com/scanner.apk', hasApkHash: true };
 const LEGACY = { id: 2, name: 'Legacy', pkg: 'com.acme.legacy', version: '0.9', type: 'app', url: 'https://cdn.example.com/legacy.apk', hasApkHash: true };
 /** A link with no SHA-256: devices refuse it, and the Library says so. */
@@ -52,7 +51,7 @@ const main = () => within(screen.getByRole('main'));
 
 /** The Library has loaded: its rows, every row's Used in, and every call answered. */
 async function loaded() {
-  await main().findByText('com.acme.scanner', undefined, LOAD);
+  await main().findByText('com.acme.scanner');
   await settled();
 }
 
@@ -74,7 +73,7 @@ describe('Library row actions', () => {
       more.focus();
       fireEvent.keyDown(more, { key: 'Enter' });
       fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove from library' }));
-      return within(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }, LOAD));
+      return within(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }));
     };
 
     fireEvent.click((await pick()).getByRole('button', { name: 'Cancel' }));
@@ -82,10 +81,10 @@ describe('Library row actions', () => {
     await waitFor(() => expect(document.activeElement).toBe(more));
 
     fireEvent.click((await pick()).getByRole('button', { name: 'Remove from library' }));
-    await waitFor(() => expect(main().queryByText('com.acme.scanner')).toBeNull(), LOAD);
+    await waitFor(() => expect(main().queryByText('com.acme.scanner')).toBeNull());
     const legacyRow = main().getByText('com.acme.legacy').closest('tr')!;
     await waitFor(() => expect(legacyRow.contains(document.activeElement)).toBe(true));
-    expect(await screen.findByText('Removed from Library', undefined, LOAD)).toBeTruthy();
+    expect(await screen.findByText('Removed from Library')).toBeTruthy();
     await settled();
   });
 
@@ -100,9 +99,9 @@ describe('Library row actions', () => {
     await loaded();
     fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove from library' }));
-    const dialog = within(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }, LOAD));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Remove from library' }));
-    expect(await screen.findByText('A configuration still uses this app.', undefined, LOAD)).toBeTruthy();
+    expect(await screen.findByText('A configuration still uses this app.')).toBeTruthy();
     await settled();
   });
 
@@ -137,7 +136,7 @@ describe('Library “Used in” failing to load', () => {
       if (fail) throw new Error('down');
       return id === 1 ? [link(4, 'Field Ops')] : [];
     });
-    const alert = await main().findByRole('alert', undefined, LOAD);
+    const alert = await main().findByRole('alert');
     expect(alert.textContent).toContain('Couldn’t load which configurations use these apps.');
     expect(main().getAllByRole('alert')).toHaveLength(1);
     // Until it loads, Remove stays on offer: the server's own check still refuses an app in use.
@@ -151,7 +150,7 @@ describe('Library “Used in” failing to load', () => {
     // The line stays while it asks again, so focus isn't dropped to the page.
     expect(within(alert).getByRole('button', { name: 'Retrying' })).toBe(retry);
     expect(document.activeElement).toBe(retry);
-    expect(await main().findByText('Field Ops', undefined, LOAD)).toBeTruthy();
+    expect(await main().findByText('Field Ops')).toBeTruthy();
     await settled();
     expect(main().queryByRole('alert')).toBeNull();
   });

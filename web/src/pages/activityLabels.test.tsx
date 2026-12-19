@@ -7,7 +7,6 @@ import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
 import { chooseOption } from '../test/select';
 
-const LOAD = { timeout: 10_000 };
 const NOW = Date.now();
 const MIN = 60_000;
 const DEVICES = [{ id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: NOW }];
@@ -66,8 +65,8 @@ describe('activity wording', () => {
   it('Overview: names the command and its result, labels kiosk exit and return, never shows the description', async () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { path: '/' });
-    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }, LOAD));
-    await feed.findByText('Lock: done', undefined, LOAD);
+    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }));
+    await feed.findByText('Lock: done');
     const rows = feed.getAllByRole('listitem').map((li) => li.textContent ?? '');
     expect(rows[0]).toContain('WH-1 ran a command Lock: done');
     expect(rows[1]).toContain('Install app: failed · com.acme.scan · checksum mismatch');
@@ -88,13 +87,13 @@ describe('activity wording', () => {
       return base(input, init);
     });
     renderInConsole(<AppRoutes />, { path: '/' });
-    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }, LOAD));
-    await feed.findByText('Command #1234: done', undefined, LOAD);
+    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }));
+    await feed.findByText('Command #1234: done');
     expect(feed.getByText('Command #1300: failed')).toBeTruthy();
     expect(feed.getAllByRole('listitem').length).toBe(5);
     expect(feed.getByText('With the exit PIN, on the device')).toBeTruthy();
     release();
-    await feed.findByText('Lock: done', undefined, LOAD);
+    await feed.findByText('Lock: done');
     await settled();
   });
 
@@ -102,15 +101,15 @@ describe('activity wording', () => {
     const api_ = holdHistories();
     renderInConsole(<AppRoutes />, { path: '/' });
     api_.release();
-    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }, LOAD));
-    await feed.findByText('Lock: done', undefined, LOAD);
+    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }));
+    await feed.findByText('Lock: done');
     await settled();
 
     api_.hold();
     const events = api_.calls('/events');
     returnLater(6);
-    await waitFor(() => expect(api_.calls('/events')).toBeGreaterThan(events), LOAD);
-    await waitFor(() => expect(api_.calls('/commands')).toBe(2), LOAD); // the new feed asked for the history again
+    await waitFor(() => expect(api_.calls('/events')).toBeGreaterThan(events));
+    await waitFor(() => expect(api_.calls('/commands')).toBe(2)); // the new feed asked for the history again
     expect(feed.getByText('Lock: done')).toBeTruthy();
     expect(feed.queryByText('Command #1234: done')).toBeNull();
     api_.release();
@@ -121,22 +120,22 @@ describe('activity wording', () => {
   it('Overview: a light refresh while the histories load doesn’t drop them', async () => {
     const api_ = holdHistories();
     renderInConsole(<AppRoutes />, { path: '/' });
-    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }, LOAD));
-    await feed.findByText('Command #1234: done', undefined, LOAD);
+    const feed = within(await screen.findByRole('list', { name: 'Recent activity' }));
+    await feed.findByText('Command #1234: done');
 
     const lists = api_.calls('/devices/search');
     returnLater(2);
-    await waitFor(() => expect(api_.calls('/devices/search')).toBeGreaterThan(lists), LOAD);
+    await waitFor(() => expect(api_.calls('/devices/search')).toBeGreaterThan(lists));
     api_.release();
-    await feed.findByText('Lock: done', undefined, LOAD);
+    await feed.findByText('Lock: done');
     await settled();
   });
 
   it('device Activity tab: the same wording', async () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
-    const list = within(await screen.findByRole('list', { name: 'Device events' }, LOAD));
-    await waitFor(() => expect(list.getByText('Lock: done')).toBeTruthy(), LOAD);
+    const list = within(await screen.findByRole('list', { name: 'Device events' }));
+    await waitFor(() => expect(list.getByText('Lock: done')).toBeTruthy());
     expect(list.getByText('Install app: failed · com.acme.scan · checksum mismatch')).toBeTruthy();
     expect(list.getByText('Left kiosk mode')).toBeTruthy();
     expect(list.getByText('Returned to kiosk mode')).toBeTruthy();
@@ -152,8 +151,8 @@ describe('device Events: search, kinds, details, paging', () => {
     const own = (path: string) => new URL(path, 'http://console').pathname.endsWith('/WH-1/events');
     stubApi((path, init) => (own(path) ? events : api(path, init)));
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
-    const list = await screen.findByRole('list', { name: 'Device events' }, LOAD);
-    await within(list).findByText('Lock: done', undefined, LOAD);
+    const list = await screen.findByRole('list', { name: 'Device events' });
+    await within(list).findByText('Lock: done');
     await settled();
     return list;
   }

@@ -157,7 +157,7 @@ describe('Retry apply', () => {
         headers: { 'Content-Type': 'application/json' },
       });
     });
-    expect(await screen.findByText('App permission rules not applied', undefined, { timeout: 10_000 })).toBeTruthy();
+    expect(await screen.findByText('App permission rules not applied')).toBeTruthy();
     expect(screen.getByText(/except its app permission rules, which its agent can’t apply/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Settings → Updates' })).toBeTruthy();
     expect(screen.queryByText('Configuration out of sync')).toBeNull();

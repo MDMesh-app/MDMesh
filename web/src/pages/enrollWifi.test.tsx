@@ -8,8 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
 
-const LOAD = { timeout: 10_000 };
-
 describe('Enroll: a Wi-Fi that stays out of the code', () => {
   it('says why in a live region, and describes the password and security fields with it', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
@@ -19,20 +17,20 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
       return null;
     });
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
+    const main = within(await screen.findByRole('main'));
 
-    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
+    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }));
     fireEvent.change(main.getByLabelText('Network name'), { target: { value: 'Office' } });
 
     const password = main.getByLabelText('Wi-Fi password');
-    await waitFor(() => expect(password.getAttribute('aria-describedby')).toBe('v2-enroll-wifi-issue'), LOAD);
+    await waitFor(() => expect(password.getAttribute('aria-describedby')).toBe('v2-enroll-wifi-issue'));
     const note = document.getElementById('v2-enroll-wifi-issue');
     expect(note?.textContent).toMatch(/Enter the Wi-Fi password/);
     expect(note?.closest('[role="status"]')).not.toBeNull();
     expect(main.getByLabelText('Security').getAttribute('aria-describedby')?.split(' ')).toContain('v2-enroll-wifi-issue');
 
     fireEvent.change(password, { target: { value: 'long-enough-1' } });
-    await waitFor(() => expect(password.getAttribute('aria-describedby')).toBeNull(), LOAD);
+    await waitFor(() => expect(password.getAttribute('aria-describedby')).toBeNull());
     // The same live region now carries the warning that the password is in the code.
     expect(document.getElementById('v2-enroll-wifi-issue')).toBeNull();
     expect(main.getByText(/The password is written into the QR code/).closest('[role="status"]')).not.toBeNull();
@@ -47,18 +45,18 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
       return null;
     });
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
+    const main = within(await screen.findByRole('main'));
 
-    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
+    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }));
     fireEvent.change(main.getByLabelText('Network name'), { target: { value: 'Office' } });
     chooseOption(main.getByLabelText('Security'), { value: 'NONE' });
     // Open: nothing to say, but the region stays (an empty status node, not a removed one).
     const region = within(document.getElementById('v2-enroll-wifi-fields')!).getByRole('status');
-    await waitFor(() => expect(region.textContent).toBe(''), LOAD);
+    await waitFor(() => expect(region.textContent).toBe(''));
     expect(region.getAttribute('role')).toBe('status');
 
     chooseOption(main.getByLabelText('Security'), { value: 'WPA' });
-    await waitFor(() => expect(region.textContent).toMatch(/Enter the Wi-Fi password/), LOAD);
+    await waitFor(() => expect(region.textContent).toMatch(/Enter the Wi-Fi password/));
     expect(document.getElementById('v2-enroll-wifi-issue')).toBe(region);
     expect(region.isConnected).toBe(true);
     await settled();
@@ -72,8 +70,8 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
       return null;
     });
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
-    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
+    const main = within(await screen.findByRole('main'));
+    fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }));
     const security = main.getByLabelText('Security');
     expect(security.textContent).toBe('WPA / WPA2');
     fireEvent.click(security);

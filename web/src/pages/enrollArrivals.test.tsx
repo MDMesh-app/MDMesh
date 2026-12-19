@@ -6,7 +6,6 @@ import { AppRoutes } from '../App';
 import { ARRIVALS_POLL_MS, ARRIVALS_WATCH_MS } from '../enroll/arrivals';
 import { renderInConsole, settled, stubApi } from '../test/console';
 
-const LOAD = { timeout: 10_000 };
 const CREATED = 1_700_000_000_000;
 
 function api(devices: () => unknown[]) {
@@ -33,9 +32,9 @@ describe('Enroll: devices enrolled while the page is open', () => {
       ]),
     );
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
+    const main = within(await screen.findByRole('main'));
 
-    const link = await main.findByRole('link', { name: 'new-1' }, LOAD);
+    const link = await main.findByRole('link', { name: 'new-1' });
     expect(link.closest('li')?.textContent).toContain('Enrolled, getting its configuration');
     expect(main.queryByRole('link', { name: 'old-1' })).toBeNull();
   });
@@ -43,8 +42,8 @@ describe('Enroll: devices enrolled while the page is open', () => {
   it('says it is waiting while no device has enrolled', async () => {
     stubApi(api(() => []));
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
-    await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy(), LOAD);
+    const main = within(await screen.findByRole('main'));
+    await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy());
     await settled();
   });
 });
@@ -53,9 +52,9 @@ describe('Enroll: what a screen reader hears about arrivals', () => {
   it('announces a new device once, in a live region apart from the list', async () => {
     stubApi(api(() => [{ number: 'new-1', enrollTime: Date.now(), lastUpdate: Date.now() }]));
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
+    const main = within(await screen.findByRole('main'));
 
-    const link = await main.findByRole('link', { name: 'new-1' }, LOAD);
+    const link = await main.findByRole('link', { name: 'new-1' });
     // The list is not live: a look every 5 s would re-read it.
     expect(link.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
     expect(main.getByRole('list', { name: 'Enrolled while this page is open' })).toBeTruthy();
@@ -65,7 +64,6 @@ describe('Enroll: what a screen reader hears about arrivals', () => {
         expect(main.getAllByRole('status').some((s) => s.textContent === 'new-1: Enrolled, getting its configuration.')).toBe(
           true,
         ),
-      LOAD,
     );
   });
 });
@@ -102,25 +100,25 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
       }),
     );
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    const main = within(await screen.findByRole('main', undefined, LOAD));
-    await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy(), LOAD);
-    await waitFor(() => expect(looks).toBeGreaterThan(0), LOAD);
+    const main = within(await screen.findByRole('main'));
+    await waitFor(() => expect(main.getByText(/No device yet/)).toBeTruthy());
+    await waitFor(() => expect(looks).toBeGreaterThan(0));
 
     await afterWatch();
-    await waitFor(() => expect(said()).toEqual([STOP]), LOAD);
+    await waitFor(() => expect(said()).toEqual([STOP]));
     const first = saidNodes()[0];
 
     fireEvent.click(main.getByRole('button', { name: 'Look again' }));
     // Look again goes away: focus lands on the list's heading, not on the page.
     expect(document.activeElement).toBe(main.getByRole('heading', { level: 2, name: 'Enrolled while this page is open' }));
     // The old news is gone, so browse mode doesn't find a stop that no longer holds.
-    await waitFor(() => expect(said()).toEqual([]), LOAD);
-    await waitFor(() => expect(main.queryByRole('button', { name: 'Look again' })).toBeNull(), LOAD);
+    await waitFor(() => expect(said()).toEqual([]));
+    await waitFor(() => expect(main.queryByRole('button', { name: 'Look again' })).toBeNull());
     const looked = looks;
-    await waitFor(() => expect(looks).toBeGreaterThan(looked), LOAD);
+    await waitFor(() => expect(looks).toBeGreaterThan(looked));
 
     await afterWatch();
-    await waitFor(() => expect(said()).toEqual([STOP]), LOAD);
+    await waitFor(() => expect(said()).toEqual([STOP]));
     // A new node: a live region reads an addition, not a text that stayed the same.
     const second = saidNodes()[0];
     expect(second).not.toBe(first);
@@ -145,15 +143,15 @@ describe('Enroll: each piece of arrival news is read, repeats too', () => {
       ]),
     );
     renderInConsole(<AppRoutes />, { path: '/enroll' });
-    await screen.findByRole('main', undefined, LOAD);
+    await screen.findByRole('main');
     // Both in one look: counted, not named one by one.
-    await waitFor(() => expect(said()).toEqual(['2 devices enrolled.']), LOAD);
+    await waitFor(() => expect(said()).toEqual(['2 devices enrolled.']));
 
     checkedIn = 1;
     await poll();
-    await waitFor(() => expect(said()).toContain('Scanner: Online.'), LOAD);
+    await waitFor(() => expect(said()).toContain('Scanner: Online.'));
     checkedIn = 2;
     await poll();
-    await waitFor(() => expect(said().filter((t) => t === 'Scanner: Online.')).toHaveLength(2), LOAD);
+    await waitFor(() => expect(said().filter((t) => t === 'Scanner: Online.')).toHaveLength(2));
   });
 });

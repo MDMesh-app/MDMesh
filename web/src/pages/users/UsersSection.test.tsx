@@ -764,7 +764,7 @@ describe('Users & roles administration', () => {
       if (init?.method === 'DELETE') others.splice(0, 1);
       return base(input, init);
     });
-    await screen.findByRole('button', { name: 'More actions for operator' }, { timeout: 10_000 });
+    await screen.findByRole('button', { name: 'More actions for operator' });
     await settled();
     await rowAction('operator', 'Delete');
     const dialog = within(await screen.findByRole('alertdialog'));
@@ -790,7 +790,7 @@ describe('Users & roles administration', () => {
       }
       return base(input, init);
     });
-    await screen.findByRole('button', { name: 'More actions for operator' }, { timeout: 10_000 });
+    await screen.findByRole('button', { name: 'More actions for operator' });
     await settled();
     await rowAction('operator', 'Delete');
     const dialog = within(await screen.findByRole('alertdialog'));
@@ -808,7 +808,7 @@ describe('Users & roles administration', () => {
 
   it('a cancelled delete clears the caller’s password, and focus returns to the row’s "…"', async () => {
     open();
-    await screen.findByRole('button', { name: 'More actions for operator' }, { timeout: 10_000 });
+    await screen.findByRole('button', { name: 'More actions for operator' });
     await settled();
     await rowAction('operator', 'Delete');
     let dialog = within(await screen.findByRole('alertdialog'));
@@ -833,7 +833,7 @@ describe('Users & roles administration', () => {
       else if (deleted && String(input).includes('/users/all')) return new Response('', { status: 500 });
       return base(input, init);
     });
-    await screen.findByRole('button', { name: 'More actions for operator' }, { timeout: 10_000 });
+    await screen.findByRole('button', { name: 'More actions for operator' });
     await settled();
     await rowAction('operator', 'Delete');
     const dialog = within(await screen.findByRole('alertdialog'));

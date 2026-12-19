@@ -9,7 +9,6 @@ import type { NewDevicesSetting } from '../../api/configurations';
 import { renderInConsole, ROLES, settled, stubApi } from '../../test/console';
 import { chooseOption, selectValue } from '../../test/select';
 
-const LOAD = { timeout: 10_000 };
 const CONFIGS = [
   { id: 7, name: 'Warehouse' },
   { id: 8, name: 'Lobby' },
@@ -64,7 +63,7 @@ function open(path: string, setting: Partial<NewDevicesSetting> | null, user: Au
 
 const puts = (fetch: ReturnType<typeof stubApi>) =>
   fetch.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body)));
-const select = () => screen.findByRole('combobox', { name: 'Configuration for new devices' }, LOAD);
+const select = () => screen.findByRole('combobox', { name: 'Configuration for new devices' });
 
 describe('Settings: the configuration for new devices', () => {
   it('shows the server’s, and someone with Settings access changes it there', async () => {
@@ -120,8 +119,6 @@ describe('Settings: the configuration for new devices', () => {
     expect(
       await screen.findByText(
         'The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page.',
-        undefined,
-        LOAD,
       ),
     ).toBeTruthy();
     expect(screen.queryByText('error.configuration.not.found')).toBeNull();
@@ -175,7 +172,7 @@ describe('Settings: the configuration for new devices', () => {
   it('shows no choice while it loads', async () => {
     let release!: () => void;
     open('/settings', { configurationId: 7, name: 'Warehouse' }, ROLES.admin, new Promise<void>((r) => (release = r)));
-    expect(await screen.findByText(/Codes made with the server default/, undefined, LOAD)).toBeTruthy();
+    expect(await screen.findByText(/Codes made with the server default/)).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Configuration for new devices' })).toBeNull();
     release();
     await waitFor(() => expect(selectValue(screen.getByRole('combobox', { name: 'Configuration for new devices' }))).toBe('7'));
@@ -184,14 +181,14 @@ describe('Settings: the configuration for new devices', () => {
 
   it('shows no choice when it couldn’t load it', async () => {
     open('/settings', null);
-    expect(await screen.findByText('Couldn’t load it.', { exact: false }, LOAD)).toBeTruthy();
+    expect(await screen.findByText('Couldn’t load it.', { exact: false })).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Configuration for new devices' })).toBeNull();
     await settled();
   });
 
   it('says an install with several customers has none', async () => {
     open('/settings', { available: false });
-    expect(await screen.findByText(/An install with several customers has none/, undefined, LOAD)).toBeTruthy();
+    expect(await screen.findByText(/An install with several customers has none/)).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Configuration for new devices' })).toBeNull();
     await settled();
   });
@@ -199,7 +196,7 @@ describe('Settings: the configuration for new devices', () => {
   it('offers what this browser used to pre-select on Enroll, and forgets it once used', async () => {
     localStorage.setItem(OLD_PICK, '8');
     const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
-    const nudge = await screen.findByText(/This browser used to pre-select Lobby on Enroll/, undefined, LOAD);
+    const nudge = await screen.findByText(/This browser used to pre-select Lobby on Enroll/);
     fireEvent.click(within(nudge.parentElement!).getByRole('button', { name: 'Use Lobby for new devices' }));
     await waitFor(() => expect(puts(fetch)).toEqual([{ configurationId: 8 }]));
     await waitFor(() => expect(screen.queryByText(/This browser used to pre-select/)).toBeNull());
@@ -212,7 +209,7 @@ describe('Settings: the configuration for new devices', () => {
     let release!: () => void;
     saving = new Promise<void>((r) => (release = r));
     const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
-    const nudge = await screen.findByText(/This browser used to pre-select Lobby on Enroll/, undefined, LOAD);
+    const nudge = await screen.findByText(/This browser used to pre-select Lobby on Enroll/);
     const box = await select();
     chooseOption(box, 'None (codes must name a configuration)');
     await waitFor(() => expect(box.getAttribute('aria-busy')).toBe('true'));
@@ -234,12 +231,12 @@ describe('Settings: the configuration for new devices', () => {
 });
 
 describe('Enroll: the first configuration option', () => {
-  const box = () => within(screen.getByRole('main')).findByRole('combobox', { name: 'Configuration' }, LOAD);
+  const box = () => within(screen.getByRole('main')).findByRole('combobox', { name: 'Configuration' });
 
   it('names the server default', async () => {
     open('/enroll', { configurationId: 7, name: 'Warehouse' });
     const configuration = await box();
-    await waitFor(() => expect(configuration.textContent).toMatch(/Server default: Warehouse/), LOAD);
+    await waitFor(() => expect(configuration.textContent).toMatch(/Server default: Warehouse/));
     expect(selectValue(configuration)).toBe('');
     await settled();
   });
@@ -247,7 +244,7 @@ describe('Enroll: the first configuration option', () => {
   it('says there is none, and starts on a configuration instead', async () => {
     const fetch = open('/enroll', { configurationId: null });
     const configuration = await box();
-    await waitFor(() => expect(selectValue(configuration)).toBe('8'), LOAD);
+    await waitFor(() => expect(selectValue(configuration)).toBe('8'));
     fireEvent.click(configuration);
     expect(screen.getByRole('option', { name: 'No server default' }).getAttribute('aria-disabled')).toBe('true');
     const mint = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/agent/v1/token') && init?.method === 'POST');

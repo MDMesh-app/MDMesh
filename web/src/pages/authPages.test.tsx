@@ -98,7 +98,6 @@ describe('Sign in', () => {
 
 /** The footer's connection line: `host · Connected`. */
 const connection = () => document.querySelector('.v2-auth-conn')?.textContent;
-const LOAD = { timeout: 10_000 };
 
 describe('Sign in: after a failure', () => {
   it('puts focus back in the password, selected, to type it again', async () => {
@@ -124,7 +123,7 @@ describe('Sign in: after a failure', () => {
       });
     });
     renderInConsole(<LoginPage />, { user: null, path: '/login' });
-    await waitFor(() => expect(connection()).toMatch(/ · Connected$/), LOAD);
+    await waitFor(() => expect(connection()).toMatch(/ · Connected$/));
 
     up = false;
     signInWith('admin', 'secret');

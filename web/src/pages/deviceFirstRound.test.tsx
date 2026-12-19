@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
 
-const LOAD = { timeout: 10_000 };
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 
 describe('the device page before its first state report', () => {
@@ -28,7 +27,7 @@ describe('the device page before its first state report', () => {
       return base(input, init);
     });
     renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}` });
-    const actions = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    const actions = within(await screen.findByRole('region', { name: 'Remote actions' }));
     const rail = within(screen.getByRole('complementary', { name: 'Device' }));
     expect(rail.queryByText('No fix reported yet')).toBeNull();
     expect(actions.queryByRole('button', { name: 'Clear PIN lockout' })).toBeNull();
@@ -62,9 +61,9 @@ describe('the device page before its first state report', () => {
       return base(input, init);
     });
     renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}` });
-    const actions = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    const actions = within(await screen.findByRole('region', { name: 'Remote actions' }));
     // The state round is in: the row says why there is no Clear PIN lockout.
-    await actions.findByText(/Clear PIN lockout needs agent/, undefined, LOAD);
+    await actions.findByText(/Clear PIN lockout needs agent/);
     const rail = within(screen.getByRole('complementary', { name: 'Device' }));
     expect(rail.queryByText('No fix reported yet')).toBeNull();
 

@@ -5,10 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { chooseOption } from '../test/select';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
-
-const LOAD = { timeout: 10_000 };
-const SLOW = 20_000;
+import { renderInConsole, settled, SLOW, stubApi } from '../test/console';
 
 /** Mints tokens tok-1, tok-2, … for the asked devices; `revoke` answers revoke-all. */
 function api(revoke: unknown = { revoked: 2 }) {
@@ -32,15 +29,15 @@ const main = () => within(screen.getByRole('main'));
 
 async function openEnroll(fetch: ReturnType<typeof stubApi>) {
   renderInConsole(<AppRoutes />, { path: '/enroll' });
-  await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(1), LOAD);
-  await main().findByRole('button', { name: 'New code' }, LOAD);
+  await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(1));
+  await main().findByRole('button', { name: 'New code' });
   await settled();
 }
 
 async function chooseBatch(fetch: ReturnType<typeof stubApi>) {
   chooseOption(main().getByRole('combobox', { name: 'Devices' }), { value: '25' });
-  await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(2), LOAD);
-  await main().findByText('Up to 25 devices, then it stops working', undefined, LOAD);
+  await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(2));
+  await main().findByText('Up to 25 devices, then it stops working');
   await settled();
 }
 
@@ -52,20 +49,20 @@ describe('Enroll: codes for a batch', () => {
     expect(main().queryByText(/you replaced still works/)).toBeNull();
 
     fireEvent.click(main().getByRole('button', { name: 'New code' }));
-    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(3), LOAD);
-    const notice = await main().findByText(/The code for a batch you replaced still works until/, undefined, LOAD);
+    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(3));
+    const notice = await main().findByText(/The code for a batch you replaced still works until/);
 
     fireEvent.click(within(notice.closest('.v2-callout') ?? notice).getByRole('button', { name: 'Stop all codes' }));
     const dialog = within(await screen.findByRole('alertdialog', { name: 'Stop all enrollment codes?' }));
     expect(posts(fetch, '/agent/v1/token/revoke-all')).toHaveLength(0);
     fireEvent.click(dialog.getByRole('button', { name: 'Stop all codes' }));
 
-    await waitFor(() => expect(posts(fetch, '/agent/v1/token/revoke-all')).toHaveLength(1), LOAD);
-    expect(await screen.findByText('2 codes stopped working. A new code is ready.', undefined, LOAD)).toBeTruthy();
+    await waitFor(() => expect(posts(fetch, '/agent/v1/token/revoke-all')).toHaveLength(1));
+    expect(await screen.findByText('2 codes stopped working. A new code is ready.')).toBeTruthy();
     // The shown code was stopped too: a new one is made for the same choices.
-    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(4), LOAD);
+    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(4));
     expect(JSON.parse(String(posts(fetch, '/agent/v1/token')[3][1]?.body))).toMatchObject({ maxUses: 25 });
-    await waitFor(() => expect(main().queryByText(/you replaced still works/)).toBeNull(), LOAD);
+    await waitFor(() => expect(main().queryByText(/you replaced still works/)).toBeNull());
     await settled();
   }, SLOW);
 
@@ -73,8 +70,8 @@ describe('Enroll: codes for a batch', () => {
     const fetch = stubApi(api());
     await openEnroll(fetch);
     fireEvent.click(main().getByRole('button', { name: 'New code' }));
-    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(2), LOAD);
-    await main().findByRole('button', { name: 'New code' }, LOAD);
+    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(2));
+    await main().findByRole('button', { name: 'New code' });
     expect(main().queryByText(/you replaced still work/)).toBeNull();
   }, SLOW);
 
@@ -83,11 +80,11 @@ describe('Enroll: codes for a batch', () => {
     await openEnroll(fetch);
     await chooseBatch(fetch);
     chooseOption(main().getByRole('combobox', { name: 'Devices' }), { value: '100' });
-    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(3), LOAD);
+    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(3));
     await settled();
     chooseOption(main().getByRole('combobox', { name: 'Devices' }), { value: '10' });
-    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(4), LOAD);
-    expect(await main().findByText(/The 2 codes for a batch you replaced still work until/, undefined, LOAD)).toBeTruthy();
+    await waitFor(() => expect(posts(fetch, '/agent/v1/token')).toHaveLength(4));
+    expect(await main().findByText(/The 2 codes for a batch you replaced still work until/)).toBeTruthy();
     await settled();
   }, SLOW);
 
@@ -101,7 +98,7 @@ describe('Enroll: codes for a batch', () => {
     fireEvent.click(main().getByRole('button', { name: 'Stop all codes' }));
     const dialog = within(await screen.findByRole('alertdialog', { name: 'Stop all enrollment codes?' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Stop all codes' }));
-    expect(await dialog.findByText(/This server can.t stop codes/, undefined, LOAD)).toBeTruthy();
+    expect(await dialog.findByText(/This server can.t stop codes/)).toBeTruthy();
     expect(posts(fetch, '/agent/v1/token')).toHaveLength(1);
     vi.unstubAllGlobals();
   }, SLOW);
@@ -118,7 +115,7 @@ describe('Enroll: no configuration for new devices', () => {
     );
     renderInConsole(<AppRoutes />, { path: '/enroll' });
     const said = /no configuration for new devices. Choose a configuration above, or set one on Settings/;
-    expect(await main().findByText(said, undefined, LOAD)).toBeTruthy();
+    expect(await main().findByText(said)).toBeTruthy();
     await settled();
   }, SLOW);
 });

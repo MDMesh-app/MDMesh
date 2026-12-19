@@ -5,12 +5,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { renderInConsole, settled, SLOW, stubApi } from '../test/console';
 
-// The pages answer after several requests, which a loaded machine stretches: generous waits for the data, and test
-// timeouts to match (a test that times out keeps clicking in the next one's page).
-const LOAD = { timeout: 10_000 };
-const SLOW = 20_000;
 const NOW = Date.now();
 const HOUR = 3600_000;
 const DEVICES = [
@@ -78,13 +74,12 @@ const posts = (fetch: ReturnType<typeof stubApi>, suffix: string) =>
 describe('wiped devices on Devices', () => {
   it('leaves them out of All, its counts and the bulk actions, and lists them under Wiped', async () => {
     open('/devices');
-    await main().findByRole('link', { name: /Front desk/ }, LOAD);
+    await main().findByRole('link', { name: /Front desk/ });
     await waitFor(
       () =>
         expect(statusFilter().getAllByRole('radio').map((r) => r.textContent)).toEqual([
           'All 3', 'Online 1', 'Needs attention 1', 'Offline 1', 'Wiped 1',
         ]),
-      LOAD,
     );
     expect(table().queryByRole('link', { name: /Old scanner/ })).toBeNull();
     expect(document.querySelector('.v2-pagehead')?.textContent).toContain('1 of 3 online now');
@@ -94,7 +89,7 @@ describe('wiped devices on Devices', () => {
     expect((await screen.findByRole('region', { name: 'Selection' })).textContent).toContain('3 selected');
 
     fireEvent.click(statusFilter().getByRole('radio', { name: /^Wiped/ }));
-    await waitFor(() => expect(here).toBe('/devices?status=wiped'), LOAD);
+    await waitFor(() => expect(here).toBe('/devices?status=wiped'));
     expect(table().getAllByRole('link').map((l) => l.textContent)).toEqual([expect.stringContaining('Old scanner')]);
     expect(table().getByText('Wiped 1m ago')).toBeTruthy();
     // No checkboxes, so no bulk bar: the selection made under All is gone too.
@@ -116,16 +111,16 @@ describe('wiped devices on Devices', () => {
       { id: 4, number: 'WH-4', description: 'Re-enrolled', lastUpdate: NOW, hardwareId: 'hw-1' },
     ] as typeof DEVICES;
     open('/devices', null, twins);
-    await main().findByRole('link', { name: /Re-enrolled/ }, LOAD);
+    await main().findByRole('link', { name: /Re-enrolled/ });
     await settled();
     expect(main().queryByRole('button', { name: /^Duplicates/ })).toBeNull();
   }, SLOW);
 
   it('says where a search’s wiped match is when All shows nothing', async () => {
     open('/devices');
-    await main().findByRole('link', { name: /Front desk/ }, LOAD);
+    await main().findByRole('link', { name: /Front desk/ });
     fireEvent.change(main().getByRole('searchbox', { name: 'Search devices' }), { target: { value: 'WH-9' } });
-    expect(await main().findByText('Wiped devices show under Wiped.', undefined, LOAD)).toBeTruthy();
+    expect(await main().findByText('Wiped devices show under Wiped.')).toBeTruthy();
     await settled();
   }, SLOW);
 });
@@ -137,8 +132,8 @@ describe('what a sync says', () => {
     ['an older server, which does not say', null, 'Sync requested', 'ok'],
   ])('on the Devices list, for %s', async (_, answer, title, kind) => {
     open('/devices', answer);
-    fireEvent.click(await main().findByRole('button', { name: 'Sync now: WH-3' }, LOAD));
-    expect(await screen.findByText(title, undefined, LOAD)).toBeTruthy();
+    fireEvent.click(await main().findByRole('button', { name: 'Sync now: WH-3' }));
+    expect(await screen.findByText(title)).toBeTruthy();
     expect(toastOf(title)?.classList.contains(kind)).toBe(true);
     if (kind === 'warn') expect(screen.getByText('It syncs at its next check-in.')).toBeTruthy();
     await settled();
@@ -146,18 +141,18 @@ describe('what a sync says', () => {
 
   it('after a command from the row menu, says when the device will get it', async () => {
     open('/devices', { connected: false });
-    fireEvent.click(await main().findByRole('button', { name: 'More actions for WH-3' }, LOAD));
+    fireEvent.click(await main().findByRole('button', { name: 'More actions for WH-3' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Lock' }));
-    expect(await screen.findByText('Lock queued', undefined, LOAD)).toBeTruthy();
-    expect(await screen.findByText('WH-3 isn’t connected right now', undefined, LOAD)).toBeTruthy();
+    expect(await screen.findByText('Lock queued')).toBeTruthy();
+    expect(await screen.findByText('WH-3 isn’t connected right now')).toBeTruthy();
     expect(screen.getByText('It gets the command at its next check-in.')).toBeTruthy();
     await settled();
   }, SLOW);
 
   it('on the Overview’s Sync now', async () => {
     open('/', { connected: false });
-    fireEvent.click(await main().findByRole('button', { name: 'Sync now: Front desk' }, LOAD));
-    expect(await screen.findByText('WH-1 isn’t connected right now', undefined, LOAD)).toBeTruthy();
+    fireEvent.click(await main().findByRole('button', { name: 'Sync now: Front desk' }));
+    expect(await screen.findByText('WH-1 isn’t connected right now')).toBeTruthy();
     expect(screen.queryByText('Sync requested')).toBeNull();
   }, SLOW);
 
@@ -165,10 +160,10 @@ describe('what a sync says', () => {
     'on the device page’s Sync now',
     async () => {
       open('/devices/WH-1', { connected: false });
-      const actions = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-      await waitFor(() => expect(actions.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false), LOAD);
+      const actions = within(await screen.findByRole('toolbar', { name: 'Quick actions' }));
+      await waitFor(() => expect(actions.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false));
       fireEvent.click(actions.getByRole('button', { name: 'Sync now' }));
-      expect(await screen.findByText('WH-1 isn’t connected right now', undefined, LOAD)).toBeTruthy();
+      expect(await screen.findByText('WH-1 isn’t connected right now')).toBeTruthy();
       expect(toastOf('WH-1 isn’t connected right now')?.classList.contains('warn')).toBe(true);
       await settled();
     },
@@ -179,8 +174,8 @@ describe('what a sync says', () => {
 describe('wiped devices on the Overview', () => {
   it('counts them beside the total, not as offline, and never lists them as needing attention', async () => {
     open('/');
-    const list = within(await main().findByRole('table', { name: 'Devices that need attention' }, LOAD));
-    await list.findByText(/Front desk/, undefined, LOAD);
+    const list = within(await main().findByRole('table', { name: 'Devices that need attention' }));
+    await list.findByText(/Front desk/);
     expect(list.getByText(/Back office/)).toBeTruthy();
     expect(list.queryByText(/Old scanner/)).toBeNull();
     const offline = main().getByRole('link', { name: /^Offline/ });
@@ -190,7 +185,7 @@ describe('wiped devices on the Overview', () => {
 
   it('says so when every device was wiped, not that every device is online', async () => {
     open('/', null, DEVICES.filter((d) => d.wipedAt != null));
-    await main().findByText('No active devices', undefined, LOAD);
+    await main().findByText('No active devices');
     await settled();
     expect(main().getAllByText('Every enrolled device was wiped.').length).toBeGreaterThan(0);
     expect(main().queryByText(/Every device is online/)).toBeNull();
@@ -216,7 +211,7 @@ describe('a configuration with only wiped devices', () => {
 
   it('says so on its card, and Delete warns before the server refuses', async () => {
     openWith('/configurations', WIPED_ONLY);
-    await main().findByText('Used only by 1 wiped device', undefined, LOAD);
+    await main().findByText('Used only by 1 wiped device');
     expect(main().queryByText('Not used by any device yet')).toBeNull();
     fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
@@ -228,14 +223,14 @@ describe('a configuration with only wiped devices', () => {
 
   it('says so in the editor, links to the wiped device, and Delete warns there too', async () => {
     openWith('/configurations/3', WIPED_ONLY);
-    const link = await main().findByRole('link', { name: '1 wiped device' }, LOAD);
+    const link = await main().findByRole('link', { name: '1 wiped device' });
     expect(link.getAttribute('href')).toBe('/devices?status=wiped&config=3');
     expect(link.parentElement?.textContent).toMatch(/^Used only by 1 wiped device\.$/);
     expect(main().queryByText(/Not used by any device yet/)).toBeNull();
     fireEvent.change(main().getByRole('textbox', { name: /Description/ }), { target: { value: 'Old scanners' } });
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Unsaved changes' }).textContent).toMatch(/Used only by 1 wiped device\./), LOAD);
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Unsaved changes' }).textContent).toMatch(/Used only by 1 wiped device\./));
     expect(screen.queryByText(/No device uses this configuration yet/)).toBeNull();
-    fireEvent.click(await main().findByRole('button', { name: 'Delete' }, LOAD));
+    fireEvent.click(await main().findByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(WHOLE);
     expect(dialog.textContent).toMatch(FILTER);
@@ -244,7 +239,7 @@ describe('a configuration with only wiped devices', () => {
 
   it('counts wiped devices alongside live ones in the Delete warning', async () => {
     openWith('/configurations', [{ ...WIPED_ONLY[0], total: 2, inSync: 2 }]);
-    await main().findByText('All 2 in sync', undefined, LOAD);
+    await main().findByText('All 2 in sync');
     fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -255,7 +250,7 @@ describe('a configuration with only wiped devices', () => {
 
   it('leaves the Delete dialog without a warning when nothing uses it, and on an older server', async () => {
     openWith('/configurations', []);
-    await main().findByText('Not used by any device yet', undefined, LOAD);
+    await main().findByText('Not used by any device yet');
     fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -274,17 +269,17 @@ describe('a configuration with only wiped devices', () => {
           )
         : base(input, init),
     );
-    await main().findByText('Not used by any device yet', undefined, LOAD);
+    await main().findByText('Not used by any device yet');
     fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete configuration' }));
-    expect(await screen.findByText(/It is the configuration for new devices/, undefined, LOAD)).toBeTruthy();
+    expect(await screen.findByText(/It is the configuration for new devices/)).toBeTruthy();
     await settled();
   }, SLOW);
 
   it('is not "All in sync" on the Overview', async () => {
     openWith('/', WIPED_ONLY);
-    await main().findByText('Used only by 1 wiped device', undefined, LOAD);
+    await main().findByText('Used only by 1 wiped device');
     await settled();
     expect(main().queryByText('All in sync')).toBeNull();
   }, SLOW);
@@ -295,7 +290,7 @@ describe('a wiped device’s page', () => {
     'says it was wiped and greys out the commands',
     async () => {
       const fetch = open('/devices/WH-9');
-      const actions = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+      const actions = within(await screen.findByRole('toolbar', { name: 'Quick actions' }));
       await settled();
       expect(within(document.querySelector('.v2-device-id') as HTMLElement).getByText('Wiped')).toBeTruthy();
       const notice = main().getByText(/The device erased itself/).closest('.v2-callout');
@@ -315,7 +310,7 @@ describe('a wiped device’s page', () => {
     'offers no Scan now on its Apps tab',
     async () => {
       const fetch = open('/devices/WH-9?tab=apps');
-      expect(await screen.findByText('No recent scan', undefined, LOAD)).toBeTruthy();
+      expect(await screen.findByText('No recent scan')).toBeTruthy();
       expect(within(screen.getByRole('tabpanel')).queryByRole('button', { name: 'Scan now' })).toBeNull();
       expect(posts(fetch, '/commands')).toHaveLength(0);
       await settled();

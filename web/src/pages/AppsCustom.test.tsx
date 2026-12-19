@@ -55,7 +55,7 @@ describe('Custom APK upload', () => {
   ])('warns, not succeeds, when the details were read but the file couldn’t be hosted: %s', async (_, commit) => {
     open(commit);
     await drop('scanner.apk');
-    const title = await screen.findByText('Details extracted', undefined, { timeout: 10_000 });
+    const title = await screen.findByText('Details extracted');
     await settled();
     expect(title.closest('.toast')?.classList.contains('warn')).toBe(true);
   });

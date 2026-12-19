@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
 
-const LOAD = { timeout: 10_000 };
 const NOW = Date.now();
 // Sorted by name by default: Alpha, Bravo, Charlie, Delta, Echo.
 const DEVICES = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map((name, i) => ({
@@ -59,7 +58,7 @@ describe.each([
 ])('selecting devices in %s', (_view, path) => {
   it('with nothing selected, a click opens the device', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     clickDevice('Charlie');
     await waitFor(() => expect(here).toBe('/devices/D-3'));
     await settled();
@@ -67,7 +66,7 @@ describe.each([
 
   it('once one is selected, a click toggles a device instead of opening it, and the count is announced', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(1));
     clickDevice('Charlie');
@@ -80,7 +79,7 @@ describe.each([
 
   it('Shift+click selects the range forward from the last device toggled', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(2));
     clickDevice('Delta', { shiftKey: true });
@@ -90,7 +89,7 @@ describe.each([
 
   it('Shift+click selects the range backward, and on a checkbox too', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(5));
     fireEvent.click(box(2), { shiftKey: true });
@@ -99,7 +98,7 @@ describe.each([
 
   it('Shift+Space on a checkbox selects the range, without toggling the box on its own', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(1));
     fireEvent.keyDown(box(3), { key: ' ', shiftKey: true });
@@ -110,7 +109,7 @@ describe.each([
 
   it('a Shift+Space whose keyup was lost does not swallow the next plain Space', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(1));
     fireEvent.keyDown(box(3), { key: ' ', shiftKey: true });
@@ -121,7 +120,7 @@ describe.each([
 
   it('after Clear, Shift+click on a checkbox starts afresh and ticks just that one', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(2));
     fireEvent.click(await screen.findByRole('button', { name: 'Clear' }));
@@ -132,7 +131,7 @@ describe.each([
 
   it('a click on a disabled control in its tooltip wrapper is not a click on the device', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(1));
     const wrap = main().getByText('Charlie').closest('tr, li')!.querySelector('.v2-tooltip-wrap');
@@ -143,7 +142,7 @@ describe.each([
 
   it('Shift+click clears the range when the last device toggled was cleared', async () => {
     open(path);
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     await settled();
     fireEvent.click(box(1));
     clickDevice('Echo', { shiftKey: true });

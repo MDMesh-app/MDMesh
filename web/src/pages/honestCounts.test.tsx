@@ -235,7 +235,7 @@ describe('the device page’s Activity count', () => {
       return null;
     });
     renderInConsole(<AppRoutes />, { path: `/devices/${device.number}?tab=activity` });
-    await main().findByText('2 events', undefined, { timeout: 10_000 });
+    await main().findByText('2 events');
     await settled();
     expect(main().getByText('2 commands')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Activity/ }).querySelector('.v2-tabs__count')?.textContent).toBe('4');

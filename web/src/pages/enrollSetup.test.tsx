@@ -16,7 +16,6 @@ vi.mock('../ui/QrCode', () => ({
   },
 }));
 
-const LOAD = { timeout: 10_000 };
 const P = 'android.app.extra.';
 const LOCALE = `${P}PROVISIONING_LOCALE`;
 const BUNDLE = `${P}PROVISIONING_ADMIN_EXTRAS_BUNDLE`;
@@ -46,12 +45,12 @@ function serve(configs: Served[] | null) {
   renderInConsole(<AppRoutes />, { path: '/enroll' });
 }
 
-const page = async () => within(await screen.findByRole('main', undefined, LOAD));
+const page = async () => within(await screen.findByRole('main'));
 
 async function choose(name: string) {
   const main = await page();
-  const select = await main.findByRole('combobox', { name: 'Configuration' }, LOAD);
-  await waitFor(() => chooseOption(select, name), LOAD);
+  const select = await main.findByRole('combobox', { name: 'Configuration' });
+  await waitFor(() => chooseOption(select, name));
 }
 
 /** The Setup fact's text, once it matches. */
@@ -62,7 +61,7 @@ async function setupFact(expected: RegExp): Promise<string> {
     const label = main.getAllByText('Setup').find((el) => el.tagName !== 'OPTION');
     text = label?.parentElement?.textContent ?? '';
     expect(text).toMatch(expected);
-  }, LOAD);
+  });
   return text;
 }
 
@@ -72,7 +71,7 @@ async function code(token: string): Promise<Record<string, unknown>> {
   await waitFor(() => {
     payload = JSON.parse(screen.getAllByTestId('qr')[0].textContent ?? '{}');
     expect((payload[BUNDLE] as Record<string, unknown>)['com.mdmesh.ENROLL_TOKEN']).toBe(token);
-  }, LOAD);
+  });
   return payload;
 }
 
@@ -192,7 +191,7 @@ describe('Enroll: the Setup fact', () => {
     fireEvent.change(await main.findByLabelText('Network name'), { target: { value: 'club' } });
     fireEvent.change(main.getByLabelText('Wi-Fi password'), { target: { value: 'correct horse' } });
     expect(await setupFact(/hidden Wi-Fi/)).toMatch(/Setup\s*hidden Wi-Fi$/);
-    await waitFor(async () => expect((await code('tok-5'))[HIDDEN]).toBe(true), LOAD);
+    await waitFor(async () => expect((await code('tok-5'))[HIDDEN]).toBe(true));
     await settled();
   });
 
@@ -208,7 +207,7 @@ describe('Enroll: the Setup fact', () => {
     await setupFact(/fr_FR/);
     const main = await page();
     fireEvent.click(main.getByRole('tab', { name: /Token/ }));
-    await waitFor(() => expect(main.queryAllByText('Setup').filter((el) => el.tagName !== 'OPTION')).toHaveLength(0), LOAD);
+    await waitFor(() => expect(main.queryAllByText('Setup').filter((el) => el.tagName !== 'OPTION')).toHaveLength(0));
     expect(main.getByText('Configuration', { selector: 'dt, .v2-kv__label, span, div' })).toBeTruthy();
     await settled();
   });
@@ -225,16 +224,16 @@ describe('Enroll: the Wi-Fi of this page', () => {
     fireEvent.click(wifi);
     fireEvent.change(await main.findByLabelText('Network name'), { target: { value: 'club' } });
     fireEvent.change(main.getByLabelText('Wi-Fi password'), { target: { value: 'correct horse' } });
-    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBe('club'), LOAD);
+    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBe('club'));
 
     fireEvent.click(wifi);
-    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBeUndefined(), LOAD);
+    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBeUndefined());
     expect(main.queryByRole('textbox', { name: 'Network name' })).toBeNull();
 
     fireEvent.click(wifi);
     expect((main.getByLabelText('Network name') as HTMLInputElement).value).toBe('club');
     expect((main.getByLabelText('Wi-Fi password') as HTMLInputElement).value).toBe('correct horse');
-    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBe('club'), LOAD);
+    await waitFor(async () => expect((await code('tok-5'))[SSID]).toBe('club'));
     await settled();
   });
 
@@ -242,7 +241,7 @@ describe('Enroll: the Wi-Fi of this page', () => {
     serve([]);
     const main = await page();
     const head = () => main.getByText('Choose what the device gets').closest('.v2-cardhead')!;
-    await waitFor(() => expect(head()).toBeTruthy(), LOAD);
+    await waitFor(() => expect(head()).toBeTruthy());
     expect(head().textContent).not.toMatch(/only affect this code/);
     fireEvent.click(main.getByRole('switch', { name: 'Join Wi-Fi during setup' }));
     expect(head().textContent).toMatch(/only affect this code/);
@@ -254,7 +253,7 @@ describe('Enroll: the layout', () => {
   it('puts the choices in one stack and the code with the codes list in the other, so neither waits on the other’s height', async () => {
     serve([]);
     const main = await page();
-    await main.findByRole('heading', { name: 'Enroll the device' }, LOAD);
+    await main.findByRole('heading', { name: 'Enroll the device' });
     const cell = (title: string) => main.getByRole('heading', { name: title }).closest('.v2-enroll__stack');
     expect(cell('Enroll the device')).toBe(cell('Enrollment codes'));
     expect(cell('Choose what the device gets')).not.toBe(cell('Enroll the device'));

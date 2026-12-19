@@ -8,12 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
 import { savedViewKey } from '../data/useSavedView';
-import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+import { renderInConsole, ROLES, settled, SLOW, stubApi } from '../test/console';
 import { narrowBox } from '../test/layout';
 import { chooseOption, selectValue } from '../test/select';
 
-const LOAD = { timeout: 10_000 };
-const SLOW = 20_000;
 const NOW = Date.now();
 const MIN = 60_000;
 // Zulu is out of sync (needs attention) and seen longest ago; Bravo was seen last.
@@ -41,7 +39,7 @@ function api(path: string): unknown {
 async function open(path = '/devices', user = ROLES.admin) {
   stubApi(api);
   renderInConsole(<AppRoutes />, { path, user });
-  await main().findAllByText('Bravo', {}, LOAD);
+  await main().findAllByText('Bravo');
   await settled();
 }
 
@@ -196,7 +194,7 @@ describe('sorting Devices', () => {
 
     otherTabSignsIn(ROLES.user);
     await settled();
-    expect(await main().findAllByText('Bravo', {}, LOAD)).toBeTruthy();
+    expect(await main().findAllByText('Bravo')).toBeTruthy();
     expect(order()).toEqual(['Zulu', 'Bravo', 'Charlie']);
     fireEvent.click(main().getByRole('button', { name: 'Android' }));
     expect(saved(ROLES.user)).toMatchObject({ sort: { key: 'android' } });
@@ -227,7 +225,7 @@ describe('the Needs attention strip', () => {
     const strip = () => main().queryByRole('region', { name: 'Needs attention' });
     expect(strip()).not.toBeNull();
     fireEvent.change(main().getByRole('searchbox', { name: 'Search devices' }), { target: { value: 'Zu' } });
-    await waitFor(() => expect(main().getByRole('region', { name: 'Device list' }).getAttribute('aria-busy')).toBe('true'), LOAD);
+    await waitFor(() => expect(main().getByRole('region', { name: 'Device list' }).getAttribute('aria-busy')).toBe('true'));
     expect(strip()).not.toBeNull();
     await settled();
     expect(strip()).not.toBeNull();

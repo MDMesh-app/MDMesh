@@ -7,7 +7,6 @@ import { AppRoutes } from '../App';
 import { renderInConsole } from '../test/console';
 import { chooseOption } from '../test/select';
 
-const LOAD = { timeout: 10_000 };
 const NOW = Date.now();
 const DEVICES = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map((name, i) => ({
   id: i + 1,
@@ -55,7 +54,7 @@ const checked = () => [1, 2, 3, 4, 5].filter((n) => box(n).checked);
 /** Selects devices 1 to 3 and confirms Delete. @return the dialog */
 async function deleteFirstThree() {
   renderInConsole(<AppRoutes />, { path: '/devices' });
-  await main().findByText('Charlie', {}, LOAD);
+  await main().findByText('Charlie');
   for (const n of [1, 2, 3]) fireEvent.click(box(n));
   const opener = await screen.findByRole('button', { name: /^Delete/ });
   opener.focus(); // as a click does in a browser
@@ -74,7 +73,7 @@ describe('bulk delete that the server could not finish', () => {
     });
     await deleteFirstThree();
 
-    expect(await screen.findByText('2 devices not deleted', {}, LOAD)).toBeTruthy();
+    expect(await screen.findByText('2 devices not deleted')).toBeTruthy();
     expect(screen.getByText('1 device deleted. The other 2 are still selected: delete again to retry.')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await waitFor(() => expect(checked()).toEqual([2, 3]));
@@ -89,7 +88,7 @@ describe('bulk delete that the server could not finish', () => {
     });
     const dialog = await deleteFirstThree();
 
-    expect(await screen.findByText('Devices not deleted', {}, LOAD)).toBeTruthy();
+    expect(await screen.findByText('Devices not deleted')).toBeTruthy();
     const retry = within(dialog).getByRole('button', { name: 'Delete 3 devices' }) as HTMLButtonElement;
     await waitFor(() => expect(retry.disabled).toBe(false));
     expect(screen.getByRole('alertdialog')).toBe(dialog);
@@ -103,7 +102,7 @@ describe('bulk delete that the server could not finish', () => {
     await deleteFirstThree();
 
     expect(
-      await screen.findByText('You can’t change one or more of these devices, so nothing was changed.', {}, LOAD),
+      await screen.findByText('You can’t change one or more of these devices, so nothing was changed.'),
     ).toBeTruthy();
     expect(screen.queryByText('error.permission.denied')).toBeNull();
     expect(screen.getByRole('alertdialog')).toBeTruthy();
@@ -117,7 +116,7 @@ describe('a bulk action that clears the selection', () => {
   it('Change configuration leaves focus on the page', async () => {
     stub(OK);
     renderInConsole(<AppRoutes />, { path: '/devices' });
-    await main().findByText('Charlie', {}, LOAD);
+    await main().findByText('Charlie');
     for (const n of [1, 2]) fireEvent.click(box(n));
     const opener = await screen.findByRole('button', { name: 'Change configuration' });
     opener.focus(); // as a click does in a browser
@@ -126,7 +125,7 @@ describe('a bulk action that clears the selection', () => {
     chooseOption(within(dialog).getByRole('combobox', { name: 'Configuration' }), 'Warehouse');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), LOAD);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(checked()).toEqual([]));
     await waitFor(() => expect(document.activeElement?.id).toBe('v2-main'));
   });
@@ -134,7 +133,7 @@ describe('a bulk action that clears the selection', () => {
   it('Delete leaves focus on the page', async () => {
     stub(OK);
     await deleteFirstThree();
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), LOAD);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await waitFor(() => expect(document.activeElement?.id).toBe('v2-main'));
   });
 });

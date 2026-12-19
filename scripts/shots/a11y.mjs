@@ -39,6 +39,9 @@ const RESET = { ...fx.user, passwordReset: true, passwordResetToken: 'a11y-token
 
 /** An open dialog (Radix renders role="dialog" / "alertdialog", portalled to the end of <body>). */
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
+// The settle step waits for animations up to this long: past the console's longest UI motion (the 1.6 s skeleton sweep,
+// --skeleton-sweep in web/src/tokens.css), so it covers every entrance but not a fade that marks data ageing.
+const SETTLE_ANIMATION_MAX_MS = 2000;
 const dialog = (page) => page.locator(DIALOG).last();
 /** Pick an option in a console Select (a listbox button, not a native <select>). */
 async function choose(page, label, option) {
@@ -497,15 +500,21 @@ async function openState(browser, base, state, theme, vp) {
     }
   }
   // A step can start a page or dialog entrance (a short fade): measure the settled page, not a frame mid-fade, whose
-  // colours axe would read lighter. Endless animations (skeleton sheens) are not waited for.
+  // colours axe would read lighter. Endless animations (skeleton sheens) and long ones (Overview's freshness fade, about
+  // two minutes) are not waited for.
   await page
-    .evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ),
+    .evaluate(
+      (maxMs) =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => {
+              const t = a.effect?.getTiming();
+              return t?.iterations !== Infinity && !(Number(t?.duration) > maxMs);
+            })
+            .map((a) => a.finished.catch(() => {})),
+        ),
+      SETTLE_ANIMATION_MAX_MS,
     )
     .catch(() => {});
   return { context, page, errors, setupError };

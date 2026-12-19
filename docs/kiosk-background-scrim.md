@@ -88,8 +88,8 @@ Once per image, in image pixels:
 
 - **Decode**: the image as 8-bit sRGB, ARGB_8888, after its EXIF orientation. Orientation is **JPEG-only** (the server
   removes it from PNG and WebP, so those are shown as stored). An embedded colour profile is converted to sRGB (Display
-  P3 included): on Android 8+ decode with `inPreferredColorSpace = SRGB`; older Android ignores profiles, the same as
-  treating the pixels as sRGB. The cells come from the pixels that are drawn: the ARGB_8888 bitmap, or, on a
+  P3 included): on Android 8 or later decode with `inPreferredColorSpace = SRGB`; older Android ignores profiles, the
+  same as treating the pixels as sRGB. The cells come from the pixels that are drawn: the ARGB_8888 bitmap, or, on a
   low-memory device (low-RAM, or an app heap class of 128 MB or less) that draws an opaque image as RGB_565, that
   bitmap read back (each channel widened to 8 bits as Android draws it).
 - **Size**: full size (the console), or the device's power-of-two sample (`inSampleSize`), with `iw`, `ih` and the

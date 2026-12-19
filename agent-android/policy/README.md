@@ -29,15 +29,15 @@ The policy with more than one strategy, showing the whole pattern:
 
 ```
 WifiPolicy (interface)
- ├─ ModernWifiPolicy   (API 30+: the same restriction; nothing calls setUserChangesBlocked)
+ ├─ ModernWifiPolicy   (API 30 or later: the same restriction; nothing calls setUserChangesBlocked)
  ├─ LegacyWifiPolicy   (API 24–29: user-restriction fallback)
  └─ WifiPolicyFactory  (picks the first isSupported() strategy)
 ```
 
 `wifi` only locks or allows the Wi-Fi *settings*. Switching the radio is the separate `wifiRadio` toggle
-(`WifiRadioPolicy`, protocol 1.4): `WifiManager.setWifiEnabled` (Device Owners are exempt from the API 29
-restriction), deferred while Wi-Fi is the only validated non-VPN network, plus `DISALLOW_CHANGE_WIFI_STATE` on API 33+
-(lifted again when the configuration stops managing the key).
+(`WifiRadioPolicy`, protocol 1.4): `WifiManager.setWifiEnabled` (Device Owners are exempt from the API 29 restriction),
+deferred while Wi-Fi is the only validated non-VPN network, plus `DISALLOW_CHANGE_WIFI_STATE` on API 33 or later (lifted
+again when the configuration stops managing the key).
 Keeping them apart means a configuration stored with `wifi = false` never starts turning Wi-Fi off on upgrade.
 
 Adding a new policy (passwordComplexity, systemUpdatePolicy, ...) means: define its

@@ -1,10 +1,11 @@
 // The signed-in shell: a navigation puts focus on the new page's heading, and keeps it on the heading the page shows
 // until the user moves it; the phone drawer has a close button a keyboard or screen reader can reach. Rendered
-// through the real routes against a stubbed API.
+// through the real routes against a stubbed API. A page change drops the least height a press gave the last page.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
+import { keepInPlace } from './keepInPlace';
 
 /** An empty server: no configurations, no devices. */
 const empty = () =>
@@ -29,6 +30,26 @@ describe('a navigation', () => {
     fireEvent.click(link);
     const heading = await screen.findByRole('heading', { level: 1, name: 'Devices' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+    await settled();
+  });
+});
+
+describe('the page floor', () => {
+  it('goes on a page change', async () => {
+    empty();
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900);
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1000);
+    renderInConsole(<AppRoutes />, { path: '/configurations' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Configurations' });
+    await settled();
+    const floor = () => document.querySelector<HTMLElement>('.v2-shell')!.style.getPropertyValue('--shell-floor');
+
+    keepInPlace(heading); // a press near the end of a scrolled page
+    expect(floor()).toBe('1900px');
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^Devices/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Devices' });
+    expect(floor()).toBe('');
     await settled();
   });
 });

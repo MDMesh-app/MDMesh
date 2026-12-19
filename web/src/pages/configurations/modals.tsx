@@ -608,7 +608,7 @@ export function AppPickerModal({
     if (open) setSession((n) => n + 1);
   }
   // Read once with the editor, so the sources are known by the time it opens.
-  const baseUrl = useServerBaseUrl();
+  const baseUrl = useServerBaseUrl() ?? null;
   return (
     <Modal open={open} onClose={onClose} title="Add apps" size="lg">
       <PickerBody key={session} apps={apps} baseUrl={baseUrl} excludeIds={excludeIds} onAdd={onAdd} onClose={onClose} />

@@ -112,7 +112,13 @@ export function OverviewPage() {
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
   const core = {
     sync: <SyncStat summary={data.summary} failed={data.summaryFailed} />,
-    rollout: data.rollout ? <RolloutStat rollout={data.rollout} update={data.update} /> : null,
+    // Its slot holds a skeleton until the first answer, so a running rollout doesn't push in after the page draws.
+    rollout:
+      data.rollout === undefined ? (
+        <StatCell label="Agent rollout" value={<Skeleton width="3ch" />} notes={[{ text: <Skeleton width="12ch" /> }]} />
+      ) : data.rollout ? (
+        <RolloutStat rollout={data.rollout} update={data.update} />
+      ) : null,
     needsAttention: (
       <NeedsAttention
         loading={firstLoad}
@@ -443,7 +449,8 @@ function NeedsAttention({
   });
 
   let body: ReactNode;
-  if (loading) body = <SkeletonRows count={5} label="Loading devices that need attention" />;
+  const skeleton = <SkeletonRows count={5} label="Loading devices that need attention" />;
+  if (loading) body = skeleton;
   else if (unknown)
     body = (
       <EmptyState bare title="Not known">
@@ -462,16 +469,16 @@ function NeedsAttention({
         Every enrolled device was wiped.
       </EmptyState>
     );
+  // The first sync check can add rows: until it answers, an empty list stays a skeleton rather than "All online".
+  else if (items.length === 0 && syncCheck === 'pending') body = skeleton;
   else if (items.length === 0)
     body = (
       <EmptyState bare icon={<IconCheck />} title={syncCheck === 'complete' ? 'All clear' : 'All online'}>
         {syncCheck === 'complete'
           ? 'Every device is online and in sync.'
-          : syncCheck === 'pending'
-            ? 'Every device is online. Checking configuration sync'
-            : syncCheck === 'failed'
-              ? 'Every device is online. Configuration sync could not be checked.'
-              : 'Every device is online. Configuration sync was only partly checked.'}
+          : syncCheck === 'failed'
+            ? 'Every device is online. Configuration sync could not be checked.'
+            : 'Every device is online. Configuration sync was only partly checked.'}
       </EmptyState>
     );
   else body = <AttentionList aria-label="Devices that need attention" items={items} />;
@@ -668,7 +675,7 @@ function RecentActivity({
         The devices couldn’t be loaded, so their recent activity isn’t known.
       </EmptyState>
     );
-  else if (activity === null) body = <SkeletonRows count={6} compact label="Loading activity" />;
+  else if (activity === null) body = <SkeletonRows count={ACTIVITY_ROWS} compact label="Loading activity" />;
   else if (rows.length === 0)
     body = (
       <EmptyState bare title={filter === 'commands' ? 'No command results' : 'No recent events'}>

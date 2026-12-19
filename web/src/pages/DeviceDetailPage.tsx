@@ -995,7 +995,17 @@ export function DeviceDetailPage() {
     ? { lat: latestFix.lat, lon: latestFix.lon, accuracyM: latestFix.accuracy, provider: latestFix.provider, capturedAt: latestFix.capturedAt }
     : cleanLocation(dyn.location);
   const fixIso = isoTime(loc?.capturedAt);
-  const locationItems: KeyValueItem[] = loc
+  // No fix yet is an answer only once the first round and the saved locations are both in; until then the group
+  // keeps a fix's four rows, so a fix that lands doesn't push the groups below it down.
+  const locationPending = !loc && !doNotTrack && (firstRound || (fixes === null && !fixesError));
+  const locationItems: KeyValueItem[] = locationPending
+    ? [
+        { key: 'coords', label: 'Coordinates', value: <Skeleton width="9em" /> },
+        { key: 'acc', label: 'Accuracy', value: <Skeleton width="4em" /> },
+        { key: 'src', label: 'Source', value: <Skeleton width="5em" /> },
+        { key: 'age', label: 'Fix age', value: <Skeleton width="4em" /> },
+      ]
+    : loc
     ? [
         { key: 'coords', label: 'Coordinates', value: `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, mono: true },
         { key: 'acc', label: 'Accuracy', value: loc.accuracyM != null ? `±${Math.round(loc.accuracyM)} m` : DASH },
@@ -1018,18 +1028,7 @@ export function DeviceDetailPage() {
         },
       ]
     : [
-        {
-          key: 'none',
-          label: 'Location',
-          // No fix yet is an answer only once the first round and the saved locations are both in.
-          value: doNotTrack ? (
-            'Not tracked'
-          ) : firstRound || (fixes === null && !fixesError) ? (
-            <Skeleton width="9em" />
-          ) : (
-            'No fix reported yet'
-          ),
-        },
+        { key: 'none', label: 'Location', value: doNotTrack ? 'Not tracked' : 'No fix reported yet' },
       ];
 
   const model = teleStr(hw.model);

@@ -101,7 +101,7 @@ export function DeviceKioskDialog({
 
   const [lib, setLib] = useState<Application[] | null>(null);
   const [libErr, setLibErr] = useState<string | null>(null);
-  const baseUrl = useServerBaseUrl();
+  const baseUrl = useServerBaseUrl() ?? null;
 
   const [apps, setApps] = useState<AppInfo[] | null>(null);
   const [scannedAt, setScannedAt] = useState<number | null>(null);

@@ -86,7 +86,10 @@ export function missingChecksum(app: Application, baseUrl: string | null): boole
 
 /** Library list and the server's base.url, shared by the three sources (tab count, F-Droid "In library"). */
 export interface LibraryState {
-  /** Deployable library apps; null while loading, and after a failed first load. */
+  /**
+   * Deployable library apps; null while loading (the list or the server's base.url, which decides each app's source
+   * and checksum notice, so the table lands whole), and after a failed first load.
+   */
   apps: Application[] | null;
   /** Why the last load failed, in words ('' without a reason); null when it didn't. */
   error: string | null;
@@ -95,14 +98,17 @@ export interface LibraryState {
   setApps: (update: (current: Application[]) => Application[]) => void;
 }
 
-/** The server's base.url, which decides which APK URLs it hosts (and hashes itself); null until read. */
-export function useServerBaseUrl(): string | null {
-  const [baseUrl, setBaseUrl] = useState<string | null>(null);
+/**
+ * The server's base.url, which decides which APK URLs it hosts (and hashes itself): undefined until read, null when
+ * there is none or it couldn't be read.
+ */
+export function useServerBaseUrl(): string | null | undefined {
+  const [baseUrl, setBaseUrl] = useState<string | null>();
   useEffect(() => {
     let cancelled = false;
     getServerBaseUrl()
       .then((u) => !cancelled && setBaseUrl(u))
-      .catch(() => undefined);
+      .catch(() => !cancelled && setBaseUrl(null));
     return () => {
       cancelled = true;
     };
@@ -138,7 +144,7 @@ export function useLibrary(): LibraryState {
     setAppsState((cur) => (cur ? update(cur) : cur));
   }, []);
 
-  return { apps, error, baseUrl, reload, setApps };
+  return { apps: baseUrl === undefined ? null : apps, error, baseUrl: baseUrl ?? null, reload, setApps };
 }
 
 /** The source tabs the role has something to do on, besides the Library (which every role with the page sees). */

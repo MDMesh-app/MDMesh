@@ -109,12 +109,13 @@ For agent development, a debug build can also become Device Owner over adb with 
 
 <br>
 
-<div align="center"><sub>
+<div align="center">
 
 [Report a bug](https://github.com/MDMesh-app/MDMesh/issues/new?template=bug_report.yml) ·
 [Suggest a feature](https://github.com/MDMesh-app/MDMesh/issues/new?template=feature_request.yml) ·
-[PR template](.github/pull_request_template.md) · Security issues: [SECURITY.md](SECURITY.md)<br>
+[PR template](.github/pull_request_template.md) · Security issues: [SECURITY.md](SECURITY.md)
+
 [Apache License 2.0](LICENSE) · [NOTICE](NOTICE) credits the open-source project MDMesh is derived from
 ([ADR-0008](docs/adr/0008-licensing-and-rebrand.md)) · Trademarks and brand names belong to their owners
 
-</sub></div>
+</div>

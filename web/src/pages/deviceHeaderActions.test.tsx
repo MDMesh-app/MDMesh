@@ -58,6 +58,7 @@ describe('device header actions', () => {
 
     fireEvent.click(menu.getByRole('menuitem', { name: /All actions/ }));
     const card = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    fireEvent.click(card.getByRole('button', { name: 'Reset and wipe' }));
     // Every registry action the card shows as a button (the modes are switches; Lock is the header's).
     const tiles = ACTION_TEMPLATES.filter((t) => !/^(lock$|power-|location-)/.test(t.key));
     expect(tiles.map((t) => [t.label, isDanger(card.getByRole('button', { name: t.label }))])).toEqual(

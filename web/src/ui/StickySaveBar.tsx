@@ -21,6 +21,7 @@ export interface StickySaveBarProps {
   onDiscard: () => void;
   onSave: () => void;
   saveLabel?: string;
+  discardLabel?: string;
   /** Saving in progress: both buttons disabled, save label swapped. */
   busy?: boolean;
   busyLabel?: string;
@@ -45,6 +46,7 @@ export function StickySaveBar({
   onDiscard,
   onSave,
   saveLabel = 'Save and apply',
+  discardLabel = 'Discard',
   busy,
   busyLabel = 'Saving',
   saveDisabled,
@@ -104,7 +106,7 @@ export function StickySaveBar({
       {shown.message ? <span className="v2-savebar__msg">{shown.message}</span> : null}
       <div className="v2-savebar__actions">
         <Button size="lg" onClick={onDiscard} disabled={shown.busy}>
-          Discard
+          {discardLabel}
         </Button>
         <Button
           size="lg"

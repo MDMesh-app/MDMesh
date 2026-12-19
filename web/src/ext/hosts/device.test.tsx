@@ -6,7 +6,7 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { LOCATION_HISTORY_LIMIT } from '../../api/deviceLocations';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { apiRoute, ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -20,7 +20,7 @@ const HOUR_AGO = Date.now() - 3600 * 1000;
 
 /** The agent API for DEVICE: lookups, the polled reads, and a queued command. */
 function deviceApi(path: string, init?: RequestInit): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   const post = init?.method === 'POST';
   if (p === '/devices/search') {
     const value = (JSON.parse(String(init?.body ?? '{}')) as { value?: string }).value ?? '';

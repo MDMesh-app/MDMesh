@@ -3,14 +3,14 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 const DAY = 24 * 3600 * 1000;
 
 function openTelemetry(state: Record<string, unknown>) {
   stubApi((path) => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: {} };
     if (p === `/devices/number/${DEVICE.number}`) return DEVICE;
     if (p === `/agent/v1/devices/${DEVICE.number}/state`) return { battery: 80, charging: false, locked: false, ...state };

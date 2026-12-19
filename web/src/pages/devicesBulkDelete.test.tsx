@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole } from '../test/console';
+import { apiRoute, renderInConsole } from '../test/console';
 import { chooseOption } from '../test/select';
 
 const NOW = Date.now();
@@ -24,7 +24,7 @@ function stub(deleteAnswer: Envelope) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const p = new URL(String(input), 'http://console').pathname.replace('/rest/private', '');
+      const p = apiRoute(input);
       let body: Envelope = { status: 'OK', message: null, data: null };
       if (p === '/devices/search') {
         body.data = {

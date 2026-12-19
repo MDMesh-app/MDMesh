@@ -5,14 +5,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { ACTION_TEMPLATES } from '../api/commands';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { render } from '../test/render';
 import { TelemetryTab } from './DeviceDetailTabs';
 
 const DEVICE = { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 
 function api(path: string, init?: RequestInit): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
   if (p === '/devices/number/WH-1') return DEVICE;
   if (p === '/configurations/3') return { id: 3, name: 'Warehouse', kioskMode: false };

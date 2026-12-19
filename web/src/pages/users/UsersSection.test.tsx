@@ -3,7 +3,7 @@ import { narrowBox } from '../../test/layout';
 import { chooseOption } from '../../test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
-import { ROLES, renderInConsole, settled, stubApi } from '../../test/console';
+import { apiRoute, ROLES, renderInConsole, settled, stubApi } from '../../test/console';
 import type { AuthUser } from '../../api/auth';
 import type { ManagedUser, UserRole } from '../../api/users';
 
@@ -57,7 +57,7 @@ function open(
   },
 ) {
   const fetch = stubApi((path) => {
-    switch (path.replace('/rest/private', '')) {
+    switch (apiRoute(path)) {
       case '/users/current':
         return current;
       case '/users/management':
@@ -83,7 +83,7 @@ function open(
   });
   const answer = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (input, init) => {
-    await held[String(input).replace('/rest/private', '')];
+    await held[apiRoute(input)];
     return answer(input, init);
   });
   renderInConsole(<AppRoutes />, { user, path });

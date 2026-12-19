@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
 import { savedViewKey } from '../data/useSavedView';
-import { renderInConsole, ROLES, settled, SLOW, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, ROLES, settled, SLOW, stubApi } from '../test/console';
 import { narrowBox } from '../test/layout';
 import { chooseOption, selectValue } from '../test/select';
 
@@ -22,7 +22,7 @@ const DEVICES = [
 ];
 
 function api(path: string): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   if (p === '/devices/search') {
     return { devices: { items: DEVICES, totalItemsCount: DEVICES.length }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
   }

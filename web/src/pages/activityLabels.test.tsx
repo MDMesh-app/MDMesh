@@ -4,7 +4,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { chooseOption } from '../test/select';
 
 const NOW = Date.now();
@@ -23,7 +23,7 @@ const COMMANDS = [
 ];
 
 function api(path: string, init?: RequestInit): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   if (p === '/devices/search') return { devices: { items: DEVICES, totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
   if (p === '/devices/number/WH-1') return DEVICES[0];
   if (p === '/configurations/search') return [{ id: 3, name: 'Warehouse' }];

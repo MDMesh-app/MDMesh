@@ -53,6 +53,11 @@ export function registryOf(...extensions: ExtensionDefinition[]): Registry {
   return registry;
 }
 
+/** The API route a request is for, as the tests match it: `/rest/private/devices/search?x=1` is `/devices/search`. */
+export function apiRoute(input: RequestInfo | URL): string {
+  return new URL(String(input), 'http://console').pathname.replace('/rest/private', '');
+}
+
 /**
  * Answer every API call with an empty OK envelope, or with `data(path, init)` when it returns something. Returns
  * the fetch mock, to assert on the calls or to replace its implementation (held or failing answers); calls reach it

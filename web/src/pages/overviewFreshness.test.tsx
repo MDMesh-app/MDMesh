@@ -5,7 +5,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { fadeTiming } from './overview/Freshness';
 import { REFRESH_MS } from './overview/useOverviewData';
 
@@ -20,7 +20,7 @@ const DEVICES = [
 /** The fleet in sync; while `down()` says so, the device list answers with the server's error. */
 function open(down: () => boolean = () => false) {
   const fetch = stubApi((path) => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     if (p === '/devices/search') {
       return { devices: { items: DEVICES, totalItemsCount: DEVICES.length }, configurations: {} };
     }

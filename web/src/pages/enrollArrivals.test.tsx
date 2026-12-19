@@ -4,13 +4,13 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { ARRIVALS_POLL_MS, ARRIVALS_WATCH_MS } from '../enroll/arrivals';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 
 const CREATED = 1_700_000_000_000;
 
 function api(devices: () => unknown[]) {
   return (path: string, init?: RequestInit): unknown => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     if (p === '/configurations/search') return [];
     if (p === '/agent/v1/token' && init?.method === 'POST')
       return { token: 'tok-1', createdAt: CREATED, expiresAt: Date.now() + 24 * 3600_000, maxUses: 1 };

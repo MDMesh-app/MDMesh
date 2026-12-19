@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
-import { ROLES, renderInConsole, settled, stubApi } from '../../test/console';
+import { apiRoute, ROLES, renderInConsole, settled, stubApi } from '../../test/console';
 import { SUMMARY_POLL_MS } from './RolloutSection';
 
 const NOW = Date.now();
@@ -25,7 +25,7 @@ const STATUS = {
 
 /** `refusal`: an error key the server answers the active rollout with. */
 function open(routes: (path: string, init?: RequestInit) => unknown, status: object = STATUS, refusal?: string, page = '/settings') {
-  const fetch = stubApi((path, init) => routes(new URL(path, 'http://console').pathname.replace('/rest/private', ''), init));
+  const fetch = stubApi((path, init) => routes(apiRoute(path), init));
   const rest = fetch.getMockImplementation();
   fetch.mockImplementation(async (input, init) => {
     if (String(input).startsWith('/update/status')) return new Response(JSON.stringify(status));

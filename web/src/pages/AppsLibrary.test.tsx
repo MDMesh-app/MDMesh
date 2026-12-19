@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { AppRoutes } from '../App';
 import { savedViewKey } from '../data/useSavedView';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { applyCssAt } from '../test/cssAt';
 import { narrowBox } from '../test/layout';
 
@@ -37,7 +37,7 @@ const link = (id: number, configurationName: string) => ({ id, configurationId: 
 function open(links: (appId: number) => unknown = () => [], { path = '/apps', apps = [SCANNER, LEGACY] } = {}) {
   let library = apps;
   const fetch = stubApi((path, init) => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     if (p === '/applications/search') return library;
     if (p.startsWith('/applications/configurations/')) return links(Number(p.split('/').pop()));
     if (p === '/applications/1' && init?.method === 'DELETE') library = library.filter((a) => a.id !== 1);

@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CommandHistoryItem } from '../api/commands';
 import { AppRoutes } from '../App';
-import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, ROLES, renderInConsole, settled, stubApi } from '../test/console';
 
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 
@@ -33,7 +33,7 @@ const APPS = [
 function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown } = {}) {
   let rows = history;
   const fetch = stubApi((path, init) => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     const post = init?.method === 'POST';
     if (p === '/applications/search') return library;
     if (p === '/devices/search') return { devices: { items: [DEVICE], totalItemsCount: 1 }, configurations: {} };

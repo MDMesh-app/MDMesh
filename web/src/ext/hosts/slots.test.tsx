@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../api/auth';
 import { ACTION_TEMPLATES } from '../../api/commands';
 import { AppRoutes } from '../../App';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { apiRoute, ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -26,7 +26,7 @@ const APPS = [
 
 /** Two devices, a configuration, the library, and a queued command. */
 function api(path: string, init?: RequestInit): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   if (p === '/devices/search') {
     return { devices: { items: DEVICES, totalItemsCount: DEVICES.length }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
   }

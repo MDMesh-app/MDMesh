@@ -6,7 +6,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 
 const NOW = Date.now();
 // Sorted by name by default: Alpha, Bravo, Charlie, Delta, Echo.
@@ -19,7 +19,7 @@ const DEVICES = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map((name, i) => 
 }));
 
 function api(path: string): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   if (p === '/devices/search') {
     return { devices: { items: DEVICES, totalItemsCount: DEVICES.length }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
   }

@@ -6,11 +6,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { stubApi as StubApi } from '../test/console';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 
 function open(commit: () => unknown): ReturnType<typeof StubApi> {
   const api = stubApi((path, init) => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     if (p === '/web-ui-files' && init?.method === 'POST') {
       return { serverPath: 'tmp/scanner.apk', fileDetails: { name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0', versionCode: 1 } };
     }

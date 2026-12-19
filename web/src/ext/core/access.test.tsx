@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest';
 import type { AuthUser } from '../../api/auth';
 import { AppRoutes } from '../../App';
-import { ROLES, renderInConsole, settled, stubApi } from '../../test/console';
+import { apiRoute, ROLES, renderInConsole, settled, stubApi } from '../../test/console';
 
 const NOW = Date.now();
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: NOW };
@@ -14,7 +14,7 @@ const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configuration
  * from another host without a checksum (so Apps shows its missing-checksum notice).
  */
 function api(path: string, init?: RequestInit): unknown {
-  const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+  const p = apiRoute(path);
   const agent = `/agent/v1/devices/${DEVICE.number}`;
   switch (p) {
     case '/devices/search':

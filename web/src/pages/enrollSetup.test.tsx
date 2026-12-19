@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { MOBILE_QUERY } from '../ui/useMediaQuery';
 import { chooseOption } from '../test/select';
 
@@ -30,7 +30,7 @@ const club = (entries: Record<string, unknown> | string | null): Served => ({
 /** Serves these configurations (null: the list fails), and tokens named after the configuration they are for. */
 function serve(configs: Served[] | null) {
   stubApi((path: string, init?: RequestInit): unknown => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     if (p === '/configurations/search') {
       if (!configs) throw new Error('down');
       return configs;
@@ -168,7 +168,7 @@ describe('Enroll: the Setup fact', () => {
     const held = new Promise<void>((r) => (release = r));
     const fetch = stubApi();
     fetch.mockImplementation(async (input) => {
-      const p = new URL(String(input), 'http://console').pathname.replace('/rest/private', '');
+      const p = apiRoute(input);
       if (p === '/configurations/search') await held;
       const data = p === '/configurations/search' ? [club({ [LOCALE]: 'fr_FR' })] : p === '/agent/v1/token' ? { token: 'tok', expiresAt: Date.now() + 3600_000 } : null;
       return new Response(JSON.stringify({ status: 'OK', message: null, data }), { status: 200, headers: { 'Content-Type': 'application/json' } });

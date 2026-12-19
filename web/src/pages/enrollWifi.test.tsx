@@ -6,12 +6,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 
 describe('Enroll: a Wi-Fi that stays out of the code', () => {
   it('says why in a live region, and describes the password and security fields with it', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
-      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      const p = apiRoute(path);
       if (p === '/configurations/search') return [];
       if (p === '/agent/v1/token' && init?.method === 'POST') return { token: 'tok-1', expiresAt: Date.now() + 3600_000 };
       return null;
@@ -39,7 +39,7 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
 
   it('keeps the live region in the tree while it is empty, so Open → WPA is read out', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
-      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      const p = apiRoute(path);
       if (p === '/configurations/search') return [];
       if (p === '/agent/v1/token' && init?.method === 'POST') return { token: 'tok-1', expiresAt: Date.now() + 3600_000 };
       return null;
@@ -64,7 +64,7 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
 
   it('says in the Security menu that WPA / WPA2 also joins a WPA2/WPA3 network, and shows only the name once picked', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
-      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      const p = apiRoute(path);
       if (p === '/configurations/search') return [];
       if (p === '/agent/v1/token' && init?.method === 'POST') return { token: 'tok-1', expiresAt: Date.now() + 3600_000 };
       return null;

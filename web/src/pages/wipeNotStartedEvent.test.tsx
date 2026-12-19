@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { EVENT_LABELS, EVENT_VERBS } from '../data/deviceActivity';
 import { IconAlert } from '../ui/icons';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, stubApi } from '../test/console';
 import { EventIcon } from './DeviceDetailTabs';
 import { eventTone } from './deviceDetailFormat';
 import { eventView } from './overview/eventView';
@@ -39,7 +39,7 @@ describe('wipeNotStarted event', () => {
     const now = Date.now();
     const device = { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: now };
     stubApi((path) => {
-      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      const p = apiRoute(path);
       if (p === '/devices/search') return { devices: { items: [device], totalItemsCount: 1 }, configurations: {} };
       if (p === '/agent/v1/devices/WH-1/events') return [{ id: 9, type: 'wipeNotStarted', ts: now - 60_000, detail: DETAIL }];
       return null;

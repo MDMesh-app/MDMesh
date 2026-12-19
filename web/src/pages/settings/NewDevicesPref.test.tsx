@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import type { AuthUser } from '../../api/auth';
 import type { NewDevicesSetting } from '../../api/configurations';
-import { renderInConsole, ROLES, settled, stubApi } from '../../test/console';
+import { apiRoute, renderInConsole, ROLES, settled, stubApi } from '../../test/console';
 import { chooseOption, selectValue } from '../../test/select';
 
 const CONFIGS = [
@@ -33,7 +33,7 @@ afterEach(() => {
 function open(path: string, setting: Partial<NewDevicesSetting> | null, user: AuthUser = ROLES.admin, held?: Promise<void>) {
   let now = setting && { available: true, configurationId: null, name: null, ...setting };
   const fetch = stubApi((url, init) => {
-    const p = new URL(url, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(url);
     if (p === '/settings/newDevices' && init?.method === 'PUT') {
       const id = (JSON.parse(String(init.body)) as { configurationId: number | null }).configurationId;
       now = { available: true, configurationId: id, name: CONFIGS.find((c) => c.id === id)?.name ?? null };

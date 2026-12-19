@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, SLOW, stubApi } from '../test/console';
+import { apiRoute, renderInConsole, settled, SLOW, stubApi } from '../test/console';
 
 const NOW = Date.now();
 const HOUR = 3600_000;
@@ -20,7 +20,7 @@ const DEVICES = [
 /** The fleet, WH-1 and WH-9 out of sync (so the Overview offers Sync now), and `sync` as every wake's answer. */
 function api(sync: unknown, devices: typeof DEVICES = DEVICES) {
   return (path: string, init?: RequestInit): unknown => {
-    const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+    const p = apiRoute(path);
     const post = init?.method === 'POST';
     if (p === '/devices/search') {
       const value = (JSON.parse(String(init?.body ?? '{}')) as { value?: string }).value ?? '';

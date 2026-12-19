@@ -16,43 +16,67 @@ Before you update, read the [version notes](#version-notes) for each release you
 Devices or configurations from the legacy launcher: [Moving from the legacy launcher](LEGACY_LAUNCHER.md) lists the
 settings to set again.
 
+**On this page:** [How updates work](#how-updates-work) · [Quick-start installs](#quick-start-installs) · [From-source
+Docker installs](#from-source-docker-installs) · [Native installs](#native-installs) · [Changing the hosting
+mode](#changing-the-hosting-mode) · [PostgreSQL 18](#postgresql-18) · [Recovery and rollback](#recovery-and-rollback)
+· [Agent compatibility](#agent-compatibility) · [Version notes](#version-notes)
+
 ## How updates work
 
-The **supervisor** offers only GitHub releases whose signed manifest verifies. On quick-start installs it also
-applies them: it backs up the database, then rolls back if the new version fails its health check (from 0.6.0's
-updater on, the edge must also stay up)
-([settings](OPERATIONS.md#updater-supervisor)). If no update shows up, see the `[verify]` line in
-`docker compose logs supervisor` (native: `journalctl -u mdmesh-supervisor`).
+The **supervisor** offers only GitHub releases whose signed manifest verifies. On quick-start installs it also applies
+them: it backs up the database, then rolls back if the new version fails its health check (from 0.6.0's updater on,
+the edge must also stay up) ([settings](OPERATIONS.md#updater-supervisor)).
 
-If the update on offer skips over a release that fixed security issues (say this server runs 0.5.0, 0.5.1 fixed one,
-and 0.6.0 is on offer), the console says so in amber: the sidebar and Overview cards say the update "includes security
-fixes from 0.5.1 that this server is missing", the Settings list marks Updates "Security fixes", and Settings →
-Updates names the releases and links their notes. The list is the signed manifest's `securityReleases` (every release
-whose changelog has a Security section), read only from a manifest that verified; the supervisor reports the skipped
-ones as `missedSecurity` in `/update/status`. Installing the offered release brings those fixes. It needs a 0.5.0 or
-later supervisor and releases from 0.5.0 on, so a 0.4.x server sees no warning on its way to 0.5.0.
+If no update shows up, see the `[verify]` line in `docker compose logs supervisor` (native:
+`journalctl -u mdmesh-supervisor`).
+
+### When an update skips a security fix
+
+Say this server runs 0.5.0, 0.5.1 fixed a security issue, and 0.6.0 is on offer. The console says so in amber:
+
+- the sidebar and Overview cards say the update "includes security fixes from 0.5.1 that this server is missing";
+- the Settings list marks Updates "Security fixes";
+- Settings → Updates names the releases and links their notes.
+
+The list is the signed manifest's `securityReleases` (every release whose changelog has a Security section), read only
+from a manifest that verified; the supervisor reports the skipped ones as `missedSecurity` in `/update/status`.
+
+Installing the offered release brings those fixes. It needs a 0.5.0 or later supervisor and releases from 0.5.0 on, so
+a 0.4.x server sees no warning on its way to 0.5.0.
 
 ## Quick-start installs
+
+### Update from the console
 
 The install's admin (a super-admin, or the org admin of a single-customer install) selects **Review update** on the
 console's server-update card, then **Update server and console**. A failed update rolls back by itself.
 
-**Automatic updates** (Settings, or `AUTO_UPDATE=1`) apply each release without a prompt. Once `/backups/auto.json`
-exists (the Settings switch, or any failed or rolled-back update, creates it), it wins over `AUTO_UPDATE`; change it
-in Settings. A release that failed, or that you rolled back
-from, is never applied automatically again (`autoSkipped` in `/update/status`). **Update** still applies it by hand.
+### Automatic updates
+
+**Automatic updates** (Settings, or `AUTO_UPDATE=1`) apply each release without a prompt.
+
+Once `/backups/auto.json` exists (the Settings switch, or any failed or rolled-back update, creates it), it wins over
+`AUTO_UPDATE`; change it in Settings. A release that failed, or that you rolled back from, is never applied
+automatically again (`autoSkipped` in `/update/status`). **Update** still applies it by hand.
+
+### What an update runs
 
 An update runs exactly the images its signed manifest names: from 0.5.0 the supervisor pins `SERVER_VERSION` and
-`WEB_VERSION` in `.env` to their digests (`0.5.0@sha256:…`). A release whose manifest pins no digests, or pins them
-under another owner than `IMAGE_OWNER` (a fork's install following upstream releases), is refused with that reason,
-and nothing changes.
+`WEB_VERSION` in `.env` to their digests (`0.5.0@sha256:…`).
+
+A release whose manifest pins no digests, or pins them under another owner than `IMAGE_OWNER` (a fork's install
+following upstream releases), is refused with that reason, and nothing changes.
+
+### The supervisor updates too
 
 From 0.7.0, an update moves the supervisor too. Once the new server is healthy, the update pins `SUPERVISOR_VERSION`
-in `.env` to the release's supervisor by digest (`0.7.0@sha256:…`). The supervisor then starts a short-lived helper
-container, `<project>-supervisor-update` (`mdmesh-supervisor-update` on a quick start), which recreates the supervisor
-on that pin. `/recovery` is down for a few seconds meanwhile. If the new supervisor doesn't start, the helper puts the
-previous one back, and Settings → Updates says why. The helper writes what it did to `supervisor-update.log` in the
-install directory.
+in `.env` to the release's supervisor by digest (`0.7.0@sha256:…`).
+
+The supervisor then starts a short-lived helper container, `<project>-supervisor-update` (`mdmesh-supervisor-update`
+on a quick start), which recreates the supervisor on that pin. `/recovery` is down for a few seconds meanwhile.
+
+If the new supervisor doesn't start, the helper puts the previous one back, and Settings → Updates says why. The
+helper writes what it did to `supervisor-update.log` in the install directory.
 
 A plain version you set in `SUPERVISOR_VERSION` by hand is left alone. Bump it yourself, then run
 `docker compose up -d supervisor` in the install directory.
@@ -62,10 +86,13 @@ the same version. The host's Docker Compose and the one in the supervisor image 
 
 The helper is tested with Docker Engine on Linux. It is untested on Docker Desktop and with rootless Docker.
 
+### On 0.4.x, get the 0.5.0 supervisor first
+
 The supervisor you run decides whether updates are pinned, and how a rollback restores the database: one from before
-0.5.0 applies the 0.5.0 update by tag and can't roll it back. So on 0.4.x, get the 0.5.0 supervisor *before* you
-update ([v0.5.0](#v050)); every update from then on is pinned. If you set `SUPERVISOR_VERSION` yourself, see
-[v0.5.0](#v050).
+0.5.0 applies the 0.5.0 update by tag and can't roll it back.
+
+So on 0.4.x, get the 0.5.0 supervisor *before* you update ([v0.5.0](#v050)); every update from then on is pinned. If
+you set `SUPERVISOR_VERSION` yourself, see [v0.5.0](#v050).
 
 ### Updating from 0.6.x
 
@@ -96,20 +123,36 @@ supervisor.
 ```
 
 `--update` moves the clone to the newest signed release tag and runs its setup.sh (see
-[DEPLOY](../DEPLOY.md#option-b--from-source-clone--build)). It needs `git`, `curl` and `openssl` 3.0+ (or an older
-`openssl` and `minisign`), and says which are missing before it does anything (Debian/Ubuntu:
-`sudo apt-get install git curl openssl`); as root with `--native` it installs them itself. It comes with 0.5.0: a clone from 0.4.x moves to it once
-with `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` ([v0.5.0](#v050)). A clone that is on `main` and
-already has `--update` can be ahead of the newest release: over an install, `--update` then stops rather than run
-older code. Wait for the next release and run it then, or pass `--allow-downgrade` to go to the release now. A clone
-still on a release branch (`release/vX.Y.Z`, squash-merged into the release) is not ahead: `--update` moves it on.
+[DEPLOY](../DEPLOY.md#option-b--from-source-clone--build)).
+
+### What it needs
+
+It needs `git`, `curl` and `openssl` 3.0+ (or an older `openssl` and `minisign`), and says which are missing before it
+does anything (Debian/Ubuntu: `sudo apt-get install git curl openssl`); as root with `--native` it installs them
+itself.
+
+### From 0.4.x, or a clone ahead of the release
+
+It comes with 0.5.0: a clone from 0.4.x moves to it once with
+`git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` ([v0.5.0](#v050)).
+
+A clone that is on `main` and already has `--update` can be ahead of the newest release: over an install, `--update`
+then stops rather than run older code. Wait for the next release and run it then, or pass `--allow-downgrade` to go to
+the release now. A clone still on a release branch (`release/vX.Y.Z`, squash-merged into the release) is not ahead:
+`--update` moves it on.
+
+### The backup before an update
 
 From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version, and
-stops before it changes the install when it can't, with the clone left on the new release
-([where the dumps go, what to do then, and how to restore one](OPERATIONS.md#backups-and-restore)).
-The update to 0.6.0 is the first that does: it is 0.6.0's setup.sh that runs it. Don't use
-`docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the
-checkout's release tag. Without a release tag, it keeps the old values and warns.
+stops before it changes the install when it can't, with the clone left on the new release ([where the dumps go, what
+to do then, and how to restore one](OPERATIONS.md#backups-and-restore)). The update to 0.6.0 is the first that does:
+it is 0.6.0's setup.sh that runs it.
+
+> [!WARNING]
+> Don't use `docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the
+> checkout's release tag. Without a release tag, it keeps the old values and warns.
+
+### When setup.sh refuses to build
 
 With a registry `IMAGE_OWNER`, one-click Update and rollback work as on the quick start, and setup.sh refuses to
 build in two cases:
@@ -129,18 +172,28 @@ sudo ./setup.sh --update --native
 
 From 0.4.x, move the clone to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](#v050)): 0.4.x has no `--update`.
 
+### What an update shows and keeps
+
 Over an install, `--update` asks nothing. It shows `MDMesh · native update, <from> → <to>` and keeps the data, the
-base URL and the port, as `-y` does. `<from>` is the release the install runs, as the install recorded it
-(`/etc/mdmesh/installed-version`, or for installs from before that record `CURRENT_VERSION` in `supervisor.env`), never the release
-the clone is on; `?` when it has neither. After a rollback with an older release's installer the record still names
-the newer release until the next run; that is cosmetic. From 0.5.0 it still asks once, because 0.5.0's `--update`
-doesn't tell the installer it is an update: it shows `This host runs v<from>; this clone is on v<to>` under its title.
-Add `-y` to skip the questions. If you answer no there, the install is unchanged but the clone is already on the new
-release: run `sudo ./setup.sh --update --native` again to finish.
+base URL and the port, as `-y` does.
+
+`<from>` is the release the install runs, as the install recorded it (`/etc/mdmesh/installed-version`, or for installs
+from before that record `CURRENT_VERSION` in `supervisor.env`), never the release the clone is on; `?` when it has
+neither. After a rollback with an older release's installer the record still names the newer release until the next
+run; that is cosmetic.
+
+From 0.5.0 it still asks once, because 0.5.0's `--update` doesn't tell the installer it is an update: it shows
+`This host runs v<from>; this clone is on v<to>` under its title. Add `-y` to skip the questions. If you answer no
+there, the install is unchanged but the clone is already on the new release: run `sudo ./setup.sh --update --native`
+again to finish.
+
+### A run without --update
 
 Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and
 the port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data
 and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](OPERATIONS.md#backups-and-restore)).
+
+### What carries over
 
 - **Base URL:** kept from the last run (`base.url` in `ROOT.xml`). An interactive run offers it as the default, and
   `--update` and `-y` use it, even when it is `http://`. Set `BASE_URL` to change it; a new `http://` one also needs
@@ -160,19 +213,23 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 
 ## Changing the hosting mode
 
-Updates, rollbacks and `setup.sh` re-runs keep the mode an install was set up with
-([the three modes](../DEPLOY.md#how-phones-reach-mdmesh)); `--proxy` or `MDMESH_MODE` on a re-run doesn't change it.
-To move an install, edit `.env` in the install directory, when no update or rollback is running. The database,
-devices and secrets stay as they are.
+Updates, rollbacks and `setup.sh` re-runs keep the mode an install was set up with ([the three
+modes](../DEPLOY.md#how-phones-reach-mdmesh)); `--proxy` or `MDMESH_MODE` on a re-run doesn't change it.
 
-**To behind your own proxy** (Docker, 0.6.0 or later: update to 0.6.0 first; the edge of an older release doesn't
-know the mode):
+To move an install, edit `.env` in the install directory, when no update or rollback is running. The database, devices
+and secrets stay as they are.
+
+### Move to behind your own proxy
+
+Docker, 0.6.0 or later: update to 0.6.0 first; the edge of an older release doesn't know the mode.
 
 1. Have `docker-compose.proxy.yml` in the install directory. A clone has it. A quick start set up with 0.6.0 or later
-   has it too. An older one fetches it from the release it runs (`CURRENT_VERSION` in `.env`), checked against that
-   release's signed manifest. The supervisor does the work, with the `minisign` and release key it already has, so the
-   host needs neither `minisign` nor OpenSSL 3; the file lands in the install directory only once it checks out. From
-   the install directory:
+   has it too.
+
+   An older one fetches it from the release it runs (`CURRENT_VERSION` in `.env`), checked against that release's
+   signed manifest. The supervisor does the work, with the `minisign` and release key it already has, so the host
+   needs neither `minisign` nor OpenSSL 3; the file lands in the install directory only once it checks out. From the
+   install directory:
 
    ```bash
    docker compose exec -T supervisor sh -euc '
@@ -205,24 +262,39 @@ know the mode):
    mode from `.env`.
 5. Point your proxy at `MDMESH_BIND` ([ready configurations](../DEPLOY.md#3-behind-your-own-proxy)).
 
-**From behind your own proxy** back to your own domain: `COMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml`
-and `SITE_ADDRESS=<your hostname>`; to the tunnel: `COMPOSE_FILE=docker-compose.yml`,
-`COMPOSE_PROFILES=cloudflare`, `SITE_ADDRESS=:80` and `TUNNEL_TOKEN`. In both, set `TRUSTED_PROXIES=` (empty: devices
-reach the edge directly, so no peer is believed; `host` means nothing outside the proxy mode, and the edge ignores it,
-saying so in `docker compose logs caddy`). `MDMESH_BIND` and `MDMESH_ORIGIN_TLS` can stay; nothing else reads them.
-Then step 4.
+### Move back from behind your own proxy
+
+Back to your own domain: `COMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml` and
+`SITE_ADDRESS=<your hostname>`; to the tunnel: `COMPOSE_FILE=docker-compose.yml`, `COMPOSE_PROFILES=cloudflare`,
+`SITE_ADDRESS=:80` and `TUNNEL_TOKEN`.
+
+In both, set `TRUSTED_PROXIES=` (empty: devices reach the edge directly, so no peer is believed; `host` means nothing
+outside the proxy mode, and the edge ignores it, saying so in `docker compose logs caddy`). `MDMESH_BIND` and
+`MDMESH_ORIGIN_TLS` can stay; nothing else reads them. Then step 4.
+
+### Updates while behind your own proxy
 
 A release before 0.6.0 doesn't know the proxy mode, so while an install runs behind your own proxy the updater (and
-`./setup.sh --update`) refuses an update or a Roll back to one, saying so, and changes nothing. Move the install back
-to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still says `host`: set `TRUSTED_PROXIES=`.
+`./setup.sh --update`) refuses an update or a Roll back to one, saying so, and changes nothing.
+
+Move the install back to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still says `host`:
+set `TRUSTED_PROXIES=`.
 
 ## PostgreSQL 18
 
 From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier releases ran, reached its end of life in
 November 2026). A new major version can't open an older one's data, so an existing install moves its database once,
-with `scripts/pg-upgrade-18.sh`. Run it in the install directory, as the user who runs `docker compose` there. It needs
-Docker Compose 2.3 or newer, and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about
-2.5 times the size of the PostgreSQL 14 volume (measured on the 14 volume's disk). It:
+with `scripts/pg-upgrade-18.sh`.
+
+### What it needs
+
+Run it in the install directory, as the user who runs `docker compose` there. It needs Docker Compose 2.3 or newer,
+and free space on Docker's disk (where its volumes are, usually `/var/lib/docker`) of about 2.5 times the size of the
+PostgreSQL 14 volume (measured on the 14 volume's disk).
+
+### What the script does
+
+It:
 
 1. checks the volumes, the compose file and the free space, and pulls the PostgreSQL 14 image the install ran and
    `postgres:18`, before it changes anything;
@@ -235,30 +307,52 @@ Docker Compose 2.3 or newer, and free space on Docker's disk (where its volumes 
    check that keeps PostgreSQL 18 from starting on an unfinished or out-of-date `pgdata18` (the original is kept in
    `./pg-upgrade-18/`), then starts the stack.
 
-It never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move. If it stops
-part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the postgres container won't start on it,
-and running the script again starts the move over from the 14 volume. It removes a `pgdata18` only when that is its
-own unfinished move. Next to any other `pgdata18` with data in it, or when Docker can't tell it what the volumes hold,
-it stops and changes nothing. When it stops after the stack stopped, it says how to start it again: on a quick start
-`docker compose start` (or `docker compose up -d`, as it says); on a from-source install, `docker compose start` while
-the old 14 container is still there, otherwise check out the release you ran before and run `./setup.sh`. The 14 volume keeps using its disk space until you remove it (Afterwards, below). Only the
-database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the restore, and
-changes nothing, so move those by hand. A database the postgres service keeps outside the volumes (a bind mount) is
-not the script's either: move it by hand (`pg_dump` from 14, restore into 18 with its data mounted on
-`/var/lib/postgresql`); with PostgreSQL 18's data mounted there, the script and `./setup.sh` leave it alone.
+It never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move.
+
+### If it stops part way
+
+If it stops part way (an error, Ctrl-C, the machine going down), `pgdata18` has no mark: the postgres container won't
+start on it, and running the script again starts the move over from the 14 volume.
+
+It removes a `pgdata18` only when that is its own unfinished move. Next to any other `pgdata18` with data in it, or
+when Docker can't tell it what the volumes hold, it stops and changes nothing.
+
+When it stops after the stack stopped, it says how to start it again: on a quick start `docker compose start` (or
+`docker compose up -d`, as it says); on a from-source install, `docker compose start` while the old 14 container is
+still there, otherwise check out the release you ran before and run `./setup.sh`.
+
+The 14 volume keeps using its disk space until you remove it (Afterwards, below).
+
+### What it doesn't move
+
+Only the database role in `.env` (`DB_USER`) is carried over: a database with other roles of its own stops the
+restore, and changes nothing, so move those by hand.
+
+A database the postgres service keeps outside the volumes (a bind mount) is not the script's either: move it by hand
+(`pg_dump` from 14, restore into 18 with its data mounted on `/var/lib/postgresql`); with PostgreSQL 18's data mounted
+there, the script and `./setup.sh` leave it alone.
+
+### Why a dump and restore
 
 The move is a dump and restore, not `pg_upgrade`: the official images hold one major version each, and a restore
 builds every index anew under PostgreSQL 18 and its image's text sort order, where a copied data directory would keep
 indexes sorted by the old image's rules.
 
-**Quick-start installs** keep running PostgreSQL 14 after the 0.7.0 update: updates never touch the database
-container. Until the script has run, don't copy the `postgres` `image:` line of a 0.7.0 or later
-`docker-compose.release.yml` into your compose file: PostgreSQL 18 does not start on the PostgreSQL 14 volume. The
-script writes that line (a compose file whose `image:` line was changed by hand, as `postgres:14-trixie`, stops it:
-put back the line as the release had it). Move the database when you can be offline for a few minutes, after the
-update to 0.7.0 or later. This downloads the script and the release's `docker-compose.release.yml` (whose postgres
-service it moves to) for the release in `.env`, checks the release's signed `manifest.json` against the release key,
-checks both files against it, and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
+### Quick-start installs
+
+Quick-start installs keep running PostgreSQL 14 after the 0.7.0 update: updates never touch the database container.
+
+Until the script has run, don't copy the `postgres` `image:` line of a 0.7.0 or later `docker-compose.release.yml`
+into your compose file: PostgreSQL 18 does not start on the PostgreSQL 14 volume.
+
+The script writes that line (a compose file whose `image:` line was changed by hand, as `postgres:14-trixie`, stops
+it: put back the line as the release had it).
+
+Move the database when you can be offline for a few minutes, after the update to 0.7.0 or later.
+
+This downloads the script and the release's `docker-compose.release.yml` (whose postgres service it moves to) for the
+release in `.env`, checks the release's signed `manifest.json` against the release key, checks both files against it,
+and only then runs the script. It needs `minisign` (`sudo apt-get install minisign`).
 
 ```bash
 cd /path/to/install     # the directory with .env and docker-compose.yml
@@ -282,14 +376,19 @@ cd /path/to/install     # the directory with .env and docker-compose.yml
 )
 ```
 
-**From-source installs:** `./setup.sh --update` to 0.7.0 stops with the command to run, before it backs up, writes
-or starts anything. Run `scripts/pg-upgrade-18.sh`, then `./setup.sh` again: its backup before the update is then
-taken from the PostgreSQL 18 database. (Running the script first, before any `./setup.sh`, works as well.) If the
-stack was started some other way (`docker compose up -d`),
-the postgres container refuses to start next to the PostgreSQL 14 volume and logs why, and the server waits for it:
-it never starts on an empty database.
+### From-source installs
 
-**Going back to 14** (what was written since is not carried over):
+`./setup.sh --update` to 0.7.0 stops with the command to run, before it backs up, writes or starts anything. Run
+`scripts/pg-upgrade-18.sh`, then `./setup.sh` again: its backup before the update is then taken from the PostgreSQL 18
+database.
+
+(Running the script first, before any `./setup.sh`, works as well.) If the stack was started some other way
+(`docker compose up -d`), the postgres container refuses to start next to the PostgreSQL 14 volume and logs why, and
+the server waits for it: it never starts on an empty database.
+
+### Going back to 14
+
+What was written since is not carried over:
 
 - Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
 - From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
@@ -297,8 +396,10 @@ it never starts on an empty database.
 From then on `pgdata18` is out of date: an 18 compose file's postgres container won't start on it, and the script
 stops next to it, naming it.
 
-**Moving again after going back:** `pgdata18` still holds what was written on 18 before going back, and the script
-leaves that to you. To keep a copy, dump it (`mdmesh_pgdata18` is your `COMPOSE_PROJECT_NAME_pgdata18`):
+### Moving again after going back
+
+`pgdata18` still holds what was written on 18 before going back, and the script leaves that to you. To keep a copy,
+dump it (`mdmesh_pgdata18` is your `COMPOSE_PROJECT_NAME_pgdata18`):
 
 ```bash
 docker run -d --name pgdata18-copy --network none -v mdmesh_pgdata18:/var/lib/postgresql postgres:18  # or the pinned image
@@ -309,7 +410,9 @@ docker rm -f pgdata18-copy
 
 Then remove it (`docker volume rm mdmesh_pgdata18`) and run the script again.
 
-**Afterwards:** once the install has run well on 18 for a while, free the space the old volume and the dump take:
+### Afterwards
+
+Once the install has run well on 18 for a while, free the space the old volume and the dump take:
 
 ```bash
 docker compose down && docker volume rm mdmesh_pgdata && docker compose up -d    # your COMPOSE_PROJECT_NAME_pgdata
@@ -319,16 +422,19 @@ rm -r pg-upgrade-18
 (`down` without `-v`: the postgres container mounts the old volume read-only to check it, and compose creates an empty
 one again, as on a new install.)
 
-**Native installs** use the distribution's PostgreSQL package and are not changed. To move one to a newer major, use
-the distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a
-[backup](OPERATIONS.md#backups-and-restore).
+### Native installs
+
+Native installs use the distribution's PostgreSQL package and are not changed. To move one to a newer major, use the
+distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a [backup](OPERATIONS.md#backups-and-restore).
 
 ## Recovery and rollback
 
 ### The recovery page
 
 With one-click updates (`APPLY_SUPPORTED=1`), `https://<host>/recovery` shows the update status and a **Roll back**
-button. Signed in as an admin who can update, you need no token. If the server is down, use the recovery token instead:
+button. Signed in as an admin who can update, you need no token.
+
+If the server is down, use the recovery token instead:
 
 ```bash
 docker compose exec supervisor cat /backups/recovery.token
@@ -347,8 +453,9 @@ docker compose up -d supervisor
 ```
 
 If it doesn't stay up, read `docker compose logs supervisor`, and `supervisor-update.log` in the install directory.
-That file holds the last run of the helper that updates the supervisor. A failed supervisor update stays in Settings →
-Updates until a later one succeeds, even once you have fixed its cause.
+That file holds the last run of the helper that updates the supervisor.
+
+A failed supervisor update stays in Settings → Updates until a later one succeeds, even once you have fixed its cause.
 
 ### What a rollback does
 
@@ -370,9 +477,11 @@ A rollback, after a failed update or from **Roll back**:
 To restore an older backup, see [Restoring by hand](#restoring-by-hand). If the old server did not start after a
 rollback, restore nothing: start it, as that section's first paragraph says.
 
-If the restore fails, nothing changes: it runs in one transaction, and `.env` still matches the database. `server`
-stays **stopped** on purpose, so the old version can't run on the wrong database. Fix the cause, then press
-**Roll back** again; it reuses the same backup. psql's full output:
+If the restore fails, nothing changes: it runs in one transaction, and `.env` still matches the database.
+
+`server` stays **stopped** on purpose, so the old version can't run on the wrong database.
+
+Fix the cause, then press **Roll back** again; it reuses the same backup. psql's full output:
 
 ```bash
 docker compose exec supervisor cat /backups/<stamp>.restore.log
@@ -382,8 +491,10 @@ docker compose exec supervisor cat /backups/<stamp>.restore.log
 
 If the last update or **Roll back** said "could not start the old server" or "still unhealthy after the rollback",
 don't restore a backup. Its rollback already restored the database and `.env`, and the rule below would pick the
-backup of the update before, losing everything written since. Start the old server instead with
-`docker compose up -d server caddy`, and see why it stopped with `docker compose logs server`.
+backup of the update before, losing everything written since.
+
+Start the old server instead with `docker compose up -d server caddy`, and see why it stopped with
+`docker compose logs server`.
 
 Otherwise, from the install directory, list the backups, newest first, and the version that runs now:
 
@@ -428,12 +539,18 @@ Then:
 docker compose up -d --no-deps server caddy
 ```
 
-The restore ends other sessions, empties the database and loads the dump, all in one transaction, and prints
-`Restored.` when it committed. Anything else (an error, or no `Restored.`) means nothing changed: the database is as it
-was. It gives up after 60 seconds without a lock. Keep the `awk`: it sends the `COMMIT` only after a backup that ends
-like a complete `pg_dump` (one cut short fails with "the backup is incomplete"), and it rewrites the dump's own
-`SET lock_timeout = 0;`, which would remove that limit. Keep the `DROP SCHEMA` line too: the dump's own DROPs only know
-the tables from before the update, and one the update added that refers to them makes the restore fail.
+**What the restore does.** It ends other sessions, empties the database and loads the dump, all in one transaction,
+and prints `Restored.` when it committed. Anything else (an error, or no `Restored.`) means nothing changed: the
+database is as it was.
+
+It gives up after 60 seconds without a lock.
+
+**Keep the `awk` and the `DROP SCHEMA` line.** The `awk` sends the `COMMIT` only after a backup that ends like a
+complete `pg_dump` (one cut short fails with "the backup is incomplete"), and it rewrites the dump's own
+`SET lock_timeout = 0;`, which would remove that limit.
+
+The `DROP SCHEMA` line is there because the dump's own DROPs only know the tables from before the update, and one the
+update added that refers to them makes the restore fail.
 
 ## Agent compatibility
 
@@ -444,24 +561,32 @@ available).
 Agent 0.4.0 speaks protocol 1.5: it applies a configuration's connectivity mode, which older agents ignore. It also
 works with a 0.3.9 server.
 
-Agent 0.5.0 speaks protocol 1.11: it applies a configuration's Location services setting (1.6) and app permissions
-(1.7), resumes an enrollment whose answer was lost (1.9: it sends an enroll attempt id, and gets back the device
-it already created instead of a used-up code), draws a kiosk background image with its fit and focal point (1.10),
-and takes **Clear PIN lockout** (1.11). Older agents report Location services unsupported, can't apply app
-permissions (their devices show as out of sync while a configuration has a rule), ignore the background image, and
-don't get Clear PIN lockout (the console disables it for a device on an older agent, and the server holds it from
-older agents). It also works with a 0.4.0 server, which sends none of these and ignores the attempt id: an
-enrollment there works as before, it just can't be resumed.
+Agent 0.5.0 speaks protocol 1.11. It:
 
-Agent 0.6.0 speaks protocol 1.12: after a long offline period it sends up to 500 kept events in a check-in and
-sends again the ones the server didn't take, and it reports how many a full buffer dropped. It also works with a 0.5.x
-server, which takes the first 100 of a check-in's events: the agent then sends at most 100 at a time
-([VERSIONING](../proto/VERSIONING.md)).
+- applies a configuration's Location services setting (1.6) and app permissions (1.7);
+- resumes an enrollment whose answer was lost (1.9: it sends an enroll attempt id, and gets back the device it already
+  created instead of a used-up code);
+- draws a kiosk background image with its fit and focal point (1.10);
+- takes **Clear PIN lockout** (1.11).
+
+Older agents report Location services unsupported, can't apply app permissions (their devices show as out of sync
+while a configuration has a rule), ignore the background image, and don't get Clear PIN lockout (the console disables
+it for a device on an older agent, and the server holds it from older agents).
+
+It also works with a 0.4.0 server, which sends none of these and ignores the attempt id: an enrollment there works as
+before, it just can't be resumed.
+
+Agent 0.6.0 speaks protocol 1.12: after a long offline period it sends up to 500 kept events in a check-in and sends
+again the ones the server didn't take, and it reports how many a full buffer dropped.
+
+It also works with a 0.5.x server, which takes the first 100 of a check-in's events: the agent then sends at most 100
+at a time ([VERSIONING](../proto/VERSIONING.md)).
 
 Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, and reports
-when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported. A kiosk held
-for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the
-new report ([VERSIONING](../proto/VERSIONING.md)).
+when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported.
+
+A kiosk held for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and
+consoles ignore the new report ([VERSIONING](../proto/VERSIONING.md)).
 
 Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
 exited or credentials cleared while the older agent ran.

@@ -97,6 +97,32 @@ describe('Field: a control the browser refuses on submit', () => {
     expect(role.getAttribute('aria-describedby')).toBeNull();
   });
 
+  it('clears once the control stops being required, with no edit to the control', () => {
+    // As the user editor's confirmation box: required only while a new password is typed elsewhere.
+    function Optional() {
+      const [needed, setNeeded] = useState(true);
+      return (
+        <form onSubmit={(e) => e.preventDefault()}>
+          <label>
+            <input type="checkbox" checked={needed} onChange={(e) => setNeeded(e.target.checked)} />
+            Change password
+          </label>
+          <Field label="Confirm password">
+            <PasswordInput required={needed} />
+          </Field>
+          <button type="submit">Save</button>
+        </form>
+      );
+    }
+    render(<Optional />);
+    const confirm = screen.getByLabelText('Confirm password');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(confirm.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Change password' }));
+    expect(confirm.getAttribute('aria-invalid')).toBeNull();
+    expect(confirm.getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('lets an explicit error win over the browser’s message', () => {
     render(
       <form>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { cx } from './cx';
 import './Field.css';
 
@@ -44,9 +44,14 @@ export function Field({ label, help, helpTone = 'default', error, size = 'md', i
   const controlId = id ?? `f${auto}`;
   // The browser's message for a control it refused on submit; the browser still focuses it and scrolls to it.
   const [refused, setRefused] = useState('');
+  const refusedControl = useRef<EventTarget | null>(null);
   const recheck = (e: SyntheticEvent) => {
     if (refused) setRefused(validationMessage(e.target));
   };
+  // Re-asked after every render too: the control can turn valid without an edit (required, pattern or type dropped).
+  useEffect(() => {
+    if (refused && refusedControl.current) setRefused(validationMessage(refusedControl.current));
+  });
   const shown = error || refused || undefined;
   const helpId = help ? `${controlId}-help` : undefined;
   const errorId = shown ? `${controlId}-err` : undefined;
@@ -54,7 +59,10 @@ export function Field({ label, help, helpTone = 'default', error, size = 'md', i
   return (
     <div
       className={cx('v2-field', size === 'sm' && 'v2-field--sm', className)}
-      onInvalidCapture={(e) => setRefused(validationMessage(e.target))}
+      onInvalidCapture={(e) => {
+        refusedControl.current = e.target;
+        setRefused(validationMessage(e.target));
+      }}
       onChangeCapture={recheck}
       onInputCapture={recheck}
     >

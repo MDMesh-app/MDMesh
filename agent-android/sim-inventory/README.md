@@ -29,4 +29,9 @@ and subscription-scoped TelephonyManager.
 - Samsung Galaxy S22, Android 16, Device Owner:
   physical SIM in slot 2 successfully reported and displayed.
 
-Real-device dual-SIM and eSIM validation remains pending.
+Additional real-device validation on Samsung Galaxy S22, Android 16:
+- Two physical SIMs successfully detected.
+- Distinct ICCIDs and correct slot indexes reported.
+- ICCID collection works without normal cellular network service.
+
+Real-device eSIM validation remains pending.

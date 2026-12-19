@@ -1,6 +1,7 @@
 package com.mdmesh.core.telemetry
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SimInventoryTest {

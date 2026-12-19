@@ -34,15 +34,18 @@ class SimIccidCollector @Inject constructor(
     @Suppress("DEPRECATION")
     private fun collectRecords(): List<SimIdentity> {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE)
-            as? TelephonyManager ?: return emptyList()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) {
-            return listOfNotNull(SimIdentityMapper.create(
-                runCatching { tm.simSerialNumber }.getOrNull(), null, null, null, null))
-        }
+            as? TelephonyManager
         val subscriptions = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
-            as? SubscriptionManager ?: return emptyList()
-        val active = runCatching { subscriptions.activeSubscriptionInfoList }.getOrNull()
-            ?: return emptyList()
+            as? SubscriptionManager
+        if (tm == null || subscriptions == null) return emptyList()
+
+        val active = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                subscriptions.completeActiveSubscriptionInfoList
+            } else {
+                subscriptions.activeSubscriptionInfoList
+            }
+        }.getOrNull().orEmpty()
         val records = active.mapNotNull { sub ->
             val fromTm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 runCatching {

@@ -5,11 +5,14 @@ package com.mdmesh.core.telemetry
  * would incorrectly reject a real SIM. Never log input values.
  */
 internal object IccidSanitizer {
-    fun validOrNull(raw: String?): String? {
-        val value = raw?.trim() ?: return null
-        if (value.length !in 18..22 || !value.all { it in '0'..'9' }) return null
-        return value
-    }
+    private const val MIN_LENGTH = 18
+    private const val MAX_LENGTH = 22
+
+    fun validOrNull(raw: String?): String? =
+        raw?.trim()?.takeIf {
+            it.length in MIN_LENGTH..MAX_LENGTH &&
+                it.all { digit -> digit in '0'..'9' }
+        }
 
     fun unique(raw: Iterable<String?>): List<String> =
         raw.mapNotNull(::validOrNull).distinct()

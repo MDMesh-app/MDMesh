@@ -2,10 +2,11 @@
 // view as its least height, and gives it back as the user scrolls up (ui/keepInPlace).
 import { fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
 import { chooseOption } from '../test/select';
-import { releaseFloor } from './keepInPlace';
+import { releaseFloor, useFloorPerPage } from './keepInPlace';
 import { Pagination } from './Pagination';
 import { Segmented } from './Segmented';
 
@@ -33,6 +34,7 @@ function Page() {
   return (
     <div className="v2-shell">
       <main id="v2-main">
+        <Moves />
         <Segmented
           aria-label="Filter activity"
           options={[
@@ -52,6 +54,25 @@ function Page() {
   );
 }
 
+/** The shell's part: the hook, and a link-free way to change page. */
+function Moves() {
+  useFloorPerPage();
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate('/next')}>
+      Next page
+    </button>
+  );
+}
+
+const inRouter = () => (
+  <MemoryRouter initialEntries={['/']}>
+    <Routes>
+      <Route path="*" element={<Page />} />
+    </Routes>
+  </MemoryRouter>
+);
+
 beforeEach(() => {
   y = 0;
   vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(VIEW);
@@ -65,7 +86,7 @@ afterEach(() => {
 
 describe('keepInPlace', () => {
   it('keeps a pressed switcher where it was when the list below it gets shorter', () => {
-    render(<Page />);
+    render(inRouter());
     scrollTo(1000); // the end: a 1000 px page in a 900 px window
     expect(scrollY()).toBe(100);
     expect(switcherTop()).toBe(0);
@@ -81,6 +102,20 @@ describe('keepInPlace', () => {
     expect(floor()).toBe(940);
     scrollTo(0);
     expect(floor()).toBe(0);
+  });
+
+  it('lets the next page be its own height', () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    render(inRouter());
+    scrollTo(1000);
+    fireEvent.click(screen.getByRole('radio', { name: 'Commands' }));
+    expect(floor()).toBe(1000);
+    const listener = add.mock.calls.find(([t]) => t === 'scroll')?.[1];
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(floor()).toBe(0);
+    expect(remove).toHaveBeenCalledWith('scroll', listener);
   });
 
   it('gives a pager under its list no floor', () => {

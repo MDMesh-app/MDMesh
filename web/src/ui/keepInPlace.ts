@@ -1,3 +1,6 @@
+import { useLayoutEffect } from 'react';
+import { useLocation } from 'react-router';
+
 /** The page's least height (the shell's --shell-floor). */
 let floor = 0;
 
@@ -23,9 +26,15 @@ function onScroll() {
   setFloor(Math.min(floor, window.scrollY + window.innerHeight));
 }
 
-/** Lets the page be its own height again (a page change). */
+/** Lets the page be its own height again. */
 export function releaseFloor() {
   if (floor) setFloor(0);
+}
+
+/** A page is its own height: the floor a press gave the last one goes, with its scroll listener (the shell calls it). */
+export function useFloorPerPage() {
+  const { pathname } = useLocation();
+  useLayoutEffect(releaseFloor, [pathname]);
 }
 
 /**

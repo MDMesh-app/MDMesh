@@ -122,7 +122,7 @@ jobs:
       SCENARIO: ${{ matrix.scenario }}
       M2_BUILD: >-
         ${{ (matrix.scenario == 'fresh' || matrix.scenario == 'update' || matrix.scenario == 'nosystemd') && 'head'
-            || format('from-{0}', needs.plan.outputs.from-ref) }}
+            || format('from-{0}', matrix.from-ref || needs.plan.outputs.from-ref) }}
       # The one cell that installs without the Maven cache (see "Restore the guest's Maven repository").
       M2_COLD: ${{ github.event_name == 'schedule' && matrix.distro == 'debian-13' && matrix.scenario == 'fresh' }}
     steps:

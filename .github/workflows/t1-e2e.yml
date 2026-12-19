@@ -58,10 +58,29 @@ jobs:
             # whose check and backup the suite runs.
             pgupgrade: scripts/pg-upgrade-18.sh, docker-compose*.yml, setup.sh, install/**, supervisor/mode-guard.sh, supervisor/updater.sh, tests/pg-upgrade/**, tests/lib/dind-images.sh
 
+  # The server's Maven repository for this checkout's poms (.github/actions/server-m2): downloads only for a dependency
+  # set CI hasn't built yet, once, here; the server image builds below restore it and build offline. On main it also
+  # leaves the entry the release restores (every pom, .mvn or server.Dockerfile change is in the e2e filter).
+  maven:
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e || fromJSON(needs.paths.outputs.matched).lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   agent-e2e:
     name: agent-e2e
-    needs: paths
-    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e
+    needs: [paths, maven]
+    # A required check: when the maven job failed it runs and fails at its restore, rather than being skipped (a skipped
+    # required check counts as passed).
+    if: ${{ !cancelled() && needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     # Shell variables override docker/dev.env (compose's rule). Per run, so concurrent runs on a daemon shared by
@@ -76,10 +95,24 @@ jobs:
       DEV_DEBUG_PORT: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
 
+      # The server image as compose would build it, but offline (MVN_ARGS=-o) from the maven job's repository, under the
+      # name compose runs. The suite talks to the API directly; caddy and supervisor are not needed (server depends only
+      # on postgres).
       - name: Build + start the dev stack's postgres + server
-        # The suite talks to the API directly; caddy and supervisor are not needed (server depends only on postgres).
-        run: docker compose --env-file docker/dev.env up -d --build postgres server
+        env:
+          M2: ${{ steps.m2.outputs.path }}
+        run: |
+          img=$(docker compose --env-file docker/dev.env config --format json \
+                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
+          echo "SERVER_IMG=$img" >> "$GITHUB_ENV"
+          docker build --build-context m2="$M2" --build-arg MVN_ARGS=-o -f docker/server.Dockerfile -t "$img" .
+          docker compose --env-file docker/dev.env up -d postgres server
 
       # The dev stack sets CATALINA_OPTS (the debugger agent): -XX:-UseBASE64Intrinsics (install/tomcat-setenv.sh) must
       # still be in effect, as with a deployment's SERVER_JAVA_OPTS. release.yml checks the published image the same way.
@@ -88,9 +121,7 @@ jobs:
       - name: Server JVM runs with -XX:-UseBASE64Intrinsics (CVE-2026-114938, OpenJDK)
         run: |
           scripts/server-jvm-check.sh --container "$(docker compose --env-file docker/dev.env ps -q server)"
-          img=$(docker compose --env-file docker/dev.env config --format json \
-                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
-          scripts/server-jvm-check.sh --image "$img"
+          scripts/server-jvm-check.sh --image "$SERVER_IMG"
 
       - name: Seed (scripts/dev-seed.sh; waits for the first boot)
         run: |
@@ -169,10 +200,8 @@ jobs:
         # image by its tag only (never by id: an identical build can share its id with another tag).
         if: always()
         run: |
-          img=$(docker compose --env-file docker/dev.env config --format json \
-                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])') || true
           docker compose --env-file docker/dev.env down -v --remove-orphans || true
-          [ -z "$img" ] || docker rmi "$img" >/dev/null 2>&1 || true
+          [ -z "${SERVER_IMG:-}" ] || docker rmi "$SERVER_IMG" >/dev/null 2>&1 || true
 
   # The install lifecycle end to end, each suite in its own privileged docker:dind with a registry that answers as
   # ghcr.io (nothing reaches the runner's own stacks). Images are built from this checkout (and, for rollback-e2e, from
@@ -183,7 +212,7 @@ jobs:
   #                 and the by-hand restores the docs give; from v0.6.4, the supervisor moving itself.
   lifecycle-e2e:
     name: ${{ matrix.suite }}
-    needs: paths
+    needs: [paths, maven]
     if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).lifecycle
     # Always a GitHub-hosted runner, never vars.CI_RUNNER: the suites run --privileged containers (docker:dind), which
     # must not land on a self-hosted machine from a pull request. Each matrix entry gets its own VM.
@@ -208,34 +237,34 @@ jobs:
           df -h / /var/lib/docker || df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
-      # The Maven repository T0's server entry (setup-java, cache: maven) saved for these poms; the server image builds
-      # start from it. Restore only: no Maven runs on this runner, so a save from here would be empty, under T0's key.
-      # The path is T0's as written there (it is part of the cache's identity). No entry: an empty directory, and Maven
-      # downloads everything.
-      - name: Empty Maven repository
-        run: mkdir -p /home/runner/.m2/repository
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: m2
+        uses: ./.github/actions/server-m2
         with:
-          path: /home/runner/.m2/repository
-          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
-      # build TAG CONTEXT: the three images, quietly; one that fails is built once more, a minute later, with its output
-      # shown, so the cause is in the log (a download that failed, say Maven Central's 429 to a busy runner address, goes
-      # through then; a real error shows).
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
+      # build TAG CONTEXT [MVN_ARGS]: the three images, the server's from the maven job's Maven repository, quietly; one
+      # that fails is built once more, a minute later, with its output shown, so the cause is in the log (a download that
+      # failed, say an npm or Alpine mirror's, goes through then; a real error shows). This checkout's server builds
+      # offline (-o); origin/main's poms may differ, so its build may download what this checkout's don't hold.
       - name: Build this checkout's images
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
           build() {
             for n in server web supervisor; do
-              docker build -q --build-context m2=/home/runner/.m2/repository \
+              docker build -q --build-context m2="$M2" --build-arg MVN_ARGS="${3:-}" \
                 -f "$2/docker/$n.Dockerfile" -t "ghcr.io/local/mdmesh-$n:$1" "$2" \
                 || { echo "::warning::the $n image failed to build; once more in a minute, with its output"; sleep 60
-                     docker build --progress=plain --build-context m2=/home/runner/.m2/repository \
+                     docker build --progress=plain --build-context m2="$M2" --build-arg MVN_ARGS="${3:-}" \
                        -f "$2/docker/$n.Dockerfile" -t "ghcr.io/local/mdmesh-$n:$1" "$2"; }
             done
           }
           declare -f build > "$RUNNER_TEMP/build.sh"
-          build "$E2E_NEW_TAG" .
+          build "$E2E_NEW_TAG" . -o
       - name: Build origin/main's images (rollback-e2e's older release)
         if: matrix.suite == 'rollback-e2e'
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
           git fetch -q --tags origin main
           git worktree add -q "$RUNNER_TEMP/main" origin/main
@@ -316,7 +345,7 @@ jobs:
   # A red T1 on main means main is broken for real devices: open/update one tracking issue.
   # PR failures are already visible on the PR, so they do not file issues.
   report:
-    needs: [agent-e2e, lifecycle-e2e, pg-upgrade]
+    needs: [maven, agent-e2e, lifecycle-e2e, pg-upgrade]
     if: failure() && github.event_name == 'push'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5

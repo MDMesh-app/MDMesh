@@ -7,7 +7,7 @@ import type { Box, LegibilityElement } from './kioskScrim';
 /** Plate padding: 8 dp left and right, 4 dp top and bottom. */
 export const PLATE_PAD_X = 8;
 export const PLATE_PAD_Y = 4;
-/** Plate corner radius: the console's small radius. */
+/** Plate corner radius, in dp: fixed by docs/kiosk-background-scrim.md, the same on the agent. */
 export const PLATE_RADIUS = 10;
 
 const TITLE_SP = 20;

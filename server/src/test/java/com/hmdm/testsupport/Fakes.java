@@ -15,6 +15,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import javax.servlet.ServletContext;
 import javax.ws.rs.BadRequestException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -198,6 +199,12 @@ public final class Fakes {
             return ((Response) body).getMessage();
         }
         throw new AssertionError("not refused");
+    }
+
+    /** A servlet context whose init parameters (Tomcat's context parameters, such as base.url) are {@code params}. */
+    public static ServletContext servletContext(Map<String, String> params) {
+        return (ServletContext) Proxy.newProxyInstance(Fakes.class.getClassLoader(), new Class<?>[]{ServletContext.class},
+                (proxy, method, args) -> method.getName().equals("getInitParameter") ? params.get((String) args[0]) : null);
     }
 
     public static <E> List<E> list(E... items) {

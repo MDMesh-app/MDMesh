@@ -295,3 +295,28 @@ describe('a disabled send button says why', () => {
     await settled();
   });
 });
+
+describe('bulk Install app', () => {
+  it('sends the latest version’s version code, not its row id', async () => {
+    const sent: { command: { type: string; payload: string } }[] = [];
+    openBulk((p, init) => {
+      if (p === '/private/applications/search') {
+        // latestVersion is the applicationVersions row; versionCode is that version's own number.
+        return [{ id: 1, name: 'Player', pkg: 'com.acme.player', url: 'https://cdn.example.com/p.apk', latestVersion: 9, versionCode: 1200 }];
+      }
+      if (p === '/private/agent/v1/bulk/commands') {
+        sent.push(JSON.parse(String(init?.body)));
+        return { queued: 4, skipped: [] };
+      }
+      return null;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Install app' }));
+    const player = await screen.findByRole('button', { name: 'Player' });
+    // An app's name is typed by someone: its button wraps rather than widening the dialog.
+    expect(player.classList.contains('v2-btn--wrap')).toBe(true);
+    fireEvent.click(player);
+    expect(await screen.findByText('Player → 4 devices.')).toBeTruthy();
+    await settled();
+    expect(sent.map((b) => [b.command.type, JSON.parse(b.command.payload).versionCode])).toEqual([['app.install', 1200]]);
+  });
+});

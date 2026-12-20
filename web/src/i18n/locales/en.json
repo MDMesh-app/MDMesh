@@ -2,6 +2,12 @@
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
+  "api.error.configurationNotFound": {
+    "defaultMessage": "The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page."
+  },
+  "api.error.defaultCodes": {
+    "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
+  },
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
   },
@@ -51,6 +57,12 @@
   "apps.library.sha.invalid": {
     "defaultMessage": "Enter the 64-character hexadecimal checksum."
   },
+  "auth.signIn.localhostNotKept": {
+    "defaultMessage": "This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
+  },
+  "auth.signIn.needsHttps": {
+    "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
+  },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
   },
@@ -89,6 +101,45 @@
   },
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
+  },
+  "configurations.delete.codes": {
+    "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
+  },
+  "configurations.delete.codes.ask": {
+    "defaultMessage": "Someone who can enroll devices can stop them on Enroll."
+  },
+  "configurations.delete.codes.stop": {
+    "defaultMessage": "Stop these codes"
+  },
+  "configurations.delete.deleting": {
+    "defaultMessage": "Deleting…"
+  },
+  "configurations.delete.devices.link": {
+    "defaultMessage": "Show them on Devices"
+  },
+  "configurations.delete.newDevices": {
+    "defaultMessage": "New devices get this configuration, so the server will refuse to delete it."
+  },
+  "configurations.delete.newDevices.ask": {
+    "defaultMessage": "Someone with Settings access can change it."
+  },
+  "configurations.delete.newDevices.choose": {
+    "defaultMessage": "Configuration for new devices"
+  },
+  "configurations.delete.newDevices.none": {
+    "defaultMessage": "None (codes must name a configuration)"
+  },
+  "configurations.delete.newDevices.onlyOne": {
+    "defaultMessage": "It is the only configuration: set Configuration for new devices to None, or create another configuration first."
+  },
+  "configurations.delete.refused.codes": {
+    "defaultMessage": "Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire."
+  },
+  "configurations.delete.refused.devices": {
+    "defaultMessage": "Devices still use this configuration."
+  },
+  "configurations.delete.refused.newDevices": {
+    "defaultMessage": "It is the configuration for new devices. Choose another one first."
   },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
@@ -210,6 +261,15 @@
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
   },
+  "enroll.config.noServerDefault": {
+    "defaultMessage": "No server default"
+  },
+  "enroll.config.serverDefault": {
+    "defaultMessage": "Server default: {name}"
+  },
+  "enroll.config.serverSetting": {
+    "defaultMessage": "Use the server default"
+  },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"
   },
@@ -246,6 +306,9 @@
   "enroll.setup.wifiLeftOut": {
     "defaultMessage": "{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration's setup Wi-Fi)"
   },
+  "enroll.token.noDefault": {
+    "defaultMessage": "This server has no configuration for new devices. Choose a configuration above, or set one on Settings."
+  },
   "enroll.wifi.securityHelp": {
     "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
     "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
@@ -264,6 +327,45 @@
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
+  },
+  "settings.newDevices.clear": {
+    "defaultMessage": "Clear and stop these codes"
+  },
+  "settings.newDevices.clear.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "settings.newDevices.clear.codes": {
+    "defaultMessage": "{codes, plural, one {# live code uses} other {# live codes use}} the server default and will stop working."
+  },
+  "settings.newDevices.clear.title": {
+    "defaultMessage": "Clear the configuration for new devices?"
+  },
+  "settings.newDevices.failed": {
+    "defaultMessage": "Couldn’t load it."
+  },
+  "settings.newDevices.help": {
+    "defaultMessage": "Codes made with the server default on Enroll, including ones already shared, enroll into this."
+  },
+  "settings.newDevices.label": {
+    "defaultMessage": "Configuration for new devices"
+  },
+  "settings.newDevices.none": {
+    "defaultMessage": "None (codes must name a configuration)"
+  },
+  "settings.newDevices.oldPick": {
+    "defaultMessage": "This browser used to pre-select {name} on Enroll."
+  },
+  "settings.newDevices.oldPick.dismiss": {
+    "defaultMessage": "Dismiss"
+  },
+  "settings.newDevices.oldPick.use": {
+    "defaultMessage": "Use {name} for new devices"
+  },
+  "settings.newDevices.retry": {
+    "defaultMessage": "Retry"
+  },
+  "settings.newDevices.several": {
+    "defaultMessage": "An install with several customers has none: codes must name a configuration."
   },
   "settings.server.updatesFromConsole": {
     "defaultMessage": "From the console (Docker)"

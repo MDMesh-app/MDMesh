@@ -30,7 +30,7 @@
   flex-direction: column;
   max-height: min(320px, 40vh);
   overflow-y: auto;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-bulkmodal__app {

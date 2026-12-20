@@ -578,6 +578,11 @@ From 0.6.x, in this order:
 - **New installs start with no devices; the update leaves yours as they are.** Earlier releases seeded a device
   that was never enrolled, "My first Android device" (h0001), shown as offline. To delete it, open **Devices**,
   select **⋯** on its row, then **Delete** and **Delete h0001**.
+- **Console extensions: `--hover`, `--pressed` and `--row-selected` are translucent.** Whatever is under them shows
+  through. Where an extension paints one on a sticky or overlapping element, lay it over `--surface`
+  ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
+  `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
+  `--elev-float` or `--elev-dialog` instead.
 
 </details>
 

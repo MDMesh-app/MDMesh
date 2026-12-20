@@ -453,9 +453,9 @@ pg18_preflight() {
   warn "Could not check the database's PostgreSQL version (above), but this install has no pgdata volume: nothing to move."
 }
 # A re-run that changes the version (--update, whichever release's script handed over, or a checkout by hand) migrates
-# the database on the server's first start, so it is dumped first, after the new images are built and before .env or
-# the stack changes (a failed build takes no dump, and the dump is seconds old at the recreate): with OPERATIONS.md's
-# command ("Backups and restore", whose restore is the way back), into backups/ (mode 700, the dump 600), kept
+# the database on the server's first start, so it is dumped first, after the new images are built and before .env names
+# the new version or the stack changes (a failed build takes no dump, and the dump is seconds old at the recreate):
+# with OPERATIONS.md's command ("Backups and restore", whose restore is the way back), into backups/ (mode 700, the dump 600), kept
 # until removed by hand: a count limit could drop the one pre-update dump after a few retries. Written to a temporary file, renamed once complete. No database volume yet: nothing to keep. A stopped postgres
 # is started for it. When the dump can't be taken, the run stops, saying why.
 # The volume is pgdata18, or pgdata alone on an install from before 0.7.0 (whose move pg18_preflight asked for first).
@@ -768,7 +768,9 @@ export VITE_AGENT_PACKAGE VITE_AGENT_CHECKSUM VITE_AGENT_APK_URL
 # runs as it did: the build only adds images, so a failed build or backup leaves the install as it was.
 say "Building the images…"
 docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} build || {
-  [ "$REUSE_ENV" != 1 ] || _bk_stop "docker compose build failed (above)."
+  # Only a move to another release says how to go back: a re-run on the same one has no other code to go back to.
+  [ "$REUSE_ENV" != 1 ] || [ -z "$REPO_VERSION" ] || [ "$REPO_VERSION" = "$_running" ] \
+    || _bk_stop "docker compose build failed (above)."
   err "docker compose build failed (above)."; err "Then re-run ./setup.sh (it reuses your .env)."; exit 1
 }
 if [ "$REUSE_ENV" != 1 ]; then :

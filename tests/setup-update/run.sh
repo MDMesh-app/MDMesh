@@ -677,6 +677,12 @@ before=$(pins bk-build); bk_upd bk-build PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAI
   || { fail "a failed build does not stop --update before the dump and .env, saying the install was not changed"; show; }
 ok
 "${G[@]}" -C "$WORK/bk-build" checkout -q --detach v9.0.0
+# On the release the install runs, a failed build just stops: there is no other code to go back to.
+PLAIN=1 bk_upd bk-build PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] && [ "$(pins bk-build)" = "$before" ] \
+  && grep -qF 'Then re-run ./setup.sh' "$WORK/out" && ! grep -qF 'git checkout -' "$WORK/out"; } \
+  || { fail "a failed build on the release the install runs points back to other code, or writes .env"; show; }
+ok
 PLAIN=1 bk_upd bk-build PGDATA_VOL=mdmesh_pgdata
 { [ "$(bk_steps)" = "build up " ] && ! grep -qF 'Refusing to build' "$WORK/out"; } \
   || { fail "after a failed build, ./setup.sh on the release the install runs is refused or doesn't build"; show; }
@@ -687,5 +693,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 88 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 88 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 89 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 89 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

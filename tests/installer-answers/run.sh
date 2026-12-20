@@ -770,7 +770,8 @@ for l in 'COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml' 'COMPOSE_PRO
   grep -qxF -- "$l" "$WORK/src6/.env" || { fail "setup.sh --proxy: .env has no line $l"; show; }
 done
 { [ "$(up_args)" = '-f docker-compose.yml -f docker-compose.proxy.yml' ] && [ -f "$WORK/src6/site.d/README" ] \
-  && [ "$(stat -c %a "$WORK/src6/site.d")" = 755 ]; } || { fail "setup.sh --proxy: compose args \"$(up_args)\", or no site.d"; show; }
+  && [ "$(stat -c %a "$WORK/src6/site.d")" = 755 ] && ! grep -qF 'No automatic backup' "$WORK/out/o" "$WORK/out/e"; } \
+  || { fail "setup.sh --proxy: compose args \"$(up_args)\", no site.d, or a new install speaks of a backup"; show; }
 ok
 # A re-run keeps the mode .env has, whatever mode is asked for now (saying so), and keeps .env's own values.
 cp "$WORK/src6/.env" "$WORK/env6.before"

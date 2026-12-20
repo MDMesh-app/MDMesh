@@ -9,13 +9,17 @@ Unreleased.
 
 ## Unreleased
 
+## v0.6.5 — 2026-12-22
+
 Upgrading
-- Update the server. Devices need no new agent. This is a security release, so it doesn't wait for 0.7.0.
-- An install whose first setup never finished has no working `admin` password after the update, and its sessions
-  and API tokens end. Run its installer again: `./setup.sh` from source, `sudo ./setup.sh --update --native` on
-  native, or the quick start with `MDMESH_DIR` set to its directory. If you already use that install, set the
-  password by hand instead
-  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#unreleased)).
+- Update the server. Devices need no new agent: agent 0.6.5 has no changes from 0.6.4, so rolling it out from
+  **Settings → Agent rollout** is optional. This is a security release, so it doesn't wait for 0.7.0.
+- An install whose first setup never finished has no working `admin` password after the update, and the sessions
+  and API tokens of its `admin` account end. Run its installer again: `./setup.sh` from source,
+  `sudo ./setup.sh --update --native` on native, or the quick start with `MDMESH_DIR` set to its directory. If you
+  already use that install, sign in, change the `admin` password and save the Settings page once before you update,
+  or set the password by hand after the update
+  ([UPGRADING.md](https://github.com/MDMesh-app/MDMesh/blob/main/docs/UPGRADING.md#v065)).
 
 Security
 - The `admin` account has no password until the installer sets one, and the server log warns at every start while

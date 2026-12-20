@@ -309,12 +309,12 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
-### Unreleased
+### v0.6.5
 
 **An install whose first setup never finished has no working `admin` password after this update.** Such an install
-has no saved settings and no devices. The update also ends every session and API token of its `admin` account. A
-seeded install keeps its passwords and sessions, except an account still stored with the password `admin` exactly as
-the server first created it: that account loses the password too.
+has no saved settings and no devices. The update also ends every session and API token of its `admin` and
+`superadmin` accounts. A seeded install keeps its passwords and sessions, except an account still stored with the
+password `admin` exactly as the server first created it: that account loses the password too.
 
 To give such an install an `admin` password, run its installer again. The installer seeds the database and prints the
 new admin password:
@@ -324,10 +324,13 @@ new admin password:
 - On a quick start that stopped before it finished, run the quick start again with `MDMESH_DIR` set to its directory,
   as its error says ([DEPLOY.md](../DEPLOY.md#option-a--quick-start-no-clone-published-images)).
 
-The same goes for containers you started yourself on an empty database instead of running the installer.
+Containers you started yourself on an empty database, without an installer, are in the same state: set the `admin`
+password by hand as below.
 
-The seed deletes the database's configurations. If you already use such an install, with configurations or apps you
-added, set the `admin` password by hand instead:
+The seed deletes the database's configurations, and `./setup.sh --update` and `sudo ./setup.sh --update --native`
+seed such a database as they update it. If you already use such an install, with configurations or apps you added,
+sign in as `admin` before you update, change its password and save the Settings page once: the update then keeps its
+data and that password. If it is already updated, set the `admin` password by hand instead:
 
 1. In the clone, or in a quick start's directory, run `. install/lib/db.sh; mdm_pwhash 'NEW-PASSWORD'`. It prints
    the password's hash.
@@ -342,7 +345,7 @@ added, set the `admin` password by hand instead:
 ([notes](#v022-to-v026)). Sign in once as `admin` with the password `admin`. If that works, change the password now.
 Also check that the `admin` account's email address is yours, and look under Users for accounts you didn't create.
 From 0.6.5 the server log warns at every start while `admin` or `superadmin` has the password `admin`. An install
-with devices but no saved settings can still have it after this update.
+with devices but no saved settings keeps that password after this update.
 
 ### v0.6.4
 

@@ -548,7 +548,7 @@ done
 # shellcheck disable=SC2016  # the installer's own text
 call=$(awk -v l='mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1' \
   '$0 == l { print NR }' "$REPO/install/install-native.sh")
-stop=$(grep -nE '^[[:space:]]*stop_tomcat([[:space:]]|$)' "$REPO/install/install-native.sh" | head -n 1 | cut -d: -f1)
+stop=$(awk '/^[[:space:]]*stop_tomcat([[:space:]]|$)/ { print NR; exit }' "$REPO/install/install-native.sh")
 { [ -n "$call" ] && [ -n "$stop" ] && [ "$call" -lt "$stop" ]; } \
   || fail "install-native.sh no longer checks AGENT_ADDRESSES before its first stop_tomcat (check line '$call', stop '$stop')"
 ok

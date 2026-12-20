@@ -117,9 +117,10 @@ adb install app/build/outputs/apk/debug/app-debug.apk && adb shell dpm set-devic
 ```
 
 The full ADB enrollment steps are in "ADB Device-Owner dev enrollment loop" in `agent-android/README.md`. Without a
-QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`). The agent
-only talks HTTPS, so a real device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)); the
-loopback dev stack is enough for the scripted loop below.
+QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`). A real
+device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)): on Android 9 and later the agent can't
+reach a plain `http://` server, and on Android 7.0 to 8.1 it talks to one unencrypted. The loopback dev stack is enough
+for the scripted loop below.
 
 ## End-to-end agent loop (Agent v1)
 
@@ -151,13 +152,13 @@ again without `BASE_URL` and `HTTP_PORT`, which it must keep.
 
 | Scenario | What it proves |
 |----------|----------------|
-| `fresh` | The change installs on a clean host and the admin can sign in. |
+| `fresh` | The change installs on a clean host, which starts with no devices, and the admin can sign in. |
 | `upgrade` | The release in `T2_FROM_REF`, then the change over it. The upgrade succeeds and keeps the data: a device enrolled before checks in after with its original secret; secrets, counts and the admin password are unchanged. Run without `HTTP_PORT`, `BASE_URL`, `GITHUB_REPO` or `GITHUB_TOKEN`, it keeps the port, the base URL and the updater settings. When the change moves Tomcat, the upgrade first runs offline (it must stop before the database step, the release still serving), and after it a half-done Tomcat swap must heal on a re-run; an operator's Tomcat files are kept. |
 | `rollback` | The change installed, then the `T2_FROM_REF` release's installer over it: it succeeds, keeps settings, data and an operator's Tomcat files, and leaves the change's Tomcat in place. |
 | `killed` | The same upgrade, SIGKILLed at each kill point and re-run once without `HTTP_PORT` or `BASE_URL`: it must converge, keep the base URL and the updater settings, and pass every check. The points are listed in `tests/native/lib/guest.sh` (`bash tests/native/lib/guest.sh kill-points`). |
 | `update` | The change installed, then `sudo ./setup.sh --update --native` over it, without `-y` and with stdin closed: it asks nothing, says it is an update, and keeps the port, the base URL, the data and the updater settings. The release it finds is the change itself as `v99.0.0`, from a local origin, signed with a throwaway key. Before it, the same update while another updater holds the install's update lock stops and changes nothing. |
 | `update-resumed` | The same update after one that stopped halfway: the clone is already on `v99.0.0` and "no" is answered to the installer's question, which must leave the install as it was and say so. The update then names the release the install runs (its `installed-version` record), never the clone's tag. |
-| `nosystemd` | The change installed and re-run on a host without systemd (PostgreSQL started first): the installer starts Tomcat itself, which must not keep the update lock, so the re-run isn't refused. |
+| `nosystemd` | On a host without systemd, the install first with PostgreSQL stopped, then read-only, then with `template1` busy: each must stop and say why on screen. Then the change installed and re-run: the installer starts Tomcat itself, which must not keep the update lock (so the re-run isn't refused) or the run's screen output. |
 
 After every install the same checks run: the services are active, `/rest/public/name` answers 200, admin signs in,
 no process keeps the update lock, and that version's `scripts/agent-v1-e2e.sh` passes.

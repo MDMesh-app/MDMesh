@@ -116,6 +116,19 @@ public class AuthResourceTest {
     }
 
     @Test
+    public void theOptionsSayWhetherTheSessionCookieIsSecure() {
+        // The console explains a sign-in over plain http that can't hold: an https base.url makes the cookie Secure.
+        assertTrue(options("https://mdm.example.com").isHttps());
+        assertFalse(options("http://192.168.1.10:8080").isHttps());
+        assertFalse(options(null).isHttps());
+    }
+
+    private AuthOptionsResponse options(String baseUrl) {
+        return (AuthOptionsResponse) resource.options(
+                Fakes.servletContext(java.util.Collections.singletonMap("base.url", baseUrl))).getData();
+    }
+
+    @Test
     public void anEncryptedPasswordOfOneBlockOfTheKeyIsDecrypted() throws Exception {
         FakeRsa rsa = new FakeRsa();
         resource = newResource.apply(rsa);

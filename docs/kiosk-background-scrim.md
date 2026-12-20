@@ -191,7 +191,7 @@ In dp, from the laid-out text views; padding is applied with negative margins, s
   (`cellWidth - 8 - 16` dp; labels break into lines in it as "Label lines" says). Each plate is centred under its icon, then kept inside
   the grid's content edges (`left` = the first cell's start, `right` = the last cell's end):
   `x = min(max(iconCentre - width / 2, left), right - width)`. Vectors: `rowPlates`.
-- **Corner radius**: 10 dp (the console's small radius, `--radius-sm`).
+- **Corner radius**: 10 dp.
 - **Header**: one plate around the title text only, not the full row.
 - **App labels**: all labels of a grid row share one width (see Label rows); each centred under its icon.
 - **Other text** (hold screen, splash): one plate per text view. A single-app kiosk is previewed as its pinned app

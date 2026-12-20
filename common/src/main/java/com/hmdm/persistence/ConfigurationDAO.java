@@ -42,6 +42,7 @@ import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.ApplicationSetting;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.ConfigurationFile;
+import com.hmdm.persistence.domain.ConfigurationUsage;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
@@ -258,17 +259,41 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         );
     }
 
-    @Transactional
-    public void removeConfigurationById(Integer id) {
-        long count = this.mapper.countDevices(id);
-        if (count > 0) {
-            throw new ConfigurationReferenceExistsException(id, "devices");
-        }
+    /** What uses the configuration, for a user who may open it. */
+    public ConfigurationUsage getUsage(int id) {
+        getConfigurationById(id);   // refuses one of another customer
+        return this.mapper.getUsage(id, System.currentTimeMillis());
+    }
 
+    /**
+     * Deletes the configuration unless something uses it ({@link ConfigurationUsage#refusal}). With {@code stopCodes},
+     * first stops the enrollment codes that name it, undone when the delete is refused.
+     *
+     * <p>Takes the codes that name it, then the configuration, and counts under both locks: the order enrollment
+     * takes them (its code, then the configuration through the new device's key), so the two can't deadlock, and
+     * nothing counted as unused can start using it before the delete commits.</p>
+     *
+     * @throws ConfigurationReferenceExistsException something uses it (nothing changed)
+     */
+    @Transactional
+    public void removeConfigurationById(Integer id, boolean stopCodes) {
+        long now = System.currentTimeMillis();
+        this.mapper.lockEnrollmentTokens(id);
+        if (stopCodes) {
+            this.mapper.stopEnrollmentTokens(id, now);
+        }
+        this.mapper.lockConfiguration(id);
+        this.mapper.clearUnusedNewDeviceConfiguration(id);
         updateById(
                 id,
                 this.mapper::getConfigurationById,
-                configuration -> this.mapper.removeConfigurationById(configuration.getId()),
+                configuration -> {
+                    ConfigurationUsage usage = this.mapper.getUsage(id, now);
+                    if (usage.refusal() != null) {
+                        throw new ConfigurationReferenceExistsException(id, usage);
+                    }
+                    this.mapper.removeConfigurationById(configuration.getId());
+                },
                 SecurityException::onConfigurationAccessViolation
         );
     }

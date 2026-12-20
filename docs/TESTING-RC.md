@@ -12,6 +12,9 @@ reset clears it.
 
 ## Get the release candidate
 
+Before you update an existing server, follow the steps for the release in [Upgrading](UPGRADING.md#version-notes),
+under **Unreleased** until the release is out: the release candidate needs them too.
+
 - **Quick start (Docker), existing server:** first turn off **Install updates automatically** in Settings → Updates.
   The updater checks for updates as it starts, and on beta it would install the release candidate, and each one after
   it, unattended. Then set `UPDATE_CHANNEL=beta` in `.env`, run `docker compose up -d supervisor` (`restart` keeps the
@@ -19,9 +22,30 @@ reset clears it.
 - **Quick start (Docker), new server:**
   `MDMESH_VERSION=X.Y.0-rc.N bash <(curl -fsSL https://raw.githubusercontent.com/MDMesh-app/MDMesh/refs/tags/vX.Y.0-rc.N/quickstart.sh)`,
   then switch to beta as above.
-- **Native:** `git fetch --tags origin && git checkout vX.Y.0-rc.N && sudo ./setup.sh --native`. On a server that
-  already has data, the installer asks what to do with it: answer **Keep** (the default). Erase deletes every device,
-  user and configuration.
+- **Native:** install `minisign` first (`apt install minisign`). In your clone, put the release candidate's version
+  on the first line and run the block. It checks the release candidate's signed manifest against the release key,
+  checks that its tag is the commit the manifest names, checks that commit out, and only then runs the installer. If a
+  download or check fails, it says so and installs nothing.
+
+  ```bash
+  V=X.Y.0-rc.N
+  (
+    R=https://github.com/MDMesh-app/MDMesh/releases/download/v$V
+    d=$(mktemp -d) || exit 1; trap 'rm -f -- "$d"/*; rmdir -- "$d"' EXIT
+    for f in manifest.json manifest.json.minisig; do
+      [ -n "$V" ] && curl -fsSL -o "$d/$f" "$R/$f" || V=
+    done
+    [ -n "$V" ] && minisign -V -m "$d/manifest.json" -P RWQbf0pIhddaWnDsFknIG4X325wHR05pUxEQJmuuQRdBlQm3zi8/Eqcd &&
+      grep -qxF "  \"version\": \"$V\"," "$d/manifest.json" &&
+      c=$(sed -n 's/^  "commit": "\([0-9a-f]\{40\}\)",$/\1/p' "$d/manifest.json") && [ -n "$c" ] &&
+      git fetch -q origin "refs/tags/v$V:refs/tags/v$V" && [ "$(git rev-parse "v$V^{commit}")" = "$c" ] &&
+      git -c advice.detachedHead=false checkout -q --detach "$c" ||
+      { echo "Not installing the release candidate: a download or check failed (see above)." >&2; exit 1; }
+  ) && sudo ./setup.sh --native
+  ```
+
+  On a server that already has data, the installer asks what to do with it: answer **Keep** (the default). Erase
+  deletes every device, user and configuration.
 
 The console's What's new is empty on a release candidate: the notes come with the release.
 
@@ -30,6 +54,9 @@ The console's What's new is empty on a release candidate: the notes come with th
 starts. On native, run `sudo ./setup.sh --update --native`.
 
 ## What to check
+
+A way out of the kiosk, or any other security problem, doesn't go in the testing issue, which is public: report it
+privately, as [SECURITY.md](../SECURITY.md#reporting) says.
 
 1. QR enrollment after a factory reset.
 2. An agent rollout from the previous release.

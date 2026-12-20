@@ -10,6 +10,7 @@ import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
 import com.hmdm.security.Actor;
 import com.hmdm.util.CryptoUtil;
+import org.mybatis.guice.transactional.Transactional;
 
 /**
  * <p>DAO for the agent v1 enrollment tokens.</p>
@@ -38,6 +39,19 @@ public class AgentEnrollmentTokenDAO {
         } finally {
             token.setToken(plaintext);
         }
+    }
+
+    /**
+     * As {@link #insert}, for a token that names no configuration: stored only while the customer has one for new
+     * devices, read under a lock until the token is stored. False when there is none (nothing stored).
+     */
+    @Transactional
+    public boolean insertForNewDevices(AgentEnrollmentToken token) {
+        if (mapper.lockNewDeviceConfiguration(token.getCustomerId()) == null) {
+            return false;
+        }
+        insert(token);
+        return true;
     }
 
     /** The stored token whose value is {@code token} (looked up by its hash), or null. */

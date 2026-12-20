@@ -91,20 +91,29 @@
   gap: var(--space-2);
 }
 
-/* Access and permission pickers: a bordered group of checkboxes that scrolls past a few rows. */
+/* Access and permission pickers: a recessed panel of checkboxes that scrolls past a few rows, its title inside it
+   rather than cut into a border. A floated legend is laid out like any block (the fieldset is a block for that). */
 .v2 .v2-users-scope {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: block;
   min-width: 0;
   margin: 0;
   padding: var(--space-3);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
+  background: var(--surface-sunken);
 }
 .v2 .v2-users-scope > legend {
-  padding: 0 var(--space-1);
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space-2);
   font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.v2 .v2-users-scope > legend + * {
+  clear: left;
+}
+.v2 .v2-users-scope > :not(legend) + * {
+  margin-top: var(--space-2);
 }
 .v2 .v2-users-choices {
   display: flex;

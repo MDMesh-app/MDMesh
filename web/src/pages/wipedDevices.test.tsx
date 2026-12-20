@@ -206,11 +206,12 @@ describe('a configuration with only wiped devices', () => {
   /** The fleet's answers, with `summary` as the sync summary and the one wiped device as the whole fleet. */
   function openWith(path: string, summary: unknown) {
     const base = api(null, DEVICES.filter((d) => d.wipedAt != null));
-    stubApi((p, init) => {
+    const fetch = stubApi((p, init) => {
       if (p.includes('/configurations/syncSummary')) return summary;
       return p.includes('/configurations/applications/') ? [] : base(p, init);
     });
     renderInConsole(<AppRoutes />, { path });
+    return fetch;
   }
 
   it('says so on its card, and Delete warns before the server refuses', async () => {
@@ -222,6 +223,7 @@ describe('a configuration with only wiped devices', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(WHOLE);
     expect(dialog.textContent).toMatch(FILTER);
+    await settled();
   }, SLOW);
 
   it('says so in the editor, links to the wiped device, and Delete warns there too', async () => {
@@ -237,6 +239,7 @@ describe('a configuration with only wiped devices', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(WHOLE);
     expect(dialog.textContent).toMatch(FILTER);
+    await settled();
   }, SLOW);
 
   it('counts wiped devices alongside live ones in the Delete warning', async () => {
@@ -247,6 +250,7 @@ describe('a configuration with only wiped devices', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toMatch(/3 devices still use this configuration/);
     expect(dialog.textContent).toMatch(FILTER);
+    await settled();
   }, SLOW);
 
   it('leaves the Delete dialog without a warning when nothing uses it, and on an older server', async () => {
@@ -256,6 +260,26 @@ describe('a configuration with only wiped devices', () => {
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).not.toMatch(/refuse/);
+    await settled();
+  }, SLOW);
+
+  it('says in words why the server refused the delete', async () => {
+    const fetch = openWith('/configurations', []);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(
+            JSON.stringify({ status: 'ERROR', message: 'error.configuration.new.device.default', data: null }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        : base(input, init),
+    );
+    await main().findByText('Not used by any device yet', undefined, LOAD);
+    fireEvent.click(main().getByRole('button', { name: 'More for Warehouse' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete configuration' }));
+    expect(await screen.findByText(/It is the configuration for new devices/, undefined, LOAD)).toBeTruthy();
+    await settled();
   }, SLOW);
 
   it('is not "All in sync" on the Overview', async () => {

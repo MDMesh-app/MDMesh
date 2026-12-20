@@ -80,7 +80,7 @@ const WIFI_RADIO_MORE = 'Off is skipped (shown as deferred) while Wi-Fi is the o
 const CONNECTIVITY_MORE = 'Older agents ignore it. Battery-saver holds the live connection only while the screen is on or the device is charging, so a command sent to a locked phone on battery waits for the next heartbeat (about 10 minutes, longer in deep Doze) or for the screen to come on. Always-on keeps the connection up 24/7, so commands such as Lock, Ring or Wipe reach a locked phone without waiting for the heartbeat, at a battery cost. The mode set here is applied again when the configuration changes, the device restarts or the agent updates, so a mode set on a device page lasts only until then. To keep a lost device on Always-on, set its configuration to Always-on (or move the device to one that is). To switch devices back, choose Battery-saver; — (not managed) leaves each device as it is.';
 const NOT_MANAGED_LIFTS_MORE = 'On agent 0.7.0 or later, Not managed lifts a block this configuration set. A block an older agent left in place stays until you choose Allow.';
 const LOCATION_MORE = 'Do not track collects no location with agent 0.3.4 or later, and the server drops any location an older agent still reports. Last known (passive) reports the location the device already has at each check-in; GPS (fresh fix) asks for a new fix each time (more accurate, more battery).';
-const LOCATION_SERVICES_MORE = 'Needs an Android 11+ Device Owner device; older agents report it unsupported. While managed, the user cannot change the setting. Not managed restores the user setting control but leaves Location services in their current state. This is separate from Location reporting, which controls what MDMesh collects.';
+const LOCATION_SERVICES_MORE = 'Needs a Device Owner device on Android 11 or later; older agents report it unsupported. While managed, the user cannot change the setting. Not managed restores the user setting control but leaves Location services in their current state. This is separate from Location reporting, which controls what MDMesh collects.';
 
 export const GROUP_ORDER: FieldGroup[] = [
   'Identity', 'Apps', 'Kiosk', 'Kiosk appearance', 'Network', 'Restrictions', 'Enrollment',
@@ -104,8 +104,8 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'description', label: 'Description', type: 'textarea', group: 'Identity', metadata: true, help: 'Optional notes about what this template is for.' },
 
   // ── Apps ──────────────────────────────────────────────────────────────────
-  { key: 'mainAppId', label: 'Main app', type: 'app', group: 'Apps', enforced: true, kioskOnly: true, help: 'The app the kiosk opens, pinned full-screen when it is the only kiosk app.' },
-  { key: 'contentAppId', label: 'Content app', type: 'app', group: 'Apps', help: 'App the legacy launcher showed instead of its icon grid.' },
+  { key: 'mainAppId', label: 'Main app', type: 'app', group: 'Apps', enforced: true, kioskOnly: true, help: 'The app the kiosk opens, pinned full-screen when it is the only kiosk app. The legacy launcher used Content app for this.' },
+  { key: 'contentAppId', label: 'Content app', type: 'app', group: 'Apps', help: 'The legacy launcher\'s kiosk app, kept only for it. In MDMesh, set the kiosk app as Main app.' },
   { key: 'autostartForeground', label: 'Keep apps foreground', type: 'tri', group: 'Apps', help: 'Legacy launcher kept auto-started apps in the foreground.' },
 
   // ── Kiosk ─────────────────────────────────────────────────────────────────
@@ -132,7 +132,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
 
   // ── Network ───────────────────────────────────────────────────────────────
   { key: 'wifi', label: 'Wi-Fi settings', type: 'tri', group: 'Network', enforced: true, segments: ALLOW_BLOCK, help: 'Block locks the Wi-Fi settings so users can’t change networks.', more: `It does not turn Wi-Fi off: that is Wi-Fi radio. Allow lifts the lock. ${NOT_MANAGED_LIFTS_MORE}` },
-  { key: 'wifiRadio', label: 'Wi-Fi radio', type: 'tri', group: 'Network', enforced: true, segments: DEFAULT_SEGMENTS, help: 'Turns Wi-Fi on or off. On Android 13+, Off also stops users turning it on.', more: WIFI_RADIO_MORE, agent: '0.3.4' },
+  { key: 'wifiRadio', label: 'Wi-Fi radio', type: 'tri', group: 'Network', enforced: true, segments: DEFAULT_SEGMENTS, help: 'Turns Wi-Fi on or off. On Android 13 or later, Off also stops users turning it on.', more: WIFI_RADIO_MORE, agent: '0.3.4' },
   { key: 'locationServices', label: 'Location services', type: 'tri', group: 'Network', enforced: true, segments: DEFAULT_SEGMENTS, help: 'Turns Android Location services on or off, and locks the setting.', more: LOCATION_SERVICES_MORE, agent: '0.5.0' },
   { key: 'bluetooth', label: 'Bluetooth', type: 'tri', group: 'Network', enforced: true, segments: ALLOW_BLOCK, help: 'Block turns Bluetooth off and stops users turning it on. Allow lifts the block but does not turn Bluetooth on.', more: NOT_MANAGED_LIFTS_MORE },
   { key: 'requestUpdates', wire: 'location', label: 'Location reporting', type: 'enum', group: 'Network', enforced: true, help: 'Which location the device reports at each check-in.', more: LOCATION_MORE, options: [
@@ -141,8 +141,8 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'connectivityMode', wire: 'connectivity', label: 'Connectivity', type: 'enum', group: 'Network', enforced: true, help: 'How quickly commands reach a locked phone on battery.', more: CONNECTIVITY_MORE, agent: '0.4.0', options: [
     { value: 'adaptive', label: 'Battery-saver' }, { value: 'alwaysOn', label: 'Always-on' },
   ] },
-  { key: 'mobileData', label: 'Mobile data', type: 'tri', group: 'Network', help: 'Legacy launcher switched mobile data (needed system-app rights).' },
-  { key: 'gps', label: 'GPS / location', type: 'tri', group: 'Network', help: 'Legacy launcher switched the location setting.' },
+  { key: 'mobileData', label: 'Mobile data', type: 'tri', group: 'Network', help: 'Kept only for the legacy launcher, which asked the user to turn mobile data on or off. MDMesh can\'t switch it.' },
+  { key: 'gps', label: 'GPS / location', type: 'tri', group: 'Network', help: 'Kept only for the legacy launcher, which asked the user to turn location on or off. Use Location services.' },
   { key: 'mobileEnrollment', label: 'Enroll over mobile data', type: 'switch', group: 'Network', help: "Read only by the legacy launcher's server QR. The MDMesh enrollment QR ignores it." },
 
   // ── Restrictions ──────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'usbStorage', label: 'USB storage', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops USB file transfer and mounting external storage.', more: NOT_MANAGED_LIFTS_MORE },
   { key: 'camera', label: 'Camera', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops every app using the camera hardware.', more: 'It does not hide camera apps, install one, or remove photos. On agent 0.5.0 or later, Not managed restores access after MDMesh blocked it. On older agents, choose Allow to lift a block.' },
   { key: 'modifyAccounts', label: 'Accounts', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops adding and removing accounts, a second Google account included.', more: 'Accounts already on the device stay, and their apps keep working. Block also stops signing in to a new account in apps such as the Play Store. An app that manages its own accounts can still add them itself. Not managed lifts a block this configuration set. Device Owner only.', agent: '0.7.0' },
-  { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Legacy launcher covered the status bar.' },
+  { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Kept only for the legacy launcher. In kiosk, Notifications set to Block keeps the notification shade closed.' },
   { key: 'lockVolume', label: 'Lock volume (legacy)', type: 'tri', group: 'Restrictions', help: 'Legacy launcher blocked volume changes.' },
   { key: 'allowedClasses', label: 'Allowed app classes', type: 'text', group: 'Restrictions', help: 'Legacy launcher allowlist of settings screens.' },
   { key: 'restrictions', label: 'Android restrictions', type: 'textarea', group: 'Restrictions', help: 'Comma-separated Android user restrictions the legacy launcher applied.' },
@@ -170,7 +170,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
     { value: 'DENYLOCATION', label: 'Deny location' }, { value: 'ASKALL', label: 'Ask for everything' },
   ] },
   { key: 'passwordMode', label: 'Passcode quality', type: 'text', group: 'Security', help: 'Legacy launcher passcode rule: present, easy, moderate or strong.' },
-  { key: 'encryptDevice', label: 'Require encryption', type: 'switch', group: 'Security', help: 'Legacy launcher asked for encryption. Android 10 and later always encrypt.' },
+  { key: 'encryptDevice', label: 'Require encryption', type: 'switch', group: 'Security', help: 'Read only by the legacy launcher\'s server QR. The MDMesh enrollment QR skips the setup encryption step; devices that shipped with Android 10 or later are always encrypted.' },
   { key: 'permissive', label: 'Permissive mode', type: 'tri', group: 'Security', help: 'Legacy launcher mode that locked nothing down.' },
   { key: 'lockSafeSettings', label: 'Lock safe settings', type: 'tri', group: 'Security', help: 'Legacy launcher setting. To block Safe Mode, use Restrictions → Safe Mode.' },
   { key: 'disableLocation', label: 'Block location permission', type: 'tri', group: 'Security', help: 'Never read, even by the legacy launcher.' },
@@ -210,7 +210,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   // ── Advanced ──────────────────────────────────────────────────────────────
   { key: 'timeZone', label: 'Time zone', type: 'text', group: 'Advanced', help: "Olson time zone (e.g. America/New_York) or 'auto', set by the legacy launcher." },
   { key: 'newServerUrl', label: 'Migrate to server URL', type: 'text', group: 'Advanced', help: 'Legacy launcher moved itself to this server.' },
-  { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'package/class that received legacy launcher broadcasts.' },
+  { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'Admin receiver class in the legacy launcher\'s server QR, after the Main app package. The MDMesh enrollment QR names its own.' },
   { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Enrollment', enrollQr: true, help: 'Other Android provisioning entries for the enrollment QR, as one JSON object, for example {"android.app.extra.PROVISIONING_LOCALE": "fr_FR"}. The legacy launcher\'s server QR reads them too.' },
   { key: 'adminExtras', label: 'QR admin extras', type: 'textarea', group: 'Advanced', help: 'Extra admin-extras entries for the legacy launcher\'s server QR. MDMesh\'s QR ignores them.' },
 ];

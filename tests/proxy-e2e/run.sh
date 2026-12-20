@@ -316,6 +316,7 @@ install_proxy_mode() {
   ) >>"$LOG" 2>&1 || { fail "seeding"; return 1; }
   q "UPDATE users SET passwordreset = false WHERE login = 'admin'" >>"$LOG"
   pass "installed and seeded"
+  check "the seed leaves no devices" test "$(q 'SELECT count(*) FROM devices')" = 0
   front_files
   nginx_front
   wait_web || { fail "the console never answered through nginx"; return 1; }

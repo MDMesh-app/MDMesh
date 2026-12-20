@@ -204,7 +204,10 @@ export function useBulkActions(): readonly SlotEntry<ListBulkActionContribution>
   return useListEntries('list.bulkAction', 'devices') as readonly SlotEntry<ListBulkActionContribution>[];
 }
 
-/** One bulk-bar button: disabled while its `run` is in flight, its icon in its own boundary. */
+/**
+ * One bulk-bar button: pending (aria-disabled, still focusable) while its `run` is in flight, its icon in its own
+ * boundary.
+ */
 function BulkButton({
   entry,
   rows,
@@ -234,7 +237,7 @@ function BulkButton({
           </ExtensionBoundary>
         ) : undefined
       }
-      disabled={running}
+      pending={running}
       onClick={click}
     >
       {label}

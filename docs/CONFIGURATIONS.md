@@ -134,7 +134,8 @@ the field in both forms and adds every entry to its own code, without these chec
 ### Legacy launcher settings
 
 Older settings that only the legacy launcher read (collapsed: select **Show settings**). The MDMesh agent doesn't
-apply them; they stay stored with the configuration.
+apply them; they stay stored with the configuration. [Moving from the legacy launcher](LEGACY_LAUNCHER.md) says what
+to set again and what replaces each one.
 
 ## Put devices on a configuration
 

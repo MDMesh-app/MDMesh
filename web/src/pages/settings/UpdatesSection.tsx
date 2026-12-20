@@ -73,8 +73,7 @@ function releasedOn(iso: string | null | undefined): string | null {
 
 /** "3 minutes ago", "yesterday", or a date, for use mid-sentence. */
 function ago(ms: number): string {
-  const r = formatRelative(ms, Date.now(), 'long');
-  return r === 'Yesterday' ? 'yesterday' : r;
+  return formatRelative(ms, Date.now(), 'long');
 }
 
 function channelLabel(ch: string | null | undefined): string | null {
@@ -230,7 +229,7 @@ export function UpdatesSection({
     const r = await applyUpdate();
     setStarting(false);
     setConfirming(false);
-    if (!r.ok) setApplyErr(r.error || 'The update did not start.');
+    if (!r.ok) setApplyErr(r.error ?? ''); // the updater's reason, if it gave one
     void sup.refresh(); // shows the progress at once and polls every 3 s while it runs
   };
 
@@ -364,9 +363,9 @@ export function UpdatesSection({
           The last check failed: {lastError}
         </Callout>
       ) : null}
-      {applyErr ? (
+      {applyErr !== null ? (
         <Callout tone="alert" role="alert" icon={<IconAlert />}>
-          The update didn&rsquo;t start: {applyErr}
+          The update didn&rsquo;t start{applyErr ? <>: {applyErr}</> : '.'}
         </Callout>
       ) : null}
 

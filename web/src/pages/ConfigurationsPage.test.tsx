@@ -133,7 +133,7 @@ describe('configurations list', () => {
     await loaded();
   });
 
-  it('shows a failed load under the header, before the toolbar, as the other list pages do', async () => {
+  it('shows a failed load under the header, before the toolbar, as Devices does', async () => {
     open(null);
     const error = await screen.findByRole('alert');
     await loaded();

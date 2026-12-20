@@ -320,7 +320,7 @@ export function ConfigurationsPage() {
         }
       />
 
-      {/* Errors sit under the header, before the toolbar, as on every list page. */}
+      {/* Errors sit under the header, before the toolbar, as on Devices. */}
       {error !== null ? <ErrorState thing="configurations" detail={error || undefined} onRetry={() => void load()} /> : null}
       {libraryFailed && error === null ? (
         <ErrorState thing="the app library" detail="Some main apps show as “—”." onRetry={loadLibrary} />

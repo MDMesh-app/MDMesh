@@ -85,6 +85,7 @@ export function AppsCustom({
   const toast = useToast();
   const intl = useIntl();
   const headId = useId();
+  const fileErrorId = useId();
   // Uploading needs edit_files and adding to the library edit_applications (ext/core/access.ts). Without edit_files
   // only the link is offered; without edit_applications, an upload is hosted but not added.
   const canUpload = usePermission(CORE_ACTION_ACCESS.uploadFile);
@@ -426,8 +427,9 @@ export function AppsCustom({
     onDeploy?.(subjectFor(id));
   }
 
-  const chooseAnother = (choose: () => void) => (
-    <Button size="md" disabled={uploading} onClick={choose}>
+  // Also where a click on Add or Deploy with a file it couldn't read moves focus (`fileButton`), pointing at the reason.
+  const chooseAnother = (choose: () => void, describedBy?: string) => (
+    <Button ref={fileButton} size="md" disabled={uploading} aria-describedby={describedBy} onClick={choose}>
       Choose another file
     </Button>
   );
@@ -496,7 +498,13 @@ export function AppsCustom({
                     file
                       ? (choose) =>
                           file.error ? (
-                            <FileReadPanel tone="alert" name={file.name} detail={file.error} action={chooseAnother(choose)} />
+                            <FileReadPanel
+                              tone="alert"
+                              name={file.name}
+                              detail={file.error}
+                              detailId={fileErrorId}
+                              action={chooseAnother(choose, fileErrorId)}
+                            />
                           ) : (
                             <FileReadPanel name={file.name} detail={fileDetail} action={chooseAnother(choose)} />
                           )

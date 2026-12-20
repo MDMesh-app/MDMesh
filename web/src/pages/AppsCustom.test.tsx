@@ -157,6 +157,18 @@ describe('Custom APK upload', () => {
     expect(toasts()).toHaveLength(0);
   });
 
+  it('a file it couldn’t read moves focus to Choose another file, which points at the reason', async () => {
+    open(() => null);
+    await drop('notes.txt');
+    const reason = await main().findByText('Not an Android app. Choose an .apk or a split bundle.');
+    fireEvent.click(main().getByRole('button', { name: 'Add to library' }));
+    const again = main().getByRole('button', { name: 'Choose another file' });
+    expect(document.activeElement).toBe(again);
+    expect(again.getAttribute('aria-describedby')).toBe(reason.id);
+    await settled();
+    expect(toasts()).toHaveLength(0);
+  });
+
   it('a link with fields missing says each under its field, focuses the first and sends nothing', async () => {
     const api = open(() => null);
     await main().findByRole('heading', { name: 'Add your own app' });

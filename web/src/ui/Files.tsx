@@ -199,11 +199,13 @@ export interface FileReadPanelProps {
   tone?: 'ok' | 'alert';
   /** "Choose another file". */
   action?: ReactNode;
+  /** The detail's id, for the action to point at (an alert panel's reason). */
+  detailId?: string;
   className?: string;
 }
 
 /** Custom APK "file read" panel: hairline dashed ok-line on ok-wash, control radius, a 40px file tile. */
-export function FileReadPanel({ name, detail, tone = 'ok', action, className }: FileReadPanelProps) {
+export function FileReadPanel({ name, detail, tone = 'ok', action, detailId, className }: FileReadPanelProps) {
   return (
     <div className={cx('v2-filepanel', `is-${tone}`, className)} role={tone === 'alert' ? 'alert' : 'status'}>
       <span className="v2-filepanel__tile" aria-hidden="true">
@@ -216,7 +218,9 @@ export function FileReadPanel({ name, detail, tone = 'ok', action, className }: 
       </span>
       <span className="v2-filepanel__text">
         <span className="v2-filepanel__name">{name}</span>
-        <span className="v2-filepanel__detail">{detail}</span>
+        <span id={detailId} className="v2-filepanel__detail">
+          {detail}
+        </span>
       </span>
       {action}
     </div>

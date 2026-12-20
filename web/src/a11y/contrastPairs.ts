@@ -54,7 +54,7 @@ export const PAIRS: ContrastPair[] = [
   { element: 'Alert badge / pill / callout', fg: 'alert-ink', bg: 'alert-soft', kind: 'text' },
   { element: 'Danger menu item / button', fg: 'alert-ink', bg: 'alert-soft', kind: 'text' },
   { element: 'Danger button hover', fg: 'alert-ink', bg: 'alert-soft-hover', kind: 'text' },
-  { element: 'Idle badge / pill', fg: 'idle-ink', bg: 'idle-soft', kind: 'text' },
+  { element: 'Idle badge / pill (a grey fill)', fg: 'idle-ink', bg: 'fill', kind: 'text' },
   { element: 'Body text in a warning callout', fg: 'text', bg: 'warn-soft', kind: 'text' },
   { element: 'Body text in an alert callout', fg: 'text', bg: 'alert-soft', kind: 'text' },
   { element: 'Body text in an OK callout', fg: 'text', bg: 'ok-soft', kind: 'text' },
@@ -106,6 +106,7 @@ export const PAIRS: ContrastPair[] = [
     ...grid(`Control label on a wash or fill (over ${base})`, ['text', 'text-2', 'ink'], ['hover', 'pressed', 'fill', 'fill-hover', 'fill-pressed'], 'text'),
     ...grid(`Icon on a wash or fill (over ${base})`, ['secondary'], ['hover', 'pressed', 'fill', 'fill-hover'], 'ui'),
     ...grid(`Segment label on its track (over ${base})`, ['secondary'], ['fill'], 'text'),
+    ...grid(`Idle badge / pill (over ${base})`, ['idle-ink'], ['fill'], 'text'),
   ].map((p) => ({ ...p, base }))),
   // ---- soft by design: exempt, recorded (1.4.11 asks no edge of a control its visible label identifies) ----
   { element: 'Secondary text button and filled icon button (a tonal fill, no edge)', fg: 'fill', bg: 'surface', kind: 'exempt' },

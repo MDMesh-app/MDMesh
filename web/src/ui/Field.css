@@ -6,6 +6,7 @@
   min-width: 0;
 }
 .v2 .v2-field__label {
+  color: var(--text);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   font-weight: var(--weight-medium);
@@ -57,6 +58,7 @@
   gap: var(--space-1) var(--space-2);
 }
 .v2 .v2-fieldrow__label {
+  color: var(--text);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   font-weight: var(--weight-medium);
@@ -66,6 +68,7 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
+  text-wrap: pretty;
 }
 .v2 .v2-fieldrow__control {
   flex: 0 1 auto;
@@ -95,7 +98,7 @@
   height: 20px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--surface-2);
+  background: var(--fill);
   font-size: var(--text-caps);
   line-height: var(--lh-caps);
   font-weight: var(--weight-medium);

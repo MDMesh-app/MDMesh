@@ -101,9 +101,9 @@ Third-party icons drawn in the web console (web/):
   Lucide (https://lucide.dev), Copyright (c) 2026 Lucide Icons and
   Contributors, licensed under the ISC License; those Lucide derived from
   Feather, the check and the cross among them, are also Copyright (c)
-  2013-present Cole Bemis, under the MIT License. Each file carries both
-  notices, and both licences ship with the console at
-  /licenses/Lucide-LICENSE.txt (web/public/licenses/Lucide-LICENSE.txt).
+  2013-present Cole Bemis, under the MIT License. Both licences ship with
+  the console at /licenses/Lucide-LICENSE.txt
+  (web/public/licenses/Lucide-LICENSE.txt).
 
 -------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:

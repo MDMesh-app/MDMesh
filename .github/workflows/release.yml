@@ -8,7 +8,7 @@ name: release
 # Requires these `release` environment secrets (see RELEASING.md): MDM_RELEASE_STORE_B64, MDM_RELEASE_STORE_PASSWORD,
 # MDM_RELEASE_KEY_ALIAS, MDM_RELEASE_KEY_PASSWORD, MINISIGN_SECRET_KEY, MINISIGN_PASSWORD.
 #
-# Jobs: gate → images (each image on each platform, pushed by digest, untagged) → packages (read-only: lists what each
+# Jobs: gate, maven (the server's Maven repository) → images (each image on each platform, pushed by digest, untagged) → packages (read-only: lists what each
 # pushed image holds, by digest) → release (signed APK, held to the recorded signing checksum; :VERSION tags, signed
 # manifest, GitHub Release with the six image package lists NOTICE's source offer relies on, :latest).
 # After it, `readme-images` regenerates the README images (read-only) and `readme-pr` opens a PR with them (no secrets).
@@ -143,13 +143,29 @@ jobs:
             exit 1
           fi
 
+  # The server's Maven repository for the tagged poms (.github/actions/server-m2): normally the entry T1's maven job
+  # saved on main for them, found without a download. Only for a set main never built (a maint/vX.Y patch's) does it
+  # download, once, here; the server image builds then run offline, so Maven Central's rate limit can't fail them.
+  maven:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   # --- The server, web and supervisor images, for linux/amd64 and linux/arm64 ---
   # Each platform is built on its own GitHub runner (x86_64, and the native Arm64 one: no emulation) and pushed by
   # digest only, untagged; nothing pulls an untagged image. The release job joins each image's two digests into one
   # multi-platform index under :VERSION, and only once every build here passed. No secrets and no approval: the
   # release job asks for its one approval once these are done.
   images:
-    needs: gate
+    needs: [gate, maven]
     permissions:
       contents: read
       packages: write
@@ -169,10 +185,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - if: matrix.image == 'server'
+        id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
       # A docker-container builder: the runner's default (docker) builder can't push by digest. BuildKit pinned for the
       # same reason as runs-on. No provenance or SBOM attestations: they would add "unknown/unknown" entries to the index.
       # The web image bakes the release APK's package and recorded signing checksum (release/agent-signature-checksum,
-      # which the release job holds the signed APK to) into its enrollment QR, and its version.
+      # which the release job holds the signed APK to) into its enrollment QR, and its version. The server image builds
+      # offline (-o) from the maven job's repository.
       - name: Build + push ${{ matrix.image }} for linux/${{ matrix.arch }} by digest
         id: push
         env:
@@ -180,6 +203,7 @@ jobs:
           IMAGE: ${{ matrix.image }}
           ARCH: ${{ matrix.arch }}
           VERSION: ${{ needs.gate.outputs.version }}
+          M2: ${{ steps.m2.outputs.path }}
         run: |
           O=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')   # GHCR repo names must be lowercase
           REPO="ghcr.io/${O}/mdmesh-${IMAGE}"
@@ -189,6 +213,7 @@ jobs:
             args=(--build-arg VITE_AGENT_PACKAGE=com.mdmesh.agent --build-arg VITE_AGENT_CHECKSUM="$CK"
                   --build-arg VITE_AGENT_APK_URL=/files/agent.apk --build-arg VITE_APP_VERSION="$VERSION")
           fi
+          [ "$IMAGE" != server ] || args=(--build-context m2="$M2" --build-arg MVN_ARGS=-o)
           docker buildx create --use --driver docker-container \
             --driver-opt image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
           docker buildx build -f "docker/${IMAGE}.Dockerfile" --platform "linux/${ARCH}" "${args[@]}" \
@@ -501,7 +526,7 @@ jobs:
           got=$(sha256sum quickstart.sh | cut -d' ' -f1)
           [ "$want" = "$got" ] || { echo "::error::quickstart.sh is ${got}, but the signed manifest has ${want}"; exit 1; }
       # Always a draft: the step after the readback publishes it (immutable releases take no assets once published).
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           draft: true
           body_path: release-notes.md

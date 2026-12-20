@@ -58,6 +58,9 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.agent.device.unknown'))).toBe(
       'The server has no such device. It may have been deleted. Reload the page.',
     );
+    expect(apiErrorText(refused('error.configuration.not.found'))).toBe(
+      'The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page.',
+    );
     expect(apiErrorText(refused('error.agent.command.invalid'))).toBe(
       'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
     );
@@ -67,6 +70,13 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('name must be at most 100 characters'))).toBe('name must be at most 100 characters');
     expect(apiErrorText(refused('toString'))).toBe('toString');
     expect(apiErrorText('error.internal.server')).toBe('');
+  });
+
+  it('says a key it has no words for as a plain sentence, never the key', () => {
+    expect(apiErrorText(refused('error.something.new'))).toBe('The server couldn’t do this.');
+    expect(apiErrorText(refused('error.agent.token-maxUses'))).toBe('The server couldn’t do this.');
+    // A sentence that happens to start with "error" stays as it is.
+    expect(apiErrorText(refused('error in line 3'))).toBe('error in line 3');
   });
 
   it('speaks the console’s language once IntlRoot sets it', () => {

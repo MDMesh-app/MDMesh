@@ -1,25 +1,39 @@
 // The Configurations list: cards, "New configuration" creating directly unless there are templates to choose
-// from (K7), and the Delete confirmation naming its verb. Rendered through the real routes against a stubbed API.
+// from (K7), and the Delete confirmation naming its verb and what still uses the configuration. Rendered through the
+// real routes against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import type { AuthUser } from '../api/auth';
+import { renderInConsole, role, ROLES, settled, stubApi } from '../test/console';
+import { chooseOption } from '../test/select';
 
 const WAREHOUSE = { id: 7, name: 'Warehouse', description: 'Scanners and shared handhelds', kioskMode: false };
 const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
-function open(configs: Array<Record<string, unknown>>, listed: Promise<void> = Promise.resolve()) {
-  let list = configs;
+/**
+ * The list page with `configs` (null: the list answers a 500, an HTML page as a proxy in front would); `answer` answers
+ * first (a path it knows, or undefined to go on), and `user` is signed in.
+ */
+function open(
+  configs: Array<Record<string, unknown>> | null,
+  listed: Promise<void> = Promise.resolve(),
+  answer: (p: string, init?: RequestInit) => unknown = () => undefined,
+  user: AuthUser = ROLES.superAdmin,
+) {
+  let list = configs ?? [];
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+    const answered = answer(p, init);
+    if (answered !== undefined) return answered;
     if (init?.method === 'DELETE') {
       // The server forgets it: the reload after a delete no longer lists it.
       const id = Number(p.split('/').pop());
       list = list.filter((c) => c.id !== id);
       return null;
     }
-    if (p === '/private/configurations/search') return list;
+    if (p === '/private/configurations/search' || p === '/private/configurations/list') return list;
     if (p.startsWith('/private/configurations/applications/')) return [];
     if (p === '/private/configurations/7') return { ...WAREHOUSE, extensions: {} };
     if (p === '/private/configurations/2') return { ...TEMPLATE, extensions: {} };
@@ -31,10 +45,13 @@ function open(configs: Array<Record<string, unknown>>, listed: Promise<void> = P
   });
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (input, init) => {
-    if (String(input).includes('/configurations/search')) await listed;
+    if (String(input).includes('/configurations/search')) {
+      await listed;
+      if (!configs) return new Response('<html>Internal Server Error</html>', { status: 500 });
+    }
     return base(input, init);
   });
-  renderInConsole(<AppRoutes />, { path: '/configurations' });
+  renderInConsole(<AppRoutes />, { path: '/configurations', user });
   return fetch;
 }
 
@@ -51,6 +68,17 @@ async function askDelete(name: string) {
 }
 
 describe('configurations list', () => {
+  it('says why the list didn’t load, in words and without the HTTP status', async () => {
+    // The 500 is in place before the page renders: swapped in after, it can lose the race with the first request.
+    open(null);
+    const alert = await screen.findByRole('alert');
+    expect(alert.querySelector('.v2-errorstate__text')?.textContent).toBe(
+      'Couldn’t load configurations. The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',
+    );
+    expect(alert.textContent).not.toMatch(/HTTP|500/);
+    await settled();
+  });
+
   it('lists configurations as cards, with their description and actions', async () => {
     open([WAREHOUSE]);
     const list = await screen.findByRole('list', { name: 'Configurations' });
@@ -200,6 +228,22 @@ describe('configurations list', () => {
     expect(await screen.findByText('Configuration deleted')).toBeTruthy();
     await loaded();
   });
+  it('says devices still use a configuration the server won’t delete for that reason', async () => {
+    const fetch = open([WAREHOUSE]);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.use', data: null }))
+        : base(input, init),
+    );
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    const { dialog } = await askDelete('Warehouse');
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete configuration' }));
+    expect(await screen.findByText('Devices still use this configuration.')).toBeTruthy();
+    await loaded();
+  });
+
   it('says in words why a Duplicate failed when the server answers with a key', async () => {
     const fetch = stubApi((path) => {
       const p = new URL(path, 'http://console').pathname.replace('/rest', '');
@@ -223,5 +267,194 @@ describe('configurations list', () => {
     ).toBeTruthy();
     expect(screen.queryByText('error.internal.server')).toBeNull();
     await settled();
+  });
+});
+
+describe('the Delete dialog says what still uses the configuration', () => {
+  const FREE = { devices: 0, wiped: 0, newDevices: false, codes: 0, codesUntil: null };
+  const USAGE = '/private/configurations/7/usage';
+  const deleteButton = (dialog: ReturnType<typeof within>) => dialog.getByRole('button', { name: 'Delete configuration' });
+
+  /** Warehouse and Lobby listed, Warehouse used as `usage` says, its Delete dialog open. */
+  async function ask(usage: object, user?: AuthUser, configs = [WAREHOUSE, LOBBY]) {
+    let now = { ...FREE, ...usage };
+    const fetch = open(
+      configs,
+      undefined,
+      (p, init) => {
+        if (p === USAGE) return now;
+        if (p === '/private/settings/newDevices' && init?.method === 'PUT') {
+          now = { ...now, newDevices: false };
+          return null;
+        }
+        return undefined;
+      },
+      user,
+    );
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    const { dialog } = await askDelete('Warehouse');
+    await loaded();
+    /** What the server says uses it from now on. */
+    const use = (u: object) => (now = { ...FREE, ...u });
+    return { fetch, dialog, use };
+  }
+
+  it('devices: disables Delete and links to them on Devices', async () => {
+    const { dialog } = await ask({ devices: 2 });
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    expect(dialog.getByText(/2 devices still use this configuration/)).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Show them on Devices' }).getAttribute('href')).toBe('/devices?config=7');
+  });
+
+  it('the configuration for new devices: someone with Settings access hands new devices to another one there', async () => {
+    const { fetch, dialog } = await ask({ newDevices: true });
+    expect(dialog.getByText(/New devices get this configuration/)).toBeTruthy();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    chooseOption(dialog.getByLabelText('Configuration for new devices'), 'Lobby');
+    await waitFor(() => expect(deleteButton(dialog)).toHaveProperty('disabled', false));
+    const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ configurationId: 8 });
+    await loaded();
+  });
+
+  it('the configuration for new devices: None while codes use it says to clear it on Settings', async () => {
+    const { fetch, dialog } = await ask({ newDevices: true });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.enrollment.default.codes', data: 1 }))
+        : base(input, init),
+    );
+    chooseOption(dialog.getByLabelText('Configuration for new devices'), 'None (codes must name a configuration)');
+    expect(await dialog.findByText(/Clear it on Settings → Enrollment/)).toBeTruthy();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    await loaded();
+  });
+
+  it('the configuration for new devices: says who may change it, and that it is the only one', async () => {
+    const { dialog } = await ask({ newDevices: true }, ROLES.user, [WAREHOUSE]);
+    expect(dialog.getByText('Someone with Settings access can change it.')).toBeTruthy();
+    expect(dialog.getByText(/It is the only configuration: set Configuration for new devices to None/)).toBeTruthy();
+    expect(dialog.queryByLabelText('Configuration for new devices')).toBeNull();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+  });
+
+  it('codes that still work: someone who may enroll devices stops them with the delete', async () => {
+    const { fetch, dialog } = await ask({ codes: 2, codesUntil: Date.now() + 3600_000 });
+    expect(dialog.getByText(/^2 enrollment codes for this configuration still work, until /)).toBeTruthy();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    fireEvent.click(dialog.getByLabelText('Stop these codes'));
+    fireEvent.click(deleteButton(dialog));
+    expect(await screen.findByText('Configuration deleted')).toBeTruthy();
+    const del = fetch.mock.calls.find(([, init]) => init?.method === 'DELETE');
+    expect(String(del?.[0])).toMatch(/\/configurations\/7\?stopCodes=true$/);
+    await loaded();
+  });
+
+  it('codes that still work: says who may stop them when this user may not', async () => {
+    const { dialog } = await ask({ codes: 1, codesUntil: Date.now() + 3600_000 }, role(40, ['configurations', 'copy_config']));
+    expect(dialog.getByText(/^1 enrollment code for this configuration still works/)).toBeTruthy();
+    expect(dialog.getByText('Someone who can enroll devices can stop them on Enroll.')).toBeTruthy();
+    expect(dialog.queryByLabelText('Stop these codes')).toBeNull();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+  });
+
+  it('devices that are all wiped: the link opens the Wiped filter', async () => {
+    const { dialog } = await ask({ devices: 1, wiped: 1 });
+    expect(dialog.getByRole('link', { name: 'Show them on Devices' }).getAttribute('href')).toBe(
+      '/devices?status=wiped&config=7',
+    );
+  });
+
+  it('while new devices are being moved, the dialog waits and Delete doesn’t say it is deleting', async () => {
+    const { fetch, dialog } = await ask({ newDevices: true });
+    const base = fetch.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    fetch.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await held;
+      return base(input, init);
+    });
+    const choice = dialog.getByLabelText('Configuration for new devices');
+    choice.focus();
+    chooseOption(choice, 'Lobby');
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true));
+    expect(deleteButton(dialog).getAttribute('aria-disabled')).toBeNull();   // not pending: it isn't deleting
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    // The choice keeps focus (busy, not disabled) and takes no other one meanwhile.
+    expect(choice.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(choice);
+    chooseOption(choice, 'None (codes must name a configuration)');
+    release();
+    await waitFor(() => expect(deleteButton(dialog)).toHaveProperty('disabled', false));
+    await loaded();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('once new devices are moved, focus moves on to the dialog’s next control, not out of it', async () => {
+    const { dialog } = await ask({ newDevices: true });
+    const choice = dialog.getByLabelText('Configuration for new devices');
+    choice.focus();
+    chooseOption(choice, 'Lobby');
+    await waitFor(() => expect(dialog.queryByLabelText('Configuration for new devices')).toBeNull());
+    // Nothing left in the body: the footer's first, the safe Cancel, as when the dialog opens.
+    await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole('button', { name: 'Cancel' })));
+    await loaded();
+  });
+
+  it('once new devices are moved, focus moves on to what still blocks the delete', async () => {
+    const { dialog } = await ask({ newDevices: true, codes: 1, codesUntil: Date.now() + 3600_000 });
+    const choice = dialog.getByLabelText('Configuration for new devices');
+    choice.focus();
+    chooseOption(choice, 'Lobby');
+    await waitFor(() => expect(dialog.queryByLabelText('Configuration for new devices')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(dialog.getByLabelText('Stop these codes')));
+    await loaded();
+  });
+
+  it('a late answer for one configuration never shows in the next one’s dialog', async () => {
+    const { fetch, dialog, use } = await ask({});
+    const base = fetch.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    use({ devices: 1 });
+    fetch.mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.use', data: null }));
+      }
+      if (String(input).endsWith(USAGE)) await held;
+      return base(input, init);
+    });
+    fireEvent.click(deleteButton(dialog));
+    expect(await dialog.findByText('Devices still use this configuration.')).toBeTruthy();
+    // Warehouse's usage is fetched again after the refusal; Lobby's dialog opens before it answers.
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const lobby = (await askDelete('Lobby')).dialog;
+    release();
+    await loaded();
+    expect(lobby.queryByText(/still uses? this configuration/)).toBeNull();
+    expect(deleteButton(lobby)).toHaveProperty('disabled', false);
+  });
+
+  it('a refusal after the click stays in the dialog and says what uses it now', async () => {
+    const { fetch, dialog, use } = await ask({});
+    const base = fetch.getMockImplementation()!;
+    // A device moved onto it after the dialog opened.
+    use({ devices: 1 });
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(
+            JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.use', data: { ...FREE, devices: 1 } }),
+          )
+        : base(input, init),
+    );
+    fireEvent.click(deleteButton(dialog));
+    expect(await dialog.findByText('Devices still use this configuration.')).toBeTruthy();
+    expect(await dialog.findByText(/1 device still uses this configuration/)).toBeTruthy();
+    expect(deleteButton(dialog)).toHaveProperty('disabled', true);
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    await loaded();
   });
 });

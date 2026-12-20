@@ -383,6 +383,7 @@ public class DeviceDAO extends AbstractDAO<Device> {
      *
      * @param device a device to be updated.
      * @throws SecurityException if current user is not authorized to update this device.
+     * @throws ConfigurationNotFoundException if the device stays on a configuration that is gone, nothing changed.
      */
     public void updateDevice(Device device) {
         if (applyDeviceUpdate(device)) {
@@ -413,7 +414,11 @@ public class DeviceDAO extends AbstractDAO<Device> {
             device.updateFastSearch(fastSearchChars);
 
             final Integer currentUserId = SecurityContext.get().getCurrentUser().get().getId();
-            this.mapper.updateDevice(device);
+            if (this.mapper.updateDevice(device) == 0) {
+                // Locked and read above, so only its configuration check missed: a device an earlier version left on
+                // a deleted configuration. Refused before its groups change, so the save changes nothing.
+                throw new ConfigurationNotFoundException(device.getConfigurationId());
+            }
             this.mapper.removeDeviceGroupsByDeviceId(currentUserId, device.getCustomerId(), device.getId());
             if (device.getGroups() != null && !device.getGroups().isEmpty()) {
                 this.mapper.insertDeviceGroups(
@@ -800,6 +805,15 @@ public class DeviceDAO extends AbstractDAO<Device> {
 
         public AgentDeviceRenameException(String number) {
             super("device " + number + " is enrolled with the agent: its number can't change");
+        }
+    }
+
+    /** A device saved with a configuration its customer doesn't have (see {@link #updateDevice}). */
+    public static final class ConfigurationNotFoundException extends RuntimeException {
+        public static final String ERROR_KEY = "error.configuration.not.found";
+
+        public ConfigurationNotFoundException(Integer configurationId) {
+            super("configuration " + configurationId + " doesn't exist");
         }
     }
 }

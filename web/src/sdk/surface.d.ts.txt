@@ -625,9 +625,10 @@ export declare function EmptyState({ icon, title, children, action, bare, classN
 }): import("react").JSX.Element;
 
 // ---- ui/ErrorState ----
-export declare function ErrorState({ thing, detail, onRetry, retrying, className, }: {
+export declare function ErrorState({ thing, detail, note, onRetry, retrying, className, }: {
     thing: ReactNode;
     detail?: ReactNode;
+    note?: ReactNode;
     onRetry?: () => void;
     retrying?: boolean;
     className?: string;

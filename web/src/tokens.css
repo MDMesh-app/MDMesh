@@ -418,6 +418,8 @@ body,
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* A word too long for its line (a name typed without spaces) breaks rather than widening the page. */
+  overflow-wrap: break-word;
 }
 .v2 a {
   color: var(--ink);

@@ -137,6 +137,12 @@ describe('assigned apps: search, filter and sort', () => {
     expect(second.puts[0].managedAppPermissions).toEqual([]);
   });
 
+  it('lets a package name break only after its dots', async () => {
+    open();
+    const pkg = (await loaded()).closest('tr')!.querySelector('.v2-cfged-app__pkg')!;
+    expect(pkg.innerHTML).toBe('com.<wbr>android.<wbr>chrome');
+  });
+
   it('shows no controls for a list of the threshold or fewer, in stored order', async () => {
     open(assigned(TEN.slice(0, APP_CONTROLS_THRESHOLD)));
     await loaded();

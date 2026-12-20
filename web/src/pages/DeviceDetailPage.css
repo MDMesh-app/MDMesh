@@ -362,6 +362,7 @@
 .v2 .v2-device-actions__hint {
   flex: 1 1 100%;
   max-width: 68ch;
+  overflow-wrap: anywhere; /* it names the configuration */
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
@@ -479,7 +480,7 @@
 .v2 .v2-device-apps__search {
   flex: 1 1 220px;
 }
-/* A name or package wraps after its dots (DeviceDetailApps wrapAtDots), and mid-word only when one part is too long
+/* A name or package wraps after its dots (breakAfter, ui/breakAfter.tsx), and mid-word only when one part is too long
    for its line: `anywhere`, unlike `break-word`, also lowers the column's minimum, so the table fits its card. */
 .v2 .v2-device-apps__name {
   overflow-wrap: anywhere;

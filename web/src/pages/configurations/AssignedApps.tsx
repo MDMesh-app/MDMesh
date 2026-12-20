@@ -6,6 +6,7 @@ import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import type { ConfigApp } from '../../api/configurations';
 import {
   AppTile,
+  breakAfter,
   Button,
   Checkbox,
   EmptyState,
@@ -290,7 +291,7 @@ function AppCell({ app: a, details }: { app: ConfigApp; details?: ReactNode }) {
           {name}
           {a.version ? <span className="v2-cfged-app__ver"> {a.version}</span> : null}
         </span>
-        {a.pkg ? <span className="v2-cfged-app__pkg">{a.pkg}</span> : null}
+        {a.pkg ? <span className="v2-cfged-app__pkg">{breakAfter(a.pkg, '.')}</span> : null}
         {details ? <div className="v2-cfged-app__details">{details}</div> : null}
       </div>
     </div>

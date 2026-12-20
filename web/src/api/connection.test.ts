@@ -153,6 +153,38 @@ describe('whether the server can be reached', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  it('gives up on a check that hangs after 10 seconds, counts it as a failure, and checks again', async () => {
+    // AbortSignal.timeout runs on jsdom's own timers, which fake timers don't reach: each budget is a signal the test
+    // ends by hand.
+    const budgets: [number, AbortController][] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      const c = new AbortController();
+      budgets.push([ms, c]);
+      return c.signal;
+    });
+    vi.useFakeTimers();
+    const { result } = reach();
+    serve(noAnswer);
+    await act(failure);
+    await act(failure);
+    expect(result.current.reachable).toBe(false);
+
+    // A check that never answers, until its budget ends it.
+    const fetch = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [ms, check] = budgets.at(-1)!;
+    expect(ms).toBe(10_000);
+    await act(async () => check.abort(new DOMException('no answer', 'TimeoutError')));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(result.current.reachable).toBe(false);
+  });
+
   it('checks again a second after a single failure, so a page that makes one request learns soon', async () => {
     vi.useFakeTimers();
     const { result } = reach();

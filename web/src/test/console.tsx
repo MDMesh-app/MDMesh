@@ -115,6 +115,9 @@ export async function settled(timeout = 10_000) {
   }
 }
 
+/** Whether a control takes a press: neither disabled nor pending (a busy Button is aria-disabled, ui/Button). */
+export const usable = (el: Element) => !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true';
+
 /**
  * Render `ui` signed in as `user` (the stored-user hint AuthProvider starts from), at `path`; a list is the history
  * so far, its last entry the current one. `ui` is the one splat route of a data router, as in App.tsx, so navigation

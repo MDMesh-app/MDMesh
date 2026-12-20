@@ -311,7 +311,10 @@ describe('bulk Install app', () => {
       return null;
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Install app' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Player' }));
+    const player = await screen.findByRole('button', { name: 'Player' });
+    // An app's name is typed by someone: its button wraps rather than widening the dialog.
+    expect(player.classList.contains('v2-btn--wrap')).toBe(true);
+    fireEvent.click(player);
     expect(await screen.findByText('Player → 4 devices.')).toBeTruthy();
     await settled();
     expect(sent.map((b) => [b.command.type, JSON.parse(b.command.payload).versionCode])).toEqual([['app.install', 1200]]);

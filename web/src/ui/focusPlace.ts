@@ -32,8 +32,13 @@ export function placeOf(el: HTMLElement): FocusPlace {
   };
 }
 
-/** On the page and able to take focus: not removed, and not in a region switched off with `inert` (a closed bulk bar). */
-const usable = (el: Element | null): el is Element => !!el?.isConnected && !el.closest('[inert]');
+/**
+ * On the page and able to take focus: not removed, not disabled (an opener its dialog's action switched off, as Return
+ * to kiosk while the device enters it; a busy one is pending, ui/Button, and keeps focus), and not in a region switched
+ * off with `inert` (a closed bulk bar).
+ */
+const usable = (el: Element | null): el is Element =>
+  !!el?.isConnected && !el.matches(':disabled') && !el.closest('[inert]');
 
 /**
  * Focus back where `place` was: its element while it is still usable. When that element is gone or switched off,

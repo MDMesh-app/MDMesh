@@ -526,6 +526,7 @@ for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#ht
   'host:99999#https://mdm.example.com#Invalid AGENT_ADDRESSES entry https://host:99999' \
   '[fd00:0::1],https://[FD00::1]:443,a.example#https://mdm.example.com#' \
   '[::ffff:1.2.3.4],1.2.3.4,a.example#https://mdm.example.com#' \
+  'a.example/[x]#https://mdm.example.com#Invalid AGENT_ADDRESSES entry https://a.example/[x]: it has "["' \
   'https://MDM.example.com:443,a.example,b.example#https://mdm.example.com/mdm#' \
   'http://mdm.example.com:80,a.example,b.example#http://mdm.example.com#' \
   'a.example,A.example:443/x,a.example,b.example#https://mdm.example.com#' \
@@ -557,7 +558,8 @@ for c in 'https://[2001:DB8::1]:8443/x#' 'HTTPS://[::ffff:1.2.3.4]#' 'https://1m
   'https://[1:2]#"[1:2]" is not an IPv6 address' 'https://[1:2:3:4:5:6:7]#is not an IPv6 address' \
   'https://[12345::1]#is not an IPv6 address' 'https://[1::2::3]#is not an IPv6 address' \
   'https://a.1b#"a.1b" is not a host name' 'https://b-.example.com/x#"b-.example.com" is not a host name' \
-  'https://10.0.0#is not a host name' 'https://256.1.1.1:443#is not a host name'; do
+  'https://10.0.0#is not a host name' 'https://256.1.1.1:443#is not a host name' \
+  'https://192.168.1.010#without leading zeros' 'https://a.example/[x]#in its path' 'https://[::1]:8443/a]#in its path'; do
   url=${c%%#*}; want=${c#*#}
   RC=0; out=$(env -i bash -c '. "$1"; u=$2; mdm_check_base_url u' _ "$REPO/install/lib/url.sh" "$url" 2>&1) || RC=$?
   if [ -z "$want" ]; then [ "$RC" = 0 ] || fail "BASE_URL '$url' is refused: $out"
@@ -569,9 +571,10 @@ env -i bash -c '. "$1"; h=b-.example.com; mdm_check_host h' _ "$REPO/install/lib
   && fail "the hostname b-.example.com is accepted, but the server can't use it"
 ok
 # _mdm_origin writes each address the shell accepts as the server writes it (IPv6 canonical, default port dropped).
+# The shell may refuse a vector the server takes (it is stricter), but never an IPv6 one, which this is here to compare.
 while IFS=$'\t' read -r in want; do
   got=$(env -i bash -c '. "$1"; a=$2; mdm_check_base_url a 2>/dev/null && _mdm_origin "$a"' _ "$REPO/install/lib/url.sh" "$in") \
-    || continue
+    || { case "$in" in *\[*) fail "the server's address vector '$in' is refused by the shell" ;; esac; continue; }
   [ "$got" = "$want" ] || fail "_mdm_origin '$in' is '$got', the server's is '$want'"
   ok
 done < <(jq -r '.origins[] | select(.out != null and (.in | contains("://"))) | [.in, .out] | @tsv' \

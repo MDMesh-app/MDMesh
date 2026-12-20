@@ -158,9 +158,9 @@ mdm_sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 _MDM_ALNUM=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 _MDM_HEX=0123456789ABCDEFabcdef
 _MDM_DIGITS=0123456789
-# _mdm_uri_host HOST: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one java.net.URI, and so
-# the server, takes: an IPv4 address, a host name (with dots, its last label starts with a letter), or a well-formed
-# [IPv6] address. Only after the character checks: the ranges here follow the locale (see _MDM_ALNUM).
+# _mdm_uri_host HOST: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one the server takes (a
+# stricter subset of java.net.URI's): an IPv4 address, a host name (with dots, its last label starts with a letter), or
+# a well-formed [IPv6] address. Only after the character checks: the ranges here follow the locale (see _MDM_ALNUM).
 _mdm_uri_host() {
   local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
   case "$h" in
@@ -191,7 +191,8 @@ _mdm_hostport_problem() {
         '') echo 'it has no host (expected e.g. mdm.example.com)'; return ;;
         *[!${_MDM_ALNUM}.-]*) false ;;
         *) _mdm_uri_host "$host" ;;
-      esac || { echo "\"$host\" is not a host name or IPv4 address"; return; } ;;
+      esac || { echo "\"$host\" is not a host name or IPv4 address (each label starts and ends with a letter or" \
+        "digit, the last one with a letter; IPv4 is four numbers 0-255 without leading zeros)"; return; } ;;
   esac
   case "$port" in
     '') ;;                                                                     # no port
@@ -224,6 +225,9 @@ mdm_check_base_url() {
   esac
   case "$rest" in
     [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) why='it has the scheme twice (where a hostname is asked for, enter the name only)' ;;
+  esac
+  case "$rest" in
+    */*[\[\]]*) [ -n "$why" ] || why='it has "[" or "]" in its path (only an [IPv6] host takes them)' ;;
   esac
   [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}")
   if [ -z "$why" ]; then printf -v "$1" '%s' "$url"; return 0; fi

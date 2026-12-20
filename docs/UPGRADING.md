@@ -589,6 +589,11 @@ From 0.6.x, in this order:
   ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
   `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
   `--elev-float` or `--elev-dialog` instead.
+- **The installers check `BASE_URL`'s host as the server does.** A host the server can't use as a device address,
+  such as `https://192.168.1.010` (a leading zero), `https://mdm.1x` (the last label starts with a digit) or
+  `https://mdm-.example.com` (a label ends in `-`), stops the update before it changes anything, saying why. Devices
+  keep the address they enrolled with: if any enrolled against such an address, stay on your release and open an
+  issue rather than change it.
 
 </details>
 

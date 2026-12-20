@@ -1254,14 +1254,15 @@ export function DeviceDetailPage() {
                 variant="primary"
                 icon={<IconSync />}
                 className="v2-device-id__sync"
-                disabled={busy || wiped}
+                disabled={wiped}
+                pending={busy}
                 onClick={() => void syncNow()}
               >
                 Sync now
               </Button>
               <div className="v2-device-id__more">
                 <Tooltip content={TEMPLATE.lock.description}>
-                  <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
+                  <Button icon={<IconLock />} disabled={wiped} pending={busy} onClick={() => runAction(TEMPLATE.lock)}>
                     Lock
                   </Button>
                 </Tooltip>

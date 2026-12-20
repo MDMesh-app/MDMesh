@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../api/auth';
 import { AppRoutes } from '../../App';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled, stubApi, usable } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -418,9 +418,29 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.click(main().getByRole('button', { name: 'Throws' }));
     const rejects = main().getByRole('button', { name: 'Rejects' });
     fireEvent.click(rejects);
-    await waitFor(() => expect((rejects as HTMLButtonElement).disabled).toBe(false)); // settled, not stuck busy
+    await waitFor(() => expect(usable(rejects)).toBe(true)); // settled, not stuck busy
     fireEvent.click(main().getByRole('button', { name: 'Run action' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('keeps a bulk action focusable while its run is in flight (pending, not disabled)', async () => {
+    let finish = () => {};
+    const slow = ext('slow', [
+      { slot: 'list.bulkAction', id: 'slow', list: 'devices', order: 1000, label: 'Slow', run: () => new Promise<void>((r) => (finish = r)) },
+    ]);
+    open('/devices', { registry: registryOf(slow) });
+    await main().findByRole('link', { name: /Front desk/ });
+    await settled();
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
+    await screen.findByRole('region', { name: 'Selection' });
+    const button = main().getByRole('button', { name: 'Slow' });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(button);
+    await act(async () => finish());
+    await waitFor(() => expect(usable(button)).toBe(true));
   });
 
   it('puts an extension row action among core’s, and hands it that row’s device', async () => {

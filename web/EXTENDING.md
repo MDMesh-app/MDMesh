@@ -406,7 +406,8 @@ sent from the device page only. On Devices, from
 ```
 
 A button in the Devices bulk-selection bar. `run(rows, helpers)` gets the selected devices the list shows, and the
-Devices helpers above. The button is disabled until a promise it returns settles. `danger: true` gives it alert ink.
+Devices helpers above. Until a promise it returns settles, the button ignores presses and shows as unavailable
+(`aria-disabled`), but keeps keyboard focus. `danger: true` gives it alert ink.
 
 ## Who sees what: requires
 

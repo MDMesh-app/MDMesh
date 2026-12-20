@@ -213,7 +213,7 @@ cat <<WARN
   ${c_yel}⚠  This will modify THIS host:${c_reset}
     • apt-get install postgresql, maven, curl, python3, aapt (and openjdk-17-jdk where the distro packages it)
     • download Node.js 24 and/or a JDK 17 into /opt/mdmesh-runtime when this host has no suitable one
-    • create or alter a PostgreSQL role and database "mdmesh" (an update keeps the role's password)
+    • create or alter a PostgreSQL role and database "mdmesh" (resets that role's password)
     • download and unpack Apache Tomcat 9 into /opt/mdmesh-tc (clears its webapps/)
     • write config and uploaded files under /opt/mdmesh (the server logs to the systemd journal)
     • write the updater's settings and the installed release to /etc/mdmesh
@@ -418,15 +418,10 @@ refuse_svc_user_jobs() {
   printf '  Find out how they got there (it can mean the server was compromised), remove them, then re-run.\n'
   if [ "${1:-}" = stopped ]; then
     printf '  %sThe server and the updater supervisor are stopped now%s: this run stopped them before it found the jobs.\n' "$c_yel" "$c_reset"
-    printf '    Remove the jobs and re-run this installer: that finishes the upgrade and starts both.\n'
-    if [ "$DB_PASSWORD_KEPT" = 1 ]; then
-      printf '    Until then, starting %s by hand runs the old release' "$SVC_UNIT"
-      [ "${REPLACE_DATA:-}" = yes ] && printf ' (on a database already recreated empty)'
-    else
-      printf '    Do not start %s by hand: the database role already has a new password the old server config lacks' "$SVC_UNIT"
-      [ "${REPLACE_DATA:-}" = yes ] && printf '\n    (and the database was already recreated empty)'
-    fi
-    printf '.\n    Do not start the updater by hand: a unit from before v0.4 runs as root code that %s can change.\n' "$SVC_USER"
+    printf '    Remove the jobs and re-run this installer: that finishes the upgrade and starts both. Do not start the old\n'
+    printf '    units by hand: the database role already has a new password the old server config lacks'
+    [ "${REPLACE_DATA:-}" = yes ] && printf ' (and the database\n    was already recreated empty)'
+    printf ',\n    and an updater unit from before v0.4 runs as root code that %s can change.\n' "$SVC_USER"
   fi
   exit 1
 }
@@ -523,7 +518,7 @@ heal_trees() {
 
 # Upgrades re-run this script. hash.secret signs enrollment/sync requests and download URLs, so rotating
 # it would silently break every already-enrolled device; reuse the value from the existing ROOT.xml.
-# The database password is kept too (adopt_db_password, below).
+# (DB_PASSWORD is different: it is re-applied to the role via ALTER USER below, so a fresh one is fine.)
 _old_root="$CATALINA/conf/Catalina/localhost/ROOT.xml"
 # It is read as $SVC_USER (svc_cat), whose tree $CATALINA is. If that account cannot read it because it is root-owned (a
 # run interrupted before it handed the tree over; see readable_after_heal), it is read again after heal_trees, before
@@ -643,24 +638,7 @@ adopt_old_secrets() {
   if jwt_key_ok "$_old_jwt"; then JWT_SECRET="$_old_jwt"; info "Reusing jwt.secretkey from the existing install (API clients stay signed in)"
   elif [ -n "$_old_jwt" ]; then info "Replacing the existing jwt.secretkey: it is not hex, a multiple of 4 and at least 128 characters (the JWT library would drop characters)"; fi
 }
-# adopt_db_password: keep JDBC.password from the existing ROOT.xml (_old_xml) when it is letters and digits (every
-# installer release wrote 48 hex characters). The Database step then sets the role to the password the running server
-# already uses, which it doesn't notice, so a run that stops or is killed before the deploy leaves that server able to
-# open new connections. Any other value (a hand-set one) is replaced, as before. Only before the Database step: on the
-# deferred read below, the role already has this run's fresh password, which ROOT.xml must then get. DB_PASSWORD_KEPT
-# is 1 when it was kept.
-DB_PASSWORD_KEPT=0
-adopt_db_password() {
-  local pw
-  pw=$(old_root_param JDBC.password)
-  case "$pw" in
-    '') ;;
-    *[!${_MDM_ALNUM}]*) info "The database password in the existing ROOT.xml is not letters and digits only: this run sets a new one" ;;
-    *) DB_PASSWORD=$pw; DB_PASSWORD_KEPT=1; info "Reusing the database password from the existing install (the running server keeps working)" ;;
-  esac
-  return 0
-}
-[ "$_old_root_deferred" = 1 ] || { adopt_old_secrets; adopt_db_password; }
+[ "$_old_root_deferred" = 1 ] || adopt_old_secrets
 
 step "Installing dependencies"
 # HERMETIC BUILD: pin JDK 17 and never fall back to the host default JDK. JDK 17 is the one supported server
@@ -819,7 +797,7 @@ if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&
     "$c_yel" "$c_reset"
   printf '    a mitigation; updating the JDK to 17.0.21.1 or later is still recommended.\n'
 fi
-# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step sets up the role), and the
+# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), and the
 # deploy step lays it over $CATALINA, unless $CATALINA holds a newer Tomcat (sort -V: never a downgrade) or this one with
 # every file below. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh, as
 # $SVC_USER. One it can't read (no account yet, a jar a killed run left root's, no Tomcat) counts as older.
@@ -848,9 +826,8 @@ if [ "$_pg_rc" = 2 ]; then
   printf "  %s✗ PostgreSQL isn't running: start it with %s, then re-run.%s\n" "$c_red" "$_pg_start" "$c_reset"
   exit 1
 fi
-# Idempotent: ALWAYS set the role's password to DB_PASSWORD (on a re-run usually the one ROOT.xml has: adopt_db_password)
-# — ALTER if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate. An
-# ALTER to the password the running server uses changes nothing for it, and re-hashes it under password_encryption.
+# Idempotent: every run generates a fresh DB_PASSWORD, so ALWAYS set the role's password to match — ALTER
+# if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate.
 # The password reaches psql on stdin as a psql variable (:'pw' quotes it as an SQL literal), never on its command line,
 # which every local user can read (ps, /proc/<pid>/cmdline). A psql error here can still echo the
 # statement (password included) into $LOGFILE, which is owner-only (above).
@@ -936,8 +913,9 @@ if [ "$DB_STATE" = seeded ]; then
     # Configuration names must keep the rule this release's migration enforces: checked before the server stops.
     names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
       1) printf '  %s✗ %s%s\n' "$c_red" "$names" "$c_reset"
-         # Without the kept password, the Database step gave the role a new one the running server lacks.
-         if [ "$DB_PASSWORD_KEPT" = 1 ]; then
+         # The Database step gave the role a new password: give back the one the running server has in ROOT.xml.
+         _old_pw=$(old_root_param JDBC.password)
+         if [ -n "$_old_pw" ] && DB_PASSWORD=$_old_pw role_password_sql ALTER | as_postgres psql -X -q -v ON_ERROR_STOP=1 >> "$LOGFILE" 2>&1; then
            printf '  %sThe server was not stopped or changed: rename them on Configurations, then re-run.%s\n' "$c_yel" "$c_reset"
          else
            printf '  %sRename them with SQL (docs/UPGRADING.md), then re-run: the running server may not reach its database.%s\n' "$c_yel" "$c_reset"
@@ -1081,9 +1059,10 @@ step "Building the admin console"
 run "npm ci + vite build (web/)" bash -c 'cd web && npm ci --no-audit --no-fund && npm run build'
 
 step "Tomcat 9 + app deploy"
-# Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy against the old
-# context parameters. The supervisor is stopped too, and then any other $SVC_USER process is killed: from here until the
-# supervisor is started again below, root writes into $CATALINA and $BASE_DIR, which that account owns.
+# Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy
+# against the old context parameters (and the DB password we just rotated). The supervisor is stopped too, and then any
+# other $SVC_USER process is killed: from here until the supervisor is started again below, root writes into $CATALINA
+# and $BASE_DIR, which that account owns.
 stop_tomcat
 stop_supervisor
 kill_svc_user

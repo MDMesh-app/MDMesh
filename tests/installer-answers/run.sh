@@ -57,6 +57,10 @@ chmod +x "$WORK/stubs-chmod/chmod"
 # With STUB_DOCKER_OK=1, `docker compose version` succeeds (so setup.sh gets past its checks); anything else still fails.
 # shellcheck disable=SC2016  # the stub's own variables
 sed -i '2i [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& [ "$1 $2" = "compose version" ] \&\& exit 0' "$WORK/stubs/docker"
+# With STUB_DOCKER_OK=1, setup.sh's image build (`compose … build`) succeeds too, recorded as any call is, so the run
+# goes on to `up` (which fails).
+# shellcheck disable=SC2016  # the stub's own variables
+sed -i '/^l=/a [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& case "$*" in compose*" build") { echo "$0 $*"; env; } >> "$l"; exit 0 ;; esac' "$WORK/stubs/docker"
 # With STUB_DOCKER_OK=1, `docker ps` and `docker volume ls` (what install/lib/stack.sh asks) print STUB_DOCKER_PS (the
 # working directories of the project's containers, one per line; "-": a container that names none) and
 # STUB_DOCKER_VOLUMES (its volumes): none unset. Logged.
@@ -755,7 +759,7 @@ setup_run() {  # setup_run DIR [NAME=VALUE...]: ./setup.sh in DIR (a copy), stdi
   (cd "$d" && env -i PATH="$WORK/stubs-ssfree:$WORK/stubs:$PATH" HOME="$WORK" STUB_LOG="$WORK/docker.log" STUB_DOCKER_OK=1 "$@" \
     bash ./setup.sh ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || true
 }
-up_args() { sed -n 's#^\S*/docker compose \(.*\) up -d --build$#\1#p' "$WORK/docker.log" | head -1; }
+up_args() { sed -n 's#^\S*/docker compose \(.*\) up -d$#\1#p' "$WORK/docker.log" | head -1; }
 SETUP_ARGS=()
 mkdir -p "$WORK/src6/install"; cp_setup "$WORK/src6"; cp -R -- "$REPO/install/lib" "$WORK/src6/install/"
 SETUP_ARGS=(--proxy)
@@ -844,7 +848,7 @@ ports_again() {
   cp "$WORK/src12/.env" "$WORK/env12.before"; : > "$WORK/ports.log"; RC=0
   (cd "$WORK/src12" && env -i PATH="$WORK/stubs-ports:$WORK/stubs:$PATH" HOME="$WORK" STUB_LOG="$WORK/ports.log" STUB_IDS="${STUB_IDS-edge1}" \
     STUB_CONFIG="$1" STUB_BIND="$2" bash ./setup.sh < /dev/null > "$WORK/out/o" 2> "$WORK/out/e") || RC=$?
-  UP=$(grep -c '^docker compose .*up -d --build$' "$WORK/ports.log" || true); CONF=$(grep -c ' config$' "$WORK/ports.log" || true)
+  UP=$(grep -c '^docker compose .*up -d$' "$WORK/ports.log" || true); CONF=$(grep -c ' config$' "$WORK/ports.log" || true)
   ENV_SAME=0; ! cmp -s "$WORK/env12.before" "$WORK/src12/.env" || ENV_SAME=1
 }
 # stopped WHAT TEXT...: the run stopped, exit 1, with each TEXT; no container touched, .env as it was, no secret shown.
@@ -911,8 +915,9 @@ for c in docker-compose.yml:docker-compose.override.yml 'docker-compose.yml:/srv
   grep -v '^COMPOSE_FILE=' "$WORK/src12/.env" > "$WORK/env12"; printf '%s\n' "$line" >> "$WORK/env12"; cp "$WORK/env12" "$WORK/src12/.env"
   ports_again "$WORK/conf.both" "$EDGE_BOTH"; goes_on "$c, then the line it showed" 0
   want="$c:$D"
-  { grep -qxF "docker compose -f ${want//:/ -f } up -d --build" "$WORK/ports.log" && grep -qxF "up env COMPOSE_FILE=$want" "$WORK/ports.log"; } \
-    || { fail "$c, then the line it showed: up or the supervisor has another list"; cat "$WORK/ports.log" >&2; }
+  { grep -qxF "docker compose -f ${want//:/ -f } build" "$WORK/ports.log" && grep -qxF "docker compose -f ${want//:/ -f } up -d" "$WORK/ports.log" \
+    && grep -qxF "up env COMPOSE_FILE=$want" "$WORK/ports.log"; } \
+    || { fail "$c, then the line it showed: the build, up or the supervisor has another list"; cat "$WORK/ports.log" >&2; }
   ok
 done
 
@@ -986,7 +991,7 @@ for c in env caller; do
   else
     want="VITE_AGENT_PACKAGE= VITE_AGENT_CHECKSUM= VITE_AGENT_APK_URL= "; say="the console keeps its debug enrollment defaults"
   fi
-  { [ "$RC" = 0 ] && grep -qE ' up -d --build$' "$WORK/full.log" && [ "$(grep '^VITE_AGENT_' "$WORK/src10/.env" | tr '\n' ' ')" = "$want" ] \
+  { [ "$RC" = 0 ] && grep -qE ' up -d$' "$WORK/full.log" && [ "$(grep '^VITE_AGENT_' "$WORK/src10/.env" | tr '\n' ' ')" = "$want" ] \
     && grep -qF "$say" "$WORK/out/o" "$WORK/out/e"; } \
     || { fail "a setup.sh re-run with GitHub unreachable, the checksum from $c: .env not \"$want\", or no \"$say\" (rc $RC)"; show; }
   ok

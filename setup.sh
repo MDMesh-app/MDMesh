@@ -453,7 +453,8 @@ pg18_preflight() {
   warn "Could not check the database's PostgreSQL version (above), but this install has no pgdata volume: nothing to move."
 }
 # A re-run that changes the version (--update, whichever release's script handed over, or a checkout by hand) migrates
-# the database on the server's first start, so it is dumped first, before anything here changes: with OPERATIONS.md's
+# the database on the server's first start, so it is dumped first, after the new images are built and before .env or
+# the stack changes (a failed build takes no dump, and the dump is seconds old at the recreate): with OPERATIONS.md's
 # command ("Backups and restore", whose restore is the way back), into backups/ (mode 700, the dump 600), kept
 # until removed by hand: a count limit could drop the one pre-update dump after a few retries. Written to a temporary file, renamed once complete. No database volume yet: nothing to keep. A stopped postgres
 # is started for it. When the dump can't be taken, the run stops, saying why.
@@ -554,9 +555,6 @@ if [ "$REUSE_ENV" = 1 ]; then
   fi
   mdm_mode_settings "$MODE" rerun
   mdm_ports_guard
-  if [ -z "$REPO_VERSION" ]; then
-    warn "No automatic backup: this checkout has no release tag, so setup.sh can't tell whether the version changes. To take one: docs/OPERATIONS.md, Backups and restore."
-  elif [ "$REPO_VERSION" != "$_running" ]; then backup_before_update "$_running"; fi
 else
   if [ "$RESET" = 1 ] && [ -f .env ]; then
     warn "--reset: regenerating .env. If the old database still exists it needs the OLD password —"
@@ -647,7 +645,7 @@ fi
 setenv APPLY_SUPPORTED "$APPLY_SUPPORTED"
 export APPLY_SUPPORTED
 
-# The running version. What this run builds is what it reports: `up --build` below rebuilds every image from the
+# The running version. What this run builds is what it reports: the build below rebuilds every image from the
 # checkout, so CURRENT_VERSION (which the supervisor compares with GitHub's latest release; a stale or placeholder 0.0.0
 # shows a false "Update available") and the image tags SERVER/WEB/SUPERVISOR_VERSION (compose tags each `build:` result
 # with them) all follow the checkout's latest release tag (install/lib/version.sh, the native installer's rule) on EVERY
@@ -658,17 +656,19 @@ export APPLY_SUPPORTED
 # No release tag to read (no git, no tags fetched, or the nearest tag is not release-shaped) → keep the .env values and
 # warn (CURRENT_VERSION falls back to a release-shaped SERVER_VERSION, else 0.0.0); on a registry owner this is only
 # reached with --allow-downgrade.
-# Persisted + exported for the same reason as APPLY_SUPPORTED.
+# Exported now: compose gives the shell environment priority over .env, so the build tags with them. Written to .env
+# only just before `up` (_pins, below), so a failed build leaves .env naming the release that still runs.
+_pins=()
 if [ -n "$REPO_VERSION" ]; then
   CURRENT_VERSION=$REPO_VERSION
   SERVER_VERSION=$REPO_VERSION; WEB_VERSION=$REPO_VERSION; SUPERVISOR_VERSION=$REPO_VERSION
-  setenv SERVER_VERSION "$SERVER_VERSION"; setenv WEB_VERSION "$WEB_VERSION"; setenv SUPERVISOR_VERSION "$SUPERVISOR_VERSION"
+  _pins+=(SERVER_VERSION "$SERVER_VERSION" WEB_VERSION "$WEB_VERSION" SUPERVISOR_VERSION "$SUPERVISOR_VERSION")
   export SERVER_VERSION WEB_VERSION SUPERVISOR_VERSION
 else
-  # A one-click update pins the images by digest (SERVER_VERSION=<version>@sha256:…, supervisor/apply.sh). `up --build`
+  # A one-click update pins the images by digest (SERVER_VERSION=<version>@sha256:…, supervisor/apply.sh). The build
   # tags what it builds with these values, and a digest can't be a build tag, so the kept values lose it.
   for _v in SERVER_VERSION WEB_VERSION SUPERVISOR_VERSION; do
-    case "${!_v:-}" in *@*) printf -v "$_v" '%s' "${!_v%%@*}"; setenv "$_v" "${!_v}"; export "${_v?}" ;; esac
+    case "${!_v:-}" in *@*) printf -v "$_v" '%s' "${!_v%%@*}"; _pins+=("$_v" "${!_v}"); export "${_v?}" ;; esac
   done
   if [ -z "${CURRENT_VERSION:-}" ]; then
     if [ -n "$(mdm_version_core "${SERVER_VERSION:-}")" ]; then CURRENT_VERSION=$SERVER_VERSION; else CURRENT_VERSION=0.0.0; fi
@@ -679,7 +679,7 @@ else
     warn "Could not read a release tag from this checkout (git missing, tags not fetched, or the nearest tag is not a release version vX.Y.Z[-pre]) — keeping CURRENT_VERSION=${CURRENT_VERSION}."
   fi
 fi
-setenv CURRENT_VERSION "$CURRENT_VERSION"
+_pins+=(CURRENT_VERSION "$CURRENT_VERSION")
 export CURRENT_VERSION
 
 say "Checking GitHub Releases for the signed agent APK…"
@@ -702,7 +702,7 @@ if [ -n "${GITHUB_REPO:-}" ] && command -v python3 >/dev/null && command -v curl
     { mdm_apt install -y -qq minisign || { [ $? != "$MDM_APT_LOCKED" ] && mdm_apt update -qq && mdm_apt install -y -qq minisign; }; } >/dev/null || true
   fi
   # Still no minisign on the host: verify with the one the supervisor image ships (docker/supervisor.Dockerfile), building
-  # that image now (the `up --build` below reuses it). The container gets no network and only the key and the release
+  # that image now (the build below reuses it). The container gets no network and only the key and the release
   # directory, read-only.
   if ! command -v minisign >/dev/null 2>&1; then
     SUPERVISOR_IMAGE="ghcr.io/${IMAGE_OWNER:-local}/mdmesh-supervisor:${SUPERVISOR_VERSION:-${CURRENT_VERSION:-latest}}"
@@ -759,14 +759,26 @@ elif mdm_agent_ck_ok "${PREV_AGENT_CK:-}"; then
 else
   warn "${QR_PROBLEM} — the console keeps its debug enrollment defaults."
 fi
-# Persist for the web image build: docker-compose.yml wires these as build args (compose reads .env
-# for substitution), so both this run and any later rebuild bake the same QR parameters. One write: all three or none.
-setenv VITE_AGENT_PACKAGE "$VITE_AGENT_PACKAGE" VITE_AGENT_CHECKSUM "$VITE_AGENT_CHECKSUM" VITE_AGENT_APK_URL "$VITE_AGENT_APK_URL"
+# For the web image build: docker-compose.yml wires these as build args (compose reads .env for substitution), so both
+# this run and any later rebuild bake the same QR parameters. Written with the versions: all three or none.
+_pins+=(VITE_AGENT_PACKAGE "$VITE_AGENT_PACKAGE" VITE_AGENT_CHECKSUM "$VITE_AGENT_CHECKSUM" VITE_AGENT_APK_URL "$VITE_AGENT_APK_URL")
 export VITE_AGENT_PACKAGE VITE_AGENT_CHECKSUM VITE_AGENT_APK_URL
 
-say "Building + starting the stack…"
+# Build, back up, write .env, then `up`, which recreates the containers (the point of no return). Until `up` the stack
+# runs as it did: the build only adds images, so a failed build or backup leaves the install as it was.
+say "Building the images…"
+docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} build || {
+  [ "$REUSE_ENV" != 1 ] || _bk_stop "docker compose build failed (above)."
+  err "docker compose build failed (above)."; err "Then re-run ./setup.sh (it reuses your .env)."; exit 1
+}
+if [ "$REUSE_ENV" != 1 ]; then :
+elif [ -z "$REPO_VERSION" ]; then
+  warn "No automatic backup: this checkout has no release tag, so setup.sh can't tell whether the version changes. To take one: docs/OPERATIONS.md, Backups and restore."
+elif [ "$REPO_VERSION" != "$_running" ]; then backup_before_update "$_running"; fi
+setenv "${_pins[@]}"
+say "Starting the stack…"
 # shellcheck disable=SC2086
-docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} up -d --build \
+docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} up -d \
   || { err "docker compose up failed (above). $(mdm_up_hint)"; err "Then re-run ./setup.sh (it reuses your .env)."; exit 1; }
 
 say "Waiting for the server to finish first-boot (Liquibase)…"

@@ -654,10 +654,9 @@ export function DeviceDetailPage() {
   }, [ds?.powerMode, powerRequested]);
 
   /* ---- document title ---- */
-  // A device that can't be shown still names the page (2.4.2).
-  const docName = device ? device.description || device.number : error ? `Device ${id}` : null;
+  // A device still loading, or one that can't be shown, still names the page (2.4.2).
+  const docName = device ? device.description || device.number : `Device ${id}`;
   useEffect(() => {
-    if (!docName) return;
     const prev = document.title;
     document.title = `${docName} · MDMesh`;
     return () => {
@@ -935,10 +934,17 @@ export function DeviceDetailPage() {
   }
 
   /* ---- states without a device ---- */
+  // The page has its h1 while it loads and when the device can’t be shown, as once it has loaded.
+  const placeholderHead = (
+    <>
+      <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
+      <h1 className="v2-visually-hidden">Device {id}</h1>
+    </>
+  );
   if (loading) {
     return (
       <>
-        <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
+        {placeholderHead}
         {/* The page's own shape at its own size, so nothing moves when the device arrives. */}
         <div className="v2-device-cols" role="status" aria-busy="true">
           <span className="v2-visually-hidden">Loading device…</span>
@@ -965,8 +971,7 @@ export function DeviceDetailPage() {
   if (!device) {
     return (
       <>
-        <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
-        <h1 className="v2-visually-hidden">Device {id}</h1>
+        {placeholderHead}
         {error && error !== 'Device not found.' ? (
           <ErrorState
             thing="this device"

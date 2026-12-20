@@ -567,6 +567,12 @@ From 0.6.x, in this order:
 - **API clients: Return to configured kiosk is `{"configured": true}`.** Queue `kiosk.enter` with that payload and the
   server sends each device the kiosk its configuration defines. A payload with `"configuredPin": true` still works.
   A device returned to its kiosk from a 0.6 console may offer Return once more; sending it again is harmless.
+- **Console extensions: `apiClient` calls give up after 30 seconds.** A call with no answer by then throws an
+  `ApiError` with `httpStatus` 0 (`status` `'ERROR'`), as when the server can't be reached; `postForm` uploads get 30
+  minutes. If an extension's server endpoint can take longer, make it answer at once and let the page poll. A call
+  cancelled through its `signal` now rejects with the signal's reason (an `AbortError`) instead of an `ApiError`:
+  check `signal.aborted` rather than waiting for an `ApiError`
+  ([web/EXTENDING.md](../web/EXTENDING.md#navitem-and-routepage)).
 - **The enrollment QR now uses a configuration's Extra QR parameters.** A configuration carried over from the upstream
   project may hold entries there that the Enroll page's code ignored until now. Open its Enrollment section before
   making codes: the editor says which entries go in the code, which are left out and which it can't check.

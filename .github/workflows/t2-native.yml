@@ -30,6 +30,7 @@ on:
       - quickstart.sh
       - tests/native/**
       - scripts/tomcat-pin.sh
+      - scripts/tomcat-error-pages.sh  # check_install runs it
       - "**/pom.xml"  # what the distros' own Maven builds
       - .mvn/**  # and the settings it builds with
       - .github/workflows/t2-native.yml
@@ -100,9 +101,27 @@ jobs:
           EOF
           echo "upgrading from $from"
 
+  # The server's Maven repository for this checkout's poms (.github/actions/server-m2), which every warm cell adds to
+  # its guest's seed below: a new dependency is downloaded here, once, rather than by every cell at the same time.
+  # Restoring it nightly on main also keeps main's entry, the one the release builds from, from being evicted.
+  maven:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   native:
     name: ${{ matrix.distro }} / ${{ matrix.scenario }}
-    needs: plan
+    needs: [plan, maven]
+    # Also when the maven job failed: its repository only adds to the seed, so the cells run without it.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     # Always a GitHub-hosted runner, never vars.CI_RUNNER: the rig runs --privileged containers, which must not land on
     # a self-hosted machine from a pull request.
     runs-on: ubuntu-24.04
@@ -121,7 +140,7 @@ jobs:
       SCENARIO: ${{ matrix.scenario }}
       M2_BUILD: >-
         ${{ (matrix.scenario == 'fresh' || matrix.scenario == 'update' || matrix.scenario == 'nosystemd') && 'head'
-            || format('from-{0}', needs.plan.outputs.from-ref) }}
+            || format('from-{0}', matrix.from-ref || needs.plan.outputs.from-ref) }}
       # The one cell that installs without the Maven cache (see "Restore the guest's Maven repository").
       M2_COLD: ${{ github.event_name == 'schedule' && matrix.distro == 'debian-13' && matrix.scenario == 'fresh' }}
     steps:
@@ -150,6 +169,23 @@ jobs:
           restore-keys: |
             t2-m2-${{ matrix.distro }}-${{ env.M2_BUILD }}-
             t2-m2-${{ matrix.distro }}-
+      # The server image build's repository, added to the seed without replacing anything in it. It holds the change's
+      # dependencies; the plugins the distro's own Maven picks, and an older release's dependencies, still come from
+      # the entry above. The path is the one server-m2 caches.
+      - id: server-m2
+        if: env.M2_COLD != 'true' && needs.maven.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .server-m2
+          key: ${{ needs.maven.outputs.key }}
+      - if: steps.server-m2.outputs.cache-hit == 'true'
+        name: Add the server image's Maven repository to the seed
+        env:
+          M2: ${{ runner.temp }}/t2-m2
+        run: |
+          mkdir -p "$M2"
+          cp -a --update=none .server-m2/. "$M2/"
+          du -sh "$M2"
 
       - name: Run the rig
         id: rig

@@ -5,8 +5,12 @@ Language-neutral contract between the **device agent** (Kotlin) and the **contro
 REST API.
 
 This directory is the canonical definition. Implementations mirror it:
-- Agent: `agent-android/proto/` (kotlinx.serialization `@Serializable` data classes).
-- Server: Java DTOs under `common/src/main/java/com/hmdm/rest/json/` (extends existing `SyncResponse` / `DeviceInfo`).
+- Agent: `agent-android/proto/` (kotlinx.serialization `@Serializable` data classes), used by `MdmApi` in
+  `agent-android/core/`.
+- Server: plain Java DTOs in `common/src/main/java/com/hmdm/rest/json/agent/`, served by `AgentResource`.
+
+Golden fixtures in `common/src/test/resources/contract/v1/` include the enroll and check-in requests a 1.0 agent sends.
+`AgentV1ContractTest` reads them and fails the build when a server DTO change drops or renames a field it checks.
 
 ## Design goals (the "evolvable / dynamically-typed" requirement)
 
@@ -19,19 +23,39 @@ This directory is the canonical definition. Implementations mirror it:
 4. **Open registries.** Capability keys and command types are open string registries
    (`registry.md`), not closed enums. Adding one is an additive, backward-compatible change.
 
-## Three message shapes
+<a id="three-message-shapes"></a>
+## Messages and their schemas
 
 | Direction | Message | Schema | When |
 |-----------|---------|--------|------|
+| device → server | **Enroll request** | `agent-enroll-request.schema.json` | `POST /enroll` |
+| server → device | **Enroll response** | `agent-enroll-response.schema.json` | the `data` of the `/enroll` reply |
+| device → server | **Check-in request** | `agent-checkin-request.schema.json` | `POST /checkin` |
+| server → device | **Check-in response** | `agent-checkin-response.schema.json` | the `data` of the `/checkin` reply |
 | device → server | **Capability matrix** | `capability-matrix.schema.json` | every check-in / enrollment |
 | server → device | **Command envelope** | `command-envelope.schema.json` | when admin acts |
 | device → server | **Command result** | `command-result.schema.json` | after handling a command |
+| server → device | **`config.apply` payload** | `payloads/config-apply.schema.json` | in a `config.apply` command |
+| device → server | **`config.apply` result** | `payloads/config-apply-result.schema.json` | in the command result's `detail` |
 
-`config.apply` is a fourth, declarative complement to the three imperative commands above: instead of
-telling the device what to do, it carries the whole desired-state document (policies/kiosk/location) plus
-a content-addressed `revision`, and the server re-sends it only when the revision the device last applied
-differs from the one it just computed. See `payloads/config-apply.schema.json` for the command payload and
-`payloads/config-apply-result.schema.json` for the per-key outcome shape in the command result's `detail`.
+`config.apply` is a declarative complement to the imperative commands. Instead of telling the device what to do, it
+carries the whole desired-state document (policies/kiosk/location) plus a content-addressed `revision`. The server
+re-sends it only when the revision the device last applied differs from the one it just computed. See
+`payloads/config-apply.schema.json` for the command payload and `payloads/config-apply-result.schema.json` for the
+per-key outcome shape in the command result's `detail`.
+
+## Shared vectors
+
+A format that two planes read has one shared file in `proto/vectors/`, and each reader's test loads it. When the
+readers disagree, a reader's test fails.
+
+| File | Readers' tests |
+|------|----------------|
+| `vectors/server-addresses.json` | server `AgentAddressesTest`, agent `ServerUrlsTest`, `tests/installer-answers/run.sh` |
+| `vectors/kiosk-scrim.json` | console `kioskScrim.test.ts` and `kioskLabelLines.test.ts`; agent `KioskScrimVectorsTest`, `LabelLineVectorsTest` and `LabelViewTest` |
+
+The console's `configFields.test.ts` also reads `payloads/config-apply.schema.json`. The rules behind
+`kiosk-scrim.json` are in [docs/kiosk-background-scrim.md](../docs/kiosk-background-scrim.md).
 
 ## Transport
 

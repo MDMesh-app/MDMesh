@@ -1,12 +1,14 @@
 // A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why; one with the
-// console's `v2-btn--wrap` class wraps its label instead of widening the page.
+// console's `v2-btn--wrap` class wraps its label instead of widening the page. An IconButton is bare unless it stands
+// alone beside text buttons.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Button, ButtonLink } from './Button';
+import { Button, ButtonLink, IconButton } from './Button';
+import { Menu } from './Menu';
 import { render } from '../test/render';
 
 /** A form whose Save goes pending until the test answers it, as a page's save does. */
@@ -87,6 +89,21 @@ describe('Button disabledReason', () => {
   it('says nothing once the button is enabled', () => {
     render(<Button disabledReason="Pick a configuration.">Move</Button>);
     expect(screen.getByRole('button', { name: 'Move' }).hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('IconButton filled', () => {
+  it('is bare by default and filled only when asked, also as a menu trigger', () => {
+    render(
+      <>
+        <IconButton label="Rename">x</IconButton>
+        <IconButton label="Sync" filled>x</IconButton>
+        <Menu label="More actions" iconFilled items={[{ key: 'ring', label: 'Ring', onSelect: () => {} }]} />
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Rename' }).classList.contains('v2-iconbtn--filled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Sync' }).classList.contains('v2-iconbtn--filled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'More actions' }).classList.contains('v2-iconbtn--filled')).toBe(true);
   });
 });
 

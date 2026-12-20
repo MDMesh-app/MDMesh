@@ -1,13 +1,14 @@
-/* Segmented control (filters, view modes): a sunken track, the selected option raised. Track 28 (sm) or 32 (md). */
+/* Segmented control (filters, view modes): a tonal track, the selected option raised. Track 32 (sm) or 36 (md).
+   The transparent hairline keeps the size and shows as the track's edge in forced colours. */
 .v2 .v2-seg {
   display: inline-flex;
   gap: var(--space-1);
   height: var(--control-md);
   max-width: 100%;
   padding: calc(var(--space-1) - var(--hairline));
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--surface-2);
+  background: var(--fill);
 }
 .v2 .v2-seg--sm {
   height: var(--control-sm);
@@ -31,7 +32,7 @@
   border: 0;
   border-radius: var(--radius-chip);
   background: transparent;
-  color: var(--text-2);
+  color: var(--secondary);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   font-weight: var(--weight-regular);
@@ -52,7 +53,7 @@
 }
 /* Held: a sunken fill on the track (hover already takes the label to ink, so a colour alone can't go further). */
 .v2 .v2-seg__opt:not(.is-selected, :disabled):active {
-  background: var(--border);
+  background: var(--pressed);
   color: var(--ink);
 }
 .v2 .v2-seg__opt.is-selected {

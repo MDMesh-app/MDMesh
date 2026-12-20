@@ -1,11 +1,13 @@
-/* Card: white, 1px border, r8, flat. Padding 16 (or 0 for lists and tables). */
+/* Card: a grounded surface, its edge a shadow ring (--elev-card) rather than a border. The transparent hairline keeps
+   the size and is the edge in forced colours. Padding 16 (or 0 for lists and tables). */
 .v2 .v2-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-card);
+  box-shadow: var(--elev-card);
 }
 .v2 .v2-card--pad-default {
   padding: var(--card-pad);
@@ -32,19 +34,27 @@
   position: relative;
   overflow: hidden;
 }
+/* A tone card's ring takes the tone (laid over the default ring). */
 .v2 .v2-card--alert {
-  border-color: var(--alert-line);
+  box-shadow: var(--elev-card-alert);
 }
 .v2 .v2-card--warn {
-  border-color: var(--warn-line);
+  box-shadow: var(--elev-card-warn);
 }
+/* A placeholder ("add one"): a dashed border can't be a shadow, so it keeps the border and drops the ring. */
 .v2 .v2-card--dashed {
   border-style: dashed;
   border-color: var(--border-strong);
+  box-shadow: none;
 }
 .v2 .v2-card--selected {
-  border-color: var(--ink);
-  outline: var(--hairline) solid var(--ink);
+  box-shadow: 0 0 0 calc(var(--hairline) * 2) var(--ink);
+}
+/* Forced colours drop the ring: a Highlight outline marks the selected card instead. */
+@media (forced-colors: active) {
+  .v2 .v2-card--selected {
+    outline: calc(var(--hairline) * 2) solid Highlight;
+  }
 }
 
 /* ---- header ---- */
@@ -72,6 +82,7 @@
   flex-direction: column;
 }
 .v2 .v2-cardhead__title {
+  color: var(--ink);
   font-size: var(--text-title);
   line-height: var(--lh-title);
   font-weight: var(--weight-semibold);
@@ -80,6 +91,7 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
+  text-wrap: pretty;
 }
 .v2 .v2-cardhead__actions {
   display: flex;

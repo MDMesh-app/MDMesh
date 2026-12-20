@@ -553,6 +553,7 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
     label: string;
     size?: IconButtonSize;
     tone?: 'default' | 'strong';
+    filled?: boolean;
     children: ReactNode;
 }
 export declare const IconButton: import("react").ForwardRefExoticComponent<IconButtonProps & import("react").RefAttributes<HTMLButtonElement>>;
@@ -780,6 +781,7 @@ export interface MenuProps {
     label: string;
     trigger?: 'icon' | 'button';
     iconSize?: IconButtonSize;
+    iconFilled?: boolean;
     buttonText?: ReactNode;
     buttonVariant?: ButtonVariant;
     buttonSize?: ButtonSize;
@@ -787,7 +789,7 @@ export interface MenuProps {
     disabled?: boolean;
     className?: string;
 }
-export declare function Menu({ items, label, trigger, iconSize, buttonText, buttonVariant, buttonSize, align, disabled, className, }: MenuProps): import("react").JSX.Element;
+export declare function Menu({ items, label, trigger, iconSize, iconFilled, buttonText, buttonVariant, buttonSize, align, disabled, className, }: MenuProps): import("react").JSX.Element;
 
 // ---- ui/Modal ----
 export interface ModalProps {

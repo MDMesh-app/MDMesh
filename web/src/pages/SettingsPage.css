@@ -73,7 +73,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
   background: var(--surface-sunken);
 }
@@ -162,7 +162,8 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-control);
   background: var(--surface);
 }
@@ -357,7 +358,7 @@
   padding: var(--space-1) 0;
   max-height: min(340px, 45vh);
   overflow-y: auto;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-settings-picker__list > li {

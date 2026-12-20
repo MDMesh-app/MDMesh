@@ -19,7 +19,8 @@
   border-top: 1px solid var(--line-soft);
 }
 
-/* chooser: one row per starting point, a radio group drawn as selectable rows (selected: fill, ink edge, check) */
+/* chooser: one row per starting point, a radio group drawn as selectable cards (the card ring at rest; selected: fill,
+   the selected card's ink ring, check) */
 .v2 .v2-configs-chooser {
   margin: 0;
   padding: 0;
@@ -33,24 +34,30 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid transparent; /* the ring is the edge; forced colours draw this border */
   border-radius: var(--radius-control);
   background: var(--surface);
+  box-shadow: var(--elev-card);
   color: var(--text);
   cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease);
+  transition: background-color var(--dur-micro) var(--ease), box-shadow var(--dur-micro) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-configs-chooser__opt:hover {
-    background: var(--hover);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
   }
 }
 .v2 .v2-configs-chooser__opt:active {
-  background: var(--pressed);
+  background: linear-gradient(var(--pressed), var(--pressed)), var(--surface);
 }
 .v2 .v2-configs-chooser__opt.is-on {
-  background: var(--row-selected);
-  border-color: var(--ink);
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
+  box-shadow: 0 0 0 calc(var(--hairline) * 2) var(--ink);
+}
+@media (forced-colors: active) {
+  .v2 .v2-configs-chooser__opt.is-on {
+    outline: calc(var(--hairline) * 2) solid Highlight;
+  }
 }
 /* the radio itself is visually hidden: its row shows the focus ring */
 .v2 .v2-configs-chooser__opt:has(:focus-visible) {
@@ -98,7 +105,7 @@
   flex-direction: column;
   max-height: min(420px, 50dvh);
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-configs-picker__row {

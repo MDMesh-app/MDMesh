@@ -1,4 +1,5 @@
-/* Switch: a 28x16 track with a 12px knob that slides; off keeps a 3:1 ring (1.4.11). */
+/* Switch: a 32x16 filled track with a 12px knob that slides. Off is a grey track that is 3:1 itself (1.4.11), on is
+   ink. Disabled fades rather than taking the quiet fill, so a disabled switch still shows whether it is on. */
 .v2 .v2-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -29,8 +30,6 @@
   padding: var(--indicator);
   border-radius: var(--radius-full);
   background: var(--switch-off);
-  outline: var(--hairline) solid var(--switch-off-ring);
-  outline-offset: calc(var(--hairline) * -1);
   transition-property: background-color;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
@@ -48,7 +47,6 @@
 }
 .v2 .v2-toggle.is-on .v2-toggle__track {
   background: var(--switch-on);
-  outline: none;
 }
 /* Travel: track width - 2 x padding - knob = 12px. */
 .v2 .v2-toggle.is-on .v2-toggle__knob {
@@ -73,6 +71,7 @@
 @media (forced-colors: active) {
   .v2 .v2-toggle__track {
     outline: var(--hairline) solid ButtonText;
+    outline-offset: calc(var(--hairline) * -1);
   }
   .v2 .v2-toggle__knob {
     background: ButtonText;

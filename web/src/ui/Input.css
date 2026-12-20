@@ -1,13 +1,14 @@
-/* Text inputs, selects, textareas, search, checkboxes. One height scale (28 / 32 / 36), r6, 14px text, a 3:1
-   resting edge (--input-border, as a control's edge must be) and one focus treatment: the ring replaces nothing,
-   the border stays, so the field never looks doubled. */
+/* Text inputs, selects, textareas, search, checkboxes. One height scale (32 / 36 / 40), 14px text, recessed: the
+   field colour with a soft inner shadow and a 3:1 resting edge (--input-border, as a control's edge must be). One
+   focus treatment: the ring replaces nothing, the border stays, so the field never looks doubled. */
 .v2 .v2-input {
   min-width: 0;
   height: var(--control-md);
   padding: 0 var(--space-3);
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field);
+  box-shadow: var(--elev-field);
   color: var(--text);
   font-size: var(--text-input);
   line-height: var(--lh-input);
@@ -29,8 +30,8 @@
   font-size: var(--text-ui);
 }
 @media (hover: hover) {
-  .v2 .v2-input:hover:not(:disabled, [readonly]) {
-    border-color: var(--secondary);
+  .v2 .v2-input:hover:not(:disabled, [readonly], [data-disabled]) {
+    border-color: var(--input-border-hover);
   }
 }
 .v2 .v2-input:focus-visible,
@@ -39,14 +40,17 @@
   outline-offset: calc(var(--hairline) * -1);
   border-color: var(--focus);
 }
+/* Read-only is not recessed: nothing to type into. Disabled stays a recessed field, dimmed: the sunken ground, the
+   quieter --border-strong edge (not 3:1: nothing to operate) and dimmed text, so it never reads as a tonal button. */
 .v2 .v2-input[readonly] {
   background: var(--app);
   border-color: var(--border);
+  box-shadow: none;
 }
 .v2 .v2-input:disabled,
 .v2 .v2-input[data-disabled] {
-  background: var(--disabled-bg);
-  border-color: var(--border);
+  background: var(--surface-sunken);
+  border-color: var(--border-strong);
   color: var(--disabled-ink);
   cursor: default;
 }
@@ -123,14 +127,16 @@
 
 /* ---- Listbox popover (Select's list) ---- */
 .v2 .v2-listbox {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: var(--radix-select-trigger-width);
   max-height: min(360px, var(--radix-select-content-available-height));
   overflow: hidden;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   transform-origin: var(--radix-select-content-transform-origin);
 }
 .v2 .v2-listbox[data-state='open'] {
@@ -201,13 +207,14 @@
   padding: 0 var(--space-3);
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field);
+  box-shadow: var(--elev-field);
   color: var(--secondary);
   transition: border-color var(--dur-micro) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-search:hover {
-    border-color: var(--secondary);
+    border-color: var(--input-border-hover);
   }
 }
 .v2 .v2-search > svg {
@@ -231,7 +238,8 @@
   cursor: pointer;
 }
 
-/* ---- Checkbox: native input, drawn (16px, r4; ink when checked, a dash when mixed) ---- */
+/* ---- Checkbox: native input, drawn (16px, r4; ink when checked, a dash when mixed). Disabled fades rather than
+   taking the quiet fill, so a disabled box still shows whether it is ticked. ---- */
 .v2 .v2-check {
   position: relative;
   flex: 0 0 auto;
@@ -240,7 +248,7 @@
   margin: 0;
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-check);
-  background: var(--surface);
+  background: var(--field);
   appearance: none;
   vertical-align: middle;
   cursor: pointer;
@@ -250,7 +258,7 @@
 }
 @media (hover: hover) {
   .v2 .v2-check:hover:not(:disabled) {
-    border-color: var(--secondary);
+    border-color: var(--input-border-hover);
   }
 }
 .v2 .v2-check:checked,
@@ -316,7 +324,7 @@
     position: absolute;
     border: var(--hairline) solid var(--input-border);
     border-radius: var(--radius-check);
-    background: var(--surface);
+    background: var(--field);
   }
   .v2 .v2-check:checked::before,
   .v2 .v2-check:indeterminate::before {

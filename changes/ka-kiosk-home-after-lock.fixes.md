@@ -1,4 +1,6 @@
-Kiosk: entering a kiosk, or going back into one, tells other apps that the home app changed only once the kiosk has
-locked, so they no longer put their own screen over it (#344). A kiosk that doesn't lock is shown again once the
-screen is on and unlocked. If 30 seconds later it still hasn't locked and the screen is on and unlocked, it gets the
-home app anyway. Needs agent 0.7.0.
+Kiosk: other apps no longer put their screen over the kiosk: it takes the home app once locked, or after 30 seconds on
+an unlocked screen (#344). On Android 12 and later, overlays stay off its home screen but can still show over a kiosk
+app, and a preinstalled system app's may still show
+([Kiosk mode](https://github.com/MDMesh-app/MDMesh/blob/main/docs/KIOSK.md#while-a-device-is-in-kiosk)). A kiosk app
+with **Display over other apps** on, such as remote support, can draw over the kiosk on Android 10 and later (#336).
+Needs agent 0.7.0.

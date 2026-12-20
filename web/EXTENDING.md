@@ -490,11 +490,43 @@ release. Style with the design tokens (the `.v2` custom properties in `web/src/t
 the names, not a version: they are stable, and no later console renames them for a "v3". `npm run dev` serves the
 component gallery at `/_gallery`.
 
+### Style an extension's pages
+
+Use the shared components where they fit: `Card`, `Modal`, `Popover`, the fields and the buttons. For a surface of
+your own, take its background and shadow from this table, so it matches core's. Nothing in the console is outlined.
+Surfaces differ by tone and shadow, and buttons are filled or bare.
+
+| Surface | Background | Shadow |
+|---|---|---|
+| A card or panel on the page | `--surface` | `--elev-card` |
+| A panel inside a card | `--surface-sunken` | none, with a `--line-soft` border |
+| A floating bar, menu or popover | `--surface-raised` | `--elev-float` |
+| A dialog | `--surface-raised` | `--elev-dialog` |
+| A text field | `--field` | `--elev-field`, with an `--input-border` border |
+
+The `--elev-card`, `--elev-float` and `--elev-dialog` shadows draw the surface's edge as a ring. `--elev-2` and
+`--elev-3` have no ring, so use them only on a surface that has a border of its own. Core gives each surface a
+transparent `var(--hairline)` border as well, so forced colours mode still draws an edge.
+
+`--hover`, `--pressed`, `--row-selected`, `--fill`, `--fill-hover`, `--fill-pressed` and `--border` are translucent,
+so they work on any surface. Whatever is under them shows through. On an element that must be opaque, such as a
+sticky cell or a panel over other content, lay the wash over `--surface`:
+`background: linear-gradient(var(--hover), var(--hover)), var(--surface)`. Inside a dialog, menu or popover,
+`--surface` is the raised colour, so the same rule matches there.
+
 The console is built to WCAG 2.2 AA, and an extension's pages should be too. The tokens are paired so that text
-tokens (`--text`, `--text-2`, `--secondary`, the `--*-ink` status colours) reach 4.5:1 on the surfaces, and
-`--input-border` (inputs and selects), `--control-border` (icon-only buttons, a selected item's ring) and the status
-dot colours reach 3:1. Text buttons keep soft edges, since their label identifies them: secondary `--border-strong`,
-subtle `--border`, danger `--alert-line`. Use the shared `Select` and `IconButton` rather than bare elements.
+tokens (`--text`, `--text-2`, `--secondary`, the `--*-ink` status colours) reach 4.5:1 on the surfaces. These tokens
+reach 3:1:
+
+- `--input-border`, on inputs, selects and checkboxes;
+- `--control-border`, on other controls drawn with an edge;
+- `--ink`, as a selected card's 2px ring;
+- the status dot colours.
+
+Text buttons have no edge, since their label identifies them. A primary button is `--ink`. Secondary, subtle and
+ghost buttons are `--fill`, and a danger button is `--alert-soft`. `IconButton` is bare, and its icon carries the
+3:1. Pass `filled` to give one a `--fill` where it stands alone beside text buttons. Use the shared `Select` and
+`IconButton` rather than bare elements.
 
 `Select` is a listbox button (Radix), not a native `<select>`, since 0.5.0. It takes a single select's props
 (`<option>` and `<optgroup>` children, `value` or `defaultValue`, `name`, `required`, `form`, `disabled`), and

@@ -256,7 +256,7 @@ export function Modal({
                 </D.Title>
                 {description ? <D.Description className="v2-modal__desc">{description}</D.Description> : null}
               </div>
-              <IconButton ref={closeRef} label="Close" size="sm" onClick={() => onCloseRef.current()}>
+              <IconButton ref={closeRef} label="Close" size="sm" className="v2-close" onClick={() => onCloseRef.current()}>
                 <IconClose />
               </IconButton>
             </div>

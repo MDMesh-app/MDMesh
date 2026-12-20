@@ -86,8 +86,8 @@ function Row({ label, children }: { label?: string; children: ReactNode }) {
 }
 
 const SWATCHES = [
-  'app', 'surface', 'surface-2', 'surface-sunken', 'row-selected', 'seg-selected',
-  'border', 'border-strong', 'line-soft', 'input-border',
+  'app', 'surface', 'surface-raised', 'field', 'surface-2', 'surface-sunken', 'row-selected', 'seg-selected', 'fill',
+  'border', 'border-strong', 'line-soft', 'input-border', 'focus',
   'ink', 'text', 'text-2', 'secondary', 'muted', 'faint',
   'online', 'ok-ink', 'ok-soft', 'ok-line', 'ok-wash',
   'warn', 'warn-ink', 'warn-soft', 'warn-line',
@@ -327,7 +327,7 @@ export default function GalleryPage() {
         </div>
       </Section>
 
-      <Section id="iconbuttons" title="IconButton" note="sm 30 r8 · md 32 r9 · lg 34 r9; strong border; disabled.">
+      <Section id="iconbuttons" title="IconButton" note="xs 28 · sm 32 · md 36 · lg 40; bare until hovered; filled beside text buttons; a dialog's close; disabled.">
         <Row>
           <IconButton size="sm" label="Remove">
             <Icons.IconClose />
@@ -346,6 +346,17 @@ export default function GalleryPage() {
           </IconButton>
           <IconButton size="md" label="More" disabled>
             <Icons.IconMore />
+          </IconButton>
+        </Row>
+        <Row label="filled / close">
+          <IconButton size="md" filled label="More actions">
+            <Icons.IconMore />
+          </IconButton>
+          <IconButton size="md" filled label="More actions" disabled>
+            <Icons.IconMore />
+          </IconButton>
+          <IconButton size="sm" className="v2-close" label="Close">
+            <Icons.IconClose />
           </IconButton>
         </Row>
       </Section>
@@ -431,7 +442,7 @@ export default function GalleryPage() {
         </Row>
       </Section>
 
-      <Section id="toggle" title="Toggle" note="role=switch; the off track carries a 1px ring (contrast).">
+      <Section id="toggle" title="Toggle" note="role=switch; the off track is a filled 3:1 grey, the on track ink.">
         <Row>
           <Toggle aria-label="Kiosk mode" checked={on} onChange={setOn} />
           <Toggle aria-label="Install updates automatically" checked={off} onChange={setOff} />

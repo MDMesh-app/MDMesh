@@ -204,6 +204,7 @@ token --alert
 token --alert-ink
 token --alert-line
 token --alert-soft
+token --alert-soft-hover
 token --app
 token --backdrop
 token --bar-idle
@@ -229,14 +230,27 @@ token --dot-sm
 token --dur-enter
 token --dur-exit
 token --dur-micro
+token --dur-press
 token --ease
 token --elev-1
 token --elev-2
 token --elev-3
+token --elev-card
+token --elev-card-alert
+token --elev-card-warn
+token --elev-ctl
+token --elev-dialog
+token --elev-field
+token --elev-float
+token --elev-map-control
 token --fade-both
 token --fade-end
 token --fade-start
 token --faint
+token --field
+token --fill
+token --fill-hover
+token --fill-pressed
 token --focus
 token --font-mono
 token --font-sans
@@ -272,11 +286,13 @@ token --ink
 token --ink-hover
 token --ink-pressed
 token --input-border
+token --input-border-hover
 token --lh-body
 token --lh-caps
 token --lh-display
 token --lh-h1
 token --lh-input
+token --lh-lead
 token --lh-meta
 token --lh-page
 token --lh-title
@@ -304,6 +320,7 @@ token --online
 token --page-gap
 token --page-gutter
 token --page-pad
+token --press-scale
 token --pressed
 token --prose-max
 token --radius-auth
@@ -312,6 +329,7 @@ token --radius-card-sm
 token --radius-check
 token --radius-chip
 token --radius-control
+token --radius-dialog
 token --radius-full
 token --radius-lg
 token --radius-md
@@ -321,6 +339,7 @@ token --radius-sm
 token --radius-swatch
 token --radius-tile
 token --radius-xs
+token --ring
 token --row
 token --row-compact
 token --row-selected
@@ -352,6 +371,7 @@ token --space-6
 token --space-8
 token --surface
 token --surface-2
+token --surface-raised
 token --surface-sunken
 token --swatch-line
 token --switch-off
@@ -364,6 +384,7 @@ token --text-2
 token --text-caps
 token --text-display
 token --text-input
+token --text-lead
 token --text-meta
 token --text-page
 token --text-title
@@ -372,6 +393,7 @@ token --topbar-h
 token --touch
 token --track-caps
 token --track-tight
+token --track-title
 token --warn
 token --warn-ink
 token --warn-line
@@ -379,6 +401,7 @@ token --warn-soft
 token --weight-medium
 token --weight-regular
 token --weight-semibold
+token --z-below
 token --z-drawer
 token --z-overlay
 token --z-skip

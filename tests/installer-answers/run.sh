@@ -107,7 +107,10 @@ for inst in $(installer_ids); do
     id=$(printf '%s\n' "$line" | sed -nE 's/.*# answer: ([a-z0-9-]+).*/\1/p')
     if [ -z "$id" ]; then fail "$inst:$n asks a question with no '# answer: <id>' marker (and no options.json entry): $line"; continue; fi
     if ! options_of "$inst" | grep -qx -- "$id"; then fail "$inst:$n: the answer \"$id\" has no options.json entry for $inst"; continue; fi
-    text=$(printf '%s\n' "$line" | sed -nE 's/.*read -rp "([^"]*)".*/\1/p')
+    # A secret's question reads without echo (read -s): the terminal would show it otherwise.
+    case "$line" in *'read -rsp "'*) ;; *) [ "$(opt "$id" .secret)" != true ] \
+      || fail "$inst:$n: \"$id\" is a secret, but its question shows what is typed (read without -s): $line" ;; esac
+    text=$(printf '%s\n' "$line" | sed -nE 's/.*read -rs?p "([^"]*)".*/\1/p')
     if [ -n "$text" ]; then
       opt "$id" '.prompts[].script' | grep -qxF -- "$text" \
         || fail "$inst:$n: prompt text \"$text\" is not among options.json's prompts for \"$id\""
@@ -658,7 +661,15 @@ dry install-native.sh BASE_URL=https://old.example.com MDMESH_BASE_URL=https://n
 { [ "$RC" != 0 ] && grep -q 'both set' "$WORK/out/e"; } || fail "different MDMESH_BASE_URL and BASE_URL are not refused"
 dry install-native.sh MDMESH_NONINTERACTIVE=1 MDMESH_BASE_URL=https://mdm.example.com
 { [ "$RC" != 0 ] && grep -q 'MDMESH_ASSUME_YES' "$WORK/out/e"; } || fail "a non-interactive native run without MDMESH_ASSUME_YES is not refused"
-CHECKS=$((CHECKS + 9))
+# A new http:// base URL needs MDMESH_ALLOW_HTTP=1 (the run itself stops on one: tests/native): the plan says so.
+dry install-native.sh MDMESH_BASE_URL=HTTP://mdm.example.com ASSUME_YES=1
+{ [ "$RC" = 0 ] && grep -qF 'http:// stops the install unless MDMESH_ALLOW_HTTP=1' "$WORK/out/o"; } \
+  || { fail "the native plan does not say a new http:// base URL needs MDMESH_ALLOW_HTTP=1"; show; }
+dry install-native.sh MDMESH_BASE_URL=http://mdm.example.com ASSUME_YES=1 MDMESH_ALLOW_HTTP=1
+{ [ "$RC" = 0 ] && ! grep -qF 'MDMESH_ALLOW_HTTP' "$WORK/out/o"; } || { fail "MDMESH_ALLOW_HTTP=1 does not allow http://"; show; }
+dry install-native.sh MDMESH_BASE_URL=http://mdm.example.com ASSUME_YES=1 MDMESH_ALLOW_HTTP=yes
+{ [ "$RC" != 0 ] && grep -qF 'MDMESH_ALLOW_HTTP must be 1 or 0' "$WORK/out/e"; } || { fail "MDMESH_ALLOW_HTTP=yes is not refused"; show; }
+CHECKS=$((CHECKS + 12))
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Hosting modes (install/lib/modes.sh): the flags, the menu, answers from 0.5.x, and the .env each mode writes.
@@ -1397,6 +1408,11 @@ qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 qs_run STUB_DOCKER_PS="$(printf '%s\n/project' "$WORK/qs7/mdmesh")" STUB_DOCKER_VOLUMES=mdmesh_pgdata
 grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh does not resume beside its own containers"; show; }
 ok
+# The pull fails (the stub): the message says what to check on this host.
+{ grep -qF 'Check that this host reaches ghcr.io' "$WORK/out/e" && grep -qF 'docker logout ghcr.io' "$WORK/out/e" \
+  && ! grep -qF 'RELEASING.md' "$WORK/out/e"; } \
+  || { fail "quickstart.sh's pull failure does not say what to check on this host"; show; }
+ok
 qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 mkdir -p "$WORK/other-install"   # another install's directory, still there
 qs_run STUB_DOCKER_PS="$WORK/other-install"
@@ -1405,6 +1421,13 @@ stack_refused "a resumed quick start beside an install in another directory" "An
 qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 qs_run STUB_DOCKER_PS="$(printf '%s\n-' "$WORK/qs7/mdmesh")"
 stack_refused "a resumed quick start beside a container that names no directory" "'docker compose ls' shows where"
+# Docker that can't be asked (no daemon, or no access to it): refused, saying how to start it or get access.
+: > "$WORK/docker.log"
+RC=0; env -i PATH="$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" \
+  bash -c 'err() { printf "%s\n" "$*" >&2; }; . "$1"; mdm_stack_guard mdmesh 1' _ "$REPO/install/lib/stack.sh" > "$WORK/out/o" 2> "$WORK/out/e" || RC=$?
+{ [ "$RC" = 1 ] && grep -qF 'sudo systemctl start docker' "$WORK/out/e" && grep -qF 'usermod -aG docker' "$WORK/out/e"; } \
+  || { fail "mdm_stack_guard without a Docker daemon does not say how to start it or get access (rc $RC)"; show; }
+stack_refused "mdm_stack_guard without a Docker daemon" "Could not list Docker's containers (docker ps failed, above)"
 # mdm_edge_up (install/lib/stack.sh): the edge running and the same run a moment later; otherwise it fails, showing the
 # edge's last log lines. A stub docker: STUB_EDGE says what inspect sees.
 mkdir -p "$WORK/stubs-edge"

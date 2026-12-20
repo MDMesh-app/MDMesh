@@ -1,4 +1,5 @@
-/* Floating layers that aren't menus or dialogs: tooltips and popovers. One surface (--elev-2), one motion. */
+/* Floating layers that aren't menus or dialogs: tooltips (ink, --elev-2) and popovers (raised, --elev-float).
+   One motion. */
 .v2 .v2-tooltip {
   z-index: var(--z-tooltip);
   max-width: 280px;

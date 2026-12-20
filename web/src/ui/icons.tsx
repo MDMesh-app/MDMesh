@@ -39,6 +39,8 @@
 //   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
 //   CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 //   IN THE SOFTWARE.
+//
+// Both licences also ship with the console: web/public/licenses/Lucide-LICENSE.txt.
 import type { ReactNode, SVGProps } from 'react';
 import { cx } from './cx';
 

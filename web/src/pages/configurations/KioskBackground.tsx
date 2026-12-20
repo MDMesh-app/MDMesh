@@ -10,6 +10,8 @@ import { Button, Card, IconInfo, KeyValueList } from '../../ui';
 import { fmtDateTime } from '../../ui/format';
 import { fmtBytes } from '../deviceDetailFormat';
 import './KioskBackground.css';
+import { isUnreachable } from '../../api/client';
+import { apiErrorText } from '../../api/errorText';
 
 /** The same-origin path of a hosted file's URL: the browser loads it from the console's own server (no CORS taint). */
 export function hostedPath(url: string): string {
@@ -42,7 +44,9 @@ export function useKioskBackgroundInfo(fileId: number | null | undefined): {
       .then((info) => !cancelled && setState({ fileId, info, error: null }))
       .catch((e: unknown) => {
         if (cancelled) return;
-        const msg = e instanceof Error && e.message && !/^error\./.test(e.message) ? e.message : 'The image could not be read.';
+        const msg = isUnreachable(e)
+          ? apiErrorText(e)
+          : e instanceof Error && e.message && !/^error\./.test(e.message) ? e.message : 'The image could not be read.';
         setState({ fileId, info: null, error: msg });
       });
     return () => {

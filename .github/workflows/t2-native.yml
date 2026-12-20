@@ -227,9 +227,9 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  # A red nightly (or a manual run on main) means the installers break against today's distros, Maven Central or the
-  # latest release: open or update one tracking issue, as T1 does. PR runs and branch dispatches are watched by their
-  # author. A cell that runs out its timeout ends cancelled, not failed, so that counts too; a run cancelled by hand
+  # A red nightly (or a manual run on main) means a native install or upgrade of main fails, from main's code or from
+  # what moved under it (the distros, Maven Central, the latest release): open or update one tracking issue, as T1
+  # does. PR runs and branch dispatches are watched by their author. A cell that runs out its timeout ends cancelled, not failed, so that counts too; a run cancelled by hand
   # does not.
   report:
     needs: [plan, maven, native]

@@ -662,12 +662,13 @@ function groupRuns(pgid) {
   });
 }
 /** Stop a supervisor and every script it started. Killing server.js alone leaves a self-update.sh or apply.sh running,
- *  still writing in the deploy dir the after hook then removes (ENOTEMPTY), or into the next supervisor's run. */
+ *  still writing in the deploy dir the after hook then removes (ENOTEMPTY), or into the next supervisor's run. A child
+ *  that leads no group (a lock holder) is stopped alone. */
 async function stopChild(child) {
   if (!child) return;
   groups.delete(child.pid);
   const exited = child.exitCode === null && child.signalCode === null && new Promise((r) => child.once('exit', r));
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the whole group is gone already */ }
+  try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
   await exited;
   const end = Date.now() + 5000;
   while (groupRuns(child.pid)) {

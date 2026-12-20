@@ -180,19 +180,28 @@ await test('list: duplicate → copy → opens the copy', async (page, log) => {
   assert.equal(body.name, 'Field Ops');
 });
 
-await test('list: delete confirmation, refusal message', async (page, log) => {
+await test('list: delete says what still uses it; a refusal after the click stays in the dialog', async (page, log) => {
   await go(page, '/configurations');
   await rowMenu(page, 'Field Ops', /^Delete/);
   const dlg = page.getByRole('alertdialog', { name: 'Delete configuration?' });
-  assert.match(await dlg.innerText(), /2 devices still use this configuration/);
+  await dlg.getByText(/2 devices still use this configuration/).waitFor();
+  assert.equal(await dlg.getByRole('button', { name: 'Delete configuration' }).isDisabled(), true);
+  assert.equal(await dlg.getByRole('link', { name: 'Show them on Devices' }).getAttribute('href'), '/devices?config=6');
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  // Nothing used Retail Kiosk when the dialog opened; a device moved onto it before the click.
+  await rowMenu(page, 'Retail Kiosk', /^Delete/);
   await dlg.getByRole('button', { name: 'Delete configuration' }).click();
-  // The toast (its live-region copy reads "Delete failed. Devices still use…").
-  await page.getByText('Devices still use this configuration.', { exact: true }).waitFor();
-  assert.ok(log.some((l) => l.method === 'DELETE' && l.path.endsWith('/configurations/6')));
+  await dlg.getByText('Devices still use this configuration.', { exact: true }).waitFor();
+  assert.ok(log.some((l) => l.method === 'DELETE' && l.path.endsWith('/configurations/5')));
 }, async (context, log) => {
-  await context.route('**/rest/private/configurations/6', (r) =>
-    r.request().method() === 'DELETE' && log.push({ method: 'DELETE', path: '/private/configurations/6' })
-      ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.reference.exists', data: null }) })
+  const free = { devices: 0, wiped: 0, newDevices: false, codes: 0, codesUntil: null };
+  const refusal = { status: 'ERROR', message: 'error.configuration.device.use', data: { ...free, devices: 1 } };
+  await context.route('**/rest/private/configurations/5/usage', (r) =>
+    r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'OK', message: null, data: free }) }));
+  await context.route('**/rest/private/configurations/5', (r) =>
+    r.request().method() === 'DELETE' && log.push({ method: 'DELETE', path: '/private/configurations/5' })
+      ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(refusal) })
       : r.fallback());
 });
 

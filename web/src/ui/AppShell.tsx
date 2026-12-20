@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { ConnectionNotice } from './ConnectionNotice';
 import { ReloadPrompt } from './ReloadPrompt';
 import { SupervisorProvider } from '../data/useSupervisor';
 import { WhatsNewProvider } from '../whatsnew/WhatsNew';
@@ -173,6 +174,7 @@ export function AppShell() {
             ) : null}
             <main ref={mainRef} id="v2-main" tabIndex={-1} className="v2-shell__main">
               <ReloadPrompt />
+              <ConnectionNotice />
               {/* Pages are lazy chunks; a crash or a failed chunk replaces only the page, never the shell. The Suspense
                   boundary sits outside the per-page boundary so it survives navigation: a page still downloading
                   keeps the previous page on screen (navigations are transitions) instead of an empty frame. */}

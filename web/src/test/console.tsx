@@ -15,7 +15,8 @@ import { ThemeProvider } from '../ui/theme';
 import { ToastProvider } from '../ui/toast';
 import { newCallCount, pendingCalls } from './pending';
 
-function role(id: number, permissions: string[], superAdmin = false, deploymentAdmin = false): AuthUser {
+/** A signed-in user of a role with `permissions` (custom roles: ids other than the seeded ones). */
+export function role(id: number, permissions: string[], superAdmin = false, deploymentAdmin = false): AuthUser {
   return {
     id: 10 + id,
     login: `role-${id}`,
@@ -113,6 +114,9 @@ export async function settled(timeout = 10_000) {
     if (Date.now() > deadline) throw new Error(`settled() timed out after ${timeout} ms: ${left}`);
   }
 }
+
+/** Whether a control takes a press: neither disabled nor pending (a busy Button is aria-disabled, ui/Button). */
+export const usable = (el: Element) => !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true';
 
 /**
  * Render `ui` signed in as `user` (the stored-user hint AuthProvider starts from), at `path`; a list is the history

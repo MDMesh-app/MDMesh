@@ -436,7 +436,7 @@ export function RolloutSection({
               {fleet
                 ? ' on every device.'
                 : ` on ${plural(eligibleOf(active.progress.canary), 'canary device', 'canary devices')} first, then the rest of the fleet.`}{' '}
-              Started {formatRelative(active.createdAt, Date.now(), 'long').replace(/^Y/, 'y')}.
+              Started {formatRelative(active.createdAt, Date.now(), 'long')}.
             </>
           }
           actions={

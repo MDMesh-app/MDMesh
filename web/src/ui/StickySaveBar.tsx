@@ -33,8 +33,8 @@ export interface StickySaveBarProps {
 }
 
 /**
- * Unsaved-changes bar: sticky 16px above the viewport bottom inside the content column, a floating bar (--elev-2,
- * --radius-control). `role="region"` named "Unsaved changes". While mounted it sets
+ * Unsaved-changes bar: sticky 16px above the viewport bottom inside the content column, a floating bar (--elev-float,
+ * --radius-card). `role="region"` named "Unsaved changes". While mounted it sets
  * scroll-padding-bottom so a focused field never hides under it (WCAG 2.4.11). On Save or Discard it pops out as it
  * was, hidden from assistive tech and input, rather than vanishing mid-frame. If it held focus as it went, focus goes
  * back to where it came from, not to the page body, where the next Tab would start over at the skip link. Without the

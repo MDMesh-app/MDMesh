@@ -1,9 +1,13 @@
-// A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why. An IconButton is
-// bare unless it stands alone beside text buttons.
+// A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why; one with the
+// console's `v2-btn--wrap` class wraps its label instead of widening the page. An IconButton is bare unless it stands
+// alone beside text buttons.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Button, IconButton } from './Button';
+import { Button, ButtonLink, IconButton } from './Button';
 import { Menu } from './Menu';
 import { render } from '../test/render';
 
@@ -100,5 +104,27 @@ describe('IconButton filled', () => {
     expect(screen.getByRole('button', { name: 'Rename' }).classList.contains('v2-iconbtn--filled')).toBe(false);
     expect(screen.getByRole('button', { name: 'Sync' }).classList.contains('v2-iconbtn--filled')).toBe(true);
     expect(screen.getByRole('button', { name: 'More actions' }).classList.contains('v2-iconbtn--filled')).toBe(true);
+  });
+});
+
+describe('Button v2-btn--wrap', () => {
+  it('wraps a label that holds a typed name, and grows from its height; other buttons stay on one line', () => {
+    const style = document.createElement('style');
+    style.textContent = readFileSync(resolve(import.meta.dirname, 'Button.css'), 'utf8');
+    document.head.append(style);
+    render(
+      <MemoryRouter>
+        <div className="v2">
+          <ButtonLink to="/configurations/4" className="v2-btn--wrap">
+            Edit Warehouse scanners for the north distribution centre
+          </ButtonLink>
+          <Button>Cancel</Button>
+        </div>
+      </MemoryRouter>,
+    );
+    const link = getComputedStyle(screen.getByRole('link', { name: /^Edit Warehouse/ }));
+    expect([link.whiteSpace, link.height, link.overflowWrap]).toEqual(['normal', 'auto', 'anywhere']);
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Cancel' })).whiteSpace).toBe('nowrap');
+    style.remove();
   });
 });

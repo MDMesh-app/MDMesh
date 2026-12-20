@@ -141,7 +141,9 @@ mdm_mode_questions() {
   mdm_check_base_url BASE_URL || { err "Check the hostname you entered (the name only, e.g. mdm.example.com), then re-run."; exit 1; }
   case "$MODE" in
     1) while :; do
-         mdm_answered tunnel-token || read -rp "Cloudflare Tunnel token (Zero Trust → Tunnels → your tunnel): " TUNNEL_TOKEN   # answer: tunnel-token
+         # Read without echo (a secret: screen shares and recordings show the terminal), then the line ended and the paste
+         # confirmed by its length.
+         mdm_answered tunnel-token || { read -rsp "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " TUNNEL_TOKEN; printf '\n' >&2; [ -z "$TUNNEL_TOKEN" ] || printf '(token received, %s characters)\n' "${#TUNNEL_TOKEN}" >&2; }   # answer: tunnel-token
          mdm_prompt_ok tunnel-token TUNNEL_TOKEN && break
        done ;;
     2) while :; do

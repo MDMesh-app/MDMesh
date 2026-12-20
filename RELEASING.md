@@ -44,7 +44,9 @@
    by hand. The script refuses a released section with an HTML comment in it. Sum up the Dependabot bumps in Under the
    hood. Then trim it to [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things
    new in this release, and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`,
-   which warns past 120 lines.
+   which warns past 120 lines. In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and
+   remove the `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a
+   new `### Unreleased`, folded the same way.
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:
 
@@ -70,12 +72,15 @@
    `gh workflow run t2-native.yml --ref release/vX.Y.Z`
    Check that the native installer's `TOMCAT_VER` is the newest 9.0.x on tomcat.apache.org; if not, merge the Tomcat
    bump first, or bump it by hand when Dependabot hasn't yet. After a release candidate, only whole new changeSets at
-   the end of `db.changelog.xml`, or new files, may follow rc.1: every changeSet and file rc.1 had stays byte for byte
-   ([Release candidates](#release-candidates)). This prints `ok`, and anything else is a migration to fix first:
+   the end of a changelog, new files, or a changelog `<property>` with a new name, may follow rc.1: every changeSet,
+   property and file rc.1 had stays byte for byte, and a property name it had gets no new definition ([Release
+   candidates](#release-candidates)). t0-fast's `migrations` job checks those of every `v*` tag, release candidates
+   included, on each PR and push to `main` that touches a changelog; that new changeSets go at the end is for the
+   review to check. Run it on the release branch too; it prints `ok`, and anything else names a changeSet, property or
+   file to put back first:
 
    ```bash
-   f=server/src/main/resources/liquibase/db.changelog.xml; n=$(git show "vX.Y.0-rc.1:$f" | grep -n '</changeSet>' | tail -n 1 | cut -d: -f1)
-   cmp <(git show "vX.Y.0-rc.1:$f" | head -n "$n") <(git show "HEAD:$f" | head -n "$n") && git diff --exit-code --stat --diff-filter=DMRT vX.Y.0-rc.1 HEAD -- "${f%/*}" ':!*.xml' && echo ok
+   git fetch origin --tags && release/liquibase-unchanged.py
    ```
 4. **Release candidate sign-off and emulator checks:** each device family's outcome on the testing issue
    ([Release candidates](#release-candidates)), the emulator checks of the release branch, and the owner's go.
@@ -94,6 +99,11 @@
    `n=$(…) &&` stops if the script fails (`git tag -F <(…)` would make an empty tag instead), and
    `--cleanup=whitespace` keeps lines that start with `#`. Then approve the `release` environment's deployment
    (setup step 4); the `release` job asks for it once the `gate` job and the image builds are green.
+   The server images build offline from the Maven repository CI saved on `main` for these poms; the `maven` job's
+   summary says whether it found one. Without one it downloads them, once; if that download fails, nothing is
+   published: run `gh workflow run t1-e2e.yml --ref vX.Y.Z`, whose `maven` job saves one for the tag's own poms (a
+   patch tagged from `maint/vX.Y` may differ from `main`), then, once that job is green, re-run the release's failed
+   jobs.
 7. **Verify the published release** ([below](#verifying-a-published-release)): asset SHA-256 against the
    manifest, the minisign signature, the APK's signing certificate, its versionCode, `quickstart.sh`, and the GHCR
    images.
@@ -124,8 +134,9 @@ The notes are for the person running MDMesh. They read them to decide when to up
 ### Release candidates
 
 Volunteers test each feature release on their own devices first, as a release candidate `vX.Y.0-rc.N` built like the
-release and signed with its keys. It is a GitHub pre-release: only `UPDATE_CHANNEL=beta` updaters are offered it, the
-quick start and `setup.sh --update` take only `vX.Y.Z`, and `:latest` stays on the last release.
+release and signed with its keys. It is a GitHub pre-release: only `UPDATE_CHANNEL=beta` updaters are offered it,
+`setup.sh --update` takes only `vX.Y.Z`, and `:latest` stays on the last release. The quick start installs one when
+`MDMESH_VERSION` names it, and [TESTING-RC](docs/TESTING-RC.md#get-the-release-candidate) has the checked native steps.
 
 1. **Cut it from `main`.** rc.1 starts the freeze. The annotation is one line linking the testing issue; the notes are
    that line under a "not for production" banner. The gate takes only a `.0` on `main` with N from 1 to 9, and only

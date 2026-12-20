@@ -318,6 +318,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// CheckMark and CrossMark draw Lucide's "check" and "x" icons (https://lucide.dev), which Lucide takes from Feather.
+// Copyright (c) 2026 Lucide Icons and Contributors, ISC License; Copyright (c) 2013-present Cole Bemis, MIT License.
+// Both licences: web/public/licenses/Lucide-LICENSE.txt.
 function CheckMark() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">

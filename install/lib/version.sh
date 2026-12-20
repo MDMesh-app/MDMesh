@@ -51,15 +51,15 @@ mdm_native_host_line() {
   if [ -n "$2" ]; then printf 'This host runs v%s; this clone is on v%s.\n' "$1" "$2"
   else printf 'This host runs v%s; this clone is on no release tag.\n' "$1"; fi
 }
-# mdm_native_declined A B: what the installer says when its question is answered no. Nothing on the host has changed, but
-# the clone may have moved ahead of the install (an older setup.sh's --update checks out the new tag before it hands
-# over, and the installer then asks): only then does it point to --update, which goes to the newest release, not
-# necessarily the clone's.
+# mdm_native_declined A B: what the installer says when its question is answered no. The installer has changed nothing,
+# but setup.sh --update may have, before it handed over (it installs what it needs and checks out the new tag, saying
+# so above): the line claims only the installer's part. The clone may then be ahead of the install: only then does it
+# point to --update, which goes to the newest release, not necessarily the clone's.
 mdm_native_declined() {
   if [ -n "$1" ] && [ -n "$2" ] && mdm_version_gt "$2" "$1"; then
     printf 'Aborted. The install is unchanged: this host still runs v%s. This clone is on v%s, newer than the install.\n' "$1" "$2"
     printf 'To update this host, run: sudo ./setup.sh --update --native\n'
   else
-    printf 'Aborted — nothing on this host was changed.\n'
+    printf 'Aborted before installing: the installer changed no packages, services or data on this host.\n'
   fi
 }

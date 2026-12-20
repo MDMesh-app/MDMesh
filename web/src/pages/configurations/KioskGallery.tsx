@@ -11,13 +11,17 @@ import { fmtDateTime } from '../../ui/format';
 import { fmtBytes } from '../deviceDetailFormat';
 import { hostedPath, shortSha } from './KioskBackground';
 import './KioskGallery.css';
+import { isUnreachable } from '../../api/client';
+import { apiErrorText } from '../../api/errorText';
 
 const PAGE = 20;
 /** Fetched per request; the list keeps the first n of them. */
 const FETCH = 100;
 
 const errorText = (e: unknown) =>
-  e instanceof Error && e.message && !/^error\./.test(e.message) ? e.message : 'The server could not do that. Try again.';
+  isUnreachable(e)
+    ? apiErrorText(e)
+    : e instanceof Error && e.message && !/^error\./.test(e.message) ? e.message : 'The server could not do that. Try again.';
 
 export function KioskGallery({
   open,

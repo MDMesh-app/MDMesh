@@ -159,7 +159,7 @@ export function ConfigEditorPage() {
 
 type Loaded =
   | { kind: 'loading' }
-  | { kind: 'error' }
+  | { kind: 'error'; reason: string }
   | { kind: 'missing'; template: boolean }
   | { kind: 'ready'; initial: Configuration; base: Configuration | null };
 
@@ -221,7 +221,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
         if (cancelled) return;
         // The server answers an id that does not exist, or one this user may not open, with "permission denied".
         const denied = e instanceof ApiError && e.message === 'error.permission.denied';
-        setState(denied ? { kind: 'missing', template: isNew } : { kind: 'error' });
+        setState(denied ? { kind: 'missing', template: isNew } : { kind: 'error', reason: apiErrorText(e) });
       });
     return () => {
       cancelled = true;
@@ -258,7 +258,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
             <SkeletonFacts count={6} label="Loading configuration" />
           </Card>
         ) : state.kind === 'error' ? (
-          <ErrorState thing="this configuration" onRetry={() => setAttempt((n) => n + 1)} />
+          <ErrorState thing="this configuration" detail={state.reason || undefined} onRetry={() => setAttempt((n) => n + 1)} />
         ) : (
           <Card>
             <EmptyState

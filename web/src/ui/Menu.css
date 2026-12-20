@@ -1,4 +1,4 @@
-/* Dropdown menu (Radix): r8 popover on the --elev-2 shadow, 32px items (40 on touch), an optional 16px icon column,
+/* Dropdown menu (Radix): r8 popover on the --elev-float shadow, 32px items (40 on touch), an optional 16px icon column,
    the shared pop motion in and out. */
 .v2 .v2-menu {
   display: inline-flex;

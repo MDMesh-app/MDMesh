@@ -35,6 +35,10 @@ export function Toggletip({
           className={cx('v2-toggletip', className)}
           aria-label={label}
           aria-describedby={describe ? id : undefined}
+          // The bubble is a tooltip, not the dialog Popover's trigger announces; the child's value wins the merge.
+          aria-haspopup={undefined}
+          // A tap opens the bubble and nothing else: not the row or card the tag sits in. Popover still toggles.
+          onClick={(e) => e.stopPropagation()}
         >
           {children}
         </button>

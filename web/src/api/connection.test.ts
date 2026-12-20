@@ -177,7 +177,7 @@ describe('whether the server can be reached', () => {
     vi.stubGlobal('fetch', fetch);
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(fetch).toHaveBeenCalledTimes(1);
-    const [ms, check] = budgets.at(-1)!;
+    const [ms, check] = budgets[budgets.length - 1];
     expect(ms).toBe(10_000);
     await act(async () => check.abort(new DOMException('no answer', 'TimeoutError')));
     await act(() => vi.advanceTimersByTimeAsync(5000));

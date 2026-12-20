@@ -40,7 +40,7 @@
   "src/pages/ConfigurationsPage.tsx": 35,
   "src/pages/DeviceDetailApps.tsx": 26,
   "src/pages/DeviceDetailControl.tsx": 100,
-  "src/pages/DeviceDetailPage.tsx": 93,
+  "src/pages/DeviceDetailPage.tsx": 92,
   "src/pages/DeviceDetailTabs.tsx": 90,
   "src/pages/DeviceKioskDialog.tsx": 72,
   "src/pages/DevicesPage.tsx": 79,

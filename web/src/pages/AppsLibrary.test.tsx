@@ -26,7 +26,7 @@ const link = (id: number, configurationName: string) => ({ id, configurationId: 
 /** `links(appId)`: the app's configuration links, as the server answers them; a throw fails that call. */
 function open(links: (appId: number) => unknown = () => []) {
   let library = [SCANNER, LEGACY];
-  stubApi((path, init) => {
+  const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     if (p === '/applications/search') return library;
     if (p.startsWith('/applications/configurations/')) return links(Number(p.split('/').pop()));
@@ -34,6 +34,7 @@ function open(links: (appId: number) => unknown = () => []) {
     return null;
   });
   renderInConsole(<AppRoutes />, { path: '/apps', user: REMOVER });
+  return fetch;
 }
 
 const main = () => within(screen.getByRole('main'));
@@ -74,6 +75,23 @@ describe('Library row actions', () => {
     const legacyRow = main().getByText('com.acme.legacy').closest('tr')!;
     await waitFor(() => expect(legacyRow.contains(document.activeElement)).toBe(true));
     expect(await screen.findByText('Removed from Library', undefined, LOAD)).toBeTruthy();
+    await settled();
+  });
+
+  it('says a configuration still uses the app when the server won’t remove it for that reason', async () => {
+    const fetch = open();
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.application.config.reference.exists', data: null }))
+        : base(input, init),
+    );
+    await loaded();
+    fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove from library' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }, LOAD));
+    fireEvent.click(dialog.getByRole('button', { name: 'Remove from library' }));
+    expect(await screen.findByText('A configuration still uses this app.', undefined, LOAD)).toBeTruthy();
     await settled();
   });
 

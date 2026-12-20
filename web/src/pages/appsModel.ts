@@ -72,6 +72,7 @@ export function missingChecksum(app: Application, baseUrl: string | null): boole
 export interface LibraryState {
   /** Deployable library apps; null while loading, and after a failed first load. */
   apps: Application[] | null;
+  /** Why the last load failed, in words ('' without a reason); null when it didn't. */
   error: string | null;
   baseUrl: string | null;
   reload: () => void;
@@ -92,10 +93,10 @@ export function useLibrary(): LibraryState {
       .then((list) => {
         if (!cancelled) setAppsState(list.filter(isDeployableLibraryApp));
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         // The last list stays; with none, the library stays unknown (null), never an empty one counted as 0.
-        setError('Could not load the app library.');
+        setError(apiErrorText(e));
       });
     return () => {
       cancelled = true;

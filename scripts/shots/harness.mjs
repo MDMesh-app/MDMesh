@@ -88,6 +88,16 @@ export function restData(method, p, page = '') {
     return row ? { ...row, ...cfx.fullExtras(id) } : DENIED;
   }
   if (method === 'POST' && p.endsWith('/agent/v1/token')) return efx.token();
+  // The configuration for new devices (Settings, Enroll), and what still uses a configuration (its Delete dialog).
+  if (p === '/private/settings/newDevices') return method === 'GET' ? efx.newDevices : null;
+  {
+    const m = p.match(/^\/private\/configurations\/(\d+)\/usage$/);
+    if (method === 'GET' && m) {
+      const id = Number(m[1]);
+      const devices = fx.devices.filter((d) => d.configurationId === id).length;
+      return { devices, wiped: 0, newDevices: id === efx.newDevices.configurationId, codes: 0, codesUntil: null };
+    }
+  }
   // --- end v2 configurations + enroll fixtures ---
   // --- v2 apps fixtures ---
   { const r = appsRest(method, p, appsFx); if (r !== undefined) return r; }

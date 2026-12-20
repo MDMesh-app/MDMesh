@@ -127,6 +127,23 @@ describe('axe: signed-out pages', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('a device still loading has its heading and title', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const fetch = stubApi(api);
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      await held;
+      return answer(input, init);
+    });
+    renderInConsole(<AppRoutes />, { user: ROLES.superAdmin, path: '/devices/WH-1' });
+    await screen.findByRole('heading', { level: 1, name: 'Device WH-1' });
+    await waitFor(() => expect(document.title).toBe('Device WH-1 · MDMesh'));
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    release();
+    await settled();
+  });
+
   it('/login with both fields missing names the errors on the fields', async () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { user: null, path: '/login' });

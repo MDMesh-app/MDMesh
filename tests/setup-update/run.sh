@@ -353,7 +353,7 @@ declined_newer=$'Aborted. The install is unchanged: this host still runs v9.0.0.
 expect_lib "$declined_newer" "declining with the clone ahead" mdm_native_declined 9.0.0 9.1.0
 for c in "9.1.0 9.1.0" "9.1.0 9.0.0" "'' 9.1.0" "9.0.0 ''" "'' ''"; do
   eval "set -- $c"
-  expect_lib "Aborted — nothing on this host was changed." "declining with install '$1', clone '$2'" mdm_native_declined "$1" "$2"
+  expect_lib "Aborted before installing: the installer changed no packages, services or data on this host." "declining with install '$1', clone '$2'" mdm_native_declined "$1" "$2"
 done
 # The supervisor.env fallback is read once: over an install without the record, the installer writes what it read
 # (mdm_installed_version) as the record before its first change, so a run that then fails after rewriting CURRENT_VERSION

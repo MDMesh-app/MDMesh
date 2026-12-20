@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+import { ROLES, renderInConsole, settled, stubApi, usable } from '../test/console';
 
 const DEVICE = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
 
@@ -52,7 +52,7 @@ describe('Clear PIN lockout', () => {
   it('queues kiosk.clearPinLockout, gated on the agent capability that handles it', async () => {
     const fetch = openControl();
     const button = (await screen.findByRole('button', { name: 'Clear PIN lockout' })) as HTMLButtonElement;
-    await waitFor(() => expect(button.disabled).toBe(false));
+    await waitFor(() => expect(usable(button)).toBe(true));
     fireEvent.click(button);
     await waitFor(() => expect(posts(fetch, `/devices/${DEVICE.number}/commands`)).toHaveLength(1));
     expect(JSON.parse(String(posts(fetch, `/devices/${DEVICE.number}/commands`)[0][1]?.body))).toEqual({
@@ -129,6 +129,15 @@ describe('Retry apply', () => {
     openControl({ failed: true, retry: { result: 'inSync', connected: true } });
     fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));
     await waitFor(() => expect(toastText()).toContain('Already applied'));
+    await settled();
+  });
+});
+
+describe('Edit configuration', () => {
+  it('wraps the configuration’s name rather than widening the page (v2-btn--wrap)', async () => {
+    openControl({ failed: true });
+    const edit = await screen.findByRole('link', { name: 'Edit configuration' });
+    expect(edit.classList.contains('v2-btn--wrap')).toBe(true);
     await settled();
   });
 });

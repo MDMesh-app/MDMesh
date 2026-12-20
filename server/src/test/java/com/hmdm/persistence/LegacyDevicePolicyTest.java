@@ -96,4 +96,14 @@ public class LegacyDevicePolicyTest {
         assertEquals(LegacyDevice.Status.ABSENT, world.dao.createLegacyDevice("new-2").getStatus());
         assertNull(world.byNumber.get("new-2"));
     }
+
+    @Test
+    public void creatingNewDevicesWithNoConfigurationForThemCreatesNone() {
+        // Creating new devices on, no configuration set: the launcher hears "no such device", and no device is made
+        // without a configuration.
+        world.settings.setNewDeviceConfigurationId(null);
+        assertEquals(LegacyDevice.Status.ABSENT, world.dao.createLegacyDevice("new-1").getStatus());
+        assertNull(world.byNumber.get("new-1"));
+        assertTrue(world.allWrites().toString(), world.allWrites().isEmpty());
+    }
 }

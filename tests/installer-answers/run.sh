@@ -545,8 +545,8 @@ for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#ht
 done
 # install-native.sh runs that check (on the kept list when AGENT_ADDRESSES is unset) before anything stops the server.
 # shellcheck disable=SC2016  # the installer's own text
-call=$(grep -nxF 'mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1' \
-  "$REPO/install/install-native.sh" | cut -d: -f1) || true
+call=$(awk -v l='mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1' \
+  '$0 == l { print NR }' "$REPO/install/install-native.sh")
 stop=$(grep -nE '^[[:space:]]*stop_tomcat([[:space:]]|$)' "$REPO/install/install-native.sh" | head -n 1 | cut -d: -f1)
 { [ -n "$call" ] && [ -n "$stop" ] && [ "$call" -lt "$stop" ]; } \
   || fail "install-native.sh no longer checks AGENT_ADDRESSES before its first stop_tomcat (check line '$call', stop '$stop')"

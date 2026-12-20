@@ -34,7 +34,9 @@ class EnrollmentFailureTest {
         assertTrue(
             EnrollmentFailure.forServer("error.agent.token.invalid").contains("doesn't know this enrollment code"),
         )
-        assertTrue(EnrollmentFailure.forServer("error.agent.enrollment.disabled").contains("default configuration"))
+        assertTrue(
+            EnrollmentFailure.forServer("error.agent.enrollment.disabled").contains("configuration for new devices"),
+        )
         assertTrue(EnrollmentFailure.forServer("error.agent.enrollment.failed").contains("Trying again"))
         assertTrue(EnrollmentFailure.forServer(null).startsWith("The server refused enrollment."))
         assertTrue(EnrollmentFailure.forServer("error.new.thing").endsWith("(error.new.thing)"))

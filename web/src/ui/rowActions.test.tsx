@@ -233,6 +233,17 @@ describe('focusPlace', () => {
     expect(document.activeElement).toBe($('search'));
   });
 
+  it('in a dialog with nothing left in its body, its footer’s first control before the header’s Close', () => {
+    const $ = dom(
+      '<div role="dialog"><button id="close">Close</button><div class="v2-modal__body"><select id="move"></select></div>' +
+        '<div class="v2-modal__foot"><button id="cancel">Cancel</button><button id="delete">Delete</button></div></div>',
+    );
+    const place = placeOf($('move'));
+    $('move').remove();
+    focusPlace(place);
+    expect(document.activeElement).toBe($('cancel'));
+  });
+
   it('in a dialog with nothing left in its body, its first control', () => {
     const $ = dom(
       '<div role="dialog"><button id="close">Close</button><div class="v2-modal__body">' +

@@ -84,7 +84,7 @@ function specForApp(app: Application): AppInstallSpec | null {
     }
   }
   if (!parts && !app.url) return null;
-  return { url: app.url ?? '', packageName: app.pkg, versionCode: app.latestVersion, parts };
+  return { url: app.url ?? '', packageName: app.pkg, versionCode: app.versionCode, parts };
 }
 
 type Step =

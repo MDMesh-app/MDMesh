@@ -8,6 +8,7 @@ import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.DeviceDAO;
+import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
@@ -49,6 +50,7 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.QueryParam;
 import javax.ws.rs.core.MediaType;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +72,9 @@ import java.util.UUID;
 public class AgentAdminResource {
 
     private static final Logger logger = LoggerFactory.getLogger(AgentAdminResource.class);
+    /** The foreign key from an enrollment token to its configuration. */
+    private static final Set<String> TOKEN_CONFIGURATION_KEY =
+            Collections.singleton("agentenrollmenttoken_configurationid_fkey");
 
     static final String INSTALL_QUEUED_MEANWHILE =
             "Cannot install: another install of this app was queued for the device at the same moment. Try again.";
@@ -144,7 +149,8 @@ public class AgentAdminResource {
     @ApiOperation(value = "Mint enrollment token", notes = "Creates an enrollment token for the current customer. "
             + "An optional configurationId binds the enrolled devices to that configuration. An optional maxUses (1 to "
             + "1000, default 1: single use) lets one token enroll that many devices, and an optional validHours (1 to "
-            + "720, default 24) sets how long it is valid. The server records who minted it (not returned).")
+            + "720, default 24) sets how long it is valid. The server records who minted it (not returned). Without a "
+            + "configurationId, refused with error.enrollment.no.default when there is no configuration for new devices.")
     @POST
     @Path("/token")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -193,7 +199,19 @@ public class AgentAdminResource {
         token.setUseCount(0);
         token.setCreatedAt(now);
         token.setExpiresAt(now + EnrollmentTokenLimits.validMillis(validHours));
-        tokenDAO.insert(token);
+        try {
+            if (configurationId != null) {
+                tokenDAO.insert(token);
+            } else if (!tokenDAO.insertForNewDevices(token)) {
+                // It would enroll nothing: the device would land in the configuration for new devices, and there is none.
+                return Response.ERROR("error.enrollment.no.default");
+            }
+        } catch (RuntimeException e) {
+            if (SqlErrors.violates(e, SqlErrors.FOREIGN_KEY_VIOLATION, TOKEN_CONFIGURATION_KEY)) {
+                return Response.ERROR("error.configuration.not.found");   // deleted since the check above
+            }
+            throw e;
+        }
 
         logger.info("Agent enrollment token {} minted for customer {} (configuration {}, {} device(s))",
                 token.getId(), customerId.get(), configurationId, token.getMaxUses());

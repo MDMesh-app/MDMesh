@@ -39,10 +39,12 @@ import com.hmdm.service.RsaKeyService;
 import com.hmdm.util.BackgroundTaskRunnerService;
 import com.hmdm.util.PasswordResetTokens;
 import com.hmdm.util.PasswordUtil;
+import com.hmdm.util.SecureTransport;
 
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
+import javax.servlet.ServletContext;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
@@ -221,15 +223,17 @@ public class AuthResource {
 
 
     /**
-     * <p>Returns the login options</p>
+     * <p>Returns the login options. {@code https} says the session cookie is Secure (SecureTransport), so the console
+     * can explain a sign-in that won't hold over plain http.</p>
      */
     @GET
     @Path( "/options" )
     @Produces( MediaType.APPLICATION_JSON )
-    public Response options() {
+    public Response options(@Context ServletContext context) {
         AuthOptionsResponse response = new AuthOptionsResponse();
         response.setSignup(false);  // MDMesh has no self-signup
         response.setRecover(emailService.isConfigured());
+        response.setHttps(SecureTransport.isHttps(context));
         if (transmitPassword) {
             PublicKey publicKey = rsaKeyService.getPublicKey();
             byte[] keyBytes = publicKey.getEncoded();

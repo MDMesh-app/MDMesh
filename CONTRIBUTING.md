@@ -49,7 +49,8 @@ stack.
 - **Server:** run `cp -n server/build.properties.example server/build.properties` once. A full server run needs
   PostgreSQL: use the dev stack. `.mvn/maven.config` makes Apache Maven 3.9 and later retry longer when Maven Central
   answers 429 (`tests/maven-retry/run.sh` checks it), and fail a download that stops sending for 2 minutes rather than
-  30. Debian's packaged Maven uses the Wagon transport and ignores it.
+  30. Debian's packaged Maven uses the Wagon transport instead, which ignores the retry setting and keeps its own
+  30-minute read timeout (`maven.wagon.rto`).
 - **Supervisor image**, from the repo root:
 
   ```bash

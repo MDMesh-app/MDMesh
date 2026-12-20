@@ -86,8 +86,8 @@
    ([Release candidates](#release-candidates)), the emulator checks of the release branch, and the owner's go.
 5. **Squash-merge** the release PR as `vX.Y.Z (#N)`.
 6. **Tag the merge commit from its changelog section and push the tag.** Tag that commit explicitly, not whatever
-   `main` is by now. First, if the `maven` job of `main`'s latest T1 run was skipped or cancelled (a push outside T1's
-   paths skips it, a newer push cancels it), run `gh workflow run t1-e2e.yml --ref main` and wait for it to
+   `main` is by now. First, if the `maven` job of `main`'s latest T1 run didn't pass (a push outside T1's paths skips
+   it, a newer push cancels it), run `gh workflow run t1-e2e.yml --ref main` and wait for it to
    pass, so the tag's build finds the Maven repository CI saved on `main` instead of downloading it:
 
    ```bash

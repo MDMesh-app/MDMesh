@@ -85,6 +85,7 @@ The exact triggers are the path filters in each workflow under `.github/workflow
 `on.pull_request.paths` in T2). In T0 and T1, a change under `.github/`, to a compose file, a lockfile, a `package.json`, a `tsconfig*.json` or a
 file named `Dockerfile*` runs everything (`docker/*.Dockerfile` goes through each plane's own filter).
 A failed T1 uploads its logs as the `t1-e2e-logs` artifact, and a red T1 on `main` opens a tracking issue.
+A red T2 on `main` (the nightly, or a run by hand) opens or updates a tracking issue too, labelled `ci-t2`.
 
 ### Commit messages
 

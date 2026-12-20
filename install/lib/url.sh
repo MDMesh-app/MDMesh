@@ -8,15 +8,15 @@
 # enrollment QR. So it is an ALLOWLIST, not a list of bad characters: anything a reader could expand, strip or execute
 # ($, `, \, ;, quotes, spaces, …) never gets in. A BASE_URL must be:
 #   - http:// or https://, in any letter case (RFC 3986: the scheme is case-insensitive); it is rewritten in lowercase;
-#   - then a host: a name or IPv4 address (letters, digits, "." and "-"; not starting or ending with "." or "-", no
-#     ".."), or a [bracketed] IPv6 address (hex digits, ":" and "."), optionally followed by :port (digits);
+#   - then a host java.net.URI, and so the server, takes: an IPv4 address, a name (letters, digits, "." and "-"; each
+#     label starts and ends with a letter or digit, the last one with a letter if there are dots), or a well-formed
+#     [bracketed] IPv6 address; optionally followed by :port (1-65535);
 #   - then optionally a /path of letters, digits and . _ : / + = , -   (no "~": after a ":" in an assignment, bash
 #     expands ~ and ~user, so `. ./.env` would read https://x/a:~/b as https://x/a:/root/b)
 # Refused outright: user info (user@host), a query (?) or fragment (#), and "%" (percent-escapes are not accepted; a
 # base URL has no need for them).
-# Not checked: "." and ".." path segments (a /path is used as it is), each host label's own syntax, the IPv6 address
-# beyond its characters and colons, and the port's range. This only validates: escaping the values written into
-# ROOT.xml is a separate job, done where they are written.
+# Not checked: "." and ".." path segments (a /path is used as it is). This only validates: escaping the values written
+# into ROOT.xml is a separate job, done where they are written.
 
 # >>> url.sh functions (quickstart.sh keeps a verbatim copy) >>>
 # The character sets, spelled out: a range such as [A-Za-z0-9] follows the locale's collation, and under en_US.UTF-8
@@ -24,6 +24,21 @@
 _MDM_ALNUM=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 _MDM_HEX=0123456789ABCDEFabcdef
 _MDM_DIGITS=0123456789
+# _mdm_uri_host HOST: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one java.net.URI, and so
+# the server, takes: an IPv4 address, a host name (with dots, its last label starts with a letter), or a well-formed
+# [IPv6] address. Only after the character checks: the ranges here follow the locale (see _MDM_ALNUM).
+_mdm_uri_host() {
+  local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
+  case "$h" in
+    \[*\]) h=${h#\[}; h=${h%\]} ;;
+    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
+  esac
+  [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
+  case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac
+  [[ $lo =~ ^($g(:$g)*)?$ && $hi =~ ^($g(:$g)*)?$ ]] || return 1
+  lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
+  [ $((${#lo} + ${#hi})) -le 7 ]
+}
 # _mdm_hostport_problem HOSTPORT: prints why HOSTPORT is not host[:port] as described above; prints nothing when it is.
 _mdm_hostport_problem() {
   local hp=$1 host='' port='' v6=''
@@ -32,19 +47,17 @@ _mdm_hostport_problem() {
       v6=${hp#\[}
       case "$v6" in *\]*) ;; *) echo "\"$hp\" has no closing ]"; return ;; esac
       port=${v6#*\]}; v6=${v6%%\]*}
-      case "$v6" in
-        ''|*[!${_MDM_HEX}:.]*|*:::*|*::*::*|*:*:*:*:*:*:*:*:*) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-        *:*) ;;
-        *) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-      esac
+      case "$v6" in ''|*[!${_MDM_HEX}:.]*) false ;; *) _mdm_uri_host "[$v6]" ;; esac \
+        || { echo "\"[$v6]\" is not an IPv6 address"; return; }
       case "$port" in '') return ;; :*) port=${port#:}; [ -n "$port" ] || port=- ;; *) echo "\"$hp\": only :port may follow ]"; return ;; esac ;;
     *)
       host=${hp%%:*}
       case "$hp" in *:*) port=${hp#*:}; [ -n "$port" ] || port=- ;; esac
       case "$host" in
         '') echo 'it has no host (expected e.g. mdm.example.com)'; return ;;
-        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) echo "\"$host\" is not a host name or IPv4 address"; return ;;
-      esac ;;
+        *[!${_MDM_ALNUM}.-]*) false ;;
+        *) _mdm_uri_host "$host" ;;
+      esac || { echo "\"$host\" is not a host name or IPv4 address"; return; } ;;
   esac
   case "$port" in
     '') ;;                                                                     # no port
@@ -56,9 +69,10 @@ _mdm_hostport_problem() {
     || echo "\"$hp\" has a port outside 1-65535"
 }
 
-# mdm_check_base_url VAR: checks the URL held in the variable named VAR. When it passes, VAR's scheme is rewritten in
-# lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to stderr,
-# leaves VAR alone and fails. It takes a variable name, not the value, so the caller's variable is normalised in place.
+# mdm_check_base_url VAR [WHAT]: checks the URL held in the variable named VAR. When it passes, VAR's scheme is
+# rewritten in lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to
+# stderr, naming the setting as WHAT (default: public base URL), leaves VAR alone and fails. It takes a variable name,
+# not the value, so the caller's variable is normalised in place.
 mdm_check_base_url() {
   local url=${!1-} rest='' bad='' why=''
   case "$url" in
@@ -81,7 +95,7 @@ mdm_check_base_url() {
   if [ -z "$why" ]; then printf -v "$1" '%s' "$url"; return 0; fi
   url=${!1-}
   case "$url" in *[![:print:]]*) url=$(printf '%q' "$url") ;; esac   # shown as typed, unless that would garble the terminal
-  printf 'Invalid public base URL %s: %s.\n' "${url:-(empty)}" "$why" >&2
+  printf 'Invalid %s %s: %s.\n' "${2:-public base URL}" "${url:-(empty)}" "$why" >&2
   return 1
 }
 # mdm_check_host VAR: checks that the variable named VAR holds a bare host[:port] as described above, with no scheme,
@@ -105,34 +119,43 @@ mdm_check_host() {
   return 1
 }
 # <<< url.sh functions <<<
+# _mdm_ipv6_canon ADDR: an IPv6 address (no brackets) _mdm_uri_host took, as the server writes it (Guava's
+# toAddrString): lowercase, no leading zeros, the first longest run of 2 or more zero groups as "::"; and
+# ::ffff:a.b.c.d as a.b.c.d.
+_mdm_ipv6_canon() {
+  local h=$1 g z=:0:0:0:0:0:0:0:0: p
+  if [[ $h =~ ^(.*:)([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then          # an IPv4 tail is two groups
+    h=${BASH_REMATCH[1]}$(printf '%x:%x' $((BASH_REMATCH[2] * 256 + BASH_REMATCH[3])) \
+      $((BASH_REMATCH[4] * 256 + BASH_REMATCH[5])))
+  fi
+  case "$h" in ::*) h=0$h ;; esac; case "$h" in *::) h=${h}0 ;; esac
+  g=${h//[!:]}; h=${h/::/${z:0:$((17 - 2 * ${#g}))}}   # "::" as the zero groups it stands for: 8 groups in all
+  # shellcheck disable=SC2086  # split into the 8 groups
+  p=:$(printf '%x:' 0x${h//:/ 0x})                     # :g1:…:g8: without leading zeros
+  case "$p" in
+    :0:0:0:0:0:ffff:*) g=${p#:0:0:0:0:0:ffff:}; g=${g%:}
+      printf '%d.%d.%d.%d' $((0x${g%:*} >> 8)) $((0x${g%:*} & 255)) $((0x${g#*:} >> 8)) $((0x${g#*:} & 255)); return ;;
+  esac
+  while [ ${#z} -ge 5 ]; do case "$p" in *"$z"*) p=${p/"$z"/::}; break ;; esac; z=${z%0:}; done   # longest run first
+  case "$p" in ::*) ;; *) p=${p#:} ;; esac; case "$p" in *::) ;; *) p=${p%:} ;; esac
+  printf '%s' "$p"
+}
 # _mdm_origin URL: scheme://host[:port] of a URL mdm_check_base_url passed, as the server compares addresses: the host
-# in lowercase, the default port (443, 80) and any path dropped.
+# in lowercase, an IPv6 one as _mdm_ipv6_canon writes it, the default port (443, 80) and any path dropped.
 _mdm_origin() {
-  local scheme=${1%%://*} hp=${1#*://}
+  local scheme=${1%%://*} hp=${1#*://} h
   hp=$(printf '%s' "${hp%%/*}" | tr '[:upper:]' '[:lower:]')
+  case "$hp" in
+    \[*) h=${hp%%]*}; h=$(_mdm_ipv6_canon "${h#\[}"); case "$h" in *:*) h="[$h]" ;; esac; hp=$h${hp#*]} ;;
+  esac
   case "$scheme:$hp" in https:*:443) hp=${hp%:443} ;; http:*:80) hp=${hp%:80} ;; esac
   printf '%s://%s' "$scheme" "$hp"
 }
-# _mdm_uri_host HOST: succeeds when HOST (from a URL mdm_check_base_url passed) is one java.net.URI, and so the server,
-# takes: an IPv4 address, a host name (with dots, its last label starts with a letter), or a well-formed [IPv6] address.
-_mdm_uri_host() {
-  local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
-  case "$h" in
-    \[*\]) h=${h:1:-1} ;;
-    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
-  esac
-  [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
-  case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac
-  [[ $lo =~ ^($g(:$g)*)?$ && $hi =~ ^($g(:$g)*)?$ ]] || return 1
-  lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
-  [ $((${#lo} + ${#hi})) -le 7 ]
-}
 # mdm_check_agent_addresses LIST BASE_URL: checks AGENT_ADDRESSES as far as an installer can before the server stops:
-# each comma-separated entry like a base URL (no scheme means https) and with a host the server takes, and at most 2
-# distinct addresses besides BASE_URL. Otherwise it prints why to stderr and fails. The server applies the exact rule
-# when it starts.
+# each comma-separated entry like a base URL (no scheme means https), and at most 2 distinct addresses besides
+# BASE_URL. Otherwise it prints why to stderr and fails. The server applies the exact rule when it starts.
 mdm_check_agent_addresses() {
-  local a o h n=0 seen=' ' addrs
+  local a o n=0 seen=' ' addrs
   case "$1" in
     *$'\n'*) echo "AGENT_ADDRESSES has a line break: list the addresses on one line, comma-separated." >&2; return 1 ;;
   esac
@@ -141,11 +164,8 @@ mdm_check_agent_addresses() {
   for a in ${addrs[@]+"${addrs[@]}"}; do
     read -r a <<< "$a"; [ -n "$a" ] || continue
     case "$a" in *://*) ;; *) a="https://$a" ;; esac
-    mdm_check_base_url a || { echo "Fix that entry in AGENT_ADDRESSES." >&2; return 1; }
-    o=$(_mdm_origin "$a"); h=${o#*://}
-    case "$h" in \[*) h=${h%%]*}] ;; *) h=${h%%:*} ;; esac
-    _mdm_uri_host "$h" \
-      || { echo "AGENT_ADDRESSES: \"$h\" is not a host name or IP address the server accepts." >&2; return 1; }
+    mdm_check_base_url a 'AGENT_ADDRESSES entry' || return 1
+    o=$(_mdm_origin "$a")
     case "$seen" in *" $o "*) ;; *) seen="$seen$o "; n=$((n + 1)) ;; esac
   done
   [ "$n" -le 2 ] || { echo "AGENT_ADDRESSES lists $n addresses besides BASE_URL; at most 2 are allowed." >&2; return 1; }

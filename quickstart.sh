@@ -158,6 +158,21 @@ mdm_sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 _MDM_ALNUM=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 _MDM_HEX=0123456789ABCDEFabcdef
 _MDM_DIGITS=0123456789
+# _mdm_uri_host HOST: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one java.net.URI, and so
+# the server, takes: an IPv4 address, a host name (with dots, its last label starts with a letter), or a well-formed
+# [IPv6] address. Only after the character checks: the ranges here follow the locale (see _MDM_ALNUM).
+_mdm_uri_host() {
+  local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
+  case "$h" in
+    \[*\]) h=${h#\[}; h=${h%\]} ;;
+    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
+  esac
+  [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
+  case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac
+  [[ $lo =~ ^($g(:$g)*)?$ && $hi =~ ^($g(:$g)*)?$ ]] || return 1
+  lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
+  [ $((${#lo} + ${#hi})) -le 7 ]
+}
 # _mdm_hostport_problem HOSTPORT: prints why HOSTPORT is not host[:port] as described above; prints nothing when it is.
 _mdm_hostport_problem() {
   local hp=$1 host='' port='' v6=''
@@ -166,19 +181,17 @@ _mdm_hostport_problem() {
       v6=${hp#\[}
       case "$v6" in *\]*) ;; *) echo "\"$hp\" has no closing ]"; return ;; esac
       port=${v6#*\]}; v6=${v6%%\]*}
-      case "$v6" in
-        ''|*[!${_MDM_HEX}:.]*|*:::*|*::*::*|*:*:*:*:*:*:*:*:*) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-        *:*) ;;
-        *) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-      esac
+      case "$v6" in ''|*[!${_MDM_HEX}:.]*) false ;; *) _mdm_uri_host "[$v6]" ;; esac \
+        || { echo "\"[$v6]\" is not an IPv6 address"; return; }
       case "$port" in '') return ;; :*) port=${port#:}; [ -n "$port" ] || port=- ;; *) echo "\"$hp\": only :port may follow ]"; return ;; esac ;;
     *)
       host=${hp%%:*}
       case "$hp" in *:*) port=${hp#*:}; [ -n "$port" ] || port=- ;; esac
       case "$host" in
         '') echo 'it has no host (expected e.g. mdm.example.com)'; return ;;
-        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) echo "\"$host\" is not a host name or IPv4 address"; return ;;
-      esac ;;
+        *[!${_MDM_ALNUM}.-]*) false ;;
+        *) _mdm_uri_host "$host" ;;
+      esac || { echo "\"$host\" is not a host name or IPv4 address"; return; } ;;
   esac
   case "$port" in
     '') ;;                                                                     # no port
@@ -190,9 +203,10 @@ _mdm_hostport_problem() {
     || echo "\"$hp\" has a port outside 1-65535"
 }
 
-# mdm_check_base_url VAR: checks the URL held in the variable named VAR. When it passes, VAR's scheme is rewritten in
-# lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to stderr,
-# leaves VAR alone and fails. It takes a variable name, not the value, so the caller's variable is normalised in place.
+# mdm_check_base_url VAR [WHAT]: checks the URL held in the variable named VAR. When it passes, VAR's scheme is
+# rewritten in lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to
+# stderr, naming the setting as WHAT (default: public base URL), leaves VAR alone and fails. It takes a variable name,
+# not the value, so the caller's variable is normalised in place.
 mdm_check_base_url() {
   local url=${!1-} rest='' bad='' why=''
   case "$url" in
@@ -215,7 +229,7 @@ mdm_check_base_url() {
   if [ -z "$why" ]; then printf -v "$1" '%s' "$url"; return 0; fi
   url=${!1-}
   case "$url" in *[![:print:]]*) url=$(printf '%q' "$url") ;; esac   # shown as typed, unless that would garble the terminal
-  printf 'Invalid public base URL %s: %s.\n' "${url:-(empty)}" "$why" >&2
+  printf 'Invalid %s %s: %s.\n' "${2:-public base URL}" "${url:-(empty)}" "$why" >&2
   return 1
 }
 # mdm_check_host VAR: checks that the variable named VAR holds a bare host[:port] as described above, with no scheme,

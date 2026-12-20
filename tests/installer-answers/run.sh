@@ -516,12 +516,16 @@ RC=0; env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" MDMESH_DRY_RUN=1 bash "$WORK/
 ok
 # The native installer's AGENT_ADDRESSES check (it runs before the server stops; a dry run ends before it): entries are
 # checked like BASE_URL, and BASE_URL counts as one of the 3 unless it is listed; repeats count once, compared as the
-# server compares them (host case, default port, path). LIST#BASE_URL#expected stderr ("" = ok).
+# server compares them (host case, default port, path, IPv6 spelling). LIST#BASE_URL#expected stderr ("" = ok).
 for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#https://mdm.example.com#' \
   'HTTPS://mdm.example.com/,a.example,b.example#https://mdm.example.com#' \
   'a.example,b.example,c.example#https://mdm.example.com#lists 3 addresses besides BASE_URL' \
-  'a.example,b.example,c.example##lists 3 addresses' 'https://a b#https://mdm.example.com#Fix that entry' \
-  'ftp://x#https://mdm.example.com#Fix that entry' 'host:99999#https://mdm.example.com#Fix that entry' \
+  'a.example,b.example,c.example##lists 3 addresses' \
+  "https://a b#https://mdm.example.com#Invalid AGENT_ADDRESSES entry https://a b: it contains ' '" \
+  'ftp://x#https://mdm.example.com#Invalid AGENT_ADDRESSES entry ftp://x' \
+  'host:99999#https://mdm.example.com#Invalid AGENT_ADDRESSES entry https://host:99999' \
+  '[fd00:0::1],https://[FD00::1]:443,a.example#https://mdm.example.com#' \
+  '[::ffff:1.2.3.4],1.2.3.4,a.example#https://mdm.example.com#' \
   'https://MDM.example.com:443,a.example,b.example#https://mdm.example.com/mdm#' \
   'http://mdm.example.com:80,a.example,b.example#http://mdm.example.com#' \
   'a.example,A.example:443/x,a.example,b.example#https://mdm.example.com#' \
@@ -531,14 +535,47 @@ for c in '#https://mdm.example.com#' ' a.example , https://B.example:8443/x ,#ht
   'https://[1:2:3:4:5:6:7:8],[1:2:3:4:5:6:1.2.3.4]#https://mdm.example.com#' \
   'https://[1:2:3:4:5::1.2.3.4]#https://mdm.example.com#' \
   'https://1mdm,1b.example#https://mdm.example.com#' \
-  'https://[1:2]#https://mdm.example.com#"[1:2]" is not a host name' \
-  'https://[::1.2.3]#https://mdm.example.com#is not a host name' 'a.1b#https://mdm.example.com#is not a host name'; do
+  'https://[1:2]#https://mdm.example.com#"[1:2]" is not an IPv6 address' \
+  'https://[::1.2.3]#https://mdm.example.com#is not an IPv6 address' 'a.1b#https://mdm.example.com#is not a host name'; do
   list=${c%%#*}; base=${c#*#}; want=${base#*#}; base=${base%%#*}
   RC=0; out=$(env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" "$3"' _ "$REPO/install/lib/url.sh" "$list" "$base" 2>&1) || RC=$?
   if [ -z "$want" ]; then [ "$RC" = 0 ] || fail "AGENT_ADDRESSES '$list' is refused: $out"
   else { [ "$RC" != 0 ] && grep -qF -- "$want" <<< "$out"; } || fail "AGENT_ADDRESSES '$list' (BASE_URL '$base') is not refused with '$want': $out"; fi
   ok
 done
+# install-native.sh runs that check (on the kept list when AGENT_ADDRESSES is unset) before anything stops the server.
+# shellcheck disable=SC2016  # the installer's own text
+call=$(grep -nxF 'mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1' \
+  "$REPO/install/install-native.sh" | cut -d: -f1) || true
+stop=$(grep -nE '^[[:space:]]*stop_tomcat([[:space:]]|$)' "$REPO/install/install-native.sh" | head -n 1 | cut -d: -f1)
+{ [ -n "$call" ] && [ -n "$stop" ] && [ "$call" -lt "$stop" ]; } \
+  || fail "install-native.sh no longer checks AGENT_ADDRESSES before its first stop_tomcat (check line '$call', stop '$stop')"
+ok
+# BASE_URL and the hostname prompts take only a host the server takes (the rule AGENT_ADDRESSES entries get).
+# URL#expected stderr ("" = ok).
+for c in 'https://[2001:DB8::1]:8443/x#' 'HTTPS://[::ffff:1.2.3.4]#' 'https://1mdm#' 'http://10.0.0.5:8080#' \
+  'https://[1:2]#"[1:2]" is not an IPv6 address' 'https://[1:2:3:4:5:6:7]#is not an IPv6 address' \
+  'https://[12345::1]#is not an IPv6 address' 'https://[1::2::3]#is not an IPv6 address' \
+  'https://a.1b#"a.1b" is not a host name' 'https://b-.example.com/x#"b-.example.com" is not a host name' \
+  'https://10.0.0#is not a host name' 'https://256.1.1.1:443#is not a host name'; do
+  url=${c%%#*}; want=${c#*#}
+  RC=0; out=$(env -i bash -c '. "$1"; u=$2; mdm_check_base_url u' _ "$REPO/install/lib/url.sh" "$url" 2>&1) || RC=$?
+  if [ -z "$want" ]; then [ "$RC" = 0 ] || fail "BASE_URL '$url' is refused: $out"
+  else { [ "$RC" != 0 ] && grep -qF -- "Invalid public base URL $url: " <<< "$out" && grep -qF -- "$want" <<< "$out"; } \
+    || fail "BASE_URL '$url' is not refused with '$want': $out"; fi
+  ok
+done
+env -i bash -c '. "$1"; h=b-.example.com; mdm_check_host h' _ "$REPO/install/lib/url.sh" 2>/dev/null \
+  && fail "the hostname b-.example.com is accepted, but the server can't use it"
+ok
+# _mdm_origin writes each address the shell accepts as the server writes it (IPv6 canonical, default port dropped).
+while IFS=$'\t' read -r in want; do
+  got=$(env -i bash -c '. "$1"; a=$2; mdm_check_base_url a 2>/dev/null && _mdm_origin "$a"' _ "$REPO/install/lib/url.sh" "$in") \
+    || continue
+  [ "$got" = "$want" ] || fail "_mdm_origin '$in' is '$got', the server's is '$want'"
+  ok
+done < <(jq -r '.origins[] | select(.out != null and (.in | contains("://"))) | [.in, .out] | @tsv' \
+  "$REPO/proto/vectors/server-addresses.json")
 # Every address the server refuses (proto/vectors/server-addresses.json) is refused before the server stops.
 while IFS= read -r a; do
   env -i bash -c '. "$1"; mdm_check_agent_addresses "$2" https://mdm.example.com' _ "$REPO/install/lib/url.sh" "$a" \

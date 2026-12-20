@@ -5,6 +5,7 @@ import {
   getSlow,
   REQUEST_TIMEOUT_MS,
   SLOW_REQUEST_TIMEOUT_MS,
+  UNREACHABLE,
   UPLOAD_TIMEOUT_MS,
 } from './client';
 import { checkForUpdates, getUpdateStatus } from './updates';
@@ -61,7 +62,7 @@ describe('request timeout', () => {
     const e = await call;
     expect(e).toBeInstanceOf(ApiError);
     expect((e as ApiError).httpStatus).toBe(0);
-    expect((e as ApiError).message).toBe('Network error contacting the server: no answer in time');
+    expect((e as ApiError).message).toBe(UNREACHABLE);
   });
 
   it('an answer whose body stalls fails the same way', async () => {

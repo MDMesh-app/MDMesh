@@ -28,7 +28,7 @@ import { getEvents, type DeviceEvent } from '../api/events';
 import { listLocations, type LocationFix } from '../api/deviceLocations';
 import { getConfiguration, getConfigurationApps, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
-import { ApiError } from '../api/client';
+import { isUnreachable } from '../api/client';
 import { fmtDateTime } from '../ui/format';
 import { paths } from '../routes';
 import {
@@ -380,7 +380,7 @@ export function DeviceDetailPage() {
         ),
         searchDevices({ value: id, pageSize: 100 }),
       ]);
-      if (!lookupResult.ok && lookupResult.e instanceof ApiError && lookupResult.e.httpStatus === 0) throw lookupResult.e;
+      if (!lookupResult.ok && isUnreachable(lookupResult.e)) throw lookupResult.e;
       const exact = lookupResult.ok ? lookupResult.d : null;
       const row = (res.devices?.items ?? []).find((d) => d.number === id);
       let found: DeviceView | null = row && (!exact || exact.id === row.id) ? row : exact ?? row ?? null;
@@ -412,7 +412,7 @@ export function DeviceDetailPage() {
     } catch (err) {
       if (!current()) return;
       setDevice(null);
-      if (err instanceof ApiError && err.httpStatus === 0) setError('Cannot reach the server.');
+      if (isUnreachable(err)) setError(apiErrorText(err));
       else setError('Failed to load device.');
     } finally {
       if (current() && !redirected) setLoading(false);

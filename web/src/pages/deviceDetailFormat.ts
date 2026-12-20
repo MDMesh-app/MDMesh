@@ -153,7 +153,7 @@ export function fmtAge(ms: number, now: number): string {
   return formatRelative(ms, now, 'short').replace(/ ago$/, '');
 }
 
-/** A command's time: "3m ago", "2h ago" within a day, then "Yesterday", "3 days ago", the date. */
+/** A command's time: "3m ago", "2h ago" within a day, then "yesterday", "3 days ago", the date. */
 export function fmtWhen(ms: number, now: number): string {
   return now - ms < 24 * 3600 * 1000 ? formatRelative(ms, now, 'short') : formatRelative(ms, now, 'long');
 }

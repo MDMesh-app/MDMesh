@@ -13,16 +13,16 @@ const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
 /**
- * The list page with `configs`; `answer` answers first (a path it knows, or undefined to go on), and `user` is signed
- * in.
+ * The list page with `configs` (null: the list answers a 500, an HTML page as a proxy in front would); `answer` answers
+ * first (a path it knows, or undefined to go on), and `user` is signed in.
  */
 function open(
-  configs: Array<Record<string, unknown>>,
+  configs: Array<Record<string, unknown>> | null,
   listed: Promise<void> = Promise.resolve(),
   answer: (p: string, init?: RequestInit) => unknown = () => undefined,
   user: AuthUser = ROLES.superAdmin,
 ) {
-  let list = configs;
+  let list = configs ?? [];
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest', '');
     const answered = answer(p, init);
@@ -45,7 +45,10 @@ function open(
   });
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (input, init) => {
-    if (String(input).includes('/configurations/search')) await listed;
+    if (String(input).includes('/configurations/search')) {
+      await listed;
+      if (!configs) return new Response('<html>Internal Server Error</html>', { status: 500 });
+    }
     return base(input, init);
   });
   renderInConsole(<AppRoutes />, { path: '/configurations', user });
@@ -65,6 +68,17 @@ async function askDelete(name: string) {
 }
 
 describe('configurations list', () => {
+  it('says why the list didn’t load, in words and without the HTTP status', async () => {
+    // The 500 is in place before the page renders: swapped in after, it can lose the race with the first request.
+    open(null);
+    const alert = await screen.findByRole('alert');
+    expect(alert.querySelector('.v2-errorstate__text')?.textContent).toBe(
+      'Couldn’t load configurations. The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.',
+    );
+    expect(alert.textContent).not.toMatch(/HTTP|500/);
+    await settled();
+  });
+
   it('lists configurations as cards, with their description and actions', async () => {
     open([WAREHOUSE]);
     const list = await screen.findByRole('list', { name: 'Configurations' });
@@ -196,6 +210,22 @@ describe('configurations list', () => {
     expect(await screen.findByText('Configuration deleted')).toBeTruthy();
     await loaded();
   });
+  it('says devices still use a configuration the server won’t delete for that reason', async () => {
+    const fetch = open([WAREHOUSE]);
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.configuration.device.use', data: null }))
+        : base(input, init),
+    );
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+    const { dialog } = await askDelete('Warehouse');
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete configuration' }));
+    expect(await screen.findByText('Devices still use this configuration.')).toBeTruthy();
+    await loaded();
+  });
+
   it('says in words why a Duplicate failed when the server answers with a key', async () => {
     const fetch = stubApi((path) => {
       const p = new URL(path, 'http://console').pathname.replace('/rest', '');

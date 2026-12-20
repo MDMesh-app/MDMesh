@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../api/client';
+import { ApiError, isUnreachable } from '../api/client';
 import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDevicesSetting } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
@@ -136,7 +136,7 @@ const serverDefaultText = defineMessages<{ named: { name: string } }>({
 
 /** Sentences for the token errors the server is known to send; anything else is shown as it comes (classic). */
 function tokenError(err: unknown, intl: IntlShape): string {
-  if (err instanceof ApiError && err.httpStatus === 0) return 'Cannot reach the server.';
+  if (isUnreachable(err)) return apiErrorText(err);
   if (err instanceof ApiError) {
     if (err.message === 'error.configuration.not.found')
       return "That configuration doesn't exist any more, or your account can't use it. Pick another one.";

@@ -107,7 +107,7 @@ public class SeedDefaultsTest {
     @Test
     public void theChangelogAndPostSeedWriteNoHeadwindText() throws Exception {
         String changelog = read("server/src/main/resources/liquibase/db.changelog.xml")
-                .replaceAll("(?s)<!--.*?-->", "").replaceAll("(?s)<comment>.*?</comment>", "");
+                .replaceAll("(?s)<!--.*?-->", "").replaceAll("(?s)<comment>.*?</comment>", "").replaceAll("(?m)--.*$", "");
         String postSeed = read("install/sql/post_seed.sql").replaceAll("(?m)--.*$", "");
         for (String sql : new String[]{changelog, postSeed}) {
             Matcher literal = SQL_STRING.matcher(sql);

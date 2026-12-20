@@ -107,7 +107,10 @@ for inst in $(installer_ids); do
     id=$(printf '%s\n' "$line" | sed -nE 's/.*# answer: ([a-z0-9-]+).*/\1/p')
     if [ -z "$id" ]; then fail "$inst:$n asks a question with no '# answer: <id>' marker (and no options.json entry): $line"; continue; fi
     if ! options_of "$inst" | grep -qx -- "$id"; then fail "$inst:$n: the answer \"$id\" has no options.json entry for $inst"; continue; fi
-    text=$(printf '%s\n' "$line" | sed -nE 's/.*read -rp "([^"]*)".*/\1/p')
+    # A secret's question reads without echo (read -s): the terminal would show it otherwise.
+    case "$line" in *'read -rsp "'*) ;; *) [ "$(opt "$id" .secret)" != true ] \
+      || fail "$inst:$n: \"$id\" is a secret, but its question shows what is typed (read without -s): $line" ;; esac
+    text=$(printf '%s\n' "$line" | sed -nE 's/.*read -rs?p "([^"]*)".*/\1/p')
     if [ -n "$text" ]; then
       opt "$id" '.prompts[].script' | grep -qxF -- "$text" \
         || fail "$inst:$n: prompt text \"$text\" is not among options.json's prompts for \"$id\""
@@ -471,6 +474,22 @@ ln -s ours.sh "$WORK/setenv/link.sh"; mkdir "$WORK/setenv/dir.sh"
 grep -qxF 'COPY install/tomcat-setenv.sh /usr/local/tomcat/bin/setenv.sh' "$REPO/docker/server.Dockerfile" \
   || fail "docker/server.Dockerfile no longer installs Tomcat's bin/setenv.sh"
 ok
+# Tomcat's conf/server.xml (install/tomcat-server.sed, the Docker image's and a native install's): one error-page valve
+# without Tomcat's version in each Host, added once; a file that already names an ErrorReportValve is left as it is.
+tsed() { sed -E -z -f "$REPO/install/tomcat-server.sed" "$1"; }
+printf '<Server>\n  <Service>\n    <Engine>\n      <Host name="a">\n      </Host>\n      <Host name="b">\n      </Host>\n    </Engine>\n  </Service>\n</Server>\n' \
+  >"$WORK/server.xml"
+tsed "$WORK/server.xml" >"$WORK/server.1.xml"; tsed "$WORK/server.1.xml" >"$WORK/server.2.xml"
+[ "$(grep -c '^        <Valve className="org.apache.catalina.valves.ErrorReportValve" showServerInfo="false"/>$' "$WORK/server.1.xml")" = 2 ] \
+  && [ "$(grep -vc 'ErrorReportValve' "$WORK/server.1.xml")" = 10 ] || fail "install/tomcat-server.sed: not one valve in each Host"
+cmp -s "$WORK/server.1.xml" "$WORK/server.2.xml" || fail "install/tomcat-server.sed: a second run changes the file"
+sed 's#<Host name="a">#&<!-- <Valve className="org.apache.catalina.valves.ErrorReportValve"/> -->#' "$WORK/server.xml" >"$WORK/server.op.xml"
+tsed "$WORK/server.op.xml" | cmp -s - "$WORK/server.op.xml" || fail "install/tomcat-server.sed: changed a file that names an ErrorReportValve"
+# shellcheck disable=SC2016  # the installer's own text
+grep -qF -- '-f "$REPO/install/tomcat-server.sed" <<< "$_server_xml")' "$REPO/install/install-native.sh" \
+  && grep -qF 'RUN sed -i -E -z -f /tmp/tomcat-server.sed /usr/local/tomcat/conf/server.xml' "$REPO/docker/server.Dockerfile" \
+  || fail "install-native.sh or docker/server.Dockerfile no longer applies install/tomcat-server.sed"
+ok
 
 # Answers typed at a question get the same rules as pre-set ones: a wrong one is refused (never echoing a token) and
 # asked again. A real setup.sh run in a copy, answering on stdin; it stops at the docker stub after writing .env.
@@ -642,7 +661,15 @@ dry install-native.sh BASE_URL=https://old.example.com MDMESH_BASE_URL=https://n
 { [ "$RC" != 0 ] && grep -q 'both set' "$WORK/out/e"; } || fail "different MDMESH_BASE_URL and BASE_URL are not refused"
 dry install-native.sh MDMESH_NONINTERACTIVE=1 MDMESH_BASE_URL=https://mdm.example.com
 { [ "$RC" != 0 ] && grep -q 'MDMESH_ASSUME_YES' "$WORK/out/e"; } || fail "a non-interactive native run without MDMESH_ASSUME_YES is not refused"
-CHECKS=$((CHECKS + 9))
+# A new http:// base URL needs MDMESH_ALLOW_HTTP=1 (the run itself stops on one: tests/native): the plan says so.
+dry install-native.sh MDMESH_BASE_URL=HTTP://mdm.example.com ASSUME_YES=1
+{ [ "$RC" = 0 ] && grep -qF 'http:// stops the install unless MDMESH_ALLOW_HTTP=1' "$WORK/out/o"; } \
+  || { fail "the native plan does not say a new http:// base URL needs MDMESH_ALLOW_HTTP=1"; show; }
+dry install-native.sh MDMESH_BASE_URL=http://mdm.example.com ASSUME_YES=1 MDMESH_ALLOW_HTTP=1
+{ [ "$RC" = 0 ] && ! grep -qF 'MDMESH_ALLOW_HTTP' "$WORK/out/o"; } || { fail "MDMESH_ALLOW_HTTP=1 does not allow http://"; show; }
+dry install-native.sh MDMESH_BASE_URL=http://mdm.example.com ASSUME_YES=1 MDMESH_ALLOW_HTTP=yes
+{ [ "$RC" != 0 ] && grep -qF 'MDMESH_ALLOW_HTTP must be 1 or 0' "$WORK/out/e"; } || { fail "MDMESH_ALLOW_HTTP=yes is not refused"; show; }
+CHECKS=$((CHECKS + 12))
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Hosting modes (install/lib/modes.sh): the flags, the menu, answers from 0.5.x, and the .env each mode writes.
@@ -1381,6 +1408,11 @@ qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 qs_run STUB_DOCKER_PS="$(printf '%s\n/project' "$WORK/qs7/mdmesh")" STUB_DOCKER_VOLUMES=mdmesh_pgdata
 grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh does not resume beside its own containers"; show; }
 ok
+# The pull fails (the stub): the message says what to check on this host.
+{ grep -qF 'Check that this host reaches ghcr.io' "$WORK/out/e" && grep -qF 'docker logout ghcr.io' "$WORK/out/e" \
+  && ! grep -qF 'RELEASING.md' "$WORK/out/e"; } \
+  || { fail "quickstart.sh's pull failure does not say what to check on this host"; show; }
+ok
 qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 mkdir -p "$WORK/other-install"   # another install's directory, still there
 qs_run STUB_DOCKER_PS="$WORK/other-install"
@@ -1389,6 +1421,13 @@ stack_refused "a resumed quick start beside an install in another directory" "An
 qs_dir; qs_env > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 qs_run STUB_DOCKER_PS="$(printf '%s\n-' "$WORK/qs7/mdmesh")"
 stack_refused "a resumed quick start beside a container that names no directory" "'docker compose ls' shows where"
+# Docker that can't be asked (no daemon, or no access to it): refused, saying how to start it or get access.
+: > "$WORK/docker.log"
+RC=0; env -i PATH="$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" \
+  bash -c 'err() { printf "%s\n" "$*" >&2; }; . "$1"; mdm_stack_guard mdmesh 1' _ "$REPO/install/lib/stack.sh" > "$WORK/out/o" 2> "$WORK/out/e" || RC=$?
+{ [ "$RC" = 1 ] && grep -qF 'sudo systemctl start docker' "$WORK/out/e" && grep -qF 'usermod -aG docker' "$WORK/out/e"; } \
+  || { fail "mdm_stack_guard without a Docker daemon does not say how to start it or get access (rc $RC)"; show; }
+stack_refused "mdm_stack_guard without a Docker daemon" "Could not list Docker's containers (docker ps failed, above)"
 # mdm_edge_up (install/lib/stack.sh): the edge running and the same run a moment later; otherwise it fails, showing the
 # edge's last log lines. A stub docker: STUB_EDGE says what inspect sees.
 mkdir -p "$WORK/stubs-edge"

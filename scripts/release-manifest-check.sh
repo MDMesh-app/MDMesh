@@ -32,6 +32,7 @@ cleanup() {
   [ ! -d "$T/ms" ] || rm -r -- "$T/ms"
   [ ! -d "$T/g" ] || rm -r -- "$T/g"
   [ ! -d "$T/mf" ] || rm -r -- "$T/mf"
+  [ ! -d "$T/rct" ] || rm -rf -- "$T/rct"
   rmdir -- "$T/bin" "$T/rc" "$T/rcm" "$T/fetch" "$T/up/bin" "$T/up" "$T" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -637,4 +638,53 @@ up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT
   || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
 [ "$(ls -A "$T/up" | tr '\n' ' ')" = ".env bin block.sh out pg-upgrade-18.sh " ] \
   || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
+# docs/TESTING-RC.md's native block, as written but for the key (this run's), the version and the installer it runs
+# after its checks: in a clone whose origin has the release candidate's tag, it checks out the commit the signed
+# manifest names; with the tag on another commit, or the manifest signed by another key, it checks out nothing.
+# curl stubbed: the RC's manifest built above, with the commit the tag points to, signed by $RCT_KEY.
+R=$T/rct; mkdir -p "$R/bin" "$R/rel"
+python3 - "$ROOT/docs/TESTING-RC.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$R/block.sh" <<'PY' \
+  || fail "docs/TESTING-RC.md's native block (details above)"
+import re, sys
+b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b]
+if len(b) != 1: sys.exit(f"docs/TESTING-RC.md: expected one checked native block, found {len(b)}")
+b = b[0]
+for old, new in ((f"-P {sys.argv[2]} ", f"-P {sys.argv[3]} "), ("V=X.Y.0-rc.N\n", "V=9.9.0-rc.1\n"),
+                 (") && sudo ./setup.sh --native\n", ")\n")):
+    if b.count(old) != 1: sys.exit(f"docs/TESTING-RC.md's native block has no single {old.strip()!r}")
+    b = b.replace(old, new)
+print(b)
+PY
+# shellcheck disable=SC2016  # the stub expands them when it runs
+printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
+  'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
+  'case "$url" in */releases/download/v9.9.0-rc.1/manifest.json*) cat "$RCT_REL/${url##*/}" > "$out" ;; *) exit 22 ;; esac' \
+  > "$R/bin/curl"
+chmod +x "$R/bin/curl"
+gitr() { git -c user.name=t -c user.email=t@example.invalid -c advice.detachedHead=false "$@"; }
+gitr init -q "$R/src" && gitr -C "$R/src" commit -q --allow-empty -m old && gitr -C "$R/src" commit -q --allow-empty -m rc
+old=$(git -C "$R/src" rev-parse HEAD~1); rc=$(git -C "$R/src" rev-parse HEAD)
+gitr -C "$R/src" tag -a v9.9.0-rc.1 -m rc
+gitr clone -q --bare "$R/src" "$R/origin.git"
+# rct_run COMMIT KEY [VERSION]: a clone of origin on the older commit, without the tag; the block run there with the
+# manifest naming COMMIT (and VERSION, default 9.9.0-rc.1), signed by KEY (k or x); its output in $R/out. Prints the
+# clone's commit afterwards.
+rct_run() {
+  rm -rf -- "$R/clone"; gitr clone -q "$R/origin.git" "$R/clone" && gitr -C "$R/clone" checkout -q --detach "$old" \
+    && gitr -C "$R/clone" tag -d v9.9.0-rc.1 > /dev/null
+  sed -e "s/^  \"commit\": \"[0-9a-f]*\",\$/  \"commit\": \"$1\",/" \
+    -e "s/^  \"version\": \"9.9.0-rc.1\",\$/  \"version\": \"${3:-9.9.0-rc.1}\",/" "$T/rcm/manifest.json" > "$R/rel/manifest.json"
+  [ "$(grep -c "^  \"version\": \"${3:-9.9.0-rc.1}\",\$" "$R/rel/manifest.json")" = 1 ] || fail "rct_run: no version line to set"
+  rm -f -- "$R/rel/manifest.json.minisig"; minisign -S -s "$T/$2.key" -m "$R/rel/manifest.json" > /dev/null
+  ( cd "$R/clone" && PATH="$R/bin:$PATH" RCT_REL="$R/rel" bash "$R/block.sh" ) > "$R/out" 2>&1 && echo ok || echo refused
+  git -C "$R/clone" rev-parse HEAD
+}
+[ "$(rct_run "$rc" k | paste -sd' ')" = "ok $rc" ] \
+  || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block did not check out the release candidate's signed commit"; }
+[ "$(rct_run "$old" k | paste -sd' ')" = "refused $old" ] && grep -q '^Not installing the release candidate' "$R/out" \
+  || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block checked out a tag its signed manifest doesn't name"; }
+[ "$(rct_run "$rc" x | paste -sd' ')" = "refused $old" ] && grep -q '^Not installing the release candidate' "$R/out" \
+  || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block took a manifest signed by another key"; }
+[ "$(rct_run "$rc" k 9.9.0-rc.0 | paste -sd' ')" = "refused $old" ] && grep -q '^Not installing the release candidate' "$R/out" \
+  || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block took a signed manifest for another version"; }
 echo "release-manifest-check: ok"

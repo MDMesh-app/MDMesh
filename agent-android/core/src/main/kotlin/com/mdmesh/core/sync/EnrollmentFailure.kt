@@ -47,7 +47,7 @@ object EnrollmentFailure {
             k.endsWith("token.expired") -> "This enrollment code has expired. Make a new code on the Enroll page, " +
                 "factory-reset the device and scan it."
             k.endsWith("enrollment.disabled") -> "The server isn't accepting new devices: it has no configuration " +
-                "for them. An admin can choose a default configuration in Settings, or make the code with one."
+                "for them. An admin can choose a configuration for new devices in Settings, or make the code with one."
             k.endsWith("enrollment.failed") -> "The server had a problem enrolling this device. Trying again " +
                 "automatically."
             k.endsWith("enrollment.deviceLimit") -> "This organisation has reached its device limit. Ask your " +

@@ -15,7 +15,8 @@ import { ThemeProvider } from '../ui/theme';
 import { ToastProvider } from '../ui/toast';
 import { newCallCount, pendingCalls } from './pending';
 
-function role(id: number, permissions: string[], superAdmin = false, deploymentAdmin = false): AuthUser {
+/** A signed-in user of a role with `permissions` (custom roles: ids other than the seeded ones). */
+export function role(id: number, permissions: string[], superAdmin = false, deploymentAdmin = false): AuthUser {
   return {
     id: 10 + id,
     login: `role-${id}`,
@@ -95,14 +96,17 @@ class StubXhr {
   status = 0;
   responseText = '';
   withCredentials = false;
+  timeout = 0;
   upload: { onprogress: ((e: Pick<ProgressEvent, 'lengthComputable' | 'loaded' | 'total'>) => void) | null } = {
     onprogress: null,
   };
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onabort: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
   private method = 'GET';
   private url = '';
+  private headers = new Headers();
   private readonly controller = new AbortController();
 
   open(method: string, url: string) {
@@ -110,6 +114,9 @@ class StubXhr {
     this.url = url;
   }
   setRequestHeader() {}
+  getResponseHeader(name: string) {
+    return this.headers.get(name);
+  }
   send(body?: BodyInit | null) {
     const sent = (loaded: number) => this.upload.onprogress?.({ lengthComputable: true, loaded, total: 2 });
     sent(1);
@@ -117,6 +124,7 @@ class StubXhr {
       async (res) => {
         sent(2);
         this.status = res.status;
+        this.headers = res.headers;
         this.responseText = await res.text();
         this.onload?.();
       },
@@ -159,6 +167,9 @@ export async function settled(timeout = 10_000) {
     if (Date.now() > deadline) throw new Error(`settled() timed out after ${timeout} ms: ${left}`);
   }
 }
+
+/** Whether a control takes a press: neither disabled nor pending (a busy Button is aria-disabled, ui/Button). */
+export const usable = (el: Element) => !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true';
 
 /**
  * Render `ui` signed in as `user` (the stored-user hint AuthProvider starts from), at `path`; a list is the history

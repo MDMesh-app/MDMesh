@@ -19,6 +19,7 @@ export interface Application {
   /** "app" | "web" */
   type?: string;
   system?: boolean;
+  /** The latest version's applicationVersions.id, not a version code: a list row's `versionCode` is that version's. */
   latestVersion?: number;
   runAfterInstall?: boolean;
   /** Library list only: whether the latest version has a stored APK SHA-256. */

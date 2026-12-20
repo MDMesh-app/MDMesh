@@ -1,6 +1,8 @@
 // The kiosk background image picker: what the console checks before uploading, the hosted name it commits the
 // upload under, and readable text for the upload's errors. The server checks the image again on save
 // (KioskBackgroundImageAssets): PNG, JPEG or WebP, at most 10 MB and 16 megapixels, the agent's own limits.
+import { isUnreachable } from '../api/client';
+import { apiErrorText } from '../api/errorText';
 
 /** The agent refuses a larger image file (KioskBackgroundImageStore.MAX_BYTES). */
 export const KIOSK_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
@@ -59,6 +61,7 @@ export function kioskImageErrorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : '';
   if (msg === 'error.duplicate.file') return 'A different file with this name is already in Files. Rename the image and try again.';
   if (msg === 'error.permission.denied') return 'You need the permission to manage files to upload an image.';
+  if (isUnreachable(e)) return apiErrorText(e);
   if (!msg || /^error\./.test(msg)) return 'The server could not save the image.';
   return msg;
 }

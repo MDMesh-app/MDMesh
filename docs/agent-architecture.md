@@ -13,7 +13,7 @@ bug. We keep the design, drop the implementation:
 - **Modernize:** `AsyncTask` recursion → one `suspend` loop that `suspendCancellableCoroutine`s on
   each session's result; `HttpURLConnection` → OkHttp; result receiver → **manifest-registered**,
   explicit-intent, `FLAG_IMMUTABLE`, `RECEIVER_NOT_EXPORTED`; add `setInstallReason(POLICY)` and
-  `setRequireUserAction(NOT_REQUIRED)` (API 31+).
+  `setRequireUserAction(NOT_REQUIRED)` (API 31 or later).
 
 ## Kiosk / COSU — BUILD-NEW (the upstream open-source agent has no real kiosk)
 OSS only has an overlay hack; the COSU engine is stubbed in `ProUtils`. We build it the native way:
@@ -117,8 +117,9 @@ agents use both colours as sent.
   after every boot and agent update (`ConfigReapplyWorker`), and the server re-sends `config.apply` when the agent
   version changes, so a device-level mode lasts only until then. Switching a configuration from `alwaysOn` back to not
   managed leaves its devices on `alwaysOn`; set `adaptive` to switch them back. Older agents ignore it.
-- **1.6:** the `locationServices` policy key: Android 11+ Device Owners turn Android Location services on or off and
-  lock the setting while managed; Not managed (NULL, the upgrade value) lifts the lock and leaves the switch as it is.
+- **1.6:** the `locationServices` policy key: Device Owners on Android 11 or later turn Android Location services on or
+  off and lock the setting while managed; Not managed (NULL, the upgrade value) lifts the lock and leaves the switch as
+  it is.
   It is separate from `requestUpdates`. Agents without it, and Android 10 and older, report `unsupported`.
 - **1.7:** the `appPermissions` section: per app the configuration installs, runtime permissions set to `grant` or
   `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default: granted

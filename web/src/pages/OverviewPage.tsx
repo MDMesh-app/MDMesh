@@ -159,9 +159,8 @@ export function OverviewPage() {
       {data.error ? (
         <ErrorState
           thing="the fleet"
-          detail={[data.error === LOAD_DEVICES_FAILED ? null : data.error, data.loadedAt !== null ? 'Showing the last data loaded.' : null]
-            .filter(Boolean)
-            .join(' ') || undefined}
+          detail={data.error === LOAD_DEVICES_FAILED ? undefined : data.error}
+          note={data.loadedAt !== null ? 'Showing the last data loaded.' : undefined}
           onRetry={data.refresh}
         />
       ) : null}

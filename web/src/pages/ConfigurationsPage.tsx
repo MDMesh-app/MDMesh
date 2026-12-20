@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { getConfigurationApps, getConfigurations, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
 import { getSyncSummary, type ConfigSyncSummary } from '../api/configSync';
+import { apiErrorText } from '../api/errorText';
 import { searchDevices } from '../api/devices';
 import { appNameForVersionId, hasDefaultPin, hasLegacyPin, hasNoPin, isLocked } from '../data/configurationRules';
 import {
@@ -53,7 +54,8 @@ export function ConfigurationsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [configs, setConfigs] = useState<Configuration[] | null>(null);
-  const [error, setError] = useState(false);
+  /** Why the list didn't load ('' without a reason); null when it did. */
+  const [error, setError] = useState<string | null>(null);
   const [apps, setApps] = useState<Application[]>([]);
   const [libraryFailed, setLibraryFailed] = useState(false);
   const [sync, setSync] = useState<Record<number, ConfigSyncSummary>>({});
@@ -86,14 +88,14 @@ export function ConfigurationsPage() {
   /** Loads the list. `refetchApps` false keeps the assigned apps already fetched (after a delete nothing changed). */
   const load = useCallback(async (refetchApps = true) => {
     const gen = ++loadGen.current;
-    setError(false);
+    setError(null);
     let list: Configuration[];
     try {
       list = await getConfigurations();
-    } catch {
+    } catch (e) {
       if (gen !== loadGen.current) return;
       setConfigs((prev) => prev ?? []);
-      setError(true);
+      setError(apiErrorText(e));
       return;
     }
     if (gen !== loadGen.current) return;
@@ -205,11 +207,11 @@ export function ConfigurationsPage() {
   const newLabel = 'New configuration';
   // Whether there are templates (and so the chooser) is known once the list is in: until then New configuration
   // waits. After a failed load it opens a blank one, as nothing else can be offered.
-  const listing = configs === null && !error;
+  const listing = configs === null && error === null;
 
   let body: ReactNode = null;
   if (configs === null) {
-    body = error ? null : (
+    body = error !== null ? null : (
       <div role="status">
         <span className="v2-visually-hidden">Loading configurations…</span>
         <Grid stretch aria-hidden="true" className="v2-configs__grid">
@@ -222,7 +224,7 @@ export function ConfigurationsPage() {
       </div>
     );
   } else if (configs.length === 0) {
-    body = error ? null : (
+    body = error !== null ? null : (
       <Card>
         <EmptyState
           icon={<IconConfigurations />}
@@ -335,8 +337,8 @@ export function ConfigurationsPage() {
         ) : null}
       </div>
 
-      {error ? <ErrorState thing="configurations" onRetry={() => void load()} /> : null}
-      {libraryFailed && !error ? (
+      {error !== null ? <ErrorState thing="configurations" detail={error || undefined} onRetry={() => void load()} /> : null}
+      {libraryFailed && error === null ? (
         <ErrorState thing="the app library" detail="Some main apps show as “—”." onRetry={loadLibrary} />
       ) : null}
 
@@ -366,7 +368,7 @@ export function ConfigurationsPage() {
         deviceCount={devicesBlockingDelete(deleting?.id != null ? sync[deleting.id] : undefined)}
         wipedCount={deleting?.id != null ? sync[deleting.id]?.wiped : undefined}
         onClose={() => {
-          // Cancelled, or the delete failed: the card stays.
+          // Cancelled: the card stays.
           deleteFocus.forget();
           setDeleting(null);
         }}

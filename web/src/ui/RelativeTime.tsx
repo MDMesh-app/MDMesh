@@ -7,8 +7,8 @@ export type RelativeStyle = 'short' | 'long';
 /**
  * - `short` (tables and feeds): "20s ago" (with `seconds`) or "just now", "3m ago", "2h ago", "2d ago",
  *   "3mo ago", "1y ago"
- * - `long` (sentences): "just now", "3 minutes ago", "2 hours ago", "Yesterday", "3 days ago",
- *   then the date
+ * - `long` (sentences): "just now", "3 minutes ago", "2 hours ago", "yesterday", "3 days ago",
+ *   then the date (lower case, as they sit mid-sentence: "It last answered yesterday.")
  */
 export function formatRelative(ms: number, now: number, style: RelativeStyle = 'short', seconds = false): string {
   const diff = Math.max(0, now - ms);
@@ -28,7 +28,7 @@ export function formatRelative(ms: number, now: number, style: RelativeStyle = '
   if (sec < 60) return seconds && sec >= 5 ? plural(sec, 'second') : 'just now';
   if (min < 60) return plural(min, 'minute');
   if (hr < 24) return plural(hr, 'hour');
-  if (day === 1) return 'Yesterday';
+  if (day === 1) return 'yesterday';
   if (day < 30) return `${day} days ago`;
   return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }

@@ -73,4 +73,53 @@ class ConfigCommandTest {
         )
         assertEquals("1.13", ProtocolJson.PROTOCOL_VERSION)
     }
+    @Test
+    fun `app access decodes, and a document without it, or from an older server, gives null (protocol 1_13)`() {
+        val json = """{"revision":"r","appAccess":[{"packageName":"com.android.chrome","state":"hidden"},""" +
+            """{"packageName":"com.google.android.youtube","state":"suspended"}]}"""
+        val p = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals(
+            listOf(
+                ConfigAppAccess("com.android.chrome", ConfigAppAccess.HIDDEN),
+                ConfigAppAccess("com.google.android.youtube", ConfigAppAccess.SUSPENDED),
+            ),
+            p.appAccess,
+        )
+        val doc = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        assertNull(doc.appAccess)
+        assertEquals(
+            emptyList<ConfigAppAccess>(),
+            ProtocolJson.json.decodeFromString(
+                ConfigApplyPayload.serializer(), """{"revision":"r","appAccess":[]}""",
+            ).appAccess,
+        )
+    }
+
+    @Test
+    fun `an app access state this agent doesn't know decodes, so it can be reported unsupported`() {
+        val json = """{"revision":"r","appAccess":[{"packageName":"org.x","state":"required","future":1}]}"""
+        val p = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals("required", p.appAccess?.single()?.state)
+        assertEquals("hidden", ConfigAppAccess.HIDDEN)
+        assertEquals("suspended", ConfigAppAccess.SUSPENDED)
+    }
+
+    @Test
+    fun `not-installed and refused outcomes don't block, a failed one does`() {
+        assertEquals("not-installed", ConfigOutcome.NOT_INSTALLED)
+        val why = "Android doesn't allow hiding this app"
+        assertEquals("refused: $why", ConfigOutcome.refused(why))
+        assertTrue(!ConfigOutcome.isFailed(ConfigOutcome.NOT_INSTALLED))
+        assertTrue(!ConfigOutcome.isFailed(ConfigOutcome.refused("no")))
+        assertTrue(!ConfigOutcome.isDeferred(ConfigOutcome.refused("no")))
+        assertTrue(ConfigOutcome.isDeferred(ConfigOutcome.deferred("kept: Settings")))
+        assertTrue(ConfigOutcome.isFailed(ConfigOutcome.failed("boom")))
+    }
+
+    @Test
+    fun `app access is advertised among the Device Owner app management keys`() {
+        assertEquals("appAccess", AppManagement.APP_ACCESS)
+        assertTrue(AppManagement.APP_ACCESS in AppManagement.DEVICE_OWNER_KEYS)
+        assertEquals(AppManagement.DEVICE_OWNER_KEYS.size, AppManagement.DEVICE_OWNER_KEYS.toSet().size)
+    }
 }

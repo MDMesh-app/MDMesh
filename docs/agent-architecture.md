@@ -49,10 +49,10 @@ configuration.
   means the configuration's kiosk is the device's; whether it runs is telemetry `kioskActive`. A kiosk held for the
   setup wizard reports `applied`, with `kioskWaitsFor: "setupWizard"` in telemetry.
 - After the toggles, the kiosk and Safe Mode, the agent applies its sections in one fixed order: location,
-  connectivity, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`), not one of
-  the console's plugin sections. A section sets every entry the document has. It releases every entry that an earlier
-  document, its record or a failed release had and this document doesn't. Location and connectivity release nothing.
-  A document without `appPermissions` leaves the app permission rules alone.
+  connectivity, app access, then app permissions. Each is an agent `ConfigSection` (`core/config/ConfigSection.kt`),
+  not one of the console's plugin sections. A section sets every entry the document has. It releases every entry
+  that an earlier document, its record or a failed release had and this document doesn't. Location and connectivity
+  release nothing. A document without `appPermissions` leaves the app permission rules alone.
 - It saves the new revision only when nothing failed. After a boot or self-update it re-applies the newest document
   the server delivered, saved or not (one with a failed section may still have changed the device), so a reboot can't
   silently undo it or bring back an older setting.
@@ -82,6 +82,7 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
+| App access | `managedAppAccess` (per package: hidden or suspended, 1.13) |
 
 **Kiosk colours on the device** (agent 0.5.0+, `KioskPalette`). A colour is `#RRGGBB`, `#AARRGGBB` or one of
 Android's colour names (any case, nothing around it), read the same way in the console's preview and on the device
@@ -133,6 +134,23 @@ agents use both colours as sent.
   the agent applies its rules as soon as its `app.install` succeeds, also after an update. Only agents that advertise
   `app.runtimePermissions` get the section; the others get the document without it, under that document's revision,
   and show as out of sync while the configuration has a rule.
+- **1.13:** the `appAccess` section: per package, `hidden` (`setApplicationHidden`: the app disappears, its data
+  stays) or `suspended` (`setPackagesSuspended`: the icon is greyed out), as Device Owner, also for preinstalled apps
+  that aren't in the Library. Absent or empty means nothing is managed, so the agent lifts what it did. The agent keeps
+  a record of its restrictions (`hidden <package>`, `suspended <package>`, `ConfigStateStore.appAccessRecord`),
+  saved before each write and kept by `clear()`, and lifts only those: an app that was already hidden, or that
+  enrollment still has to hide, is never shown again. It never restricts the agent, system apps the device needs
+  (`EssentialPackages.forAppAccess`: also the launcher, keyboard and phone app in use, and Google Play services), or
+  the apps of the kiosk it is in (`deferred: kept: <reason>`, hidden again when the kiosk ends). The Play Store may be
+  hidden or suspended, which Android usually refuses for suspending (`refused: <reason>`, final); the agent never
+  suspends it below Android 9. While HOME is the agent's (a kiosk), no launcher is newly restricted: the one in use
+  can't be told. An app that isn't installed is `not-installed`, and its request to Android is withdrawn (Android 15
+  and 16 keep one after an uninstall); a withdrawal that throws keeps its record for the next apply. A failed package lookup is `failed`, not `not-installed`. Rules are set again
+  when the app is installed or reinstalled (a runtime `PACKAGE_ADDED` receiver, `app.install`), at boot, and when a
+  kiosk starts, gives way to another or ends (`KioskGuardWorker`). A permission rule for a hidden app is
+  `deferred: app is hidden`, and is set, or released if the document dropped it, once the app is shown. Only agents
+  that advertise `app.appAccess` get the section; the others get the document without it, under that document's
+  revision.
 
 **Kiosk background image.** A configuration's managed image is an uploaded file (`backgroundImageFileId`). On
 save the server refuses anything but a PNG, JPEG or WebP of at most 10 MB and 16 megapixels (read from the header),

@@ -146,9 +146,29 @@ class ConfigApplier(
         // Against the saved document, not revision(): a stale mark (a wipe, storage recovery, the Wi-Fi self-heal) must
         // not cut an unsaved newer document down to this app's rules.
         if (doc.revision != store.load()?.revision) return@locked applyDeliveredLocked(doc)
-        val outcomes = naming.flatMap { it.applyPackage(doc, packageName).toList() }.toMap()
+        val outcomes = naming.flatMap { it.applyPackages(doc, setOf(packageName)).toList() }.toMap()
         if (outcomes.values.any(ConfigOutcome::isFailed)) store.markStale()
         ConfigApplyResult(doc.revision, outcomes)
+    }
+
+    /**
+     * The app access rules again, for [packageName] or, when null, every app of the delivered document: an app was
+     * installed, or the kiosk started or ended and with it the apps it protects. Every section sets its rules for the
+     * apps, in order, since a permission rule may now apply, or the release of one that waited while its app was
+     * hidden. Never the whole document: no revision moves, unless a rule fails, which marks the revision stale so the
+     * server re-sends it.
+     */
+    suspend fun recheckAppAccess(packageName: String? = null): Unit = locked {
+        val doc = store.delivered ?: store.load() ?: return@locked
+        val packages = doc.appAccess.orEmpty().map { it.packageName }.filter { packageName in listOf(null, it) }.toSet()
+        if (packages.isEmpty()) return@locked
+        val released = mutableMapOf<String, String>()
+        val outcomes = sections.flatMap { s ->
+            s.applyPackages(doc, packages).toList().also { released += s.releasePackages(doc, packages) }
+        }.toMap() + released
+        // The guard grants what a released rule no longer decides, as after a whole document (best effort).
+        if (released.isNotEmpty()) section<String?>(KIOSK_GUARD) { kiosk.reconcileGuard(); null }
+        if (outcomes.values.any(ConfigOutcome::isFailed)) store.markStale()
     }
 
     /**

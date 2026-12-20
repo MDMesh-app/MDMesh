@@ -15,6 +15,7 @@ import android.os.UserManager
  * setters wrote. Everywhere else, and whenever a read throws, it writes. A setter throws what the framework throws:
  * callers keep their own error handling.
  */
+@Suppress("TooManyFunctions") // One small function per setting.
 class DpmWrites(
     val dpm: DevicePolicyManager,
     val admin: ComponentName,
@@ -59,6 +60,23 @@ class DpmWrites(
         }
         return done
     }
+
+    /**
+     * Hides or shows [pkg], and returns whether it now reads back as asked. Always writes, with no read first: Android
+     * reports a package that isn't installed as hidden, so a read can't tell "already hidden" from "missing". The
+     * setter's own result is false when nothing changed, so it is ignored.
+     */
+    fun applicationHidden(pkg: String, hidden: Boolean): Boolean {
+        dpm.setApplicationHidden(admin, pkg, hidden)
+        return dpm.isApplicationHidden(admin, pkg) == hidden
+    }
+
+    /**
+     * Suspends or unsuspends [pkg] for our admin, and returns whether Android took it (nothing came back refused).
+     * Always writes, with no read first: `isPackageSuspended` also sees other suspenders' (Digital Wellbeing).
+     */
+    fun packageSuspended(pkg: String, suspended: Boolean): Boolean =
+        dpm.setPackagesSuspended(admin, arrayOf(pkg), suspended).isEmpty()
 
     /** The lock-task allowlist, in any order. API 24–25 can't read it back, so they always write. */
     fun lockTaskPackages(packages: Array<String>) =

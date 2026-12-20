@@ -28,8 +28,6 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
@@ -38,6 +36,7 @@ import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
+import com.mdmesh.policy.installedInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -375,22 +374,18 @@ class InstallManager @Inject constructor(
     }
 
     /**
-     * The installed version of [packageName], or null when it is not installed. An app the device owner hid
-     * (`setApplicationHidden`) is still installed, but a plain lookup doesn't find it: MATCH_UNINSTALLED_PACKAGES
-     * does, and FLAG_INSTALLED then tells it from an app removed for this user with its data kept.
+     * The installed version of [packageName], or null when it is not installed (a hidden app is installed) or the
+     * lookup fails.
      */
-    private fun installedVersionCode(packageName: String): Long? = runCatching {
-        @Suppress("DEPRECATION")
-        val info: PackageInfo =
-            context.packageManager.getPackageInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
-        val flags = info.applicationInfo?.flags
-        if (flags != null && flags and ApplicationInfo.FLAG_INSTALLED == 0) return@runCatching null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.longVersionCode
-        } else {
-            info.versionCode.toLong()
+    private fun installedVersionCode(packageName: String): Long? =
+        runCatching { context.packageManager.installedInfo(packageName) }.getOrNull()?.let { info ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
         }
-    }.getOrNull()
 
     /** Starts [packageName]'s launcher activity, if it has one; best effort. */
     fun launch(packageName: String) {

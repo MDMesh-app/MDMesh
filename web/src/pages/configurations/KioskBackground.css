@@ -88,7 +88,7 @@
 
 .v2 .v2-kbg-device__title {
   margin: 0 0 var(--space-1);
-  font-size: var(--text-input);
+  font-size: var(--text-lead);
   font-weight: var(--weight-medium);
   color: var(--text);
 }

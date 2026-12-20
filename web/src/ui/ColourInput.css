@@ -18,11 +18,11 @@
 }
 @media (hover: hover) {
   .v2 .v2-colour__btn:not(:disabled):hover {
-    background: var(--hover);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
   }
 }
 .v2 .v2-colour__btn:not(:disabled):active {
-  background: var(--pressed);
+  background: linear-gradient(var(--pressed), var(--pressed)), var(--surface);
 }
 .v2 .v2-colour__swatch {
   width: 24px;

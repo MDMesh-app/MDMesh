@@ -10,8 +10,15 @@ import {
   UNREACHABLE,
   UPLOAD_TIMEOUT_MS,
 } from './client';
+import { reportAnswer, reportNetworkFailure } from './connection';
 import { stubApi } from '../test/console';
 import { checkForUpdates, getUpdateStatus } from './updates';
+
+// The real reporters, watched: the uploads below check what they tell the shared connection state.
+vi.mock('./connection', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./connection')>();
+  return { ...real, reportAnswer: vi.fn(real.reportAnswer), reportNetworkFailure: vi.fn(real.reportNetworkFailure) };
+});
 
 // AbortSignal.timeout runs on jsdom's own timers, which fake timers don't reach: each budget is handed out as a signal
 // the test ends by hand, and recorded.
@@ -167,16 +174,47 @@ describe('request timeout', () => {
 });
 
 // Custom APK's uploads go by XMLHttpRequest (for their progress), not fetch: they read the answer as every request
-// does and keep the upload budget.
+// does, feed the shared connection state the same way and keep the upload budget.
 describe('uploads with progress', () => {
+  const upload = (signal?: AbortSignal) =>
+    postFormWithProgress('/private/web-ui-files', new FormData(), undefined, signal);
+  /** The connection reports the upload made: answers, then failures to reach the server. */
+  const reports = () => [vi.mocked(reportAnswer).mock.calls.length, vi.mocked(reportNetworkFailure).mock.calls.length];
+
+  beforeEach(() => {
+    vi.mocked(reportAnswer).mockClear();
+    vi.mocked(reportNetworkFailure).mockClear();
+  });
+
   it.each([
-    [502, UNREACHABLE],
-    [500, SERVER_FAILED],
-  ])('an answer of HTTP %i fails as %s, as for any request', async (status, key) => {
-    stubApi().mockResolvedValueOnce(new Response('', { status }));
-    const e = await failure(postFormWithProgress('/private/web-ui-files', new FormData()));
+    ['HTTP 502 (a proxy, while the server is down)', UNREACHABLE, () => new Response('', { status: 502 }), [0, 1]],
+    [
+      'the recovery page (200 HTML)',
+      UNREACHABLE,
+      () => new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+      [0, 1],
+    ],
+    ['HTTP 500', SERVER_FAILED, () => new Response('', { status: 500 }), [1, 0]],
+  ])('an answer of %s fails as %s, as for any request', async (_name, key, answer, reported) => {
+    stubApi().mockResolvedValueOnce(answer());
+    const e = await failure(upload());
     expect(e).toBeInstanceOf(ApiError);
     expect((e as ApiError).message).toBe(key);
+    expect(reports()).toEqual(reported);
+  });
+
+  it('an answer reports the server reachable', async () => {
+    stubApi(() => ({ id: 1 }));
+    expect(await upload()).toEqual({ id: 1 });
+    expect(reports()).toEqual([1, 0]);
+  });
+
+  it('a network error fails as unreachable', async () => {
+    stubApi().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const e = await failure(upload());
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).message).toBe(UNREACHABLE);
+    expect(reports()).toEqual([0, 1]);
   });
 
   it('no answer within the upload budget fails as unreachable', async () => {
@@ -186,21 +224,32 @@ describe('uploads with progress', () => {
       budget = this.timeout;
       this.ontimeout?.(new ProgressEvent('timeout'));
     });
-    const e = await failure(postFormWithProgress('/private/web-ui-files', new FormData()));
+    const e = await failure(upload());
     expect(budget).toBe(UPLOAD_TIMEOUT_MS);
     expect((e as ApiError).message).toBe(UNREACHABLE);
+    expect(reports()).toEqual([0, 1]);
   });
 
   it("the caller's own cancel stays a cancel, not unreachable", async () => {
     stubApi();
     const fetch = hangingServer();
     const caller = new AbortController();
-    const call = failure(postFormWithProgress('/private/web-ui-files', new FormData(), undefined, caller.signal));
+    const call = failure(upload(caller.signal));
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     caller.abort();
     const e = await call;
     expect(e).not.toBeInstanceOf(ApiError);
     expect((e as DOMException).name).toBe('AbortError');
+    expect(reports()).toEqual([0, 0]);
+  });
+
+  it('a signal already cancelled fails at once as a cancel, and sends nothing', async () => {
+    const fetch = stubApi();
+    const caller = new AbortController();
+    caller.abort();
+    expect(await failure(upload(caller.signal))).toBe(caller.signal.reason);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(reports()).toEqual([0, 0]);
   });
 });
 

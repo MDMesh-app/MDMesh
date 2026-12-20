@@ -105,7 +105,7 @@
   --switch-on-knob: #ffffff;
   --switch-off: var(--input-border); /* a filled 3:1 track */
   --switch-off-knob: #ffffff;
-  --switch-off-ring: var(--muted);
+  --switch-off-ring: var(--muted); /* no longer drawn (the off track is 3:1 itself); kept for extensions */
   --swatch-line: rgba(21, 24, 29, 0.15);
   --glyph-body: var(--surface);
   --glyph-screen: #d6dae1;
@@ -342,8 +342,8 @@
   --disabled-ink: #aeb6c1;
 
   --switch-on-knob: #111319;
-  --switch-off: #626b7b; /* 3:1 on --surface and --surface-raised */
-  --switch-off-knob: #c4ccd7;
+  --switch-off: var(--input-border); /* the field edge: 3:1 on every ground a switch sits on */
+  --switch-off-knob: #e3e7ed;
   --switch-off-ring: var(--muted);
   --swatch-line: rgba(242, 244, 248, 0.2);
   --glyph-screen: #39404e;

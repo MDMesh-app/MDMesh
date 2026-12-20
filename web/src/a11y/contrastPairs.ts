@@ -33,6 +33,8 @@ const NEUTRAL = [
   'seg-selected',
 ];
 
+const SWITCH_GROUNDS = ['app', 'surface', 'surface-raised', 'surface-2', 'hover', 'ok-soft', 'warn-soft', 'alert-soft'];
+
 const grid = (element: string, fgs: string[], bgs: string[], kind: PairKind): ContrastPair[] =>
   fgs.flatMap((fg) => bgs.map((bg) => ({ element, fg, bg, kind })));
 
@@ -42,7 +44,8 @@ export const PAIRS: ContrastPair[] = [
   ...grid('Status text (Status.tsx stext, Field ok/error)', ['ok-ink', 'warn-ink', 'alert-ink', 'idle-ink'], NEUTRAL, 'text'),
   { element: 'Placeholder text', fg: 'secondary', bg: 'field', kind: 'text' },
   ...grid('Secondary button label, hovered and pressed', ['ink', 'text-2'], ['fill-hover', 'fill-pressed'], 'text'),
-  { element: 'Placeholder in a read-only/disabled input', fg: 'secondary', bg: 'app', kind: 'text' },
+  { element: 'Placeholder in a read-only input', fg: 'secondary', bg: 'app', kind: 'text' },
+  { element: 'Placeholder in a disabled input', fg: 'secondary', bg: 'surface-sunken', kind: 'text' },
   // ---- tone text on its own soft fill (Badge, StatusPill, Callout, Toast icon) ----
   { element: 'OK badge / pill / callout', fg: 'ok-ink', bg: 'ok-soft', kind: 'text' },
   { element: 'OK success panel', fg: 'ok-ink', bg: 'ok-wash', kind: 'text' },
@@ -73,15 +76,16 @@ export const PAIRS: ContrastPair[] = [
   { element: 'Warning input border', fg: 'warn', bg: 'surface', kind: 'ui' },
   // The selected tab's 2px indicator sits on the page or a card.
   ...grid('Selected tab indicator', ['ink'], ['surface', 'app'], 'ui'),
-  // A focused field's edge turns ink; a checked checkbox is an ink box.
-  ...grid('Focused field edge / checked checkbox', ['ink'], ['field', 'surface', 'surface-raised'], 'ui'),
+  // A checked checkbox is an ink box (a focused field's edge is the focus ring, below).
+  ...grid('Checked checkbox', ['ink'], ['field', 'surface', 'surface-raised'], 'ui'),
   // ---- non-text: focus ring (2px brand-green outline, offset onto the ground) ----
   ...grid('Focus ring', ['focus'], [...NEUTRAL, 'ok-soft', 'warn-soft', 'alert-soft'], 'ui'),
   // ---- non-text: toggle ----
-  { element: 'Toggle off: track ring on its card', fg: 'switch-off-ring', bg: 'surface', kind: 'ui' },
-  ...grid('Toggle off: filled track on its card', ['switch-off'], ['surface', 'surface-raised'], 'ui'),
+  // A switch sits on a card, the page, a sunken panel, a hovered row or a callout; with no ring, the track alone is
+  // its 3:1 edge on each.
+  ...grid('Toggle off: filled track on its ground', ['switch-off'], SWITCH_GROUNDS, 'ui'),
   { element: 'Toggle off: knob on the track', fg: 'switch-off-knob', bg: 'switch-off', kind: 'ui' },
-  ...grid('Toggle on: track on its card', ['switch-on'], ['surface', 'surface-raised'], 'ui'),
+  ...grid('Toggle on: track on its ground', ['switch-on'], SWITCH_GROUNDS, 'ui'),
   { element: 'Toggle on: knob on the track', fg: 'switch-on-knob', bg: 'switch-on', kind: 'ui' },
   // ---- non-text: status marks and chart fills ----
   ...grid('Status dot / bar fill', ['online', 'warn', 'alert', 'muted'], ['surface', 'app', 'row-selected', 'surface-2'], 'ui'),
@@ -101,17 +105,20 @@ export const PAIRS: ContrastPair[] = [
   ...['app', 'surface-raised', 'surface-2', 'surface-sunken'].flatMap((base) => [
     ...grid(`Control label on a wash or fill (over ${base})`, ['text', 'text-2', 'ink'], ['hover', 'pressed', 'fill', 'fill-hover', 'fill-pressed'], 'text'),
     ...grid(`Icon on a wash or fill (over ${base})`, ['secondary'], ['hover', 'pressed', 'fill', 'fill-hover'], 'ui'),
+    ...grid(`Segment label on its track (over ${base})`, ['secondary'], ['fill'], 'text'),
   ].map((p) => ({ ...p, base }))),
   // ---- soft by design: exempt, recorded (1.4.11 asks no edge of a control its visible label identifies) ----
   { element: 'Secondary text button and filled icon button (a tonal fill, no edge)', fg: 'fill', bg: 'surface', kind: 'exempt' },
   { element: 'Danger text button (a red tint, no edge)', fg: 'alert-soft', bg: 'surface', kind: 'exempt' },
   // Selected segment and current nav item: shown by a raised or tinted fill and the label's weight and ink (the label
   // is text, 1.4.1: never colour alone); their fills are recorded, not held to 3:1.
-  { element: 'Selected segment fill on its track', fg: 'seg-selected', bg: 'surface-2', kind: 'exempt' },
+  { element: 'Selected segment fill on its track', fg: 'seg-selected', bg: 'fill', kind: 'exempt' },
   { element: 'Current nav item fill on the sidebar', fg: 'surface-2', bg: 'surface', kind: 'exempt' },
   { element: 'Current section-nav item fill on the page', fg: 'surface-2', bg: 'app', kind: 'exempt' },
   { element: 'Card and panel border (decorative)', fg: 'border', bg: 'app', kind: 'exempt' },
   // ---- disabled: exempt, recorded ----
   { element: 'Disabled text (faint)', fg: 'faint', bg: 'surface', kind: 'exempt' },
   { element: 'Disabled button, any variant (faint on the quiet fill)', fg: 'faint', bg: 'fill', kind: 'exempt' },
+  { element: 'Disabled input text (on the sunken ground)', fg: 'disabled-ink', bg: 'surface-sunken', kind: 'exempt' },
+  { element: 'Disabled input edge (quieter than 3:1)', fg: 'border-strong', bg: 'surface', kind: 'exempt' },
 ];

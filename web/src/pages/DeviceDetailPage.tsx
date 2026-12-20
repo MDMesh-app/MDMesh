@@ -1264,6 +1264,7 @@ export function DeviceDetailPage() {
                 <Menu
                   label="More actions"
                   iconSize="md"
+                  iconFilled
                   disabled={wiped}
                   items={[
                     // While a command is sending, only the commands wait: All actions is navigation.

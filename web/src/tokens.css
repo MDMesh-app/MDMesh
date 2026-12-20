@@ -551,6 +551,10 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* A press doesn't sink (Button.css): a transform is motion even when it doesn't animate. */
+  .v2 {
+    --press-scale: 1;
+  }
   .v2 *,
   .v2 *::before,
   .v2 *::after,

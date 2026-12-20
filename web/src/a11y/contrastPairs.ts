@@ -66,8 +66,8 @@ export const PAIRS: ContrastPair[] = [
   ...grid('Text input / select / checkbox border, at rest and hovered', ['input-border', 'input-border-hover'],
     ['field', 'surface', 'surface-raised', 'app', 'surface-2'], 'ui'),
   // Owner's rule, "inputs strong, buttons soft": the colour picker takes --control-border; icon-only buttons and the
-  // password toggle are ghost buttons whose icon carries the 3:1 ("Icon in a button" below); text buttons keep the
-  // soft v2 edge (exempt rows below).
+  // password toggle are bare buttons whose icon carries the 3:1 ("Icon in a button" below); text buttons are filled
+  // or bare, with no edge (exempt rows below).
   ...grid('Colour picker edge', ['control-border'], ['surface', 'app', 'surface-2'], 'ui'),
   { element: 'Invalid input border', fg: 'alert', bg: 'surface', kind: 'ui' },
   { element: 'Warning input border', fg: 'warn', bg: 'surface', kind: 'ui' },
@@ -103,9 +103,8 @@ export const PAIRS: ContrastPair[] = [
     ...grid(`Icon on a wash or fill (over ${base})`, ['secondary'], ['hover', 'pressed', 'fill', 'fill-hover'], 'ui'),
   ].map((p) => ({ ...p, base }))),
   // ---- soft by design: exempt, recorded (1.4.11 asks no edge of a control its visible label identifies) ----
-  { element: 'Secondary text button edge', fg: 'border-strong', bg: 'surface', kind: 'exempt' },
-  { element: 'Subtle text button edge (remote-action tiles)', fg: 'border', bg: 'surface', kind: 'exempt' },
-  { element: 'Danger text button edge', fg: 'border-strong', bg: 'surface', kind: 'exempt' },
+  { element: 'Secondary text button and filled icon button (a tonal fill, no edge)', fg: 'fill', bg: 'surface', kind: 'exempt' },
+  { element: 'Danger text button (a red tint, no edge)', fg: 'alert-soft', bg: 'surface', kind: 'exempt' },
   // Selected segment and current nav item: shown by a raised or tinted fill and the label's weight and ink (the label
   // is text, 1.4.1: never colour alone); their fills are recorded, not held to 3:1.
   { element: 'Selected segment fill on its track', fg: 'seg-selected', bg: 'surface-2', kind: 'exempt' },
@@ -114,5 +113,5 @@ export const PAIRS: ContrastPair[] = [
   { element: 'Card and panel border (decorative)', fg: 'border', bg: 'app', kind: 'exempt' },
   // ---- disabled: exempt, recorded ----
   { element: 'Disabled text (faint)', fg: 'faint', bg: 'surface', kind: 'exempt' },
-  { element: 'Disabled primary button', fg: 'disabled-ink', bg: 'disabled-bg', kind: 'exempt' },
+  { element: 'Disabled button, any variant (faint on the quiet fill)', fg: 'faint', bg: 'fill', kind: 'exempt' },
 ];

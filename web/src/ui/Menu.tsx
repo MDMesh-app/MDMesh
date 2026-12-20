@@ -26,11 +26,12 @@ export interface MenuProps {
   /** Accessible name of the trigger ("More actions for KSK-0151"). */
   label: string;
   /**
-   * - `icon` (default): the "…" ghost IconButton (`iconSize`, default `sm`)
+   * - `icon` (default): the "…" bare IconButton (`iconSize`, default `sm`; `iconFilled` beside text buttons)
    * - `button`: a text Button (`buttonText` with a chevron, or "…" alone), sizes as Button
    */
   trigger?: 'icon' | 'button';
   iconSize?: IconButtonSize;
+  iconFilled?: boolean;
   buttonText?: ReactNode;
   buttonVariant?: ButtonVariant;
   buttonSize?: ButtonSize;
@@ -53,6 +54,7 @@ export function Menu({
   label,
   trigger = 'icon',
   iconSize = 'sm',
+  iconFilled,
   buttonText,
   buttonVariant = 'secondary',
   buttonSize = 'md',
@@ -76,7 +78,7 @@ export function Menu({
       <DM.Root modal={false} open={open} onOpenChange={setOpen}>
         <DM.Trigger ref={triggerRef} asChild disabled={disabled} onClick={onClick}>
           {trigger === 'icon' ? (
-            <IconButton label={label} size={iconSize}>
+            <IconButton label={label} size={iconSize} filled={iconFilled}>
               <IconMore size={iconSize === 'xs' || iconSize === 'sm' ? 14 : 16} />
             </IconButton>
           ) : buttonText ? (

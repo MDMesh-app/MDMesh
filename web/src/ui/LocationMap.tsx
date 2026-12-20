@@ -16,13 +16,13 @@ const POINT_GAP_PX = 14;
  * The console's icons (icons.tsx) as markup, for the controls Leaflet draws itself: IconPlus, its minus, and
  * IconClose, same viewBox, paths and stroke (LocationMap.test.tsx keeps them in step).
  */
-const svg = (viewBox: string, size: number, stroke: number, d: string) =>
+const svg = (viewBox: string, size: number, stroke: number, d: string, cap = '') =>
   `<svg width="${size}" height="${size}" viewBox="${viewBox}" fill="none" stroke="currentColor" ` +
-  `stroke-width="${stroke}" aria-hidden="true" focusable="false"><path d="${d}"></path></svg>`;
+  `stroke-width="${stroke}"${cap && ` stroke-linecap="${cap}"`} aria-hidden="true" focusable="false"><path d="${d}"></path></svg>`;
 export const MAP_ICONS = {
   zoomIn: svg('0 0 16 16', 15, 1.8, 'M8 2.5v11M2.5 8h11'),
   zoomOut: svg('0 0 16 16', 15, 1.8, 'M2.5 8h11'),
-  close: svg('0 0 12 12', 12, 1.6, 'M3 3l6 6M9 3l-6 6'),
+  close: svg('0 0 16 16', 16, 1.6, 'M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5', 'round'),
 };
 
 /** A fix's popup: the console's popover, no tip, a few px off its marker. */

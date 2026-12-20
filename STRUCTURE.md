@@ -16,7 +16,8 @@ cooperating planes plus shared protocol and docs.
 ├── supervisor/                                        # Updater + recovery page (Node): polls releases, verifies, applies/rolls back
 ├── install/                                           # Native installer/uninstaller, shared shell libs (lib/), seed SQL, email templates,
 │                                                      #   options.json (the installers' answers contract)
-├── release/                                           # Release tooling: manifest build/sign/verify, APK checksum, minisign.pub
+├── release/                                           # Release tooling: manifest build/sign/verify, APK checksum, minisign.pub,
+│                                                      #   the released-migration check
 ├── changes/                                           # The next release's changelog lines, one file each (changes/README.md);
 │                                                      #   towncrier (pyproject.toml, uv.lock) renders them into CHANGELOG.md
 ├── scripts/                                           # Dev + CI helpers: Agent v1 e2e, dev seed, edge check, supervisor smoke, release manifest check, shots/, readme/;
@@ -24,7 +25,6 @@ cooperating planes plus shared protocol and docs.
 ├── tests/native/                                      # T2 rig: native install/upgrade in throwaway systemd containers
 ├── tests/installer-answers/                           # T0: install/options.json against the installers (dry runs only)
 ├── docs/adr/                                          # Architecture Decision Records (one-way-door choices)
-├── reference/hmdm-android/                            # gitignored study clone of upstream agent (Apache-2.0, NOT shipped)
 └── docker/  docker-compose*.yml                       # Docker stack; dev = docker-compose.dev.yml overlay + docker/dev.env (docs/DEV.md)
 ```
 
@@ -36,14 +36,16 @@ cooperating planes plus shared protocol and docs.
 |-------|------|------|--------|
 | 1. Control plane | `server/` + `common/ jwt/ notification/ plugins/` | JDK 17, Jersey/JAX-RS, Guice, MyBatis, PostgreSQL, Liquibase | Forked from upstream + extended; REST-only (legacy AngularJS UI removed) |
 | 2. Admin frontend | `web/` | React 19, Vite, TypeScript | New, from scratch — the console |
-| 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, Room, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
+| 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
 | 4. Remote control | `agent-android/remote/` + server signaling | MediaProjection + AccessibilityService, WebRTC, coturn | Stubbed |
 
 ## Two load-bearing architecture patterns
 
-- **Capability-abstraction layer** (`agent-android/policy/`): every privileged op behind a
-  versioned interface with `SDK_INT`-gated strategies. Survives the Android version treadmill
-  by swapping one strategy instead of rewriting.
+- **Capability-abstraction layer** (`agent-android/policy/`): each policy directory holds an interface with
+  `SDK_INT`-gated strategies. A new Android version swaps one strategy instead of a rewrite. Outside tests, the
+  `DevicePolicyManager` setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only in `DpmWrites`
+  (`agent-android/devicepolicy/`), which skips a value already set on verified API levels. Each Android module's
+  `detektDebug` fails on a call anywhere else in its app code. Other `DevicePolicyManager` calls are direct.
 - **Server-driven command model + capability handshake** (`proto/`): the device advertises a
   capability matrix on check-in; the server only issues commands the device advertises. The
   protocol is versioned and schema-evolvable so old agents degrade gracefully.

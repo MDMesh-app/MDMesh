@@ -860,6 +860,7 @@ echo "  Access is via the URL above only — Postgres and the server publish no 
 echo "  the edge (Caddy) is the single entry point (${ENTRY})."
 echo
 if [ "$SEED" = yes ]; then
+  warn "Save that password now — it is not stored anywhere in clear text."
   warn "Sign in with the temporary password — you'll be required to set your own on first login."
   echo
 fi

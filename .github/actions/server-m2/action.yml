@@ -1,0 +1,128 @@
+# The Maven repository docker/server.Dockerfile builds from (its m2 build context), one per dependency set: the poms,
+# .mvn and the Dockerfile, whose pinned Maven image picks the default plugin versions.
+#   mode: warm     each workflow's `maven` job, before any server image build. Finds an entry for this set, downloading
+#                  nothing; with none, it starts from the closest earlier entry, runs the Dockerfile's build stage online
+#                  to fill it (exactly what the image build resolves; fill.sh), saves it under this run's key and checks
+#                  the save landed (a fill Central refuses waits, then takes an entry another workflow saved meanwhile). Outputs the key, and says in the step summary which of the three it was.
+#                  The one place in CI that downloads the server's dependencies, and only for a set CI hasn't seen.
+#   mode: restore  every server image build: restores exactly `key`, or fails. The builds then pass
+#                  --build-context m2=<path> --build-arg MVN_ARGS=-o, offline: a build that passes downloaded nothing.
+# The cache path is .server-m2 in the workspace, written the same everywhere: it is part of an entry's identity, so a
+# runner.temp path would not match across runners whose temp directory differs (a self-hosted vars.CI_RUNNER).
+# .dockerignore and .gitignore leave it out of the build context and the tree.
+name: server-m2
+description: The server image build's Maven repository, filled once per dependency set
+inputs:
+  mode:
+    description: warm or restore
+    required: true
+  key:
+    description: "restore: the key the maven job's warm step put out"
+    required: false
+    default: ""
+outputs:
+  key:
+    description: "warm: the entry's key, for restore"
+    value: ${{ steps.out.outputs.key }}
+  path:
+    description: the repository's directory (absolute)
+    value: ${{ steps.dir.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: dir
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        KEY: ${{ inputs.key }}
+        HASH: ${{ hashFiles('**/pom.xml', '.mvn/**', 'docker/server.Dockerfile') }}
+      run: |
+        case $MODE in warm|restore) ;; *) echo "::error::server-m2: mode must be warm or restore (got '$MODE')"; exit 1 ;; esac
+        # A consumer of a maven job that failed or was skipped: fail here, never build online.
+        [ "$MODE" = warm ] || [ -n "$KEY" ] || { echo "::error::no Maven repository key: the maven job did not finish"; exit 1; }
+        [ -n "$HASH" ] || { echo "::error::no pom.xml to key the Maven repository on (checkout first)"; exit 1; }
+        mkdir -p .server-m2
+        echo "path=$GITHUB_WORKSPACE/.server-m2" >> "$GITHUB_OUTPUT"
+        echo "own=server-m2-$HASH-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+        echo "set=server-m2-$HASH-" >> "$GITHUB_OUTPUT"
+
+    - if: inputs.mode == 'restore'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .server-m2
+        key: ${{ inputs.key }}
+        fail-on-cache-miss: true
+
+    - if: inputs.mode == 'warm'
+      id: look
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .server-m2
+        key: ${{ steps.dir.outputs.own }}
+        restore-keys: ${{ steps.dir.outputs.set }}
+        lookup-only: true
+    - if: inputs.mode == 'warm' && steps.look.outputs.cache-matched-key == ''
+      id: seed
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .server-m2
+        key: ${{ steps.dir.outputs.own }}
+        restore-keys: server-m2-
+    # A runner address Central refuses stays refused for minutes (in #508's first run, the T2 one got 429 for 181 s
+    # while T0's and T1's filled the same set). So a fill that fails waits, then takes an entry another workflow saved
+    # meanwhile for this set, and only without one tries once more.
+    - if: inputs.mode == 'warm' && steps.look.outputs.cache-matched-key == ''
+      id: fill
+      name: Fill the Maven repository (the server image's build stage, online)
+      shell: bash
+      env:
+        DIR: ${{ steps.dir.outputs.path }}
+        TAG: mdmesh-server-m2:${{ github.run_id }}-${{ github.run_attempt }}
+      run: |
+        "$GITHUB_ACTION_PATH/fill.sh" "$DIR" "$TAG" && exit 0
+        echo "::warning::the Maven repository could not be filled; looking again for one in a minute"
+        echo "again=true" >> "$GITHUB_OUTPUT"
+        sleep 60
+    - if: steps.fill.outputs.again == 'true'
+      id: look2
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .server-m2
+        key: ${{ steps.dir.outputs.own }}
+        restore-keys: ${{ steps.dir.outputs.set }}
+        lookup-only: true
+    - if: steps.fill.outputs.again == 'true' && steps.look2.outputs.cache-matched-key == ''
+      name: Fill the Maven repository, once more
+      shell: bash
+      env:
+        DIR: ${{ steps.dir.outputs.path }}
+        TAG: mdmesh-server-m2:${{ github.run_id }}-${{ github.run_attempt }}
+      run: '"$GITHUB_ACTION_PATH/fill.sh" "$DIR" "$TAG"'
+    - if: inputs.mode == 'warm' && steps.look.outputs.cache-matched-key == '' && steps.look2.outputs.cache-matched-key == ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .server-m2
+        key: ${{ steps.dir.outputs.own }}
+    # A save that fails only logs it; the consumers would then fail at their restore, and re-running them alone would
+    # not help. Fail here instead, where a re-run warms again.
+    - if: inputs.mode == 'warm' && steps.look.outputs.cache-matched-key == '' && steps.look2.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: .server-m2
+        key: ${{ steps.dir.outputs.own }}
+        lookup-only: true
+        fail-on-cache-miss: true
+
+    - if: inputs.mode == 'warm'
+      id: out
+      shell: bash
+      env:
+        MATCHED: ${{ steps.look.outputs.cache-matched-key || steps.look2.outputs.cache-matched-key }}
+        SEED: ${{ steps.seed.outputs.cache-matched-key }}
+        OWN: ${{ steps.dir.outputs.own }}
+      run: |
+        echo "key=${MATCHED:-$OWN}" >> "$GITHUB_OUTPUT"
+        if [ -n "$MATCHED" ]; then s="found $MATCHED: no download"
+        elif [ -n "$SEED" ]; then s="new dependency set: downloaded what $SEED lacked, saved as $OWN"
+        else s="no earlier entry: downloaded every dependency, saved as $OWN"; fi
+        echo "Server Maven repository: $s" | tee -a "$GITHUB_STEP_SUMMARY"

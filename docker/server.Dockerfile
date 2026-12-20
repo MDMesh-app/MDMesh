@@ -3,13 +3,18 @@
 # same image serves any deployment. JDK 17 is required — dependencies (e.g. activemq-broker) ship
 # Java-11+ bytecode, so Java 8 fails to both compile and run.
 
-# A Maven repository to start from, empty unless the build passes one (T1: --build-context m2=DIR, so that Maven Central's
-# 429 to a busy runner address doesn't fail it). Only the build stage uses it. COPY, not RUN --mount: setup.sh's Docker
-# may not have BuildKit.
+# A Maven repository to start from, empty unless the build passes one (CI: --build-context m2=DIR, the repository its
+# `maven` job filled for these poms, so that no image build downloads from Maven Central). Only the build stage uses it.
+# COPY, not RUN --mount: setup.sh's Docker may not have BuildKit.
 FROM scratch AS m2
 
-FROM maven:3.9-eclipse-temurin-17 AS build
+# Pinned by digest (Dependabot bumps it): the Maven version picks the default plugin versions, so the same poms resolve
+# the same artifacts, and CI's repository for them stays complete. T0's 429 retry test runs this image too.
+FROM maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS build
 COPY --from=m2 / /root/.m2/repository/
+# Extra Maven arguments, none by default. CI passes -o (offline): the build then fails, rather than downloads, when its
+# repository lacks anything.
+ARG MVN_ARGS=""
 WORKDIR /src
 COPY pom.xml ./
 # Maven's settings for every build from the repository root: more retries when Maven Central answers 429 (#257).
@@ -24,7 +29,7 @@ COPY install ./install
 COPY LICENSE NOTICE ./
 COPY docs/licenses ./docs/licenses
 RUN cp server/build.properties.example server/build.properties || true
-RUN mvn -q -B -DskipTests package
+RUN mvn -q -B -DskipTests $MVN_ARGS package
 
 # Pinned by digest (Dependabot bumps it), so a release ships the base it was tested on. Its amd64 image has JDK 17.0.21.1,
 # with the fix for CVE-2026-114938 (OpenJDK); its arm64 image still has 17.0.21, where the bug can't run (it is x86_64-only).
@@ -42,6 +47,10 @@ RUN mkdir -p /opt/mdmesh/files /opt/mdmesh/plugins \
 COPY install/emails /opt/mdmesh/emails
 COPY docker/entrypoint.sh /entrypoint.sh
 COPY install/tomcat-setenv.sh /usr/local/tomcat/bin/setenv.sh
+# Tomcat's error pages leave out its version, as in a native install; the grep fails the build if the edit didn't land.
+COPY install/tomcat-server.sed /tmp/tomcat-server.sed
+RUN sed -i -E -z -f /tmp/tomcat-server.sed /usr/local/tomcat/conf/server.xml && rm /tmp/tomcat-server.sed \
+ && grep -q 'ErrorReportValve" showServerInfo="false"' /usr/local/tomcat/conf/server.xml
 RUN chmod +x /entrypoint.sh
 # NOTE: full uploaded-APK metadata parsing uses `aapt`; install android build-tools aapt into the
 # image for the richest parse (the Java apk-parser fallback covers basic package/version otherwise).

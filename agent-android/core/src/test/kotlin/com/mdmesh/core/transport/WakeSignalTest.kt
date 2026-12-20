@@ -14,11 +14,11 @@ import org.junit.Test
 class WakeSignalTest {
     private val vectors = protoVector("wake-signal.json")
 
-    @Test fun readsEveryFrameTheServerSends() = check("messages")
+    @Test fun readsEveryFrameTheServerSends() = assertReads("messages")
 
-    @Test fun readsOrDropsOtherFrames() = check("agentReads")
+    @Test fun readsOrDropsOtherFrames() = assertReads("agentReads")
 
-    private fun check(group: String) {
+    private fun assertReads(group: String) {
         val cases = vectors.getValue(group).jsonArray
         assertTrue("the vector has $group", cases.isNotEmpty())
         for (case in cases) {

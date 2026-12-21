@@ -89,13 +89,14 @@ commands at once.
 
 ### System
 
-Needs agent 0.7.0. **Screen timeout** (Not managed, or Set, then **Time before screen off** in seconds, 1 to 86400)
-turns the screen off after that long without use, and **Time zone** (a time zone id such as `Europe/Oslo`, or `auto`)
-sets the device's time zone. `auto` turns on the network's time zone; an id turns it off and sets that zone. Both need
-an Android 9 or later Device Owner device and are reported **Not supported** below that. A time zone id Android doesn't
-know is reported **Failed**, and the console refuses one the server doesn't know when you save. Each is applied again
-when the configuration changes, the device restarts or the agent updates. Left empty (Not managed), a setting stays as
-the device has it, and Not managed doesn't undo a value set earlier.
+Needs agent 0.7.0. **Screen timeout (s)** (1 to 86400 seconds) turns the screen off after that long without use, and
+**Time zone** (a time zone id such as `Europe/Oslo`, or `auto`) sets the device's time zone. `auto` turns on the
+network's time zone; an id turns it off and sets that zone. Both need an Android 9 or later Device Owner device and are
+reported **Not supported** below that. A time zone id Android doesn't know is reported **Failed**, and the console
+refuses one the server doesn't know when you save. Each is applied again when the configuration changes, the device
+restarts or the agent updates. Left empty (Not managed), a setting stays as the device has it, and Not managed doesn't
+undo a value set earlier. Both start Not managed. Where the legacy launcher has a time zone, or a screen timeout it
+manages, the editor shows it under the field: **Use it** copies it over, and the save sends it.
 
 ### Enrollment
 

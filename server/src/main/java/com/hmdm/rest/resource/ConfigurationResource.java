@@ -228,7 +228,8 @@ public class ConfigurationResource {
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
                     "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400, and so is a " +
-                    "timeZone that is not auto or a time zone id, or a timeout outside 1 to 86400 seconds while manageTimeout is on. " +
+                    "systemTimeZone that is not auto or a time zone id, or a systemScreenTimeout outside 1 to 86400 seconds; " +
+                    "the legacy launcher's timeZone, manageTimeout and timeout are stored as sent. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -422,15 +423,21 @@ public class ConfigurationResource {
         if (problem != null) throw badRequest(problem);
     }
 
-    /** A time zone is empty, auto or a zone id; a screen timeout that is switched on is 1 to 86400 seconds. */
+    /**
+     * systemTimeZone is empty, auto or a zone id, stored without spaces at either end (empty as null), and
+     * systemScreenTimeout is null or 1 to 86400 seconds.
+     */
     private static void validateSystemSettings(Configuration c) {
-        String zone = c.getTimeZone();
+        String zone = c.getSystemTimeZone();
         if (zone != null && !zone.trim().isEmpty() && DesiredConfigBuilder.timeZone(zone) == null) {
-            throw badRequest("timeZone must be auto or a time zone id such as Europe/Oslo");
+            throw badRequest("systemTimeZone must be auto or a time zone id such as Europe/Oslo");
         }
-        if (Boolean.TRUE.equals(c.getManageTimeout()) && DesiredConfigBuilder.screenTimeout(c) == null) {
-            throw badRequest("timeout must be from 1 to " + DesiredConfigBuilder.SCREEN_TIMEOUT_MAX_SECONDS
-                    + " seconds while manageTimeout is on");
+        // Padding would be stored as sent, and fail the column's 64 characters with a 500.
+        c.setSystemTimeZone(DesiredConfigBuilder.timeZone(zone));
+        Integer timeout = c.getSystemScreenTimeout();
+        if (timeout != null && DesiredConfigBuilder.screenTimeout(timeout) == null) {
+            throw badRequest("systemScreenTimeout must be from 1 to " + DesiredConfigBuilder.SCREEN_TIMEOUT_MAX_SECONDS
+                    + " seconds, or null");
         }
     }
 

@@ -82,7 +82,7 @@ finishes the entry even if the screen goes away (a rotation); once in kiosk it q
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `modifyAccounts`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
-| System | `manageTimeout` and `timeout` (screen timeout, seconds), `timeZone` (an id or `auto`), 1.13 |
+| System | `systemScreenTimeout` (seconds), `systemTimeZone` (an id or `auto`), 1.13 |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
 
 **Kiosk colours on the device** (agent 0.5.0+, `KioskPalette`). A colour is `#RRGGBB`, `#AARRGGBB` or one of
@@ -139,11 +139,12 @@ agents use both colours as sent.
 - **1.13:** the `system` section: `screenTimeout` (seconds; `DevicePolicyManager.setSystemSetting` on
   `SCREEN_OFF_TIMEOUT`) and `timeZone` (an IANA id: automatic time zone off, then `setTimeZone`; `auto`: automatic time
   zone on), each optional, each its own outcome key (`system.screenTimeout`, `system.timeZone`). They are the
-  configuration's existing `manageTimeout`/`timeout` and `timeZone` columns, which only the legacy launcher read: the
-  server sends a member only when the timeout is switched on and in range, and when the time zone is `auto` or an id it
-  knows, so an upgraded configuration (`manageTimeout` false, no zone) keeps its revision. Needs Android 9 (API 28)
-  and Device Owner; below that the keys are `unsupported`. An id the device doesn't know is `failed`. Not managed
-  releases nothing. Older agents ignore the section, as they do `connectivity`, so no capability token gates it.
+  configuration's `systemScreenTimeout` and `systemTimeZone` columns (NULL = not managed), apart from the legacy
+  launcher's `manageTimeout`, `timeout` and `timeZone`, which are never sent: an upgraded configuration keeps its
+  revision whatever the legacy launcher stored. The server sends a member only when the timeout is 1 to 86400 seconds,
+  and when the time zone is `auto` or an id it knows. Needs Android 9 (API 28) and Device Owner; below that the keys are
+  `unsupported`. An id the device doesn't know is `failed`. Not managed releases nothing. Older agents ignore the
+  section, as they do `connectivity`, so no capability token gates it.
 
 **Kiosk background image.** A configuration's managed image is an uploaded file (`backgroundImageFileId`). On
 save the server refuses anything but a PNG, JPEG or WebP of at most 10 MB and 16 megapixels (read from the header),

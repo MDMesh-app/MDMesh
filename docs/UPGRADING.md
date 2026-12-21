@@ -459,11 +459,13 @@ server, which takes the first 100 of a check-in's events: the agent then sends a
 ([VERSIONING](../proto/VERSIONING.md)).
 
 Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, sets a
-configuration's screen timeout and time zone (**System** in the editor; a configuration that already had a time zone
-or **Screen timeout** switched on, which only the legacy launcher read, now applies it to devices on agent 0.7.0), and
-reports when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported and
-ignore the screen timeout and time zone. A kiosk held for the setup wizard reports **Applied**, where agent 0.6.2
-reported it deferred. Older servers and consoles ignore the new report ([VERSIONING](../proto/VERSIONING.md)).
+configuration's screen timeout and time zone (**System** in the editor), and reports when a configured kiosk waits for
+the setup wizard. The screen timeout and time zone start Not managed on every configuration, so the update changes no
+device. A time zone or screen timeout stored for the legacy launcher stays in its settings and is not applied: the
+editor shows it under the new field, with **Use it** to copy it over before you save. Older agents report the accounts
+setting unsupported and ignore the screen timeout and time zone. A kiosk held for the setup wizard reports **Applied**,
+where agent 0.6.2 reported it deferred. Older servers and consoles ignore the new report
+([VERSIONING](../proto/VERSIONING.md)).
 
 Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
 exited or credentials cleared while the older agent ran.

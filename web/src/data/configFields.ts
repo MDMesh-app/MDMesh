@@ -48,8 +48,6 @@ export interface FieldDef {
   agent?: string;
   /** Applied on devices by the MDMesh agent via config.apply. Unset = legacy launcher field, not applied. */
   enforced?: boolean;
-  /** Used only while this boolean field is on; the editor disables the row otherwise. */
-  dependsOn?: string;
   /** Takes effect only while kiosk mode is on. */
   kioskOnly?: boolean;
   /** Not sent to devices, but read by the console's enrollment QR (provisioning Wi-Fi). */
@@ -180,13 +178,14 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'disableLocation', label: 'Block location permission', type: 'tri', group: 'Security', help: 'Never read, even by the legacy launcher.' },
 
   // ── System ────────────────────────────────────────────────────────────────
-  { key: 'manageTimeout', label: 'Screen timeout', type: 'flag', group: 'System', enforced: true, flagLabels: ['Not managed', 'Set'], help: 'Turns the screen off after the time below.', more: SCREEN_TIMEOUT_MORE, agent: '0.7.0' },
-  { key: 'timeout', label: 'Time before screen off (s)', type: 'int', group: 'System', enforced: true, dependsOn: 'manageTimeout', min: 1, max: 86400, help: 'Seconds without use, 1 to 86400. 600 is 10 minutes.' },
-  { key: 'timeZone', label: 'Time zone', type: 'text', group: 'System', enforced: true, help: 'A time zone id such as Europe/Oslo, or auto. Empty is Not managed.', more: TIME_ZONE_MORE, agent: '0.7.0' },
+  { key: 'systemScreenTimeout', label: 'Screen timeout (s)', type: 'int', group: 'System', enforced: true, min: 1, max: 86400, help: 'Seconds without use before the screen turns off, 1 to 86400. Empty is Not managed.', more: SCREEN_TIMEOUT_MORE, agent: '0.7.0' },
+  { key: 'systemTimeZone', label: 'Time zone', type: 'text', group: 'System', enforced: true, help: 'A time zone id such as Europe/Oslo, or auto. Empty is Not managed.', more: TIME_ZONE_MORE, agent: '0.7.0' },
 
   // ── Display ───────────────────────────────────────────────────────────────
   { key: 'autoBrightness', label: 'Auto brightness', type: 'tri', group: 'Display', help: 'Legacy launcher brightness mode.' },
   { key: 'brightness', label: 'Brightness', type: 'int', group: 'Display', min: 0, max: 255, help: 'Manual brightness 0–255 (when auto brightness is off).' },
+  { key: 'manageTimeout', label: 'Manage screen timeout', type: 'tri', group: 'Display', help: 'Legacy launcher set the screen-off timeout.' },
+  { key: 'timeout', label: 'Screen timeout (s)', type: 'int', group: 'Display', min: 0, help: 'Seconds before the screen turns off (when managed).' },
   { key: 'manageVolume', label: 'Manage volume', type: 'tri', group: 'Display', help: 'Legacy launcher set the system volume.' },
   { key: 'volume', label: 'Volume (%)', type: 'int', group: 'Display', min: 0, max: 100, help: 'System volume 0–100% (when managed).' },
   { key: 'orientation', label: 'Screen orientation', type: 'enum', group: 'Display', help: 'Legacy launcher locked its own screen orientation.', options: [
@@ -215,6 +214,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   ] },
 
   // ── Advanced ──────────────────────────────────────────────────────────────
+  { key: 'timeZone', label: 'Time zone', type: 'text', group: 'Advanced', help: "Olson time zone (e.g. America/New_York) or 'auto', set by the legacy launcher." },
   { key: 'newServerUrl', label: 'Migrate to server URL', type: 'text', group: 'Advanced', help: 'Legacy launcher moved itself to this server.' },
   { key: 'eventReceivingComponent', label: 'Event receiver', type: 'text', group: 'Advanced', help: 'Admin receiver class in the legacy launcher\'s server QR, after the Main app package. The MDMesh enrollment QR names its own.' },
   { key: 'qrParameters', label: 'Extra QR parameters', type: 'textarea', group: 'Enrollment', enrollQr: true, help: 'Other Android provisioning entries for the enrollment QR, as one JSON object, for example {"android.app.extra.PROVISIONING_LOCALE": "fr_FR"}. The legacy launcher\'s server QR reads them too.' },
@@ -230,6 +230,20 @@ export const KIOSK_AFFECTING_KEYS: ReadonlySet<string> = new Set([
   'kioskMode', 'mainAppId', 'kioskExit', 'kioskHome', 'kioskRecents', 'kioskNotifications', 'kioskSystemInfo',
   'kioskKeyguard', 'kioskLockButtons', 'kioskLockVolume', 'password', 'backgroundColor', 'backgroundImageFileId', 'textColor', 'iconSize', 'applications',
 ]);
+
+/**
+ * The value the legacy launcher has stored for a System field, for the editor to offer: the timeout while its
+ * Manage screen timeout is on and it is 1 to 86400 seconds, or the time zone without spaces at either end. Null when
+ * there is none, or `key` is not a System field. MDMesh never sends these itself. Pure.
+ */
+export function legacySystemValue(cfg: Record<string, unknown>, key: string): number | string | null {
+  if (key === 'systemScreenTimeout') {
+    const t = cfg.timeout;
+    return cfg.manageTimeout === true && typeof t === 'number' && Number.isInteger(t) && t >= 1 && t <= 86400 ? t : null;
+  }
+  if (key === 'systemTimeZone') return typeof cfg.timeZone === 'string' && cfg.timeZone.trim() !== '' ? cfg.timeZone.trim() : null;
+  return null;
+}
 
 /**
  * The value a `flag` field gets when it is switched off: a stored null stays null (the agent treats null and

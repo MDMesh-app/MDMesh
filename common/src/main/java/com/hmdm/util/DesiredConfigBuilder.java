@@ -116,9 +116,13 @@ public final class DesiredConfigBuilder {
         return result;
     }
 
+    /**
+     * Built from systemScreenTimeout and systemTimeZone only. The legacy launcher's manageTimeout, timeout and timeZone
+     * are never sent, so a value stored for it doesn't start changing devices.
+     */
     private static DesiredSystem system(Configuration cfg) {
-        Integer timeout = screenTimeout(cfg);
-        String zone = timeZone(cfg.getTimeZone());
+        Integer timeout = screenTimeout(cfg.getSystemScreenTimeout());
+        String zone = timeZone(cfg.getSystemTimeZone());
         if (timeout == null && zone == null) return null;
         DesiredSystem s = new DesiredSystem();
         s.setScreenTimeout(timeout);
@@ -127,19 +131,17 @@ public final class DesiredConfigBuilder {
     }
 
     /**
-     * The configuration's screen timeout in seconds (protocol 1.13), or null when it is not managed: not switched on,
-     * or a value outside 1 second to 24 hours. A null leaves the section's member out.
+     * A screen timeout in seconds (protocol 1.13), or null when it is not managed: null, or outside 1 second to
+     * 24 hours. A null leaves the section's member out.
      */
-    public static Integer screenTimeout(Configuration cfg) {
-        Integer seconds = cfg.getTimeout();
-        if (!Boolean.TRUE.equals(cfg.getManageTimeout()) || seconds == null
-                || seconds < 1 || seconds > SCREEN_TIMEOUT_MAX_SECONDS) return null;
+    public static Integer screenTimeout(Integer seconds) {
+        if (seconds == null || seconds < 1 || seconds > SCREEN_TIMEOUT_MAX_SECONDS) return null;
         return seconds;
     }
 
     /**
-     * The configuration's time zone (protocol 1.13): {@code auto} or an IANA id this server knows, without spaces at
-     * either end. Null when it is not managed: empty, or an id nothing can set (a null leaves the member out).
+     * A time zone (protocol 1.13): {@code auto} or an IANA id this server knows, without spaces at either end. Null
+     * when it is not managed: null, empty, or an id nothing can set (a null leaves the member out).
      */
     public static String timeZone(String zone) {
         if (zone == null) return null;

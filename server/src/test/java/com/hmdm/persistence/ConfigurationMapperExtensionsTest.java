@@ -18,8 +18,15 @@ import static org.junit.Assert.assertTrue;
  */
 public class ConfigurationMapperExtensionsTest {
 
-    private static String squash(String sql) {
+    static String squash(String sql) {
         return sql.replaceAll("\\s+", " ");
+    }
+
+    /** The insert statement of ConfigurationMapper.xml, whitespace squashed. */
+    static String insertSql() {
+        InputStream in = ConfigurationMapper.class.getResourceAsStream("ConfigurationMapper.xml");
+        String xml = squash(new Scanner(in, StandardCharsets.UTF_8.name()).useDelimiter("\\A").next());
+        return xml.substring(xml.indexOf("<insert id=\"insertConfiguration\""), xml.indexOf("</insert>"));
     }
 
     @Test
@@ -30,9 +37,7 @@ public class ConfigurationMapperExtensionsTest {
 
     @Test
     public void theInsertStoresTheEmptyObjectWhenTheConfigurationHasNone() {
-        InputStream in = ConfigurationMapper.class.getResourceAsStream("ConfigurationMapper.xml");
-        String xml = squash(new Scanner(in, StandardCharsets.UTF_8.name()).useDelimiter("\\A").next());
-        String insert = xml.substring(xml.indexOf("<insert id=\"insertConfiguration\""), xml.indexOf("</insert>"));
+        String insert = insertSql();
         assertTrue(insert, insert.contains(", extensions) VALUES"));
         assertTrue(insert, insert.contains(", COALESCE(CAST(#{extensions} AS jsonb), '{}'::jsonb))"));
     }

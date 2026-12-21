@@ -90,6 +90,15 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.system.legacyTimeZone": {
+    "defaultMessage": "Legacy launcher setting: {value}."
+  },
+  "configEditor.system.legacyTimeout": {
+    "defaultMessage": "Legacy launcher setting: {value} seconds."
+  },
+  "configEditor.system.useLegacy": {
+    "defaultMessage": "Use it"
+  },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

@@ -26,6 +26,7 @@ import {
   GROUP_ORDER,
   LEGACY_FIELDS,
   PRIMARY_FIELDS,
+  legacySystemValue,
   type FieldDef,
 } from '../data/configFields';
 import {
@@ -64,6 +65,7 @@ import {
   IconTrash,
   IconWarning,
   Input,
+  LinkButton,
   PageHeader,
   SectionLayout,
   SectionNav,
@@ -143,6 +145,18 @@ const qrUnchecked = defineMessage<{ keys: string }>({
   defaultMessage:
     "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
 });
+
+const legacySystem = {
+  timeout: defineMessage<{ value: number | string }>({
+    id: 'configEditor.system.legacyTimeout',
+    defaultMessage: 'Legacy launcher setting: {value} seconds.',
+  }),
+  timeZone: defineMessage<{ value: number | string }>({
+    id: 'configEditor.system.legacyTimeZone',
+    defaultMessage: 'Legacy launcher setting: {value}.',
+  }),
+  use: defineMessage({ id: 'configEditor.system.useLegacy', defaultMessage: 'Use it' }),
+};
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -351,7 +365,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'system' | 'enrollment',
   ],
   network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
   security: ['camera', 'modifyAccounts', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
-  system: ['manageTimeout', 'timeout', 'timeZone'],
+  system: ['systemScreenTimeout', 'systemTimeZone'],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
@@ -729,9 +743,7 @@ function Editor({
     const def = FIELD[key];
     if (!def) return null;
     // A PIN that stops the save stays editable with kiosk off, so it can be fixed or cleared without turning kiosk on.
-    const off =
-      (def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null)) ||
-      (def.dependsOn != null && draft[def.dependsOn] !== true);
+    const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinProblem != null);
     const help = HELP[key] ?? def.help;
     let qrNote: { tone: 'alert' | 'warn'; text: string } | null = null;
     if (key === 'qrParameters') {
@@ -754,6 +766,20 @@ function Editor({
     }
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
+    // What the legacy launcher has stored for a System field, offered to reuse: MDMesh never sends it by itself.
+    const legacy = legacySystemValue(draft, key);
+    const legacyHint =
+      legacy != null && draft[key] !== legacy ? (
+        <Callout tone="info" icon={<IconInfo size={16} />}>
+          {intl.formatMessage(typeof legacy === 'number' ? legacySystem.timeout : legacySystem.timeZone, { value: legacy })}
+          {readOnly ? null : (
+            <>
+              {' '}
+              <LinkButton onClick={() => set(key, legacy)}>{intl.formatMessage(legacySystem.use)}</LinkButton>
+            </>
+          )}
+        </Callout>
+      ) : undefined;
     return (
       <FieldRow
         key={key}
@@ -780,7 +806,7 @@ function Editor({
             <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
               {qrNote.text}
             </Callout>
-          ) : undefined
+          ) : legacyHint
         }
       >
         {({ labelId, helpId }) => (

@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.wifi.WifiConfiguration
-import android.net.wifi.WifiConfiguration.GroupCipher
 import android.net.wifi.WifiConfiguration.KeyMgmt
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -166,16 +165,14 @@ class AndroidSavedNetworks(
 
         /**
          * As WifiNetworkWriter saves them: PSK is `wpa` (also a WPA2/WPA3 transition network), SAE alone `wpa3`. WEP
-         * has the open key management too, so a network with a WEP key or WEP ciphers is `wep` (Android lists its keys
-         * masked, not missing).
+         * has the open key management too, so a network with a WEP key is `wep` (Android lists its keys masked, not
+         * missing). Not by its WEP ciphers: Android allows those on every network by default, open ones too.
          */
-        @Suppress("DEPRECATION") // KeyMgmt bits and WEP fields: still how Android reports a saved network's security
+        @Suppress("DEPRECATION") // KeyMgmt bits and WEP keys: still how Android reports a saved network's security
         @SuppressLint("InlinedApi") // int constants: on older Android the bit is simply never set
         fun securityOf(network: WifiConfiguration): String {
             val keyMgmt = network.allowedKeyManagement
-            val ciphers = network.allowedGroupCiphers
-            val wep = network.wepKeys.orEmpty().any { it != null } ||
-                ciphers.get(GroupCipher.WEP40) || ciphers.get(GroupCipher.WEP104)
+            val wep = network.wepKeys.orEmpty().any { it != null }
             return when {
                 keyMgmt.get(KeyMgmt.WPA_PSK) -> WifiNetworkWriter.WPA
                 keyMgmt.get(KeyMgmt.SAE) -> WifiNetworkWriter.WPA3

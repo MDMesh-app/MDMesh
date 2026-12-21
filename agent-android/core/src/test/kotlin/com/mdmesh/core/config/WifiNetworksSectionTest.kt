@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.location.LocationManager
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.device.WifiNetworkWriter
@@ -145,6 +147,10 @@ class WifiNetworksSectionTest {
         assertEquals(mapOf("wifiNetworks.Guest" to ConfigOutcome.UNSUPPORTED), wifi.applyNetworks(listOf(guest)))
     }
 
+    @Suppress("DEPRECATION") // addNetwork and the WifiConfiguration fields: what the agent reads too
+    private fun wifiManager(app: Application) = app.getSystemService(Context.WIFI_SERVICE) as WifiManager
+
+    @Suppress("DEPRECATION") // see wifiManager
     @Test fun `on Android, finds a saved network by name and security only while Location is on`() {
         val app: Application = ApplicationProvider.getApplicationContext()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -155,6 +161,15 @@ class WifiNetworksSectionTest {
         writer.add(guest)
         writer.add(WifiNetworkSpec("Lab", "wpa3", "lab-passphrase"))
         writer.add(WifiNetworkSpec("Old", "wep", "abcde"))
+        // Open, with the WEP ciphers Android allows on every network by default.
+        wifiManager(app).addNetwork(
+            WifiConfiguration().apply {
+                SSID = "\"Cafe\""
+                allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+                allowedGroupCiphers.set(WifiConfiguration.GroupCipher.WEP40)
+                allowedGroupCiphers.set(WifiConfiguration.GroupCipher.WEP104)
+            },
+        )
 
         shadowOf(lm).setLocationEnabled(true)
         assertEquals(listOf(id), android.find("Office", "wpa"))
@@ -163,6 +178,8 @@ class WifiNetworksSectionTest {
         assertEquals(1, android.find("Lab", "wpa3")?.size)
         assertEquals(1, android.find("Old", "wep")?.size)
         assertEquals(emptyList<Int>(), android.find("Old", "open"))
+        assertEquals(1, android.find("Cafe", "open")?.size)
+        assertEquals(emptyList<Int>(), android.find("Cafe", "wep"))
         shadowOf(lm).setLocationEnabled(false)
         assertNull(android.find("Office", "wpa"))
         assertFalse(AndroidSavedNetworks(app, writer, isDeviceOwner = { false }).canSave())

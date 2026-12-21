@@ -44,6 +44,7 @@ public class AgentCheckInWipeTest {
     private String pendingType;
     private String pendingPayload;
     private Long wipedAt;
+    private boolean replaceFails;
 
     private final List<String> calls = new ArrayList<>();
     private AgentResource resource;
@@ -86,7 +87,10 @@ public class AgentCheckInWipeTest {
             // A config.apply moves the kiosk order, which needs the database: claimed here without it.
             @Override public AgentCommand claimForDelivery(AgentCommand c, Long at) { return stored(); }
             @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
-            @Override public void replacePayload(Integer id, String payload) { calls.add("replacePayload:" + id + ":" + payload); }
+            @Override public void replacePayload(Integer id, String payload) {
+                if (replaceFails) throw new IllegalStateException("database down");
+                calls.add("replacePayload:" + id + ":" + payload);
+            }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
                 calls.add("clearWipedForCommand:" + id);
                 return true;
@@ -153,6 +157,15 @@ public class AgentCheckInWipeTest {
         assertEquals("correct horse", delivered.get(0).getPayload().get("wifiNetworks").get(0).get("password").asText());
         assertEquals(Collections.singletonList(
                 "replacePayload:9:{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\"}]}"), calls);
+    }
+
+    @Test
+    public void aConfigApplyIsStillSentWhenStoringItWithoutPasswordsFails() {
+        pendingType = "config.apply";
+        pendingPayload = "{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\",\"password\":\"correct horse\"}]}";
+        replaceFails = true;
+        // Claimed means it won't be listed again: this response must carry it.
+        assertEquals(1, checkIn().size());
     }
 
     @Test

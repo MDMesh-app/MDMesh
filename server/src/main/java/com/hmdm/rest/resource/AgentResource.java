@@ -606,10 +606,16 @@ public class AgentResource {
                 }
                 commands.add(toWire(stored));
                 // The device has its configuration's Wi-Fi passwords now: the stored copy leaves them out (a command
-                // is delivered once; the configuration keeps them).
+                // is delivered once; the configuration keeps them). Best effort: the commands claimed so far must
+                // still go out.
                 if (CONFIG_APPLY_COMMAND.equals(stored.getType())) {
-                    String withoutPasswords = DesiredWifiNetwork.withoutPasswords(stored.getPayload());
-                    if (withoutPasswords != null) commandDAO.replacePayload(stored.getId(), withoutPasswords);
+                    try {
+                        String withoutPasswords = DesiredWifiNetwork.withoutPasswords(stored.getPayload());
+                        if (withoutPasswords != null) commandDAO.replacePayload(stored.getId(), withoutPasswords);
+                    } catch (RuntimeException e) {
+                        logger.warn("Delivered config.apply {} for device {} still stores its Wi-Fi passwords: {}",
+                                stored.getId(), deviceNumber, e.getClass().getName());
+                    }
                 }
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);

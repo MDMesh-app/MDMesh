@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * "Follow latest versions" on a configuration: a version that becomes the app's latest moves the configurations that
- * have it on, and nothing else moves.
+ * have it on, and nothing else moves (ConfigurationFollowLatestPgTest runs the SQL).
  */
 public class ApplicationAutoUpdateTest {
 
@@ -80,6 +80,9 @@ public class ApplicationAutoUpdateTest {
                 "autoUpdateConfigurationsContentApplication")) {
             String sql = Fakes.sqlOf(ApplicationMapper.class, m).replaceAll("\\s+", " ").toLowerCase();
             assertTrue(m + ": " + sql, sql.contains("configurations.autoupdate is true"));
+            if (!m.equals("autoUpdateConfigurationsApplication")) {
+                assertTrue(m + ": " + sql, sql.contains("ca.action = 2"));
+            }
         }
         String links = Fakes.sqlOf(ApplicationMapper.class, "autoUpdateConfigurationsApplication")
                 .replaceAll("\\s+", " ").toLowerCase();

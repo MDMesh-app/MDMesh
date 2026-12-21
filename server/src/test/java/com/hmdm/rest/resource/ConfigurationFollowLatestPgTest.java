@@ -25,7 +25,8 @@ import static org.junit.Assert.assertEquals;
 
 /**
  * "Follow latest versions" (autoUpdate) on real PostgreSQL: a save, from the console or the API, can't move a following
- * configuration's apps back to an older version.
+ * configuration's apps back to an older version, and a new version leaves an app set to Remove alone, its main and
+ * content app included.
  *
  * <p>Runs when MDMESH_TEST_PG_URL is set ({@link PgDatabase}).</p>
  */
@@ -90,6 +91,13 @@ public class ConfigurationFollowLatestPgTest {
         save(opened);
         int created = DB.scalar("SELECT id FROM configurations WHERE customerId = " + customer + " AND name = 'created'");
         assertEquals(v2 + "|" + v2 + "|" + v2, stored(created));
+    }
+
+    @Test
+    public void aNewVersionLeavesAnAppSetToRemoveAndItsMainAndContentApp() throws Exception {
+        int id = configuration("removes", true, 2);
+        newVersion();
+        assertEquals(v1 + "|" + v1 + "|" + v1, stored(id));
     }
 
     // ---------------------------------------------------------------------------------------------------- helpers

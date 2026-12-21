@@ -91,6 +91,20 @@ class WifiNetworksSectionTest {
         assertEquals(setOf("wpa3:Office"), networks.saved.keys)
     }
 
+    @Test fun `a changed security whose old network must wait reports the wait`() {
+        wifi.applyNetworks(listOf(office))
+        networks.listable = false
+        val wpa3 = office.copy(security = "wpa3")
+        assertEquals(
+            mapOf("wifiNetworks.Office" to ConfigOutcome.deferred(WifiNetworksSection.LOCATION_OFF)),
+            wifi.applyNetworks(listOf(wpa3)),
+        )
+        assertEquals(setOf("wpa:Office", "wpa3:Office"), store.configWifiNetworks)
+        networks.listable = true
+        assertEquals(mapOf("wifiNetworks.Office" to ConfigOutcome.APPLIED), wifi.applyNetworks(listOf(wpa3)))
+        assertEquals(setOf("wpa3:Office"), networks.saved.keys)
+    }
+
     @Test fun `a changed security that doesn't save keeps the old network until it does`() {
         wifi.applyNetworks(listOf(office))
         networks.refuse = "Office"

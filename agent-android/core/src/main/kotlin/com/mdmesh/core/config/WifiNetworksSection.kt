@@ -84,7 +84,10 @@ class WifiNetworksSection(
             val outcome = remove(ssid, security)
             if (outcome == null) {
                 ours -= record
-            } else if (key(ssid) !in outcomes || ConfigOutcome.isFailed(outcome)) {
+            } else if (outcomes[key(ssid)].let { it == null || it == ConfigOutcome.APPLIED } ||
+                ConfigOutcome.isFailed(outcome)
+            ) {
+                // A replacement saved but the old network still there isn't done yet; a failure is never hidden.
                 outcomes[key(ssid)] = outcome
             }
         }

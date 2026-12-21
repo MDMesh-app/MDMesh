@@ -141,8 +141,8 @@ agents use both colours as sent.
   Android 8 (API 26) and is `unsupported` below it. A field that is
   empty or NULL is not sent: nothing is set, and one an earlier delivered or saved document set is cleared (the same
   convention as a policy that becomes not managed). A failed clear is retried with the next document. The lock screen
-  text is the one `device.lockscreenMessage` writes, so a command's message lasts until the next apply, which sets the
-  configuration's text again. Older agents ignore the section, and the server sends it to them as it is, as for
+  text is the one `device.lockscreenMessage` writes, so a command's message lasts until the next apply that sets
+  or clears `lockScreenInfo`; a configuration that never had one leaves the message. Older agents ignore the section, and the server sends it to them as it is, as for
   `connectivity`.
 
 **Kiosk background image.** A configuration's managed image is an uploaded file (`backgroundImageFileId`). On

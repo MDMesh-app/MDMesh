@@ -91,6 +91,22 @@ class WifiNetworksSectionTest {
         assertEquals(setOf("wpa3:Office"), networks.saved.keys)
     }
 
+    @Test fun `a changed security that doesn't save keeps the old network until it does`() {
+        wifi.applyNetworks(listOf(office))
+        networks.refuse = "Office"
+        val wpa3 = office.copy(security = "wpa3")
+        assertEquals(
+            mapOf("wifiNetworks.Office" to ConfigOutcome.failed("Android refused the network")),
+            wifi.applyNetworks(listOf(wpa3)),
+        )
+        assertEquals(setOf("wpa:Office"), networks.saved.keys)
+        assertEquals(setOf("wpa:Office"), store.configWifiNetworks)
+        networks.refuse = null
+        assertEquals(mapOf("wifiNetworks.Office" to ConfigOutcome.APPLIED), wifi.applyNetworks(listOf(wpa3)))
+        assertEquals(setOf("wpa3:Office"), networks.saved.keys)
+        assertEquals(setOf("wpa3:Office"), store.configWifiNetworks)
+    }
+
     @Test fun `a removal waits while Location is off or the network is the only connection, then happens`() {
         wifi.applyNetworks(listOf(office))
         networks.listable = false

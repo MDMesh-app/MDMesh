@@ -50,7 +50,8 @@ interface SavedNetworks {
  * networks (Location off) or while it is the device's only connection, so the device stays reachable.
  *
  * Outcomes are keyed `wifiNetworks.<ssid>`. Not a [KeyedSection]: a saved network is its name and its security, so a
- * changed security removes the old one under the same key, and a deferred removal stays in the record.
+ * changed security removes the old one under the same key once the new one saves, and a deferred removal stays in the
+ * record.
  */
 class WifiNetworksSection(
     private val networks: SavedNetworks,
@@ -76,8 +77,11 @@ class WifiNetworksSection(
             if (outcome == ConfigOutcome.APPLIED) ours += recordOf(spec.ssid, spec.security)
         }
         val listed = desired.map { recordOf(it.ssid, it.security) }.toSet()
+        // A network whose replacement (a changed security) didn't save stays, so the device keeps a working one.
+        val unsaved = desired.filter { outcomes[key(it.ssid)] != ConfigOutcome.APPLIED }.map { it.ssid }.toSet()
         for (record in ours.toList() - listed) {
             val (security, ssid) = record.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            if (ssid in unsaved) continue
             val outcome = remove(ssid, security)
             if (outcome == null) {
                 ours -= record

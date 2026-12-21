@@ -80,7 +80,7 @@ string, except `configApply`, `kioskClearPinLockout` and `configWifiNetworks`.
 | `configApply` | `device.configApply` | `config.apply` |
 | `locationOff` | `device.locationOff` | `device.locationMode` with `mode: "off"` (1.4: the agent honours `off`; older agents read it as passive) |
 | `kioskClearPinLockout` | `device.kioskClearPinLockout` | `kiosk.clearPinLockout` (1.11, agent 0.5.0) |
-| `configWifiNetworks` | `device.configWifiNetworks` | `config.apply` with its `wifiNetworks` section (1.13, agent 0.7.0): advertised while the agent is Device Owner on a device with Wi-Fi; the server sends the section only to agents advertising it |
+| `configWifiNetworks` | `device.configWifiNetworks` | `config.apply` with its `wifiNetworks` section (1.13, agent 0.7.0): advertised while the agent is Device Owner on a device with Wi-Fi; the server sends the section only to agents advertising it. Removing a network the list dropped waits (outcome `deferred: <reason>`, does not block the document) while Location is off or the network is the device's only connection, and is only tried again on the next config.apply or boot re-apply (a configuration change, reboot or agent update), as for `wifiRadio` Off |
 
 ## Command types
 

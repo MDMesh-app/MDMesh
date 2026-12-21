@@ -21,7 +21,8 @@ class WifiNetworkWriter(
 
     /**
      * Saves [spec] and returns its network id. A saved network with the same name and security is updated. Before
-     * Android 8 it lasts a restart only once [persist] succeeds.
+     * Android 10 the device joins it only once [enable]d, and before Android 8 it lasts a restart only once [persist]
+     * succeeds.
      */
     @Suppress("DEPRECATION") // see the class doc
     fun add(spec: WifiNetworkSpec): Int {
@@ -29,9 +30,13 @@ class WifiNetworkWriter(
         problem(spec, sdkInt)?.let { throw IllegalStateException(it) }
         val id = wifi.addNetwork(configurationOf(spec, sdkInt))
         check(id != -1) { if (spec.security == WEP) WEP_REFUSED else REFUSED }
-        // Before Android 10 a network added by an app starts disabled.
-        if (sdkInt < Build.VERSION_CODES.Q) wifi.enableNetwork(id, false)
         return id
+    }
+
+    /** Before Android 10 a network added by an app starts disabled: enables [networkId], without joining it now. */
+    @Suppress("DEPRECATION") // see the class doc
+    fun enable(networkId: Int) {
+        if (sdkInt < Build.VERSION_CODES.Q) check(ownWifi().enableNetwork(networkId, false)) { NOT_ENABLED }
     }
 
     /** Removes the saved network [networkId]. */
@@ -62,6 +67,7 @@ class WifiNetworkWriter(
         const val REFUSED = "Android refused the network"
         const val WEP_REFUSED = "Android refused the WEP network: Android 15 and later can have WEP turned off"
         const val NOT_REMOVED = "Android didn't remove the network: it may be gone already"
+        const val NOT_ENABLED = "Android didn't enable the network, so the device won't join it"
         const val NOT_SAVED = "Android didn't save the Wi-Fi settings, so the change wouldn't last a restart"
 
         const val OPEN = "open"

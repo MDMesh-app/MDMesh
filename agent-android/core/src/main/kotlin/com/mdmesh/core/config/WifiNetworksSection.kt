@@ -25,9 +25,10 @@ interface SavedNetworks {
 
     /**
      * Saves [spec]; a saved network with the same name and security is updated. Before Android 8 it lasts a restart
-     * only once [persist] succeeds. Throws with a reason.
+     * only once [persist] succeeds. Returns null, or why the saved network isn't ready yet (it is saved all the same).
+     * Throws with a reason when it isn't saved.
      */
-    fun save(spec: WifiNetworkSpec)
+    fun save(spec: WifiNetworkSpec): String?
 
     /** The ids of the saved networks named [ssid] with [security], or null while Android won't list them. */
     fun find(ssid: String, security: String): List<Int>?
@@ -94,14 +95,17 @@ class WifiNetworksSection(
         store.configWifiNetworks = ours
     }
 
-    /** Saves [spec], recorded in [ours] once Android has it: even one it didn't save to last a restart is ours. */
+    /**
+     * Saves [spec], recorded in [ours] once Android has it: even one it didn't enable or save to last a restart is
+     * ours. Either of those fails, so the document is sent again.
+     */
     private fun save(spec: WifiNetworkSpec, ours: MutableSet<String>): String {
         if (spec.security == WifiNetworkWriter.WPA3 && sdkInt < Build.VERSION_CODES.R) return ConfigOutcome.UNSUPPORTED
         return runCatching {
-            networks.save(spec)
+            val notReady = networks.save(spec)
             ours += recordOf(spec.ssid, spec.security)
             networks.persist()
-            ConfigOutcome.APPLIED
+            notReady?.let(ConfigOutcome::failed) ?: ConfigOutcome.APPLIED
         }.getOrElse { ConfigOutcome.failed(it.message ?: "saving ${spec.ssid}") }
     }
 
@@ -142,8 +146,9 @@ class AndroidSavedNetworks(
     override fun canSave(): Boolean =
         wifi != null && context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI) && isDeviceOwner()
 
-    override fun save(spec: WifiNetworkSpec) {
-        writer.add(spec)
+    override fun save(spec: WifiNetworkSpec): String? {
+        val id = writer.add(spec)
+        return runCatching { writer.enable(id) }.exceptionOrNull()?.let { it.message ?: WifiNetworkWriter.NOT_ENABLED }
     }
 
     @Suppress("DEPRECATION") // getConfiguredNetworks: the Device Owner is exempt

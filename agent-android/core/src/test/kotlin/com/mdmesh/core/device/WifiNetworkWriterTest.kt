@@ -6,6 +6,7 @@ import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiConfiguration.KeyMgmt
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.util.Pair
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.proto.WifiNetworkSpec
 import org.junit.Assert.assertEquals
@@ -60,6 +61,12 @@ class WifiNetworkWriterTest {
     }
 
     private fun nougat() = WifiNetworkWriter(app, isDeviceOwner = { true }, sdkInt = Build.VERSION_CODES.N_MR1)
+
+    @Test fun `before Android 10, an added network is enabled, without joining it now`() {
+        val id = nougat().add(WifiNetworkSpec("Office", "wpa", "correct horse"))
+        nougat().enable(id)
+        assertEquals(Pair(id, false), shadowOf(wifi).lastEnabledNetwork)
+    }
 
     @Test fun `before Android 8, an added network lasts a restart once persisted`() {
         nougat().add(WifiNetworkSpec("Office", "wpa", "correct horse"))

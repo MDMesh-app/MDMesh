@@ -872,7 +872,11 @@ class ConfigApplierTest {
         val store = InMemoryConfigStateStore(); val saved = mutableListOf<String>()
         val networks = object : SavedNetworks {
             override fun canSave() = true
-            override fun save(spec: WifiNetworkSpec) { check(spec.ssid != "Bad") { "refused" }; saved += spec.ssid }
+            override fun save(spec: WifiNetworkSpec): String? {
+                check(spec.ssid != "Bad") { "refused" }
+                saved += spec.ssid
+                return null
+            }
             override fun find(ssid: String, security: String): List<Int> = emptyList()
             override fun remove(networkId: Int) = Unit
             override fun isOnlyConnection(ssid: String) = false

@@ -32,7 +32,7 @@ fun ConfigApplier(
 /** A device that can't save Wi-Fi networks: the section reports them unsupported and calls nothing else. */
 object NoSavedNetworks : SavedNetworks {
     override fun canSave() = false
-    override fun save(spec: WifiNetworkSpec) = Unit
+    override fun save(spec: WifiNetworkSpec): String? = null
     override fun find(ssid: String, security: String): List<Int>? = null
     override fun remove(networkId: Int) = Unit
     override fun isOnlyConnection(ssid: String) = false

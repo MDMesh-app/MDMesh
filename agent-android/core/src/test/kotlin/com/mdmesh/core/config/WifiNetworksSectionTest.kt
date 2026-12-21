@@ -34,12 +34,14 @@ class WifiNetworksSectionTest {
         var onlyConnection: String? = null
         var refuse: String? = null
         var persistFails = false
+        var notEnabled: String? = null
         private var nextId = 1
 
         override fun canSave() = canSave
-        override fun save(spec: WifiNetworkSpec) {
+        override fun save(spec: WifiNetworkSpec): String? {
             check(spec.ssid != refuse) { "Android refused the network" }
             saved.getOrPut("${spec.security}:${spec.ssid}") { nextId++ }
+            return WifiNetworkWriter.NOT_ENABLED.takeIf { spec.ssid == notEnabled }
         }
         override fun find(ssid: String, security: String): List<Int>? =
             if (listable) listOfNotNull(saved["$security:$ssid"]) else null
@@ -172,6 +174,18 @@ class WifiNetworksSectionTest {
         assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
         assertTrue(networks.saved.isEmpty())
         assertTrue(store.configWifiNetworks.isEmpty())
+    }
+
+    @Test fun `a network Android didn't enable fails, and is still the configuration's to remove`() {
+        networks.notEnabled = "Office"
+        assertEquals(
+            mapOf(WifiNetworksSection.key("Office") to ConfigOutcome.failed(WifiNetworkWriter.NOT_ENABLED)),
+            wifi.applyNetworks(listOf(office)),
+        )
+        assertEquals(setOf("wpa:Office"), store.configWifiNetworks)
+        networks.notEnabled = null
+        assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
+        assertTrue(networks.saved.isEmpty())
     }
 
     @Test fun `a refused network fails, WPA3 below Android 11 and a device that can't save are unsupported`() {

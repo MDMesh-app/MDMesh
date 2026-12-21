@@ -25,9 +25,9 @@ class WifiNetworkWriter(
         problem(spec, sdkInt)?.let { throw IllegalStateException(it) }
         val id = wifi.addNetwork(configurationOf(spec, sdkInt))
         check(id != -1) { if (spec.security == WEP) WEP_REFUSED else REFUSED }
-        // Before Android 10 a network added by an app starts disabled, and before 8 only saveConfiguration keeps it.
+        // Before Android 10 a network added by an app starts disabled.
         if (sdkInt < Build.VERSION_CODES.Q) wifi.enableNetwork(id, false)
-        if (sdkInt < Build.VERSION_CODES.O) wifi.saveConfiguration()
+        persist()
         return id
     }
 
@@ -36,7 +36,13 @@ class WifiNetworkWriter(
     fun remove(networkId: Int) {
         val wifi = ownWifi()
         check(wifi.removeNetwork(networkId)) { NOT_REMOVED }
-        if (sdkInt < Build.VERSION_CODES.O) wifi.saveConfiguration()
+        persist()
+    }
+
+    /** Makes the saved networks as they are now last a restart: before Android 8 only saveConfiguration does. */
+    @Suppress("DEPRECATION") // see the class doc
+    fun persist() {
+        if (sdkInt < Build.VERSION_CODES.O) check(ownWifi().saveConfiguration()) { NOT_SAVED }
     }
 
     private fun ownWifi(): WifiManager {
@@ -53,6 +59,7 @@ class WifiNetworkWriter(
         const val REFUSED = "Android refused the network"
         const val WEP_REFUSED = "Android refused the WEP network: Android 15 and later can have WEP turned off"
         const val NOT_REMOVED = "Android didn't remove the network: it may be gone already"
+        const val NOT_SAVED = "Android didn't save the Wi-Fi settings, so the change wouldn't last a restart"
 
         const val OPEN = "open"
         const val WEP = "wep"

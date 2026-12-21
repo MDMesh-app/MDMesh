@@ -31,6 +31,7 @@ class WifiNetworksSectionTest {
         var listable = true
         var onlyConnection: String? = null
         var refuse: String? = null
+        var persistFails = false
         private var nextId = 1
 
         override fun canSave() = canSave
@@ -42,8 +43,10 @@ class WifiNetworksSectionTest {
             if (listable) listOfNotNull(saved["$security:$ssid"]) else null
         override fun remove(networkId: Int) {
             check(saved.values.remove(networkId)) { "Android didn't remove the network" }
+            persist() // as WifiNetworkWriter does
         }
         override fun isOnlyConnection(ssid: String) = ssid == onlyConnection
+        override fun persist() = check(!persistFails) { WifiNetworkWriter.NOT_SAVED }
     }
 
     private val networks = FakeNetworks()
@@ -109,6 +112,19 @@ class WifiNetworksSectionTest {
     @Test fun `a network removed by hand is forgotten`() {
         wifi.applyNetworks(listOf(office))
         networks.saved.clear()
+        assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
+        assertTrue(store.configWifiNetworks.isEmpty())
+    }
+
+    @Test fun `a removal Android didn't save is kept until it does`() {
+        wifi.applyNetworks(listOf(office))
+        networks.persistFails = true
+        val failed = ConfigOutcome.failed(WifiNetworkWriter.NOT_SAVED)
+        assertEquals(mapOf(WifiNetworksSection.key("Office") to failed), wifi.applyNetworks(emptyList()))
+        // Gone from Android's list, but not for good: still recorded, and tried again.
+        assertEquals(mapOf(WifiNetworksSection.key("Office") to failed), wifi.applyNetworks(emptyList()))
+        assertEquals(setOf("wpa:Office"), store.configWifiNetworks)
+        networks.persistFails = false
         assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
         assertTrue(store.configWifiNetworks.isEmpty())
     }

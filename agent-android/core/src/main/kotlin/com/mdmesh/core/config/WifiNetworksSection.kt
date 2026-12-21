@@ -33,6 +33,9 @@ interface SavedNetworks {
     /** Removes the saved network [networkId]. Throws with a reason. */
     fun remove(networkId: Int)
 
+    /** Makes the saved networks as Android lists them now last a restart. Throws with a reason. */
+    fun persist() = Unit
+
     /** True while the device is connected to [ssid] and has no other connection to the internet. */
     fun isOnlyConnection(ssid: String): Boolean
 }
@@ -97,7 +100,7 @@ class WifiNetworksSection(
         val ids = networks.find(ssid, security)
         when {
             ids == null -> ConfigOutcome.deferred(LOCATION_OFF)
-            ids.isEmpty() -> null
+            ids.isEmpty() -> networks.persist().let { null } // gone from the list may not yet be gone for good
             networks.isOnlyConnection(ssid) -> ConfigOutcome.deferred(ONLY_CONNECTION)
             else -> ids.forEach(networks::remove).let { null }
         }
@@ -149,6 +152,8 @@ class AndroidSavedNetworks(
     }
 
     override fun remove(networkId: Int) = writer.remove(networkId)
+
+    override fun persist() = writer.persist()
 
     @Suppress("DEPRECATION") // connectionInfo: still how an app reads the current network's name
     override fun isOnlyConnection(ssid: String): Boolean =

@@ -16,6 +16,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @Suppress("DEPRECATION") // WifiConfiguration fields and configuredNetworks: what the agent reads too
@@ -56,6 +57,20 @@ class WifiNetworkWriterTest {
         assertEquals(0, ascii.wepTxKeyIndex)
         assertNull(ascii.preSharedKey)
         assertEquals("0123456789", saved(writer().add(WifiNetworkSpec("Hex", "wep", "0123456789"))).wepKeys[0])
+    }
+
+    private fun nougat() = WifiNetworkWriter(app, isDeviceOwner = { true }, sdkInt = Build.VERSION_CODES.N_MR1)
+
+    @Test fun `before Android 8, an added network is saved to last a restart`() {
+        nougat().add(WifiNetworkSpec("Office", "wpa", "correct horse"))
+        assertTrue(shadowOf(wifi).wasConfigurationSaved())
+    }
+
+    @Test fun `before Android 8, a removed network is saved to last a restart`() {
+        val id = writer().add(WifiNetworkSpec("Office", "wpa", "correct horse"))
+        assertFalse(shadowOf(wifi).wasConfigurationSaved())
+        nougat().remove(id)
+        assertTrue(shadowOf(wifi).wasConfigurationSaved())
     }
 
     @Test fun `removes a saved network`() {

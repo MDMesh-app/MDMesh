@@ -44,7 +44,7 @@ public class AgentCheckInWipeTest {
     private String pendingType;
     private String pendingPayload;
     private Long wipedAt;
-    private boolean replaceFails;
+    private boolean claimFails;
 
     private final List<String> calls = new ArrayList<>();
     private AgentResource resource;
@@ -85,12 +85,11 @@ public class AgentCheckInWipeTest {
                 return c;
             }
             // A config.apply moves the kiosk order, which needs the database: claimed here without it.
-            @Override public AgentCommand claimForDelivery(AgentCommand c, Long at) { return stored(); }
-            @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
-            @Override public void replacePayload(Integer id, String payload) {
-                if (replaceFails) throw new IllegalStateException("database down");
-                calls.add("replacePayload:" + id + ":" + payload);
+            @Override public AgentCommand claimForDelivery(AgentCommand c, Long at) {
+                if (claimFails) throw new IllegalStateException("database down");
+                return stored();
             }
+            @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
                 calls.add("clearWipedForCommand:" + id);
                 return true;
@@ -149,31 +148,20 @@ public class AgentCheckInWipeTest {
     }
 
     @Test
-    public void aDeliveredConfigApplyIsStoredWithoutItsWifiPasswords() {
+    public void aDeliveredConfigApplyCarriesItsWifiPasswords() {
         pendingType = "config.apply";
         pendingPayload = "{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\",\"password\":\"correct horse\"}]}";
+        // The device gets the password; the claim stores the copy without it (AgentCommandDeliveredPasswordsTest).
         List<com.hmdm.rest.json.agent.AgentCommand> delivered = checkIn();
-        // The device gets the password; the stored copy doesn't keep it.
         assertEquals("correct horse", delivered.get(0).getPayload().get("wifiNetworks").get(0).get("password").asText());
-        assertEquals(Collections.singletonList(
-                "replacePayload:9:{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\"}]}"), calls);
     }
 
     @Test
-    public void aConfigApplyIsStillSentWhenStoringItWithoutPasswordsFails() {
+    public void aCommandWhoseClaimFailsIsHeldBackAndTheCheckInStillAnswers() {
         pendingType = "config.apply";
-        pendingPayload = "{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\",\"password\":\"correct horse\"}]}";
-        replaceFails = true;
-        // Claimed means it won't be listed again: this response must carry it.
-        assertEquals(1, checkIn().size());
-    }
-
-    @Test
-    public void aConfigApplyWithoutWifiPasswordsIsStoredAsItIs() {
-        pendingType = "config.apply";
-        pendingPayload = "{\"revision\":\"r1\"}";
-        assertEquals(1, checkIn().size());
-        assertTrue(calls.toString(), calls.isEmpty());
+        claimFails = true;
+        // Not claimed, so still pending: a later check-in delivers it.
+        assertEquals(0, checkIn().size());
     }
 
     @Test

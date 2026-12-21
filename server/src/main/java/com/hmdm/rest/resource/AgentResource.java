@@ -27,7 +27,6 @@ import com.hmdm.rest.json.agent.AgentEnrollRequest;
 import com.hmdm.rest.json.agent.AgentEnrollResponse;
 import com.hmdm.rest.json.agent.AgentProtocol;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
-import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.WindowLimiter;
@@ -79,7 +78,6 @@ public class AgentResource {
 
     /** The factory reset. Delivering it marks the device wiped: it erases itself before it can report. */
     static final String WIPE_COMMAND = "device.wipe";
-    static final String CONFIG_APPLY_COMMAND = "config.apply";
     // A wiped device never checks in again under its old identity, so one that does, this long after its wipe was
     // delivered, didn't erase itself. The grace covers a check-in the agent may still make before the reset starts.
     static final long WIPE_GRACE_MS = 5L * 60L * 1000L;
@@ -598,25 +596,23 @@ public class AgentResource {
             }
             // Atomically claim it so a concurrent check-in can't deliver the same command twice. A payload sent as
             // stored is sent as claimed: a queued config.apply brought up to date since the read above
-            // (ConfigReconciler.refreshQueued) goes out as the row now holds it.
-            AgentCommand claimed = commandDAO.claimForDelivery(stored, now);
+            // (ConfigReconciler.refreshQueued) goes out as the row now holds it. A claim that fails (the database) holds
+            // back only this command: those claimed so far must still go out.
+            AgentCommand claimed;
+            try {
+                claimed = commandDAO.claimForDelivery(stored, now);
+            } catch (DeviceGoneException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                logger.warn("Command {} for device {} held back: {}", stored.getId(), deviceNumber,
+                        e.getClass().getName());
+                continue;
+            }
             if (claimed != null) {
                 if (Objects.equals(stored.getPayload(), read)) {
                     stored.setPayload(claimed.getPayload());
                 }
                 commands.add(toWire(stored));
-                // The device has its configuration's Wi-Fi passwords now: the stored copy leaves them out (a command
-                // is delivered once; the configuration keeps them). Best effort: the commands claimed so far must
-                // still go out.
-                if (CONFIG_APPLY_COMMAND.equals(stored.getType())) {
-                    try {
-                        String withoutPasswords = DesiredWifiNetwork.withoutPasswords(stored.getPayload());
-                        if (withoutPasswords != null) commandDAO.replacePayload(stored.getId(), withoutPasswords);
-                    } catch (RuntimeException e) {
-                        logger.warn("Delivered config.apply {} for device {} still stores its Wi-Fi passwords: {}",
-                                stored.getId(), deviceNumber, e.getClass().getName());
-                    }
-                }
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);
                     logger.info("Device {} received its wipe (command {}): marked wiped", deviceNumber, stored.getId());

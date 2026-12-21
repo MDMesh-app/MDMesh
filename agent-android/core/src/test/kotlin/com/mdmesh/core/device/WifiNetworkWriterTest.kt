@@ -61,8 +61,10 @@ class WifiNetworkWriterTest {
 
     private fun nougat() = WifiNetworkWriter(app, isDeviceOwner = { true }, sdkInt = Build.VERSION_CODES.N_MR1)
 
-    @Test fun `before Android 8, an added network is saved to last a restart`() {
+    @Test fun `before Android 8, an added network lasts a restart once persisted`() {
         nougat().add(WifiNetworkSpec("Office", "wpa", "correct horse"))
+        assertFalse(shadowOf(wifi).wasConfigurationSaved())
+        nougat().persist()
         assertTrue(shadowOf(wifi).wasConfigurationSaved())
     }
 

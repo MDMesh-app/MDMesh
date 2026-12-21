@@ -19,7 +19,10 @@ class WifiNetworkWriter(
     private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
 
-    /** Saves [spec] and returns its network id. A saved network with the same name and security is updated. */
+    /**
+     * Saves [spec] and returns its network id. A saved network with the same name and security is updated. Before
+     * Android 8 it lasts a restart only once [persist] succeeds.
+     */
     @Suppress("DEPRECATION") // see the class doc
     fun add(spec: WifiNetworkSpec): Int {
         val wifi = ownWifi()
@@ -28,7 +31,6 @@ class WifiNetworkWriter(
         check(id != -1) { if (spec.security == WEP) WEP_REFUSED else REFUSED }
         // Before Android 10 a network added by an app starts disabled.
         if (sdkInt < Build.VERSION_CODES.Q) wifi.enableNetwork(id, false)
-        persist()
         return id
     }
 

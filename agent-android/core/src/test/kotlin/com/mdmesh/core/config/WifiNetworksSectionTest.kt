@@ -147,6 +147,19 @@ class WifiNetworksSectionTest {
         assertTrue(store.configWifiNetworks.isEmpty())
     }
 
+    @Test fun `a network Android didn't save fails, and is still the configuration's to remove`() {
+        networks.persistFails = true
+        assertEquals(
+            mapOf(WifiNetworksSection.key("Office") to ConfigOutcome.failed(WifiNetworkWriter.NOT_SAVED)),
+            wifi.applyNetworks(listOf(office)),
+        )
+        assertEquals(setOf("wpa:Office"), store.configWifiNetworks)
+        networks.persistFails = false
+        assertEquals(emptyMap<String, String>(), wifi.applyNetworks(emptyList()))
+        assertTrue(networks.saved.isEmpty())
+        assertTrue(store.configWifiNetworks.isEmpty())
+    }
+
     @Test fun `a refused network fails, WPA3 below Android 11 and a device that can't save are unsupported`() {
         networks.refuse = "Office"
         assertEquals(

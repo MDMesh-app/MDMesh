@@ -23,7 +23,10 @@ interface SavedNetworks {
     /** False on a device without Wi-Fi, or while MDMesh isn't Device Owner: the section is unsupported there. */
     fun canSave(): Boolean
 
-    /** Saves [spec]; a saved network with the same name and security is updated. Throws with a reason. */
+    /**
+     * Saves [spec]; a saved network with the same name and security is updated. Before Android 8 it lasts a restart
+     * only once [persist] succeeds. Throws with a reason.
+     */
     fun save(spec: WifiNetworkSpec)
 
     /** The ids of the saved networks named [ssid] with [security], or null while Android won't list them. */
@@ -71,11 +74,7 @@ class WifiNetworksSection(
             return
         }
         val ours = store.configWifiNetworks.toMutableSet()
-        for (spec in desired) {
-            val outcome = save(spec)
-            outcomes[key(spec.ssid)] = outcome
-            if (outcome == ConfigOutcome.APPLIED) ours += recordOf(spec.ssid, spec.security)
-        }
+        for (spec in desired) outcomes[key(spec.ssid)] = save(spec, ours)
         val listed = desired.map { recordOf(it.ssid, it.security) }.toSet()
         // A network whose replacement (a changed security) didn't save stays, so the device keeps a working one.
         val unsaved = desired.filter { outcomes[key(it.ssid)] != ConfigOutcome.APPLIED }.map { it.ssid }.toSet()
@@ -92,10 +91,15 @@ class WifiNetworksSection(
         store.configWifiNetworks = ours
     }
 
-    private fun save(spec: WifiNetworkSpec): String {
+    /** Saves [spec], recorded in [ours] once Android has it: even one it didn't save to last a restart is ours. */
+    private fun save(spec: WifiNetworkSpec, ours: MutableSet<String>): String {
         if (spec.security == WifiNetworkWriter.WPA3 && sdkInt < Build.VERSION_CODES.R) return ConfigOutcome.UNSUPPORTED
-        return runCatching { networks.save(spec); ConfigOutcome.APPLIED }
-            .getOrElse { ConfigOutcome.failed(it.message ?: "saving ${spec.ssid}") }
+        return runCatching {
+            networks.save(spec)
+            ours += recordOf(spec.ssid, spec.security)
+            networks.persist()
+            ConfigOutcome.APPLIED
+        }.getOrElse { ConfigOutcome.failed(it.message ?: "saving ${spec.ssid}") }
     }
 
     /** Null once the network is gone, else why it is still there. */

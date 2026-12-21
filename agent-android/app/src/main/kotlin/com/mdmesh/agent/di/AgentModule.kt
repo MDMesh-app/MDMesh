@@ -544,8 +544,11 @@ object AgentModule {
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
         savedNetworks: SavedNetworks,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, savedNetworks), userSetup)
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies, kiosk, store,
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, savedNetworks),
+        userSetup,
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

@@ -93,7 +93,8 @@ class ConfigSectionContractTest {
     }
 
     @Test fun `the sections run as location, connectivity, app permissions, then Wi-Fi networks`() {
-        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls(), NoSavedNetworks)
+        val sections =
+            standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls(), NoSavedNetworks)
         assertEquals(listOf("location", "connectivity", "appPermissions", "wifiNetworks"), sections.map { it.name })
     }
 

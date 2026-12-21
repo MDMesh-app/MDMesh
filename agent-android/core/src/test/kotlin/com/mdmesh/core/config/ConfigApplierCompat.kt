@@ -25,7 +25,8 @@ fun ConfigApplier(
     savedNetworks: SavedNetworks = NoSavedNetworks,
 ): ConfigApplier = ConfigApplier(
     toggles, kiosk, store,
-    standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock, installs, savedNetworks), userSetup,
+    standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock, installs, savedNetworks),
+    userSetup,
 )
 
 /** A device that can't save Wi-Fi networks: the section reports them unsupported and calls nothing else. */

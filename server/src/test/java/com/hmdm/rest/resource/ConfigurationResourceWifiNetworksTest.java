@@ -3,6 +3,7 @@ package com.hmdm.rest.resource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.hmdm.persistence.domain.Configuration;
+import com.hmdm.rest.json.Response;
 import org.junit.Test;
 
 import javax.ws.rs.BadRequestException;
@@ -44,8 +45,10 @@ public class ConfigurationResourceWifiNetworksTest {
             ConfigurationResource.validateWifiNetworks(saving("[{\"ssid\":\"Depot\",\"security\":\"wpa\",\"password\":\"short\"}]"));
             fail("taken");
         } catch (BadRequestException e) {
-            assertEquals("wifiNetworks: a WPA password must be 8 to 63 printable ASCII characters, or 64 hex digits",
-                    e.getMessage());
+            // In the usual ERROR envelope, so the console shows why.
+            Response body = (Response) e.getResponse().getEntity();
+            assertEquals("ERROR wifiNetworks: a WPA password must be 8 to 63 printable ASCII characters, or 64 hex digits",
+                    body.getStatus() + " " + body.getMessage());
         }
     }
 }

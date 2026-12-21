@@ -386,7 +386,7 @@ public class ConfigurationResource {
         try {
             networks = DesiredWifiNetwork.read(configuration.getWifiNetworks());
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("wifiNetworks: " + e.getMessage());
+            throw badRequest("wifiNetworks: " + e.getMessage());
         }
         if (networks != null) configuration.setWifiNetworks(WIFI_JSON.valueToTree(networks));
     }

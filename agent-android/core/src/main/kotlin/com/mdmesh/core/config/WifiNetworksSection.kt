@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiConfiguration.GroupCipher
 import android.net.wifi.WifiConfiguration.KeyMgmt
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -139,7 +141,7 @@ class AndroidSavedNetworks(
             PackageManager.PERMISSION_GRANTED && lm != null && LocationManagerCompat.isLocationEnabled(lm)
         return if (canList) {
             wifi?.configuredNetworks.orEmpty()
-                .filter { unquote(it.SSID.orEmpty()) == ssid && securityOf(it.allowedKeyManagement) == security }
+                .filter { unquote(it.SSID.orEmpty()) == ssid && securityOf(it) == security }
                 .map { it.networkId }
         } else {
             null
@@ -157,14 +159,25 @@ class AndroidSavedNetworks(
         fun unquote(ssid: String): String =
             if (ssid.length >= 2 && ssid.startsWith('"') && ssid.endsWith('"')) ssid.drop(1).dropLast(1) else ssid
 
-        /** As WifiNetworkWriter saves them: PSK is `wpa` (also a WPA2/WPA3 transition network), SAE alone `wpa3`. */
-        @Suppress("DEPRECATION") // KeyMgmt bits: still how Android reports a saved network's security
+        /**
+         * As WifiNetworkWriter saves them: PSK is `wpa` (also a WPA2/WPA3 transition network), SAE alone `wpa3`. WEP
+         * has the open key management too, so a network with a WEP key or WEP ciphers is `wep` (Android lists its keys
+         * masked, not missing).
+         */
+        @Suppress("DEPRECATION") // KeyMgmt bits and WEP fields: still how Android reports a saved network's security
         @SuppressLint("InlinedApi") // int constants: on older Android the bit is simply never set
-        fun securityOf(keyMgmt: java.util.BitSet): String = when {
-            keyMgmt.get(KeyMgmt.WPA_PSK) -> WifiNetworkWriter.WPA
-            keyMgmt.get(KeyMgmt.SAE) -> WifiNetworkWriter.WPA3
-            keyMgmt.isEmpty || keyMgmt.get(KeyMgmt.NONE) -> WifiNetworkWriter.OPEN
-            else -> "other"
+        fun securityOf(network: WifiConfiguration): String {
+            val keyMgmt = network.allowedKeyManagement
+            val ciphers = network.allowedGroupCiphers
+            val wep = network.wepKeys.orEmpty().any { it != null } ||
+                ciphers.get(GroupCipher.WEP40) || ciphers.get(GroupCipher.WEP104)
+            return when {
+                keyMgmt.get(KeyMgmt.WPA_PSK) -> WifiNetworkWriter.WPA
+                keyMgmt.get(KeyMgmt.SAE) -> WifiNetworkWriter.WPA3
+                (keyMgmt.isEmpty || keyMgmt.get(KeyMgmt.NONE)) && wep -> WifiNetworkWriter.WEP
+                keyMgmt.isEmpty || keyMgmt.get(KeyMgmt.NONE) -> WifiNetworkWriter.OPEN
+                else -> "other"
+            }
         }
     }
 }

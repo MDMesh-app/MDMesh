@@ -138,14 +138,33 @@ class WifiNetworksSectionTest {
         val id = writer.add(office)
         writer.add(guest)
         writer.add(WifiNetworkSpec("Lab", "wpa3", "lab-passphrase"))
+        writer.add(WifiNetworkSpec("Old", "wep", "abcde"))
 
         shadowOf(lm).setLocationEnabled(true)
         assertEquals(listOf(id), android.find("Office", "wpa"))
         assertEquals(emptyList<Int>(), android.find("Office", "open"))
         assertEquals(1, android.find("Guest", "open")?.size)
         assertEquals(1, android.find("Lab", "wpa3")?.size)
+        assertEquals(1, android.find("Old", "wep")?.size)
+        assertEquals(emptyList<Int>(), android.find("Old", "open"))
         shadowOf(lm).setLocationEnabled(false)
         assertNull(android.find("Office", "wpa"))
         assertFalse(AndroidSavedNetworks(app, writer, isDeviceOwner = { false }).canSave())
+    }
+
+    @Test fun `on Android, a WEP network the configuration no longer lists is removed`() {
+        val app: Application = ApplicationProvider.getApplicationContext()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setLocationEnabled(true)
+        val writer = WifiNetworkWriter(app, isDeviceOwner = { true })
+        val android = AndroidSavedNetworks(app, writer, isDeviceOwner = { true })
+        val section = WifiNetworksSection(android, store, sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+        val old = WifiNetworkSpec("Old", "wep", "abcde")
+
+        assertEquals(ConfigOutcome.APPLIED, section.applyNetworks(listOf(old))[WifiNetworksSection.key("Old")])
+        assertEquals(1, android.find("Old", "wep")?.size)
+        section.applyNetworks(emptyList())
+        assertEquals(emptyList<Int>(), android.find("Old", "wep"))
+        assertTrue(store.configWifiNetworks.isEmpty())
     }
 }

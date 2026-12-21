@@ -21,12 +21,13 @@ object UnsupportedSystemSettings : SystemSettings {
     override fun setAutoTimeZone(): PolicyOutcome = PolicyOutcome.Unsupported
 }
 
-/** Device Owner implementation: the screen timeout and a fixed time zone need Android 9 (API 28). */
+/** Device Owner implementation, for Android 9 (API 28) and later. */
 class DeviceOwnerSystemSettings(private val handle: DpmHandle) : SystemSettings {
-    private val ownsDevice get() = handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
+    private val supported
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
 
     override fun setScreenTimeout(seconds: Int): PolicyOutcome {
-        if (!ownsDevice || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return PolicyOutcome.Unsupported
+        if (!supported) return PolicyOutcome.Unsupported
         return runCatching {
             handle.dpm.setSystemSetting(handle.admin, Settings.System.SCREEN_OFF_TIMEOUT, (seconds * MILLIS).toString())
             PolicyOutcome.Applied
@@ -34,7 +35,7 @@ class DeviceOwnerSystemSettings(private val handle: DpmHandle) : SystemSettings 
     }
 
     override fun setTimeZone(zoneId: String): PolicyOutcome {
-        if (!ownsDevice || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return PolicyOutcome.Unsupported
+        if (!supported) return PolicyOutcome.Unsupported
         return runCatching {
             autoTimeZone(false)
             if (handle.dpm.setTimeZone(handle.admin, zoneId)) {
@@ -44,7 +45,7 @@ class DeviceOwnerSystemSettings(private val handle: DpmHandle) : SystemSettings 
     }
 
     override fun setAutoTimeZone(): PolicyOutcome {
-        if (!ownsDevice) return PolicyOutcome.Unsupported
+        if (!supported) return PolicyOutcome.Unsupported
         return runCatching { autoTimeZone(true); PolicyOutcome.Applied }
             .getOrElse { PolicyOutcome.Failed(it.message ?: "automatic time zone") }
     }

@@ -55,5 +55,5 @@ provisioning, after the process started), and that instance is then kept. Consum
 `registry::togglePolicies` and read it once per operation; never inject or store the resulting map.
 
 A `config.apply` section that isn't an on/off toggle (location, connectivity, system, app permissions) is an agent
-`ConfigSection` in `:core` (`core/config/ConfigSection.kt`), listed once in `standardSections`. The system section's writes (`SystemSettings`: screen timeout, time zone)
-are in `:policy` like every other `DevicePolicyManager` call.
+`ConfigSection` in `:core` (`core/config/ConfigSection.kt`), listed once in `standardSections`. The system
+section's writes (screen timeout, time zone) are in `SystemSettings` here.

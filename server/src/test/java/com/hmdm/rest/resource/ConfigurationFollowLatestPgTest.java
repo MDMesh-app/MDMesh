@@ -96,8 +96,19 @@ public class ConfigurationFollowLatestPgTest {
     @Test
     public void aNewVersionLeavesAnAppSetToRemoveAndItsMainAndContentApp() throws Exception {
         int id = configuration("removes", true, 2);
+        int installs = configuration("installs", true, 1);
         newVersion();
         assertEquals(v1 + "|" + v1 + "|" + v1, stored(id));
+        assertEquals("another configuration's Remove holds nothing back", v2 + "|" + v2 + "|" + v2, stored(installs));
+    }
+
+    @Test
+    public void anotherVersionSetToRemoveDoesNotHoldTheMainAndContentApp() throws Exception {
+        int id = configuration("replaces", true, 1);
+        int old = DB.scalar("INSERT INTO applicationVersions (applicationId, version) VALUES (" + app + ", '0.9') RETURNING id");
+        link(id, old, 2);
+        newVersion();
+        assertEquals(old + "," + v2 + "|" + v2 + "|" + v2, stored(id));
     }
 
     // ---------------------------------------------------------------------------------------------------- helpers
@@ -105,12 +116,16 @@ public class ConfigurationFollowLatestPgTest {
     /** A kiosk configuration with the app on version 1.0 as its link (with that action), main and content app. */
     private int configuration(String name, boolean follow, int action) throws Exception {
         int id = DB.configuration(customer, name);
-        DB.sql("INSERT INTO configurationApplications (configurationId, applicationId, applicationVersionId, action, "
-                        + "remove, showIcon) VALUES (" + id + ", " + app + ", " + v1 + ", " + action + ", "
-                        + (action == 2) + ", true)",
-                "UPDATE configurations SET autoUpdate = " + follow + ", kioskMode = true, mainAppId = " + v1
-                        + ", contentAppId = " + v1 + ", scheduleAppUpdate = false WHERE id = " + id);
+        link(id, v1, action);
+        DB.sql("UPDATE configurations SET autoUpdate = " + follow + ", kioskMode = true, mainAppId = " + v1
+                + ", contentAppId = " + v1 + ", scheduleAppUpdate = false WHERE id = " + id);
         return id;
+    }
+
+    private void link(int configuration, int version, int action) throws Exception {
+        DB.sql("INSERT INTO configurationApplications (configurationId, applicationId, applicationVersionId, action, "
+                + "remove, showIcon) VALUES (" + configuration + ", " + app + ", " + version + ", " + action + ", "
+                + (action == 2) + ", true)");
     }
 
     /** What the console holds once the editor is open: GET /{id} with the app list from GET /applications/{id}. */
@@ -136,9 +151,10 @@ public class ConfigurationFollowLatestPgTest {
         assertEquals(r.getMessage(), Response.ResponseStatus.OK, r.getStatus());
     }
 
-    /** The link's version, the main app and the content app. */
+    /** The versions of the links, the main app and the content app. */
     private static String stored(int id) throws Exception {
-        return DB.text("SELECT (SELECT string_agg(applicationVersionId::text, ',') FROM configurationApplications "
+        return DB.text("SELECT (SELECT string_agg(applicationVersionId::text, ',' "
+                + "ORDER BY applicationVersionId) FROM configurationApplications "
                 + "WHERE configurationId = c.id) || '|' || COALESCE(mainAppId::text, 'none') || '|' || "
                 + "COALESCE(contentAppId::text, 'none') FROM configurations c WHERE id = " + id);
     }

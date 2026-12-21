@@ -393,7 +393,7 @@ public interface ApplicationMapper {
             "            AND applicationVersions.applicationId = #{appId}) " +
             "AND NOT EXISTS (SELECT 1 FROM configurationApplications ca " +
             "                WHERE ca.configurationId = configurations.id " +
-            "                AND ca.applicationId = #{appId} AND ca.action = 2)")
+            "                AND ca.applicationVersionId = configurations.mainAppId AND ca.action = 2)")
     int autoUpdateConfigurationsMainApplication(@Param("appId") Integer applicationId,
                                                 @Param("newId") Integer newAppVersionId);
 
@@ -470,7 +470,7 @@ public interface ApplicationMapper {
             "            AND applicationVersions.applicationId = #{appId}) " +
             "AND NOT EXISTS (SELECT 1 FROM configurationApplications ca " +
             "                WHERE ca.configurationId = configurations.id " +
-            "                AND ca.applicationId = #{appId} AND ca.action = 2)")
+            "                AND ca.applicationVersionId = configurations.contentAppId AND ca.action = 2)")
     int autoUpdateConfigurationsContentApplication(@Param("appId") Integer applicationId,
                                                    @Param("newId") Integer newAppVersionId);
 

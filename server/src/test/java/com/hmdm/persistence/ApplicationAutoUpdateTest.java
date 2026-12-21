@@ -81,7 +81,9 @@ public class ApplicationAutoUpdateTest {
             String sql = Fakes.sqlOf(ApplicationMapper.class, m).replaceAll("\\s+", " ").toLowerCase();
             assertTrue(m + ": " + sql, sql.contains("configurations.autoupdate is true"));
             if (!m.equals("autoUpdateConfigurationsApplication")) {
-                assertTrue(m + ": " + sql, sql.contains("ca.action = 2"));
+                String reference = m.contains("Main") ? "mainappid" : "contentappid";
+                assertTrue(m + ": " + sql, sql.contains("ca.configurationid = configurations.id "
+                        + "and ca.applicationversionid = configurations." + reference + " and ca.action = 2"));
             }
         }
         String links = Fakes.sqlOf(ApplicationMapper.class, "autoUpdateConfigurationsApplication")

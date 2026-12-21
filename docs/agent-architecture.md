@@ -137,7 +137,8 @@ agents use both colours as sent.
   and show as out of sync while the configuration has a rule.
 - **1.13:** the `organization` section (`organizationName`, `organizationSupportMessage`, `organizationLockScreenInfo`),
   set as Device Owner with `setOrganizationName`, `setShortSupportMessage` and `setDeviceOwnerLockScreenInfo`; the
-  agent advertises it as `device.organization`. Each field is one outcome key, `organization.<field>`. A field that is
+  agent advertises it as `device.organization`. Each field is one outcome key, `organization.<field>`; the name needs
+  Android 8 (API 26) and is `unsupported` below it. A field that is
   empty or NULL is not sent: nothing is set, and one an earlier delivered or saved document set is cleared (the same
   convention as a policy that becomes not managed). A failed clear is retried with the next document. The lock screen
   text is the one `device.lockscreenMessage` writes, so a command's message lasts until the next apply, which sets the

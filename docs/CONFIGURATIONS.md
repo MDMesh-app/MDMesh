@@ -88,13 +88,13 @@ its next check-in, usually within 10 minutes, and Sync now says so. Set Always-o
 commands at once.
 
 **Organization name**, **Support message** and **Lock screen text** (agent 0.7.0, Device Owner) say who manages the
-device. Android shows the name in Settings and the quick settings footer ("This device is managed by …", and
-otherwise only "your organization"), and the support message when someone taps a setting you have blocked. The name
-holds up to 100 characters, the other two up to 200. Leave a field empty and MDMesh doesn't manage it: the device keeps
-what it has, but a value this configuration set earlier is cleared. **Lock screen text** is the text the Set
-lock-screen message command puts on the lock screen, so the two share one place on the device. The configuration's text
-replaces a command's message when the device next applies the configuration (a change to it, a restart or an agent
-update). A message set on a device whose configuration has no lock screen text stays.
+device. Android shows the name in Settings and the quick settings footer ("This device is managed by …", and otherwise
+only "your organization"), and the support message when someone taps a setting you have blocked. The name needs Android
+8 or later. It holds up to 100 characters, the other two up to 200. Leave a field empty and MDMesh doesn't manage it:
+the device keeps what it has, but a value this configuration set earlier is cleared. **Lock screen text** is the text
+the Set lock-screen message command puts on the lock screen, so the two share one place on the device. The
+configuration's text replaces a command's message when the device next applies the configuration (a change to it, a
+restart or an agent update). A message set on a device whose configuration has no lock screen text stays.
 
 ### Enrollment
 

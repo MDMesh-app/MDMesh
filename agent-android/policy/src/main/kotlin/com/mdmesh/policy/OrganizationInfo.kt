@@ -28,8 +28,9 @@ object UnsupportedOrganizationInfo : OrganizationInfo {
 /** Device Owner implementation: `DevicePolicyManager`'s organization name, support message and lock screen info. */
 class DeviceOwnerOrganizationInfo(private val handle: DpmHandle) : OrganizationInfo {
     override fun set(field: String, value: String?): PolicyOutcome {
-        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-            handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
+        // Android 7 lets only a profile owner set the name.
+        val minSdk = if (field == OrganizationInfo.NAME) Build.VERSION_CODES.O else Build.VERSION_CODES.N
+        val supported = Build.VERSION.SDK_INT >= minSdk && handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
         return if (!supported) {
             PolicyOutcome.Unsupported
         } else {

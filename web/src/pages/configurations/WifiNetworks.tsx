@@ -31,7 +31,7 @@ const messages = defineMessages({
   help: {
     id: 'config.wifiNetworks.help',
     defaultMessage:
-      'Saved on every device, which joins them when in range. Taken off this list, a network is removed from the devices; networks people saved themselves stay.',
+      'Saved on every device, which joins them when in range. Taken off this list, a network is removed from the devices; networks people saved themselves stay, unless this list had one with the same name and security.',
   },
   empty: { id: 'config.wifiNetworks.empty', defaultMessage: 'None. Networks people saved on a device stay.' },
   add: { id: 'config.wifiNetworks.add', defaultMessage: 'Add network' },

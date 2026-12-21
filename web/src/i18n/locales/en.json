@@ -94,7 +94,7 @@
     "defaultMessage": "None. Networks people saved on a device stay."
   },
   "config.wifiNetworks.help": {
-    "defaultMessage": "Saved on every device, which joins them when in range. Taken off this list, a network is removed from the devices; networks people saved themselves stay."
+    "defaultMessage": "Saved on every device, which joins them when in range. Taken off this list, a network is removed from the devices; networks people saved themselves stay, unless this list had one with the same name and security."
   },
   "config.wifiNetworks.hidden": {
     "defaultMessage": "Hidden network (doesn’t broadcast its name)"

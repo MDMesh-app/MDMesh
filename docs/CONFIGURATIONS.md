@@ -42,10 +42,13 @@ the install instead (agent 0.7.0 or later): once its installs end, it applies th
 check-in, so the rules show as applied, or failed if the install failed.
 
 **Follow latest versions** (off by default) moves the apps in this configuration to a version the moment it becomes the
-app's latest in the library, whether it is uploaded in the console, added through the API or the latest is deleted.
-Apps set to Remove stay as they are. Each device installs the new version at its next check-in, as after a manual
-version change. Turn it off to pin a configuration to the versions it has. A
-new version of a shared app from your provider moves every configuration that follows.
+app's latest in the library, whether it is uploaded in the console or added through the API. Apps set to Remove stay as
+they are. While it is on, a save that sends the app list keeps them on the latest version, whatever version it sends.
+Each device installs the new version of an app set to Install at its next check-in, as after a manual version change.
+A device whose agent can't install silently is skipped, and an APK without a SHA-256 is recorded as a failed install.
+Turn it off to pin a configuration to the versions it has. A new version of a shared app from your provider moves every
+configuration that follows. Deleting a version is refused while a configuration uses it: remove it from every
+configuration first.
 
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).

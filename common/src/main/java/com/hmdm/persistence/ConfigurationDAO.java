@@ -142,6 +142,11 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         insertRecord(config, configuration -> {
             this.mapper.insertConfiguration(configuration);
             insertApplications(configuration);
+            if (configuration.isAutoUpdate()) {
+                // Its apps went in on the latest version: the main and content app follow them, as on update.
+                this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());
+                this.applicationMapper.recheckConfigurationContentApplication(configuration.getId());
+            }
             if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
             }

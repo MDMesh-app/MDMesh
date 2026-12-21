@@ -58,7 +58,7 @@ public class Configuration implements CustomerData, Serializable {
     private List<Application> applications;
     @ApiModelProperty(hidden = true)
     private int customerId;
-    @ApiModelProperty("When on, a new latest version of an app in this configuration replaces the version it uses")
+    @ApiModelProperty("When on, a new latest version of an app in this configuration replaces the version it uses, and a save keeps its apps (other than Remove) on the latest version, whatever usedVersionId it sends")
     private boolean autoUpdate;
     @ApiModelProperty("A flag indicating if status bar is locked")
     private boolean blockStatusBar;

@@ -1,5 +1,6 @@
 package com.mdmesh.core.device
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
@@ -100,6 +101,7 @@ class WifiNetworkWriter(
 
         /** The platform form of a [spec] that passed [problem]. */
         @Suppress("DEPRECATION") // the key fields are the only way to set a network's key
+        @SuppressLint("NewApi") // sdkInt is Build.VERSION.SDK_INT; only tests pass another
         fun configurationOf(spec: WifiNetworkSpec, sdkInt: Int): WifiConfiguration = WifiConfiguration().apply {
             SSID = quoted(spec.ssid)
             hiddenSSID = spec.hidden

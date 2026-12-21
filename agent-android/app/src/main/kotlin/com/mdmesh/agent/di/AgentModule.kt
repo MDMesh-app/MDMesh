@@ -244,12 +244,14 @@ object AgentModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityCollector(
         @ApplicationContext context: Context,
         registry: CapabilityRegistry,
         remoteTierDetector: RemoteControlTierDetector,
         oemAdapter: OemAdapter,
         handle: DpmHandle,
+        savedNetworks: SavedNetworks,
     ): CapabilityCollector {
         return CapabilityCollector(
             agentVersion = BuildConfig.VERSION_NAME,
@@ -264,6 +266,8 @@ object AgentModule {
             // the server's capability gate won't queue an app.install we can't perform.
             deviceOwnerAppManagementKeys = AppManagement.DEVICE_OWNER_KEYS,
             deviceActionKeys = DeviceAction.ADVERTISED_KEYS,
+            // Without Device Owner or Wi-Fi the server keeps the Wi-Fi networks back, and the device shows unsynced.
+            canSaveWifiNetworks = savedNetworks::canSave,
         )
     }
 

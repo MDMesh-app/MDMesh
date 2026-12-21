@@ -51,7 +51,10 @@ object DeviceAction {
     const val KIOSK_CLEAR_PIN_LOCKOUT = "kiosk.clearPinLockout"
     const val KIOSK_CLEAR_PIN_LOCKOUT_KEY = "kioskClearPinLockout"
 
-    /** Device key advertised when the agent applies config.apply's `wifiNetworks` section (protocol 1.13). */
+    /**
+     * Device key advertised while the agent can apply config.apply's `wifiNetworks` section (protocol 1.13): it is
+     * Device Owner and the device has Wi-Fi.
+     */
     const val CONFIG_WIFI_NETWORKS_KEY = "configWifiNetworks"
 
     /** Keys (after the `device.` prefix) advertised in `capabilities.device`. */

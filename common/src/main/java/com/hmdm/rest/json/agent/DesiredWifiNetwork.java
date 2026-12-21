@@ -38,7 +38,7 @@ public class DesiredWifiNetwork {
     private static final Pattern WEP_KEY = Pattern.compile("[ -~]{5}|[ -~]{13}|[0-9A-Fa-f]{10}|[0-9A-Fa-f]{26}");
 
     private String ssid;
-    /** open, wep, wpa (WPA/WPA2 Personal) or wpa3 (WPA3 Personal, Android 11+). */
+    /** open, wep, wpa (WPA/WPA2 Personal) or wpa3 (WPA3 Personal, Android 11 or later). */
     private String security;
     /** None for an open network. */
     private String password;

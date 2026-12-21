@@ -154,7 +154,7 @@
     "defaultMessage": "WPA/WPA2 Personal"
   },
   "config.wifiNetworks.security.wpa3": {
-    "defaultMessage": "WPA3 Personal (Android 11+)"
+    "defaultMessage": "WPA3 Personal (Android 11 or later)"
   },
   "config.wifiNetworks.short.open": {
     "defaultMessage": "Open"

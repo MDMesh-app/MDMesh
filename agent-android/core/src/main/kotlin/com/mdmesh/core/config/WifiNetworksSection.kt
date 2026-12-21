@@ -141,13 +141,8 @@ class AndroidSavedNetworks(
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         val canList = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED && lm != null && LocationManagerCompat.isLocationEnabled(lm)
-        return if (canList) {
-            wifi?.configuredNetworks.orEmpty()
-                .filter { unquote(it.SSID.orEmpty()) == ssid && securityOf(it) == security }
-                .map { it.networkId }
-        } else {
-            null
-        }
+        val all = if (canList) wifi?.configuredNetworks else null // no list is never "none saved"
+        return all?.filter { unquote(it.SSID.orEmpty()) == ssid && securityOf(it) == security }?.map { it.networkId }
     }
 
     override fun remove(networkId: Int) = writer.remove(networkId)

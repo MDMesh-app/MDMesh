@@ -151,7 +151,7 @@ class WifiNetworksSectionTest {
     private fun wifiManager(app: Application) = app.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
     @Suppress("DEPRECATION") // see wifiManager
-    @Test fun `on Android, finds a saved network by name and security only while Location is on`() {
+    @Test fun `on Android, finds a saved network by name and security only while Android lists them`() {
         val app: Application = ApplicationProvider.getApplicationContext()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -181,6 +181,9 @@ class WifiNetworksSectionTest {
         assertEquals(1, android.find("Cafe", "open")?.size)
         assertEquals(emptyList<Int>(), android.find("Cafe", "wep"))
         shadowOf(lm).setLocationEnabled(false)
+        assertNull(android.find("Office", "wpa"))
+        shadowOf(lm).setLocationEnabled(true)
+        shadowOf(app).setSystemService(Context.WIFI_SERVICE, null) // no list from Android
         assertNull(android.find("Office", "wpa"))
         assertFalse(AndroidSavedNetworks(app, writer, isDeviceOwner = { false }).canSave())
     }

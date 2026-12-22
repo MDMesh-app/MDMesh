@@ -14,7 +14,6 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.mybatis.guice.transactional.Transactional;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -132,12 +131,8 @@ public class DisabledPluginsWriteTest {
 
     /** Runs the call as mybatis-guice would: in a transaction when the production method is {@code @Transactional}. */
     private <T> T inTransactionIf(Class<?> type, String method, Supplier<T> call, Class<?>... params) {
-        try {
-            if (!type.getMethod(method, params).isAnnotationPresent(Transactional.class)) {
-                return call.get();
-            }
-        } catch (NoSuchMethodException e) {
-            throw new AssertionError(e);
+        if (!Fakes.isTransactional(type, method, params)) {
+            return call.get();
         }
         if (depth++ > 0) {
             try {

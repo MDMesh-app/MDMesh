@@ -289,7 +289,9 @@ stack was started some other way (`docker compose up -d`),
 the postgres container refuses to start next to the PostgreSQL 14 volume and logs why, and the server waits for it:
 it never starts on an empty database.
 
-**Going back to 14** (what was written since is not carried over):
+**Going back to 14** (what was written since is not carried over). This needs the PostgreSQL 14 volume (`pgdata`) with
+the data it had when you moved. If you have removed it (Afterwards, below), don't go back this way: 14 would start on an
+empty database.
 
 - Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
 - From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.

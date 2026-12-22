@@ -472,6 +472,10 @@ docker compose exec -T postgres pg_dump -U mdmesh -Fc mdmesh > mdmesh-pre-upgrad
 To go back to it, follow these steps in order. For one of setup.sh's dumps, use its `backups/…` file in place of
 `mdmesh-pre-upgrade.dump`.
 
+**From 0.7.0 or later back to 0.6.x, don't use these steps** if the database has moved to PostgreSQL 18. 0.6.x runs
+PostgreSQL 14 on its own volume, so it would not see what step 2 restores. Follow **Going back to 14** in
+[PostgreSQL 18](UPGRADING.md#postgresql-18) instead.
+
 1. Stop the server:
 
    ```bash

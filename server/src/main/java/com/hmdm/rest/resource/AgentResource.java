@@ -596,8 +596,18 @@ public class AgentResource {
             }
             // Atomically claim it so a concurrent check-in can't deliver the same command twice. A payload sent as
             // stored is sent as claimed: a queued config.apply brought up to date since the read above
-            // (ConfigReconciler.refreshQueued) goes out as the row now holds it.
-            AgentCommand claimed = commandDAO.claimForDelivery(stored, now);
+            // (ConfigReconciler.refreshQueued) goes out as the row now holds it. A claim that fails (the database) holds
+            // back only this command: those claimed so far must still go out.
+            AgentCommand claimed;
+            try {
+                claimed = commandDAO.claimForDelivery(stored, now);
+            } catch (DeviceGoneException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                logger.warn("Command {} for device {} held back: {}", stored.getId(), deviceNumber,
+                        e.getClass().getName());
+                continue;
+            }
             if (claimed != null) {
                 if (Objects.equals(stored.getPayload(), read)) {
                     stored.setPayload(claimed.getPayload());

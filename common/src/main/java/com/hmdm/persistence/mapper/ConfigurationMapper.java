@@ -155,7 +155,9 @@ public interface ConfigurationMapper {
             "backgroundImageFocalX=#{backgroundImageFocalX}, " +
             "backgroundImageFocalY=#{backgroundImageFocalY}, " +
             // Left out (null), the stored extensions stay: a client that doesn't know them can't wipe them.
-            "extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions) " +
+            "extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions), " +
+            // The same for the Wi-Fi networks, with their passwords.
+            "wifiNetworks=COALESCE(CAST(#{wifiNetworks} AS jsonb), wifiNetworks) " +
             "WHERE id=#{id}"})
     void updateConfiguration(Configuration configuration);
 

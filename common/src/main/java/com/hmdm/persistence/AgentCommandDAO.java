@@ -14,6 +14,7 @@ import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import com.hmdm.security.Actor;
 
 import java.util.Collections;
@@ -134,6 +135,10 @@ public class AgentCommandDAO {
      * foreign key check would), then the command's row: a device delete takes them in the same order (the device, then
      * its commands by cascade), so the two can't deadlock. A delete in progress is waited for.</p>
      *
+     * <p>A config.apply's stored copy leaves out its Wi-Fi passwords in the same commit: the device gets them with
+     * this delivery (a command is delivered once), and the configuration keeps them. The row as claimed, which this
+     * returns, still has them.</p>
+     *
      * @return the row as claimed (see {@link #claimForDelivery(Integer, Long)}), or null when another caller claimed it
      * @throws DeviceGoneException the device was deleted meanwhile
      */
@@ -146,6 +151,10 @@ public class AgentCommandDAO {
         if (claimed != null && changesKiosk(command.getType())) {
             DeviceGoneException.guard(command.getDeviceNumber(),
                     () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt, command.getId()));
+        }
+        if (claimed != null && "config.apply".equals(command.getType())) {
+            String withoutPasswords = DesiredWifiNetwork.withoutPasswords(claimed.getPayload());
+            if (withoutPasswords != null) mapper.replacePayload(command.getId(), withoutPasswords);
         }
         return claimed;
     }

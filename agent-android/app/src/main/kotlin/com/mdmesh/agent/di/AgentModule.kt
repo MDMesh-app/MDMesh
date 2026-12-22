@@ -34,7 +34,9 @@ import com.mdmesh.core.command.handlers.DevicePowerModeHandler
 import com.mdmesh.core.command.handlers.DeviceRingStopHandler
 import com.mdmesh.core.command.handlers.DeviceWipeHandler
 import com.mdmesh.core.command.handlers.DpmWipeTarget
+import com.mdmesh.core.config.AndroidSavedNetworks
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.config.SavedNetworks
 import com.mdmesh.core.config.standardSections
 import com.mdmesh.core.location.LocationModeStore
 import com.mdmesh.core.power.PowerModeStore
@@ -53,6 +55,7 @@ import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
+import com.mdmesh.core.device.WifiNetworkWriter
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.sync.LastCheckIn
@@ -241,12 +244,14 @@ object AgentModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityCollector(
         @ApplicationContext context: Context,
         registry: CapabilityRegistry,
         remoteTierDetector: RemoteControlTierDetector,
         oemAdapter: OemAdapter,
         handle: DpmHandle,
+        savedNetworks: SavedNetworks,
     ): CapabilityCollector {
         return CapabilityCollector(
             agentVersion = BuildConfig.VERSION_NAME,
@@ -261,6 +266,8 @@ object AgentModule {
             // the server's capability gate won't queue an app.install we can't perform.
             deviceOwnerAppManagementKeys = AppManagement.DEVICE_OWNER_KEYS,
             deviceActionKeys = DeviceAction.ADVERTISED_KEYS,
+            // Without Device Owner or Wi-Fi the server keeps the Wi-Fi networks back, and the device shows unsynced.
+            canSaveWifiNetworks = savedNetworks::canSave,
         )
     }
 
@@ -540,8 +547,12 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        savedNetworks: SavedNetworks,
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies, kiosk, store,
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, savedNetworks),
+        userSetup,
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides
@@ -552,6 +563,13 @@ object AgentModule {
     @Singleton
     fun provideAppRuntimePermissions(@ApplicationContext context: Context, handle: DpmHandle): AppRuntimePermissions =
         DeviceOwnerAppRuntimePermissions(context, handle)
+
+    @Provides
+    @Singleton
+    fun provideSavedNetworks(@ApplicationContext context: Context, handle: DpmHandle): SavedNetworks {
+        val isDeviceOwner = { handle.dpm.isDeviceOwnerApp(context.packageName) }
+        return AndroidSavedNetworks(context, WifiNetworkWriter(context, isDeviceOwner), isDeviceOwner)
+    }
 
     @Provides
     @IntoSet

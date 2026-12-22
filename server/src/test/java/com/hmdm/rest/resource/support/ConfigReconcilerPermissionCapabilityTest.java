@@ -12,6 +12,8 @@ import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.Fakes.FakeMapper;
 import com.hmdm.util.DesiredConfigBuilder;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -24,7 +26,10 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/** Ensures a pre-runtime-permissions agent cannot acknowledge a document section it never received. */
+/**
+ * Ensures an agent without app runtime permissions or configuration Wi-Fi networks cannot acknowledge a document
+ * section it never received.
+ */
 public class ConfigReconcilerPermissionCapabilityTest {
     private static final class FakeUnsecureDAO extends UnsecureDAO {
         final Configuration configuration;
@@ -45,13 +50,28 @@ public class ConfigReconcilerPermissionCapabilityTest {
     }
 
     private static ConfigReconciler reconciler(List<ManagedAppPermission> rules) {
-        return reconciler(rules, null);
+        return reconciler(rules, null, null);
     }
 
     private static ConfigReconciler reconciler(List<ManagedAppPermission> rules, AgentCommandDAO commands) {
+        return reconciler(rules, commands, null);
+    }
+
+    /** @param wifiNetworks the configuration's stored wifiNetworks JSON (null = none read) */
+    private static ConfigReconciler reconciler(List<ManagedAppPermission> rules, String wifiNetworks) {
+        return reconciler(rules, null, wifiNetworks);
+    }
+
+    private static ConfigReconciler reconciler(List<ManagedAppPermission> rules, AgentCommandDAO commands,
+                                               String wifiNetworks) {
         Configuration configuration = new Configuration();
         configuration.setId(7);
         configuration.setCustomerId(1);
+        try {
+            if (wifiNetworks != null) configuration.setWifiNetworks((ArrayNode) new ObjectMapper().readTree(wifiNetworks));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
         Application app = new Application();
         app.setId(4); app.setPkg("org.example.camera"); app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
         return new ConfigReconciler(new FakeUnsecureDAO(configuration, Collections.singletonList(app), rules),
@@ -154,5 +174,38 @@ public class ConfigReconcilerPermissionCapabilityTest {
         assertEquals(1, capable.getAppPermissions().size());
         assertNull(older.getAppPermissions());
         assertNotEquals(capable.getRevision(), older.getRevision());
+    }
+
+    private static final Set<String> WIFI_AGENT = new java.util.HashSet<String>(java.util.Arrays.asList(
+            DesiredConfigBuilder.CAPABILITY, DesiredConfigBuilder.WIFI_NETWORKS_CAPABILITY));
+    private static final List<ManagedAppPermission> NO_RULES = Collections.emptyList();
+
+    /** Without networks, an agent that can't save them is in sync; one that can gets the empty section. */
+    @Test
+    public void anAgentWithoutWifiNetworksIsInSyncWithAConfigurationWithout() {
+        ConfigReconciler reconciler = reconciler(NO_RULES, "[]");
+        DesiredConfig old = reconciler.currentDocument(device(), OLD_AGENT);
+        DesiredConfig wifi = reconciler.currentDocument(device(), WIFI_AGENT);
+        assertNull(old.getWifiNetworks());
+        assertTrue(wifi.getWifiNetworks().isEmpty());
+        assertEquals(old.getRevision(), reconciler.currentRevision(device(), OLD_AGENT));
+        assertEquals(wifi.getRevision(), reconciler.currentRevision(device(), WIFI_AGENT));
+        assertNotEquals(old.getRevision(), wifi.getRevision());
+        // A server update changes nothing for an agent without the capability.
+        assertEquals(reconciler(NO_RULES).currentDocument(device(), OLD_AGENT).getRevision(), old.getRevision());
+    }
+
+    /** An agent that can't save the networks applies the rest, and never shows in sync. */
+    @Test
+    public void anAgentWithoutWifiNetworksIsNeverInSyncWithAConfigurationWithSome() {
+        ConfigReconciler reconciler = reconciler(NO_RULES,
+                "[{\"ssid\":\"Depot\",\"security\":\"wpa\",\"password\":\"depot-passphrase\",\"hidden\":true}]");
+        DesiredConfig wifi = reconciler.currentDocument(device(), WIFI_AGENT);
+        assertEquals("Depot", wifi.getWifiNetworks().get(0).getSsid());
+        assertEquals("depot-passphrase", wifi.getWifiNetworks().get(0).getPassword());
+        assertTrue(wifi.getWifiNetworks().get(0).isHidden());
+        assertEquals(wifi.getRevision(), reconciler.currentRevision(device(), WIFI_AGENT));
+        String sentToOldAgent = reconciler.currentDocument(device(), OLD_AGENT).getRevision();
+        assertNotEquals(sentToOldAgent, reconciler.currentRevision(device(), OLD_AGENT));
     }
 }

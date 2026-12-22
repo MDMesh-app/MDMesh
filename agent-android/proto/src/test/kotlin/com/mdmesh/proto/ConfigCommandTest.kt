@@ -73,4 +73,18 @@ class ConfigCommandTest {
         )
         assertEquals("1.13", ProtocolJson.PROTOCOL_VERSION)
     }
+
+    @Test
+    fun `wifi networks are absent from an older server and read with their defaults (protocol 1_13)`() {
+        val json = """{"revision":"r","wifiNetworks":[{"ssid":"Depot","security":"wpa","password":"depot-pass"},""" +
+            """{"ssid":"Guest","security":"open","hidden":true}]}"""
+        val doc = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals(
+            listOf(WifiNetworkSpec("Depot", "wpa", "depot-pass"), WifiNetworkSpec("Guest", "open", hidden = true)),
+            doc.wifiNetworks,
+        )
+        val omitted = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        assertNull(omitted.wifiNetworks)
+        assertTrue(DeviceAction.ADVERTISED_KEYS.contains(DeviceAction.CONFIG_WIFI_NETWORKS_KEY))
+    }
 }

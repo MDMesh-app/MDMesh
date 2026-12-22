@@ -83,7 +83,7 @@ MDMesh fits when all of these hold:
 - **Configurations:** a configuration sets up to 26 device settings, from kiosk options to Wi-Fi, camera, factory
   reset and Safe Mode, and can grant or deny each app's permissions. Devices apply it at their next check-in, and the
   device page shows the result for each setting. Apps added to a configuration install on its devices at their next
-  check-in.
+  check-in. A configuration can also list Wi-Fi networks for its devices to save.
 - **Kiosk mode:** locks a device to one app or to a grid of chosen apps, in the colours the configuration sets. Safe
   Mode is blocked in kiosk unless the configuration allows it. If a one-app kiosk's app closes, the launcher opens it
   again; if it closes more than 3 times within a minute, the device stays in kiosk and shows an "Open again" button.

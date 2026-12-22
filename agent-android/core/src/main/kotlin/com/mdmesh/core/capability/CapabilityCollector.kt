@@ -4,6 +4,7 @@ import android.os.Build
 import com.mdmesh.proto.AgentInfo
 import com.mdmesh.proto.Capabilities
 import com.mdmesh.proto.CapabilityMatrix
+import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.DeviceInfo
 import com.mdmesh.proto.OemCapability
 import com.mdmesh.proto.RemoteControlCapability
@@ -17,6 +18,7 @@ import com.mdmesh.proto.RemoteControlCapability
  * the server is allowed to command. Nothing here reads IMEI/serial — the identity
  * is the server-issued [deviceId].
  */
+@Suppress("LongParameterList") // One probe per capability area.
 class CapabilityCollector(
     private val agentVersion: String,
     private val agentPackage: String,
@@ -26,6 +28,8 @@ class CapabilityCollector(
     private val oem: () -> OemCapability,
     private val deviceOwnerAppManagementKeys: List<String> = emptyList(),
     private val deviceActionKeys: List<String> = emptyList(),
+    /** Probed on every collect too: [DeviceAction.CONFIG_WIFI_NETWORKS_KEY] is left out while it is false. */
+    private val canSaveWifiNetworks: () -> Boolean = { true },
     private val buildInfo: BuildInfo = BuildInfo.fromAndroid(),
 ) : CapabilitySource {
 
@@ -51,7 +55,11 @@ class CapabilityCollector(
             capabilities = Capabilities(
                 policy = policyKeys(),
                 appManagement = if (deviceOwner) deviceOwnerAppManagementKeys else emptyList(),
-                device = deviceActionKeys,
+                device = if (canSaveWifiNetworks()) {
+                    deviceActionKeys
+                } else {
+                    deviceActionKeys - DeviceAction.CONFIG_WIFI_NETWORKS_KEY
+                },
                 remoteControl = remoteControl(),
                 oem = oem(),
             ),

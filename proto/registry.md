@@ -63,7 +63,7 @@ advertises `tier: "none"` until the `:remote` module is implemented, so no `remo
 
 ### device
 Device actions (`DeviceAction.ADVERTISED_KEYS`). For each, the command type and the token are the same
-string, except `configApply` and `kioskClearPinLockout`.
+string, except `configApply`, `kioskClearPinLockout` and `configWifiNetworks`.
 
 | key | token | command |
 |-----|-------|---------|
@@ -80,6 +80,7 @@ string, except `configApply` and `kioskClearPinLockout`.
 | `configApply` | `device.configApply` | `config.apply` |
 | `locationOff` | `device.locationOff` | `device.locationMode` with `mode: "off"` (1.4: the agent honours `off`; older agents read it as passive) |
 | `kioskClearPinLockout` | `device.kioskClearPinLockout` | `kiosk.clearPinLockout` (1.11, agent 0.5.0) |
+| `configWifiNetworks` | `device.configWifiNetworks` | `config.apply` with its `wifiNetworks` section (1.13, agent 0.7.0): advertised while the agent is Device Owner on a device with Wi-Fi; the server sends the section only to agents advertising it. Removing a network the list dropped waits (outcome `deferred: <reason>`, does not block the document) while Location is off or the network is the device's only connection, and is only tried again on the next config.apply or boot re-apply (a configuration change, reboot or agent update), as for `wifiRadio` Off |
 
 ## Command types
 
@@ -96,7 +97,7 @@ can arrive first or alone. Agents must not rely on the order: each command stand
 | type | requiresCapability | payload (sketch) |
 |------|--------------------|------------------|
 | `config.sync` | — | none (triggers a full reconcile); no console or server sender yet |
-| `config.apply` | `device.configApply` | desired-state document, see `payloads/config-apply.schema.json`; result detail is `payloads/config-apply-result.schema.json`; the `connectivity` section (1.5) sets the same modes as `device.powerMode` for a whole configuration |
+| `config.apply` | `device.configApply` | desired-state document, see `payloads/config-apply.schema.json`; result detail is `payloads/config-apply-result.schema.json`; the `connectivity` section (1.5) sets the same modes as `device.powerMode` for a whole configuration; the `wifiNetworks` section (1.13) lists the Wi-Fi networks the device saves, and its result keys are `wifiNetworks.<ssid>` |
 | `policy.apply` | `policy.<key>` (e.g. `policy.wifi`) | `{ policy: "wifi", value: false }` |
 | `app.install` | `app.silentInstall` | `{ url, packageName, versionCode, sha256, runAfterInstall }`, or `parts: [{ url, sha256 }]` instead of `url`/`sha256` for a split APK; `sha256` (hex) is required while the check-in says `installIntegrity: "required"` (1.3) |
 | `app.uninstall` | — | `{ packageName }`; no console or server sender yet |

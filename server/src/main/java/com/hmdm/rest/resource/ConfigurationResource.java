@@ -22,6 +22,8 @@
 
 package com.hmdm.rest.resource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hmdm.rest.json.agent.DesiredWifiNetwork;
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
@@ -228,6 +230,8 @@ public class ConfigurationResource {
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
                     "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
+                    "wifiNetworks ({ssid, security: open, wep, wpa or wpa3, password, hidden}) left out (null) are kept; a " +
+                    "network Android would refuse, a name used twice or more than 50 networks is refused with HTTP 400. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -265,6 +269,7 @@ public class ConfigurationResource {
             throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
         validateManagedAppPermissions(configuration);
+        validateWifiNetworks(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
         KioskBackgroundImageAssets.Applied imageApplied = null;
@@ -375,6 +380,19 @@ public class ConfigurationResource {
      *                             not android.permission.*, too long, duplicated, or more than
      *                             {@link #MAX_RULES_PER_APP} for one app
      */
+    /** Checks the Wi-Fi networks against the agent's rules ({@link DesiredWifiNetwork#read}), stored as read. */
+    static void validateWifiNetworks(Configuration configuration) {
+        List<DesiredWifiNetwork> networks;
+        try {
+            networks = DesiredWifiNetwork.read(configuration.getWifiNetworks());
+        } catch (IllegalArgumentException e) {
+            throw badRequest("wifiNetworks: " + e.getMessage());
+        }
+        if (networks != null) configuration.setWifiNetworks(WIFI_JSON.valueToTree(networks));
+    }
+
+    private static final ObjectMapper WIFI_JSON = new ObjectMapper();
+
     static void validateManagedAppPermissions(Configuration configuration) {
         List<ManagedAppPermission> rules = configuration.getManagedAppPermissions();
         if (rules == null) return;

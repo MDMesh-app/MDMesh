@@ -42,7 +42,9 @@ public class AgentCheckInWipeTest {
 
     /** What the check-in finds queued, and the device's stored wipedAt. */
     private String pendingType;
+    private String pendingPayload;
     private Long wipedAt;
+    private boolean claimFails;
 
     private final List<String> calls = new ArrayList<>();
     private AgentResource resource;
@@ -78,8 +80,14 @@ public class AgentCheckInWipeTest {
                 c.setId(9);
                 c.setDeviceNumber(DEVICE);
                 c.setType(pendingType);
+                c.setPayload(pendingPayload);
                 c.setStatus("pending");
                 return c;
+            }
+            // A config.apply moves the kiosk order, which needs the database: claimed here without it.
+            @Override public AgentCommand claimForDelivery(AgentCommand c, Long at) {
+                if (claimFails) throw new IllegalStateException("database down");
+                return stored();
             }
             @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
@@ -137,6 +145,23 @@ public class AgentCheckInWipeTest {
         pendingType = "device.lock";
         assertEquals(1, checkIn().size());
         assertTrue(calls.toString(), calls.isEmpty());
+    }
+
+    @Test
+    public void aDeliveredConfigApplyCarriesItsWifiPasswords() {
+        pendingType = "config.apply";
+        pendingPayload = "{\"revision\":\"r1\",\"wifiNetworks\":[{\"ssid\":\"Office\",\"security\":\"wpa\",\"password\":\"correct horse\"}]}";
+        // The device gets the password; the claim stores the copy without it (AgentCommandDeliveredPasswordsTest).
+        List<com.hmdm.rest.json.agent.AgentCommand> delivered = checkIn();
+        assertEquals("correct horse", delivered.get(0).getPayload().get("wifiNetworks").get(0).get("password").asText());
+    }
+
+    @Test
+    public void aCommandWhoseClaimFailsIsHeldBackAndTheCheckInStillAnswers() {
+        pendingType = "config.apply";
+        claimFails = true;
+        // Not claimed, so still pending: a later check-in delivers it.
+        assertEquals(0, checkIn().size());
     }
 
     @Test

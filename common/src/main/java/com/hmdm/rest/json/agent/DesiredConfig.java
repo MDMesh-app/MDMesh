@@ -37,4 +37,10 @@ public class DesiredConfig {
     private DesiredConnectivity connectivity;
     /** Null for a legacy configuration row; empty means release all managed app permission overrides. */
     private List<DesiredAppPermissions> appPermissions;
+    /**
+     * Present (1.13) = the Wi-Fi networks the configuration saves on the device: the agent saves these and removes the
+     * ones an earlier document saved that this one doesn't list. Absent (null) = not managed. Sent only to agents that
+     * advertise {@code configWifiNetworks}.
+     */
+    private List<DesiredWifiNetwork> wifiNetworks;
 }

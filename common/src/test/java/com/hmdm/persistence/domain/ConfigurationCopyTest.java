@@ -1,5 +1,6 @@
 package com.hmdm.persistence.domain;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.Test;
 
@@ -38,6 +39,7 @@ public class ConfigurationCopyTest {
         if (type == String.class) return "x";
         if (type == List.class) return Collections.singletonList(null);
         if (type.isEnum()) return type.getEnumConstants()[type.getEnumConstants().length - 1];
+        if (type == ArrayNode.class) return JsonNodeFactory.instance.arrayNode().add(1);
         return JsonNodeFactory.instance.objectNode().put("a", 1);
     }
 }

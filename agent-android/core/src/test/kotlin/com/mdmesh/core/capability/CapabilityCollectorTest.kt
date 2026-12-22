@@ -14,7 +14,11 @@ import org.junit.Test
  */
 class CapabilityCollectorTest {
 
-    private fun collector(deviceActionKeys: List<String> = listOf("lock"), isDeviceOwner: () -> Boolean) = CapabilityCollector(
+    private fun collector(
+        deviceActionKeys: List<String> = listOf("lock"),
+        canSaveWifiNetworks: () -> Boolean = { true },
+        isDeviceOwner: () -> Boolean,
+    ) = CapabilityCollector(
         agentVersion = "0.2.5",
         agentPackage = "com.mdmesh.agent",
         isDeviceOwner = isDeviceOwner,
@@ -23,6 +27,7 @@ class CapabilityCollectorTest {
         oem = { OemCapability() },
         deviceOwnerAppManagementKeys = listOf("silentInstall"),
         deviceActionKeys = deviceActionKeys,
+        canSaveWifiNetworks = canSaveWifiNetworks,
         buildInfo = BuildInfo(sdkInt = 33, release = "13", manufacturer = "Test", model = "Unit"),
     )
 
@@ -58,5 +63,21 @@ class CapabilityCollectorTest {
     fun `advertises configApply as a device action`() {
         val m = collector(deviceActionKeys = DeviceAction.ADVERTISED_KEYS) { true }.collect("dev-3")
         assertTrue(m.capabilities.device.contains(DeviceAction.CONFIG_APPLY_KEY))
+    }
+
+    @Test
+    fun `advertises Wi-Fi networks only while the device can save them, probed on every collect`() {
+        var canSave = false
+        val collector = collector(deviceActionKeys = DeviceAction.ADVERTISED_KEYS, canSaveWifiNetworks = { canSave }) {
+            true
+        }
+
+        val before = collector.collect("dev-4").capabilities.device
+        canSave = true
+        val after = collector.collect("dev-4").capabilities.device
+
+        assertFalse(before.contains(DeviceAction.CONFIG_WIFI_NETWORKS_KEY))
+        assertTrue(before.contains(DeviceAction.CONFIG_APPLY_KEY))
+        assertTrue(after.contains(DeviceAction.CONFIG_WIFI_NETWORKS_KEY))
     }
 }

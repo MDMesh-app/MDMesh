@@ -37,9 +37,11 @@ function words(key: string): string {
 
 /**
  * config.apply outcome key → label: `policies.usbStorage` → "USB storage", `kiosk` → "Kiosk mode", `kiosk.guard` →
- * "Kiosk protection", a server plugin's `policies.x.netaccess.blockTethering` → "netaccess: block tethering".
+ * "Kiosk protection", a server plugin's `policies.x.netaccess.blockTethering` → "netaccess: block tethering",
+ * `wifiNetworks.Depot` → "Wi-Fi network: Depot".
  */
 export function outcomeKeyLabel(key: string): string {
+  if (key.startsWith('wifiNetworks.')) return `Wi-Fi network: ${key.slice('wifiNetworks.'.length)}`;
   if (key.startsWith('appPermissions.')) {
     const rest = key.slice('appPermissions.'.length);
     const split = rest.indexOf('.android.permission.');

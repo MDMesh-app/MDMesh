@@ -458,10 +458,12 @@ sends again the ones the server didn't take, and it reports how many a full buff
 server, which takes the first 100 of a check-in's events: the agent then sends at most 100 at a time
 ([VERSIONING](../proto/VERSIONING.md)).
 
-Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, and reports
-when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported. A kiosk held
-for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the
-new report ([VERSIONING](../proto/VERSIONING.md)).
+Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, saves a
+configuration's Wi-Fi networks and removes the ones it saved that the configuration no longer lists, and reports when a
+configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported and don't get the
+network list; their devices show as out of sync while a configuration has a network. A kiosk held for the setup wizard
+reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and consoles ignore the new report
+([VERSIONING](../proto/VERSIONING.md)), and a 0.6.0 server sends no network list.
 
 Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
 exited or credentials cleared while the older agent ran.

@@ -188,6 +188,8 @@ export function useUsedIn(
         }
         if ((versions.current[a.id] ?? 0) !== version) continue; // asked before an invalidate: a newer probe owns it
         inFlight.current.delete(a.id);
+        // Someone came back again while this was being asked: the answer may already be old, so ask once more.
+        if (stale.current.has(a.id)) setGeneration((g) => g + 1);
         if (again && answer === 'error') continue; // the last good answer stays
         // An answer is still right for its app after the list changed, so it is kept even if this run stopped.
         known.current = { ...known.current, [a.id]: answer };
@@ -200,8 +202,8 @@ export function useUsedIn(
     };
   }, [apps, active, generation]);
 
+  // Listens on every source tab: a return while another one shows is asked about once `active` is true again.
   useEffect(() => {
-    if (!active) return;
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       for (const [id, answer] of Object.entries(known.current)) {
@@ -211,11 +213,12 @@ export function useUsedIn(
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [active]);
+  }, []);
 
   const invalidate = useCallback((id: number) => {
     versions.current = { ...versions.current, [id]: (versions.current[id] ?? 0) + 1 };
     inFlight.current.delete(id);
+    stale.current.delete(id); // no old answer left to fall back on: a failure must show
     const rest = { ...known.current };
     delete rest[id];
     known.current = rest;

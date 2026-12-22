@@ -72,9 +72,11 @@ distro_setup() {
 }
 
 build_image() {
+  local mirror
+  mirror=$("$REPO/tests/lib/pick-ubuntu-mirror.sh" "$BASE_IMAGE" 2> >(tee -a "$OUT/t2.log" >&2))
   # shellcheck disable=SC2153  # IMAGE is run.sh's
   log "building $IMAGE from $BASE_IMAGE${BUILD_ARGS[*]:+ (with workarounds)}"
-  docker build -q -t "$IMAGE" --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "T2_UBUNTU_MIRROR=${MDMESH_TEST_UBUNTU_MIRROR:-}" \
+  docker build -q -t "$IMAGE" --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "T2_UBUNTU_MIRROR=$mirror" \
     "${BUILD_ARGS[@]}" "$HERE" >> "$OUT/t2.log" 2>&1 \
     || die "image build failed (see $OUT/t2.log)"
 }

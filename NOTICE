@@ -106,6 +106,16 @@ Third-party icons drawn in the web console (web/):
   (web/public/licenses/Lucide-LICENSE.txt).
 
 -------------------------------------------------------------------------
+Third-party artwork in the documentation (docs/):
+
+  The icons in docs/icons/ are from Lucide (https://lucide.dev),
+  Copyright (c) 2026 Lucide Icons and Contributors, licensed under the ISC
+  License; the icons Lucide derived from Feather are Copyright (c)
+  2013-present Cole Bemis, licensed under the MIT License. MDMesh
+  recoloured them and widened their viewBox. The licence is in
+  docs/icons/LICENSE.
+
+-------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:
 
   The MDMesh container images (mdmesh-server, mdmesh-web and

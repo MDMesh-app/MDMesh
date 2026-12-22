@@ -189,7 +189,7 @@ const deviceDetailFx = buildDeviceDetailFixtures(fx, NOW);
 // --- end v2 device-detail fixtures ---
 // --- v2 apps fixtures ---
 import { buildAppsFixtures, appsRest } from './fixtures.mjs';
-const appsFx = buildAppsFixtures(fx);
+export const appsFx = buildAppsFixtures(fx);
 // The server's base.url rides on every configuration row (getServerBaseUrl): hosted-file detection needs it.
 for (const c of fx.configList) c.baseUrl ??= appsFx.baseUrl;
 // --- end v2 apps fixtures ---

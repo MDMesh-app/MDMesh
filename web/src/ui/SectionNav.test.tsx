@@ -51,6 +51,7 @@ function renderNav() {
   return {
     layout: getComputedStyle(container.querySelector('.v2-seclayout')!),
     rail: getComputedStyle(container.querySelector('.v2-seclayout__nav')!),
+    content: getComputedStyle(container.querySelector('.v2-seclayout__content')!),
     menu: getComputedStyle(container.querySelector('.v2-secnav')!),
     other: getComputedStyle(other),
     current: getComputedStyle(current),
@@ -74,7 +75,10 @@ describe('SectionNav look', () => {
       expect(renderNav().layout.flexWrap, `${width}px`).toBe('nowrap');
     }
     applyAt(900);
-    expect(renderNav().layout.flexWrap).toBe('wrap');
+    const { layout, content } = renderNav();
+    expect(layout.flexWrap).toBe('wrap');
+    // A full basis puts the content on a line of its own under the menu, whatever the gutter and gap.
+    expect(content.flexBasis).toBe('100%');
   });
 
   it('marks the current section with an ink bar on its left edge, not a fill', () => {

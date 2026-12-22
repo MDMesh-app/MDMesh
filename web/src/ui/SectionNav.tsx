@@ -158,23 +158,22 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
  * Two-column layout for SectionNav pages: a 160px rail on the side nav's edge beside the content; under 900px, a line
  * menu over it.
  * `contentMax` caps the content column (px); a page may instead cap it from its CSS (Settings: --prose-max).
- * `contentBasis` no longer changes the layout: above 900px the columns never wrap, so the content takes what the rail
- * leaves. It stays so callers that pass it still compile.
+ * Above 900px the columns never wrap: the content takes what the rail leaves.
  */
 export function SectionLayout({
   nav,
   children,
   contentMax,
-  contentBasis = 600,
   className,
 }: {
   nav: ReactNode;
   children: ReactNode;
   contentMax?: number;
+  /** @deprecated Has no effect: the columns no longer wrap on a wide screen. Kept so callers that pass it compile. */
   contentBasis?: number;
   className?: string;
 }) {
-  const style = { '--v2-sec-max': contentMax ? `${contentMax}px` : 'none', '--v2-sec-basis': `${contentBasis}px` } as CSSProperties;
+  const style = { '--v2-sec-max': contentMax ? `${contentMax}px` : 'none' } as CSSProperties;
   return (
     <div className={cx('v2-seclayout', className)} style={style}>
       <div className="v2-seclayout__nav">{nav}</div>

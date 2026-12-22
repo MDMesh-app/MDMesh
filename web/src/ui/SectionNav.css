@@ -16,8 +16,10 @@
   top: var(--space-6);
   align-self: flex-start;
 }
+/* A full basis: where the layout wraps (900px and below) the content takes a line of its own under the menu; above
+   it the content shrinks to what the rail leaves. */
 .v2 .v2-seclayout__content {
-  flex: 4 1 var(--v2-sec-basis, 600px);
+  flex: 1 1 100%;
   min-width: 0;
   max-width: var(--v2-sec-max, none);
   display: flex;

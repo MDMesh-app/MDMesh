@@ -28,9 +28,9 @@ const APPS = [
 
 /**
  * DEVICE's API with `history` as its command history. A queued apps.scan (id 42) is answered with `answer` in the
- * next history read, if given.
+ * next history read, if given. History reads wait for `hold`, if given.
  */
-function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown } = {}) {
+function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown, hold = undefined as Promise<void> | undefined } = {}) {
   let rows = history;
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
@@ -45,6 +45,13 @@ function openApps({ history = [] as CommandHistoryItem[], answer = undefined as 
     }
     return null;
   });
+  if (hold) {
+    const answerNow = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/commands') && init?.method !== 'POST') await hold;
+      return answerNow(input, init);
+    });
+  }
   renderInConsole(<AppRoutes />, { user, path: `/devices/${DEVICE.number}?tab=apps` });
   return fetch;
 }
@@ -113,6 +120,21 @@ describe('the Apps tab', () => {
     expect(scanNow.closest('.v2-cardhead')).toBeNull();
     // Nothing to export yet: the button waits for a scan that lists apps.
     expect(within(panel()).queryByRole('button', { name: 'Export CSV' })).toBeNull();
+    await settled();
+  });
+
+  it('offers Scan now in the header while the history loads, and keeps its focus as it moves to the empty state', async () => {
+    let release!: () => void;
+    openApps({ hold: new Promise<void>((r) => (release = r)) });
+    const inHeader = await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'Scan now' });
+    expect(inHeader.closest('.v2-cardhead')).not.toBeNull();
+    expect(within(panel()).getByText('Loading the last scan')).toBeTruthy();
+    inHeader.focus();
+    release();
+    expect(await screen.findByText('No recent scan')).toBeTruthy();
+    const inEmpty = within(panel()).getByRole('button', { name: 'Scan now' });
+    expect(inEmpty.closest('.v2-empty')).not.toBeNull();
+    expect(document.activeElement).toBe(inEmpty);
     await settled();
   });
 

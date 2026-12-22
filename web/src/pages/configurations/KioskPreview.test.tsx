@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KioskBackgroundImageInfo } from '../../api/configurations';
 import { AppRoutes } from '../../App';
 import { renderInConsole } from '../../test/console';
+import { applyCssAt } from '../../test/cssAt';
 
 type Paint = ((x: number, y: number) => number) | null;
 const sampling = vi.hoisted(() => ({ paint: null as Paint, reads: 0 }));
@@ -550,6 +551,10 @@ describe('readout', () => {
 });
 
 describe('the configuration editor', () => {
+  // A stylesheet by its path from here. Its rules sit under the `v2` class index.html puts on the body.
+  const css = (path: string) => readFileSync(resolve(import.meta.dirname, path), 'utf8');
+  afterEach(() => document.body.classList.remove('v2'));
+
   function open(configuration: Record<string, unknown>, assigned: Record<string, unknown>[] = []) {
     const calls: string[] = [];
     vi.stubGlobal(
@@ -629,11 +634,15 @@ describe('the configuration editor', () => {
     const row = thumb.closest('.v2-fieldrow');
     expect(row?.classList.contains('v2-cfged-row--under')).toBe(true);
     expect(row?.querySelector('.v2-fieldrow__label')?.textContent).toBe('Background image');
-    // jsdom lays nothing out, so the rule itself: the control takes a line of its own from the left edge.
-    const css = readFileSync(resolve(import.meta.dirname, '../ConfigEditorPage.css'), 'utf8');
-    const rule = css.match(/\.v2-cfged-row--under > \.v2-fieldrow__control \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toMatch(/flex-basis:\s*100%/);
-    expect(rule).toMatch(/margin-left:\s*0/);
+    // jsdom lays nothing out, so the cascade: over FieldRow's own rule, the control takes a line of its own from the
+    // left edge, on a phone and a wide screen.
+    const control = row!.querySelector('.v2-fieldrow__control')!;
+    document.body.classList.add('v2');
+    for (const width of [390, 1440]) {
+      const sheet = applyCssAt(`${css('../../ui/Field.css')}\n${css('../ConfigEditorPage.css')}`, width);
+      expect([getComputedStyle(control).flexBasis, getComputedStyle(control).marginLeft], `${width}px`).toEqual(['100%', '0px']);
+      sheet.remove();
+    }
   });
 
   it('puts the wide controls under their labels too, and leaves switches and Allow/Block on the right', async () => {
@@ -649,8 +658,12 @@ describe('the configuration editor', () => {
     }
     // Fit and the focal point picker, inside the background image's row, go under their own labels the same way.
     expect([...document.querySelectorAll('.v2-kbp__row .v2-kbp__label')].map((l) => l.textContent)).toEqual(['Fit', 'Focal point']);
-    const css = readFileSync(resolve(import.meta.dirname, 'KioskPlacement.css'), 'utf8');
-    expect(css.match(/\.v2 \.v2-kbp__label \{([^}]*)\}/)?.[1] ?? '').toMatch(/flex-basis:\s*100%/);
+    document.body.classList.add('v2');
+    const sheet = applyCssAt(css('KioskPlacement.css'), 1440);
+    for (const label of document.querySelectorAll('.v2-kbp__row .v2-kbp__label')) {
+      expect(getComputedStyle(label).flexBasis, label.textContent!).toBe('100%');
+    }
+    sheet.remove();
   });
 
   it('asks for nothing without an image', async () => {

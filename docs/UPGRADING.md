@@ -593,7 +593,8 @@ From 0.6.x, in this order:
   use, such as `https://192.168.1.010` (a leading zero), `https://mdm.1x` (the last label starts with a digit) or
   `https://mdm-.example.com` (a label ends in `-`), and `[` or `]` in its path. If your install already has such an
   address, the update keeps it and shows a warning: enrolled devices use it, so leave it as it is. On a native install,
-  leave `BASE_URL` out when you update: one you pass is checked as a new address.
+  you can leave `BASE_URL` out when you update: the installer keeps the current one. If you pass or type an address
+  that differs from it, that one is checked as new.
 
   A malformed IPv6 address, such as `https://[1:2]`, stops the update before the install changes: the server doesn't
   start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and

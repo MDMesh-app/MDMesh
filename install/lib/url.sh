@@ -25,11 +25,13 @@
 _MDM_ALNUM=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 _MDM_HEX=0123456789ABCDEFabcdef
 _MDM_DIGITS=0123456789
-# _mdm_uri_host HOST: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one the server takes (a
-# stricter subset of java.net.URI's): an IPv4 address, a host name (with dots, its last label starts with a letter), or
-# a well-formed [IPv6] address. Only after the character checks: the ranges here follow the locale (see _MDM_ALNUM).
+# _mdm_uri_host HOST [current]: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one the server
+# takes (a stricter subset of java.net.URI's): an IPv4 address, a host name (with dots, its last label starts with a
+# letter), or a well-formed [IPv6] address. "current" lets IPv4 numbers have leading zeros (up to 3 digits). Only after the
+# character checks: the ranges here follow the locale (see _MDM_ALNUM).
 _mdm_uri_host() {
   local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
+  [ "${2-}" != current ] || o='(25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])'
   case "$h" in
     \[*\]) h=${h#\[}; h=${h%\]} ;;
     *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
@@ -42,7 +44,7 @@ _mdm_uri_host() {
 }
 # _mdm_hostport_problem HOSTPORT [current]: prints why HOSTPORT is not host[:port] as described above; prints nothing when
 # it is. "current" (mdm_check_current_base_url) takes any name of letters, digits, "." and "-" with no empty label and no
-# "-" at either end, as releases before 0.7.0 did.
+# "-" at either end, and leading zeros in an IPv6 address's IPv4 tail, as releases before 0.7.0 did.
 _mdm_hostport_problem() {
   local hp=$1 host='' port='' v6=''
   case "$hp" in
@@ -50,7 +52,7 @@ _mdm_hostport_problem() {
       v6=${hp#\[}
       case "$v6" in *\]*) ;; *) echo "\"$hp\" has no closing ]"; return ;; esac
       port=${v6#*\]}; v6=${v6%%\]*}
-      case "$v6" in ''|*[!${_MDM_HEX}:.]*) false ;; *) _mdm_uri_host "[$v6]" ;; esac \
+      case "$v6" in ''|*[!${_MDM_HEX}:.]*) false ;; *) _mdm_uri_host "[$v6]" "${2-}" ;; esac \
         || { echo "\"[$v6]\" is not an IPv6 address"; return; }
       case "$port" in '') return ;; :*) port=${port#:}; [ -n "$port" ] || port=- ;; *) echo "\"$hp\": only :port may follow ]"; return ;; esac ;;
     *)
@@ -106,17 +108,17 @@ mdm_check_base_url() {
   return 1
 }
 # mdm_check_current_base_url VAR: mdm_check_base_url for the address an install already has, which its devices may have
-# enrolled with. One that only the rules new in 0.7.0 refuse (a name's form, "[" in the path) is kept, with a warning: the
-# server runs with it. It doesn't start on a malformed [IPv6] address, so that is refused here too.
+# enrolled with. One that only the rules new in 0.7.0 refuse (a name's form, "[" in the path, [::ffff:1.2.3.004]) is kept, with a
+# warning: the server runs with it. It doesn't start on a malformed [IPv6] address, so that is refused here too.
 mdm_check_current_base_url() {
   local why
   mdm_check_base_url "$1" 'public base URL' current || return 1
   why=$(mdm_check_base_url "$1" 2>&1) \
     || printf 'Warning: keeping the current base URL, which a new install could not use: %s\n' "${why#Invalid public base URL }" >&2
 }
-# mdm_check_host VAR: checks that the variable named VAR holds a bare host[:port] as described above, with no scheme,
-# path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).
-# Otherwise it prints why to stderr and fails. The value is never changed.
+# mdm_check_host VAR [current]: checks that the variable named VAR holds a bare host[:port] as described above, with no
+# scheme, path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).
+# Otherwise it prints why to stderr and fails. The value is never changed. "current": as in _mdm_hostport_problem.
 mdm_check_host() {
   local h=${!1-} bad='' why=''
   case "$h" in
@@ -128,7 +130,7 @@ mdm_check_host() {
       case "$bad" in \') bad="\"'\"" ;; [[:print:]]) bad="'$bad'" ;; *) bad=$(printf '%q' "$bad") ;; esac
       why="it contains $bad, which is not allowed (only letters, digits, . and -, or an [IPv6] address, then an optional :port)" ;;
   esac
-  [ -n "$why" ] || why=$(_mdm_hostport_problem "$h")
+  [ -n "$why" ] || why=$(_mdm_hostport_problem "$h" "${2-}")
   [ -z "$why" ] && return 0
   case "$h" in *[![:print:]]*) h=$(printf '%q' "$h") ;; esac
   printf 'Invalid hostname %s: %s.\n' "${h:-(empty)}" "$why" >&2
@@ -140,9 +142,9 @@ mdm_check_host() {
 # ::ffff:a.b.c.d as a.b.c.d.
 _mdm_ipv6_canon() {
   local h=$1 g z=:0:0:0:0:0:0:0:0: p
-  if [[ $h =~ ^(.*:)([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then          # an IPv4 tail is two groups
-    h=${BASH_REMATCH[1]}$(printf '%x:%x' $((BASH_REMATCH[2] * 256 + BASH_REMATCH[3])) \
-      $((BASH_REMATCH[4] * 256 + BASH_REMATCH[5])))
+  if [[ $h =~ ^(.*:)([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then          # an IPv4 tail is two groups (10#: not octal)
+    h=${BASH_REMATCH[1]}$(printf '%x:%x' $((10#${BASH_REMATCH[2]} * 256 + 10#${BASH_REMATCH[3]})) \
+      $((10#${BASH_REMATCH[4]} * 256 + 10#${BASH_REMATCH[5]})))
   fi
   case "$h" in ::*) h=0$h ;; esac; case "$h" in *::) h=${h}0 ;; esac
   g=${h//[!:]}; h=${h/::/${z:0:$((17 - 2 * ${#g}))}}   # "::" as the zero groups it stands for: 8 groups in all

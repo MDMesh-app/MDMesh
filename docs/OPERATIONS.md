@@ -106,7 +106,7 @@ in 0.7.0 ([Upgrading](UPGRADING.md#version-notes)).
 
 The hostname prompts take the host alone, with an optional port, such as `mdm.example.com` or
 `mdm.example.com:8443`. In own-domain mode, Caddy also gets its certificate for that name. When you re-run
-`./setup.sh`, it checks the `BASE_URL` already in `.env` against the same rule.
+`./setup.sh`, it keeps the `BASE_URL` already in `.env`, as above.
 
 ## Agent APK trust chain
 

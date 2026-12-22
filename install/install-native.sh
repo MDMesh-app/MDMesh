@@ -48,7 +48,8 @@ REPO="$PWD"   # repo root — used for absolute paths inside subshells (e.g. exp
 # shellcheck source=lib/jdk.sh
 . "$REPO/install/lib/jdk.sh"
 
-# Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else.
+# Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else (a base
+# URL that isn't the install's current one gets the rest of its rule below, once ROOT.xml is read).
 mdm_answers_load
 mdm_answer assume-yes ASSUME_YES flag MDMESH_ASSUME_YES ASSUME_YES
 mdm_answer base-url BASE_URL base-url MDMESH_BASE_URL BASE_URL
@@ -90,6 +91,9 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   else mdm_plan_row base-url '(current)' keep; _keep=1; fi
   ! mdm_given base-url || ! http_refused "$BASE_URL" \
     || echo "  base-url: http:// stops the install unless MDMESH_ALLOW_HTTP=1 or it is the install's current base URL."
+  if mdm_given base-url && ! _why=$(mdm_check_base_url BASE_URL 2>&1); then
+    printf '  base-url: this stops the install unless it is the install'\''s current base URL. %s\n' "$_why"
+  fi
   mdm_plan_line http-port 8080 "$ASSUME_YES"
   mdm_plan_line replace-data no "$ASSUME_YES"
   [ "$_keep" = 0 ] || echo "  base-url: a re-run keeps the current one; a fresh install stops without one (set MDMESH_BASE_URL)."
@@ -541,7 +545,8 @@ old_root_param() { printf '%s\n' "$_old_xml" | sed -n "s/.*name=\"$1\"[[:space:]
 # the one the install already has (base.url in ROOT.xml): -y uses it, an interactive run offers it as the default. Erase
 # (REPLACE_DATA=yes) keeps it too: it is this host's public address, not data in the database, and the devices that will
 # enroll again are given the same address. The value from ROOT.xml is checked (mdm_check_current_base_url) before it is
-# used, since $SVC_USER can write that file; one that fails stops -y, and an interactive run asks for another. When ROOT.xml can
+# used, since $SVC_USER can write that file; one that fails stops -y, and an interactive run asks for another. An address given
+# now, in advance or typed, gets that same check when it is the current one, and the full rule otherwise. When ROOT.xml can
 # only be read after heal_trees (see above), -y (or Enter at the prompt) reads it there instead.
 BASE_URL="${BASE_URL:-}"; _url_deferred=0; _url_checked=0
 _url_docs="Enrolled devices keep the address they have: before you set another, read docs/UPGRADING.md (Unreleased or v0.7.0, the installers check BASE_URL's host)."
@@ -563,20 +568,26 @@ if [ -z "$BASE_URL" ]; then
     read -rp "  Public base URL (e.g. https://mdm.example.com): " BASE_URL   # answer: base-url
   fi
 fi
+# Is the address given now the install's current one? Compared in any case, with a trailing / or none.
+_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}; _url_same=0
+[ "${_new_url,,}" != "${_root_url,,}" ] || _url_same=1
+# url_deferred_hint: for an address refused as new while ROOT.xml can't be read yet, so it may be the current one.
+url_deferred_hint() {
+  [ "$_old_root_deferred" = 1 ] || return 0
+  printf '    If it is this install'\''s current address, leave BASE_URL out (or press Enter at the question):\n'
+  printf '    the run keeps the one in ROOT.xml.\n'
+}
 # install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme. The kept one was checked above, or is below.
-[ "$_url_checked" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+if [ "$_url_checked" = 1 ]; then :
+elif [ "$_url_same" = 1 ]; then mdm_check_current_base_url BASE_URL || exit 1
+else mdm_check_base_url BASE_URL || { url_deferred_hint; exit 1; }; fi
 # A new http:// base URL stops here (http_refused); the install's current one (a re-run, an update) is kept as it is.
-# Compared in any case, with a trailing / or none.
-_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}
-if http_refused "$BASE_URL" && [ "${_new_url,,}" != "${_root_url,,}" ]; then
+if http_refused "$BASE_URL" && [ "$_url_same" = 0 ]; then
   printf '  %s✗ %s is plain http://.%s Android 9 and later phones can'\''t enroll against an http:// address,\n' "$c_red" "$BASE_URL" "$c_reset"
   printf '    and the address can'\''t change once devices have enrolled. Use https:// (your TLS proxy in front of MDMesh).\n'
   printf '    For a lab or test install, allow http:// with MDMESH_ALLOW_HTTP=1, as in\n'
   printf '      sudo MDMESH_ALLOW_HTTP=1 BASE_URL=%s ./setup.sh --native\n' "$BASE_URL"
-  if [ "$_old_root_deferred" = 1 ]; then
-    printf '    If it is this install'\''s current address, leave BASE_URL out (or press Enter at the question):\n'
-    printf '    the run keeps the one in ROOT.xml.\n'
-  fi
+  url_deferred_hint
   exit 1
 fi
 # AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before

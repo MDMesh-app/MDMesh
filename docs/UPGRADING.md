@@ -491,6 +491,12 @@ From 0.6.x, in this order:
 - **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
   no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
   afterwards, start the new one once ([Updating from 0.6.x](#updating-from-06x)).
+- **A stalled update or Roll back now ends with an error.** Once the 0.7.0 supervisor runs, an update gets 30 minutes
+  to download its images and 5 minutes to start the new server, and a rollback 30 minutes to start the old one (it may
+  download its images again). Before, a stalled download or start stayed "running", and Update and Roll back were
+  refused until the supervisor restarted. A download that runs out of time changes nothing, and the old server keeps
+  running. On a slow link, run the two `docker pull` commands the error shows, then select **Update** again. The
+  limits are fixed: `.env` has no setting for them.
 - **Docker installs move to PostgreSQL 18, once, by hand.** PostgreSQL 14 is end of life. New installs start on 18;
   an existing one keeps running on 14 until you move it with `scripts/pg-upgrade-18.sh` (a few minutes offline).
   From source, `./setup.sh --update` stops before it changes anything until you have. See

@@ -35,6 +35,11 @@ public class DesiredConfig {
      * keeps the mode it has, and documents without it keep their revision.
      */
     private DesiredConnectivity connectivity;
+    /**
+     * Present (1.13) = the configuration sets the screen timeout and/or time zone it names. Absent (null) = neither is
+     * managed, and documents without it keep their revision.
+     */
+    private DesiredSystem system;
     /** Null for a legacy configuration row; empty means release all managed app permission overrides. */
     private List<DesiredAppPermissions> appPermissions;
 }

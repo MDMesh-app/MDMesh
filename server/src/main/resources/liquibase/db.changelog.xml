@@ -3467,4 +3467,17 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.21-configurations-systemScreenTimeout-systemTimeZone" author="Medpus" context="common">
+        <comment>Columns,new: configurations#systemScreenTimeout (seconds) and #systemTimeZone (an IANA id or auto), sent
+            as system.screenTimeout and system.timeZone in config.apply (protocol 1.13). The existing #manageTimeout,
+            #timeout and #timeZone stay the legacy launcher's, so no stored value starts changing devices. No DEFAULT:
+            NULL = not managed, so existing configurations keep their revision. The CHECK keeps a direct SQL write from
+            storing a timeout the server would never send.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN systemScreenTimeout INT
+                CONSTRAINT configurations_systemScreenTimeout_range CHECK (systemScreenTimeout BETWEEN 1 AND 86400);
+            ALTER TABLE configurations ADD COLUMN systemTimeZone VARCHAR(64);</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN systemTimeZone;
+            ALTER TABLE configurations DROP COLUMN systemScreenTimeout;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

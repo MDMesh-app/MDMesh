@@ -227,7 +227,9 @@ public class ConfigurationResource {
                     "the plugins' validators on the namespaces the save changes: " +
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
-                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
+                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400, and so is a " +
+                    "systemTimeZone that is not auto or a time zone id, or a systemScreenTimeout outside 1 to 86400 seconds; " +
+                    "the legacy launcher's timeZone, manageTimeout and timeout are stored as sent. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -264,6 +266,7 @@ public class ConfigurationResource {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
             throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
+        validateSystemSettings(configuration);
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
@@ -418,6 +421,24 @@ public class ConfigurationResource {
     static void validateKioskPin(Configuration c, Configuration stored) {
         String problem = KioskExitPin.problem(c.getPassword(), stored == null ? null : stored.getPassword());
         if (problem != null) throw badRequest(problem);
+    }
+
+    /**
+     * systemTimeZone is empty, auto or a zone id, stored without spaces at either end (empty as null), and
+     * systemScreenTimeout is null or 1 to 86400 seconds.
+     */
+    private static void validateSystemSettings(Configuration c) {
+        String zone = c.getSystemTimeZone();
+        if (zone != null && !zone.trim().isEmpty() && DesiredConfigBuilder.timeZone(zone) == null) {
+            throw badRequest("systemTimeZone must be auto or a time zone id such as Europe/Oslo");
+        }
+        // Padding would be stored as sent, and fail the column's 64 characters with a 500.
+        c.setSystemTimeZone(DesiredConfigBuilder.timeZone(zone));
+        Integer timeout = c.getSystemScreenTimeout();
+        if (timeout != null && DesiredConfigBuilder.screenTimeout(timeout) == null) {
+            throw badRequest("systemScreenTimeout must be from 1 to " + DesiredConfigBuilder.SCREEN_TIMEOUT_MAX_SECONDS
+                    + " seconds, or null");
+        }
     }
 
     /** fit is fill, fit or null; a focal coordinate is null or a number from 0 to 1 (NaN and infinities refused). */

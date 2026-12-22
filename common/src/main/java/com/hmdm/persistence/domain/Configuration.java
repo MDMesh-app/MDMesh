@@ -143,6 +143,12 @@ public class Configuration implements CustomerData, Serializable {
     private String locationServicesAction;
     @ApiModelProperty("Agent connectivity: null = not managed, adaptive = battery-saver, alwaysOn = always connected (connectivity.mode)")
     private String connectivityMode;
+    @ApiModelProperty("Screen timeout in seconds, 1 to 86400: null = not managed (sent as system.screenTimeout). "
+            + "Apart from the legacy launcher's manageTimeout and timeout")
+    private Integer systemScreenTimeout;
+    @ApiModelProperty("Time zone, an IANA id such as Europe/Oslo or auto: null = not managed (sent as system.timeZone). "
+            + "Apart from the legacy launcher's timeZone")
+    private String systemTimeZone;
     @ApiModelProperty("Server plugins' and console extensions' data, by namespace (an extension id, or <id>.<name>), each "
             + "a JSON object (com.hmdm.extension.ConfigurationExtensions). A save without it, or with null, keeps what is "
             + "stored; with it, replaces it whole. Only one configuration's GET returns it: the lists leave it out")
@@ -1067,6 +1073,22 @@ public class Configuration implements CustomerData, Serializable {
         this.connectivityMode = connectivityMode;
     }
 
+    public Integer getSystemScreenTimeout() {
+        return systemScreenTimeout;
+    }
+
+    public void setSystemScreenTimeout(Integer systemScreenTimeout) {
+        this.systemScreenTimeout = systemScreenTimeout;
+    }
+
+    public String getSystemTimeZone() {
+        return systemTimeZone;
+    }
+
+    public void setSystemTimeZone(String systemTimeZone) {
+        this.systemTimeZone = systemTimeZone;
+    }
+
     public ObjectNode getExtensions() {
         return extensions;
     }
@@ -1174,6 +1196,8 @@ public class Configuration implements CustomerData, Serializable {
         copy.setWifiRadio(getWifiRadio());
         copy.setLocationServices(getLocationServices());
         copy.setConnectivityMode(getConnectivityMode());
+        copy.setSystemScreenTimeout(getSystemScreenTimeout());
+        copy.setSystemTimeZone(getSystemTimeZone());
         copy.setExtensions(getExtensions() == null ? null : getExtensions().deepCopy());
 
         return copy;

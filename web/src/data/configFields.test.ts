@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONFIG_FIELDS } from './configFields';
+import { CONFIG_FIELDS, LEGACY_FIELDS, legacySystemValue } from './configFields';
 
 describe('Factory reset field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'disableFactoryReset');
@@ -44,6 +44,50 @@ describe('Content app field', () => {
   it('names the Main app field', () => {
     expect(mainApp?.label).toBe('Main app');
     expect(field?.help).toContain(mainApp?.label);
+  });
+});
+
+describe('System fields', () => {
+  const get = (key: string) => CONFIG_FIELDS.find((f) => f.key === key);
+
+  // Stored as systemScreenTimeout (seconds) and systemTimeZone, null = Not managed. The legacy launcher's
+  // manageTimeout, timeout and timeZone stay its own, in the legacy section.
+  it('are enforced on the agent and in the System group', () => {
+    for (const key of ['systemScreenTimeout', 'systemTimeZone']) {
+      expect(get(key)?.enforced, key).toBe(true);
+      expect(get(key)?.group, key).toBe('System');
+      expect(get(key)?.agent, key).toBe('0.7.0');
+    }
+    expect([get('systemScreenTimeout')?.min, get('systemScreenTimeout')?.max]).toEqual([1, 86400]);
+  });
+
+  it('leave the legacy launcher’s fields where they were', () => {
+    for (const key of ['manageTimeout', 'timeout', 'timeZone']) {
+      expect(get(key)?.enforced, key).toBeUndefined();
+      expect(LEGACY_FIELDS.map((f) => f.key), key).toContain(key);
+    }
+  });
+});
+
+describe('legacySystemValue', () => {
+  it('offers the legacy launcher’s screen timeout only while it is managed and one the new field takes', () => {
+    expect(legacySystemValue({ manageTimeout: true, timeout: 600 }, 'systemScreenTimeout')).toBe(600);
+    const notOffered = [
+      { manageTimeout: false, timeout: 600 },
+      { manageTimeout: null, timeout: 60 },
+      { manageTimeout: true, timeout: 0 },
+      { manageTimeout: true, timeout: 86401 },
+      { manageTimeout: true, timeout: null },
+    ];
+    for (const cfg of notOffered) {
+      expect(legacySystemValue(cfg, 'systemScreenTimeout'), JSON.stringify(cfg)).toBeNull();
+    }
+  });
+
+  it('offers the legacy launcher’s time zone without spaces at either end, and nothing for an empty one', () => {
+    expect(legacySystemValue({ timeZone: ' Europe/Oslo ' }, 'systemTimeZone')).toBe('Europe/Oslo');
+    for (const timeZone of [null, undefined, '', '  ']) expect(legacySystemValue({ timeZone }, 'systemTimeZone')).toBeNull();
+    expect(legacySystemValue({ timeZone: 'auto', manageTimeout: true, timeout: 60 }, 'kioskMode')).toBeNull();
   });
 });
 

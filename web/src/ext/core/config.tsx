@@ -16,6 +16,7 @@ export const CORE_CONFIG = {
   kiosk: 'kiosk',
   network: 'network',
   security: 'security',
+  system: 'system',
   enrollment: 'enrollment',
   headwind: 'headwind',
 } as const;
@@ -53,6 +54,7 @@ export const CORE_CONFIG_SECTIONS: readonly ConfigSectionContribution<null>[] = 
   coreSection('kiosk', 'Kiosk'),
   coreSection('network', 'Network'),
   coreSection('security', 'Security'),
+  coreSection('system', 'System'),
   coreSection('enrollment', 'Enrollment'),
   coreSection('headwind', 'Legacy launcher settings'),
 ];

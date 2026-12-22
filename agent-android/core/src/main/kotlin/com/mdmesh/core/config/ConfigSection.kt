@@ -5,6 +5,7 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.SystemSettings
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigOutcome
 import kotlinx.coroutines.CancellationException
@@ -118,9 +119,11 @@ fun standardSections(
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
     installs: PendingInstalls,
+    systemSettings: SystemSettings,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
+    SystemSection(systemSettings),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
 )
 

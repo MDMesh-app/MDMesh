@@ -27,6 +27,7 @@ A value stored for the legacy launcher isn't applied the way it was. Set each of
 | **Lock volume (legacy)** | **Lock volume buttons (kiosk)** blocks volume changes in kiosk only, and Android mutes the device while it does. It starts off. | Turn on **Lock volume buttons (kiosk)**. |
 | **App permissions** (grant all, ask or deny location, ask for everything) | Per-app **Grant** and **Deny** rules, where **Deny** wins. Without a rule, apps MDMesh installs get the permissions they declare without a prompt ([details](KIOSK.md#app-permissions-outside-kiosk)). | Add rules to the apps that need them ([Apps](CONFIGURATIONS.md#apps)). |
 | Wi-Fi on or off | The stored Wi-Fi value is the **Wi-Fi settings** setting, which locks the Wi-Fi settings screen. A stored "off" locks that screen on devices. | Set **Wi-Fi radio** to turn Wi-Fi on or off. To unlock the screen, set **Wi-Fi settings** to **Allow**. |
+| **Manage screen timeout**, **Screen timeout (s)**, **Time zone** | **System** sets them, from agent 0.7.0. They start Not managed, and the editor shows the legacy launcher's value under each. | Select **Use it** under the field, then save. |
 
 ## Settings MDMesh applies differently
 
@@ -54,7 +55,6 @@ doesn't apply on its own.
 |---|---|
 | Application settings (managed app configuration) | A 0.7.x release ([#221](https://github.com/MDMesh-app/MDMesh/issues/221)). Stored values are kept. |
 | **Passcode quality** | A 0.7.x release ([#153](https://github.com/MDMesh-app/MDMesh/issues/153)). |
-| **Manage screen timeout**, **Time zone** | A 0.7.x release ([#468](https://github.com/MDMesh-app/MDMesh/issues/468)). |
 | **Auto brightness**, **Brightness**, **Manage volume**, **Volume (%)** | A 0.7.x release. |
 | **System updates** | A 0.7.x release ([#160](https://github.com/MDMesh-app/MDMesh/issues/160)). |
 | **Migrate to server URL** (moving devices to a new server address) | A 0.7.x release ([#324](https://github.com/MDMesh-app/MDMesh/issues/324)). |

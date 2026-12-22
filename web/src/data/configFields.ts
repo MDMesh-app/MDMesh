@@ -21,7 +21,7 @@ export type FieldType =
 
 export type FieldGroup =
   | 'Identity' | 'Apps' | 'Kiosk' | 'Kiosk appearance' | 'Network' | 'Restrictions' | 'Enrollment'
-  | 'Security' | 'Display' | 'Updates' | 'Advanced';
+  | 'Security' | 'System' | 'Display' | 'Updates' | 'Advanced';
 
 export interface FieldOption {
   value: string | number;
@@ -78,13 +78,15 @@ export const DEFAULT_SEGMENTS: TriSegment[] = [
 // Behaviour that depends on the agent version (agent 0.3.4 / protocol 1.4): `help` is one line, `more` the detail.
 const WIFI_RADIO_MORE = 'Off is skipped (shown as deferred) while Wi-Fi is the only network, so the device stays reachable, and is tried again at the next configuration change, reboot or agent update. Phones that switch mobile data off while on Wi-Fi cannot apply it. If the device cannot reach the server for about 30 minutes after Wi-Fi was turned off (SIM removed, server only reachable on the Wi-Fi network), the agent turns Wi-Fi back on and keeps it on until the configuration is changed; Off then shows as deferred. A longer server outage, or a user cutting the device off (airplane mode, pulling the SIM), does the same. Any change to the configuration applies Off again. Not managed lifts the lock and leaves the radio as it is.';
 const CONNECTIVITY_MORE = 'Older agents ignore it. Battery-saver holds the live connection only while the screen is on or the device is charging, so a command sent to a locked phone on battery waits for the next heartbeat (about 10 minutes, longer in deep Doze) or for the screen to come on. Always-on keeps the connection up 24/7, so commands such as Lock, Ring or Wipe reach a locked phone without waiting for the heartbeat, at a battery cost. The mode set here is applied again when the configuration changes, the device restarts or the agent updates, so a mode set on a device page lasts only until then. To keep a lost device on Always-on, set its configuration to Always-on (or move the device to one that is). To switch devices back, choose Battery-saver; — (not managed) leaves each device as it is.';
+const SCREEN_TIMEOUT_MORE = 'Needs an Android 9+ Device Owner device; older agents ignore it, and older Android reports it unsupported. Applied again when the configuration changes, the device restarts or the agent updates. Not managed does not undo a timeout already set.';
+const TIME_ZONE_MORE = 'A time zone id turns automatic time zone off and sets that zone (Android 9+ Device Owner). auto turns automatic time zone on, so the device follows its network. Applied again when the configuration changes, the device restarts or the agent updates. An id Android does not know is reported as failed. Not managed does not undo a zone already set.';
 const NOT_MANAGED_LIFTS_MORE = 'On agent 0.7.0 or later, Not managed lifts a block this configuration set. A block an older agent left in place stays until you choose Allow.';
 const LOCATION_MORE = 'Do not track collects no location with agent 0.3.4 or later, and the server drops any location an older agent still reports. Last known (passive) reports the location the device already has at each check-in; GPS (fresh fix) asks for a new fix each time (more accurate, more battery).';
 const LOCATION_SERVICES_MORE = 'Needs a Device Owner device on Android 11 or later; older agents report it unsupported. While managed, the user cannot change the setting. Not managed restores the user setting control but leaves Location services in their current state. This is separate from Location reporting, which controls what MDMesh collects.';
 
 export const GROUP_ORDER: FieldGroup[] = [
   'Identity', 'Apps', 'Kiosk', 'Kiosk appearance', 'Network', 'Restrictions', 'Enrollment',
-  'Security', 'Display', 'Updates', 'Advanced',
+  'Security', 'System', 'Display', 'Updates', 'Advanced',
 ];
 
 /** One-line notes under a section heading of the main editor. */
@@ -175,6 +177,10 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'lockSafeSettings', label: 'Lock safe settings', type: 'tri', group: 'Security', help: 'Legacy launcher setting. To block Safe Mode, use Restrictions → Safe Mode.' },
   { key: 'disableLocation', label: 'Block location permission', type: 'tri', group: 'Security', help: 'Never read, even by the legacy launcher.' },
 
+  // ── System ────────────────────────────────────────────────────────────────
+  { key: 'systemScreenTimeout', label: 'Screen timeout (s)', type: 'int', group: 'System', enforced: true, min: 1, max: 86400, help: 'Seconds without use before the screen turns off, 1 to 86400. Empty is Not managed.', more: SCREEN_TIMEOUT_MORE, agent: '0.7.0' },
+  { key: 'systemTimeZone', label: 'Time zone', type: 'text', group: 'System', enforced: true, help: 'A time zone id such as Europe/Oslo, or auto. Empty is Not managed.', more: TIME_ZONE_MORE, agent: '0.7.0' },
+
   // ── Display ───────────────────────────────────────────────────────────────
   { key: 'autoBrightness', label: 'Auto brightness', type: 'tri', group: 'Display', help: 'Legacy launcher brightness mode.' },
   { key: 'brightness', label: 'Brightness', type: 'int', group: 'Display', min: 0, max: 255, help: 'Manual brightness 0–255 (when auto brightness is off).' },
@@ -224,6 +230,20 @@ export const KIOSK_AFFECTING_KEYS: ReadonlySet<string> = new Set([
   'kioskMode', 'mainAppId', 'kioskExit', 'kioskHome', 'kioskRecents', 'kioskNotifications', 'kioskSystemInfo',
   'kioskKeyguard', 'kioskLockButtons', 'kioskLockVolume', 'password', 'backgroundColor', 'backgroundImageFileId', 'textColor', 'iconSize', 'applications',
 ]);
+
+/**
+ * The value the legacy launcher has stored for a System field, for the editor to offer: the timeout while its
+ * Manage screen timeout is on and it is 1 to 86400 seconds, or the time zone without spaces at either end. Null when
+ * there is none, or `key` is not a System field. MDMesh never sends these itself. Pure.
+ */
+export function legacySystemValue(cfg: Record<string, unknown>, key: string): number | string | null {
+  if (key === 'systemScreenTimeout') {
+    const t = cfg.timeout;
+    return cfg.manageTimeout === true && typeof t === 'number' && Number.isInteger(t) && t >= 1 && t <= 86400 ? t : null;
+  }
+  if (key === 'systemTimeZone') return typeof cfg.timeZone === 'string' && cfg.timeZone.trim() !== '' ? cfg.timeZone.trim() : null;
+  return null;
+}
 
 /**
  * The value a `flag` field gets when it is switched off: a stored null stays null (the agent treats null and

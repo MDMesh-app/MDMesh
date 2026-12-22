@@ -133,7 +133,7 @@ describe('configuration sections: the host', () => {
     open();
     await demoLabel();
     expect(navLabels().map((l) => l?.replace(/\d.*$/, '').trim())).toEqual([
-      'Identity', 'Apps', 'Kiosk', 'Network', 'Demo', 'Security', 'Enrollment', 'Legacy launcher settings',
+      'Identity', 'Apps', 'Kiosk', 'Network', 'Demo', 'Security', 'System', 'Enrollment', 'Legacy launcher settings',
     ]);
     const card = document.getElementById('x-demo-demo');
     expect(card?.tagName).toBe('SECTION');
@@ -141,14 +141,14 @@ describe('configuration sections: the host', () => {
     expect(within(card!).getByText('Saved under extensions.demo.')).toBeTruthy();
     // Sections follow one another in the page in the nav's order.
     const ids = [...document.querySelectorAll('.v2-seclayout__content > section[id]')].map((s) => s.id);
-    expect(ids).toEqual(['identity', 'apps', 'kiosk', 'network', 'x-demo-demo', 'security', 'enrollment', 'headwind']);
+    expect(ids).toEqual(['identity', 'apps', 'kiosk', 'network', 'x-demo-demo', 'security', 'system', 'enrollment', 'headwind']);
   });
 
   it('with no extension, shows core’s sections only, as before', async () => {
     open({}, { registry: registryOf() });
     await screen.findByText('Description');
     expect(navLabels().map((l) => l?.replace(/\d.*$/, '').trim())).toEqual([
-      'Identity', 'Apps', 'Kiosk', 'Network', 'Security', 'Enrollment', 'Legacy launcher settings',
+      'Identity', 'Apps', 'Kiosk', 'Network', 'Security', 'System', 'Enrollment', 'Legacy launcher settings',
     ]);
   });
 
@@ -994,5 +994,47 @@ describe('Extra QR parameters', () => {
     expect(
       await screen.findByText(/android\.app\.extra\.__proto__, android\.app\.extra\.constructor: left out of the Enroll page's code/),
     ).toBeTruthy();
+  });
+});
+
+describe('System: screen timeout and time zone', () => {
+  const card = async () => {
+    await screen.findByText('Description');
+    return document.getElementById('system')!;
+  };
+  const LEGACY = { timeZone: 'Europe/Oslo', manageTimeout: true, timeout: 600 };
+
+  it('starts Not managed on an upgraded configuration, and offers the legacy launcher’s values to use', async () => {
+    const { puts } = open({ config: LEGACY });
+    const system = await card();
+    const zone = within(system).getByRole<HTMLInputElement>('textbox', { name: 'Time zone' });
+    const timeout = within(system).getByRole<HTMLInputElement>('spinbutton', { name: 'Screen timeout (s)' });
+    expect([zone.value, timeout.value]).toEqual(['', '']);
+    expect(within(system).getByText(/Legacy launcher setting: 600 seconds\./)).toBeTruthy();
+    expect(within(system).getByText(/Legacy launcher setting: Europe\/Oslo\./)).toBeTruthy();
+    expect(saveBar()).toBeNull();
+
+    // Use fills the field only; the hint goes, and the save sends the new field with the legacy ones as stored.
+    fireEvent.click(within(zone.closest('.v2-fieldrow')! as HTMLElement).getByRole('button', { name: 'Use it' }));
+    expect(zone.value).toBe('Europe/Oslo');
+    expect(within(system).queryByText(/Legacy launcher setting: Europe/)).toBeNull();
+    expect(within(system).getByText(/Legacy launcher setting: 600 seconds\./)).toBeTruthy();
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ systemTimeZone: 'Europe/Oslo', ...LEGACY });
+    expect(puts[0].systemScreenTimeout ?? null).toBeNull();
+  });
+
+  it('shows no hint without a legacy value, or with its screen timeout not managed', async () => {
+    open({ config: { timeZone: '  ', manageTimeout: false, timeout: 600 } });
+    const system = await card();
+    expect(within(system).queryByText(/Legacy launcher setting/)).toBeNull();
+  });
+
+  it('shows the value but no Use it on a built-in template, which cannot be edited', async () => {
+    open({ config: { id: 1, name: 'Managed Launcher', ...LEGACY } });
+    const system = await card();
+    expect(within(system).getByText(/Legacy launcher setting: Europe\/Oslo\./)).toBeTruthy();
+    expect(within(system).queryByRole('button', { name: 'Use it' })).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import com.mdmesh.core.testing.noKiosk
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.policy.UnsupportedSystemSettings
 import com.mdmesh.proto.ConfigAppPermissions
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigConnectivity
@@ -92,9 +93,11 @@ class ConfigSectionContractTest {
         assertEquals(rules(camera, sms, mic), store.activeAppPermissions)
     }
 
-    @Test fun `the sections run as location, connectivity, then app permissions`() {
-        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
-        assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+    @Test fun `the sections run as location, connectivity, system, then app permissions`() {
+        val sections = standardSections(
+            {}, {}, store, permissions, PermissionGrantLock(), PendingInstalls(), UnsupportedSystemSettings,
+        )
+        assertEquals(listOf("location", "connectivity", "system", "appPermissions"), sections.map { it.name })
     }
 
     @Test fun `the sections run after the kiosk`() = runTest {

@@ -31,6 +31,7 @@ export const ORDER = Object.freeze({
     kiosk: 300,
     network: 400,
     security: 500,
+    system: 550,
     enrollment: 600,
     headwind: 700,
   }),

@@ -22,8 +22,8 @@ kinds, **All**, **Custom** (made on this server) and **Built-in** filter it.
 
 ## What a configuration contains
 
-The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, **Security**, **Enrollment** and
-**Legacy launcher settings**. A setting you change is marked **Changed** until you save.
+The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, **Security**, **System**, **Enrollment**
+and **Legacy launcher settings**. A setting you change is marked **Changed** until you save.
 
 ### Apps
 
@@ -86,6 +86,17 @@ to the server. Each setting's help text in the console explains the details. In 
 device connects only while its screen is on or it's charging. The rest of the time Sync now and new commands wait for
 its next check-in, usually within 10 minutes, and Sync now says so. Set Always-on here for devices that must take
 commands at once.
+
+### System
+
+Needs agent 0.7.0. **Screen timeout (s)** (1 to 86400 seconds) turns the screen off after that long without use, and
+**Time zone** (a time zone id such as `Europe/Oslo`, or `auto`) sets the device's time zone. `auto` turns on the
+network's time zone; an id turns it off and sets that zone. Both need an Android 9 or later Device Owner device and are
+reported **Not supported** below that. A time zone id Android doesn't know is reported **Failed**, and the console
+refuses one the server doesn't know when you save. Each is applied again when the configuration changes, the device
+restarts or the agent updates. Left empty (Not managed), a setting stays as the device has it, and Not managed doesn't
+undo a value set earlier. Both start Not managed. Where the legacy launcher has a time zone, or a screen timeout it
+manages, the editor shows it under the field: **Use it** copies it over, and the save sends it.
 
 ### Enrollment
 

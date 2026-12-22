@@ -26,6 +26,7 @@ import {
   GROUP_ORDER,
   LEGACY_FIELDS,
   PRIMARY_FIELDS,
+  legacySystemValue,
   type FieldDef,
 } from '../data/configFields';
 import {
@@ -64,6 +65,7 @@ import {
   IconTrash,
   IconWarning,
   Input,
+  LinkButton,
   PageHeader,
   SectionLayout,
   SectionNav,
@@ -143,6 +145,18 @@ const qrUnchecked = defineMessage<{ keys: string }>({
   defaultMessage:
     "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
 });
+
+const legacySystem = {
+  timeout: defineMessage<{ value: number | string }>({
+    id: 'configEditor.system.legacyTimeout',
+    defaultMessage: 'Legacy launcher setting: {value} seconds.',
+  }),
+  timeZone: defineMessage<{ value: number | string }>({
+    id: 'configEditor.system.legacyTimeZone',
+    defaultMessage: 'Legacy launcher setting: {value}.',
+  }),
+  use: defineMessage({ id: 'configEditor.system.useLegacy', defaultMessage: 'Use it' }),
+};
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -297,7 +311,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
 
 // ---- section layout ----------------------------------------------------------------------------------------------
 
-type SectionId = 'identity' | 'apps' | 'kiosk' | 'network' | 'security' | 'enrollment' | 'headwind';
+type SectionId = 'identity' | 'apps' | 'kiosk' | 'network' | 'security' | 'system' | 'enrollment' | 'headwind';
 
 const FIELD: Record<string, FieldDef> = Object.fromEntries(CONFIG_FIELDS.map((f) => [f.key, f]));
 const LEGACY_KEYS: ReadonlySet<string> = new Set(LEGACY_FIELDS.map((f) => f.key));
@@ -318,6 +332,8 @@ function sectionOf(f: FieldDef): SectionId {
     case 'Restrictions':
     case 'Security':
       return 'security';
+    case 'System':
+      return 'system';
     case 'Enrollment':
       return 'enrollment';
     default:
@@ -328,7 +344,7 @@ function sectionOf(f: FieldDef): SectionId {
 type Item = { eyebrow: string; help?: string; kiosk?: boolean } | string;
 
 /** Field order and sub-groups; every primary field not listed falls through to the end of its section. */
-const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = {
+const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'system' | 'enrollment', Item[]> = {
   kiosk: [
     'kioskMode',
     { eyebrow: 'Buttons and system screens', kiosk: true },
@@ -349,6 +365,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
   ],
   network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
   security: ['camera', 'modifyAccounts', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
+  system: ['systemScreenTimeout', 'systemTimeZone'],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
@@ -368,6 +385,7 @@ const SECTION_SUB = {
   kiosk: 'Lock the screen to the apps marked “Show in kiosk”.',
   network: `Radios, location and connectivity. ${GROUP_NOTES.Network ?? ''}`.trim(),
   security: `What people on the device can change. ${GROUP_NOTES.Restrictions ?? ''}`.trim(),
+  system: 'Set once for every device on this configuration. Not managed leaves a setting as it is.',
   enrollment: GROUP_NOTES.Enrollment ?? '',
 };
 
@@ -566,6 +584,7 @@ function Editor({
     },
     network: { meta: changedLabel(changedIn('network')) },
     security: { meta: changedLabel(changedIn('security')) },
+    system: { meta: changedLabel(changedIn('system')) },
     enrollment: { meta: changedLabel(changedIn('enrollment')) },
     headwind: { meta: hwChanged ? changedLabel(hwChanged) : String(LEGACY_FIELDS.length) },
   };
@@ -747,6 +766,20 @@ function Editor({
     }
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
+    // What the legacy launcher has stored for a System field, offered to reuse: MDMesh never sends it by itself.
+    const legacy = legacySystemValue(draft, key);
+    const legacyHint =
+      legacy != null && draft[key] !== legacy ? (
+        <Callout tone="info" icon={<IconInfo size={16} />}>
+          {intl.formatMessage(typeof legacy === 'number' ? legacySystem.timeout : legacySystem.timeZone, { value: legacy })}
+          {readOnly ? null : (
+            <>
+              {' '}
+              <LinkButton onClick={() => set(key, legacy)}>{intl.formatMessage(legacySystem.use)}</LinkButton>
+            </>
+          )}
+        </Callout>
+      ) : undefined;
     return (
       <FieldRow
         key={key}
@@ -773,7 +806,7 @@ function Editor({
             <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
               {qrNote.text}
             </Callout>
-          ) : undefined
+          ) : legacyHint
         }
       >
         {({ labelId, helpId }) => (
@@ -948,7 +981,7 @@ function Editor({
       );
     });
 
-  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
+  const section = (id: 'kiosk' | 'network' | 'security' | 'system' | 'enrollment', title: string) => (
     <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
       <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
       {renderItems(LAYOUT[id])}
@@ -1178,6 +1211,7 @@ function Editor({
     kiosk: section('kiosk', 'Kiosk'),
     network: section('network', 'Network'),
     security: section('security', 'Security and restrictions'),
+    system: section('system', 'System'),
     enrollment: section('enrollment', 'Enrollment'),
     headwind: (
       <Card as="section" id="headwind" tone="dashed" padding="none" className="v2-cfged-hw" aria-labelledby={`${ids}-hw-h`}>

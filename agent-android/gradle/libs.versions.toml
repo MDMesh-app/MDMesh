@@ -1,8 +1,8 @@
 [versions]
 # Build tooling
-agp = "8.6.0"
-kotlin = "2.0.20"
-ksp = "2.0.20-1.0.25"
+agp = "9.5.3"
+kotlin = "2.5.0"
+ksp = "2.3.16"
 desugarJdkLibs = "2.1.5"
 # Static analysis (root-level `detekt` task; baseline in config/detekt/)
 detekt = "1.23.8"
@@ -10,7 +10,7 @@ detekt = "1.23.8"
 licensee = "1.14.1"
 
 # AndroidX core
-coreKtx = "1.13.1"
+coreKtx = "1.20.0"
 appcompat = "1.8.0"
 lifecycle = "2.8.4"
 activity = "1.9.1"
@@ -19,15 +19,15 @@ activity = "1.9.1"
 room = "2.8.5"
 datastore = "1.1.1"
 work = "2.12.0"
-hilt = "2.52"
-hiltWork = "1.2.0"
+hilt = "2.61"
+hiltWork = "1.4.0"
 
 # Networking + serialization
 retrofit = "3.0.0"
 retrofitSerialization = "1.0.0"
-okhttp = "4.12.0"
-kotlinxSerialization = "1.7.1"
-kotlinxCoroutines = "1.8.1"
+okhttp = "5.5.1"
+kotlinxSerialization = "1.13.0"
+kotlinxCoroutines = "1.11.0"
 
 # Testing
 junit = "4.13.2"
@@ -38,7 +38,7 @@ robolectric = "4.18.1"
 androidxTestCore = "1.6.1"
 # Google's Accessibility Test Framework: the ATF checks on every screen, under Robolectric (test only)
 accessibilityTestFramework = "4.1.1"
-coroutinesTest = "1.8.1"
+coroutinesTest = "1.11.0"
 
 [libraries]
 # core-library desugaring (backports java.time etc. to minSdk 24)

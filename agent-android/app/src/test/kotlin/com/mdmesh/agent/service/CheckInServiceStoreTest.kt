@@ -22,14 +22,16 @@ class CheckInServiceStoreTest {
 
     private fun startsWithUnreadable(vararg stores: String) {
         stores.forEach(storage::unreadable)
+        var waited = Result.success(Unit)
         val uncaught = catchingUncaught {
             val service = Robolectric.buildService(CheckInService::class.java, Intent(app, CheckInService::class.java))
                 .create().startCommand(0, 1).get()
             storage.eventually("the first check-in to fail") { service.syncStatus.lastError.value != null }
             // The start's own read, then the re-read of a service without credentials.
-            storage.eventually("two failed credential reads, logged and not thrown") { failedReads() >= 2 }
+            waited = runCatching { storage.eventually("two failed credential reads") { failedReads() >= 2 } }
         }
         assertNull(uncaught)
+        waited.getOrThrow()
     }
 
     private fun failedReads() = ShadowLog.getLogs().count { it.msg == "credentials unreadable, retrying" }

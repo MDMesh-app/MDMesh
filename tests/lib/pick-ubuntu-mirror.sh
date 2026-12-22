@@ -19,6 +19,6 @@ for m in "${mirrors[@]}"; do
   echo "Ubuntu mirror $m: $((bps / 1000)) kB/s$why" >&2
   if [ "$bps" -gt "$top" ]; then best=$m top=$bps; fi
 done
-echo "Ubuntu mirror: using $best, the fastest now" >&2
+echo "Ubuntu mirror: using $best" >&2
 [ "$top" -ge 1000000 ] || echo "::warning::Every Ubuntu mirror is slow now (the best: $((top / 1000)) kB/s)" >&2
 echo "$best"

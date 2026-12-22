@@ -422,8 +422,9 @@ version_preflight() {  # version_preflight <running>
 # _bk_stop REASON: stop the update before the install changes, saying why, what state that leaves, and the ways on.
 _bk_stop() {
   err "$1"
-  err "The install was not changed: it still runs ${_running:-as it did}. This clone is on ${REPO_VERSION:-this checkout}: once that"
-  err "is fixed, run ./setup.sh again to update, or go back to the code the install runs (git checkout -)."
+  err "The install was not changed: it is still on ${_running:-the release it was}. This clone is on ${REPO_VERSION:-this checkout}: once that"
+  err "is fixed, run ./setup.sh again to update, or go back to the code the install is on (git checkout -)."
+  err "If the stack is stopped (scripts/pg-upgrade-18.sh leaves it so), it stays stopped until ./setup.sh gets through."
   exit 1
 }
 # An install from before 0.7.0 keeps its database in PostgreSQL 14 (volume pgdata); this release's compose file runs 18

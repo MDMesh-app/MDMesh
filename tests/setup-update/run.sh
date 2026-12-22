@@ -550,7 +550,7 @@ bk_clone bk-fail 9.0.0; bk_upd bk-fail PGDATA_VOL=mdmesh_pgdata DUMP_FAIL=1
 { [ "$RC" = 1 ] && [ "$(bk_steps)" = "build dump " ] && [ "$(pins bk-fail)" = CURRENT_VERSION=9.0.0 ] \
   && grep -qF 'pg_dump: error: connection to server failed' "$WORK/out" \
   && grep -qF 'The database backup failed (above), and this run does not update without one.' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ -z "$(ls -A "$WORK/bk-fail/backups")" ]; } \
   || { fail "a failing pg_dump does not stop --update before up, saying so, with nothing left in backups/"; show; }
 ok
@@ -600,7 +600,7 @@ ok
 bk_clone bk-pg14 9.0.0; before=$(cat "$WORK/bk-pg14/.env")
 bk_upd bk-pg14 PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG14=1
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-pg14/.env")" = "$before" ] && [ ! -e "$WORK/bk-pg14/backups" ]; } \
   || { fail "--update over a PostgreSQL 14 database does not stop before the start, the dump and .env"; show; }
 ok
@@ -610,7 +610,7 @@ bk_clone bk-pgfail 9.0.0; before=$(cat "$WORK/bk-pgfail/.env")
 bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
   && grep -qF "Could not check whether this install's database still has to move from PostgreSQL 14 to 18" "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-pgfail/.env")" = "$before" ] && [ ! -e "$WORK/bk-pgfail/backups" ]; } \
   || { fail "--update with a PostgreSQL 18 check that can't tell does not stop before the start, the dump and .env"; show; }
 ok
@@ -626,7 +626,7 @@ bk_upd bk-cfgnames PGDATA_VOL=mdmesh_pgdata STUB_NAMES=dup
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
   && grep -qF 'Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "[2Jkiosk ".' "$WORK/out" \
   && ! grep -qE 'CONTEXT|psql:' "$WORK/out" && ! grep -qF $'\033[2J' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-cfgnames/.env")" = "$before" ] && [ ! -e "$WORK/bk-cfgnames/backups" ]; } \
   || { fail "--update over duplicate configuration names does not stop before the dump, up and .env, listing them"; show; }
 ok
@@ -686,8 +686,14 @@ printf '%s\n' DB_PASSWORD=x HASH_SECRET=y BASE_URL=https://mdm.example.com IMAGE
 before=$(pins bk-build); bk_upd bk-build PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAIL=1
 { [ "$RC" = 1 ] && head_is bk-build "$c910" && [ "$(bk_steps)" = "build " ] && [ "$(pins bk-build)" = "$before" ] \
   && [ ! -e "$WORK/bk-build/backups" ] && grep -qF 'docker compose build failed (above).' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
   || { fail "a failed build does not stop --update before the dump and .env, saying the install was not changed"; show; }
+ok
+# The same over a stopped stack, as scripts/pg-upgrade-18.sh leaves it: nothing is started, and it says it stays stopped.
+bk_clone bk-build-stopped 9.0.0; bk_upd bk-build-stopped PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] \
+  && grep -qF 'it stays stopped until ./setup.sh gets through.' "$WORK/out"; } \
+  || { fail "a failed build over a stopped stack starts something, or does not say the stack stays stopped"; show; }
 ok
 "${G[@]}" -C "$WORK/bk-build" checkout -q --detach v9.0.0
 # On the release the install runs, a failed build just stops: there is no other code to go back to.
@@ -706,5 +712,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 91 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 91 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 92 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 92 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

@@ -291,7 +291,8 @@ it never starts on an empty database.
 
 **Going back to 14** (what was written since is not carried over). This needs the PostgreSQL 14 volume (`pgdata`) with
 the data it had when you moved. If you have removed it (Afterwards, below), stay on the release you run now: 14 would
-start on an empty database.
+start on an empty database. If automatic updates are on, turn them off first (**Settings → Updates**), or they can
+install a newer release again.
 
 - Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
   This brings back only PostgreSQL 14: the server stays on 0.7.0 or later. To go on to 0.6.x, then press **Roll back** on
@@ -435,6 +436,13 @@ Then:
 ```bash
 # only if it printed Restored.: copy SERVER_VERSION, WEB_VERSION and CURRENT_VERSION from the .env snapshot above into .env
 docker compose up -d --no-deps server caddy
+```
+
+Sign in to the console and turn automatic updates off (**Settings → Updates**) if they are on, or the updater can
+install the newer release again. Then restart the updater, so it reads the restored version from `.env`:
+
+```bash
+docker compose restart supervisor
 ```
 
 The restore ends other sessions, empties the database and loads the dump, all in one transaction, and prints

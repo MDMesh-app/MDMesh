@@ -884,7 +884,7 @@ export interface SectionNavProps {
     className?: string;
 }
 export declare function SectionNav({ items, activeId, spyOffset, className, ...aria }: SectionNavProps): import("react").JSX.Element;
-export declare function SectionLayout({ nav, children, contentMax, contentBasis, className, }: {
+export declare function SectionLayout({ nav, children, contentMax, className, }: {
     nav: ReactNode;
     children: ReactNode;
     contentMax?: number;

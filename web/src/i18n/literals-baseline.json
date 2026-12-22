@@ -51,7 +51,7 @@
   "src/pages/SettingsPage.tsx": 31,
   "src/pages/appsModel.ts": 4,
   "src/pages/authCommon.ts": 1,
-  "src/pages/configurations/AssignedApps.tsx": 27,
+  "src/pages/configurations/AssignedApps.tsx": 23,
   "src/pages/configurations/KioskBackground.tsx": 31,
   "src/pages/configurations/KioskGallery.tsx": 21,
   "src/pages/configurations/KioskPlacement.tsx": 9,

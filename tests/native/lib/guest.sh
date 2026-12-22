@@ -91,7 +91,7 @@ cmd_checkout() {
 # the kill is due), fails the run loudly as NOT-REACHED: the installer's wording or timing changed, update the table.
 # Format: name|marker|condition (a function below, polled; empty = none)|delay seconds after both|too-late line
 KILL_POINTS=(
-  # role password rotated (ALTER ROLE) while the old server still runs on the old one; the kill lands as Maven starts
+  # role password set (ALTER ROLE, to the one ROOT.xml has) while the old server still runs; the kill lands as Maven starts
   "db-role|PostgreSQL role + database 'mdmesh' ready||0|✓ Maven package"
   # mid Maven build, old server still running
   "mvn|· Maven package|maven_running|2|✓ Maven package"

@@ -1,0 +1,133 @@
+# Throwaway, never for merge: setup.sh's update order (build, dump, .env, up) for real, on a clean runner.
+# 0.6.4 installed from source, updated to PR_HEAD, then an update whose build fails, then that one fixed and re-run.
+# PR_HEAD is unreleased, and `--update` only takes a release with a signed manifest: so the update is the by-hand one,
+# `git checkout <release tag> && ./setup.sh`, with the tags v0.7.0 and v0.7.1 made in the runner's own clone only.
+name: setup-update-order-proof
+on:
+  push:
+    branches: [init-lunacy/setup-update-order-proof]
+permissions:
+  contents: read
+env:
+  PR_HEAD: 3c624efa017b65be329adbe399ea4a0f5a820c15
+  MDMESH_NONINTERACTIVE: "1"
+  MDMESH_MODE: proxy
+  MDMESH_HOST: mdm.example.test
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Clone, and the checks the steps share
+        run: |
+          git clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$HOME/mdmesh"
+          cat > "$RUNNER_TEMP/lib.sh" <<'LIB'
+          set -euo pipefail
+          cd "$HOME/mdmesh"; OUT=$RUNNER_TEMP/setup.out
+          die() { echo "::error::$*"; exit 1; }
+          proved() { echo "PROVED: $*"; }
+          # setup: ./setup.sh, its exit code in RC, its output in $OUT (without the first sign-in's password).
+          setup() { RC=0; ./setup.sh < /dev/null 2>&1 | sed -u 's/\(Password: *\)[^ ]*/\1***/' | tee "$OUT" || RC=$?; }
+          q() { docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U mdmesh -d mdmesh -tAc "$1"; }
+          pins() { grep -E '^(CURRENT|SERVER|WEB|SUPERVISOR)_VERSION=|^VITE_AGENT_' .env; }
+          pinned() { [ "$(grep -cE "^(CURRENT|SERVER|WEB|SUPERVISOR)_VERSION=$1\$" .env)" = 4 ]; }
+          # The edge and the server behind it answer (docker/Caddyfile, /healthz).
+          answers() { [ "$(curl -fsS -m 10 --retry 12 --retry-delay 5 --retry-all-errors -H "Host: $MDMESH_HOST" -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/healthz)" = ok ]; }
+          # Every container of the stack, with its id, image and start time: any `up` that did something changes it.
+          stack() { docker compose ps -aq | xargs docker inspect -f '{{.Name}} {{.Id}} {{.Config.Image}} {{.State.Status}} {{.State.StartedAt}}' | sort; }
+          dumps() { find backups -name 'pre-update-*.dump' 2>/dev/null | sort; }
+          ns() { date -d "$1" +%s%N; }
+          # updated FROM TO MARKER: what the last setup did, from Docker's and the filesystem's own times and the dump.
+          updated() {
+            local f c built=0 t begun ended env up i
+            [ "$RC" = 0 ] || die "the update to $2 failed ($RC)"
+            f=$(dumps | grep -- "-from-$1.dump") || die "no dump of $1"
+            [ "$(wc -l <<< "$f")" = 1 ] || die "more than one dump of $1: $f"
+            for i in server web; do
+              t=$(ns "$(docker image inspect -f '{{json .Metadata.LastTagTime}}' "ghcr.io/local/mdmesh-$i:$2" | tr -d '"')")
+              [ "$t" -le "$built" ] || built=$t
+            done
+            begun=$(stat -c %.9W "$f" | tr -d .); ended=$(stat -c %.9Y "$f" | tr -d .); env=$(stat -c %.9Y .env | tr -d .)
+            c=$(docker compose ps -q server); up=$(ns "$(docker inspect -f '{{.Created}}' "$c")")
+            echo "images built $built, dump begun $begun, dump done $ended, .env written $env, new server created $up (ns)"
+            [ "$built" -lt "$begun" ] && [ "$begun" -le "$ended" ] && [ "$ended" -lt "$env" ] && [ "$env" -lt "$up" ] \
+              || die "not in the order build, dump, .env, up"
+            proved "$1 -> $2: the images were built, then $f was taken, then .env written, then the new server created"
+            docker compose exec -T postgres pg_restore -a -t proof_marker -f - < "$f" > "$RUNNER_TEMP/marker.sql"
+            grep -qxF "$3" "$RUNNER_TEMP/marker.sql" || die "the dump does not hold the marker"
+            proved "the dump holds the marker row '$3'"
+            [ "$(docker inspect -f '{{.Config.Image}} {{.Image}}' "$c")" \
+              = "ghcr.io/local/mdmesh-server:$2 $(docker image inspect -f '{{.Id}}' "ghcr.io/local/mdmesh-server:$2")" ] || die "the server does not run the $2 image"
+            answers || die "the $2 stack does not answer"
+            [ "$(q "SELECT count(*) FROM proof_marker WHERE note = '$3'")" = 1 ] || die "the marker is gone"
+            proved "the $2 server is healthy, and the marker is still in its database"
+            pinned "$2" || die ".env does not name $2"
+            proved ".env names $2: $(pins | grep _VERSION= | tr '\n' ' ')"
+          }
+          LIB
+      - name: Install 0.6.4 from source
+        run: |
+          . "$RUNNER_TEMP/lib.sh"
+          git checkout -q --detach v0.6.4
+          setup
+          # A download that failed (Maven, npm): once more. Only here, not in the updates this proves.
+          [ "$RC" = 0 ] || { echo "::warning::the 0.6.4 install failed; once more"; sleep 60; setup; }
+          [ "$RC" = 0 ] && answers && pinned 0.6.4 || die "0.6.4 is not installed"
+          q "CREATE TABLE proof_marker (note text); INSERT INTO proof_marker VALUES ('written on 0.6.4')"
+          q "SELECT count(*) FROM databasechangelog" > "$RUNNER_TEMP/changesets"
+          proved "0.6.4 runs on PostgreSQL $(q 'SHOW server_version'), with $(cat "$RUNNER_TEMP/changesets") changesets"
+      - name: What --update offers (a dry run)
+        run: |
+          . "$RUNNER_TEMP/lib.sh"
+          MDMESH_DRY_RUN=1 ./setup.sh --update
+      - name: To the PR head, stopped first for the move to PostgreSQL 18
+        run: |
+          . "$RUNNER_TEMP/lib.sh"
+          git tag v0.7.0 "$PR_HEAD"; git checkout -q v0.7.0
+          before=$(stack; pins); setup
+          [ "$RC" != 0 ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$OUT" || die "setup.sh did not ask for the move"
+          [ "$(stack; pins)" = "$before" ] && [ -z "$(dumps)" ] && answers || die "that stop changed the install"
+          proved "the stop for PostgreSQL 18 changed no container, version or backup, and 0.6.4 still answers"
+          scripts/pg-upgrade-18.sh -y
+      - name: Update to the PR head
+        run: |
+          . "$RUNNER_TEMP/lib.sh"
+          setup; updated 0.6.4 0.7.0 'written on 0.6.4'
+          # The dump is the database before the new server migrated it.
+          docker compose exec -T postgres pg_restore -a -t databasechangelog -f - < "$(dumps)" > "$RUNNER_TEMP/log.sql"
+          old=$(awk '/^\\\.$/ { f = 0 } f { n++ } /^COPY / { f = 1 } END { print n + 0 }' "$RUNNER_TEMP/log.sql")
+          new=$(q "SELECT count(*) FROM databasechangelog")
+          echo "changesets: 0.6.4 had $(cat "$RUNNER_TEMP/changesets"), the dump has $old, the database now $new"
+          [ "$old" = "$(cat "$RUNNER_TEMP/changesets")" ] && [ "$new" -gt "$old" ] || die "the dump is not from before the migration"
+          proved "the dump is from before the new server's migration"
+      - name: An update whose build fails
+        run: |
+          . "$RUNNER_TEMP/lib.sh"
+          q "INSERT INTO proof_marker VALUES ('written on 0.7.0')"
+          echo 'export const broken: number = ;' >> web/src/main.tsx
+          git -c user.name=t -c user.email=t@example.com commit -qam 'a build that fails'
+          git tag v0.7.1
+          stack > "$RUNNER_TEMP/stack"; pins > "$RUNNER_TEMP/pins"; dumps > "$RUNNER_TEMP/dumps"; setup
+          [ "$RC" != 0 ] && grep -q 'main.tsx.*error TS' "$OUT" && grep -qF 'docker compose build failed (above).' "$OUT" || die "the build did not fail as meant"
+          ! grep -qF 'Starting the stack' "$OUT" || die "it went on to up"
+          diff <(stack) "$RUNNER_TEMP/stack" || die "a container changed"
+          proved "the build failed, and no up ran: every container has the id, image and start time it had"
+          answers || die "the old stack does not answer"
+          proved "the 0.7.0 stack still answers"
+          diff <(pins) "$RUNNER_TEMP/pins" && pinned 0.7.0 || die ".env changed"
+          proved ".env's version and QR keys are unchanged: $(pins | grep _VERSION= | tr '\n' ' ')"
+          diff <(dumps) "$RUNNER_TEMP/dumps" || die "it took a dump"
+          proved "no dump was taken"
+      - name: The same update, fixed and run again over the running stack
+        run: |
+          . "$RUNNER_TEMP/lib.sh"
+          git checkout -q v0.7.0 -- web/src/main.tsx
+          git -c user.name=t -c user.email=t@example.com commit -qm 'fixed'
+          setup; updated 0.7.0 0.7.1 'written on 0.7.0'
+      - name: The stack's state and logs
+        if: failure()
+        run: |
+          cd "$HOME/mdmesh"; df -h /; ls -l backups; docker compose ps -a; docker compose logs --tail 80

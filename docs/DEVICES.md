@@ -9,7 +9,8 @@ what it reports and lets you act on it.
 
 The **Devices** page lists every device with its status. Search, filters and sorting narrow the list.
 
-The **Overview** lists the devices that need attention. Each row has a button for the next step.
+The **Overview** lists the devices that need attention. A row has a button when the next step is a sync or an agent
+update.
 
 ## The device page
 

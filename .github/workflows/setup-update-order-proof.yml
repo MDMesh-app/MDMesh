@@ -21,6 +21,19 @@ jobs:
       run:
         shell: bash
     steps:
+      # Maven Central answers 429 to busy runner addresses (this proof's first run): the server builds start from CI's own
+      # Maven repository, as T1's do, with what 0.6.4 needs besides added. A compose file of ours hands it over, listed in
+      # the install's saved COMPOSE_FILE, which setup.sh keeps on a re-run: no file of a release is changed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: warm
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: restore
+          key: ${{ steps.warm.outputs.key }}
       - name: Clone, and the checks the steps share
         run: |
           git clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$HOME/mdmesh"
@@ -69,10 +82,17 @@ jobs:
           }
           LIB
       - name: Install 0.6.4 from source
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
           . "$RUNNER_TEMP/lib.sh"
           git checkout -q --detach v0.6.4
+          fill() { "$GITHUB_WORKSPACE/.github/actions/server-m2/fill.sh" "$M2" m2-064; }
+          fill || { sleep 120; fill; } || { sleep 240; fill; }
           setup
+          printf 'services:\n  server:\n    build:\n      additional_contexts:\n        m2: %s\n' "$M2" > server-m2.yml
+          sed -i 's/^COMPOSE_FILE=.*/&:server-m2.yml/' .env
+          docker compose config --format json | grep '"m2":' || die "compose does not see the Maven repository"
           # A download that failed (Maven, npm): once more. Only here, not in the updates this proves.
           [ "$RC" = 0 ] || { echo "::warning::the 0.6.4 install failed; once more"; sleep 60; setup; }
           [ "$RC" = 0 ] && answers && pinned 0.6.4 || die "0.6.4 is not installed"

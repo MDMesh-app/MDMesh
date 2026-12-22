@@ -595,6 +595,13 @@ From 0.6.x, in this order:
   ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
   `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
   `--elev-float` or `--elev-dialog` instead.
+- **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
+  grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
+  `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the
+  icon. A stylesheet that sets `stroke-width` on a console icon draws a different line: the value is now pixels at
+  any size, not units of the icon's old 12- to 24-unit grid, and a rule less specific than `.v2-icon` no longer
+  applies. Pass `strokeWidth` instead. `IconClose` is 16 pixels by default, not 12: pass `size={12}` to keep it.
+  `web/src/sdk/surface.icons.txt` lists each icon's default size and the line its `strokeWidth` draws.
 
 </details>
 

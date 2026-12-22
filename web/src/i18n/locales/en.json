@@ -396,7 +396,7 @@
     "defaultMessage": "Devices keep working and reconnect"
   },
   "settings.updates.plan.downtime": {
-    "defaultMessage": "About 2 minutes of downtime"
+    "defaultMessage": "Takes about 2 minutes, offline for part of it"
   },
   "settings.updates.plan.keep": {
     "defaultMessage": "Keep this"
@@ -408,7 +408,7 @@
     "defaultMessage": "Right now"
   },
   "settings.updates.plan.recovery": {
-    "defaultMessage": "If the console doesn’t come back, recovery can roll it back to the backup."
+    "defaultMessage": "If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell."
   },
   "settings.updates.plan.recoveryLabel": {
     "defaultMessage": "Recovery address"

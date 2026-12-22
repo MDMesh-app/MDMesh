@@ -200,18 +200,19 @@ function ReleaseNotes({ status }: { status: UpdateStatus }) {
   );
 }
 
-/** What an update does, one short point each, in the order it happens. */
+/** What an update does, one short point each. */
 const POINTS = [
-  { Icon: IconHourglass, text: defineMessage({ id: 'settings.updates.plan.downtime', defaultMessage: 'About 2 minutes of downtime' }) },
+  { Icon: IconHourglass, text: defineMessage({ id: 'settings.updates.plan.downtime', defaultMessage: 'Takes about 2 minutes, offline for part of it' }) },
   { Icon: IconDatabaseBackup, text: defineMessage({ id: 'settings.updates.plan.backup', defaultMessage: 'Database backed up first' }) },
   { Icon: IconUndo, text: defineMessage({ id: 'settings.updates.plan.rollback', defaultMessage: 'Rolls back on its own if it fails' }) },
   { Icon: IconDevices, text: defineMessage({ id: 'settings.updates.plan.devices', defaultMessage: 'Devices keep working and reconnect' }) },
 ];
 
 /**
- * The Update dialog's body: what an update does (supervisor/apply.sh backs the database up first and rolls back on its
- * own on any failure), what it changes on this server right now, and the way back if the console doesn't return: the
- * recovery page, which the updater serves, not the server (docker/Caddyfile).
+ * The Update dialog's body: what an update does (supervisor/apply.sh backs the database up first and rolls a failed
+ * update back on its own), what it changes on this server right now, and the way back if the console doesn't return: the
+ * recovery page, which the updater serves, not the server (docker/Caddyfile). With the server down the updater can't
+ * check who is signed in, so Roll back there asks for the recovery token (docs/UPGRADING.md, "The recovery page").
  */
 function UpdatePlan({
   status: s,
@@ -284,7 +285,7 @@ function UpdatePlan({
         <p className="v2-settings-modal-text">
           <FormattedMessage
             id="settings.updates.plan.recovery"
-            defaultMessage="If the console doesn’t come back, recovery can roll it back to the backup."
+            defaultMessage="If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell."
           />
         </p>
         <CopyText value={`${window.location.origin}/recovery`} aria-label={intl.formatMessage({ id: 'settings.updates.plan.recoveryLabel', defaultMessage: 'Recovery address' })} />
@@ -372,6 +373,10 @@ export function UpdatesSection({
   const offer = updateOffer(s);
   const nextAgent = agentAfterServerUpdate(s);
   const missed = offer?.missed ?? [];
+  // The status can change under an open dialog (an automatic update starts, another admin updated): the question no
+  // longer applies, so it closes, and stays closed when a later release is offered.
+  const updatable = offer?.kind === 'ready' && !running && s?.verified === true;
+  if (confirming && !updatable) setConfirming(false);
   const missedLink = missedSecurityLink(missed, s?.release?.url);
 
   const header = (

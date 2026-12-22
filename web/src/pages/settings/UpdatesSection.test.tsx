@@ -1,6 +1,7 @@
 // Settings' release notes come from the release feed at runtime, so only https links render as links (as the
 // release URL next to them): http, paths in the console and anything else show as their label.
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import type { UpdateStatus } from '../../api/updates';
@@ -364,14 +365,18 @@ describe('Settings → Updates: the Update dialog', () => {
   it('lists what happens, the versions, the recovery address and the notes, with focus on Cancel', async () => {
     const dialog = await openDialog({}, null);
     expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'About 2 minutes of downtime',
+      'Takes about 2 minutes, offline for part of it',
       'Database backed up first',
       'Rolls back on its own if it fails',
       'Devices keep working and reconnect',
     ]);
     expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
     // Roll back is all recovery offers (supervisor/recovery.html): no retry.
-    expect(within(dialog).getByText('If the console doesn’t come back, recovery can roll it back to the backup.')).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        'If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell.',
+      ),
+    ).toBeTruthy();
     // The whole address as text, which may wrap after each "/" and "." but is never cut short like a field.
     const address = `${window.location.origin}/recovery`;
     const where = within(dialog).getByRole('group', { name: 'Recovery address' });
@@ -427,6 +432,31 @@ describe('Settings → Updates: the Update dialog', () => {
   it('leaves out a rollout that has finished', async () => {
     const dialog = await openDialog({}, rollout('done'));
     expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
+  });
+
+  it.each<[string, Partial<UpdateStatus>]>([
+    ['an update starts', { apply: { phase: 'backup', fromVersion: '0.3.7', toVersion: '0.3.8', trigger: 'auto', startedAt: 1, finishedAt: null, error: null } }],
+    ['another admin has updated', { current: '0.3.8', updateAvailable: false }],
+    ['the release is gone', { latest: null, updateAvailable: false }],
+    ['the release no longer verifies', { verified: false }],
+  ])('closes when %s, and stays closed when an update is on offer again', async (_when, over) => {
+    stubApi();
+    let show = (_: Partial<UpdateStatus>) => {};
+    function Live() {
+      const [now, set] = useState<Partial<UpdateStatus>>({});
+      show = set;
+      const sup = { status: { ...STATUS, ...now } as UpdateStatus, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
+      return <UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />;
+    }
+    renderInConsole(<Live />, { path: '/settings', user: ROLES.superAdmin });
+    fireEvent.click(await screen.findByRole('button', { name: 'Update server and console' }));
+    await screen.findByRole('alertdialog');
+    act(() => show(over));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    act(() => show({}));
+    await settled();
+    expect(screen.getByRole('button', { name: 'Update server and console' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('says how long it takes, and the Updates card no longer repeats it', async () => {

@@ -29,7 +29,6 @@ import {
   GridCell,
   MetaGrid,
   ButtonLink,
-  Tooltip,
   type MenuEntry,
 } from '../ui';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -381,7 +380,7 @@ export function ConfigurationsPage() {
   );
 }
 
-/** Name (the row's link), its tags, and the description on one line. */
+/** Name (the card's link), its tags, and the description in full. */
 function ConfigIdentity({ c }: { c: Configuration }) {
   const locked = isLocked(c);
   const description = c.description ? String(c.description) : '';
@@ -397,32 +396,13 @@ function ConfigIdentity({ c }: { c: Configuration }) {
           </Badge>
         ) : null}
         {c.kioskMode ? <Badge>Kiosk</Badge> : null}
-        {hasDefaultPin(c) ? (
-          <Tooltip content="The kiosk exit PIN is a well-known default. Change it.">
-            <Badge tone="warn" tabIndex={0}>
-              Default PIN
-            </Badge>
-          </Tooltip>
-        ) : null}
-        {hasNoPin(c) ? (
-          <Tooltip content="Kiosk mode has no exit PIN. Set one.">
-            <Badge tone="warn" tabIndex={0}>
-              No PIN
-            </Badge>
-          </Tooltip>
-        ) : null}
-        {hasLegacyPin(c) ? (
-          <Tooltip content="The kiosk exit PIN isn’t 6 to 12 digits (it was saved before that rule). Devices keep it. Set a new one.">
-            <Badge tone="warn" tabIndex={0}>
-              Old PIN
-            </Badge>
-          </Tooltip>
-        ) : null}
+        {/* Each warning says what to do in its own words: a tooltip never shows on a phone. */}
+        {hasDefaultPin(c) ? <Badge tone="warn">Default PIN: change it</Badge> : null}
+        {hasNoPin(c) ? <Badge tone="warn">No PIN: set one</Badge> : null}
+        {hasLegacyPin(c) ? <Badge tone="warn">Old PIN: set a new one</Badge> : null}
       </div>
       {description ? (
-        <span className="v2-configs-id__desc" title={description}>
-          {description}
-        </span>
+        <span className="v2-configs-id__desc">{description}</span>
       ) : null}
     </div>
   );

@@ -20,19 +20,22 @@ const REMOVER: AuthUser = {
 
 afterEach(() => vi.restoreAllMocks());
 
-function stub() {
+/** `usedBy` names the configurations that use the Scanner. */
+function stub(usedBy: string[] = []) {
   let library = [SCANNER, LEGACY];
   return stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     if (p === '/applications/search') return library;
+    if (p === '/applications/configurations/1')
+      return usedBy.map((name, i) => ({ id: i + 1, configurationId: i + 1, configurationName: name, applicationId: 1, action: 1 }));
     if (p.startsWith('/applications/configurations/')) return [];
     if (p === '/applications/1' && init?.method === 'DELETE') library = library.filter((a) => a.id !== 1);
     return null;
   });
 }
 
-function open() {
-  const fetch = stub();
+function open(usedBy: string[] = []) {
+  const fetch = stub(usedBy);
   renderInConsole(<AppRoutes />, { path: '/apps', user: REMOVER });
   return fetch;
 }
@@ -93,5 +96,26 @@ describe('Library row actions', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Remove from library' }));
     expect(await screen.findByText('A configuration still uses this app.', undefined, LOAD)).toBeTruthy();
     await settled();
+  });
+});
+
+describe('Library cells', () => {
+  it('lists every configuration an app is used in, with none behind a “+2”', async () => {
+    open(['Front desk', 'Lobby', 'Warehouse', 'Café']);
+    await loaded();
+    const row = main().getByText('com.acme.scanner').closest('tr')!;
+    expect(within(row).getByText('Front desk, Lobby, Warehouse, Café')).toBeTruthy();
+    expect(row.textContent).not.toContain('+2');
+  });
+
+  it('explains Verified on a tap, not only on hover', async () => {
+    open();
+    await loaded();
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    const verified = row.getByRole('button', { name: 'Verified' });
+    fireEvent.click(verified);
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Devices check the download against the stored SHA-256.');
+    fireEvent.keyDown(verified, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
   });
 });

@@ -286,6 +286,18 @@
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
   },
+  "devices.filter.on": {
+    "defaultMessage": "{count} on"
+  },
+  "devices.filter.sortedBy": {
+    "defaultMessage": "sorted by {sort}"
+  },
+  "devices.sort.otherColumn": {
+    "defaultMessage": "Another column"
+  },
+  "devices.sort.reversed": {
+    "defaultMessage": "{sort}, reversed"
+  },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
   },

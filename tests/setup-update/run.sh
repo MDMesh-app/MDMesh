@@ -659,10 +659,17 @@ ok
 # Untagged (on v9.1.0's commit, its tags not fetched): no version change can be shown, so no dump, and it says so.
 bk_clone bk-untagged 9.0.0; "${G[@]}" -C "$WORK/bk-untagged" checkout -q --detach v9.1.0
 "${G[@]}" -C "$WORK/bk-untagged" for-each-ref --format='delete %(refname)' refs/tags | "${G[@]}" -C "$WORK/bk-untagged" update-ref --stdin
+# A one-click update pinned its images by digest, which can't be a build tag: the versions lose it, once built.
+printf '%s_VERSION=9.0.0@sha256:0123\n' SERVER WEB SUPERVISOR >> "$WORK/bk-untagged/.env"
+before=$(pins bk-untagged); bk_upd bk-untagged PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] && [ "$(pins bk-untagged)" = "$before" ]; } \
+  || { fail "a failed build of an untagged checkout changes the digest pins in .env"; show; }
+ok
 bk_upd bk-untagged PGDATA_VOL=mdmesh_pgdata
 { [ "$(bk_steps)" = "build up " ] && [ ! -e "$WORK/bk-untagged/backups" ] \
+  && [ "$(pins bk-untagged | grep '^[A-Z]*_VERSION=' | sort | tr '\n' ' ')" = "CURRENT_VERSION=9.0.0 SERVER_VERSION=9.0.0 SUPERVISOR_VERSION=9.0.0 WEB_VERSION=9.0.0 " ] \
   && grep -qF 'No automatic backup: this checkout has no release tag' "$WORK/out"; } \
-  || { fail "an untagged run takes a dump, or doesn't say it took none"; show; }
+  || { fail "an untagged run takes a dump, or doesn't say it took none, or keeps a digest in a version"; show; }
 ok
 # A build that fails stops the update before the dump and before .env names the new release. On a registry IMAGE_OWNER
 # (a local one is never refused as a downgrade), going back to the code the install runs (git checkout -) then builds,
@@ -693,5 +700,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 89 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 89 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 90 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 90 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

@@ -471,6 +471,9 @@ sed -n '/^say "Checking GitHub Releases for the signed agent APK…"$/,/^export 
   "$ROOT/setup.sh" > "$S/co/qr.sh"
 grep -q '^      MDM_MINISIGN=mdm_container_minisign$' "$S/co/qr.sh" && grep -q 'mdm_fetch_release_apk ' "$S/co/qr.sh" \
   || fail "setup.sh's release check (from 'Checking GitHub Releases' to 'export VITE_AGENT_PACKAGE') was not found"
+# The block only collects what it found (_pins); this line of setup.sh, after the build, writes it to .env.
+grep -xF 'setenv "${_pins[@]}"' "$ROOT/setup.sh" > "$S/co/write.sh" && [ "$(wc -l < "$S/co/write.sh")" = 1 ] \
+  || fail "setup.sh's one write of the versions and the QR keys to .env was not found"
 cp -- "$T/k.pub" "$S/co/release/minisign.pub"
 CK=$(printf 'A%.0s' $(seq 43))
 ck_manifest() {  # ck_manifest CK [VERSION]: the release's manifest with that APK signing checksum (and version, else 9.8.7)
@@ -485,20 +488,24 @@ rel_fixture() {  # rel_fixture NAME MANIFEST [SIG]: the release the curl stub se
 }
 rel_fixture good "$S/m.json" "$S/k.sig"; rel_fixture otherkey "$S/m.json" "$S/x.sig"
 rel_fixture changed "$S/changed.json" "$S/k.sig"; rel_fixture unsigned "$S/m.json"
-# qr RELEASE PATH [NAME=VALUE...]: the block, run as setup.sh runs it; its output in $S/out, docker's and apt-get's
-# calls in $S/calls, the checksum it bakes into the console's QR (empty: the debug defaults) from qr_ck.
+# qr RELEASE PATH [NAME=VALUE...]: the block and its write, run as setup.sh runs them; the output in $S/out, docker's and
+# apt-get's calls in $S/calls, the checksum it bakes into the console's QR (empty: the debug defaults) from qr_ck. What
+# it exports (this run's web build reads that) must be what it writes to .env (a later rebuild reads that).
 qr() {
   local r=$1 p=$2; shift 2
   : > "$S/calls"; : > "$S/co/setenv.out"; : > "$S/rel/$r/fetch.5xx"
   ( cd "$S/co" && env -i HOME="$S" PATH="$p" FAKE_T="$S/rel/$r" STUB_LOG="$S/calls" STUB_OPENSSL="$STUB_OPENSSL" GITHUB_REPO=o/r "$@" \
       bash -c 'set -euo pipefail
-        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { while [ $# -ge 2 ]; do echo "$1=$2" >> setenv.out; shift 2; done; }; COMPOSE_ARGS=()
-        . "$1/install/lib/apt.sh"; . "$1/install/lib/release.sh"; . ./qr.sh' _ "$ROOT" ) > "$S/out" 2>&1 \
+        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { while [ $# -ge 2 ]; do echo "$1=$2" >> setenv.out; shift 2; done; }; COMPOSE_ARGS=(); _pins=()
+        . "$1/install/lib/apt.sh"; . "$1/install/lib/release.sh"; . ./qr.sh; . ./write.sh
+        for v in PACKAGE CHECKSUM APK_URL; do echo "VITE_AGENT_$v=$(printenv "VITE_AGENT_$v")"; done > exported.out' _ "$ROOT" ) > "$S/out" 2>&1 \
     || { cat "$S/out" >&2; fail "setup.sh's release check stopped setup.sh ($r)"; }
+  cmp -s "$S/co/exported.out" "$S/co/setenv.out" \
+    || { cat "$S/out" "$S/co/exported.out" "$S/co/setenv.out" >&2; fail "setup.sh's release check gives the web build other QR keys than it writes to .env ($r)"; }
 }
 qr_ck() { sed -n 's/^VITE_AGENT_CHECKSUM=//p' "$S/co/setenv.out"; }
-debug_qr() {  # debug_qr WHY TEXT: the last qr kept the debug QR, saying TEXT
-  { [ -z "$(qr_ck)" ] && grep -qF -- "$2" "$S/out" && grep -qF 'the console keeps its debug enrollment defaults' "$S/out"; } \
+debug_qr() {  # debug_qr WHY TEXT: the last qr kept the debug QR, all three keys written empty, saying TEXT
+  { [ "$(tr '\n' ' ' < "$S/co/setenv.out")" = "VITE_AGENT_PACKAGE= VITE_AGENT_CHECKSUM= VITE_AGENT_APK_URL= " ] && grep -qF -- "$2" "$S/out" && grep -qF 'the console keeps its debug enrollment defaults' "$S/out"; } \
     || { cat "$S/out" >&2; fail "setup.sh's release check: $1 does not keep the debug QR saying \"$2\""; }
 }
 INVALID="The release manifest's signature is invalid (it does not verify with ./release/minisign.pub)"

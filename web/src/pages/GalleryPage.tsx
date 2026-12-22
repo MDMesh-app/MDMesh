@@ -596,7 +596,7 @@ export default function GalleryPage() {
           <Badge tone="outline" size="md">
             Kiosk
           </Badge>
-          <Badge tone="ok" size="md" icon={<Icons.IconCheck size={12} strokeWidth={2} />}>
+          <Badge tone="ok" size="md" icon={<Icons.IconCheck size={12} />}>
             Signature verified
           </Badge>
           <Badge tone="warn" size="md">

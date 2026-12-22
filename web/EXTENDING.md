@@ -846,9 +846,10 @@ On the server, a plugin's own JUnit tests run with `mvn -pl server -am package`,
   weeks) first; then the change bumps `EXTENSION_API_VERSION`. Adding is not breaking.
 - `DeviceView`, `Configuration` and `Application` are the console's own types, as the server sends them: fields may
   be added, never removed or changed without that deprecation.
-- `web/src/sdk/surface.txt` (the names and the design tokens) and `web/src/sdk/surface.d.ts.txt` (the types and props
-  behind them) are snapshots. Any change to the surface fails `npm test` until they are updated on purpose
-  (`npm test -- -u`), so it shows in review.
+- `web/src/sdk/surface.txt` (the names and the design tokens), `web/src/sdk/surface.d.ts.txt` (the types and props
+  behind them) and `web/src/sdk/surface.icons.txt` (each icon's default size and the line its `strokeWidth` draws)
+  are snapshots. Any change to the surface fails `npm test` until they are updated on purpose (`npm test -- -u`), so
+  it shows in review.
 - The design tokens keep their names, and the `.v2` class on `<body>` that scopes them stays: a token is renamed or
   removed only with the same deprecation.
 - `ORDER`'s keys and values are in that snapshot, and tests pin core's nav ids, page paths and section anchors

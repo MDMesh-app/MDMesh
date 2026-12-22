@@ -56,10 +56,10 @@ const SOFT_BY_DESIGN: Array<[what: string, file: string, selector: string, token
   ['disabled input (recessed, a quieter edge)', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'border-strong'],
   // Icon-only buttons are ghost buttons: the icon itself (--text-2, ≥ 3:1, "Icon in a button" pairs) identifies them.
   ['icon-only button (no edge; its icon is 3:1)', 'ui/Button.css', '.v2 .v2-iconbtn {', 'text-2'],
-  // Selected segment and current nav item: a fill plus the label's 500 weight and ink, never colour alone.
+  // Selected segment and current nav items: a fill or an ink bar, plus the label's 500 weight and ink, never colour alone.
   ['selected segment (raised fill, 500 ink label)', 'ui/Segmented.css', '.v2 .v2-seg__opt.is-selected {', 'weight-medium'],
   ['current sidebar item (fill, 500 ink label)', 'ui/Sidebar.css', '.v2 .v2-navitem.is-active {', 'weight-medium'],
-  ['current section-nav item (fill, 500 ink label)', 'ui/SectionNav.css', '.v2 .v2-secnav__item.is-current {', 'weight-medium'],
+  ['current section-nav item (ink bar, 500 ink label)', 'ui/SectionNav.css', '.v2 .v2-secnav__item.is-current {', 'weight-medium'],
   ['toast Dismiss (icon only, no edge)', 'ui/Toast.css', '.v2 .toast .t-close {', 'text-2'],
 ];
 

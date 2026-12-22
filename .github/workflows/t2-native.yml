@@ -17,7 +17,7 @@
 #
 # Runs on pull requests that touch the installers, the rig or a pom.xml, nightly on main, and by hand (one distro /
 # scenario / from-ref). Slow by nature (a full JDK + Postgres + Maven + npm install per container), so it is its own
-# tier and is not part of T0/T1.
+# tier and is not part of T0/T1. A red run on main opens or updates a tracking issue (the report job).
 name: t2-native
 
 on:
@@ -226,3 +226,24 @@ jobs:
           path: ${{ runner.temp }}/t2-out/
           retention-days: 7
           if-no-files-found: warn
+
+  # A red nightly (or a manual run on main) means a native install or upgrade of main fails, from main's code or from
+  # what moved under it (the distros, Maven Central, the latest release): open or update one tracking issue, as T1
+  # does. PR runs and branch dispatches are watched by their author. A cell that runs out its timeout ends cancelled, not failed, so that counts too; a run cancelled by hand
+  # does not.
+  report:
+    needs: [plan, maven, native]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: ./.github/actions/ci-kit/report-tier-failure
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tier: T2
+          labels: ci-t2

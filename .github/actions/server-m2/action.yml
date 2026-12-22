@@ -70,7 +70,8 @@ runs:
         restore-keys: server-m2-
     # A runner address Central refuses stays refused for minutes (in #508's first run, the T2 one got 429 for 181 s
     # while T0's and T1's filled the same set). So a fill that fails waits, then takes an entry another workflow saved
-    # meanwhile for this set, and only without one tries once more.
+    # meanwhile for this set, and only without one tries once more. fill.sh stops a fill after 8 minutes, so both
+    # attempts and the wait fit inside the maven jobs' 20.
     - if: inputs.mode == 'warm' && steps.look.outputs.cache-matched-key == ''
       id: fill
       name: Fill the Maven repository (the server image's build stage, online)

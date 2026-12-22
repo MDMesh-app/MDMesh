@@ -290,10 +290,14 @@ the postgres container refuses to start next to the PostgreSQL 14 volume and log
 it never starts on an empty database.
 
 **Going back to 14** (what was written since is not carried over). This needs the PostgreSQL 14 volume (`pgdata`) with
-the data it had when you moved. If you have removed it (Afterwards, below), don't go back this way: 14 would start on an
-empty database.
+the data it had when you moved. If you have removed it (Afterwards, below), stay on the release you run now: 14 would
+start on an empty database.
 
 - Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
+  This brings back only PostgreSQL 14: the server stays on 0.7.0 or later. To go on to 0.6.x, then press **Roll back** on
+  [the recovery page](#the-recovery-page). It undoes the last one-click update with the backup taken before it, so what
+  was written since that update is lost. If 0.6.x was more than one update ago, or Roll back refuses, go on with
+  [Restoring by hand](#restoring-by-hand), one update at a time.
 - From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
 
 From then on `pgdata18` is out of date: an 18 compose file's postgres container won't start on it, and the script

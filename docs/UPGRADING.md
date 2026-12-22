@@ -298,8 +298,9 @@ start on an empty database.
   [the recovery page](#the-recovery-page). It undoes the last one-click update with the backup taken before it, so what
   was written since that update is lost. Use Roll back only if you have not updated since the move to PostgreSQL 18: a
   backup taken on 18 does not restore into 14. If you have, or if 0.6.x was more than one update ago, or Roll back
-  refuses, follow [Restoring by hand](#restoring-by-hand), but pick the newest backup whose `SERVER_VERSION` is a 0.6.x
-  release. It was taken on 14, before the update to 0.7.0. Restore that one directly: what was written since is lost.
+  refuses, follow [Restoring by hand](#restoring-by-hand), but pick the newest backup from before the move to
+  PostgreSQL 18 (by its date) whose `SERVER_VERSION` is a 0.6.x release. It was taken on 14. Restore that one directly:
+  what was written since is lost.
 - From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
 
 From then on `pgdata18` is out of date: an 18 compose file's postgres container won't start on it, and the script

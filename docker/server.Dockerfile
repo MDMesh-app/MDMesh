@@ -17,7 +17,8 @@ COPY --from=m2 / /root/.m2/repository/
 ARG MVN_ARGS=""
 WORKDIR /src
 COPY pom.xml ./
-# Maven's settings for every build from the repository root: more retries when Maven Central answers 429 (#257).
+# Maven's settings for every build from the repository root: more retries when Maven Central answers 429 (#257), and
+# 2 minutes, not 30, before a download that stops sending fails.
 COPY .mvn ./.mvn
 COPY common ./common
 COPY jwt ./jwt

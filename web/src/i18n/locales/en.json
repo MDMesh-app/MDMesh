@@ -45,6 +45,21 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.custom.error.file": {
+    "defaultMessage": "Choose an APK or a split bundle first."
+  },
+  "apps.custom.error.link": {
+    "defaultMessage": "Enter the link to the APK."
+  },
+  "apps.custom.error.package": {
+    "defaultMessage": "Enter the package name."
+  },
+  "apps.custom.upload.reading": {
+    "defaultMessage": "Reading {name}"
+  },
+  "apps.custom.upload.sending": {
+    "defaultMessage": "Uploading {name}"
+  },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
@@ -62,6 +77,16 @@
   },
   "auth.signIn.needsHttps": {
     "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
+  },
+  "configEditor.apps.actionColumn": {
+    "defaultMessage": "On devices"
+  },
+  "configEditor.apps.controlName": {
+    "defaultMessage": "{column}, {app}",
+    "description": "The name of a control in an app's row: its column header, then the app, e.g. \"On devices, Chrome\"."
+  },
+  "configEditor.apps.kioskColumn": {
+    "defaultMessage": "Show in kiosk"
   },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
@@ -260,6 +285,18 @@
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
+  },
+  "devices.filter.on": {
+    "defaultMessage": "{count} on"
+  },
+  "devices.filter.sortedBy": {
+    "defaultMessage": "sorted by {sort}"
+  },
+  "devices.sort.otherColumn": {
+    "defaultMessage": "Another column"
+  },
+  "devices.sort.reversed": {
+    "defaultMessage": "{sort}, reversed"
   },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
@@ -463,6 +500,9 @@
   },
   "ui.discard.keep": {
     "defaultMessage": "Keep editing"
+  },
+  "ui.fileDrop.cancel": {
+    "defaultMessage": "Cancel"
   },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"

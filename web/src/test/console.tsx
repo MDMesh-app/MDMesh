@@ -83,7 +83,60 @@ export function stubApi(data: (path: string, init?: RequestInit) => unknown = ()
     void answer.then(done, done);
     return answer;
   });
+  vi.stubGlobal('XMLHttpRequest', StubXhr);
   return fetch;
+}
+
+/**
+ * XMLHttpRequest for uploads (api/client.ts postFormWithProgress), answered through the stubbed fetch, so stubApi's
+ * `data` and the returned mock see it as any other call. Half the body is "sent" at once and the rest when the answer
+ * comes, so a held answer leaves the upload at 50%.
+ */
+class StubXhr {
+  status = 0;
+  responseText = '';
+  withCredentials = false;
+  timeout = 0;
+  upload: { onprogress: ((e: Pick<ProgressEvent, 'lengthComputable' | 'loaded' | 'total'>) => void) | null } = {
+    onprogress: null,
+  };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
+  private method = 'GET';
+  private url = '';
+  private headers = new Headers();
+  private readonly controller = new AbortController();
+
+  open(method: string, url: string) {
+    this.method = method;
+    this.url = url;
+  }
+  setRequestHeader() {}
+  getResponseHeader(name: string) {
+    return this.headers.get(name);
+  }
+  send(body?: BodyInit | null) {
+    const sent = (loaded: number) => this.upload.onprogress?.({ lengthComputable: true, loaded, total: 2 });
+    sent(1);
+    globalThis.fetch(this.url, { method: this.method, body, signal: this.controller.signal }).then(
+      async (res) => {
+        sent(2);
+        this.status = res.status;
+        this.headers = res.headers;
+        this.responseText = await res.text();
+        this.onload?.();
+      },
+      () => {
+        if (!this.controller.signal.aborted) this.onerror?.();
+      },
+    );
+  }
+  abort() {
+    this.controller.abort();
+    this.onabort?.();
+  }
 }
 
 /** The real setTimeout, kept from before a test's vi.useFakeTimers() (which would hold every answer). */

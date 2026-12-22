@@ -112,10 +112,9 @@
 .v2 .v2-metagrid__cell:last-child {
   border-right: 0;
 }
+/* A value wraps in full: no tooltip could show a cut one on a phone. */
 .v2 .v2-metagrid__cell dd {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-metagrid dt {
   font-size: var(--text-caps);

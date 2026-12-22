@@ -491,6 +491,12 @@ From 0.6.x, in this order:
 - **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
   no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
   afterwards, start the new one once ([Updating from 0.6.x](#updating-from-06x)).
+- **A stalled update or Roll back now ends with an error.** Once the 0.7.0 supervisor runs, an update gets 30 minutes
+  to download its images and 5 minutes to start the new server, and a rollback 30 minutes to start the old one (it may
+  download its images again). Before, a stalled download or start stayed "running", and Update and Roll back were
+  refused until the supervisor restarted. A download that runs out of time changes nothing, and the old server keeps
+  running. On a slow link, run the two `docker pull` commands the error shows, then select **Update** again. The
+  limits are fixed: `.env` has no setting for them.
 - **Docker installs move to PostgreSQL 18, once, by hand.** PostgreSQL 14 is end of life. New installs start on 18;
   an existing one keeps running on 14 until you move it with `scripts/pg-upgrade-18.sh` (a few minutes offline).
   From source, `./setup.sh --update` stops before it changes anything until you have. See
@@ -589,6 +595,13 @@ From 0.6.x, in this order:
   ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
   `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
   `--elev-float` or `--elev-dialog` instead.
+- **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
+  grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
+  `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the
+  icon. A stylesheet that sets `stroke-width` on a console icon draws a different line: the value is now pixels at
+  any size, not units of the icon's old 12- to 24-unit grid, and a rule less specific than `.v2-icon` no longer
+  applies. Pass `strokeWidth` instead. `IconClose` is 16 pixels by default, not 12: pass `size={12}` to keep it.
+  `web/src/sdk/surface.icons.txt` lists each icon's default size and the line its `strokeWidth` draws.
 
 </details>
 

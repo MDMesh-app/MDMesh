@@ -570,6 +570,54 @@ done
 env -i bash -c '. "$1"; h=b-.example.com; mdm_check_host h' _ "$REPO/install/lib/url.sh" 2>/dev/null \
   && fail "the hostname b-.example.com is accepted, but the server can't use it"
 ok
+# The address an install already has (mdm_check_current_base_url) is kept, with a warning, when only those newer rules
+# refuse it; what earlier releases refused, and an IPv6 address the server doesn't start on, still fails.
+# URL#kept (no output), warned or the expected stderr.
+# shellcheck disable=SC2016  # a literal $x
+for c in 'https://mdm.example.com#kept' 'https://mdm-.example.com#warned' 'https://mdm.1x#warned' 'https://10.1:8443/x#warned' \
+  'https://192.168.1.010#warned' 'https://a.example/[x]#warned' 'https://[1:2]#"[1:2]" is not an IPv6 address' \
+  'https://[12345::1]#is not an IPv6 address' 'https://a..b#is not a host name' 'https://.a.b#is not a host name' \
+  'https://a.b.#is not a host name' 'https://-a.b#is not a host name' 'https://a.b-#is not a host name' \
+  'https://a.b:0#invalid port' 'https://a_b.example#is not a host name' 'https://a.b/$x#is not allowed'; do
+  url=${c%%#*}; want=${c#*#}
+  RC=0; out=$(env -i bash -c '. "$1"; u=$2; mdm_check_current_base_url u' _ "$REPO/install/lib/url.sh" "$url" 2>&1) || RC=$?
+  case "$want" in
+    kept) [ "$RC:$out" = 0: ] ;;
+    warned) [ "$RC" = 0 ] && grep -qF -- "Warning: keeping the current base URL, which a new install could not use: $url: " <<< "$out" ;;
+    *) [ "$RC" != 0 ] && grep -qF -- "$want" <<< "$out" && ! grep -q Warning <<< "$out" ;;
+  esac || fail "the current base URL '$url' is not '$want' (rc $RC): $out"
+  ok
+done
+# The native installer's own base URL block, with ROOT.xml's address and -y or one typed answer: a kept address goes on, a
+# refused one points to UPGRADING.md (and stops -y), and one given now gets the full rule.
+# shellcheck disable=SC2016  # the installer's own text
+nat=$(sed -n '/^BASE_URL="${BASE_URL:-}"; _url_deferred=0/,/^\[ "$_url_checked" = 1 \] ||/p' "$REPO/install/install-native.sh")
+grep -qF 'mdm_check_base_url BASE_URL || exit 1' <<< "$nat" || fail "install-native.sh's base URL block is not where this test looks"
+# ROOT.xml's URL#ASSUME_YES#typed#rc#expected output
+for c in 'https://mdm-.example.com#1##0#url=https://mdm-.example.com' 'https://mdm-.example.com#0##0#url=https://mdm-.example.com' \
+  'https://mdm.1x#0#https://new-.example.com#1#Invalid public base URL https://new-.example.com' 'https://[1:2]#1##1#docs/UPGRADING.md' \
+  'https://[1:2]#0#https://new.example.com#0#url=https://new.example.com' 'https://[1:2]#0#https://new.example.com#0#docs/UPGRADING.md' \
+  '#1##1#BASE_URL must be set' '#0##1#it is empty'; do
+  IFS='#' read -r root yes typed rc want <<< "$c"
+  RC=0; out=$(env -i ROOT_URL="$root" ASSUME_YES="$yes" bash -c '. "$1"; _old_root_deferred=0
+    old_root_param() { printf "%s" "$ROOT_URL"; }; info() { echo "$1"; }; mdm_ask() { :; }; eval "$2"; echo "url=$BASE_URL"' \
+    _ "$REPO/install/lib/url.sh" "$nat" <<< "$typed" 2>&1) || RC=$?
+  { [ "$RC" = "$rc" ] && grep -qF -- "$want" <<< "$out"; } || fail "install-native.sh over base.url '$root' (-y: $yes, typed: '$typed') is not $rc, '$want': $RC, $out"
+  # Never told to just set another address, over an install that has one.
+  { [ -z "$root" ] || ! grep -qF 'BASE_URL must be set' <<< "$out"; } || fail "install-native.sh over base.url '$root' says only to set BASE_URL: $out"
+  ok
+done
+# ROOT.xml read only after the stop: the same rule.
+# shellcheck disable=SC2016  # the installer's own text
+nat=$(sed -n '/^if \[ "$_url_deferred" = 1 \]; then/,/^fi/p' "$REPO/install/install-native.sh")
+for c in 'https://mdm-.example.com#0#Keeping the base URL https://mdm-.example.com' 'https://[1:2]#1#docs/UPGRADING.md'; do
+  IFS='#' read -r root rc want <<< "$c"
+  RC=0; out=$(env -i ROOT_URL="$root" bash -c '. "$1"; _url_deferred=1; _old_root=ROOT.xml; _url_docs=docs/UPGRADING.md
+    old_root_param() { printf "%s" "$ROOT_URL"; }; info() { echo "$1"; }; _fail() { echo "$1"; exit 1; }; eval "$2"' \
+    _ "$REPO/install/lib/url.sh" "$nat" 2>&1) || RC=$?
+  { [ "$RC" = "$rc" ] && grep -qF -- "$want" <<< "$out"; } || fail "install-native.sh over a late-read base.url '$root' is not $rc, '$want': $RC, $out"
+  ok
+done
 # _mdm_origin writes each address the shell accepts as the server writes it (IPv6 canonical, default port dropped).
 # The shell may refuse a vector the server takes (it is stricter), but never an IPv6 one, which this is here to compare.
 while IFS=$'\t' read -r in want; do
@@ -1234,7 +1282,7 @@ done
 # others may read, a directory or a file in it that others may write.
 # Each case is "CASE#MESSAGE": the refusal must be this case's own, not an earlier check's.
 for c in 'BASE_URL=https://x.example.com/'"'"';drop#.env: BASE_URL is not valid' 'BASE_URL=https://a\b.example.com#.env: BASE_URL is not valid' \
-         'IMAGE_OWNER=Me#.env: IMAGE_OWNER' 'GITHUB_REPO=../x#.env: GITHUB_REPO' \
+         'BASE_URL=https://[1:2]#.env: BASE_URL is not valid' 'IMAGE_OWNER=Me#.env: IMAGE_OWNER' 'GITHUB_REPO=../x#.env: GITHUB_REPO' \
          'CURRENT_VERSION=0.6.0;id#.env: CURRENT_VERSION is not a release version' \
          'COMPOSE_FILE=docker-compose.yml:evil.yml#not a hosting mode the quick start writes' \
          "WEB_VERSION=0.6.0@sha256:$D1#.env: WEB_VERSION is not the image" \
@@ -1260,6 +1308,12 @@ qs_dir; qs_env COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml MDMESH_B
   "MDMESH_SITE_DIR=$WORK/qs7/mdmesh/site.d" > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
 qs_run
 grep -q '/docker compose pull$' "$WORK/docker.log" || { fail "quickstart.sh does not resume a sound proxy-mode install"; show; }
+ok
+# So does one whose address only the newer host rule refuses, with a warning.
+qs_dir; qs_env BASE_URL=https://mdm-.example.com > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"
+qs_run
+{ grep -q '/docker compose pull$' "$WORK/docker.log" && grep -qF 'Warning: keeping the current base URL' "$WORK/out/e"; } \
+  || { fail "quickstart.sh does not resume an install on https://mdm-.example.com with a warning"; show; }
 ok
 # Its .env read as compose reads it: a " # note" after a value isn't part of it.
 qs_dir; qs_env 'CURRENT_VERSION=0.6.0 # pinned' 'GITHUB_REPO=me/fork   # ours' > "$WORK/qs7/mdmesh/.env"; chmod 600 "$WORK/qs7/mdmesh/.env"

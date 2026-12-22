@@ -540,29 +540,31 @@ old_root_param() { printf '%s\n' "$_old_xml" | sed -n "s/.*name=\"$1\"[[:space:]
 # Public base URL. BASE_URL=https://mdm.example.com sets it; a fresh install with -y requires it. Otherwise a re-run keeps
 # the one the install already has (base.url in ROOT.xml): -y uses it, an interactive run offers it as the default. Erase
 # (REPLACE_DATA=yes) keeps it too: it is this host's public address, not data in the database, and the devices that will
-# enroll again are given the same address. The value from ROOT.xml is checked like any other (mdm_check_base_url) before
-# it is used, since $SVC_USER can write that file; one that fails is ignored, as on a fresh install. When ROOT.xml can
+# enroll again are given the same address. The value from ROOT.xml is checked (mdm_check_current_base_url) before it is
+# used, since $SVC_USER can write that file; one that fails stops -y, and an interactive run asks for another. When ROOT.xml can
 # only be read after heal_trees (see above), -y (or Enter at the prompt) reads it there instead.
-BASE_URL="${BASE_URL:-}"; _url_deferred=0
+BASE_URL="${BASE_URL:-}"; _url_deferred=0; _url_checked=0
+_url_docs="Enrolled devices keep the address they have: before you set another, read docs/UPGRADING.md (Unreleased or v0.7.0, the installers check BASE_URL's host)."
 if [ -z "$BASE_URL" ]; then
   _cur_url=$(old_root_param base.url)
-  if [ -n "$_cur_url" ] && ! mdm_check_base_url _cur_url; then
-    info "That is the base URL in the existing ROOT.xml: ignoring it"; _cur_url=
+  if [ -n "$_cur_url" ] && ! mdm_check_current_base_url _cur_url; then
+    printf '  That is the base URL in the existing ROOT.xml, and it can'\''t be used. %s\n' "$_url_docs"; _cur_url=
+    [ "$ASSUME_YES" != 1 ] || exit 1
   fi
   if [ -n "$_cur_url" ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [${_cur_url}]: " BASE_URL; }   # answer: base-url
-    if [ -z "$BASE_URL" ]; then BASE_URL=$_cur_url; info "Keeping the base URL ${BASE_URL} (from ROOT.xml; set BASE_URL to change it)"; fi
+    if [ -z "$BASE_URL" ]; then BASE_URL=$_cur_url; _url_checked=1; info "Keeping the base URL ${BASE_URL} (from ROOT.xml; set BASE_URL to change it)"; fi
   elif [ "$_old_root_deferred" = 1 ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [keep the current one]: " BASE_URL; }   # answer: base-url
-    [ -n "$BASE_URL" ] || { _url_deferred=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
+    [ -n "$BASE_URL" ] || { _url_deferred=1; _url_checked=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
   else
     [ "$ASSUME_YES" = 1 ] && { echo "  BASE_URL must be set when running with -y or from --update, which ask nothing (e.g. BASE_URL=https://mdm.example.com)."; exit 1; }
     mdm_ask base-url
     read -rp "  Public base URL (e.g. https://mdm.example.com): " BASE_URL   # answer: base-url
   fi
 fi
-# install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
-[ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme. The kept one was checked above, or is below.
+[ "$_url_checked" = 1 ] || mdm_check_base_url BASE_URL || exit 1
 # A new http:// base URL stops here (http_refused); the install's current one (a re-run, an update) is kept as it is.
 # Compared in any case, with a trailing / or none.
 _new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}
@@ -1075,8 +1077,8 @@ if [ "$_old_root_deferred" = 1 ]; then
 fi
 if [ "$_url_deferred" = 1 ]; then
   BASE_URL=$(old_root_param base.url)
-  mdm_check_base_url BASE_URL \
-    || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL=https://mdm.example.com (your public address) set."
+  mdm_check_current_base_url BASE_URL \
+    || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL set to your public address. $_url_docs"
   info "Keeping the base URL ${BASE_URL} (read from ROOT.xml after handing the tree back)"
 fi
 # The kept AGENT_ADDRESSES list could not be checked before the stop either; ROOT.xml isn't rewritten until it passes.

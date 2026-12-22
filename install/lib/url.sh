@@ -40,7 +40,9 @@ _mdm_uri_host() {
   lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
   [ $((${#lo} + ${#hi})) -le 7 ]
 }
-# _mdm_hostport_problem HOSTPORT: prints why HOSTPORT is not host[:port] as described above; prints nothing when it is.
+# _mdm_hostport_problem HOSTPORT [current]: prints why HOSTPORT is not host[:port] as described above; prints nothing when
+# it is. "current" (mdm_check_current_base_url) takes any name of letters, digits, "." and "-" with no empty label and no
+# "-" at either end, as releases before 0.7.0 did.
 _mdm_hostport_problem() {
   local hp=$1 host='' port='' v6=''
   case "$hp" in
@@ -56,8 +58,8 @@ _mdm_hostport_problem() {
       case "$hp" in *:*) port=${hp#*:}; [ -n "$port" ] || port=- ;; esac
       case "$host" in
         '') echo 'it has no host (expected e.g. mdm.example.com)'; return ;;
-        *[!${_MDM_ALNUM}.-]*) false ;;
-        *) _mdm_uri_host "$host" ;;
+        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) false ;;
+        *) [ "${2-}" = current ] || _mdm_uri_host "$host" ;;
       esac || { echo "\"$host\" is not a host name or IPv4 address (each label starts and ends with a letter or" \
         "digit, the last one with a letter; IPv4 is four numbers 0-255 without leading zeros)"; return; } ;;
   esac
@@ -71,7 +73,7 @@ _mdm_hostport_problem() {
     || echo "\"$hp\" has a port outside 1-65535"
 }
 
-# mdm_check_base_url VAR [WHAT]: checks the URL held in the variable named VAR. When it passes, VAR's scheme is
+# mdm_check_base_url VAR [WHAT [current]]: checks the URL held in the variable named VAR. When it passes, VAR's scheme is
 # rewritten in lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to
 # stderr, naming the setting as WHAT (default: public base URL), leaves VAR alone and fails. It takes a variable name,
 # not the value, so the caller's variable is normalised in place.
@@ -94,14 +96,23 @@ mdm_check_base_url() {
     [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) why='it has the scheme twice (where a hostname is asked for, enter the name only)' ;;
   esac
   case "$rest" in
-    */*[\[\]]*) [ -n "$why" ] || why='it has "[" or "]" in its path (only an [IPv6] host takes them)' ;;
+    */*[\[\]]*) [ -n "$why" ] || [ "${3-}" = current ] || why='it has "[" or "]" in its path (only an [IPv6] host takes them)' ;;
   esac
-  [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}")
+  [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}" "${3-}")
   if [ -z "$why" ]; then printf -v "$1" '%s' "$url"; return 0; fi
   url=${!1-}
   case "$url" in *[![:print:]]*) url=$(printf '%q' "$url") ;; esac   # shown as typed, unless that would garble the terminal
   printf 'Invalid %s %s: %s.\n' "${2:-public base URL}" "${url:-(empty)}" "$why" >&2
   return 1
+}
+# mdm_check_current_base_url VAR: mdm_check_base_url for the address an install already has, which its devices may have
+# enrolled with. One that only the rules new in 0.7.0 refuse (a name's form, "[" in the path) is kept, with a warning: the
+# server runs with it. It doesn't start on a malformed [IPv6] address, so that is refused here too.
+mdm_check_current_base_url() {
+  local why
+  mdm_check_base_url "$1" 'public base URL' current || return 1
+  why=$(mdm_check_base_url "$1" 2>&1) \
+    || printf 'Warning: keeping the current base URL, which a new install could not use: %s\n' "${why#Invalid public base URL }" >&2
 }
 # mdm_check_host VAR: checks that the variable named VAR holds a bare host[:port] as described above, with no scheme,
 # path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).

@@ -458,6 +458,7 @@ check-in).
 moves the install to another version, once the new images are built, with the command below, to
 `backups/pre-update-<time>-from-<version>.dump` in the clone: `<time>` in UTC, `<version>` the release the dump belongs
 to. The dumps are readable by their owner only, and they stay until you remove them.
+The old server keeps running until the new one starts, so what it writes after the dump is not in it.
 A checkout without a release tag takes none: make one with the command below. A stopped postgres is started for the
 dump. setup.sh stops before it changes the install when the build fails (then it takes no dump) or it can't take the
 dump: when postgres doesn't start, the dump fails,

@@ -24,6 +24,7 @@
 #   PG14          1: the pgdata volume holds a PostgreSQL 14 database, and there is no pgdata18; fail: Docker can't read it
 #   DB_SIZE       the database's size in bytes (default 1024)
 #   DUMP_FAIL     1: pg_dump fails, after writing a few bytes
+#   DUMP_LOCKS    1: pg_dump leaves the install's directory read-only, so .env can't be written after it
 #   STUB_MINISIGN a real minisign: `run … --entrypoint minisign IMAGE ARGS` (setup.sh's supervisor-image minisign) runs
 #                 it, with the -v mounts' container paths in ARGS turned back into this host's; unset, the image has none
 : "${STUB_LOG:?docker-stub.sh needs STUB_LOG}"
@@ -73,6 +74,7 @@ case "$*" in
     esac ;;
   *" pg_dump "*)
     printf PGDMP
+    [ "${DUMP_LOCKS:-}" != 1 ] || chmod a-w .
     [ "${DUMP_FAIL:-}" != 1 ] || { echo 'pg_dump: error: connection to server failed' >&2; exit 1; } ;;
   compose*" up -d --no-recreate --wait postgres"|compose*" up -d --wait postgres") ;;
   compose*" build") [ "${STUB_BUILD_FAIL:-}" != 1 ] || { echo 'failed to solve: a build docker-stub.sh fails' >&2; exit 98; } ;;

@@ -777,7 +777,7 @@ if [ "$REUSE_ENV" != 1 ]; then :
 elif [ -z "$REPO_VERSION" ]; then
   warn "No automatic backup: this checkout has no release tag, so setup.sh can't tell whether the version changes. To take one: docs/OPERATIONS.md, Backups and restore."
 elif [ "$REPO_VERSION" != "$_running" ]; then backup_before_update "$_running"; fi
-setenv "${_pins[@]}"
+setenv "${_pins[@]}" || { err "Could not write .env (above). The stack was not changed: re-run ./setup.sh once fixed."; exit 1; }
 say "Starting the stack…"
 # shellcheck disable=SC2086
 docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} up -d \

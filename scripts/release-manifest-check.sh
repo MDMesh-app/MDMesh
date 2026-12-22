@@ -472,7 +472,7 @@ sed -n '/^say "Checking GitHub Releases for the signed agent APK…"$/,/^export 
 grep -q '^      MDM_MINISIGN=mdm_container_minisign$' "$S/co/qr.sh" && grep -q 'mdm_fetch_release_apk ' "$S/co/qr.sh" \
   || fail "setup.sh's release check (from 'Checking GitHub Releases' to 'export VITE_AGENT_PACKAGE') was not found"
 # The block only collects what it found (_pins); this line of setup.sh, after the build, writes it to .env.
-grep -xF 'setenv "${_pins[@]}"' "$ROOT/setup.sh" > "$S/co/write.sh" && [ "$(wc -l < "$S/co/write.sh")" = 1 ] \
+grep -xF 'setenv "${_pins[@]}" || { err "Could not write .env (above). The stack was not changed: re-run ./setup.sh once fixed."; exit 1; }' "$ROOT/setup.sh" > "$S/co/write.sh" && [ "$(wc -l < "$S/co/write.sh")" = 1 ] \
   || fail "setup.sh's one write of the versions and the QR keys to .env was not found"
 cp -- "$T/k.pub" "$S/co/release/minisign.pub"
 CK=$(printf 'A%.0s' $(seq 43))

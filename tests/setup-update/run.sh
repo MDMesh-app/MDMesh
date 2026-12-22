@@ -554,6 +554,12 @@ bk_clone bk-fail 9.0.0; bk_upd bk-fail PGDATA_VOL=mdmesh_pgdata DUMP_FAIL=1
   && [ -z "$(ls -A "$WORK/bk-fail/backups")" ]; } \
   || { fail "a failing pg_dump does not stop --update before up, saying so, with nothing left in backups/"; show; }
 ok
+# An .env that can't be written once the dump is there: stops before up, saying so, with every version as it was.
+bk_clone bk-envro 9.0.0; bk_upd bk-envro PGDATA_VOL=mdmesh_pgdata DUMP_LOCKS=1; chmod u+w "$WORK/bk-envro"
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build dump " ] && [ "$(pins bk-envro)" = CURRENT_VERSION=9.0.0 ] \
+  && grep -qF 'Could not write .env (above). The stack was not changed: re-run ./setup.sh once fixed.' "$WORK/out"; } \
+  || { fail "an .env that can't be written does not stop --update before up, saying so"; show; }
+ok
 # Too little space for it: stops after the build and before the dump, giving the numbers.
 bk_clone bk-full 9.0.0; bk_upd bk-full PGDATA_VOL=mdmesh_pgdata DB_SIZE=$((1 << 62))
 { [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] && grep -qF 'MiB free, and the database takes' "$WORK/out" \
@@ -700,5 +706,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 90 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 90 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 91 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 91 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

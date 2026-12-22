@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The shared wake-channel vectors (`proto/vectors/wake-signal.json`), which the server's AgentWakeHubTest reads too. */
+/** The shared wake frames (`proto/vectors/wake-signal.json`), which the server's AgentWakeHubTest reads too. */
 class WakeSignalTest {
     private val vectors = protoVector("wake-signal.json")
 

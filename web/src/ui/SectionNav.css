@@ -1,21 +1,25 @@
-/* Section side-nav pages (Settings, the configuration editor): the nav beside a column of cards; on narrow screens a
-   scrollable row under the top bar. The current item is a fill and the label's 500 ink (no outline), like the sidebar. */
+/* Section side-nav pages (Settings, the configuration editor): a quiet rail beside a column of cards; on narrow
+   screens a line menu pinned under the top bar. On a wide screen the rail takes the page's left gutter and sits on the
+   side nav's edge, so the current section's ink bar lines up with it and the two menus read as one. Above 900px the
+   two columns never wrap: the content narrows instead, so the sticky rail can't end up over it. */
 .v2 .v2-seclayout {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-4) var(--space-6);
 }
 .v2 .v2-seclayout__nav {
-  flex: 1 1 180px;
+  flex: 0 0 160px;
   min-width: 0;
-  max-width: 240px;
+  max-width: 160px;
+  margin-left: calc(-1 * var(--page-gutter));
   position: sticky;
   top: var(--space-6);
   align-self: flex-start;
 }
+/* A full basis: where the layout wraps (900px and below) the content takes a line of its own under the menu; above
+   it the content shrinks to what the rail leaves. */
 .v2 .v2-seclayout__content {
-  flex: 4 1 var(--v2-sec-basis, 600px);
+  flex: 1 1 100%;
   min-width: 0;
   max-width: var(--v2-sec-max, none);
   display: flex;
@@ -33,43 +37,44 @@
 .v2 .v2-secnav {
   display: flex;
   flex-direction: column;
-  gap: var(--hairline);
 }
+/* An item: 13px secondary text; the current one is ink and medium with a 2px ink bar on its left edge (never colour
+   alone). Hover changes colour only, never layout. */
 .v2 .v2-secnav__item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--nav-item);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-2);
+  min-height: var(--control-sm);
+  padding: 0 0 0 var(--space-4);
+  border-left: var(--indicator) solid transparent;
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
   font-weight: var(--weight-regular);
   text-decoration: none;
-  transition-property: background-color, color;
-  transition-duration: var(--dur-micro);
-  transition-timing-function: var(--ease);
+  transition: color var(--dur-micro) var(--ease);
 }
-/* Hover changes colour only, never layout (it outranks the global link hover). */
+/* It outranks the global link hover. */
 .v2 .v2-secnav__item:hover {
-  background: transparent;
-  color: var(--text-2);
+  color: var(--secondary);
   text-decoration: none;
+}
+.v2 .v2-secnav__item:focus-visible {
+  outline-offset: calc(var(--indicator) * -1);
 }
 @media (hover: hover) {
   .v2 .v2-secnav__item:not(.is-current):hover {
-    background: var(--hover);
     color: var(--ink);
   }
 }
 .v2 .v2-secnav__item:not(.is-current):active {
-  background: var(--pressed);
+  color: var(--ink);
 }
-/* The current section: a fill, ink, and the medium weight (never colour alone; no outline, review C1). */
 .v2 .v2-secnav__item.is-current {
-  background: var(--surface-2);
   color: var(--ink);
   font-weight: var(--weight-medium);
+  border-left-color: var(--ink);
 }
 .v2 .v2-secnav__label {
   flex: 1 1 auto;
@@ -92,28 +97,46 @@
   color: var(--alert-ink);
 }
 
-/* Narrow: a horizontal, scrollable row pinned under the mobile top bar. */
+/* Narrow: the Tabs look, a scrollable line menu pinned under the mobile top bar, the current item underlined in ink. */
 @media (max-width: 900px) {
+  .v2 .v2-seclayout {
+    flex-wrap: wrap;
+  }
   .v2 .v2-seclayout__nav {
     flex: 1 1 100%;
     max-width: none;
     top: 0;
     z-index: var(--z-sticky);
     margin: 0 calc(-1 * var(--page-gutter));
-    padding: var(--space-2) var(--page-gutter);
+    padding: 0 var(--page-gutter);
     background: var(--app);
   }
   .v2 .v2-secnav {
     flex-direction: row;
+    gap: var(--space-2);
     overflow-x: auto;
     scrollbar-width: none;
-    /* room for the 2px + 2px focus ring inside the scroller, which would otherwise clip it */
-    padding: var(--space-1);
-    margin: calc(-1 * var(--space-1));
+    border-bottom: var(--hairline) solid var(--line-soft);
   }
   .v2 .v2-secnav__item {
     flex: 0 0 auto;
+    min-height: var(--control-lg);
+    padding: 0 var(--space-2);
+    border-left: 0;
+    border-radius: var(--radius-control);
+    font-size: var(--text-ui);
+    line-height: var(--lh-ui);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
+  }
+  .v2 .v2-secnav__item.is-current::after {
+    content: '';
+    position: absolute;
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: 0;
+    height: var(--indicator);
+    background: var(--ink);
   }
   .v2 .v2-secnav[data-overflow='end'] {
     mask-image: var(--fade-end);

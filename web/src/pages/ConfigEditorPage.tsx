@@ -356,6 +356,10 @@ for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT,
   for (const f of PRIMARY_FIELDS) if (sectionOf(f) === sec && !placed.has(f.key)) items.push(f.key);
 }
 
+/** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
+ *  background image's does. Switches and Allow/Block stay on the right. */
+const UNDER_LABEL = new Set(['kioskExit', 'password', 'backgroundColor', 'textColor', 'iconSize']);
+
 /** Board help where it is clearer and still accurate; otherwise configFields help is used. */
 const HELP: Record<string, string> = {
   kioskMode: 'When off, the settings below are ignored and the device uses its own launcher.',
@@ -763,7 +767,7 @@ function Editor({
         }
         disabled={off}
         divider={opts.divider}
-        className={def.type === 'textarea' ? 'v2-cfged-row--wide' : undefined}
+        className={def.type === 'textarea' ? 'v2-cfged-row--wide' : UNDER_LABEL.has(key) ? 'v2-cfged-row--under' : undefined}
         below={
           showPinWarn ? (
             <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
@@ -855,6 +859,7 @@ function Editor({
   const backgroundImageRow = kioskOn ? (
     <FieldRow
       id={`${ids}-backgroundImage`}
+      className="v2-cfged-row--under"
       label="Background image"
       help={<FieldHelp text="A PNG, JPEG or WebP photo behind the kiosk launcher." more="Where the image can’t be shown, the background color is used." />}
       adornment={
@@ -1116,7 +1121,7 @@ function Editor({
           }
           adornment={changed.has('mainAppId') && !readOnly ? <ChangedChip /> : undefined}
           disabled={!kioskOn}
-          className="v2-cfged-mainrow"
+          className="v2-cfged-row--under"
         >
           {({ labelId, helpId }) => (
             <AppSelect

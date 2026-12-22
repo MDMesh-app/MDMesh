@@ -73,5 +73,6 @@ export type { GridProps, GridCellProps, GridSpan } from './Grid';
 export { Skeleton, SkeletonRows, SkeletonFacts } from './Skeleton';
 export { ErrorState } from './ErrorState';
 export { Tooltip, TooltipProvider } from './Tooltip';
+export { Toggletip } from './Toggletip';
 export { Popover } from './Popover';
 export { useStickyValue } from './useStickyValue';

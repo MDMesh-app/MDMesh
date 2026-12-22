@@ -29,7 +29,6 @@ import {
   GridCell,
   MetaGrid,
   ButtonLink,
-  Tooltip,
   type MenuEntry,
 } from '../ui';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -47,6 +46,7 @@ import './ConfigurationsPage.css';
 type Show = 'all' | 'custom' | 'builtin';
 
 const POLL_MS = 10_000;
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** Concurrent /configurations/applications/{id} requests: each answer carries the whole app library. */
 const APPS_IN_FLIGHT = 4;
 
@@ -198,12 +198,15 @@ export function ConfigurationsPage() {
   const bothKinds = counts.builtin > 0 && counts.custom > 0;
   const kind: Show = bothKinds ? show : 'all';
 
+  // Custom configurations first, the most used first, then the built-in templates; equal counts by name.
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const used = (c: Configuration) => (c.id != null ? (sync[c.id]?.total ?? 0) : 0);
     return (configs ?? [])
       .filter((c) => (kind === 'all' ? true : kind === 'builtin' ? isLocked(c) : !isLocked(c)))
-      .filter((c) => !needle || `${c.name} ${c.description ?? ''}`.toLowerCase().includes(needle));
-  }, [configs, q, kind]);
+      .filter((c) => !needle || `${c.name} ${c.description ?? ''}`.toLowerCase().includes(needle))
+      .sort((a, b) => Number(isLocked(a)) - Number(isLocked(b)) || used(b) - used(a) || byName.compare(a.name, b.name));
+  }, [configs, q, kind, sync]);
 
   const templates = useMemo(() => (configs ?? []).filter(isLocked), [configs]);
   // With no template the chooser would offer one option (Blank): create directly instead (K7).
@@ -214,8 +217,17 @@ export function ConfigurationsPage() {
   // waits. After a failed load it opens a blank one, as nothing else can be offered.
   const listing = configs === null && error === null;
 
+  // The cards land once, in their final order: they wait for the device counts they sort by, for 2s at most.
+  const listed = configs !== null;
+  const [waitedForCounts, setWaitedForCounts] = useState(false);
+  useEffect(() => {
+    if (!listed) return;
+    const t = window.setTimeout(() => setWaitedForCounts(true), 2000);
+    return () => window.clearTimeout(t);
+  }, [listed]);
+
   let body: ReactNode = null;
-  if (configs === null) {
+  if (configs === null || (configs.length > 0 && !syncLoaded && !waitedForCounts)) {
     body = error !== null ? null : (
       <div role="status">
         <span className="v2-visually-hidden">Loading configurations</span>
@@ -315,6 +327,12 @@ export function ConfigurationsPage() {
         }
       />
 
+      {/* Errors sit under the header, before the toolbar, as on Devices. */}
+      {error !== null ? <ErrorState thing="configurations" detail={error || undefined} onRetry={() => void load()} /> : null}
+      {libraryFailed && error === null ? (
+        <ErrorState thing="the app library" detail="Some main apps show as “—”." onRetry={loadLibrary} />
+      ) : null}
+
       <div className="v2-configs-toolbar">
         <SearchInput
           className="v2-configs-toolbar__search"
@@ -344,11 +362,6 @@ export function ConfigurationsPage() {
           </Link>
         ) : null}
       </div>
-
-      {error !== null ? <ErrorState thing="configurations" detail={error || undefined} onRetry={() => void load()} /> : null}
-      {libraryFailed && error === null ? (
-        <ErrorState thing="the app library" detail="Some main apps show as “—”." onRetry={loadLibrary} />
-      ) : null}
 
       {body}
 
@@ -389,7 +402,7 @@ export function ConfigurationsPage() {
   );
 }
 
-/** Name (the row's link), its tags, and the description on one line. */
+/** Name (the card's link), its tags, and the description in full. */
 function ConfigIdentity({ c }: { c: Configuration }) {
   const locked = isLocked(c);
   const description = c.description ? String(c.description) : '';
@@ -405,32 +418,13 @@ function ConfigIdentity({ c }: { c: Configuration }) {
           </Badge>
         ) : null}
         {c.kioskMode ? <Badge>Kiosk</Badge> : null}
-        {hasDefaultPin(c) ? (
-          <Tooltip content="The kiosk exit PIN is a well-known default. Change it.">
-            <Badge tone="warn" tabIndex={0}>
-              Default PIN
-            </Badge>
-          </Tooltip>
-        ) : null}
-        {hasNoPin(c) ? (
-          <Tooltip content="Kiosk mode has no exit PIN. Set one.">
-            <Badge tone="warn" tabIndex={0}>
-              No PIN
-            </Badge>
-          </Tooltip>
-        ) : null}
-        {hasLegacyPin(c) ? (
-          <Tooltip content="The kiosk exit PIN isn’t 6 to 12 digits (it was saved before that rule). Devices keep it. Set a new one.">
-            <Badge tone="warn" tabIndex={0}>
-              Old PIN
-            </Badge>
-          </Tooltip>
-        ) : null}
+        {/* Each warning says what to do in its own words: a tooltip never shows on a phone. */}
+        {hasDefaultPin(c) ? <Badge tone="warn">Default PIN: change it</Badge> : null}
+        {hasNoPin(c) ? <Badge tone="warn">No PIN: set one</Badge> : null}
+        {hasLegacyPin(c) ? <Badge tone="warn">Old PIN: set a new one</Badge> : null}
       </div>
       {description ? (
-        <span className="v2-configs-id__desc" title={description}>
-          {description}
-        </span>
+        <span className="v2-configs-id__desc">{description}</span>
       ) : null}
     </div>
   );
@@ -463,7 +457,8 @@ function SyncCell({ row, failed, loaded, grow }: { row?: ConfigSyncSummary; fail
   const line = syncLine(row, failed);
   return (
     <div className="v2-configs-sync">
-      <StackedBar segments={line.segments} track grow={grow} />
+      {/* Nothing to show while no device uses it: no empty track. */}
+      {line.segments.length > 0 ? <StackedBar segments={line.segments} track grow={grow} /> : null}
       <span className={`v2-configs-sync__text is-${line.tone}`}>{line.text}</span>
     </div>
   );

@@ -359,6 +359,11 @@ jobs:
       - uses: ./.github/actions/ci-kit/setup-gradle
         with:
           java-version: "17"
+      # The android-all jars :core:test runs on, from T0's cache on main: a Maven Central error failed v0.6.0's run here.
+      - name: Restore Robolectric SDK jars
+        uses: ./.github/actions/robolectric-cache
+        with:
+          save: "false"
       - name: Decode release keystore
         env:
           STORE_B64: ${{ secrets.MDM_RELEASE_STORE_B64 }}

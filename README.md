@@ -86,6 +86,14 @@ its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGU
 
 ## ■ How it works
 
+1. **Enroll the device.** Factory-reset it and scan the QR code from the console's **Enroll** page. The device installs
+   the MDMesh agent and connects to your server.
+2. **Send it a configuration.** Choose its settings and apps in the console, then select **Save and apply**. The server
+   wakes every device that uses the configuration. A device that is offline or asleep gets the change at its next
+   check-in.
+3. **See what happened.** The device applies each setting and reports it as applied, failed, deferred or not supported.
+   If a setting failed, the device's page shows why.
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/how-it-works-dark.svg">
@@ -93,7 +101,7 @@ its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGU
 </picture>
 </p>
 
-<p align="center">When you save and apply a configuration, the server wakes the devices that use it, and each device reports what it applied.</p>
+<p align="center"><a href="docs/CONFIGURATIONS.md#how-a-configuration-reaches-devices">How a configuration reaches devices</a> explains the timing and each sync status.</p>
 
 ## ■ Architecture
 

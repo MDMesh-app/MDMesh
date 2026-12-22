@@ -100,8 +100,8 @@ updates:
       agent-libs: { patterns: ["*"] }
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
-    # The workflows, and our own composite action (Dependabot reads one only from a directory listed here).
-    directories: ["/", "/.github/actions/server-m2"]
+    # The workflows, and our own composite actions (Dependabot reads one only from a directory listed here).
+    directories: ["/", "/.github/actions/server-m2", "/.github/actions/robolectric-cache"]
     schedule: { interval: weekly, day: monday }
     groups:
       actions: { patterns: ["*"] }

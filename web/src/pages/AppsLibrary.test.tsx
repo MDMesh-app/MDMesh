@@ -119,6 +119,32 @@ describe('Library row actions', () => {
   });
 });
 
+describe('Library “Used in” after a change in another browser tab', () => {
+  it('asks again on coming back, so an app no configuration uses any more can be removed', async () => {
+    let answer: () => unknown = () => [link(4, 'Field Ops')];
+    open((id) => (id === 1 ? answer() : []));
+    await loaded();
+    expect(main().getByText('Field Ops')).toBeTruthy();
+
+    // A failed second look keeps the last good answer, with no error line.
+    answer = () => {
+      throw new Error('down');
+    };
+    fireEvent(document, new Event('visibilitychange'));
+    await settled();
+    expect(main().getByText('Field Ops')).toBeTruthy();
+    expect(main().queryByRole('alert')).toBeNull();
+
+    answer = () => [];
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(main().queryByText('Field Ops')).toBeNull(), LOAD);
+    fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove from library' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }, LOAD)).toBeTruthy();
+    await settled();
+  });
+});
+
 describe('Library “Used in” failing to load', () => {
   it('says so once above the table, and Retry loads it', async () => {
     let fail = true;

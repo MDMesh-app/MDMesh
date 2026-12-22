@@ -134,8 +134,9 @@ export type UsedIn = Record<number, string[] | 'error' | undefined>;
  * "Used in" for the library: configuration names from each used app's configuration links. The list already says
  * which apps are used at all (`deletionProhibited`), so unused apps cost no request. Answers are kept for the
  * life of the Apps page (across tab switches and library reloads): only apps not asked about yet, or whose last
- * answer failed, are probed (at most 4 at a time), and `invalidate(id)` drops one app's answer after a change that
- * affects its links; `retry()` asks again for every app whose answer failed. `active` false (another tab) starts no
+ * answer failed, are probed (at most 4 at a time). Coming back to the browser tab asks again for the apps in use,
+ * whose links may have changed elsewhere; the old answer shows until the new one is in. `invalidate(id)` drops one
+ * app's answer after a change that affects its links; `retry()` asks again for every app whose answer failed. `active` false (another tab) starts no
  * probes.
  */
 export function useUsedIn(
@@ -146,6 +147,8 @@ export function useUsedIn(
   // Mirrors `answers` for the effect (which must not re-run on every answer), plus the ids being asked now.
   const known = useRef<Record<number, string[] | 'error'>>({});
   const inFlight = useRef(new Set<number>());
+  // Apps whose answer still shows but is to be asked for again.
+  const stale = useRef(new Set<number>());
   // Bumped per app by invalidate(): an answer to a question asked before the change is dropped.
   const versions = useRef<Record<number, number>>({});
   const alive = useRef(true);
@@ -162,7 +165,10 @@ export function useUsedIn(
     if (!apps || !active) return;
     let stopped = false;
     const todo = apps.filter(
-      (a) => a.deletionProhibited !== false && !inFlight.current.has(a.id) && (known.current[a.id] ?? 'error') === 'error',
+      (a) =>
+        a.deletionProhibited !== false &&
+        !inFlight.current.has(a.id) &&
+        (stale.current.has(a.id) || (known.current[a.id] ?? 'error') === 'error'),
     );
     let i = 0;
     const worker = async () => {
@@ -170,6 +176,7 @@ export function useUsedIn(
         const a = todo[i++];
         const version = versions.current[a.id] ?? 0;
         inFlight.current.add(a.id);
+        const again = stale.current.delete(a.id);
         let answer: string[] | 'error';
         try {
           const links = await getAppConfigLinks(a.id);
@@ -181,6 +188,7 @@ export function useUsedIn(
         }
         if ((versions.current[a.id] ?? 0) !== version) continue; // asked before an invalidate: a newer probe owns it
         inFlight.current.delete(a.id);
+        if (again && answer === 'error') continue; // the last good answer stays
         // An answer is still right for its app after the list changed, so it is kept even if this run stopped.
         known.current = { ...known.current, [a.id]: answer };
         if (alive.current) setAnswers(known.current);
@@ -191,6 +199,19 @@ export function useUsedIn(
       stopped = true;
     };
   }, [apps, active, generation]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const [id, answer] of Object.entries(known.current)) {
+        if (answer !== 'error' && answer.length > 0) stale.current.add(Number(id));
+      }
+      if (stale.current.size > 0) setGeneration((g) => g + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [active]);
 
   const invalidate = useCallback((id: number) => {
     versions.current = { ...versions.current, [id]: (versions.current[id] ?? 0) + 1 };

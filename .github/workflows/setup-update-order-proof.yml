@@ -87,8 +87,13 @@ jobs:
         run: |
           . "$RUNNER_TEMP/lib.sh"
           git checkout -q --detach v0.6.4
-          fill() { "$GITHUB_WORKSPACE/.github/actions/server-m2/fill.sh" "$M2" m2-064; }
-          fill || { sleep 120; fill; } || { sleep 240; fill; }
+          # Central refused those few files too (the second run), so they come from Google's public mirror of it. The mirror's
+          # id is "central", or the image builds would not trust the files.
+          src=$RUNNER_TEMP/src064; mkdir "$src"; git archive v0.6.4 | tar -x -C "$src"
+          cp "$src/server/build.properties.example" "$src/server/build.properties"
+          echo '<settings><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2/</url></mirror></mirrors></settings>' > "$src/mirror.xml"
+          docker run --rm -v "$src:/src" -v "$M2:/root/.m2/repository" -w /src maven:3.9-eclipse-temurin-17 \
+            mvn -q -B -s mirror.xml -DskipTests package
           setup
           printf 'services:\n  server:\n    build:\n      additional_contexts:\n        m2: %s\n' "$M2" > server-m2.yml
           sed -i 's/^COMPOSE_FILE=.*/&:server-m2.yml/' .env

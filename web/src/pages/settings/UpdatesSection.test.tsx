@@ -249,7 +249,9 @@ describe('Settings → Updates: a Roll back (from /recovery)', () => {
     await render({ ...offer, ...rollbackStatus('running') });
     expect((await screen.findByText(/^Roll back from/)).textContent).toBe('Roll back from MDMesh 0.6.1');
     expect(screen.queryByText(/Updating to/)).toBeNull();
-    expect(screen.getByText(/^Rolling back/).className).not.toMatch(/is-warn/);
+    const phase = screen.getByText(/^Rolling back/);
+    expect(phase.className).not.toMatch(/is-warn/);
+    expect(phase.textContent).toMatch(/^Rolling back\. Started .+\.$/);
   });
 
   it('an update that failed and rolled back on its own still says so', async () => {

@@ -402,7 +402,7 @@ export function UpdatesSection({
             aria-live="polite"
           >
             {applyPhaseLabel(apply.phase)}
-            {apply.startedAt ? ` Started ${ago(apply.startedAt)}.` : null}
+            {apply.startedAt ? `. Started ${ago(apply.startedAt)}.` : null}
           </p>
           {apply.error ? <p className="v2-settings-upd__line is-warn">{apply.error}</p> : null}
           <p className="v2-settings-upd__help">

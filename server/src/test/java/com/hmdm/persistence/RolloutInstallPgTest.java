@@ -27,7 +27,7 @@ public class RolloutInstallPgTest {
     @Test
     public void onlyTheRolloutsOpenOrLostInstallsOnTheDeviceEndAsDone() throws Exception {
         int customer = DB.customer();
-        devices(customer, "ri-1", "ri-2", "ri-3");
+        devices(customer, "ri-1", "ri-2", "ri-3", "ri-5");
         int beforeRollout = install("ri-1", AGENT, "delivered", SINCE - 100, SINCE - 99, null);
         int replaced = install("ri-1", AGENT, "expired", SINCE + 100, SINCE + 101, null);
         int open = install("ri-1", AGENT, "delivered", SINCE + 200, SINCE + 201, null);
@@ -35,12 +35,14 @@ public class RolloutInstallPgTest {
         int failed = install("ri-1", AGENT, "failed", SINCE + 220, SINCE + 221, null);
         int otherApp = install("ri-1", OTHER, "delivered", SINCE + 200, SINCE + 201, null);
         int otherDevice = install("ri-2", AGENT, "delivered", SINCE + 200, SINCE + 201, null);
-        int withReason = install("ri-3", AGENT, "expired", SINCE + 100, SINCE + 101, "not received by the device");
+        // The newest on their devices, so only the reason or the missing delivery keeps them.
+        int withReason = install("ri-5", AGENT, "expired", SINCE + 100, SINCE + 101, "not received by the device");
         int undelivered = install("ri-3", AGENT, "expired", SINCE + 200, null, null);
 
         RolloutDAO dao = DB.get(RolloutDAO.class);
         assertEquals(2, dao.completeOpenInstalls("ri-1", AGENT, SINCE, 5000, "agent reports version 2"));
         assertEquals(0, dao.completeOpenInstalls("ri-3", AGENT, SINCE, 5000, "agent reports version 2"));
+        assertEquals(0, dao.completeOpenInstalls("ri-5", AGENT, SINCE, 5000, "agent reports version 2"));
 
         assertEquals("done|5000|agent reports version 2", row(open));
         assertEquals("done|5000|agent reports version 2", row(queued));

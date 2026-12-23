@@ -458,14 +458,17 @@ check-in).
 
 **Docker.** One-click updates dump the database first, and a rollback restores that dump
 ([Upgrading](UPGRADING.md#recovery-and-rollback)). From source, `./setup.sh` (and so `--update`) dumps it before it
-moves the install to another version, with the command below, to
+moves the install to another version, once the new images are built, with the command below, to
 `backups/pre-update-<time>-from-<version>.dump` in the clone: `<time>` in UTC, `<version>` the release the dump belongs
 to. The dumps are readable by their owner only, and they stay until you remove them.
+If the old server is running, it keeps running until `up` replaces it, so what it writes after the dump is not in it.
+After `scripts/pg-upgrade-18.sh` the stack is stopped, and stays so until `./setup.sh` gets through.
 A checkout without a release tag takes none: make one with the command below. A stopped postgres is started for the
-dump. setup.sh stops before it changes the install when it can't take it: when postgres doesn't start, the dump fails,
+dump. setup.sh stops before it changes the install when the build fails (then it takes no dump) or it can't take the
+dump: when postgres doesn't start, the dump fails,
 or `backups/` has less free space than the database takes (free some, or make `backups` a link to a directory on a
-larger disk). The install still runs its version, and only the clone has moved (to the new release, after `--update`):
-run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install runs. A dump by hand, at any
+larger disk). The install is still on its version, `.env` still names it, and only the clone has moved (to the new
+release, after `--update`): run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install is on. A dump by hand, at any
 time:
 
 ```bash

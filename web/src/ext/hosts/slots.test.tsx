@@ -279,7 +279,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     open('/devices', { registry: registryOf() });
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
-    expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Last seen ↓', 'Actions']);
+    expect(headers()).toEqual(['', 'Device', 'Status ↑', 'Configuration', 'Android', 'Last seen', 'Actions']);
     const menu = await openMenu('WH-1');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
     expect(menu.getAllByRole('separator')).toHaveLength(1);
@@ -293,8 +293,8 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     open('/devices');
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
-    expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Demo id', 'Last seen ↓', 'Actions']);
-    expect(firstColumn('Demo id')).toEqual(['#7', '#8']); // last seen first, the default
+    expect(headers()).toEqual(['', 'Device', 'Status ↑', 'Configuration', 'Android', 'Demo id', 'Last seen', 'Actions']);
+    expect(firstColumn('Demo id')).toEqual(['#7', '#8']); // needs attention first, then last seen: the default
     fireEvent.click(table().getByRole('button', { name: 'Demo id' }));
     expect(firstColumn('Demo id ↑')).toEqual(['#7', '#8']);
     fireEvent.click(table().getByRole('button', { name: /Demo id/ }));
@@ -320,7 +320,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     current = { ...ROLES.user, id: ROLES.admin.id, login: ROLES.admin.login };
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     await waitFor(() => expect(headers()).not.toContain('Num ↓'));
-    expect(headers()).toContain('Last seen ↓');
+    expect(headers()).toContain('Status ↑');
     expect(firstColumn('Device')).toEqual([expect.stringContaining('Front desk'), expect.stringContaining('Back office')]);
   });
 
@@ -644,5 +644,29 @@ describe('list.column and list.rowAction on Apps', () => {
     expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
       'SHA-256 checksum', 'Pin Notes', 'Remove from library',
     ]);
+  });
+
+  it.each([
+    ['with a reason', {}],
+    ['with a reason and disabled, where the reason wins', { disabled: true }],
+  ])('shows an extension row action %s under its label, reachable but doing nothing', async (_, extra) => {
+    const onSelect = vi.fn();
+    const pin = ext('pin', [
+      {
+        slot: 'list.rowAction', id: 'pin', list: 'apps', order: ORDER.appsRowAction.checksum + 50,
+        item: () => ({ key: 'pin', label: 'Pin', reason: 'Pinned apps are full', onSelect, ...extra }),
+      },
+    ]);
+    open('/apps', { registry: registryOf(pin) });
+    await main().findByText('com.acme.scanner');
+    await settled();
+    fireEvent.click(main().getByRole('button', { name: 'More for Notes' }));
+    const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Pin/ });
+    expect(item.textContent).toBe('PinPinned apps are full');
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    // Radix leaves a disabled item out of the arrow keys; this one stays in, so its reason can be read.
+    expect(item.hasAttribute('data-disabled')).toBe(false);
+    fireEvent.click(item);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

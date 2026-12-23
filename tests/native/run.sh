@@ -50,7 +50,8 @@
 #   T2_MEMORY     the container's memory limit (default 6g); T2_MIN_FREE_GB free space required to start (default 8)
 #   T2_STEP_TIMEOUT  seconds one installer run may take (default 3600)
 #   MDMESH_TEST_UBUNTU_MIRROR  an Ubuntu archive mirror the ubuntu-24.04 guest's apt uses instead of archive.ubuntu.com
-#                 and security.ubuntu.com (default none; CI sets Azure's, http://azure.archive.ubuntu.com/ubuntu/)
+#                 and security.ubuntu.com (default none). Of several, separated by spaces, the fastest when the image
+#                 is built (tests/lib/pick-ubuntu-mirror.sh)
 #
 # Needs: docker (cgroup v2 host), git, curl, python3, md5sum. Every container and image it creates is named
 # mdmesh-t2-<distro>-<scenario>-<random>[...] and removed on exit, whatever happens; nothing else is touched (but
@@ -411,6 +412,9 @@ case "$SCENARIO" in
         # release that writes it, the record is already there before the run starts.
         rec=$(docker exec "$CTR" sh -c 'if [ -e /etc/mdmesh/installed-version ]; then cat /etc/mdmesh/installed-version; else echo absent; fi') || rec=error
         check "the killed upgrade still records the release it started from" "$rec" "$from_ver"
+        # Until the deploy rewrites ROOT.xml, the old server's next connection (a restart, a reboot) must still get in: the
+        # role keeps the password ROOT.xml has. Before the installer kept it, this failed from db-role to mid-deploy.
+        check "after the kill, ROOT.xml's database password still opens a connection" "$(guest db-login)" ok
         rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "rerun-$point" || rc=$?   # the re-run must find the port and URL itself
         if [ "$rc" -ne 0 ]; then
           note="$note; re-run FAILED (rc=$rc): $(grep -v '^[[:space:]]*$' "$OUT/rerun-$point.out" | grep -m1 '✗' | sed 's/^ *//')"

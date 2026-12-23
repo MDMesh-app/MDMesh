@@ -111,6 +111,37 @@ const swipe = (el: HTMLElement, [x, y]: [number, number], dx: number, dy: number
   fireEvent.touchMove(el, { touches: [{ clientX: x + dx, clientY: y + dy }] });
 };
 
+describe('useOverflowFade', () => {
+  const nav = (counts: boolean) => (
+    <MemoryRouter>
+      <SectionNav
+        items={['account', 'server', 'updates'].map((id) => ({ id, label: id, meta: counts && id === 'updates' ? '1 ready' : undefined }))}
+        activeId="account"
+        aria-label="Sections"
+      />
+    </MemoryRouter>
+  );
+  const strip = () => screen.getByRole('navigation', { name: 'Sections' });
+
+  it('fades the end when a later render widens an item past it (a count arriving), though the strip keeps its size', () => {
+    widths = [60, 60, 60];
+    const { rerender } = render(nav(false));
+    expect(strip().dataset.overflow).toBeUndefined();
+    widths = [60, 60, 120];
+    rerender(nav(true));
+    expect(strip().dataset.overflow).toBe('end');
+  });
+
+  it('fades the end when an item widens with no render (a font loading)', () => {
+    widths = [60, 60, 60];
+    render(nav(false));
+    expect(strip().dataset.overflow).toBeUndefined();
+    widths = [60, 60, 120];
+    resize(strip().lastElementChild!);
+    expect(strip().dataset.overflow).toBe('end');
+  });
+});
+
 describe('useKeepCurrentInView', () => {
   it('scrolls a selected option past the edge into view', () => {
     render(view('c'));

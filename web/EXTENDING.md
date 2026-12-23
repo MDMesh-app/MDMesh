@@ -382,9 +382,10 @@ column stays last.
 ```
 
 An entry in a row's "More actions" menu, on Devices or Apps. `item(row, helpers)` returns a menu item
-(`{ key, label, onSelect, icon?, danger?, disabled?, textValue?, movesFocus? }`; `textValue` when `label` isn't plain
-text; `movesFocus: true` when `onSelect` moves focus itself, to the part of the page it shows, so the menu doesn't
-return it to its trigger), or null to leave it out for that row. Helpers are `toast` and `refresh()`, and on Devices `sendCommand(devices, command,
+(`{ key, label, onSelect, icon?, danger?, disabled?, reason?, textValue?, movesFocus? }`; `textValue` when `label`
+isn't plain text; `reason` when the action can't run for this row, which the menu shows under the label, keeps
+reachable by the arrow keys and does nothing when chosen, rather than a bare `disabled` item (with both set, `reason` wins);
+`movesFocus: true` when `onSelect` moves focus itself, to the part of the page it shows, so the menu doesn't return it to its trigger), or null to leave it out for that row. Helpers are `toast` and `refresh()`, and on Devices `sendCommand(devices, command,
 values?)`. That sends one device as the device page does and several as one bulk request. It refuses wipe,
 passcode reset and an app's uninstall or hide (`app.uninstall`, `app.setHidden`) for any number of devices: those are
 sent from the device page only. On Devices, from
@@ -845,9 +846,10 @@ On the server, a plugin's own JUnit tests run with `mvn -pl server -am package`,
   weeks) first; then the change bumps `EXTENSION_API_VERSION`. Adding is not breaking.
 - `DeviceView`, `Configuration` and `Application` are the console's own types, as the server sends them: fields may
   be added, never removed or changed without that deprecation.
-- `web/src/sdk/surface.txt` (the names and the design tokens) and `web/src/sdk/surface.d.ts.txt` (the types and props
-  behind them) are snapshots. Any change to the surface fails `npm test` until they are updated on purpose
-  (`npm test -- -u`), so it shows in review.
+- `web/src/sdk/surface.txt` (the names and the design tokens), `web/src/sdk/surface.d.ts.txt` (the types and props
+  behind them) and `web/src/sdk/surface.icons.txt` (each icon's default size and the line its `strokeWidth` draws)
+  are snapshots. Any change to the surface fails `npm test` until they are updated on purpose (`npm test -- -u`), so
+  it shows in review.
 - The design tokens keep their names, and the `.v2` class on `<body>` that scopes them stays: a token is renamed or
   removed only with the same deprecation.
 - `ORDER`'s keys and values are in that snapshot, and tests pin core's nav ids, page paths and section anchors

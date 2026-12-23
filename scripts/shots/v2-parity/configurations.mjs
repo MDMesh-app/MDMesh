@@ -315,11 +315,11 @@ await test('editor: apps — add, action, show in kiosk clears main app, kiosk o
   const choices = await optionNames(page, main);
   assert.ok(choices.some((n) => /Signage Player/.test(n)), `main-app choices ${JSON.stringify(choices)}`);
   assert.ok(!choices.some((n) => /Chrome/.test(n)), `main-app choices ${JSON.stringify(choices)}`);
-  await page.getByRole('checkbox', { name: /in kiosk: Signage Player/ }).uncheck();
+  await page.getByRole('checkbox', { name: 'Show in kiosk, Signage Player' }).uncheck();
   assert.equal(await pickedValue(main), '');
   // action Remove disables Show in kiosk
-  await pickOption(page, 'What happens to Chrome', { value: '2' });
-  assert.ok(await page.getByRole('checkbox', { name: /in kiosk: Chrome/ }).isDisabled());
+  await pickOption(page, 'On devices, Chrome', { value: '2' });
+  assert.ok(await page.getByRole('checkbox', { name: 'Show in kiosk, Chrome' }).isDisabled());
   // add an app
   await page.getByRole('button', { name: 'Add apps' }).click();
   const dlg = page.getByRole('dialog', { name: 'Add apps' });
@@ -509,7 +509,7 @@ await test('editor: save sends back the full configuration plus the edits (files
   await group(page, 'Bluetooth').getByRole('radio', { name: 'Block' }).click();
   await page.getByRole('button', { name: 'Show settings' }).click();
   await group(page, 'Keep screen on').getByRole('radio', { name: 'On' }).click();
-  await pickOption(page, 'What happens to Chrome', { value: '0' });
+  await pickOption(page, 'On devices, Chrome', { value: '0' });
   assert.match(await bar(page).innerText(), /4 unsaved changes/);
   await bar(page).getByRole('button', { name: 'Save and apply' }).click();
   await page.waitForURL(/\/configurations$/);
@@ -562,7 +562,7 @@ await test('editor: a removed or uninstalled main app is cleared', async (page) 
   await appTableRows(page).nth(2).waitFor();
   const main = page.getByRole('combobox', { name: 'Main app' });
   assert.equal(await pickedValue(main), '2710');
-  await pickOption(page, 'What happens to Signage Player', { value: '0' });
+  await pickOption(page, 'On devices, Signage Player', { value: '0' });
   assert.equal(await pickedValue(main), '');
   await bar(page).getByRole('button', { name: 'Discard' }).click();
   assert.equal(await pickedValue(main), '2710');
@@ -663,12 +663,12 @@ await test('editor: 390px stacks the app rows (select and Remove on screen)', as
   const box = page.locator('.v2-cfged-apps');
   const [sw, cw] = await box.evaluate((el) => [el.scrollWidth, el.clientWidth]);
   assert.ok(sw <= cw, `apps table scrolls inside itself (${sw} > ${cw})`);
-  for (const name of ['What happens to Chrome', 'Remove Chrome']) {
+  for (const name of ['On devices, Chrome', 'Remove Chrome']) {
     const el = name.startsWith('Remove') ? page.getByRole('button', { name }) : page.getByRole('combobox', { name });
     const b = await el.boundingBox();
     assert.ok(b && b.x >= 0 && b.x + b.width <= 390, `${name} on screen (${JSON.stringify(b)})`);
   }
-  await page.getByRole('checkbox', { name: /in kiosk: Chrome/ }).waitFor();
+  await page.getByRole('checkbox', { name: 'Show in kiosk, Chrome' }).waitFor();
   await page.screenshot({ path: `${outDir}/cfg-parity-editor-390-apps.png`, fullPage: true });
 });
 
@@ -720,7 +720,7 @@ await test('editor: a long app list — an edit under a filter stays visible and
   await go(page, '/configurations/9');
   await appSearch(page).waitFor();
   await onDevices(page).getByRole('radio', { name: /^Install/ }).click();
-  await pickOption(page, 'What happens to Chrome', { value: '2' });
+  await pickOption(page, 'On devices, Chrome', { value: '2' });
   assert.ok((await appNames(page)).includes('Chrome'), 'the edited row stays');
   assert.deepEqual(await onDevices(page).getByRole('radio').allInnerTexts(), ['All 14', 'Install 7', 'Do not install 3', 'Remove 4']);
   await bar(page).getByText('1 unsaved change').waitFor();

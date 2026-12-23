@@ -228,6 +228,8 @@ public class ConfigurationResource {
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
                     "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
+                    "organizationName over 100 characters, or organizationSupportMessage or organizationLockScreenInfo " +
+                    "over 200, is refused with HTTP 400; null or blank = not managed. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -264,6 +266,7 @@ public class ConfigurationResource {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
             throw badRequest("connectivityMode must be adaptive, alwaysOn or null");
         }
+        validateOrganization(configuration);
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);
         // A cleaned copy of the background image this save hosted: taken back if the save then fails.
@@ -444,6 +447,22 @@ public class ConfigurationResource {
         if ("replace".equals(c.getBackgroundImageAction())) return;
         if (c.getBackgroundImageFocalX() == null) c.setBackgroundImageFocalX(stored.getBackgroundImageFocalX());
         if (c.getBackgroundImageFocalY() == null) c.setBackgroundImageFocalY(stored.getBackgroundImageFocalY());
+    }
+
+    /** The longest each organization field may be, in characters: Android shows the support message as a short line. */
+    static final int MAX_ORGANIZATION_NAME_LENGTH = 100;
+    static final int MAX_ORGANIZATION_MESSAGE_LENGTH = 200;
+
+    private static void validateOrganization(Configuration c) {
+        requireAtMost("organizationName", c.getOrganizationName(), MAX_ORGANIZATION_NAME_LENGTH);
+        requireAtMost("organizationSupportMessage", c.getOrganizationSupportMessage(), MAX_ORGANIZATION_MESSAGE_LENGTH);
+        requireAtMost("organizationLockScreenInfo", c.getOrganizationLockScreenInfo(), MAX_ORGANIZATION_MESSAGE_LENGTH);
+    }
+
+    private static void requireAtMost(String field, String value, int max) {
+        if (value != null && value.codePointCount(0, value.length()) > max) {
+            throw badRequest(field + " must be at most " + max + " characters");
+        }
     }
 
     /** The longest name the configurations table stores (configurations.name), in characters. */

@@ -13,6 +13,8 @@ import kotlinx.serialization.Serializable
  * @property location capture cadence (`passive`, `active`, or `off` since 1.4), see [DeviceAction.LOCATION_MODE].
  * @property connectivity (1.5) present = set the live-connection mode (`adaptive` or `alwaysOn`), the same modes as
  *   [DeviceAction.POWER_MODE]; absent = not managed, the device keeps its mode.
+ * @property organization (1.13) present = set the organization name, support message and lock screen text; each field
+ *   absent = not managed, and one that was managed is cleared again.
  */
 @Serializable
 data class ConfigApplyPayload(
@@ -24,6 +26,7 @@ data class ConfigApplyPayload(
     val connectivity: ConfigConnectivity? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
+    val organization: ConfigOrganization? = null,
 )
 
 @Serializable
@@ -31,6 +34,13 @@ data class ConfigLocation(val mode: String = DeviceAction.LOCATION_PASSIVE)
 
 @Serializable
 data class ConfigConnectivity(val mode: String = DeviceAction.POWER_ADAPTIVE)
+
+@Serializable
+data class ConfigOrganization(
+    val name: String? = null,
+    val supportMessage: String? = null,
+    val lockScreenInfo: String? = null,
+)
 
 @Serializable
 data class ConfigAppPermissions(
@@ -43,7 +53,7 @@ data class ConfigAppPermissions(
 @Serializable
 data class ConfigApplyResult(
     val revision: String,
-    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity` → [ConfigOutcome] strings. */
+    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity`, `organization.<field>` → [ConfigOutcome]. */
     val outcomes: Map<String, String>,
 )
 

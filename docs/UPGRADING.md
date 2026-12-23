@@ -545,7 +545,9 @@ From 0.6.x, in this order:
 - **What the update changes in the database.** Configuration names get a unique index per customer. Commands and
   enrollment codes get columns for who made them; earlier rows stay *not recorded*. Commands also get columns for
   Return to configured kiosk, and devices a column for when telemetry was last reported. Configurations get a column
-  for blocking accounts (`modifyAccounts`); existing configurations leave accounts unmanaged. Devices and the
+  for blocking accounts (`modifyAccounts`) and three for the organization name, support message and lock screen text
+  (`organizationName`, `organizationSupportMessage`, `organizationLockScreenInfo`); existing configurations leave all of
+  them unmanaged. Devices and the
   configuration for new devices get a key to their configuration (see the next bullet). Where a device has more than
   one install of the same app waiting, the update keeps the newest, ends the others as expired and logs how many.
 - **A configuration for new devices that can't be used, such as a deleted one, is cleared.** Codes made without a

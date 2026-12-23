@@ -3,8 +3,10 @@ package com.mdmesh.core.config
 import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
+import com.mdmesh.policy.OrganizationInfo
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.UnsupportedOrganizationInfo
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigOutcome
 import kotlinx.coroutines.CancellationException
@@ -118,10 +120,12 @@ fun standardSections(
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
     installs: PendingInstalls,
+    organization: OrganizationInfo = UnsupportedOrganizationInfo,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
+    OrganizationSection(organization),
 )
 
 /**

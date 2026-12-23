@@ -62,7 +62,7 @@ Most of these settings have three states:
 | Section | Settings |
 |---------|----------|
 | Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
-| Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
+| Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode**, **Organization name**, **Support message**, **Lock screen text** (agent 0.7.0) |
 
 **Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
 blocked included. To lift a block, set the setting to **Allow**. The exceptions:
@@ -87,6 +87,15 @@ to the server. Each setting's help text in the console explains the details. In 
 device connects only while its screen is on or it's charging. The rest of the time Sync now and new commands wait for
 its next check-in, usually within 10 minutes, and Sync now says so. Set Always-on here for devices that must take
 commands at once.
+
+**Organization name**, **Support message** and **Lock screen text** (agent 0.7.0, Device Owner) say who manages the
+device. Android shows the name in Settings and the quick settings footer ("This device is managed by …", and otherwise
+only "your organization"), and the support message when someone taps a setting you have blocked. The name needs Android
+8 or later. It holds up to 100 characters, the other two up to 200. Leave a field empty and MDMesh doesn't manage it:
+the device keeps what it has, but a value this configuration set earlier is cleared. **Lock screen text** is the text
+the Set lock-screen message command puts on the lock screen, so the two share one place on the device. The
+configuration's text replaces a command's message when the device next applies the configuration (a change to it, a
+restart or an agent update). A message set on a device whose configuration has no lock screen text stays.
 
 ### Enrollment
 

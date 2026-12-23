@@ -143,6 +143,12 @@ public class Configuration implements CustomerData, Serializable {
     private String locationServicesAction;
     @ApiModelProperty("Agent connectivity: null = not managed, adaptive = battery-saver, alwaysOn = always connected (connectivity.mode)")
     private String connectivityMode;
+    @ApiModelProperty("Organization name shown on the device (Settings, quick settings footer): null or blank = not managed, at most 100 characters (organization.name)")
+    private String organizationName;
+    @ApiModelProperty("Short support message shown when a blocked setting is tapped: null or blank = not managed, at most 200 characters (organization.supportMessage)")
+    private String organizationSupportMessage;
+    @ApiModelProperty("Text on the lock screen: null or blank = not managed, at most 200 characters (organization.lockScreenInfo)")
+    private String organizationLockScreenInfo;
     @ApiModelProperty("Server plugins' and console extensions' data, by namespace (an extension id, or <id>.<name>), each "
             + "a JSON object (com.hmdm.extension.ConfigurationExtensions). A save without it, or with null, keeps what is "
             + "stored; with it, replaces it whole. Only one configuration's GET returns it: the lists leave it out")
@@ -1067,6 +1073,30 @@ public class Configuration implements CustomerData, Serializable {
         this.connectivityMode = connectivityMode;
     }
 
+    public String getOrganizationName() {
+        return organizationName;
+    }
+
+    public void setOrganizationName(String organizationName) {
+        this.organizationName = organizationName;
+    }
+
+    public String getOrganizationSupportMessage() {
+        return organizationSupportMessage;
+    }
+
+    public void setOrganizationSupportMessage(String organizationSupportMessage) {
+        this.organizationSupportMessage = organizationSupportMessage;
+    }
+
+    public String getOrganizationLockScreenInfo() {
+        return organizationLockScreenInfo;
+    }
+
+    public void setOrganizationLockScreenInfo(String organizationLockScreenInfo) {
+        this.organizationLockScreenInfo = organizationLockScreenInfo;
+    }
+
     public ObjectNode getExtensions() {
         return extensions;
     }
@@ -1174,6 +1204,9 @@ public class Configuration implements CustomerData, Serializable {
         copy.setWifiRadio(getWifiRadio());
         copy.setLocationServices(getLocationServices());
         copy.setConnectivityMode(getConnectivityMode());
+        copy.setOrganizationName(getOrganizationName());
+        copy.setOrganizationSupportMessage(getOrganizationSupportMessage());
+        copy.setOrganizationLockScreenInfo(getOrganizationLockScreenInfo());
         copy.setExtensions(getExtensions() == null ? null : getExtensions().deepCopy());
 
         return copy;

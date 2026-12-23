@@ -73,4 +73,14 @@ class ConfigCommandTest {
         )
         assertEquals("1.13", ProtocolJson.PROTOCOL_VERSION)
     }
+
+    @Test
+    fun `organization decodes with absent fields as not managed (protocol 1_13)`() {
+        assertTrue(DeviceAction.ADVERTISED_KEYS.contains(DeviceAction.ORGANIZATION_KEY))
+        val json = """{"revision":"r","organization":{"name":"Example Corp"}}"""
+        val p = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals(ConfigOrganization(name = "Example Corp"), p.organization)
+        val bare = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        assertNull(bare.organization)
+    }
 }

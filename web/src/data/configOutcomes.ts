@@ -37,7 +37,7 @@ function words(key: string): string {
 
 /**
  * config.apply outcome key → label: `policies.usbStorage` → "USB storage", `kiosk` → "Kiosk mode", `kiosk.guard` →
- * "Kiosk protection", a server plugin's `policies.x.netaccess.blockTethering` → "netaccess: block tethering".
+ * "Kiosk protection", `organization.supportMessage` → "Support message", a server plugin's `policies.x.netaccess.blockTethering` → "netaccess: block tethering".
  */
 export function outcomeKeyLabel(key: string): string {
   if (key.startsWith('appPermissions.')) {
@@ -45,6 +45,10 @@ export function outcomeKeyLabel(key: string): string {
     const split = rest.indexOf('.android.permission.');
     if (split > 0) return `${rest.slice(0, split)}: ${words(rest.slice(split + '.android.permission.'.length)).toLowerCase()}`;
     return `App permission: ${rest}`;
+  }
+  if (key.startsWith('organization.')) {
+    const field = key.slice('organization.'.length);
+    return FIELD_LABEL.get(`organization${field.charAt(0).toUpperCase()}${field.slice(1)}`) ?? key;
   }
   const k = key.startsWith('policies.') ? key.slice('policies.'.length) : key;
   if (k === 'kiosk.guard') return 'Kiosk protection';

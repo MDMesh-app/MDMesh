@@ -8,6 +8,9 @@ describe('outcomeKeyLabel', () => {
     expect(outcomeKeyLabel('kiosk.guard')).toBe('Kiosk protection');
     expect(outcomeKeyLabel('location')).toBe('Location reporting');
     expect(outcomeKeyLabel('connectivity')).toBe('Connectivity');
+    expect(outcomeKeyLabel('organization.name')).toBe('Organization name');
+    expect(outcomeKeyLabel('organization.supportMessage')).toBe('Support message');
+    expect(outcomeKeyLabel('organization.lockScreenInfo')).toBe('Lock screen text');
   });
 
   it('names an inverted policy by its field, though its key is not the field’s', () => {

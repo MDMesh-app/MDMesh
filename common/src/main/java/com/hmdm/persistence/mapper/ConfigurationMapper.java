@@ -154,6 +154,7 @@ public interface ConfigurationMapper {
             "backgroundImageFit=#{backgroundImageFit}, " +
             "backgroundImageFocalX=#{backgroundImageFocalX}, " +
             "backgroundImageFocalY=#{backgroundImageFocalY}, " +
+            "existingKioskApps=COALESCE(CAST(#{existingKioskApps} AS jsonb), existingKioskApps), " +
             // Left out (null), the stored extensions stay: a client that doesn't know them can't wipe them.
             "extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions) " +
             "WHERE id=#{id}"})

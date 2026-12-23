@@ -64,6 +64,8 @@ export interface Configuration {
   qrCodeKey?: string;
   /** The server answers null (getConfigurationApps reads them); a save with null keeps the stored ones, [] removes them. */
   applications?: ConfigApp[] | null;
+  /** Already-installed kiosk apps as package → label. Omit to keep the saved list, or send {} to clear it. */
+  existingKioskApps?: Record<string, string>;
   /**
    * Server plugins' and extensions' data by namespace (an extension id, or `<id>.<name>`), each a JSON object. The
    * server keeps what is stored when a save leaves it out, and replaces it whole when a save carries it. Only

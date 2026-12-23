@@ -3467,4 +3467,10 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.06-existingKioskApps" author="letternumber" context="common">
+        <comment>Package names and display labels for installed apps allowed by a configuration's kiosk.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN existingKioskApps JSONB;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN existingKioskApps;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

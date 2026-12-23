@@ -170,6 +170,38 @@
 .v2 .v2-cfged-app__kiosk.is-off {
   color: var(--faint);
 }
+.v2 .v2-cfged-existing-apps {
+  border-top: var(--hairline) solid var(--line-soft);
+  padding: var(--space-3) 0;
+}
+.v2 .v2-cfged-existing-apps__heading,
+.v2 .v2-cfged-existing-apps__list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.v2 .v2-cfged-existing-apps__heading h3,
+.v2 .v2-cfged-existing-apps p {
+  margin: 0;
+}
+.v2 .v2-cfged-existing-apps__list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.v2 .v2-cfged-existing-apps__list > li {
+  border-top: var(--hairline) solid var(--line-soft);
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+.v2 .v2-cfged-existing-apps__list code,
+.v2 .v2-cfged-existing-apps__list li div > span {
+  display: block;
+  color: var(--secondary);
+}
+
 /* the On devices explanation, folded under the table */
 .v2 .v2-cfged-apps__note {
   padding: var(--space-3) 0;

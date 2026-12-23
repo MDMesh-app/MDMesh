@@ -1,10 +1,18 @@
 # Configurations
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · **Configurations** · [Kiosk mode](KIOSK.md)</sub>
+<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · **Configurations** · [Kiosk mode](KIOSK.md)</sub>
 
 A configuration is the set of apps, kiosk rules and restrictions a group of devices follows. Each device uses one
-configuration. When you change a configuration, every device that uses it applies the change and reports the result
-for each setting.
+configuration. When you change it, every device that uses it applies the change and reports the result for each
+setting.
+
+A configuration sets up to 26 device settings, from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. It can
+also grant or deny each app's permissions.
+
+**On this page:** [Create a configuration](#create-a-configuration) · [What a configuration
+contains](#what-a-configuration-contains) · [Put devices on a configuration](#put-devices-on-a-configuration) · [How a
+configuration reaches devices](#how-a-configuration-reaches-devices) · [When a configuration doesn't
+apply](#when-a-configuration-doesnt-apply) · [Who can edit configurations](#who-can-edit-configurations)
 
 ## Create a configuration
 
@@ -14,8 +22,11 @@ for each setting.
 3. Give it a **Name** (it must be unique) and optionally a **Description**.
 4. Set the apps and settings (below), then select **Create configuration**.
 
-The built-in templates (marked **Built-in**) are view only. Use **Duplicate to edit** to make an editable copy. Any
-configuration can be copied with **Duplicate**; devices stay on the configuration they had. When the list has both
+### Templates and copies
+
+The built-in templates (marked **Built-in**) are view only. Use **Duplicate to edit** to make an editable copy.
+
+Any configuration can be copied with **Duplicate**; devices stay on the configuration they had. When the list has both
 kinds, **All**, **Custom** (made on this server) and **Built-in** filter it. The list shows custom configurations
 first, the ones the most devices use at the top, then the built-in templates.
 
@@ -31,19 +42,30 @@ The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, *
 Select **Add apps** to pick apps from your app library (the **Uploaded** and **System** tabs). For each app, **On
 devices** says what happens:
 
-- **Install**: devices install it. Apps added to a configuration install at each device's next check-in.
-- **Do not install**: the app stays listed but is not installed.
-- **Remove**: the app is taken out of this configuration. It is **not** uninstalled from devices.
+| On devices | What happens |
+|---|---|
+| **Install** | Devices install it, at each device's next check-in. |
+| **Do not install** | The app stays listed but is not installed. |
+| **Remove** | The app is taken out of this configuration. It is **not** uninstalled from devices. |
 
-Under an app set to Install, **Permissions** lets you **Grant** or **Deny** each runtime permission the app asks for,
-or leave it at **Default** (agent 0.5.0 or later, Device Owner). Each device applies what its Android version and the
-installed app support. While an app with permission rules isn't installed yet, the device reports the
-configuration as **Apply failed**. A device that is installing the app at the time, as a new device does, waits for
-the install instead (agent 0.7.0 or later): once its installs end, it applies those rules and reports at its next
-check-in, so the rules show as applied, or failed if the install failed.
+The library takes your own APK uploads, apps from the F-Droid catalog, and links to an APK. Every install is checked
+against the app's SHA-256: uploads and F-Droid apps have one already, and for a link you add it. The agent installs
+apps without asking the device's user.
 
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).
+
+#### App permissions
+
+Under an app set to Install, **Permissions** lets you **Grant** or **Deny** each runtime permission the app asks for,
+or leave it at **Default** (agent 0.5.0 or later, Device Owner). Each device applies what its Android version and the
+installed app support.
+
+While an app with permission rules isn't installed yet, the device reports the configuration as **Apply failed**.
+
+A device that is installing the app at the time, as a new device does, waits for the install instead (agent 0.7.0 or
+later). Once its installs end, it applies those rules and reports at its next check-in, so the rules show as applied,
+or failed if the install failed.
 
 ### Kiosk
 
@@ -64,35 +86,47 @@ Most of these settings have three states:
 | Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
 | Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
 
+#### Lift a block
+
 **Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
-blocked included. To lift a block, set the setting to **Allow**. The exceptions:
+blocked included. To lift a block, set the setting to **Allow**.
 
-- **Wi-Fi radio** and **Location services**: Not managed lifts their lock.
-- **Camera** (agent 0.5.0 or later): Not managed restores the camera after an MDMesh camera block.
-- **Bluetooth**, **USB storage**, **Wi-Fi settings**, **Screenshots** and **Factory reset** (agent 0.7.0 or later):
-  Not managed lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends.
-- **Accounts** (agent 0.7.0 or later): Not managed lifts a block the configuration set on adding and removing accounts.
-  Block stops people adding accounts; an app that manages its own accounts can still add them itself.
-- **Safe Mode** (agent 0.3.7 or later): Not managed blocks Safe Mode on a configuration with kiosk on and on any
-  device in kiosk, and otherwise allows it, lifting an earlier block.
+The exceptions:
 
-**Factory reset in kiosk** (agent 0.6.0 or later): a device in kiosk can't be factory reset from its settings,
-whatever this setting says. **Allow** takes effect when kiosk ends ([Kiosk mode](KIOSK.md#while-a-device-is-in-kiosk)).
+| Setting | What Not managed does |
+|---|---|
+| **Wi-Fi radio**, **Location services** | Lifts their lock. |
+| **Camera** (agent 0.5.0 or later) | Restores the camera after an MDMesh camera block. |
+| **Bluetooth**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends. |
+| **Accounts** (agent 0.7.0 or later) | Lifts a block the configuration set on adding and removing accounts. Block stops people adding accounts; an app that manages its own accounts can still add them itself. |
+| **Safe Mode** (agent 0.3.7 or later) | Blocks Safe Mode on a configuration with kiosk on and on any device in kiosk, and otherwise allows it, lifting an earlier block. |
+
+#### Factory reset in kiosk
+
+From agent 0.6.0, a device in kiosk can't be factory reset from its settings, whatever this setting says. **Allow**
+takes effect when kiosk ends ([Kiosk mode](KIOSK.md#while-a-device-is-in-kiosk)).
+
 A configuration applied in kiosk reports it as deferred. The result shown refreshes with the next configuration change,
 not when a device enters or leaves kiosk by itself. The console's Wipe still works.
 
-**Location reporting** (Do not track, Last known (passive), GPS (fresh fix)) sets what location MDMesh collects;
-**Connectivity** (Battery-saver, Always-on, or **—** for not managed) sets how the device keeps its live connection
-to the server. Each setting's help text in the console explains the details. In Battery-saver, the agent's default, a
-device connects only while its screen is on or it's charging. The rest of the time Sync now and new commands wait for
-its next check-in, usually within 10 minutes, and Sync now says so. Set Always-on here for devices that must take
-commands at once.
+#### Location reporting and Connectivity
+
+**Location reporting** (Do not track, Last known (passive), GPS (fresh fix)) sets what location MDMesh collects.
+**Connectivity** (Battery-saver, Always-on, or **—** for not managed) sets how the device keeps its live connection to
+the server. Each setting's help text in the console explains the details.
+
+In Battery-saver, the agent's default, a device connects only while its screen is on or it's charging. The rest of the
+time Sync now and new commands wait for its next check-in, usually within 10 minutes, and Sync now says so.
+
+Set Always-on here for devices that must take commands at once.
 
 ### Enrollment
 
 **Setup Wi-Fi name (SSID)**, **Setup Wi-Fi password** and **Setup Wi-Fi security** are not sent to devices. The
 **Enroll** page can put this Wi-Fi network in the enrollment QR code, so a new device joins it during setup. The
 password is in the QR code in plain text.
+
+#### Extra QR parameters
 
 **Extra QR parameters** holds any other Android provisioning entry for the enrollment QR code (a name starting with
 `android.app.extra.`), as one JSON object:
@@ -106,30 +140,53 @@ password is in the QR code in plain text.
 }
 ```
 
+The **Enroll** page adds the entries to the QR code it shows for the configuration and sums them up under **Setup** (a
+token used without the code carries none of them). Like the Wi-Fi password, the entries are in the QR code in plain
+text.
+
+<details>
+<summary>What the field accepts</summary>
+
 The members without the braces, as the legacy launcher's console took them, are read too, and saved as an object the
-next time the configuration is saved. A name given twice keeps its last value. Typed text that isn't one JSON object
-can't be saved, nor a number JSON can't hold exactly (out of range, or a whole number past 2^53); text stored before
-that can't be read is kept as it is until it is fixed, and stays out of the code. The
-**Enroll** page adds the entries to the QR code it shows for the configuration and sums them up under **Setup** (a
-token used without the code carries none of them).
+next time the configuration is saved. A name given twice keeps its last value.
+
+Typed text that isn't one JSON object can't be saved, nor a number JSON can't hold exactly (out of range, or a whole
+number past 2^53). Text stored before that can't be read is kept as it is until it is fixed, and stays out of the code.
+
+</details>
+
+#### Entries MDMesh checks
 
 MDMesh checks the value of the entries it knows, and leaves out a value the entry doesn't take:
-`PROVISIONING_LOCALE` (such as `fr_FR`, `es_419` or `zh_Hans_CN`), `PROVISIONING_TIME_ZONE` (a tz database name such
-as `Europe/Paris`, with its capitals), `PROVISIONING_SKIP_EDUCATION_SCREENS`, `PROVISIONING_USE_MOBILE_DATA`,
-`PROVISIONING_ALLOW_OFFLINE`, `PROVISIONING_WIFI_HIDDEN` and `PROVISIONING_SENSORS_PERMISSION_GRANT_OPT_OUT`
-(true/false), `PROVISIONING_LOCAL_TIME` (milliseconds since 1970), `PROVISIONING_ORGANIZATION_NAME` (text, up to 100
-characters) and `PROVISIONING_SUPPORT_URL` (an https address, up to 200 characters). Any other entry named
-`android.app.extra.NAME`, in capitals, goes in the code as typed when its value is text, a number or true/false.
-MDMesh can't check those, and a wrong name or value can stop the device's setup, so the editor and the Enroll page
-point them out. Whether an entry has an effect is up to Android: in a QR code, for instance, Android's own setup
-ignores `PROVISIONING_SKIP_EDUCATION_SCREENS`.
 
-Never added to the Enroll page's code, and the editor and the Enroll page say so: Wi-Fi entries (Wi-Fi comes from the setup Wi-Fi above and the
-Enroll page; only `PROVISIONING_WIFI_HIDDEN` goes in, with the Enroll page's network), entries about the agent's
-package (`PROVISIONING_DEVICE_ADMIN_…`) or a role holder's (`PROVISIONING_ROLE_HOLDER_…`), the enrollment extras, and
-MDMesh's own defaults (system apps stay enabled, so the Play Store does too; no encryption step). Like the Wi-Fi
-password, the entries are in the QR code in plain text. The legacy launcher's server QR (`LEGACY_DEVICE_API=1`) reads
-the field in both forms and adds every entry to its own code, without these checks.
+| Entry | Value |
+|---|---|
+| `PROVISIONING_LOCALE` | A locale, such as `fr_FR`, `es_419` or `zh_Hans_CN` |
+| `PROVISIONING_TIME_ZONE` | A tz database name such as `Europe/Paris`, with its capitals |
+| `PROVISIONING_SKIP_EDUCATION_SCREENS`, `PROVISIONING_USE_MOBILE_DATA`, `PROVISIONING_ALLOW_OFFLINE`, `PROVISIONING_WIFI_HIDDEN`, `PROVISIONING_SENSORS_PERMISSION_GRANT_OPT_OUT` | true/false |
+| `PROVISIONING_LOCAL_TIME` | Milliseconds since 1970 |
+| `PROVISIONING_ORGANIZATION_NAME` | Text, up to 100 characters |
+| `PROVISIONING_SUPPORT_URL` | An https address, up to 200 characters |
+
+Any other entry named `android.app.extra.NAME`, in capitals, goes in the code as typed when its value is text, a number
+or true/false. MDMesh can't check those, and a wrong name or value can stop the device's setup, so the editor and the
+Enroll page point them out.
+
+Whether an entry has an effect is up to Android: in a QR code, for instance, Android's own setup ignores
+`PROVISIONING_SKIP_EDUCATION_SCREENS`.
+
+#### Entries never added
+
+The editor and the Enroll page say so when the field has one of these. They never go in the Enroll page's code:
+
+- Wi-Fi entries. Wi-Fi comes from the setup Wi-Fi above and the Enroll page; only `PROVISIONING_WIFI_HIDDEN` goes in,
+  with the Enroll page's network.
+- Entries about the agent's package (`PROVISIONING_DEVICE_ADMIN_…`) or a role holder's (`PROVISIONING_ROLE_HOLDER_…`).
+- The enrollment extras.
+- MDMesh's own defaults (system apps stay enabled, so the Play Store does too; no encryption step).
+
+The legacy launcher's server QR (`LEGACY_DEVICE_API=1`) reads the field in both forms and adds every entry to its own
+code, without these checks.
 
 ### Legacy launcher settings
 
@@ -139,11 +196,10 @@ to set again and what replaces each one.
 
 ## Put devices on a configuration
 
-- **New devices:** on the **Enroll** page, choose the **Configuration** before you share the QR code. The code is tied
-  to that configuration ([enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)).
-- **Enrolled devices:** on **Devices**, use **Change configuration** in a device's menu, or select several devices
-  and choose **Change configuration**. Pick the configuration and select **Move**. The device gets the new
-  configuration's settings and installs the apps it doesn't have yet.
+| Devices | How |
+|---|---|
+| **New devices** | On the **Enroll** page, choose the **Configuration** before you share the QR code. The code is tied to that configuration ([enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)). |
+| **Enrolled devices** | On **Devices**, use **Change configuration** in a device's menu, or select several devices and choose **Change configuration**. Pick the configuration and select **Move**. The device gets the new configuration's settings and installs the apps it doesn't have yet. |
 
 On the Configurations page, a link shows how many devices have no configuration, and leads to them.
 
@@ -162,8 +218,11 @@ There is no separate Save: **Save and apply** saves the configuration and sends 
 The device keeps the last configuration it applied and applies it again after a restart or an agent update, even
 without a network. Apps are installed separately from the settings, at check-in.
 
-A configuration needs agent 0.3.0 or later. Some settings need a newer agent, as noted next to them. An older agent
-reports most of them as not supported; it ignores **Connectivity** and the kiosk background image, and a
+### Which agent a configuration needs
+
+A configuration needs agent 0.3.0 or later. Some settings need a newer agent, as noted next to them.
+
+An older agent reports most of them as not supported. It ignores **Connectivity** and the kiosk background image, and a
 configuration with app permission rules shows as **Out of sync** on it
 ([agent compatibility](UPGRADING.md#agent-compatibility)).
 
@@ -185,27 +244,32 @@ Each device shows one of these:
 
 Where to look:
 
-- **Overview**: **Configuration in sync** across the fleet, **By configuration**, and **Needs attention** for the devices
-  that failed, are out of sync or have old agents.
-- **Configurations**: each card shows how many of its devices are in sync, applying, on too old an agent or not
-  reported yet. After a save the cards update for about two minutes.
-- **The device page**, **Control** tab: the configuration's status, each setting's result, and the reason a setting
-  failed or was deferred.
+| Page | What it shows |
+|---|---|
+| **Overview** | **Configuration in sync** across the fleet, **By configuration**, and **Needs attention** for the devices that failed, are out of sync or have old agents. |
+| **Configurations** | Each card shows how many of its devices are in sync, applying, on too old an agent or not reported yet. After a save the cards update for about two minutes. |
+| **The device page**, **Control** tab | The configuration's status, each setting's result, and the reason a setting failed or was deferred. |
 
 ## When a configuration doesn't apply
 
-- **Apply failed:** open the device's **Control** tab to see which setting failed and why, and fix the cause. If a
-  setting fails, the device doesn't record the configuration as applied. On its own, the server sends the same
-  configuration again an hour after the failure, so a device that can't apply it isn't sent it at every check-in, or
-  right away when you save a change to the configuration.
-- **Retry apply** sends the configuration again now, without waiting for that hour, and wakes the device to get it.
-  A device without a live connection gets it at its next check-in. If it fails again, the hour starts over.
-- **Sync now** only makes the device check in. That sends the configuration to a device that is out of sync, but
-  within the hour after a failure it doesn't send it again: use Retry apply.
-- **Not supported:** the device's agent or Android version can't apply that setting. Update the agent, or leave the
-  setting Not managed for those devices.
-- **Applying… for a long time:** the device is probably offline. It gets the configuration when it checks in.
-- **An app didn't install:** use **Install configuration apps** on the device page to send every Install app again.
+| You see | What to do |
+|---|---|
+| **Apply failed** | Open the device's **Control** tab to see which setting failed and why, and fix the cause. Then use **Retry apply** (below). |
+| **Not supported** | The device's agent or Android version can't apply that setting. Update the agent, or leave the setting Not managed for those devices. |
+| **Applying…** for a long time | The device is probably offline. It gets the configuration when it checks in. |
+| An app didn't install | Use **Install configuration apps** on the device page to send every Install app again. |
+
+### Retry apply or Sync now
+
+If a setting fails, the device doesn't record the configuration as applied. On its own, the server sends the same
+configuration again an hour after the failure. So a device that can't apply it isn't sent it at every check-in, or
+right away when you save a change to the configuration.
+
+**Retry apply** sends the configuration again now, without waiting for that hour, and wakes the device to get it. A
+device without a live connection gets it at its next check-in. If it fails again, the hour starts over.
+
+**Sync now** only makes the device check in. That sends the configuration to a device that is out of sync, but within
+the hour after a failure it doesn't send it again: use Retry apply.
 
 ## Who can edit configurations
 

@@ -1,6 +1,6 @@
 # Moving from the legacy launcher
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md) · **Moving from the legacy launcher**</sub>
+<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md) · **Moving from the legacy launcher**</sub>
 
 This page is for operators whose devices ran the legacy launcher (`com.hmdm.launcher`), the app devices ran before
 the MDMesh agent, or whose configurations came from the upstream project's database. It lists what to set again,

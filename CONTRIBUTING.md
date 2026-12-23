@@ -8,6 +8,10 @@ Thanks for being here. Code, docs, bug reports and ideas all help. This guide ge
 - **Security issue?** → see [SECURITY.md](SECURITY.md). Please don't file it publicly.
 - 🤖 **Using a coding agent?** → point it at [AGENTS.md](AGENTS.md).
 
+**On this page:** [Repository layout](#repository-layout) · [Build and test](#build-and-test) · [Workflow](#workflow) ·
+[Rules and checks](#rules-and-the-checks-that-hold-them) · [Dependency updates](#dependency-updates) ·
+[An easy PR](#what-makes-a-pr-easy-to-merge) · [Docs screenshots](#regenerating-the-docs-screenshots)
+
 ---
 
 ## Repository layout
@@ -94,7 +98,7 @@ A red T2 on `main` (the nightly, or a run by hand) opens or updates a tracking i
 Short, imperative, prefixed: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`. Explain the
 *why* in the body when it isn't obvious.
 
-### The one hard rule: the agent ↔ server contract is additive-only
+### <a id="the-one-hard-rule-the-agent--server-contract-is-additive-only"></a>The agent ↔ server contract is additive-only
 
 The `/agent/v1` contract must keep older agents working: **new request fields are optional and defaulted; never
 remove, rename or repurpose a field, and never add a required one.** A real break means a new `/agent/v2`. A golden
@@ -104,13 +108,14 @@ contract test enforces this in CI ([ADR-0009](docs/adr/0009-agent-v1-contract-st
 
 ## Rules and the checks that hold them
 
-This table lists the rules a change must keep. The middle column names what fails in CI when a change breaks the
-rule. "Review" means no check can see the break, so the reviewer looks for it. When review finds the same mistake
-twice, we add a check and change its row.
+The middle column names what fails in CI when a change breaks a rule. "Review" means no check can see the break, so
+the reviewer looks for it.
+
+When review finds the same mistake twice, we add a check and change its row.
 
 | Rule | What fails when it breaks | Written in full |
 |---|---|---|
-| The `/agent/v1` contract is additive-only. | `AgentV1ContractTest` (server) for the fields it reads; Review for the rest | [The one hard rule](#the-one-hard-rule-the-agent--server-contract-is-additive-only) |
+| The `/agent/v1` contract is additive-only. | `AgentV1ContractTest` (server) for the fields it reads; Review for the rest | [The contract rule](#the-agent--server-contract-is-additive-only) |
 | A wire change goes in the open release's row of proto/VERSIONING.md. | Review; `AgentProtocolVersionTest` holds the advertised version to the highest row | [proto/VERSIONING.md](proto/VERSIONING.md) |
 | A format that two planes read has one shared file that each reader's test loads. | Review; the readers' tests fail when they disagree | [Shared vectors](proto/README.md#shared-vectors) |
 | Every private route passes `AuthFilter`, and a plugin's private routes also pass `PluginAccessFilter`. | `PrivateRouteFilterTest` (server) for Guice and resource routes; Review for `web.xml` servlets | |
@@ -147,14 +152,18 @@ twice, we add a check and change its row.
 ### Where server checks go
 
 Put a check in the code that every caller passes through. That code is a servlet filter on the route prefix, the DAO
-method that does the write, or a database constraint. A check in one resource method can be skipped by another route.
-A check only in the console can be skipped by an API client.
+method that does the write, or a database constraint.
+
+A check in one resource method can be skipped by another route. A check only in the console can be skipped by an API
+client.
 
 A write that changes several rows runs in one transaction. Then a failure leaves no half-written record.
 
 When the server refuses a request, it sends a message key that names what happened, such as
-`error.duplicate.customer.name`. The console turns the key into words. The words for keys that many pages share are
-in `web/src/api/errorText.ts`. The page or API module that makes the request holds the words for its own keys.
+`error.duplicate.customer.name`. The console turns the key into words.
+
+The words for keys that many pages share are in `web/src/api/errorText.ts`. The page or API module that makes the
+request holds the words for its own keys.
 
 Some older code breaks these three rules. Follow the rule, not that code.
 
@@ -223,11 +232,16 @@ cd web && npm run build          # build the SPA first
 cd ../scripts/shots && npm install && npx playwright install chromium && node capture.mjs
 ```
 
-They come out in the light theme (`node capture.mjs --theme dark` for dark). Behaviour checks for every page run
-against the same fixtures: `node scripts/shots/v2-parity/run.mjs --build` from the repo root. `--with-fixture` adds a
-check of every extension slot in a build that has the test fixture extension (`web/src/ext/__fixtures__/demo`) as a
-fork's folder: `node scripts/shots/v2-parity/run.mjs --with-fixture extensions` runs only that one. The normal build
-never has the fixture.
+The screenshots come out in the light theme (`node capture.mjs --theme dark` for dark).
+
+### Page behaviour checks
+
+Behaviour checks for every page run against the same fixtures: `node scripts/shots/v2-parity/run.mjs --build` from the
+repo root.
+
+`--with-fixture` adds a check of every extension slot in a build that has the test fixture extension
+(`web/src/ext/__fixtures__/demo`) as a fork's folder: `node scripts/shots/v2-parity/run.mjs --with-fixture extensions`
+runs only that one. The normal build never has the fixture.
 
 ---
 

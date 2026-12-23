@@ -775,6 +775,7 @@ export interface MenuItem {
     onSelect: () => void;
     danger?: boolean;
     disabled?: boolean;
+    reason?: string;
     movesFocus?: boolean;
 }
 export type MenuEntry = MenuItem | 'separator';

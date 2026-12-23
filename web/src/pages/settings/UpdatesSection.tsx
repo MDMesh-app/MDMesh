@@ -1,5 +1,6 @@
-import { useId, useMemo, useState } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { useId, useMemo, useRef, useState } from 'react';
+import { FormattedMessage, defineMessage, useIntl } from 'react-intl';
+import type { ActiveRollout } from '../../api/rollout';
 import { applyUpdate, checkForUpdates, setAutoUpdate, type UpdateStatus } from '../../api/updates';
 import { useMayManageDeployment } from '../../auth/useMayManageDeployment';
 import {
@@ -10,10 +11,17 @@ import {
   Card,
   CardHeader,
   CopyField,
+  CopyText,
   IconAlert,
   IconCheck,
+  IconDatabaseBackup,
+  IconDevices,
+  IconHourglass,
   IconInfo,
   IconShield,
+  IconUndo,
+  KeyValueList,
+  type KeyValueItem,
   Modal,
   Notice,
   RelativeTime,
@@ -25,6 +33,7 @@ import {
   formatRelative,
   LinkButton,
 } from '../../ui';
+import { rolloutActive } from '../../data/rollout';
 import { applyRunning, type SupervisorState } from '../../data/useSupervisor';
 import { entrySize, parseReleaseEntries, type ReleaseEntry } from '../../data/releaseNotes';
 import { sectionSize, type Block } from '../../whatsnew/changelog';
@@ -34,6 +43,7 @@ import {
   applyOutcome,
   applyPhaseLabel,
   blockedText,
+  joinVersions,
   lastCheckError,
   missedSecurityLink,
   missedSecurityText,
@@ -190,21 +200,124 @@ function ReleaseNotes({ status }: { status: UpdateStatus }) {
   );
 }
 
+/** What an update does, one short point each. */
+const POINTS = [
+  { Icon: IconHourglass, text: defineMessage({ id: 'settings.updates.plan.downtime', defaultMessage: 'Takes about 2 minutes, offline for part of it' }) },
+  { Icon: IconDatabaseBackup, text: defineMessage({ id: 'settings.updates.plan.backup', defaultMessage: 'Database backed up first' }) },
+  { Icon: IconUndo, text: defineMessage({ id: 'settings.updates.plan.rollback', defaultMessage: 'Rolls back on its own if it fails' }) },
+  { Icon: IconDevices, text: defineMessage({ id: 'settings.updates.plan.devices', defaultMessage: 'Devices keep working and reconnect' }) },
+];
+
+/**
+ * The Update dialog's body: what an update does (supervisor/apply.sh backs the database up first and rolls a failed
+ * update back on its own), what it changes on this server right now, and the way back if the console doesn't return: the
+ * recovery page, which the updater serves, not the server (docker/Caddyfile). With the server down the updater can't
+ * check who is signed in, so Roll back there asks for the recovery token (docs/UPGRADING.md, "The recovery page").
+ */
+function UpdatePlan({
+  status: s,
+  missed,
+  rollout,
+  releaseUrl,
+}: {
+  status: UpdateStatus;
+  missed: readonly string[];
+  rollout: ActiveRollout | null;
+  releaseUrl: string | null;
+}) {
+  const intl = useIntl();
+  const now: KeyValueItem[] = [
+    {
+      key: 'version',
+      label: <FormattedMessage id="settings.updates.plan.version" defaultMessage="Version" />,
+      value: `${s.current} → ${s.latest}`,
+      mono: true,
+    },
+  ];
+  if (missed.length > 0) {
+    now.push({
+      key: 'security',
+      label: <FormattedMessage id="settings.updates.plan.security" defaultMessage="Security" />,
+      value: (
+        <FormattedMessage
+          id="settings.updates.plan.securityValue"
+          defaultMessage="Also brings {count, plural, one {security release} other {security releases}} {versions}"
+          values={{ count: missed.length, versions: joinVersions(missed) }}
+        />
+      ),
+    });
+  }
+  if (rolloutActive(rollout)) {
+    now.push({
+      key: 'rollout',
+      label: <FormattedMessage id="settings.updates.plan.rollout" defaultMessage="Agent rollout" />,
+      value: (
+        <FormattedMessage
+          id="settings.updates.plan.rolloutValue"
+          defaultMessage="{version}, {stage, select, canary {Canary} other {Everyone else}} stage"
+          values={{ version: rollout.targetVersion, stage: rollout.stage }}
+        />
+      ),
+    });
+  }
+  return (
+    <div className="v2-settings-plan">
+      <ul className="v2-settings-plan__points">
+        {POINTS.map(({ Icon, text }) => (
+          <li key={text.id}>
+            <span className="v2-settings-plan__tile" aria-hidden="true">
+              <Icon size={14} />
+            </span>
+            <FormattedMessage {...text} />
+          </li>
+        ))}
+      </ul>
+      <div className="v2-settings-plan__part">
+        <h3 className="v2-eyebrow">
+          <FormattedMessage id="settings.updates.plan.now" defaultMessage="Right now" />
+        </h3>
+        <KeyValueList variant="facts" items={now} />
+      </div>
+      <div className="v2-settings-plan__part">
+        <h3 className="v2-eyebrow">
+          <FormattedMessage id="settings.updates.plan.keep" defaultMessage="Keep this" />
+        </h3>
+        <p className="v2-settings-modal-text">
+          <FormattedMessage
+            id="settings.updates.plan.recovery"
+            defaultMessage="If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell."
+          />
+        </p>
+        <CopyText value={`${window.location.origin}/recovery`} aria-label={intl.formatMessage({ id: 'settings.updates.plan.recoveryLabel', defaultMessage: 'Recovery address' })} />
+        {releaseUrl ? (
+          <a className="v2-settings-link v2-settings-plan__notes" href={releaseUrl} target="_blank" rel="noreferrer">
+            <FormattedMessage id="settings.updates.plan.notes" defaultMessage="Full release notes ↗" />
+          </a>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Settings → Updates: check, the ready release, apply with live progress, automatic updates. */
 export function UpdatesSection({
   id,
   sup,
   rolloutHref,
+  rollout,
 }: {
   id: string;
   sup: SupervisorState;
   /** In-page link to the agent rollout section. */
   rolloutHref: string;
+  /** The agent rollout on the same page, which the Update dialog names while it runs. */
+  rollout: ActiveRollout | null;
 }) {
   const { status: s, loaded, reachable } = sup;
   const [checking, setChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [starting, setStarting] = useState(false);
   const [applyErr, setApplyErr] = useState<string | null>(null);
   const [autoSaving, setAutoSaving] = useState(false);
@@ -260,6 +373,10 @@ export function UpdatesSection({
   const offer = updateOffer(s);
   const nextAgent = agentAfterServerUpdate(s);
   const missed = offer?.missed ?? [];
+  // The status can change under an open dialog (an automatic update starts, another admin updated): the question no
+  // longer applies, so it closes, and stays closed when a later release is offered.
+  const updatable = offer?.kind === 'ready' && !running && s?.verified === true;
+  if (confirming && !updatable) setConfirming(false);
   const missedLink = missedSecurityLink(missed, s?.release?.url);
 
   const header = (
@@ -453,7 +570,7 @@ export function UpdatesSection({
                 defaultMessage="It stopped before it changed anything, so there is nothing to roll back: the detail below says why."
               />
             ) : (
-              <>It stopped and could not roll back on its own. Recovery can roll back to the backup or retry.</>
+              <>It stopped and could not roll back on its own. Recovery can roll it back to the backup.</>
             )}
             {apply.finishedAt ? <> Finished {ago(apply.finishedAt)}.</> : null}
           </p>
@@ -553,7 +670,7 @@ export function UpdatesSection({
           <ReleaseNotes status={s} />
 
           {canApply ? (
-            // Without the Update button, its help ("Takes about 2 minutes…") goes too, and a line says who can update;
+            // What an update does is said once, in its dialog. Without the Update button a line says who can update;
             // the unverified warning stays.
             <div className="v2-settings-upd__actions">
               {canManage ? (
@@ -576,11 +693,9 @@ export function UpdatesSection({
                   Only a super-admin, or the admin of a single-customer install, can update.
                 </span>
               ) : null}
-              {canManage || !s.verified ? (
-                <span className={cx('v2-settings-upd__help', 'v2-settings-upd__sentence', !s.verified && 'is-alert')}>
-                  {s.verified
-                    ? 'Takes about 2 minutes. The database is backed up first, and devices keep working while the console restarts.'
-                    : 'The release signature could not be verified, so it can’t be installed.'}
+              {!s.verified ? (
+                <span className="v2-settings-upd__help v2-settings-upd__sentence is-alert">
+                  The release signature could not be verified, so it can’t be installed.
                 </span>
               ) : null}
             </div>
@@ -704,9 +819,11 @@ export function UpdatesSection({
         size="sm"
         dismissOnBackdrop={!starting}
         title={`Update to MDMesh ${s?.latest ?? ''}?`}
+        // Cancel, not the recovery address: the first control in the body would otherwise take focus.
+        initialFocus={cancelRef}
         footer={
           <>
-            <Button size="lg" onClick={() => setConfirming(false)} disabled={starting}>
+            <Button ref={cancelRef} size="lg" onClick={() => setConfirming(false)} disabled={starting}>
               Cancel
             </Button>
             <Button variant="primary" size="lg" onClick={() => void applyNow()} pending={starting} pendingLabel="Starting">
@@ -715,10 +832,7 @@ export function UpdatesSection({
           </>
         }
       >
-        <p className="v2-settings-modal-text">
-          The server and console restart, which takes about 2 minutes. The database is backed up first, and the update
-          rolls back on its own if it fails. Devices keep working and reconnect when the server is back.
-        </p>
+        {s ? <UpdatePlan status={s} missed={missed} rollout={rollout} releaseUrl={releaseUrl} /> : null}
       </Modal>
     </Card>
   );

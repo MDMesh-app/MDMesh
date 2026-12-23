@@ -289,9 +289,19 @@ stack was started some other way (`docker compose up -d`),
 the postgres container refuses to start next to the PostgreSQL 14 volume and logs why, and the server waits for it:
 it never starts on an empty database.
 
-**Going back to 14** (what was written since is not carried over):
+**Going back to 14** (what was written since is not carried over). This needs the PostgreSQL 14 volume (`pgdata`) with
+the data it had when you moved. If you have removed it (Afterwards, below), stay on the release you run now: 14 would
+start on an empty database. If automatic updates are on, turn them off first (**Settings → Updates**), or they can
+install a newer release again.
 
 - Quick start: `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
+  This brings back only PostgreSQL 14: the server stays on 0.7.0 or later. To go on to 0.6.x, then press **Roll back** on
+  [the recovery page](#the-recovery-page). It undoes the last one-click update with the backup taken before it, so what
+  was written since that update is lost. Use Roll back only if you have not updated since the move to PostgreSQL 18: a
+  backup taken on 18 does not restore into 14. If you have, or if 0.6.x was more than one update ago, or Roll back
+  refuses, follow [Restoring by hand](#restoring-by-hand), but pick the newest backup from before the move to
+  PostgreSQL 18 (by its date) whose `SERVER_VERSION` is a 0.6.x release. It was taken on 14. Restore that one directly:
+  what was written since is lost.
 - From source: `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
 
 From then on `pgdata18` is out of date: an 18 compose file's postgres container won't start on it, and the script
@@ -426,6 +436,13 @@ Then:
 ```bash
 # only if it printed Restored.: copy SERVER_VERSION, WEB_VERSION and CURRENT_VERSION from the .env snapshot above into .env
 docker compose up -d --no-deps server caddy
+```
+
+Sign in to the console and turn automatic updates off (**Settings → Updates**) if they are on, or the updater can
+install the newer release again. Then restart the updater, so it reads the restored version from `.env`:
+
+```bash
+docker compose restart supervisor
 ```
 
 The restore ends other sessions, empties the database and loads the dump, all in one transaction, and prints

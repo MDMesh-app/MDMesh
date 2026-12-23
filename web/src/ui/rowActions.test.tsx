@@ -28,6 +28,11 @@ describe('loneButtonItem', () => {
     expect(loneButtonItem([edit, 'separator', del] satisfies MenuEntry[])).toBeNull();
     expect(loneButtonItem([])).toBeNull();
   });
+
+  it('keeps a lone entry that can’t run now in the menu, where its reason shows', () => {
+    const edit = { key: 'edit', label: 'Edit', reason: 'Only its owner edits it', onSelect: noop };
+    expect(loneButtonItem([edit])).toBeNull();
+  });
 });
 
 /** A list whose rows' Delete is confirmed (or cancelled) later, like a dialog's. */

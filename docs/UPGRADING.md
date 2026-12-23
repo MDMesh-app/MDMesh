@@ -622,6 +622,44 @@ From 0.6.x, in this order:
 
 </details>
 
+### v0.6.5
+
+**An install whose first setup never finished has no working `admin` password after this update.** Such an install
+has no saved settings and no devices. The update also ends every session and API token of its `admin` and
+`superadmin` accounts. A seeded install keeps its passwords and sessions, except an account still stored with the
+password `admin` exactly as the server first created it: that account loses the password too.
+
+To give such an install an `admin` password, run its installer again. The installer seeds the database and prints the
+new admin password:
+
+- On a from-source Docker install, run `./setup.sh` in the clone.
+- On a native install, run `sudo ./setup.sh --update --native` in the clone.
+- On a quick start that stopped before it finished, run the quick start again with `MDMESH_DIR` set to its directory,
+  as its error says ([DEPLOY.md](../DEPLOY.md#option-a--quick-start-no-clone-published-images)).
+
+Containers you started yourself on an empty database, without an installer, are in the same state: set the `admin`
+password by hand as below.
+
+The seed deletes the database's configurations, and `./setup.sh --update` and `sudo ./setup.sh --update --native`
+seed such a database as they update it. If you already use such an install, with configurations or apps you added,
+sign in as `admin` before you update, change its password and save the Settings page once: the update then keeps its
+data and that password. If it is already updated, set the `admin` password by hand instead:
+
+1. In the clone, or in a quick start's directory, run `. install/lib/db.sh; mdm_pwhash 'NEW-PASSWORD'`. It prints
+   the password's hash.
+2. Open psql. On Docker, run `docker compose exec postgres psql -U mdmesh -d mdmesh` in the install's directory. If
+   `.env` sets `DB_USER` or `DB_NAME`, use those values instead of `mdmesh`. On native, run
+   `sudo -u postgres psql -d mdmesh`.
+3. In psql, run `UPDATE users SET password = '<the hash>' WHERE login = 'admin';`.
+4. Sign in as `admin` and save the Settings page once. Until a settings row exists, every `./setup.sh` run treats the
+   database as new and seeds it again, `--update` and `--native` included.
+
+**Check the admin accounts** if an install of yours failed partway, or was made with v0.2.2 to v0.2.6
+([notes](#v022-to-v026)). Sign in once as `admin` with the password `admin`. If that works, change the password now.
+Also check that the `admin` account's email address is yours, and look under Users for accounts you didn't create.
+From 0.6.5 the server log warns at every start while `admin` or `superadmin` has the password `admin`. An install
+with devices but no saved settings keeps that password after this update.
+
 ### v0.6.4
 
 Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from

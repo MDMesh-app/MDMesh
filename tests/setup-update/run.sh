@@ -570,7 +570,7 @@ ok
 # the server doesn't start on stops the run before the dump, .env and up, with the way back and where to read first.
 bk_clone bk-oldurl 9.0.0; sed -i 's#^BASE_URL=.*#BASE_URL=https://mdm-.example.com#' "$WORK/bk-oldurl/.env"
 bk_upd bk-oldurl PGDATA_VOL=mdmesh_pgdata
-{ [ "$(bk_steps)" = "dump up " ] && grep -qF 'Warning: keeping the current base URL' "$WORK/out" \
+{ [ "$(bk_steps)" = "build dump up " ] && grep -qF 'Warning: keeping the current base URL' "$WORK/out" \
   && grep -qxF 'BASE_URL=https://mdm-.example.com' "$WORK/bk-oldurl/.env"; } \
   || { fail "--update over an install on https://mdm-.example.com does not keep the address and go on"; show; }
 ok
@@ -578,7 +578,7 @@ bk_clone bk-badurl 9.0.0; sed -i 's#^BASE_URL=.*#BASE_URL=https://[1:2]#' "$WORK
 bk_upd bk-badurl PGDATA_VOL=mdmesh_pgdata
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && [ "$(cat "$WORK/bk-badurl/.env")" = "$before" ] && head_is bk-badurl "$c910" \
   && grep -qF 'before you change it, read docs/UPGRADING.md' "$WORK/out" && grep -qF '(git checkout -)' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
   || { fail "--update over https://[1:2] does not stop before the dump, with the way back"; show; }
 ok
 # No pgdata volume yet (nothing installed to keep), or the same version (no migration): no dump, and on to up.

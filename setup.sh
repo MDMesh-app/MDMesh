@@ -538,7 +538,8 @@ if [ "$REUSE_ENV" = 1 ]; then
     *) warn "Couldn't check configuration names before the update (${_names:-no answer}). The server checks them when it starts: see docs/UPGRADING.md if it doesn't." ;;
   esac
   _env_base_url=${BASE_URL:-}
-  mdm_check_base_url BASE_URL || { err "Fix BASE_URL in .env, then re-run."; exit 1; }
+  mdm_check_current_base_url BASE_URL \
+    || _bk_stop "BASE_URL in .env can't be used (why above). Enrolled devices keep the address they have: before you change it, read docs/UPGRADING.md (Unreleased or v0.7.0, the installers check BASE_URL's host)."
   [ "$BASE_URL" = "$_env_base_url" ] || setenv BASE_URL "$BASE_URL"   # the scheme was lower-cased: keep .env canonical
   HOST=${BASE_URL#*://}; HOST=${HOST%%/*}
   # The hosting mode stays the one .env has (install/lib/modes.sh); a mode given now doesn't change it.

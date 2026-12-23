@@ -158,7 +158,26 @@ mdm_sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 _MDM_ALNUM=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 _MDM_HEX=0123456789ABCDEFabcdef
 _MDM_DIGITS=0123456789
-# _mdm_hostport_problem HOSTPORT: prints why HOSTPORT is not host[:port] as described above; prints nothing when it is.
+# _mdm_uri_host HOST [current]: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one the server
+# takes (a stricter subset of java.net.URI's): an IPv4 address, a host name (with dots, its last label starts with a
+# letter), or a well-formed [IPv6] address. "current" lets IPv4 numbers have leading zeros (up to 3 digits). Only after the
+# character checks: the ranges here follow the locale (see _MDM_ALNUM).
+_mdm_uri_host() {
+  local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
+  [ "${2-}" != current ] || o='(25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])'
+  case "$h" in
+    \[*\]) h=${h#\[}; h=${h%\]} ;;
+    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
+  esac
+  [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
+  case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac
+  [[ $lo =~ ^($g(:$g)*)?$ && $hi =~ ^($g(:$g)*)?$ ]] || return 1
+  lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
+  [ $((${#lo} + ${#hi})) -le 7 ]
+}
+# _mdm_hostport_problem HOSTPORT [current]: prints why HOSTPORT is not host[:port] as described above; prints nothing when
+# it is. "current" (mdm_check_current_base_url) takes any name of letters, digits, "." and "-" with no empty label and no
+# "-" at either end, and leading zeros in an IPv6 address's IPv4 tail, as releases before 0.7.0 did.
 _mdm_hostport_problem() {
   local hp=$1 host='' port='' v6=''
   case "$hp" in
@@ -166,19 +185,18 @@ _mdm_hostport_problem() {
       v6=${hp#\[}
       case "$v6" in *\]*) ;; *) echo "\"$hp\" has no closing ]"; return ;; esac
       port=${v6#*\]}; v6=${v6%%\]*}
-      case "$v6" in
-        ''|*[!${_MDM_HEX}:.]*|*:::*|*::*::*|*:*:*:*:*:*:*:*:*) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-        *:*) ;;
-        *) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-      esac
+      case "$v6" in ''|*[!${_MDM_HEX}:.]*) false ;; *) _mdm_uri_host "[$v6]" "${2-}" ;; esac \
+        || { echo "\"[$v6]\" is not an IPv6 address"; return; }
       case "$port" in '') return ;; :*) port=${port#:}; [ -n "$port" ] || port=- ;; *) echo "\"$hp\": only :port may follow ]"; return ;; esac ;;
     *)
       host=${hp%%:*}
       case "$hp" in *:*) port=${hp#*:}; [ -n "$port" ] || port=- ;; esac
       case "$host" in
         '') echo 'it has no host (expected e.g. mdm.example.com)'; return ;;
-        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) echo "\"$host\" is not a host name or IPv4 address"; return ;;
-      esac ;;
+        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) false ;;
+        *) [ "${2-}" = current ] || _mdm_uri_host "$host" ;;
+      esac || { echo "\"$host\" is not a host name or IPv4 address (each label starts and ends with a letter or" \
+        "digit, the last one with a letter; IPv4 is four numbers 0-255 without leading zeros)"; return; } ;;
   esac
   case "$port" in
     '') ;;                                                                     # no port
@@ -190,9 +208,10 @@ _mdm_hostport_problem() {
     || echo "\"$hp\" has a port outside 1-65535"
 }
 
-# mdm_check_base_url VAR: checks the URL held in the variable named VAR. When it passes, VAR's scheme is rewritten in
-# lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to stderr,
-# leaves VAR alone and fails. It takes a variable name, not the value, so the caller's variable is normalised in place.
+# mdm_check_base_url VAR [WHAT [current]]: checks the URL held in the variable named VAR. When it passes, VAR's scheme is
+# rewritten in lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to
+# stderr, naming the setting as WHAT (default: public base URL), leaves VAR alone and fails. It takes a variable name,
+# not the value, so the caller's variable is normalised in place.
 mdm_check_base_url() {
   local url=${!1-} rest='' bad='' why=''
   case "$url" in
@@ -211,16 +230,28 @@ mdm_check_base_url() {
   case "$rest" in
     [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) why='it has the scheme twice (where a hostname is asked for, enter the name only)' ;;
   esac
-  [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}")
+  case "$rest" in
+    */*[\[\]]*) [ -n "$why" ] || [ "${3-}" = current ] || why='it has "[" or "]" in its path (only an [IPv6] host takes them)' ;;
+  esac
+  [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}" "${3-}")
   if [ -z "$why" ]; then printf -v "$1" '%s' "$url"; return 0; fi
   url=${!1-}
   case "$url" in *[![:print:]]*) url=$(printf '%q' "$url") ;; esac   # shown as typed, unless that would garble the terminal
-  printf 'Invalid public base URL %s: %s.\n' "${url:-(empty)}" "$why" >&2
+  printf 'Invalid %s %s: %s.\n' "${2:-public base URL}" "${url:-(empty)}" "$why" >&2
   return 1
 }
-# mdm_check_host VAR: checks that the variable named VAR holds a bare host[:port] as described above, with no scheme,
-# path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).
-# Otherwise it prints why to stderr and fails. The value is never changed.
+# mdm_check_current_base_url VAR: mdm_check_base_url for the address an install already has, which its devices may have
+# enrolled with. One that only the rules new in 0.7.0 refuse (a name's form, "[" in the path, [::ffff:1.2.3.004]) is kept, with a
+# warning: the server runs with it. It doesn't start on a malformed [IPv6] address, so that is refused here too.
+mdm_check_current_base_url() {
+  local why
+  mdm_check_base_url "$1" 'public base URL' current || return 1
+  why=$(mdm_check_base_url "$1" 2>&1) \
+    || printf 'Warning: keeping the current base URL, which a new install could not use: %s\n' "${why#Invalid public base URL }" >&2
+}
+# mdm_check_host VAR [current]: checks that the variable named VAR holds a bare host[:port] as described above, with no
+# scheme, path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).
+# Otherwise it prints why to stderr and fails. The value is never changed. "current": as in _mdm_hostport_problem.
 mdm_check_host() {
   local h=${!1-} bad='' why=''
   case "$h" in
@@ -232,7 +263,7 @@ mdm_check_host() {
       case "$bad" in \') bad="\"'\"" ;; [[:print:]]) bad="'$bad'" ;; *) bad=$(printf '%q' "$bad") ;; esac
       why="it contains $bad, which is not allowed (only letters, digits, . and -, or an [IPv6] address, then an optional :port)" ;;
   esac
-  [ -n "$why" ] || why=$(_mdm_hostport_problem "$h")
+  [ -n "$why" ] || why=$(_mdm_hostport_problem "$h" "${2-}")
   [ -z "$why" ] && return 0
   case "$h" in *[![:print:]]*) h=$(printf '%q' "$h") ;; esac
   printf 'Invalid hostname %s: %s.\n' "${h:-(empty)}" "$why" >&2
@@ -300,8 +331,10 @@ _mdm_answers_load() {
   done
 }
 
-# _mdm_answer_check RULE: checks the value in _MDM_V by RULE. On success it may normalise _MDM_V (the value used) and
-# sets _MDM_SHOW (the value shown); otherwise it sets _MDM_WHY (empty when url.sh has already said why on stderr).
+# _mdm_answer_check RULE: checks the value in _MDM_V by RULE. A hostname or base URL may be the install's own, not known
+# yet, so it gets the rule for a current one (install/lib/url.sh); the installer checks a new one in full
+# (mdm_mode_check_answers; install-native.sh, once it has read ROOT.xml). On success it may normalise _MDM_V (the value
+# used) and sets _MDM_SHOW (the value shown); otherwise it sets _MDM_WHY (empty when url.sh has already said why on stderr).
 _mdm_answer_check() {
   local v=$_MDM_V u l d
   _MDM_WHY=''; _MDM_SHOW=$v
@@ -311,9 +344,9 @@ _mdm_answer_check() {
         proxy|3) _MDM_V=3; _MDM_SHOW=proxy ;; *) _MDM_WHY='must be tunnel, domain or proxy' ;; esac ;;
     hostname)
       u="https://$v"
-      { mdm_check_host _MDM_V && mdm_check_base_url u; } || _MDM_WHY=' ' ;;
+      { mdm_check_host _MDM_V current && mdm_check_base_url u '' current; } || _MDM_WHY=' ' ;;
     base-url)
-      mdm_check_base_url _MDM_V || _MDM_WHY=' '
+      mdm_check_base_url _MDM_V '' current || _MDM_WHY=' '
       _MDM_SHOW=$_MDM_V ;;
     tunnel-token)
       _MDM_SHOW='(hidden)'
@@ -620,11 +653,13 @@ mdm_mode_from_flag() {
   MDMESH_MODE=$1
 }
 
-# mdm_mode_check_answers: once the answers are loaded, the rules that span them: an answer given for another mode's
+# mdm_mode_check_answers: once the answers are loaded, for a new install only: its hostname gets the full rule
+# (_mdm_answer_check couldn't tell it is new); then the rules that span the answers: an answer given for another mode's
 # question is ignored, saying so (MDMESH_ORIGIN_TLS too); behind your own proxy, `host` is refused with an address other
 # machines reach (mdm_proxy_trust_problem).
 mdm_mode_check_answers() {
   local m id why
+  ! mdm_given host || mdm_check_host HOST || _mdm_answer_fail "MDMESH_HOST is invalid (why above)."
   mdm_given mode || return 0
   while IFS='|' read -r m id _; do
     [ "$m" = "$MODE" ] || mdm_unused "$id" "in $(mdm_mode_name "$MODE") mode"
@@ -1241,9 +1276,8 @@ resume_install() {
     _mdm_answer_check "${v##*|}"
     { [ -z "$_MDM_WHY" ] && [ -n "$_MDM_V" ]; } || { err ".env: ${v%%|*} ${_MDM_WHY:-is empty}. Nothing was changed."; exit 1; }
   done
-  mdm_check_base_url BASE_URL || { err ".env: BASE_URL is not valid (why above). Nothing was changed."; exit 1; }
+  mdm_check_current_base_url BASE_URL || { err ".env: BASE_URL is not valid (why above). Nothing was changed."; exit 1; }
   HOST=${BASE_URL#*://}; HOST=${HOST%%/*}
-  mdm_check_host HOST || { err ".env: BASE_URL's host is not valid (why above). Nothing was changed."; exit 1; }
   COMPOSE_FILE=$(envval COMPOSE_FILE); COMPOSE_PROFILES=$(envval COMPOSE_PROFILES)
   case "$COMPOSE_FILE|$COMPOSE_PROFILES" in
     'docker-compose.yml|cloudflare'|'docker-compose.yml:docker-compose.domain.yml|'|'docker-compose.yml:docker-compose.proxy.yml|') ;;

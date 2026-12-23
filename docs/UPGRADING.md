@@ -613,6 +613,17 @@ From 0.6.x, in this order:
   ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
   `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
   `--elev-float` or `--elev-dialog` instead.
+- **The installers check `BASE_URL`'s host as the server does.** They refuse a new address whose host the server can't
+  use, such as `https://192.168.1.010` (a leading zero), `https://mdm.1x` (the last label starts with a digit) or
+  `https://mdm-.example.com` (a label ends in `-`), and `[` or `]` in its path. If your install already has such an
+  address, the update keeps it and shows a warning: enrolled devices use it, so leave it as it is. On a native install,
+  you can leave `BASE_URL` out when you update: the installer keeps the current one. If you pass or type an address
+  that differs from it, that one is checked as new.
+
+  A malformed IPv6 address, such as `https://[1:2]`, stops the update before the install changes: the server doesn't
+  start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and
+  `git checkout -` takes it back. Enrolled devices keep the address they have, so if this install has any, open an issue
+  before you change `BASE_URL`.
 - **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
   grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
   `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the

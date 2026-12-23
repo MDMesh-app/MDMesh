@@ -483,7 +483,8 @@ The installer never prints the token (nor with `bash -x`), and no program it sta
 environment. `./setup.sh --update` hands it only to the release's setup.sh it runs next, which takes it out at once;
 the native installer never gets it. Delete the file once the install is done.
 
-Native, from a clone: `sudo MDMESH_ASSUME_YES=1 MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --update --native`.
+Native, from a clone, a fresh install: `sudo MDMESH_ASSUME_YES=1 MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --native`.
+To update one, run `sudo ./setup.sh --update --native`: it asks nothing and keeps the install's address, so don't pass one.
 
 [`install/options.json`](install/options.json) lists each answer's variable, rule, default and question, and CI checks
 it against the installers.

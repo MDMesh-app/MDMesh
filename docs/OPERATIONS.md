@@ -89,21 +89,24 @@ number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
 
 ## Base URL and hostname rules
 
-The installers check `BASE_URL` before they change anything (on a native re-run after an interrupted run, possibly
+The installers check `BASE_URL` before they change the install (on a native re-run after an interrupted run, possibly
 only once the old server is stopped). The rule is an allowlist
 ([`install/lib/url.sh`](../install/lib/url.sh)):
 
 - `http://` or `https://`, in any case (stored in lowercase). The native installer takes a new `http://` one only with
   `MDMESH_ALLOW_HTTP=1`, for a lab: the agent on Android 9 and later can't reach it;
-- a host name or IPv4 address (letters, digits, `.`, `-`; no leading or trailing `.` or `-`; no `..`), or a
-  `[bracketed]` IPv6 address, then an optional `:port`;
+- a host the server can use: an IPv4 address (no leading zeros), a host name (letters, digits, `.` and `-`; each label
+  starts and ends with a letter or digit; with dots, the last one starts with a letter), or a `[bracketed]` IPv6
+  address, then an optional `:port`;
 - an optional path of letters, digits and `. _ : / + = , -`.
 
 Nothing else is accepted: no spaces, quotes, `$`, `\`, `;` or `~`, no `user@`, no `?` or `#`, and no `%` escapes.
+A re-run or an update keeps the address the install already has, with a warning, when it only breaks a rule that is new
+in 0.7.0 ([Upgrading](UPGRADING.md#version-notes)).
 
 The hostname prompts take the host alone, with an optional port, such as `mdm.example.com` or
 `mdm.example.com:8443`. In own-domain mode, Caddy also gets its certificate for that name. When you re-run
-`./setup.sh`, it checks the `BASE_URL` already in `.env` against the same rule.
+`./setup.sh`, it keeps the `BASE_URL` already in `.env`, as above.
 
 ## Agent APK trust chain
 

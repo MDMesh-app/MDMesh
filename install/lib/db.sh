@@ -61,8 +61,8 @@ mdm_db_state() {
   esac
 }
 
-# Seed a FRESH database: base settings/configurations/apps, then set the admin password and force
-# a change on first login. Args: admin-email seed-sql-file admin-password reset-token.
+# Seed a FRESH database in one transaction: base settings/configurations/apps, the admin password, and a forced
+# change on first login. Args: admin-email seed-sql-file admin-password reset-token.
 # Postcondition: exactly one settings row, at least one configuration, and the admin row carries
 # the password hash we just wrote. Returns 1 (with psql output on stderr) otherwise.
 mdm_seed() {
@@ -71,13 +71,12 @@ mdm_seed() {
   # The hash and the reset token reach psql on stdin as psql variables (:'h' quotes them as SQL literals), never on
   # its argv, which every local user can read (ps, /proc/<pid>/cmdline).
   vars="\\set h $(_mdm_psql_arg "$hash")"$'\n'"\\set t $(_mdm_psql_arg "$reset_token")"
-  # --single-transaction: the seed is all-or-nothing, so a failure never leaves a half-seeded database.
-  if ! out=$(sed "s/_ADMIN_EMAIL_/${email}/g" "$seed_file" | mdm_psql --single-transaction 2>&1); then
-    printf 'seed SQL failed:\n%s\n' "$(printf '%s\n' "$out" | tail -n 20)" >&2; return 1
-  fi
-  if ! out=$(printf '%s\n' "$vars" "UPDATE users SET password=:'h', passwordreset=true, passwordresettoken=:'t' WHERE login='admin';" \
+  # One transaction, so a failure never leaves a half-seeded database. COMMIT is sent only once the whole seed file has
+  # streamed: psql commits a --single-transaction at the end of its input however that input ended.
+  if ! out=$(set -o pipefail; { printf 'BEGIN;\n'; sed "s/_ADMIN_EMAIL_/${email}/g" "$seed_file" \
+               && printf '%s\n' "$vars" "UPDATE users SET password=:'h', passwordreset=true, passwordresettoken=:'t' WHERE login='admin';" 'COMMIT;'; } \
              | mdm_psql 2>&1); then
-    printf 'setting the admin password failed:\n%s\n' "$out" >&2; return 1
+    printf 'seed SQL failed:\n%s\n' "$(printf '%s\n' "$out" | tail -n 20)" >&2; return 1
   fi
   st=$(printf '%s\n' "$vars" "SELECT (SELECT count(*) FROM settings)||'/'||(SELECT count(*) FROM configurations)||'/'||(SELECT count(*) FROM users WHERE login='admin' AND password=:'h');" \
        | mdm_psql 2>/dev/null | tr -d '[:space:]')

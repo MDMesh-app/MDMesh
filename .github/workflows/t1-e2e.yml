@@ -47,7 +47,7 @@ jobs:
           # suite itself. Listed explicitly: the kit's fail-closed **/Dockerfile* does not match
           # docker/server.Dockerfile (.github/** and docker-compose* fail closed anyway).
           filters: |
-            e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh, scripts/tomcat-error-pages.sh
+            e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/lib/server-ready.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh, scripts/tomcat-error-pages.sh
             # The install lifecycle in docker:dind (tests/proxy-e2e, tests/rollback-e2e): the installers, the edge, the
             # updater, the compose files and the ready proxy configurations, the database migrations (rollback-e2e
             # rolls back across a schema change), the docs whose restore commands rollback-e2e runs as written, and the
@@ -123,6 +123,42 @@ jobs:
           scripts/server-jvm-check.sh --container "$(docker compose --env-file docker/dev.env ps -q server)"
           scripts/server-jvm-check.sh --image "$SERVER_IMG"
 
+      # Before the seed the changelog's admin has no password that works. Up to 0.6.4 it signed in with admin/admin
+      # once the startup task had stored its bare MD5 as bcrypt, on both sign-in routes.
+      - name: An unseeded server refuses admin/admin
+        run: |
+          DC=(docker compose --env-file docker/dev.env)
+          API="http://$("${DC[@]}" port server 8080)"
+          . scripts/lib/server-ready.sh
+          server_ready || { echo "::error::the server didn't finish its first boot within 5 minutes"; exit 1; }
+          PSQL=("${DC[@]}" exec -T postgres psql -U mdmesh -d mdmesh -v ON_ERROR_STOP=1 -tA)
+          for i in $(seq 1 60); do   # the startup task runs after the boot
+            [ "$("${PSQL[@]}" -c "SELECT count(*) FROM users WHERE LENGTH(password) = 32")" = 0 ] && break
+            [ "$i" -lt 60 ] || { echo "::error::a 32-character password is still stored after 60 s"; exit 1; }
+            sleep 1
+          done
+          BODY='{"login":"admin","password":"21232F297A57A5A743894A0E4A801FC3"}'
+          login=$(curl -sS -H 'Content-Type: application/json' -d "$BODY" "$API/rest/public/auth/login")
+          case "$login" in *'"status":"ERROR"'*) ;; *) echo "::error::admin/admin was not refused: $login"; exit 1 ;; esac
+          jwt=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$BODY" "$API/rest/public/jwt/login")
+          [ "$jwt" = 401 ] || { echo "::error::the JWT sign-in with admin/admin answered $jwt, not 401"; exit 1; }
+
+      # A seed that fails part-way, here at its last statement (the admin's password), commits nothing: the database
+      # still reads fresh, so the next run seeds it.
+      - name: A seed that fails part-way leaves the database unseeded
+        run: |
+          . install/lib/db.sh
+          PSQL=(docker compose --env-file docker/dev.env exec -T postgres psql -U mdmesh -d mdmesh)
+          mdm_psql -c "CREATE FUNCTION t1_refuse() RETURNS trigger LANGUAGE plpgsql AS \$\$BEGIN RAISE EXCEPTION 'refused'; END\$\$" \
+            -c "CREATE TRIGGER t1_refuse BEFORE UPDATE OF password ON users FOR EACH ROW EXECUTE FUNCTION t1_refuse()"
+          if err=$(mdm_seed admin@localhost install/sql/hmdm_init.en.sql "$(mdm_rand)" "$(openssl rand -hex 16)" 2>&1); then
+            echo "::error::the seed passed though the admin's password write failed"; exit 1
+          fi
+          case "$err" in *refused*) ;; *) echo "::error::the seed failed before the admin's password write: $err"; exit 1 ;; esac
+          state=$(mdm_db_state)/$(mdm_psql -c "SELECT count(*) FROM settings")
+          [ "$state" = fresh/0 ] || { echo "::error::after a failed seed: state/settings rows = $state"; exit 1; }
+          mdm_psql -c "DROP TRIGGER t1_refuse ON users" -c "DROP FUNCTION t1_refuse()"
+
       - name: Seed (scripts/dev-seed.sh; waits for the first boot)
         run: |
           ADMIN_PW=$(openssl rand -hex 24)
@@ -153,12 +189,8 @@ jobs:
           [ "$set_rows" -gt 0 ] || { echo "::error::no settings row to set twoFactor on"; exit 1; }
           "${DC[@]}" restart server
           API="http://$("${DC[@]}" port server 8080)"
-          up=
-          for _ in $(seq 1 36); do
-            curl -fs -o "$RUNNER_TEMP/options" -m 5 "$API/rest/public/auth/options" && { up=1; break; }
-            sleep 5
-          done
-          [ -n "$up" ] || { echo "::error::the server didn't come back within 3 minutes of its restart"; exit 1; }
+          . scripts/lib/server-ready.sh
+          server_ready || { echo "::error::the server didn't come back within 5 minutes of its restart"; exit 1; }
           test "$("${PSQL[@]}" -c "SELECT count(*) FROM information_schema.columns
             WHERE table_name = 'settings' AND column_name = 'twofactor'")" = 0
           MD5=$(printf '%s' "$ADMIN_PW" | md5sum | awk '{print toupper($1)}')

@@ -104,8 +104,9 @@ already has `--update` can be ahead of the newest release: over an install, `--u
 older code. Wait for the next release and run it then, or pass `--allow-downgrade` to go to the release now. A clone
 still on a release branch (`release/vX.Y.Z`, squash-merged into the release) is not ahead: `--update` moves it on.
 
-From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version, and
-stops before it changes the install when it can't, with the clone left on the new release
+From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version
+(after it builds the new images), and stops before it changes the install when the build or the dump fails, with the
+clone left on the new release and `.env` still naming the version that runs
 ([where the dumps go, what to do then, and how to restore one](OPERATIONS.md#backups-and-restore)).
 The update to 0.6.0 is the first that does: it is 0.6.0's setup.sh that runs it. Don't use
 `docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the

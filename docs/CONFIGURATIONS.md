@@ -6,8 +6,7 @@ A configuration is the set of apps, kiosk rules and restrictions a group of devi
 configuration. When you change it, every device that uses it applies the change and reports the result for each
 setting.
 
-A configuration sets up to 26 device settings, from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. It can
-also grant or deny each app's permissions.
+A configuration covers device settings from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. It can also grant or deny each app's permissions.
 
 **On this page:** [Create a configuration](#create-a-configuration) · [What a configuration
 contains](#what-a-configuration-contains) · [Put devices on a configuration](#put-devices-on-a-configuration) · [How a
@@ -234,7 +233,7 @@ Each device shows one of these:
 |--------|---------|
 | **In sync** | The device applied the current configuration. |
 | **In sync (some settings deferred)** | Applied, but the device postponed some settings. It tries them again at the next configuration change, restart or agent update. |
-| **Applying…** | The configuration is on its way, or being applied. |
+| **Applying** | The configuration is on its way, or being applied. |
 | **Apply failed** | At least one setting failed. |
 | **Out of sync** | The device has an older version of the configuration. It applies the current one at its next check-in. |
 | **Not reported yet** | The device hasn't reported a configuration yet. |
@@ -256,14 +255,14 @@ Where to look:
 |---|---|
 | **Apply failed** | Open the device's **Control** tab to see which setting failed and why, and fix the cause. Then use **Retry apply** (below). |
 | **Not supported** | The device's agent or Android version can't apply that setting. Update the agent, or leave the setting Not managed for those devices. |
-| **Applying…** for a long time | The device is probably offline. It gets the configuration when it checks in. |
+| **Applying** for a long time | The device is probably offline. It gets the configuration when it checks in. |
 | An app didn't install | Use **Install configuration apps** on the device page to send every Install app again. |
 
 ### Retry apply or Sync now
 
 If a setting fails, the device doesn't record the configuration as applied. On its own, the server sends the same
-configuration again an hour after the failure. So a device that can't apply it isn't sent it at every check-in, or
-right away when you save a change to the configuration.
+configuration again an hour after the failure, so a device that can't apply it isn't sent it at every check-in. When
+you save a change to the configuration, the server sends it right away, without waiting for that hour.
 
 **Retry apply** sends the configuration again now, without waiting for that hour, and wakes the device to get it. A
 device without a live connection gets it at its next check-in. If it fails again, the hour starts over.

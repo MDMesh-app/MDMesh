@@ -198,11 +198,11 @@ An app permission rule always wins.
 - **Visible button:** an **Exit kiosk** button on the launcher.
 - **Hidden gesture:** 7 quick taps (within 3 seconds) in the top-right corner of the launcher.
 
-The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
-
 Both are on the MDMesh kiosk screen, not inside the kiosk's apps. In a one-app kiosk the pinned app covers that
 screen, so the exit shows only when the screen does, for example on the **App closed** screen. Plan to end a one-app
 kiosk from the console.
+
+The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
 
 Choose a PIN only your staff know: 6 to 12 digits. With agent 0.5.0 or later the device asks for it on a number pad.
 The console marks a configuration whose PIN is still the old well-known default with **Default PIN: change it**, and

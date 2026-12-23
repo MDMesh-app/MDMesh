@@ -112,6 +112,8 @@ only a `vX.Y.Z` release tag and stops otherwise; what protects that tag is in
 
 ### What the quick start needs
 
+Docker with Compose v2 and `curl`.
+
 The quick start checks the release signature with OpenSSL 3.0 or newer. On a host with OpenSSL 1.1.1 (Ubuntu 20.04,
 RHEL/Alma/Rocky 8, Amazon Linux 2), install `minisign` first; the quick start then uses it instead.
 

@@ -16,6 +16,8 @@ release and collects the reports.
 Before you update an existing server, follow the steps for the release in [Upgrading](UPGRADING.md#version-notes),
 under **Unreleased** until the release is out: the release candidate needs them too.
 
+The console's What's new is empty on a release candidate: the notes come with the release.
+
 ### Quick start (Docker), existing server
 
 First turn off **Install updates automatically** in Settings → Updates. The updater checks for updates as it starts,
@@ -60,8 +62,6 @@ V=X.Y.0-rc.N
 
 On a server that already has data, the installer asks what to do with it: answer **Keep** (the default). Erase
 deletes every device, user and configuration.
-
-The console's What's new is empty on a release candidate: the notes come with the release.
 
 ### After the release
 

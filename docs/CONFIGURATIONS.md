@@ -6,7 +6,8 @@ A configuration is the set of apps, kiosk rules and restrictions a group of devi
 configuration. When you change it, every device that uses it applies the change and reports the result for each
 setting.
 
-A configuration covers device settings from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. It can also grant or deny each app's permissions.
+A configuration covers device settings from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. It can also
+grant or deny each app's permissions.
 
 **On this page:** [Create a configuration](#create-a-configuration) · [What a configuration
 contains](#what-a-configuration-contains) · [Put devices on a configuration](#put-devices-on-a-configuration) · [How a

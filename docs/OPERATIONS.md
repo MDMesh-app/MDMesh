@@ -469,23 +469,40 @@ time:
 docker compose exec -T postgres pg_dump -U mdmesh -Fc mdmesh > mdmesh-pre-upgrade.dump
 ```
 
-To go back to it, stop the server, restore, then build the release the dump was taken on (for one of setup.sh's, use
-its `backups/…` file in place of `mdmesh-pre-upgrade.dump`):
+To go back to it, follow these steps in order. For one of setup.sh's dumps, use its `backups/…` file in place of
+`mdmesh-pre-upgrade.dump`.
 
-```bash
-docker compose stop server
-{ docker compose exec -T postgres pg_restore -f - < mdmesh-pre-upgrade.dump && printf 'COMMIT;\n\\echo Restored.\n'; } \
-  | docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U mdmesh -d mdmesh -c BEGIN \
-      -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO PUBLIC" -f -
-git checkout vX.Y.Z && ./setup.sh      # the release you upgraded from
-```
+**From 0.7.0 or later back to 0.6.x, don't use these steps** if the database has moved to PostgreSQL 18. 0.6.x runs
+PostgreSQL 14 on its own volume, so it would not see what step 2 restores. Follow **Going back to 14** in
+[PostgreSQL 18](UPGRADING.md#postgresql-18) instead.
 
-The restore empties the database and loads the dump in one transaction, and prints `Restored.` when it committed.
-Anything else (an error, or no `Restored.`) means nothing changed: the database is as it was. Don't use
-`pg_restore -c` instead: it drops only what the dump has, so a table the upgrade added that refers to one of those
-(0.5.0 adds one) makes it fail, and without a transaction it stops halfway.
+1. Stop the server:
 
-With a registry `IMAGE_OWNER`, add `--allow-downgrade` to that `./setup.sh`.
+   ```bash
+   docker compose stop server
+   ```
+
+2. Restore the dump:
+
+   ```bash
+   { docker compose exec -T postgres pg_restore -f - < mdmesh-pre-upgrade.dump && printf 'COMMIT;\n\\echo Restored.\n'; } \
+     | docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U mdmesh -d mdmesh -c BEGIN \
+         -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO PUBLIC" -f -
+   ```
+
+   It prints `Restored.` when it committed. Anything else (an error, or no `Restored.`) means nothing changed: the
+   database is as it was. Don't go on without `Restored.`: step 3 would build the old release over the upgraded
+   database.
+3. Build the release the dump was taken on, the release you upgraded from. With a registry `IMAGE_OWNER`, add
+   `--allow-downgrade` to the `./setup.sh`:
+
+   ```bash
+   git checkout vX.Y.Z && ./setup.sh
+   ```
+
+The restore empties the database and loads the dump in one transaction. Don't use `pg_restore -c` instead: it drops
+only what the dump has, so a table the upgrade added that refers to one of those (0.5.0 adds one) makes it fail, and
+without a transaction it stops halfway.
 
 **Native.** The installer writes a dump to `/opt/mdmesh/backups/` before each upgrade. The uninstaller writes one to
 `/root`. Restore **as the `mdmesh` role, never as `postgres`**: a superuser restore runs any function defined in the

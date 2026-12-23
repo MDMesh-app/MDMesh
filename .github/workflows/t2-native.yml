@@ -29,6 +29,7 @@ on:
       - supervisor/updater.sh
       - quickstart.sh
       - tests/native/**
+      - tests/lib/pick-ubuntu-mirror.sh
       - scripts/tomcat-pin.sh
       - scripts/tomcat-error-pages.sh  # check_install runs it
       - "**/pom.xml"  # what the distros' own Maven builds
@@ -132,9 +133,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      # The Ubuntu guest's apt mirror (tests/native/Dockerfile): Azure's, next to the runner, as on an Azure VM. The public
-      # archive alone has been slow enough to run ubuntu-24.04's fresh/update/upgrade into the 45-minute timeout.
-      MDMESH_TEST_UBUNTU_MIRROR: http://azure.archive.ubuntu.com/ubuntu/
+      # The Ubuntu guest's apt mirrors: Azure's, next to the runner, or the public archive, the faster when the image is
+      # built (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough to run a job into its timeout.
+      MDMESH_TEST_UBUNTU_MIRROR: http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/
       T2_FROM_REF: ${{ matrix.from-ref || needs.plan.outputs.from-ref }}
       DISTRO: ${{ matrix.distro }}
       SCENARIO: ${{ matrix.scenario }}
@@ -197,6 +198,11 @@ jobs:
         run: |
           tests/native/run.sh "$DISTRO" "$SCENARIO"
           if [ -n "$T2_M2_REPO" ] && [ -e "$T2_M2_REPO.t2-saved" ]; then echo "m2-saved=true" >> "$GITHUB_OUTPUT"; fi
+
+      # After a timeout too: a mirror that turned slow after the image was built shows here.
+      - if: always()
+        name: Ubuntu mirror speeds at the end
+        run: tests/lib/pick-ubuntu-mirror.sh "$DISTRO"
 
       - name: Save the guest's Maven repository
         if: steps.rig.outputs.m2-saved == 'true' && steps.m2.outputs.cache-hit != 'true'

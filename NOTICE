@@ -96,13 +96,24 @@ Third-party fonts bundled with the web console (web/):
 -------------------------------------------------------------------------
 Third-party icons drawn in the web console (web/):
 
-  The settings icon (web/src/ui/icons.tsx) and the check and cross marks
-  of the notifications (web/src/ui/toast.tsx) copy their paths from
+  The console's icons (web/src/ui/icons.tsx) and the check and cross
+  marks of the notifications (web/src/ui/toast.tsx) are SVG paths from
   Lucide (https://lucide.dev), Copyright (c) 2026 Lucide Icons and
-  Contributors, licensed under the ISC License. Lucide takes the check
-  and the cross from Feather, Copyright (c) 2013-present Cole Bemis,
-  licensed under the MIT License. Both licences ship with the console at
-  /licenses/Lucide-LICENSE.txt (web/public/licenses/Lucide-LICENSE.txt).
+  Contributors, licensed under the ISC License; those Lucide derived from
+  Feather, the check and the cross among them, are also Copyright (c)
+  2013-present Cole Bemis, under the MIT License. Both licences ship with
+  the console at /licenses/Lucide-LICENSE.txt
+  (web/public/licenses/Lucide-LICENSE.txt).
+
+-------------------------------------------------------------------------
+Third-party artwork in the documentation (docs/):
+
+  The icons in docs/icons/ are from Lucide (https://lucide.dev),
+  Copyright (c) 2026 Lucide Icons and Contributors, licensed under the ISC
+  License; the icons Lucide derived from Feather are Copyright (c)
+  2013-present Cole Bemis, licensed under the MIT License. MDMesh
+  recoloured them and widened their viewBox. The licence is in
+  docs/icons/LICENSE.
 
 -------------------------------------------------------------------------
 Source code of the GPL and LGPL software MDMesh redistributes:

@@ -183,12 +183,12 @@ screen, so the exit shows only when the screen does, for example on the **App cl
 kiosk from the console. The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
 
 Choose a PIN only your staff know: 6 to 12 digits. With agent 0.5.0 or later the device asks for it on a number pad.
-The console marks a configuration whose PIN is still the old well-known default with **Default PIN**, and one without
-a PIN with **No PIN**.
+The console marks a configuration whose PIN is still the old well-known default with **Default PIN: change it**, and
+one without a PIN with **No PIN: set one**.
 
 **PINs from before 0.5.0.** Earlier versions took any text as the PIN. Such a PIN keeps working on devices (they show
 the full keyboard for it), and a configuration that has one still saves as long as the PIN stays as it is. The console
-marks it **Old PIN**: set a new one of 6 to 12 digits. A new configuration, a changed PIN and a custom kiosk's PIN must
+marks it **Old PIN: set a new one**, of 6 to 12 digits. A new configuration, a changed PIN and a custom kiosk's PIN must
 follow the rule.
 
 **No PIN.** With agent 0.3.6 or later, a kiosk without an exit PIN has no exit on the device at all: only the console
@@ -266,5 +266,5 @@ admin ends it from the console.
 | Home or notifications still available | Check **Home button** and **Notifications**. A custom kiosk always allows them. |
 | **App closed** on the device | The app closed more than 3 times in a minute. Fix the app, then tap **Open again**. |
 | Staff locked out by wrong PINs | Select **Clear PIN lockout** on the device page (agent 0.5.0 or later), wait for the lockout to end, or select **Exit kiosk**. |
-| **Old PIN** on a configuration | Its exit PIN was saved before PINs had to be 6 to 12 digits. Devices keep using it; set a new PIN and save. |
+| **Old PIN: set a new one** on a configuration | Its exit PIN was saved before PINs had to be 6 to 12 digits. Devices keep using it; set a new PIN and save. |
 | No lockout email | The server needs `SMTP_HOST` ([configuration reference](OPERATIONS.md#server)); the recipient needs an email address, permission to edit devices, and access to the device. |

@@ -79,6 +79,11 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
+.v2 .v2-drop__progress {
+  margin-inline-start: var(--space-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}
 
 /* The read result inside FileDropZone: still a drop target (outline while a file is over it). */
 .v2 .v2-dropresult {

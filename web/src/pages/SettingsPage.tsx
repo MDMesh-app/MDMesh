@@ -250,7 +250,7 @@ export function SettingsPage() {
       </Card>
     ),
     updates: (
-      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} />
+      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} rollout={ro.rollout} />
     ),
     agentRollout: (
       <RolloutSection id={S.agentRollout} ro={ro} status={s} statusLoaded={sup.loaded} />
@@ -295,7 +295,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" subtitle="Your account, the server, updates and console preferences." />
       <CoreSettingsProvider parts={core}>
-        <SectionLayout contentBasis={560} nav={sideNav} className="v2-settings-layout">
+        <SectionLayout nav={sideNav} className="v2-settings-layout">
           {sections}
         </SectionLayout>
       </CoreSettingsProvider>

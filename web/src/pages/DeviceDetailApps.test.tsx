@@ -28,9 +28,9 @@ const APPS = [
 
 /**
  * DEVICE's API with `history` as its command history. A queued apps.scan (id 42) is answered with `answer` in the
- * next history read, if given.
+ * next history read, if given. History reads wait for `hold`, if given.
  */
-function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown } = {}) {
+function openApps({ history = [] as CommandHistoryItem[], answer = undefined as CommandHistoryItem | undefined, user = ROLES.superAdmin, library = null as unknown, hold = undefined as Promise<void> | undefined } = {}) {
   let rows = history;
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
@@ -45,6 +45,13 @@ function openApps({ history = [] as CommandHistoryItem[], answer = undefined as 
     }
     return null;
   });
+  if (hold) {
+    const answerNow = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/commands') && init?.method !== 'POST') await hold;
+      return answerNow(input, init);
+    });
+  }
   renderInConsole(<AppRoutes />, { user, path: `/devices/${DEVICE.number}?tab=apps` });
   return fetch;
 }
@@ -107,9 +114,34 @@ describe('the Apps tab', () => {
   it('says there is no recent scan rather than never scanned, offers Scan now to a role with edit_devices, and hides Export CSV', async () => {
     openApps({ history: [scan(5, 'pending'), scan(4, 'failed', undefined, 'Result too large')] });
     expect(await screen.findByText('No recent scan')).toBeTruthy();
-    expect(within(panel()).getByRole('button', { name: 'Scan now' })).toBeTruthy();
+    // One Scan now, in the empty state that points to it, and none in the card's header.
+    const scanNow = within(panel()).getByRole('button', { name: 'Scan now' });
+    expect(scanNow.closest('.v2-empty')).not.toBeNull();
+    expect(scanNow.closest('.v2-cardhead')).toBeNull();
     // Nothing to export yet: the button waits for a scan that lists apps.
     expect(within(panel()).queryByRole('button', { name: 'Export CSV' })).toBeNull();
+    await settled();
+  });
+
+  it('offers Scan now in the header while the history loads, and keeps its focus as it moves to the empty state', async () => {
+    let release!: () => void;
+    openApps({ hold: new Promise<void>((r) => (release = r)) });
+    const inHeader = await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'Scan now' });
+    expect(inHeader.closest('.v2-cardhead')).not.toBeNull();
+    expect(within(panel()).getByText('Loading the last scan')).toBeTruthy();
+    inHeader.focus();
+    release();
+    expect(await screen.findByText('No recent scan')).toBeTruthy();
+    const inEmpty = within(panel()).getByRole('button', { name: 'Scan now' });
+    expect(inEmpty.closest('.v2-empty')).not.toBeNull();
+    expect(document.activeElement).toBe(inEmpty);
+    await settled();
+  });
+
+  it('keeps Scan now in the card header once a scan lists apps', async () => {
+    openApps({ history: [scan(9, 'done', APPS)] });
+    await within(await screen.findByRole('tabpanel')).findByRole('table');
+    expect(within(panel()).getByRole('button', { name: 'Scan now' }).closest('.v2-cardhead')).not.toBeNull();
     await settled();
   });
 
@@ -127,6 +159,28 @@ describe('the Apps tab', () => {
     await waitFor(() => expect(appNames()).toEqual(['Fresh']));
     const posts = fetch.mock.calls.filter(([input, init]) => String(input).endsWith(`/devices/${DEVICE.number}/commands`) && init?.method === 'POST');
     expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ type: 'apps.scan' }]);
+    await settled();
+  });
+
+  it('keeps focus on Scan now as it moves from the empty state to the header with the list', async () => {
+    openApps({ answer: scan(42, 'done', [{ pkg: 'com.fresh', label: 'Fresh' }]) });
+    const inEmpty = await screen.findByRole('button', { name: 'Scan now' });
+    inEmpty.focus();
+    fireEvent.click(inEmpty);
+    await waitFor(() => expect(appNames()).toEqual(['Fresh']));
+    const inHeader = within(panel()).getByRole('button', { name: 'Scan now' });
+    expect(inHeader.closest('.v2-cardhead')).not.toBeNull();
+    expect(document.activeElement).toBe(inHeader);
+    await settled();
+  });
+
+  it('leaves focus where it is when the list comes and Scan now did not have it', async () => {
+    openApps({ answer: scan(42, 'done', [{ pkg: 'com.fresh', label: 'Fresh' }]) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan now' }));
+    const tab = screen.getByRole('tab', { name: /Apps/ });
+    tab.focus();
+    await waitFor(() => expect(appNames()).toEqual(['Fresh']));
+    expect(document.activeElement).toBe(tab);
     await settled();
   });
 

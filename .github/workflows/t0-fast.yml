@@ -95,9 +95,10 @@ jobs:
     env:
       SUP_IMG: mdmesh-supervisor:ci-${{ github.run_id }}-${{ github.run_attempt }}
       WEB_IMG: mdmesh-web:ci-${{ github.run_id }}-${{ github.run_attempt }}
-      # The Ubuntu containers' apt mirror (tests/lib/ubuntu-mirror.sh): on a GitHub-hosted runner, Azure's, next to it.
-      # The public archive alone has been slow enough (30 kB/s) to run the edge entry's Ubuntu suites into the timeout.
-      MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/' || '' }}
+      # The Ubuntu containers' apt mirrors: on a GitHub-hosted runner, Azure's (next to it) or the public archive, the
+      # faster before each container (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough (30 to 200 kB/s)
+      # to run the edge entry's Ubuntu suites into the timeout.
+      MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -208,15 +209,7 @@ jobs:
           java-version: "17"
       - if: matrix.name == 'agent' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).agent)
         name: Cache Robolectric SDK jars
-        # The Robolectric unit tests run on several API levels; Robolectric downloads one android-all jar per level
-        # (85-190 MB each) into ~/.m2, which the Gradle cache doesn't cover. Keyed on the version catalog (the pinned
-        # Robolectric version) and app/src/test/robolectric-sdks.txt (the API levels; RobolectricSdksTest keeps it
-        # in step with the tests' @Config), so a new version or level saves a new cache, and test edits don't.
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('agent-android/gradle/libs.versions.toml', 'agent-android/app/src/test/robolectric-sdks.txt') }}
-          restore-keys: robolectric-${{ runner.os }}-
+        uses: ./.github/actions/robolectric-cache
       - if: matrix.name == 'agent' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).agent)
         name: Detekt + assemble + lint + unit tests
         # The repo now carries a committed Gradle wrapper, and the kit's setup-gradle action is
@@ -379,6 +372,10 @@ jobs:
       - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
         name: Build the web image
         run: docker build -f docker/web.Dockerfile -t "$WEB_IMG" .
+      # After a timeout too: a mirror that turned slow during a container shows here.
+      - if: always() && matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+        name: Ubuntu mirror speeds at the end
+        run: tests/lib/pick-ubuntu-mirror.sh ubuntu
       - if: always() && matrix.name == 'edge'
         name: Remove the per-run web image
         run: docker rmi -f "$WEB_IMG" >/dev/null 2>&1 || true

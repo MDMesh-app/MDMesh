@@ -64,7 +64,7 @@ export type { Rule } from './Password';
 export { AppTile } from './AppTile';
 export { RelativeTime, formatRelative } from './RelativeTime';
 export { breakAfter } from './breakAfter';
-export { CopyField } from './CopyField';
+export { CopyField, CopyText } from './CopyField';
 export { useLeaveGuard } from './useLeaveGuard';
 // Not exported here, import them by path: QrPanel (pulls in `qrcode`), LocationMap (Leaflet), and the dialogs with
 // their own API calls and CSS: DeployModal, BulkModals.
@@ -73,5 +73,6 @@ export type { GridProps, GridCellProps, GridSpan } from './Grid';
 export { Skeleton, SkeletonRows, SkeletonFacts } from './Skeleton';
 export { ErrorState } from './ErrorState';
 export { Tooltip, TooltipProvider } from './Tooltip';
+export { Toggletip } from './Toggletip';
 export { Popover } from './Popover';
 export { useStickyValue } from './useStickyValue';

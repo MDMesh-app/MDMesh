@@ -12,15 +12,23 @@ const WAREHOUSE = { id: 7, name: 'Warehouse', description: 'Scanners and shared 
 const TEMPLATE = { id: 2, name: 'MIUI (Xiaomi Redmi)', kioskMode: false };
 const LOBBY = { id: 8, name: 'Lobby', kioskMode: false };
 
+const NO_DEVICES = [{ configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
+
 /**
- * The list page with `configs` (null: the list answers a 500, an HTML page as a proxy in front would); `answer` answers
- * first (a path it knows, or undefined to go on), and `user` is signed in.
+ * Renders the list page; `configs` null: the list answers a 500 (an HTML page, as a proxy in front would).
+ * `sync` is the sync summary's answer (default: no device uses Warehouse). `listed` and `synced` hold the list's and
+ * the device counts' answers until they resolve. `answer` answers first (a path it knows, or undefined to go on), and
+ * `user` is signed in.
  */
 function open(
   configs: Array<Record<string, unknown>> | null,
-  listed: Promise<void> = Promise.resolve(),
-  answer: (p: string, init?: RequestInit) => unknown = () => undefined,
-  user: AuthUser = ROLES.superAdmin,
+  {
+    listed = Promise.resolve(),
+    sync = NO_DEVICES as unknown,
+    synced = Promise.resolve(),
+    answer = (() => undefined) as (p: string, init?: RequestInit) => unknown,
+    user = ROLES.superAdmin as AuthUser,
+  } = {},
 ) {
   let list = configs ?? [];
   const fetch = stubApi((path, init) => {
@@ -37,9 +45,7 @@ function open(
     if (p.startsWith('/private/configurations/applications/')) return [];
     if (p === '/private/configurations/7') return { ...WAREHOUSE, extensions: {} };
     if (p === '/private/configurations/2') return { ...TEMPLATE, extensions: {} };
-    if (p === '/private/agent/v1/configurations/syncSummary') {
-      return [{ configurationId: 7, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
-    }
+    if (p === '/private/agent/v1/configurations/syncSummary') return sync;
     if (p.startsWith('/private/applications/search')) return [];
     return null;
   });
@@ -49,6 +55,7 @@ function open(
       await listed;
       if (!configs) return new Response('<html>Internal Server Error</html>', { status: 500 });
     }
+    if (String(input).includes('/syncSummary')) await synced;
     return base(input, init);
   });
   renderInConsole(<AppRoutes />, { path: '/configurations', user });
@@ -90,6 +97,50 @@ describe('configurations list', () => {
     expect(card.getByRole('button', { name: 'More for Warehouse' })).toBeTruthy();
   });
 
+  it('lists custom configurations by how many devices use them, then the built-ins; an unused one draws no bar', async () => {
+    const used = (configurationId: number, total: number) => ({ configurationId, total, inSync: total, outOfSync: 0, unsupported: 0, neverSeen: 0 });
+    let counted = () => {};
+    const fetch = open([TEMPLATE, LOBBY, WAREHOUSE, { id: 9, name: 'Annex', kioskMode: false }], {
+      sync: [used(2, 4), used(7, 3), used(9, 3)],
+      synced: new Promise<void>((r) => (counted = r)),
+    });
+    // The cards wait for the counts they are ordered by, so none moves once shown.
+    await waitFor(() => expect(fetch.mock.calls.some(([input]) => String(input).includes('/syncSummary'))).toBe(true));
+    expect(screen.queryByRole('list', { name: 'Configurations' })).toBeNull();
+    counted();
+    const list = await screen.findByRole('list', { name: 'Configurations' });
+    await loaded();
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
+      'Annex',
+      'Warehouse',
+      'Lobby',
+      'MIUI (Xiaomi Redmi)',
+    ]);
+    const bar = (name: string) => within(list).getByRole('article', { name }).querySelector('.v2-stack');
+    expect(bar('Warehouse')).not.toBeNull();
+    expect(bar('Lobby')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).getByText('Not used by any device yet')).toBeTruthy();
+  });
+
+  it('shows the cards after 2s while the device counts haven’t answered', async () => {
+    let counted = () => {};
+    open([LOBBY, WAREHOUSE], { synced: new Promise<void>((r) => (counted = r)) });
+    await screen.findByRole('status');
+    expect(screen.queryByRole('list', { name: 'Configurations' })).toBeNull();
+    const list = await screen.findByRole('list', { name: 'Configurations' }, { timeout: 4000 });
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Lobby', 'Warehouse']);
+    counted();
+    await loaded();
+  });
+
+  it('shows a failed load under the header, before the toolbar, as Devices does', async () => {
+    open(null);
+    const error = await screen.findByRole('alert');
+    await loaded();
+    const search = screen.getByRole('searchbox', { name: 'Search configurations' });
+    expect(error.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('tags a kiosk configuration whose exit PIN predates the 6-to-12-digit rule, and no other', async () => {
     open([
       { ...WAREHOUSE, kioskMode: true, password: '4931' },
@@ -98,9 +149,27 @@ describe('configurations list', () => {
     ]);
     const list = await screen.findByRole('list', { name: 'Configurations' });
     await loaded();
-    expect(within(within(list).getByRole('article', { name: 'Warehouse' })).getByText('Old PIN')).toBeTruthy();
-    expect(within(within(list).getByRole('article', { name: 'Lobby' })).queryByText('Old PIN')).toBeNull();
-    expect(within(within(list).getByRole('article', { name: 'Office' })).queryByText('Old PIN')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Warehouse' })).getByText('Old PIN: set a new one')).toBeTruthy();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).queryByText(/Old PIN/)).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Office' })).queryByText(/Old PIN/)).toBeNull();
+  });
+
+  it('says what to do about a PIN in the tag itself, and shows the whole description', async () => {
+    const description = 'Front desk tablets in the lobby, the café and the two meeting rooms on the first floor';
+    open([
+      { ...WAREHOUSE, kioskMode: true, password: '482139', defaultKioskPin: true, description },
+      { id: 8, name: 'Lobby', kioskMode: true, password: '' },
+    ]);
+    const list = await screen.findByRole('list', { name: 'Configurations' });
+    await loaded();
+    const warehouse = within(within(list).getByRole('article', { name: 'Warehouse' }));
+    const tag = warehouse.getByText('Default PIN: change it');
+    // Not a hover-only tooltip on a focusable tag: the words are the whole message.
+    expect(tag.closest('[tabindex="0"]')).toBeNull();
+    expect(tag.getAttribute('aria-describedby')).toBeNull();
+    expect(within(within(list).getByRole('article', { name: 'Lobby' })).getByText('No PIN: set one')).toBeTruthy();
+    const shown = warehouse.getByText(description);
+    expect(shown.hasAttribute('title')).toBe(false);
   });
 
   it('has no kind filter with one kind only', async () => {
@@ -164,7 +233,7 @@ describe('configurations list', () => {
 
   it('New configuration waits for the list, so templates arriving late still get the chooser', async () => {
     let arrive = () => {};
-    open([WAREHOUSE, TEMPLATE], new Promise<void>((r) => (arrive = r)));
+    open([WAREHOUSE, TEMPLATE], { listed: new Promise<void>((r) => (arrive = r)) });
     const button = await screen.findByRole('button', { name: 'New configuration' });
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);
@@ -260,10 +329,8 @@ describe('the Delete dialog says what still uses the configuration', () => {
   /** Warehouse and Lobby listed, Warehouse used as `usage` says, its Delete dialog open. */
   async function ask(usage: object, user?: AuthUser, configs = [WAREHOUSE, LOBBY]) {
     let now = { ...FREE, ...usage };
-    const fetch = open(
-      configs,
-      undefined,
-      (p, init) => {
+    const fetch = open(configs, {
+      answer: (p, init) => {
         if (p === USAGE) return now;
         if (p === '/private/settings/newDevices' && init?.method === 'PUT') {
           now = { ...now, newDevices: false };
@@ -272,7 +339,7 @@ describe('the Delete dialog says what still uses the configuration', () => {
         return undefined;
       },
       user,
-    );
+    });
     await screen.findByRole('link', { name: 'Warehouse' });
     await loaded();
     const { dialog } = await askDelete('Warehouse');

@@ -1,6 +1,7 @@
 // Settings' release notes come from the release feed at runtime, so only https links render as links (as the
 // release URL next to them): http, paths in the console and anything else show as their label.
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import type { UpdateStatus } from '../../api/updates';
@@ -33,7 +34,7 @@ describe('Settings release notes: links from the feed', () => {
   it('render only https links as links, in the headline, a paragraph, an item and a nested item', async () => {
     stubApi();
     const sup = { status: STATUS, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
     const notes = within((await screen.findByText(/^Headline/)).closest('.v2-relnotes') as HTMLElement);
     for (const at of ['h', 'p', 'i', 'n']) {
@@ -57,7 +58,7 @@ describe('Settings → Updates: missing security fixes', () => {
     stubApi();
     const status = { ...STATUS, current: '0.3.6', ...over } as UpdateStatus;
     const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
   };
 
@@ -100,7 +101,7 @@ describe('Settings → Updates: a release this updater cannot install', () => {
     stubApi();
     const status = { ...base, ...over } as UpdateStatus;
     const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
   };
 
@@ -147,7 +148,7 @@ describe('Settings → Updates: an unverified newer release', () => {
     stubApi();
     const status = { ...STATUS, updateAvailable: false, verified: false } as UpdateStatus;
     const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
     await screen.findByText(/its signature couldn’t be verified/);
     expect(screen.queryByText(/is the latest release/)).toBeNull();
@@ -160,7 +161,7 @@ describe('Settings → Updates: the new release’s agent', () => {
     // The updater offers 0.3.7's agent (the server runs 0.3.7); 0.3.8 is ready.
     const status = { ...STATUS, apk: { version: '0.3.7', versionCode: 307, sha256: 'a', available: true, of: 'running' } } as UpdateStatus;
     const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
     const line = await screen.findByText(/The release carries agent/);
     expect(line.textContent).toBe('The release carries agent 0.3.8. Once the server runs it, roll it out to devices.');
@@ -173,7 +174,7 @@ describe('Settings → Updates: the new release’s agent when the updater alrea
     // The running release is unknown, so the updater offers the latest release's agent (0.3.8) now.
     const status = { ...STATUS, apk: { version: '0.3.8', versionCode: 308, sha256: 'a', available: true, of: 'latest' } } as UpdateStatus;
     const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
     await screen.findByText(/is ready/);
     expect(screen.queryByText(/The release carries agent/)).toBeNull();
@@ -184,7 +185,7 @@ const render = async (over: Partial<UpdateStatus>) => {
   stubApi();
   const status = { ...STATUS, ...over } as UpdateStatus;
   const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-  renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+  renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
   await settled();
 };
 
@@ -193,7 +194,8 @@ describe('Settings → Updates: a failed update', () => {
 
   it('points to Roll back in recovery while the updater has a backup for it', async () => {
     await render({ apply, rollback: { to: '0.3.7', from: '0.3.8', takenAt: 1 } });
-    expect(await screen.findByText(/Recovery can roll back to the backup or retry/)).toBeTruthy();
+    // Roll back is all recovery offers (supervisor/recovery.html): no retry.
+    expect(await screen.findByText(/Recovery can roll it back to the backup\.( |$)/)).toBeTruthy();
   });
 
   it('does not once its own rollback used the backup (status.rollback null)', async () => {
@@ -304,7 +306,7 @@ describe('Settings → Updates: the updater updating itself', () => {
     stubApi();
     const status = over && ({ ...STATUS, ...over } as UpdateStatus);
     const sup = { status, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
-    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" />, { path: '/settings' });
+    renderInConsole(<UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />, { path: '/settings' });
     await settled();
   };
   const banner = () => screen.queryByText(/runs an updater from before 0\.7\.0/);
@@ -336,5 +338,133 @@ describe('Settings → Updates: the updater updating itself', () => {
       'The updater couldn’t update itself from 0.7.1 to 0.7.3: the supervisor 0.7.3 did not stay up; 0.7.1 was put back. ' +
         'Its log is supervisor-update.log in the install directory.',
     );
+  });
+});
+
+describe('Settings → Updates: the Update dialog', () => {
+  /** Settings as a whole, so the dialog gets the page's own rollout (`rollout`: the active one, or null). */
+  const openDialog = async (over: Partial<UpdateStatus>, rollout: object | null) => {
+    const fetch = stubApi((path) => (path.includes('/agent/v1/rollout/active') ? rollout : null));
+    const rest = fetch.getMockImplementation();
+    fetch.mockImplementation(async (input, init) =>
+      String(input).startsWith('/update/status') ? new Response(JSON.stringify({ ...STATUS, ...over })) : rest!(input, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/settings', user: ROLES.superAdmin });
+    fireEvent.click(await screen.findByRole('button', { name: 'Update server and console' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Update to MDMesh 0.3.8?' });
+    await settled();
+    return dialog;
+  };
+  const rows = (dialog: HTMLElement) =>
+    [...dialog.querySelectorAll('.v2-kv__pair')].map((p) => `${p.children[0].textContent}: ${p.children[1].textContent}`);
+  const rollout = (stage: string) => ({
+    id: 7, targetVersion: '0.3.8', packageName: 'com.mdmesh.agent', apkVersionCode: 38, stage, createdAt: 1, updatedAt: 2,
+    progress: { stage, targetVersion: '0.3.8', canary: { total: 2, updated: 1, pending: 0, outstanding: 1, ineligible: 0 }, fleet: null },
+  });
+
+  it('lists what happens, the versions, the recovery address and the notes, with focus on Cancel', async () => {
+    const dialog = await openDialog({}, null);
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Takes about 2 minutes, offline for part of it',
+      'Database backed up first',
+      'Rolls back on its own if it fails',
+      'Devices keep working and reconnect',
+    ]);
+    expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
+    // Roll back is all recovery offers (supervisor/recovery.html): no retry.
+    expect(
+      within(dialog).getByText(
+        'If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell.',
+      ),
+    ).toBeTruthy();
+    // The whole address as text, which may wrap after each "/" and "." but is never cut short like a field.
+    const address = `${window.location.origin}/recovery`;
+    const where = within(dialog).getByRole('group', { name: 'Recovery address' });
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(where.querySelector('.v2-copy__text')!.innerHTML).toBe(address.replace(/([/.])(?!$)/g, '$1<wbr>'));
+    expect(within(where).getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Full release notes ↗' }).getAttribute('href')).toBe(STATUS.release!.url);
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('copies the exact recovery address, or selects it where the clipboard is unavailable', async () => {
+    const address = `${window.location.origin}/recovery`;
+    const copied: string[] = [];
+    let allowed = true;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => (allowed ? void copied.push(t) : Promise.reject(new Error('denied'))) },
+    });
+    try {
+      const dialog = await openDialog({}, null);
+      const where = within(dialog).getByRole('group', { name: 'Recovery address' });
+      fireEvent.click(within(where).getByRole('button', { name: 'Copy' }));
+      expect(await within(where).findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(copied).toEqual([address]);
+
+      cleanup();
+      allowed = false;
+      const plain = within(await openDialog({}, null)).getByRole('group', { name: 'Recovery address' });
+      fireEvent.click(within(plain).getByRole('button', { name: 'Copy' }));
+      expect(await within(plain).findByRole('button', { name: 'Press Ctrl+C' })).toBeTruthy();
+      expect(window.getSelection()!.toString()).toBe(address);
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('names the security releases it brings and the agent rollout that runs', async () => {
+    const dialog = await openDialog({ current: '0.3.5', missedSecurity: ['0.3.6', '0.3.7'] }, rollout('canary'));
+    expect(rows(dialog)).toEqual([
+      'Version: 0.3.5 → 0.3.8',
+      'Security: Also brings security releases 0.3.6 and 0.3.7',
+      'Agent rollout: 0.3.8, Canary stage',
+    ]);
+    cleanup();
+    const fleet = await openDialog({ current: '0.3.6', missedSecurity: ['0.3.7'] }, rollout('fleet'));
+    expect(rows(fleet)).toEqual([
+      'Version: 0.3.6 → 0.3.8',
+      'Security: Also brings security release 0.3.7',
+      'Agent rollout: 0.3.8, Everyone else stage',
+    ]);
+  });
+
+  it('leaves out a rollout that has finished', async () => {
+    const dialog = await openDialog({}, rollout('done'));
+    expect(rows(dialog)).toEqual(['Version: 0.3.7 → 0.3.8']);
+  });
+
+  it.each<[string, Partial<UpdateStatus>]>([
+    ['an update starts', { apply: { phase: 'backup', fromVersion: '0.3.7', toVersion: '0.3.8', trigger: 'auto', startedAt: 1, finishedAt: null, error: null } }],
+    ['another admin has updated', { current: '0.3.8', updateAvailable: false }],
+    ['the release is gone', { latest: null, updateAvailable: false }],
+    ['the release no longer verifies', { verified: false }],
+  ])('closes when %s, and stays closed when an update is on offer again', async (_when, over) => {
+    stubApi();
+    let show = (_: Partial<UpdateStatus>) => {};
+    function Live() {
+      const [now, set] = useState<Partial<UpdateStatus>>({});
+      show = set;
+      const sup = { status: { ...STATUS, ...now } as UpdateStatus, loaded: true, reachable: true, refresh: async () => {}, setStatus: () => {}, patch: () => {} };
+      return <UpdatesSection id="updates" sup={sup} rolloutHref="#agent-rollout" rollout={null} />;
+    }
+    renderInConsole(<Live />, { path: '/settings', user: ROLES.superAdmin });
+    fireEvent.click(await screen.findByRole('button', { name: 'Update server and console' }));
+    await screen.findByRole('alertdialog');
+    act(() => show(over));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    act(() => show({}));
+    await settled();
+    expect(screen.getByRole('button', { name: 'Update server and console' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('says how long it takes, and the Updates card no longer repeats it', async () => {
+    const dialog = await openDialog({}, null);
+    expect(within(dialog).getByText(/about 2 minutes/i)).toBeTruthy();
+    // The page behind an open dialog is hidden from the accessibility tree.
+    const card = screen.getByRole('region', { name: 'Updates', hidden: true });
+    expect(card.contains(dialog)).toBe(false);
+    expect(within(card).queryByText(/about 2 minutes|backed up first/i)).toBeNull();
   });
 });

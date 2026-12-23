@@ -3,7 +3,6 @@
  */
 package com.hmdm.task;
 
-import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.persistence.mapper.UserMapper;
@@ -20,7 +19,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** At startup the server warns while the account named admin still signs in with the password admin, once seeded. */
+/** At startup the server warns while the account named admin still signs in with the password admin. */
 public class DefaultAdminPasswordCheckTest {
 
     /** MD5("admin"), as the clients send it. */
@@ -30,8 +29,6 @@ public class DefaultAdminPasswordCheckTest {
     private User admin;
     /** The shared-mode super-admin, seeded with admin's password at the time (changeset 16.01.19-16:10). */
     private User superadmin;
-    /** Whether the seed has run: only the seed fills the settings table. */
-    private boolean seeded = true;
     private DefaultAdminPasswordCheck check;
 
     @Before
@@ -40,12 +37,7 @@ public class DefaultAdminPasswordCheckTest {
         Fakes.FakeMapper<UserMapper> users = new Fakes.FakeMapper<>(UserMapper.class);
         users.answer("findByLogin", a -> "admin".equals(a[0]) ? admin : "superadmin".equals(a[0]) ? superadmin : null);
         check = new DefaultAdminPasswordCheck(new UnsecureDAO(null, users.mapper, null, null, null, null, null, null,
-                null, null, null, null, null, null, ".", 2, "com.hmdm.launcher"), new CommonDAO(null, null, null) {
-            @Override
-            public boolean isDatabaseInitialized() {
-                return seeded;
-            }
-        });
+                null, null, null, null, null, null, ".", 2, "com.hmdm.launcher"));
     }
 
     @After
@@ -68,10 +60,8 @@ public class DefaultAdminPasswordCheckTest {
     }
 
     @Test
-    public void staysQuietOnAFreshInstallsFirstBootBeforeTheSeed() {
-        // The changelog's admin/admin row is there until the installer seeds, which it does after this first boot
-        seeded = false;
-        admin = admin(CryptoUtil.getSHA1String(ADMIN_MD5 + "5YdSYHyg2U"));
+    public void staysQuietForAnUnusableAdmin() {
+        admin = admin("!unset");   // what the changelog leaves on a database no installer has seeded
         check.run();
         assertTrue(log.events().isEmpty());
     }

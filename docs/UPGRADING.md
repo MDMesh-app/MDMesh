@@ -104,8 +104,9 @@ already has `--update` can be ahead of the newest release: over an install, `--u
 older code. Wait for the next release and run it then, or pass `--allow-downgrade` to go to the release now. A clone
 still on a release branch (`release/vX.Y.Z`, squash-merged into the release) is not ahead: `--update` moves it on.
 
-From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version, and
-stops before it changes the install when it can't, with the clone left on the new release
+From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version
+(after it builds the new images), and stops before it changes the install when the build or the dump fails, with the
+clone left on the new release and `.env` still naming the version that runs
 ([where the dumps go, what to do then, and how to restore one](OPERATIONS.md#backups-and-restore)).
 The update to 0.6.0 is the first that does: it is 0.6.0's setup.sh that runs it. Don't use
 `docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the
@@ -612,6 +613,17 @@ From 0.6.x, in this order:
   ([Style an extension's pages](../web/EXTENDING.md#style-an-extensions-pages)). In the dark theme, `--elev-2` and
   `--elev-3` no longer draw a 1px ring around the surface. A floating surface with no border of its own takes
   `--elev-float` or `--elev-dialog` instead.
+- **The installers check `BASE_URL`'s host as the server does.** They refuse a new address whose host the server can't
+  use, such as `https://192.168.1.010` (a leading zero), `https://mdm.1x` (the last label starts with a digit) or
+  `https://mdm-.example.com` (a label ends in `-`), and `[` or `]` in its path. If your install already has such an
+  address, the update keeps it and shows a warning: enrolled devices use it, so leave it as it is. On a native install,
+  you can leave `BASE_URL` out when you update: the installer keeps the current one. If you pass or type an address
+  that differs from it, that one is checked as new.
+
+  A malformed IPv6 address, such as `https://[1:2]`, stops the update before the install changes: the server doesn't
+  start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and
+  `git checkout -` takes it back. Enrolled devices keep the address they have, so if this install has any, open an issue
+  before you change `BASE_URL`.
 - **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
   grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
   `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the
@@ -621,6 +633,44 @@ From 0.6.x, in this order:
   `web/src/sdk/surface.icons.txt` lists each icon's default size and the line its `strokeWidth` draws.
 
 </details>
+
+### v0.6.5
+
+**An install whose first setup never finished has no working `admin` password after this update.** Such an install
+has no saved settings and no devices. The update also ends every session and API token of its `admin` and
+`superadmin` accounts. A seeded install keeps its passwords and sessions, except an account still stored with the
+password `admin` exactly as the server first created it: that account loses the password too.
+
+To give such an install an `admin` password, run its installer again. The installer seeds the database and prints the
+new admin password:
+
+- On a from-source Docker install, run `./setup.sh` in the clone.
+- On a native install, run `sudo ./setup.sh --update --native` in the clone.
+- On a quick start that stopped before it finished, run the quick start again with `MDMESH_DIR` set to its directory,
+  as its error says ([DEPLOY.md](../DEPLOY.md#option-a--quick-start-no-clone-published-images)).
+
+Containers you started yourself on an empty database, without an installer, are in the same state: set the `admin`
+password by hand as below.
+
+The seed deletes the database's configurations, and `./setup.sh --update` and `sudo ./setup.sh --update --native`
+seed such a database as they update it. If you already use such an install, with configurations or apps you added,
+sign in as `admin` before you update, change its password and save the Settings page once: the update then keeps its
+data and that password. If it is already updated, set the `admin` password by hand instead:
+
+1. In the clone, or in a quick start's directory, run `. install/lib/db.sh; mdm_pwhash 'NEW-PASSWORD'`. It prints
+   the password's hash.
+2. Open psql. On Docker, run `docker compose exec postgres psql -U mdmesh -d mdmesh` in the install's directory. If
+   `.env` sets `DB_USER` or `DB_NAME`, use those values instead of `mdmesh`. On native, run
+   `sudo -u postgres psql -d mdmesh`.
+3. In psql, run `UPDATE users SET password = '<the hash>' WHERE login = 'admin';`.
+4. Sign in as `admin` and save the Settings page once. Until a settings row exists, every `./setup.sh` run treats the
+   database as new and seeds it again, `--update` and `--native` included.
+
+**Check the admin accounts** if an install of yours failed partway, or was made with v0.2.2 to v0.2.6
+([notes](#v022-to-v026)). Sign in once as `admin` with the password `admin`. If that works, change the password now.
+Also check that the `admin` account's email address is yours, and look under Users for accounts you didn't create.
+From 0.6.5 the server log warns at every start while `admin` or `superadmin` has the password `admin`. An install
+with devices but no saved settings keeps that password after this update.
 
 ### v0.6.4
 

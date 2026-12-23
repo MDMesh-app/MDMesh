@@ -89,21 +89,24 @@ number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
 
 ## Base URL and hostname rules
 
-The installers check `BASE_URL` before they change anything (on a native re-run after an interrupted run, possibly
+The installers check `BASE_URL` before they change the install (on a native re-run after an interrupted run, possibly
 only once the old server is stopped). The rule is an allowlist
 ([`install/lib/url.sh`](../install/lib/url.sh)):
 
 - `http://` or `https://`, in any case (stored in lowercase). The native installer takes a new `http://` one only with
   `MDMESH_ALLOW_HTTP=1`, for a lab: the agent on Android 9 and later can't reach it;
-- a host name or IPv4 address (letters, digits, `.`, `-`; no leading or trailing `.` or `-`; no `..`), or a
-  `[bracketed]` IPv6 address, then an optional `:port`;
+- a host the server can use: an IPv4 address (no leading zeros), a host name (letters, digits, `.` and `-`; each label
+  starts and ends with a letter or digit; with dots, the last one starts with a letter), or a `[bracketed]` IPv6
+  address, then an optional `:port`;
 - an optional path of letters, digits and `. _ : / + = , -`.
 
 Nothing else is accepted: no spaces, quotes, `$`, `\`, `;` or `~`, no `user@`, no `?` or `#`, and no `%` escapes.
+A re-run or an update keeps the address the install already has, with a warning, when it only breaks a rule that is new
+in 0.7.0 ([Upgrading](UPGRADING.md#version-notes)).
 
 The hostname prompts take the host alone, with an optional port, such as `mdm.example.com` or
 `mdm.example.com:8443`. In own-domain mode, Caddy also gets its certificate for that name. When you re-run
-`./setup.sh`, it checks the `BASE_URL` already in `.env` against the same rule.
+`./setup.sh`, it keeps the `BASE_URL` already in `.env`, as above.
 
 ## Agent APK trust chain
 
@@ -455,14 +458,17 @@ check-in).
 
 **Docker.** One-click updates dump the database first, and a rollback restores that dump
 ([Upgrading](UPGRADING.md#recovery-and-rollback)). From source, `./setup.sh` (and so `--update`) dumps it before it
-moves the install to another version, with the command below, to
+moves the install to another version, once the new images are built, with the command below, to
 `backups/pre-update-<time>-from-<version>.dump` in the clone: `<time>` in UTC, `<version>` the release the dump belongs
 to. The dumps are readable by their owner only, and they stay until you remove them.
+If the old server is running, it keeps running until `up` replaces it, so what it writes after the dump is not in it.
+After `scripts/pg-upgrade-18.sh` the stack is stopped, and stays so until `./setup.sh` gets through.
 A checkout without a release tag takes none: make one with the command below. A stopped postgres is started for the
-dump. setup.sh stops before it changes the install when it can't take it: when postgres doesn't start, the dump fails,
+dump. setup.sh stops before it changes the install when the build fails (then it takes no dump) or it can't take the
+dump: when postgres doesn't start, the dump fails,
 or `backups/` has less free space than the database takes (free some, or make `backups` a link to a directory on a
-larger disk). The install still runs its version, and only the clone has moved (to the new release, after `--update`):
-run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install runs. A dump by hand, at any
+larger disk). The install is still on its version, `.env` still names it, and only the clone has moved (to the new
+release, after `--update`): run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install is on. A dump by hand, at any
 time:
 
 ```bash
@@ -653,7 +659,7 @@ It never touches apt packages, your proxy or the git checkout.
 - Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android 9
   and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.
 - The admin must set a new password at first sign-in. A database the server created without an installer run has an
-  admin no password works for, until an installer (or `scripts/dev-seed.sh`) sets one.
+  admin no password works for (since 0.6.5), until an installer (or `scripts/dev-seed.sh`) sets one.
 - The legacy launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket.
 - The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, runs only
   the images they pin by digest, and answers only authorized callers (the recovery token, or the session of an admin

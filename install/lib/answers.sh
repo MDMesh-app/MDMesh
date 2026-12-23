@@ -84,8 +84,10 @@ _mdm_answers_load() {
   done
 }
 
-# _mdm_answer_check RULE: checks the value in _MDM_V by RULE. On success it may normalise _MDM_V (the value used) and
-# sets _MDM_SHOW (the value shown); otherwise it sets _MDM_WHY (empty when url.sh has already said why on stderr).
+# _mdm_answer_check RULE: checks the value in _MDM_V by RULE. A hostname or base URL may be the install's own, not known
+# yet, so it gets the rule for a current one (install/lib/url.sh); the installer checks a new one in full
+# (mdm_mode_check_answers; install-native.sh, once it has read ROOT.xml). On success it may normalise _MDM_V (the value
+# used) and sets _MDM_SHOW (the value shown); otherwise it sets _MDM_WHY (empty when url.sh has already said why on stderr).
 _mdm_answer_check() {
   local v=$_MDM_V u l d
   _MDM_WHY=''; _MDM_SHOW=$v
@@ -95,9 +97,9 @@ _mdm_answer_check() {
         proxy|3) _MDM_V=3; _MDM_SHOW=proxy ;; *) _MDM_WHY='must be tunnel, domain or proxy' ;; esac ;;
     hostname)
       u="https://$v"
-      { mdm_check_host _MDM_V && mdm_check_base_url u; } || _MDM_WHY=' ' ;;
+      { mdm_check_host _MDM_V current && mdm_check_base_url u '' current; } || _MDM_WHY=' ' ;;
     base-url)
-      mdm_check_base_url _MDM_V || _MDM_WHY=' '
+      mdm_check_base_url _MDM_V '' current || _MDM_WHY=' '
       _MDM_SHOW=$_MDM_V ;;
     tunnel-token)
       _MDM_SHOW='(hidden)'

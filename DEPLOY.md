@@ -414,8 +414,9 @@ out that commit and runs that release's setup.sh.
 - If GitHub can't be reached (a timeout, DNS, TLS or a server error, each retried twice), it stops and changes nothing.
 - It also stops on a manifest that doesn't verify (or, from before 0.5.0, names no commit) and on local changes.
 
-Before it moves the install to another version, setup.sh dumps the database to `backups/` in the clone
-([Backups and restore](docs/OPERATIONS.md#backups-and-restore)).
+Before it moves the install to another version, setup.sh builds the new images, then dumps the database to `backups/`
+in the clone ([Backups and restore](docs/OPERATIONS.md#backups-and-restore)). A failed build stops it with the install
+unchanged.
 
 ### A clone from 0.4.x
 
@@ -612,7 +613,10 @@ Delete the file once the install is done.
 
 ### A native install with no questions
 
-From a clone: `sudo MDMESH_ASSUME_YES=1 MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --update --native`.
+A fresh install, from a clone: `sudo MDMESH_ASSUME_YES=1 MDMESH_BASE_URL=https://mdm.example.com ./setup.sh --native`.
+
+To update one, run `sudo ./setup.sh --update --native`: it asks nothing and keeps the install's address, so don't pass
+one.
 
 [`install/options.json`](install/options.json) lists each answer's variable, rule, default and question, and CI checks
 it against the installers.

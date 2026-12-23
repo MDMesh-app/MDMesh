@@ -3467,4 +3467,15 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.17-users-default-admin-unset" author="lunacy" context="common">
+        <comment>A database no installer has seeded has no admin a password or an earlier sign-in opens; the installer's seed sets one</comment>
+        <sql>
+            UPDATE users SET password = '!unset', authToken = NULL, passwordResetToken = NULL
+            WHERE password = '21232f297a57a5a743894a0e4a801fc3'
+               OR (login IN ('admin', 'superadmin')
+                   AND NOT EXISTS (SELECT 1 FROM settings) AND NOT EXISTS (SELECT 1 FROM devices));
+        </sql>
+        <rollback></rollback>
+    </changeSet>
+
 </databaseChangeLog>

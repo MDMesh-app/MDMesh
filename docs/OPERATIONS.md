@@ -653,7 +653,7 @@ It never touches apt packages, your proxy or the git checkout.
 - Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android 9
   and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.
 - The admin must set a new password at first sign-in. A database the server created without an installer run has an
-  admin no password works for, until an installer (or `scripts/dev-seed.sh`) sets one.
+  admin no password works for (since 0.6.5), until an installer (or `scripts/dev-seed.sh`) sets one.
 - The legacy launcher endpoints are off by default (404). MQTT push is off; agents are woken over a WebSocket.
 - The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, runs only
   the images they pin by digest, and answers only authorized callers (the recovery token, or the session of an admin

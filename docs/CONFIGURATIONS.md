@@ -175,7 +175,7 @@ Each device shows one of these:
 |--------|---------|
 | **In sync** | The device applied the current configuration. |
 | **In sync (some settings deferred)** | Applied, but the device postponed some settings. It tries them again at the next configuration change, restart or agent update. |
-| **Applying** | The configuration is on its way, or being applied. |
+| **Applying…** | The configuration is on its way, or being applied. |
 | **Apply failed** | At least one setting failed. |
 | **Out of sync** | The device has an older version of the configuration. It applies the current one at its next check-in. |
 | **Not reported yet** | The device hasn't reported a configuration yet. |
@@ -204,7 +204,7 @@ Where to look:
   within the hour after a failure it doesn't send it again: use Retry apply.
 - **Not supported:** the device's agent or Android version can't apply that setting. Update the agent, or leave the
   setting Not managed for those devices.
-- **Applying for a long time:** the device is probably offline. It gets the configuration when it checks in.
+- **Applying… for a long time:** the device is probably offline. It gets the configuration when it checks in.
 - **An app didn't install:** use **Install configuration apps** on the device page to send every Install app again.
 
 ## Who can edit configurations

@@ -121,7 +121,7 @@ export function AppsLibrary({
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [removing, setRemoving] = useState<number | null>(null);
-  // "Used in" failed for some apps: one line says so, and stays (Retrying…) while Retry asks again, so focus stays on it.
+  // "Used in" failed for some apps: one line says so, and stays (Retrying) while Retry asks again, so focus stays on it.
   const usedInFailed = !!apps?.some((a) => usedIn[a.id] === 'error');
   const usedInLoading = !!apps?.some((a) => usedIn[a.id] === undefined);
   const [retryUsedIn, setRetryUsedIn] = useState(false);

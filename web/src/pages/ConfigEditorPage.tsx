@@ -180,7 +180,6 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!location.hash) window.scrollTo(0, 0);
     getSyncSummary().then(setSync, () => setSyncFailed(true));
   }, []);
 

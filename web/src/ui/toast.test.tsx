@@ -321,8 +321,8 @@ describe('useAttempt', () => {
       api.push('err', 'Sync failed', '');
     });
     act(() => api.save.retry());
-    act(() => api.push('ok', 'Saved', ''));
-    expect(toastTitles()).toEqual(['Upload failed', 'Sync failed', 'Saved']);
+    // Two, below the three the stack shows: a failure that stayed would be here too.
+    expect(toastTitles()).toEqual(['Upload failed', 'Sync failed']);
   });
 
   it('hands focus back to the page when the failure that goes had it', () => {

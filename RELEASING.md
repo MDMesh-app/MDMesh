@@ -50,10 +50,11 @@ release](#how-a-deployment-trusts-a-release) · [Verifying a published release](
      release is ready) can't be rendered again: towncrier refuses a version it already wrote. Move its line into the
      section by hand, under its heading, and delete the fragment.
    - **An old maint branch.** A `maint/vX.Y` cut before `changes/` existed (`maint/v0.6`) has no towncrier: edit
-     CHANGELOG.md there by hand. The script refuses a released section with an HTML comment in it.
-   - **Trim it.** Sum up the Dependabot bumps in Under the hood. Then trim it to [Writing the notes](#writing-the-notes):
-     merge the lines of one feature, drop fixes to things new in this release, and move reference detail to the docs.
-     Preview it with `release/changelog-section.sh X.Y.Z`, which warns past 120 lines.
+     CHANGELOG.md there by hand.
+   - **Trim it.** Sum up the Dependabot bumps in Under the hood. Then trim it to [Writing the
+     notes](#writing-the-notes): merge the lines of one feature, drop fixes to things new in this release, and move
+     reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`, which warns past 120 lines and
+     refuses a released section with an HTML comment in it.
    - **UPGRADING.** In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and remove the
      `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a new
      `### Unreleased`, folded the same way.
@@ -75,8 +76,9 @@ release](#how-a-deployment-trusts-a-release) · [Verifying a published release](
    empty `AWAITING_BUMP` and `BUMP_HELD`, and set `AgentProtocol.VERSION` to the highest row of
    `proto/VERSIONING.md`.
 
-   A release never ships with a protocol bump held: once the fragments are rendered, the server test `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared, since
-   no fragment announces the held version any more (t0-fast's server job runs on any change to CHANGELOG.md or
+   A release never ships with a protocol bump held: once the fragments are rendered, the server test
+   `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared, since no
+   fragment announces the held version any more (t0-fast's server job runs on any change to CHANGELOG.md or
    proto/VERSIONING.md, so it runs on a changelog-only release PR).
 3. **Review and CI.** The PR's code review, green CI, and the native install matrix on the release branch, every
    matrix job (T2; see "T2 native rig" in [docs/DEV.md](docs/DEV.md)). Pull requests run T2 only when the installers or
@@ -193,7 +195,7 @@ Liquibase refuses to start on a changed one, so their update to the release woul
 | An upload or readback | Cut rc.N+1. |
 | The publish | `gh release edit vX.Y.0-rc.N --draft=false --prerelease --latest=false -R MDMesh-app/MDMesh` publishes the draft. |
 | A published RC is missing assets | It can't be fixed (releases are immutable): cut rc.N+1. |
-| The tripwire fires | Run that `gh release edit` at once, then `gh release edit vX.Y.Z --latest` for the last release. |
+| The tripwire fires | Run the `gh release edit` from the publish row at once, then `gh release edit vX.Y.Z --latest` for the last release. |
 
 ### Patch releases
 
@@ -299,9 +301,9 @@ checks the changelog against the advisories.
 3. **`packages`.** Read-only (package read token, no secrets): pulls each pushed build by its digest and lists what it
    holds (`scripts/licenses/image-packages.sh`: every OS package with its version and source package, and the
    runtimes). The release waits for it.
-4. **`release`.** The only job with the signing secrets. It starts once those builds pass and waits for a reviewer's
-   approval in the `release` environment (setup step 4). It runs the changelog check again when it starts and just
-   before it publishes, and fails if the tag no longer points at the commit it checked out.
+4. **`release`.** The only job with the signing secrets. It starts once the `images` builds pass and waits for a
+   reviewer's approval in the `release` environment (setup step 4). It runs the changelog check again when it starts
+   and just before it publishes, and fails if the tag no longer points at the commit it checked out.
 
 ### What the `release` job does
 
@@ -534,7 +536,7 @@ The quick start verifies the same signature with `openssl` against a copy of the
 the image digests and the downloaded files' SHA-256. DEPLOY.md carries the same key in its install block (`-P`).
 T0 (`scripts/release-manifest-check.sh`) fails if either differs from `release/minisign.pub`.
 
-If you ever rotate the minisign key, update both copies (quickstart.sh, DEPLOY.md) in the same PR.
+**If you ever rotate the minisign key, update both copies (quickstart.sh, DEPLOY.md) in the same PR.**
 
 ## Verifying a published release
 

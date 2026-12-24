@@ -72,6 +72,7 @@ import {
   SkeletonFacts,
   StickySaveBar,
   Textarea,
+  useAttempt,
   useLeaveGuard,
   useToast,
 } from '../ui';
@@ -453,6 +454,7 @@ function Editor({
   crumbs: (label: string) => ReactNode;
 }) {
   const toast = useToast();
+  const saving = useAttempt(`config-save:${initial.id ?? 'new'}`);
   const intl = useIntl();
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
@@ -626,36 +628,37 @@ function Editor({
   };
 
   function requestSave() {
+    saving.retry();
     if (backgroundUploading) {
-      toast.push('err', 'Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
+      saving.fail('Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
       return;
     }
     if (!trimName(String(draft.name ?? ''))) {
       setNameError('Give the configuration a name.');
-      toast.push('err', 'Name required', 'Give the configuration a name.');
+      saving.fail('Name required', 'Give the configuration a name.');
       nameRef.current?.focus();
       return;
     }
     if (!appsReady) {
-      toast.push('err', 'Still loading', 'The assigned apps are still loading — try again in a moment.');
+      saving.fail('Still loading', 'The assigned apps are still loading — try again in a moment.');
       return;
     }
     if (pinProblem) {
-      toast.push('err', 'Check the exit PIN', pinProblem);
+      saving.fail('Check the exit PIN', pinProblem);
       focusSection('kiosk');
       document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`)?.focus({ preventScroll: true });
       return;
     }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
-      toast.push('err', intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
+      saving.fail(intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
       focusSection('enrollment');
       document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`)?.focus({ preventScroll: true });
       return;
     }
     const invalid = host.validate();
     if (invalid) {
-      toast.push('err', `Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
+      saving.fail(`Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
       focusSection(invalid.anchor);
       return;
     }
@@ -689,13 +692,13 @@ function Editor({
       const refused = extensionErrorsOf(e);
       if (refused) {
         host.showServerErrors(refused);
-        toast.push('err', 'Save failed', refused.map((r) => r.message).join(' '));
+        saving.fail('Save failed', refused.map((r) => r.message).join(' '));
         setBusy(false);
         return;
       }
       const dup = duplicateName(intl, e);
       if (dup) setNameError(dup);
-      toast.push('err', 'Save failed', dup ?? apiErrorText(e));
+      saving.fail('Save failed', dup ?? apiErrorText(e));
       setBusy(false);
     }
   }

@@ -1033,3 +1033,18 @@ describe('Extra QR parameters', () => {
     ).toBeTruthy();
   });
 });
+
+describe('a save that is tried again', () => {
+  it('takes the last try’s failure away, so it never sits above the success', async () => {
+    let taken = true;
+    open({ onPut: (body) => (taken ? new Refusal('error.duplicate.configuration') : { id: 7, ...body }) });
+    await typeDescription('Changed');
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Save failed'));
+    taken = false;
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Configuration saved'));
+    expect(toastText()).not.toContain('Save failed');
+    await settled();
+  });
+});

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider, useToast, type ToastApi } from './toast';
+import { ToastProvider, useAttempt, useToast, type ToastApi } from './toast';
 import { render } from '../test/render';
 
 const REAL_MATCH_MEDIA = Object.getOwnPropertyDescriptor(window, 'matchMedia')!;
@@ -292,5 +292,46 @@ describe('ToastProvider', () => {
     act(() => screen.getByRole('button', { name: 'Dismiss' }).focus());
     act(() => api.push('err', 'Name required', ''));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss' }));
+  });
+});
+
+describe('useAttempt', () => {
+  function renderAttempts() {
+    const api = {} as { save: ReturnType<typeof useAttempt>; upload: ReturnType<typeof useAttempt>; push: ToastApi['push'] };
+    function Page() {
+      api.save = useAttempt('save');
+      api.upload = useAttempt('upload');
+      api.push = useToast().push;
+      return <button type="button">Save</button>;
+    }
+    render(
+      <ToastProvider>
+        <Page />
+      </ToastProvider>,
+    );
+    return api;
+  }
+
+  it('takes away its own earlier failures as it starts again, and nobody else’s', () => {
+    const api = renderAttempts();
+    act(() => {
+      api.save.fail('Save failed', 'The name is taken.');
+      api.save.fail('Name required', '');
+      api.upload.fail('Upload failed', '');
+      api.push('err', 'Sync failed', '');
+    });
+    act(() => api.save.retry());
+    act(() => api.push('ok', 'Saved', ''));
+    expect(toastTitles()).toEqual(['Upload failed', 'Sync failed', 'Saved']);
+  });
+
+  it('hands focus back to the page when the failure that goes had it', () => {
+    const api = renderAttempts();
+    const save = screen.getByRole('button', { name: 'Save' });
+    save.focus();
+    act(() => api.save.fail('Save failed', ''));
+    toastNode('Save failed')!.querySelector<HTMLElement>('.t-close')!.focus();
+    act(() => api.save.retry());
+    expect(document.activeElement).toBe(save);
   });
 });

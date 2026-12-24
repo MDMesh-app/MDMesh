@@ -29,6 +29,7 @@ import {
   Input,
   Segmented,
   Stepper,
+  useAttempt,
   useToast,
 } from '../ui';
 import { EXT_SOURCES, SHA256_HEX, isBundleName, isHostedHere, type DeploySubject } from '../data/apps';
@@ -83,6 +84,7 @@ export function AppsCustom({
   onLibraryChanged: () => void;
 }) {
   const toast = useToast();
+  const uploads = useAttempt('app-upload');
   const intl = useIntl();
   const headId = useId();
   const fileErrorId = useId();
@@ -203,6 +205,7 @@ export function AppsCustom({
 
   /** Starts an upload: its signal, and progress shown from 0. */
   function startUpload(f: File) {
+    uploads.retry();
     upload.current?.abort();
     upload.current = new AbortController();
     setTried(false);
@@ -296,7 +299,7 @@ export function AppsCustom({
       }
     } catch (e) {
       if (upload.current?.signal !== options.signal) return;
-      if (!options.signal.aborted) toast.push('err', 'Upload failed', errorText(e));
+      if (!options.signal.aborted) uploads.fail('Upload failed', errorText(e));
       setFile(null);
     } finally {
       endUpload(options.signal);
@@ -350,7 +353,7 @@ export function AppsCustom({
       toast.push('ok', 'Bundle ready', canAdd ? `${splits} — added to your Library.` : `${splits}.`);
     } catch (e) {
       if (upload.current?.signal !== options.signal) return;
-      if (!options.signal.aborted) toast.push('err', 'Bundle upload failed', bundleErrorText(e));
+      if (!options.signal.aborted) uploads.fail('Bundle upload failed', bundleErrorText(e));
       setFile(null);
     } finally {
       endUpload(options.signal);

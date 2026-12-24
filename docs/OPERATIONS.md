@@ -555,13 +555,13 @@ agent, because the agent refuses a downgrade. The restore needs PostgreSQL 15 or
 3. Restore the dump from step 1, as root, with the commands under **Native** in
    [Backups and restore](#backups-and-restore). Go on only if the last line is `Restored.`; the list of dropped
    objects before it is expected.
-4. Check that this prints the previous release:
+4. If the previous release is 0.6.0 or later, check that this prints it (older installers don't write the file):
 
    ```bash
    sudo cat /etc/mdmesh/installed-version
    ```
 
-5. Restart each device that checked in after the update.
+5. Restart each device that checked in after the update, before you send it a command.
 
 Keep this order. The server brings the database up to its own release each time it starts, so a dump restored under the
 newer release is upgraded again. Step 2 writes one more dump, of the newer database: that is not the one to restore.

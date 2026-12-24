@@ -616,8 +616,6 @@ exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
-Read the notes of each release you move past, oldest first.
-
 ### Unreleased
 
 <details>
@@ -658,13 +656,12 @@ From 0.6.x, in this order:
   release's `postgres:18.x` line can be copied again.
 - **New: the edge's access log**, off until you turn it on ([OPERATIONS, Access log](OPERATIONS.md#access-log)). A
   quick start keeps the compose file it was set up with: on one from before 0.7.0, add the two `EDGE_ACCESS_LOG` lines
-  that page shows before you turn it on.
+  ([Older installs](OPERATIONS.md#older-installs)) before you turn it on.
 - **Bluetooth, USB storage, Wi-Fi settings, Screenshots and Factory reset: Not managed lifts a block.** To keep one of
   these settings blocked, choose Block, not Not managed.
 
   A block that an older agent kept after a switch to Not managed stays until you choose Allow. The exception is a
   device that updated before it received that configuration, or while that configuration still had a failed setting.
-
   Agent 0.7.0 lifts the block when it applies the configuration. On a device in kiosk, the Factory reset block stays
   until kiosk ends.
 - **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
@@ -688,8 +685,8 @@ From 0.6.x, in this order:
   Rename all but one configuration in each row it prints, on **Configurations**. From source, `./setup.sh --update`
   runs the same check and stops until you have renamed them.
 
-  So does the native installer, which leaves the server running when it stops. If the server doesn't start after an
-  update because of duplicate names, rename with SQL, then start it again:
+  The native installer runs the same check and stops too. It leaves the server running. If the server doesn't start
+  after an update because of duplicate names, rename with SQL, then start it again:
 
   ```sh
   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE configurations SET name = 'Kiosk 2' WHERE id = 31"
@@ -894,7 +891,6 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   `.env`, then, when no update or rollback is running, run
   `docker compose pull supervisor && docker compose up -d supervisor`, then apply the update from **Settings →
   Updates**. That update pins `SUPERVISOR_VERSION` to the release's supervisor by digest again.
-
   With automatic updates on (`AUTO_UPDATE=1`), do this as soon as you can: until then the old supervisor may apply the
   release itself, with its 180-second limit.
 - **The unused two-factor setting is removed.** MDMesh has no second sign-in step, so an organization whose settings
@@ -964,9 +960,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 
   Set it and run `./setup.sh` (or `./setup.sh --update`) again, before any update or rollback in the console: the
   supervisor keeps the old list until that run recreates it, and would close the ports.
-
   At the stop the clone is already on the new release, and the containers still run the old one.
-
   If the edge should give up its ports, `docker compose rm -sf caddy` and run it again (phones can't reach MDMesh
   until that run ends). With such a list, a run that ends with neither port found published says so in its last lines.
 
@@ -1016,7 +1010,6 @@ tags or publishes anything, but either may leave untagged images in your GHCR pa
   in your earlier releases' signed manifests.
 - **Arm64 runners.** The images are built for linux/amd64 and linux/arm64, each on its own runner; Arm64 on
   `ubuntu-24.04-arm`, which GitHub provides free for public repositories only.
-
   Without one, the release doesn't fail: its Arm64 `images` jobs wait for a runner that never comes, and GitHub
   cancels them after 24 hours.
 
@@ -1126,7 +1119,7 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   - **Docker (quick start and from source):** add `SERVER_JAVA_OPTS=-XX:-UseBASE64Intrinsics` to `.env` (if the line
     is already there, add the flag to its value, quoted), then run `docker compose up -d server` to recreate the
     container. A quick-start install made before v0.3.2 also needs the `JAVA_OPTS` line in its compose file
-    ([OPERATIONS](OPERATIONS.md#temporary-debug-log)).
+    ([OPERATIONS](OPERATIONS.md#older-installs)).
   - **Native:** `sudo ./setup.sh --update --native`. It sets the flag, and upgrades a JDK 17 from your distribution's
     packages when apt has a newer one. Until you can update, add the flag in a drop-in, then restart. If you already
     set `JAVA_OPTS` there, add the flag to that line, and quote the whole setting when it holds several flags
@@ -1225,7 +1218,6 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   network returns or its next check-in gets through. Check-ins are not affected.
 - **Native installer and answers.** The installer stops on a command-line option it doesn't take, instead of ignoring
   it. `REPLACE_DATA` must be `yes` or `no`, and `ASSUME_YES` `1` or `0`; empty means not set (the default).
-
   Any other value stops it before it changes anything; before 0.5.0, another `REPLACE_DATA` meant Keep and another
   `ASSUME_YES` meant ask. An answers file (`MDMESH_ANSWERS`, new in 0.5.0) must be owned by you or root and give no
   access to group or others (for example `chmod 600`). Check scripts that run the installer unattended.

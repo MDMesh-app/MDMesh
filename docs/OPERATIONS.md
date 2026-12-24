@@ -755,9 +755,9 @@ it. Write each address as Tomcat reports it: an IPv4 address as usual, an IPv6 o
 
 Two setups make every client look alike. The server logs a warning the first time it sees each one:
 
-**A proxy that isn't listed** in `proxy.addresses`, on another host or in a container on this one. Every client behind
-it shares the proxy's address limit, and 10 failed sign-ins from anyone refuse every new browser for 15 minutes (longer
-once there have been 50 in 6 hours). Browsers and addresses that signed in before keep signing in.
+**A proxy that isn't listed** in `proxy.addresses`, on another host or in a container on this one. The server
+takes the proxy for a single client, so every client behind it shares the proxy's address limit, and 10 failed sign-ins
+from anyone refuse every new browser for 15 minutes (longer once there have been 50 in 6 hours). Browsers and addresses that signed in before keep signing in.
 
 The log names each such peer: `A sign-in from <proxy> carried X-Forwarded-For, but <proxy> is not a trusted proxy`. Add
 that address to `proxy.addresses` and restart the server. The server doesn't guess that a private peer sending the

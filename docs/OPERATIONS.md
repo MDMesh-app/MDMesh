@@ -530,6 +530,44 @@ As on Docker, it prints `Restored.` when it committed; anything else means nothi
 
 The installer and uninstaller print this command next to each dump they write. To restore an uninstall dump, install
 again first.
+To undo an update, a restore alone is not enough: follow the steps below.
+
+### Going back to the previous release on native
+
+These steps put back the release you updated from, and the database as it was before the update. **Everything written to
+the database since the update is lost.** Devices enrolled since then have to be enrolled again. Devices keep the newer
+agent, because the agent refuses a downgrade. The restore needs PostgreSQL 15 or newer.
+
+1. Find the dump from before the update, and note its name:
+
+   ```bash
+   sudo ls -lt /opt/mdmesh/backups/
+   ```
+
+   After one update, it is the newest. If the installer ran more than once since you left the previous release, it is
+   the oldest dump written since then.
+2. In your clone, install the previous release. It keeps the base URL and the port:
+
+   ```bash
+   sudo git checkout vX.Y.Z && sudo ./setup.sh --native -y
+   ```
+
+3. Restore the dump from step 1, as root, with the commands under **Native** in
+   [Backups and restore](#backups-and-restore). Go on only if the last line is `Restored.`; the list of dropped
+   objects before it is expected.
+4. Check that this prints the previous release:
+
+   ```bash
+   sudo cat /etc/mdmesh/installed-version
+   ```
+
+5. Restart each device that checked in after the update.
+
+Keep this order. The server brings the database up to its own release each time it starts, so a dump restored under the
+newer release is upgraded again. Step 2 writes one more dump, of the newer database: that is not the one to restore.
+
+Step 5 is needed because the restored server gives out command numbers that those devices have already seen. Until it
+restarts, an agent skips a command whose number it has seen, and reports it as done.
 
 ## Removing a customer
 

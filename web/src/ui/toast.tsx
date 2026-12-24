@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useMediaQuery } from './useMediaQuery';
+import { MOTION_QUERY, useMediaQuery } from './useMediaQuery';
+import { LEAVE_MS } from './useExit';
 import './Toast.css';
 
 /** `warn`: it went through, but not as asked (a sync that waits for the device's next check-in). */
@@ -42,10 +43,6 @@ const VISIBLE_NARROW = 2;
 const HOVER_QUERY = '(hover: hover)';
 /** How long an announcement stays in its live region (it has been read by then; the toast stays on screen). */
 const ANNOUNCE_MS = 7000;
-/** Motion is welcome (not reduced): only then does a dismissed toast linger to animate out. */
-const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
-/** A leaving toast is gone after this even if its animation never ends (a background tab). */
-const LEAVE_MS = 400;
 
 /**
  * Toasts, bottom right, above the configuration editor's save bar. They rise in and, where motion is welcome, fade

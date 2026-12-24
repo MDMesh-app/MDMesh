@@ -91,7 +91,7 @@ function ConnectionValue({ conn, onRetry }: { conn: Connection; onRetry: () => v
     return (
       <span className="v2-settings-conn">
         <span className="v2-settings-conn__dot is-idle" aria-hidden="true" />
-        Checking…
+        Checking
       </span>
     );
   }

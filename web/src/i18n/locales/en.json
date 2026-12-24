@@ -67,7 +67,7 @@
     "defaultMessage": "Pick at least one device."
   },
   "apps.deploy.pending": {
-    "defaultMessage": "Deploying…"
+    "defaultMessage": "Deploying"
   },
   "apps.library.remove.usedIn": {
     "defaultMessage": "Used in {names}: remove it there first",
@@ -148,7 +148,7 @@
     "defaultMessage": "Stop these codes"
   },
   "configurations.delete.deleting": {
-    "defaultMessage": "Deleting…"
+    "defaultMessage": "Deleting"
   },
   "configurations.delete.devices.link": {
     "defaultMessage": "Show them on Devices"
@@ -325,7 +325,7 @@
     "defaultMessage": "Setup"
   },
   "enroll.setup.loading": {
-    "defaultMessage": "Loading the configurations…"
+    "defaultMessage": "Loading the configurations"
   },
   "enroll.setup.mobileData": {
     "defaultMessage": "mobile data"

@@ -279,7 +279,7 @@ try {
     await ctx.close();
   }
 
-  // 7. A slow first mint: "Making a code…" until it lands; a later choice's code wins over its late answer.
+  // 7. A slow first mint: "Making a code" until it lands; a later choice's code wins over its late answer.
   {
     let calls = 0;
     const { ctx, page, mints } = await open({
@@ -291,7 +291,7 @@ try {
           await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
         }),
     });
-    check('slow first mint: no code yet, "Making a code…"', (await page.locator('.v2-enroll .v2-qr__code').count()) === 0 && (await page.locator('.v2-enroll__qrwait').innerText()).includes('Making a code'));
+    check('slow first mint: no code yet, "Making a code"', (await page.locator('.v2-enroll .v2-qr__code').count()) === 0 && (await page.locator('.v2-enroll__qrwait').innerText()).includes('Making a code'));
     await page.locator('.v2-enroll .v2-qr__code').waitFor({ timeout: 5000 }).catch(() => {});
     check('slow first mint: the QR appears once it lands', (await page.locator('.v2-enroll .v2-qr__code').count()) === 1 && mints.length === 1);
     // Again, but change the configuration while the first answer is still on its way.

@@ -212,7 +212,7 @@ function CopyForm({
           disabled={!trimName(name)}
           disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
           pending={busy}
-          pendingLabel="Duplicating…"
+          pendingLabel="Duplicating"
         >
           Duplicate
         </Button>
@@ -242,7 +242,7 @@ const deleteText = defineMessages({
     defaultMessage: 'Someone who can enroll devices can stop them on Enroll.',
   },
   devicesLink: { id: 'configurations.delete.devices.link', defaultMessage: 'Show them on Devices' },
-  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting…' },
+  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting' },
 });
 
 const codesText = defineMessages<{ codes: { codes: number; until: string } }>({

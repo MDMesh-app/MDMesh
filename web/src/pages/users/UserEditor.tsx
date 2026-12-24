@@ -264,7 +264,7 @@ export function UserEditor({
             disabled={!!saveBlocked}
             disabledReason={saveBlocked}
             pending={busy}
-            pendingLabel="Saving…"
+            pendingLabel="Saving"
           >
             Save user
           </Button>

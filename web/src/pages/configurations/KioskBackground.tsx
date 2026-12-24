@@ -105,7 +105,7 @@ export function KioskBackgroundField({
         <KioskBackgroundSummary info={info} />
       ) : fileId != null ? (
         <p className="v2-kbg__state" role={error ? 'alert' : 'status'}>
-          {error ?? 'Reading the image…'}
+          {error ?? 'Reading the image'}
         </p>
       ) : legacyUrl ? (
         <p className="v2-kbg__state">
@@ -121,7 +121,7 @@ export function KioskBackgroundField({
           onClick={() => inputRef.current?.click()}
           disabled={readOnly}
           pending={uploading}
-          pendingLabel="Uploading…"
+          pendingLabel="Uploading"
         >
           {has ? 'Replace image' : 'Choose image'}
         </Button>

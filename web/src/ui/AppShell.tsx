@@ -17,7 +17,7 @@ import './AppShell.css';
 function PageSkeleton() {
   return (
     <div className="v2-pageskel" role="status">
-      <span className="v2-visually-hidden">Loading page…</span>
+      <span className="v2-visually-hidden">Loading page</span>
       <Skeleton width="180px" height="title" />
       <div className="v2-pageskel__card">
         <SkeletonRows count={6} />

@@ -110,7 +110,10 @@ export function useOverviewData(): OverviewData {
   const feedGen = useRef(0);
   const lastRun = useRef(0);
   const lastDeep = useRef(0);
-  /** Device ids of the last good list, sorted and joined: a change (enrolled, deleted) forces a full refresh. */
+  /**
+   * The last good list's devices, each with its configuration: a change (enrolled, deleted, moved to another
+   * configuration, which the answers kept in `probed` say nothing about) forces a full refresh.
+   */
   const fleetKey = useRef<string | null>(null);
   /** Last configStatus probe per device id (undefined: never probed), reused by the light refresh. */
   const probed = useRef(new Map<number, ConfigIssue | null>());
@@ -162,7 +165,7 @@ export function useOverviewData(): OverviewData {
       if (live()) setLoading(false);
     }
 
-    const key = list.map((d) => d.id).sort((a, b) => a - b).join(',');
+    const key = list.map((d) => `${d.id}:${d.configurationId}`).sort().join(',');
     const deep = force || fleetKey.current !== key || now - lastDeep.current >= DEEP_REFRESH_MS;
     fleetKey.current = key;
     if (deep) {

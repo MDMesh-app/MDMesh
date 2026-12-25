@@ -511,6 +511,7 @@ body,
       .v2-seg__opt,
       .v2-toggle,
       .v2-check,
+      .v2-ov-fresh,
       .v2-cardhead__actions > a
     ) {
     position: relative;
@@ -525,6 +526,7 @@ body,
       .v2-seg__opt,
       .v2-toggle,
       .v2-check,
+      .v2-ov-fresh,
       .v2-cardhead__actions > a
     )::after {
     content: '';

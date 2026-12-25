@@ -136,10 +136,9 @@ Before you start:
 
 - If an update stopped part way, run it again until it finishes. If it can't finish, look at what its runs printed:
   - If one of them printed `pg_dump written`, follow the steps below.
-  - If none did, this update left no dump: do only step 2, and restore nothing.
-  - Don't go back if the server started between a run that reached `Tomcat 9 + app deploy` and the first
-    `pg_dump written`, for example because the host restarted. The newer release may then have upgraded the database
-    before any dump. Get the update to finish instead.
+  - If none did, the update changed nothing in the install: the old release is still there, so there is nothing to go
+    back from. If its server is stopped, start it with `sudo systemctl start mdmesh-server`. If the installer said the
+    server lacks the new database password, do step 2 instead, and restore nothing.
 - The restore needs PostgreSQL 15 or newer.
 
 1. Find the dump from before the update, and note its name:

@@ -481,12 +481,11 @@ public class AgentResource {
                 if (!ALLOWED_RESULT_STATUS.contains(result.getStatus())) {
                     continue;
                 }
-                Integer commandId = parseCommandId(result.getCommandId());
+                Integer commandId = reportedCommand(deviceNumber, result.getCommandId());
                 if (commandId == null) {
                     continue;
                 }
-                // Ownership is enforced inside the UPDATE's WHERE (id + deviceNumber) — no
-                // per-result pre-SELECT needed on the hot path.
+                // Ownership is enforced inside the UPDATE's WHERE too (id + deviceNumber).
                 String status = result.getStatus();
                 String detail = withoutNul(result.getDetail());
                 if (detail != null && detail.length() > MAX_RESULT_DETAIL_CHARS) {
@@ -874,7 +873,7 @@ public class AgentResource {
     private com.hmdm.rest.json.agent.AgentCommand toWire(AgentCommand stored) {
         com.hmdm.rest.json.agent.AgentCommand wire = new com.hmdm.rest.json.agent.AgentCommand();
         wire.setProtocolVersion(AgentProtocol.VERSION);
-        wire.setCommandId(stored.getId() == null ? null : String.valueOf(stored.getId()));
+        wire.setCommandId(wireId(stored));
         wire.setType(stored.getType());
         wire.setRequiresCapability(stored.getRequiresCapability());
         if (stored.getCreatedAt() != null) {
@@ -882,6 +881,31 @@ public class AgentResource {
         }
         wire.setPayload(parsePayload(stored.getPayload()));
         return wire;
+    }
+
+    /**
+     * The command's id for the device: its row id and creation time. A restored database hands out the same row ids
+     * again, and an agent skips a command whose id it has seen.
+     */
+    static String wireId(AgentCommand stored) {
+        return stored.getCreatedAt() == null ? String.valueOf(stored.getId())
+                : stored.getId() + "-" + stored.getCreatedAt();
+    }
+
+    /**
+     * The row id of the device's command that {@code commandId} names, or null when this database doesn't hold it (a
+     * result from before a restore). A server before 0.7.0 sent the bare row id: it names a command already delivered,
+     * never one still pending.
+     */
+    private Integer reportedCommand(String deviceNumber, String commandId) {
+        Integer id = parseCommandId(commandId.split("-", 2)[0]);
+        AgentCommand stored = id == null ? null : commandDAO.findByDeviceAndId(deviceNumber, id);
+        if (stored != null && (commandId.equals(wireId(stored))
+                || commandId.equals(String.valueOf(id)) && !"pending".equals(stored.getStatus()))) {
+            return id;
+        }
+        logger.info("Device {} reported a command this database doesn't hold ({}): ignored", deviceNumber, id);
+        return null;
     }
 
     private static JsonNode parsePayload(String payload) {

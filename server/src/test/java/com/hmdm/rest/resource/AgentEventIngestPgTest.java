@@ -70,6 +70,7 @@ import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -534,7 +535,7 @@ public class AgentEventIngestPgTest {
                     queueCommand();
                     AgentCheckInRequest req = checkinWithState(null, 73);
                     AgentCommandResult result = new AgentCommandResult();
-                    result.setCommandId(value("id", "agentCommand"));
+                    result.setCommandId(value("id || '-' || createdAt", "agentCommand"));
                     result.setStatus("accepted");
                     req.setResults(Collections.singletonList(result));
                     f.setAccessible(true);
@@ -714,6 +715,74 @@ public class AgentEventIngestPgTest {
         return new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null, dao, reconciler,
                 new AppReconciler(null, null, null, null), new AgentCheckInLimitsTest.NoopRequeuer(), hashes,
                 new KioskLockoutAlert(null, null, null), null);
+    }
+
+    /** One check-in with these results (each {@code <commandId>:<status>}); returns the ids of the commands it got. */
+    private static List<String> checkinReporting(String... results) {
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+        List<AgentCommandResult> list = new ArrayList<>();
+        for (String r : results) {
+            AgentCommandResult result = new AgentCommandResult();
+            result.setCommandId(r.split(":")[0]);
+            result.setStatus(r.split(":")[1]);
+            list.add(result);
+        }
+        req.setResults(list);
+        Response r = checkin(req);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        assertEquals(results.length, (int) ((AgentCheckInResponse) r.getData()).getResultsAccepted());
+        List<String> ids = new ArrayList<>();
+        ((AgentCheckInResponse) r.getData()).getCommands().forEach(c -> ids.add(c.getCommandId()));
+        return ids;
+    }
+
+    /** Leaves the database as restoring a dump from before the first command does: no rows, the row ids start again. */
+    private static void restoreToBeforeTheFirstCommand() throws Exception {
+        sql("TRUNCATE " + schema + ".agentCommand RESTART IDENTITY");
+    }
+
+    @Test
+    public void aCommandAfterARestoreHasAnIdNoDeviceHasSeen() throws Exception {
+        restoreToBeforeTheFirstCommand();
+        command("device.lock", null, "pending", 60_000L);
+        List<String> before = checkinReporting();
+        restoreToBeforeTheFirstCommand();
+        command("device.reboot", null, "pending", 0L);
+        List<String> after = checkinReporting();
+
+        assertEquals("the row id repeats", "1", value("id", "agentCommand"));
+        assertEquals(1, before.size());
+        assertEquals(1, after.size());
+        assertNotEquals(before, after);
+        assertEquals(value("id || '-' || createdAt", "agentCommand"), after.get(0));
+        checkinReporting(after.get(0) + ":done");
+        assertEquals("its own result closes it", "done", value("status", "agentCommand"));
+    }
+
+    @Test
+    public void aResultFromBeforeARestoreLeavesTheNewCommandAlone() throws Exception {
+        for (boolean serverBefore070 : new boolean[]{false, true}) {
+            restoreToBeforeTheFirstCommand();
+            command("device.lock", null, "pending", 60_000L);
+            String old = serverBefore070 ? "1" : checkinReporting().get(0);
+            restoreToBeforeTheFirstCommand();
+            command("device.wipe", null, "pending", 0L);
+
+            assertEquals("the new command still goes out: " + old, 1, checkinReporting(old + ":done").size());
+            assertEquals(old, "delivered", value("status", "agentCommand"));
+        }
+    }
+
+    @Test
+    public void aResultWithTheBareIdOfAnOlderServerStillCloses() throws Exception {
+        // Delivered before the update to 0.7.0, reported after it; one the server gave up on meanwhile counts too.
+        for (String status : new String[]{"delivered", "expired"}) {
+            emptyTables();
+            command("app.install", null, status, 60_000L);
+            assertEquals(status, Collections.emptyList(), checkinReporting(value("id", "agentCommand") + ":done"));
+            assertEquals(status, "done", value("status", "agentCommand"));
+        }
     }
 
     /** A command row as the console queues it, {@code ageMillis} old; {@code status} as given. */

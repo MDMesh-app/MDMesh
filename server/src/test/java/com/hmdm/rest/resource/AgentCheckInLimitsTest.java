@@ -80,6 +80,12 @@ public class AgentCheckInLimitsTest {
         @Override public String getDeviceSecretHash(String n) { return CryptoUtil.getSHA256String(SECRET); }
         int lastSeenStamps;
         @Override public void touchLastUpdate(String n) { lastSeenStamps++; }
+        @Override public AgentCommand findByDeviceAndId(String n, Integer id) {
+            AgentCommand c = new AgentCommand();
+            c.setId(id);
+            c.setStatus("delivered");
+            return c;
+        }
         /** Set: the database fails a result's write with this SQL state. */
         String resultWriteFails;
         @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {

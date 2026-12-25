@@ -322,6 +322,18 @@ describe('Devices, answers that fail or come late', () => {
     expect(statusCounts()).toEqual(['4', '1', '2', '1']);
   }, SLOW);
 
+  it('announces a late answer in the line itself, so a selection’s count stays the page’s one status', async () => {
+    const api = fleetApi({ devices: () => FLEET.slice(0, 2), hold: /configStatus/ });
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    await main().findByRole('link', { name: /Fine/ }, LOAD);
+    await waitFor(() => expect(strip().textContent).toBe('Checking which need attention'), LOAD);
+    api.release();
+    await settled();
+    expect(within(strip()).getByText('None need attention').getAttribute('aria-live')).toBe('polite');
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select D-1' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('1 selected'), LOAD);
+  }, SLOW);
+
   it('says it couldn’t check when no online device’s answer came', async () => {
     fleetApi({ devices: () => FLEET.slice(1), fails: /configStatus/ });
     renderInConsole(<AppRoutes />, { path: '/devices' });

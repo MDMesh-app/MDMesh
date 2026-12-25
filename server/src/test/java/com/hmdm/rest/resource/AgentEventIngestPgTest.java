@@ -785,13 +785,49 @@ public class AgentEventIngestPgTest {
         }
     }
 
-    /** A command row as the console queues it, {@code ageMillis} old; {@code status} as given. */
+    /** It ended before any check-in took it, so a bare id with its row id is another command's, from before a restore. */
+    @Test
+    public void aBareIdDoesNotCloseACommandThatExpiredWaiting() throws Exception {
+        command("device.lock", null, "pending", 2L * 60L * 60L * 1000L);
+        assertEquals("too old to go out", Collections.emptyList(), checkinReporting());
+        assertEquals("expired", value("status", "agentCommand"));
+
+        checkinReporting(value("id", "agentCommand") + ":done");
+        assertEquals("expired", value("status", "agentCommand"));
+    }
+
+    /** As above, for an install a newer one replaced. */
+    @Test
+    public void aBareIdDoesNotCloseAnInstallThatWasReplacedWaiting() throws Exception {
+        AgentCommand first = install(1);
+        install(2);
+        assertEquals("expired", commandValue("status", first));
+
+        checkinReporting(first.getId() + ":done");
+        assertEquals("expired", commandValue("status", first));
+        assertEquals(AgentCommandDAO.SUPERSEDED_INSTALL, commandValue("detail", first));
+    }
+
+    /** Queues an install as the console does; the device doesn't report what it requires, so it stays pending. */
+    private static AgentCommand install(int versionCode) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(AgentCheckInLimitsTest.DEVICE);
+        cmd.setType("app.install");
+        cmd.setRequiresCapability("app.install");
+        cmd.setPayload("{\"packageName\":\"com.example.app\",\"versionCode\":" + versionCode + "}");
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(System.currentTimeMillis());
+        assertTrue(injector.getInstance(AgentCommandDAO.class).insertNewestInstall(cmd));
+        return cmd;
+    }
+
+    /** A command row as the console queues it, {@code ageMillis} old; one not pending was delivered at once. */
     private static void command(String type, String requires, String status, long ageMillis) throws Exception {
         long at = System.currentTimeMillis() - ageMillis;
         sql("INSERT INTO " + schema + ".agentCommand (deviceNumber, type, requiresCapability, status, createdAt, "
                 + "deliveredAt) VALUES ('" + AgentCheckInLimitsTest.DEVICE + "', '" + type + "', "
                 + (requires == null ? "NULL" : "'" + requires + "'") + ", '" + status + "', " + at + ", "
-                + ("delivered".equals(status) ? at : "NULL") + ")");
+                + ("pending".equals(status) ? "NULL" : at) + ")");
     }
 
     @Test

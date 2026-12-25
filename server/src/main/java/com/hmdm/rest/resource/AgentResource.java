@@ -473,6 +473,7 @@ public class AgentResource {
                 results = results.subList(0, MAX_RESULTS_PER_CHECKIN);
             }
             resultsAccepted = results.size();
+            int unmatched = 0;
             for (AgentCommandResult result : results) {
                 if (result == null || result.getCommandId() == null || result.getStatus() == null) {
                     continue;
@@ -483,6 +484,7 @@ public class AgentResource {
                 }
                 Integer commandId = reportedCommand(deviceNumber, result.getCommandId());
                 if (commandId == null) {
+                    unmatched++;
                     continue;
                 }
                 // Ownership is enforced inside the UPDATE's WHERE too (id + deviceNumber).
@@ -504,6 +506,10 @@ public class AgentResource {
                     logger.info("Device {} reported its wipe (command {}) {}: no longer marked wiped",
                             deviceNumber, commandId, status);
                 }
+            }
+            if (unmatched > 0) {
+                logger.info("Device {}: ignored {} result(s) for commands this database never delivered to it (from "
+                        + "before a restore?)", deviceNumber, unmatched);
             }
         }
 
@@ -893,19 +899,17 @@ public class AgentResource {
     }
 
     /**
-     * The row id of the device's command that {@code commandId} names, or null when this database doesn't hold it (a
-     * result from before a restore). A server before 0.7.0 sent the bare row id: it names a command already delivered,
-     * never one still pending.
+     * The row id of the device's command that {@code commandId} names, or null when it names none (a result from
+     * before a restore). A server before 0.7.0 sent the bare row id: it names only a command that was delivered. After
+     * a restore that can still be a new command, when the device sends the old result again after the check-in that
+     * delivered the new one (that response was lost, say).
      */
     private Integer reportedCommand(String deviceNumber, String commandId) {
         Integer id = parseCommandId(commandId.split("-", 2)[0]);
         AgentCommand stored = id == null ? null : commandDAO.findByDeviceAndId(deviceNumber, id);
-        if (stored != null && (commandId.equals(wireId(stored))
-                || commandId.equals(String.valueOf(id)) && !"pending".equals(stored.getStatus()))) {
-            return id;
-        }
-        logger.info("Device {} reported a command this database doesn't hold ({}): ignored", deviceNumber, id);
-        return null;
+        boolean named = stored != null && (commandId.equals(wireId(stored))
+                || commandId.equals(String.valueOf(id)) && stored.getDeliveredAt() != null);
+        return named ? id : null;
     }
 
     private static JsonNode parsePayload(String payload) {

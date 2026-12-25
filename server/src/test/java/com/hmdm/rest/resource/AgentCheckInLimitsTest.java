@@ -84,6 +84,7 @@ public class AgentCheckInLimitsTest {
             AgentCommand c = new AgentCommand();
             c.setId(id);
             c.setStatus("delivered");
+            c.setDeliveredAt(1L);
             return c;
         }
         /** Set: the database fails a result's write with this SQL state. */

@@ -124,15 +124,17 @@ As on Docker, it prints `Restored.` when it committed; anything else means nothi
 #### Commands after a restore
 
 A command that was still waiting for its device in the backup is sent again if it is less than an hour old, even if the
-device already ran it. So a reboot or a lock sent just before an update can run a second time.
+device already ran it. So a reboot or a lock sent just before an update can run a second time. A device that was wiped
+and has enrolled again isn't wiped a second time: enrolling gave it a new record, without the old one's commands.
 
-**When the restored server runs 0.7.0 or later**, nothing else is needed: it runs every new command, whatever agent
-version the device has.
+**When the restored server runs 0.7.0 or later**, nothing else is needed: devices run every new command, whatever their
+agent version.
 
 **When it runs 0.6.x or older**, a device can skip a new command and report it done. The server numbers its commands on
 from the backup, and an agent ignores a number it has already seen from a server before 0.7.0. So if an older server
-sent commands after the backup was taken, restart the devices that were online then, and send commands only once they
-have checked in again. Commands that 0.7.0 or later sent don't count: their ids are different.
+sent commands after the backup was taken, restart the devices that were online then by hand (a Reboot from the console
+can be skipped too), and send commands only once they have checked in again. Commands that 0.7.0 or later sent don't
+count: their ids are different.
 
 ### Server logs
 

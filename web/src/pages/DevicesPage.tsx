@@ -902,8 +902,9 @@ export function DevicesPage() {
         aria-label="Needs attention"
         icon={found || check === 'failed' ? <IconWarning /> : <IconDevices />}
       >
-        <div className="v2-notice__row" role="status">
-          <span className="v2-devices-attn__title">
+        <div className="v2-notice__row">
+          {/* Read out as it changes; not a second role=status beside the selection's count. */}
+          <span className="v2-devices-attn__title" aria-live="polite">
             {found ? needAttention(attentionText) : intl.formatMessage(lateText())}
           </span>
           {found ? (

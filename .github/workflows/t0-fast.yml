@@ -4,12 +4,13 @@
 # reproduce that old workflow's steps and commands exactly; project-specific comments
 # from the old workflows are copied along with the commands they explain. A fourth entry,
 # supervisor, builds the updater/recovery supervisor image and runs its unit tests plus
-# scripts/supervisor-smoke.sh against it (the compose-shaped start guard for #27). A fifth, edge,
-# runs scripts/edge-check.sh: the Caddyfile in every hosting mode under the web image's own caddy, its /healthz
+# scripts/supervisor-smoke.sh against it (the compose-shaped start guard for #27).
+# The edge-host job runs scripts/edge-check.sh: the Caddyfile in every hosting mode under the web image's own caddy, its /healthz
 # routes against stub upstreams, plus `docker compose config` for every compose file/overlay/profile combination; then
 # it builds the web image (docker/web.Dockerfile), which nothing else builds before a release. When the installers change,
-# the edge entry also checks that quickstart.sh's inline BASE_URL check and answers functions are still install/lib's,
-# byte for byte, and that install/options.json (the installers' answers contract) matches the scripts. The arm64 job
+# it also checks that quickstart.sh's inline BASE_URL check and answers functions are still install/lib's,
+# byte for byte, and that install/options.json (the installers' answers contract) matches the scripts,
+# and edge-installers runs the installer suites in containers; the required check `edge` passes when both do. The arm64 job
 # builds the three release images on GitHub's Arm runner when docker/**, .dockerignore or the server's JVM flags (and
 # their check) change, and on the kit's fail-closed paths (lockfiles such as web/package-lock.json, .github/**); not on other source changes.
 name: t0-fast
@@ -67,7 +68,7 @@ jobs:
             # server image's server.xml edit.
             # Source changes alone don't trigger the arm64 job.
             images: docker/**, .dockerignore, install/tomcat-setenv.sh, install/tomcat-server.sed, scripts/server-jvm-check.sh
-            # The installer scripts, and the signed manifest they and the supervisor read. Only the edge entry's cheap
+            # The installer scripts, and the signed manifest they and the supervisor read. In edge-host only the cheap
             # quickstart.sh checks run on these, not its image work. README.md and DEPLOY.md carry the install commands
             # release-manifest-check.sh checks, docs/UPGRADING.md the PostgreSQL 18 one, and docs/TESTING-RC.md the
             # native release candidate one. setup.sh sources
@@ -86,23 +87,16 @@ jobs:
     name: ${{ matrix.name }}
     needs: paths
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    # edge: the installer suites in containers and the apt-lock cases install packages from the distributions'
-    # mirrors (2 to 8 minutes, by the mirrors' day), then edge-check builds a web image: 15 minutes was cut off.
-    timeout-minutes: ${{ matrix.name == 'edge' && 30 || 15 }}
-    # The supervisor and edge entries' image tags, each defined once for its build step and its cleanup step. Per run:
+    timeout-minutes: 15
+    # The supervisor entry's image tag, defined once for its build step and its cleanup step. Per run:
     # on a daemon shared by several runners (vars.CI_RUNNER) a fixed tag lets concurrent runs retag each other's image,
     # so a run could smoke another PR's build.
     env:
       SUP_IMG: mdmesh-supervisor:ci-${{ github.run_id }}-${{ github.run_attempt }}
-      WEB_IMG: mdmesh-web:ci-${{ github.run_id }}-${{ github.run_attempt }}
-      # The Ubuntu containers' apt mirrors: on a GitHub-hosted runner, Azure's (next to it) or the public archive, the
-      # faster before each container (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough (30 to 200 kB/s)
-      # to run the edge entry's Ubuntu suites into the timeout.
-      MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/' || '' }}
     strategy:
       fail-fast: false
       matrix:
-        name: [server, web, agent, supervisor, edge]
+        name: [server, web, agent, supervisor]
     # PostgreSQL for the server entry's database-backed tests (AgentEnrollmentTransactionTest: the enroll transaction,
     # its row locks and rollback). The same major version as docker-compose.yml. An empty image skips the service, so
     # it starts only for the server entry, and only when the server paths changed (when its steps run). Published on a
@@ -242,13 +236,24 @@ jobs:
         name: Remove the per-run supervisor image
         run: docker rmi -f "$SUP_IMG" >/dev/null 2>&1 || true
 
+  # The required check `edge` is the last of these three jobs. The other two hold its checks, apart only so that they
+  # run at the same time: the installer suites in containers took most of a 17-minute job.
+  edge-host:
+    needs: paths
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    env:
+      # Per run, as SUP_IMG above.
+      WEB_IMG: mdmesh-web:ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # --- edge: the Cloudflare-mode Caddyfile break (empty ACME_EMAIL) shipped because nothing parsed it. Validates
       # docker/Caddyfile in every hosting mode with the caddy image web.Dockerfile builds FROM, and every compose combo;
       # then checks /healthz and /healthz/supervisor report their upstream's health (503, never the SPA's 200). ---
       # quickstart.sh carries a verbatim copy of install/lib/url.sh's, answers.sh's, modes.sh's, stack.sh's and supervisor/mode-guard.sh's functions (the region
       # between each file's ">>> <name> functions" and "<<< <name> functions" markers): it runs from main but fetches
       # install/lib from the release it installs, which may predate them (see quickstart.sh). Fail when the copies differ.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
         name: quickstart.sh's BASE_URL check, answers and hosting-mode functions match install/lib
         run: |
           rc=0
@@ -267,7 +272,7 @@ jobs:
           exit "$rc"
       # The native installer's Tomcat moves with the server image's (a Dependabot bump of the image goes red here until
       # TOMCAT_VER and TOMCAT_SHA follow it; CONTRIBUTING.md, "Native Tomcat"), and a new TOMCAT_VER has a new SHA-512.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
         name: Native Tomcat pin matches the server image
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -285,59 +290,40 @@ jobs:
       # answers runs without asking. Dry runs only (MDMESH_DRY_RUN=1), in a temporary copy: nothing is installed.
       # minisign: the installer suites sign their own release fixtures (installer-answers, setup-update), and the
       # manifest contract checks a signature.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
         name: Installer test tools (minisign)
         run: command -v minisign >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq minisign; }
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
-        name: Installer answers contract (install/options.json)
-        run: tests/installer-answers/run.sh
-      # The signed manifest's contract: release/build-manifest.sh writes it; quickstart.sh's own verification functions
-      # (signature, image digests, file hashes) and supervisor/lib.js read it; its key copy matches release/minisign.pub.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
-        name: Release manifest contract (build-manifest.sh, quickstart.sh, supervisor)
-        run: scripts/release-manifest-check.sh
       # `./setup.sh --update` (source and native installs move to the newest signed release tag) against a fixture
       # origin with releases signed by a throwaway key: unsigned, foreign-key, replayed, retargeted or dirty is refused.
       # Clones in a temporary directory, curl and docker stubbed: nothing is installed. Needs minisign (installed above).
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
-        name: setup.sh --update (signed release tags)
-        run: tests/setup-update/run.sh
+      # The two suites share nothing (each works in its own mktemp directory), so they run at the same time.
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+        name: Installer answers contract (install/options.json) and setup.sh --update (signed release tags)
+        run: tests/lib/at-once.sh tests/installer-answers/run.sh tests/setup-update/run.sh
+      # The signed manifest's contract: release/build-manifest.sh writes it; quickstart.sh's own verification functions
+      # (signature, image digests, file hashes) and supervisor/lib.js read it; its key copy matches release/minisign.pub.
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+        name: Release manifest contract (build-manifest.sh, quickstart.sh, supervisor)
+        run: scripts/release-manifest-check.sh
       # The T2 rig's Maven repository seed and save (tests/native/lib/host.sh) against a docker stub: a failed copy or
       # cleanup leaves the cache and writes no marker (so CI uploads nothing), and never fails a passing run. And its
       # release-APK check: only GitHub's rate limit or its CDN's HTTP 618 turns a failed fetch into a skip.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).native)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).native)
         name: T2 rig helpers
         run: |
           tests/native/m2-cache-test.sh
           tests/native/apk-check-test.sh
       # T1's secret canary on logs of its own, with fake values: a planted secret is named, never shown.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).canary)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).canary)
         name: Secret canary test
         run: tests/secret-canary/run.sh
-      # Both installer suites again with the tools of the distributions the installers support, not the runner's: mawk
-      # (Debian 12's 1.3.4-20200120 has no regex intervals), and busybox's awk. Throwaway containers (--rm), unprivileged,
-      # the checkout mounted read-only.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
-        name: Installer suites on Debian 12, Ubuntu 24.04 and busybox awk
-        run: |
-          tests/installer-answers/in-container.sh debian:12
-          tests/installer-answers/in-container.sh ubuntu:24.04
-          tests/installer-answers/in-container.sh debian:12 busybox-awk
-      # The installers' apt-get while another apt run holds apt's locks (a new VM's first-boot apt-daily, say): it waits,
-      # then refreshes and installs; held past the wait, it stops saying so. Throwaway root containers (--rm), starting
-      # with only git and empty package lists.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
-        name: Installer apt-get under a held apt lock (Debian 12, Ubuntu 24.04)
-        run: |
-          tests/apt-lock/run.sh debian:12
-          tests/apt-lock/run.sh ubuntu:24.04
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
         name: Caddyfile modes + compose overlays
         run: scripts/edge-check.sh
       # The third-party images both compose files run (every profile) are the same, each tag@sha256:<index digest>
       # (Dependabot keeps them so), and each index holds one image per platform the release publishes (release.yml's
       # PLATFORMS): a floating tag runs other bytes on another day, a one-platform digest runs amd64 bytes on Arm64.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
         name: Third-party images pinned by index digest
         run: |
           set -o pipefail
@@ -356,7 +342,7 @@ jobs:
           done
       # scripts/pg-upgrade-18.sh moves a quick start's compose file to docker-compose.release.yml's postgres service (the
       # region between its "postgres service" markers); docker-compose.yml keeps a verbatim copy. Fail when they differ.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
         name: Both compose files run the same postgres service
         run: |
           pg() { sed -n '/^  # >>> postgres service >>>/,/^  # <<< postgres service <<<$/p' "$1"; }
@@ -369,16 +355,79 @@ jobs:
       # The web image release.yml publishes: the SPA build, the pinned caddy and web-entrypoint.sh, from the build context
       # .dockerignore shapes. A Caddy pin, a Dockerfile or a .dockerignore change that breaks it would otherwise first
       # fail in a release.
-      - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
+      - if: (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
         name: Build the web image
         run: docker build -f docker/web.Dockerfile -t "$WEB_IMG" .
-      # After a timeout too: a mirror that turned slow during a container shows here.
-      - if: always() && matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
-        name: Ubuntu mirror speeds at the end
-        run: tests/lib/pick-ubuntu-mirror.sh ubuntu
-      - if: always() && matrix.name == 'edge'
+      - if: always()
         name: Remove the per-run web image
         run: docker rmi -f "$WEB_IMG" >/dev/null 2>&1 || true
+
+  # The installer suites that need a container. The mirrors decide how long they take (2 to 8 minutes for a package
+  # install on a slow day).
+  edge-installers:
+    name: edge-installers (${{ matrix.part }})
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      # The Ubuntu containers' apt mirrors: on a GitHub-hosted runner, Azure's (next to it) or the public archive, the
+      # faster before each container (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough (30 to 200 kB/s)
+      # to run the edge entry's Ubuntu suites into the timeout.
+      MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # apt-lock measures how long the installers wait for a lock, so it has a runner of its own.
+        part: [distros, apt-lock]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # Both installer suites again with the tools of the distributions the installers support, not the runner's: mawk
+      # (Debian 12's 1.3.4-20200120 has no regex intervals), and busybox's awk. Throwaway containers (--rm), unprivileged,
+      # the checkout mounted read-only.
+      - if: matrix.part == 'distros'
+        name: Installer suites on Debian 12, Ubuntu 24.04 and busybox awk
+        run: |
+          tests/lib/at-once.sh \
+            "tests/installer-answers/in-container.sh debian:12" \
+            "tests/installer-answers/in-container.sh ubuntu:24.04" \
+            "tests/installer-answers/in-container.sh debian:12 busybox-awk"
+      # The installers' apt-get while another apt run holds apt's locks (a new VM's first-boot apt-daily, say): it waits,
+      # then refreshes and installs; held past the wait, it stops saying so. Throwaway root containers (--rm), starting
+      # with only git and empty package lists.
+      - if: matrix.part == 'apt-lock'
+        name: Installer apt-get under a held apt lock (Debian 12, Ubuntu 24.04)
+        run: |
+          tests/lib/at-once.sh \
+            "tests/apt-lock/run.sh debian:12" \
+            "tests/apt-lock/run.sh ubuntu:24.04"
+      # After a timeout too: a mirror that turned slow during a container shows here.
+      - if: always()
+        name: Ubuntu mirror speeds at the end
+        run: tests/lib/pick-ubuntu-mirror.sh ubuntu
+
+  # Branch protection requires a check named `edge`: keep the name, and add any new edge job to `needs`. It always runs,
+  # because GitHub counts a skipped required check as passed. A part may be skipped only when `paths` said so.
+  edge:
+    needs: [paths, edge-host, edge-installers]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Every edge check passed
+        env:
+          PATHS: ${{ needs.paths.result }}
+          HOST: ${{ needs.edge-host.result }}
+          INSTALLERS: ${{ needs.edge-installers.result }}
+          INSTALLERS_NEEDED: ${{ needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers) }}
+        run: |
+          echo "paths: $PATHS, edge-host: $HOST, edge-installers: $INSTALLERS (needed: $INSTALLERS_NEEDED)"
+          [ "$PATHS" = success ] && [ "$HOST" = success ] || { echo "::error::an edge check did not pass"; exit 1; }
+          case "$INSTALLERS_NEEDED/$INSTALLERS" in
+            */success | false/skipped) ;;
+            *) echo "::error::the installer suites did not pass"; exit 1 ;;
+          esac
 
   # A released CHANGELOG.md section is its tag's notes: a PR may add one (a release, a patch merged forward) but not
   # change one, so a line that a merge put under a released version fails here, as does a line under Unreleased (it

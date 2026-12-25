@@ -191,3 +191,23 @@ describe('Custom APK upload', () => {
     expect(posted(api, '/applications/android')).toHaveLength(0);
   });
 });
+
+describe('an upload that is tried again', () => {
+  it('takes the last try’s failure away, so it never sits above the success', async () => {
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner.apk' }));
+    const answer = api.getMockImplementation()!;
+    let refuse = true;
+    api.mockImplementation((input, init) => {
+      if (refuse && String(input).endsWith('/web-ui-files')) return Promise.resolve(new Response('', { status: 500 }));
+      if (String(input).endsWith('/applications/android')) return Promise.resolve(Response.json({ status: 'OK', data: { id: 7 } }));
+      return answer(input, init);
+    });
+    const titles = () => toasts().map((t) => t.querySelector('.t-title')?.textContent);
+    await drop('scanner.apk');
+    await waitFor(() => expect(titles()).toEqual(['Upload failed']));
+    refuse = false;
+    await drop('scanner.apk');
+    await waitFor(() => expect(titles()).toEqual(['APK ready']), { timeout: 10_000 });
+    await settled();
+  });
+});

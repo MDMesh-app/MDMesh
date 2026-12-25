@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { Outlet, useLocation, useNavigationType } from 'react-router';
 import { ConnectionNotice } from './ConnectionNotice';
 import { ReloadPrompt } from './ReloadPrompt';
 import { SupervisorProvider } from '../data/useSupervisor';
@@ -83,6 +83,22 @@ function useHashTarget(main: RefObject<HTMLElement | null>) {
 }
 
 /**
+ * A page opened by a link or a button starts at its top; the browser would leave it where the last page was scrolled.
+ * In the commit that shows the new page, so the old one never jumps while the new one loads. Not on Back or Forward
+ * (POP, the browser's own), not for a #hash (useHashTarget), nor when only the query changes (a tab, a filter).
+ */
+function usePageTop() {
+  const { pathname, hash } = useLocation();
+  const type = useNavigationType();
+  const shown = useRef(pathname);
+  useLayoutEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    if (type !== 'POP' && !hash) window.scrollTo(0, 0);
+  }, [pathname, hash, type]);
+}
+
+/**
  * Signed-in layout for every page (a layout route: pages render into <Outlet/>). It owns the supervisor status
  * poll (SupervisorProvider), so the sidebar's update card, the Overview and Settings share one status, and the What's
  * new dialog (whatsnew/WhatsNew.tsx), which never shows over the signed-out pages.
@@ -100,6 +116,7 @@ export function AppShell() {
   const drawerRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   useHashTarget(mainRef);
+  usePageTop();
 
   // The skip link moves focus to the page without adding a #v2-main history entry (Back would only undo it).
   const skip = (e: MouseEvent<HTMLAnchorElement>) => {

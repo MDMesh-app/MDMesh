@@ -192,6 +192,21 @@ export function Modal({
     return () => watch.disconnect();
   }, [body, open]);
 
+  // A refusal (a role="alert" added to the body, the console's pattern) shows wherever the body is scrolled to: Save is
+  // in the footer, so it can be pressed with the refusal's place out of view.
+  useEffect(() => {
+    if (!open || !body) return;
+    const watch = new MutationObserver((changes) => {
+      for (const node of changes.flatMap((c) => Array.from(c.addedNodes))) {
+        if (!(node instanceof Element)) continue;
+        const alert = node.matches('[role="alert"]') ? node : node.querySelector('[role="alert"]');
+        alert?.scrollIntoView?.({ block: 'nearest' });
+      }
+    });
+    watch.observe(body, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [body, open]);
+
   return (
     <D.Root
       open={open}

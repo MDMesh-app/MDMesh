@@ -22,13 +22,21 @@ interface Toast {
   body: string;
   /** How many times this message came in a row (a repeated failure is one toast with a count). */
   count: number;
+  /** The action whose failure this is (useAttempt). */
+  attempt?: string;
 }
 
 export interface ToastApi {
   push: (kind: ToastKind, title: string, body: string) => void;
 }
 
-const Ctx = createContext<ToastApi | null>(null);
+/** The console's own side of the stack: ToastApi is public (sdk/index.ts), this isn't. */
+interface ToastStack extends ToastApi {
+  push: (kind: ToastKind, title: string, body: string, attempt?: string) => void;
+  clear: (attempt: string) => void;
+}
+
+const Ctx = createContext<ToastStack | null>(null);
 
 /** How long a toast stays: a failure longer, since it may be the only place the reason is shown. */
 const TOAST_MS: Record<ToastKind, number> = { ok: 5000, warn: 5000, err: 30_000 };
@@ -144,7 +152,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // moves into view from "N more" is not read again; a repeat is a new push and is.
   const [said, setSaid] = useState<Array<{ id: number; kind: ToastKind; text: string }>>([]);
   const push = useCallback(
-    (kind: ToastKind, title: string, body: string) => {
+    (kind: ToastKind, title: string, body: string, attempt?: string) => {
       if (!mounted.current) return;
       const id = ++seq.current;
       setSaid((a) => [...a.slice(-4), { id, kind, text: body ? `${title}. ${body}` : title }]);
@@ -159,12 +167,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           : NaN;
         if (same && same.id === focusedToast) focusAfter.current = id;
         // A repeat replaces the toast at the newest end, with its count.
-        return [...t.filter((x) => x !== same), { id, kind, title, body, count: (same?.count ?? 0) + 1 }];
+        return [...t.filter((x) => x !== same), { id, kind, title, body, count: (same?.count ?? 0) + 1, attempt }];
       });
     },
     [],
   );
-  const api = useMemo(() => ({ push }), [push]);
+  const clear = useCallback((attempt: string) => {
+    if (!mounted.current) return;
+    setToasts((all) => {
+      const gone = all.filter((x) => x.attempt === attempt);
+      if (gone.length === 0) return all;
+      // Focus on one that goes returns to the page, without scrolling it.
+      const focused = document.activeElement?.closest<HTMLElement>('[data-toast]')?.dataset.toast;
+      if (gone.some((x) => String(x.id) === focused)) focusAfter.current = 'back-quiet';
+      return all.filter((x) => x.attempt !== attempt);
+    });
+  }, []);
+  const api = useMemo(() => ({ push, clear }), [push, clear]);
 
   const narrow = useMediaQuery(NARROW_QUERY);
   const cap = narrow ? VISIBLE_NARROW : VISIBLE;
@@ -350,4 +369,22 @@ export function useToast(): ToastApi {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error('useToast must be used within ToastProvider');
   return ctx;
+}
+
+/**
+ * The error toasts of an action people retry (a save, an upload), named by `attempt`: `retry()` as it starts again
+ * takes its earlier failures away, so an old "Save failed" never sits above the new "saved".
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useAttempt(attempt: string) {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error('useAttempt must be used within ToastProvider');
+  const { push, clear } = ctx;
+  return useMemo(
+    () => ({
+      fail: (title: string, body: string) => push('err', title, body, attempt),
+      retry: () => clear(attempt),
+    }),
+    [push, clear, attempt],
+  );
 }

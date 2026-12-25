@@ -110,7 +110,8 @@ async function page(opts = {}, setup) {
   check('error banner', /Couldn[’']t load the fleet\./.test(await p.locator('[role=alert]').innerText()));
   fail = false;
   await p.getByRole('button', { name: 'Retry' }).click();
-  await p.waitForTimeout(800);
+  await p.locator('[role=alert]').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+  await landed(p);
   check('retry recovers', (await p.locator('[role=alert]').count()) === 0 && /FLEET\s*8/i.test(await p.locator('#v2-main').innerText()));
   await ctx.close();
 }

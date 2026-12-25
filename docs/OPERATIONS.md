@@ -127,8 +127,12 @@ A command that was still waiting for its device in the backup is sent again if i
 device already ran it. So a reboot or a lock sent just before an update can run a second time. A device that was wiped
 and has enrolled again isn't wiped a second time: enrolling gave it a new record, without the old one's commands.
 
-**When the restored server runs 0.7.0 or later**, nothing else is needed: devices run every new command, whatever their
-agent version.
+A device that enrolled after the backup isn't in the restored database, and the server refuses it: enroll it again.
+
+**When the restored server runs 0.7.0 or later**, no device skips a new command, whatever its agent version. In one rare
+case the console still shows a command as done though the device never got it: the connection dropped during its
+delivery, and the device then repeated its result for an older server's command with the same number. If a 0.6.x server
+sent commands after the backup was taken, check on the device itself that an important command, such as a wipe, ran.
 
 **When it runs 0.6.x or older**, a device can skip a new command and report it done. The server numbers its commands on
 from the backup, and an agent ignores a number it has already seen from a server before 0.7.0. So if an older server

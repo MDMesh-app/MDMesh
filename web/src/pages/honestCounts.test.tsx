@@ -280,6 +280,26 @@ describe('Devices, once it has shown on a fast server', () => {
   }, SLOW);
 });
 
+describe('Devices, while a later search is still being answered', () => {
+  it('moves no row for an answer that comes before the others', async () => {
+    let list = [FLEET[0]];
+    const api = fleetApi({ devices: () => list });
+    renderInConsole(<AppRoutes />, { path: '/devices' });
+    await main().findByRole('link', { name: /Clean/ }, LOAD);
+    await settled();
+    // Nothing is known of the new results. Drifted answers; Fine, seen after it, doesn't yet.
+    list = FLEET.slice(1);
+    api.holdNow(/D-2\/configStatus/);
+    search('D-');
+    const drifted = () => main().getByRole('link', { name: /Drifted/ }).closest('tr')!.textContent;
+    await waitFor(() => expect(drifted()).toContain('Needs attention'), LOAD);
+    expect(names()).toEqual(['Fine', 'Drifted', 'Gone']);
+    api.release();
+    await settled();
+    expect(names()).toEqual(['Drifted', 'Fine', 'Gone']);
+  }, SLOW);
+});
+
 describe('Devices, what a row says about a device that hasn’t answered', () => {
   const mark = (name: RegExp) => main().getByRole('link', { name }).closest('tr, li')!.querySelector('.v2-presence .v2-sdot')!.className;
 
@@ -510,6 +530,22 @@ describe('the Overview, asked again', () => {
     expect(main().getByLabelText('Fleet status').querySelector('.is-ok')).toBeNull();
     expect(card('By configuration').textContent).toContain('All in sync at the last check');
     expect(card('By configuration').querySelector('.v2-bar--ok, .is-ok')).toBeNull();
+  }, SLOW);
+
+  it('asks again about a device that has moved to another configuration', async () => {
+    let list = FLEET;
+    let drifted = ['D-3'];
+    fleetApi({ devices: () => list, summary: () => [row(4, 1, 0), row(3, 3, 2), row(5, 1, 1)], drifted: (n) => drifted.includes(n) });
+    renderInConsole(<AppRoutes />, { path: '/' });
+    await waitFor(() => expect(legend('Needs attention')).toBe('Needs attention125%'), LOAD);
+    await settled();
+    // Fine was in sync; in its new configuration it isn't.
+    list = FLEET.map((d) => (d.id === 2 ? { ...d, configurationId: 5 } : d));
+    drifted = ['D-2', 'D-3'];
+    nextRefresh();
+    await waitFor(() => expect(legend('Needs attention')).toBe('Needs attention250%'), LOAD);
+    await settled();
+    expect(legend('Online')).toBe('Online125%');
   }, SLOW);
 
   it('ignores a device’s answer to an earlier refresh', async () => {

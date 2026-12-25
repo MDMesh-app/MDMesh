@@ -8,7 +8,7 @@
   "required": ["protocolVersion", "commandId", "type", "issuedAt"],
   "properties": {
     "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
-    "commandId": { "type": "string", "description": "UUID; idempotency key. Device must dedupe by this." },
+    "commandId": { "type": "string", "description": "Opaque idempotency key, unique even after the server's database is restored. The device dedupes by it and returns it as sent in the result." },
     "issuedAt": { "type": "string", "format": "date-time" },
     "ttlSeconds": { "type": "integer", "minimum": 0, "description": "Drop if older than this when received. 0 = no expiry." },
     "type": {

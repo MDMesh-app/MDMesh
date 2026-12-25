@@ -66,6 +66,7 @@ public class AgentCheckInWipeTest {
             @Override public void expireStale(String n, long a, long b, java.util.Set<String> t) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
             @Override public String getDeviceCapabilities(String n) { return null; }
+            @Override public AgentCommand findByDeviceAndId(String n, Integer id) { return stored(); }
             @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) { }
             @Override public void recordDone(String n, Integer id) { }
             @Override public List<AgentCommand> listPending(String n) {

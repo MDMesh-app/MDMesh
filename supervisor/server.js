@@ -8,7 +8,7 @@ const cp = require('child_process');
 const path = require('path');
 const crypto = require('crypto');
 const { semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, hostPlatform, imageTags, imagePins, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp, fetchAsset,
-  envValue, applyLine, applyRefusal, refusal, deploymentAdminVerdict, legacyDeploymentAdmin } = require('./lib');
+  envValue, applyLine, applyRefusal, refusal, deploymentAdminVerdict, legacyDeploymentAdmin, signedIn, publicStatus } = require('./lib');
 
 const PORT = +(process.env.SUPERVISOR_PORT || 9000);
 // Bind address. Docker keeps the default (all interfaces — the container has no published ports);
@@ -226,8 +226,8 @@ function minisignProblem(dir) {
 /** Download + minisign-verify a release's manifest. Returns { manifest, files } when verified (files: the manifest's and
  *  its signature's bytes, which runningAgent persists), else { error, transient }: transient when a download failed
  *  (the release lists the files, so this is GitHub or the network, this time), not when the signature or JSON is bad.
- *  The reason is logged in full ([verify] line), but /update/status is public (Caddy proxies it), so `error` names
- *  only the kind of failure. */
+ *  The reason is logged in full ([verify] line), but `error` reaches every signed-in user's console, so it names only
+ *  the kind of failure. */
 async function verifyManifest(mAsset, sAsset) {
   let d = null;
   const fail = (what, detail, transient = false) => {
@@ -762,29 +762,33 @@ function validToken(req) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** GET a private server route with the caller's cookie: its JSON body on HTTP 200, else null. */
-async function serverJson(p, cookie) {
+/** GET a private server route with the caller's cookie, waiting `ms` at most: its JSON body on HTTP 200, else null. */
+async function serverJson(p, cookie, ms) {
   const r = await fetch(SERVER_BASE + p, { headers: { Cookie: cookie, Accept: 'application/json' }, redirect: 'manual',
-    signal: AbortSignal.timeout(10_000) });
+    signal: AbortSignal.timeout(ms) });
   if (r.status !== 200) return null;               // 403 = not logged in; 3xx = login redirect
   return r.json().catch(() => null);
 }
 
-async function authorizeApply(req) {
+/** The server's users/current answer for the caller's session, or null: no session cookie, or the server is down,
+ *  slower than `ms` or not JSON. Every caller then refuses (you update from a working console). */
+async function sessionUser(req, ms) {
   const cookie = req.headers.cookie || '';
-  if (!/JSESSIONID=/.test(cookie)) return false;
-  try {
-    const body = await serverJson(AUTHZ_PATH, cookie);
-    const verdict = deploymentAdminVerdict(body);
-    if (verdict !== null) return verdict;           // 0.3.8+: the server's answer
-    return legacyDeploymentAdmin(body);              // older server: narrowed (see above)
-  } catch {
-    return false; // server unreachable / non-JSON → refuse (you update from a working console)
-  }
+  if (!/JSESSIONID=/.test(cookie)) return null;
+  try { return await serverJson(AUTHZ_PATH, cookie, ms); } catch { return null; }
+}
+
+async function authorizeApply(req) {
+  const body = await sessionUser(req, 10_000);
+  const verdict = deploymentAdminVerdict(body);
+  if (verdict !== null) return verdict;           // 0.3.8+: the server's answer
+  return legacyDeploymentAdmin(body);              // older server: narrowed (see above)
 }
 
 const RECOVERY = recoveryPage(fs.readFileSync(path.join(__dirname, 'recovery.html'), 'utf8'), APPLY_SUPPORTED);
-const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+const json = (res, code, obj, headers = {}) => {
+  res.writeHead(code, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(obj));
+};
 function readJson(req) {
   return new Promise((resolve) => {
     let b = '';
@@ -797,7 +801,14 @@ function readJson(req) {
 http.createServer(async (req, res) => {
   try {
     if (req.url === '/healthz') { res.writeHead(200).end('ok'); return; }
-    if (req.url.startsWith('/update/status')) { json(res, 200, status()); return; }
+    if (req.url.startsWith('/update/status')) {
+      // The whole status for the recovery token or any signed-in user (the console shows it to all of them), else
+      // publicStatus. No console header: the console's read doesn't send it. 3 s: a starting Tomcat accepts and then
+      // hangs, and the console and /recovery poll every 3 s during a run.
+      const full = validToken(req) || signedIn(await sessionUser(req, 3000));
+      json(res, 200, full ? status() : publicStatus(status()), { 'cache-control': 'no-store' });
+      return;
+    }
     if (req.url.startsWith('/update/agent.apk')) {
       // The mirrored agent APK, for enrollment (/files/agent.apk) and device rollouts. Public GET (the device fetches
       // it during an app.install). Every file served was just checked against the SHA-256 of a verified manifest

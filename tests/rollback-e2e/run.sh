@@ -388,7 +388,14 @@ phase_first() {
   # /recovery (this branch's supervisor serves it) rendered from it.
   check "after Roll back: the supervisor moved to the 0.5.1 pin, healthy, and no helper is left" \
     sup_settles "$d" "ghcr.io/$OWNER/mdmesh-supervisor:$(pin_of 0.5.1 supervisor)"
-  dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/update/status > "$WORK/first-rb-status.json" 2>>"$LOG"
+  # Without a session the whole status needs the recovery token; without either, no run error or missed release.
+  dc "$d" exec -T supervisor curl -sS -m 30 -H "X-Recovery-Token: $tok" http://caddy:80/update/status \
+    > "$WORK/first-rb-status.json" 2>>"$LOG"
+  dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/update/status > "$WORK/first-rb-public.json" 2>>"$LOG"
+  check "signed out, /update/status shows no missed releases and no run error ($(head -c 160 "$WORK/first-rb-public.json"))" \
+    node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      process.exit(s.view === "public" && !("missedSecurity" in s) && !(s.apply && "error" in s.apply) ? 0 : 1)' \
+    "$WORK/first-rb-public.json"
   dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/recovery > "$WORK/first-rb-recovery.html" 2>>"$LOG"
   check "the Roll back's record: trigger rollback, from 0.5.1 to 0.4.0, the version now current ($(grep -o '"apply":{[^}]*}' "$WORK/first-rb-status.json"))" \
     node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), a = s.apply;
@@ -663,7 +670,7 @@ sup_settles() {
 kick() { dc "$1" restart supervisor >>"$LOG" 2>&1; }
 
 phase_v064() {
-  local d=/root/rr-v064 r t1 d1 d2 n0 n t0 gap sv0 ids0 _
+  local d=/root/rr-v064 r t1 d1 d2 n0 n t0 gap sv0 ids0 tok _
   local sup="ghcr.io/$OWNER/mdmesh-supervisor"
   say "v064: a 0.6.4 quick start; the supervisor moved once by hand (UPGRADING), then by each update"
   for n in server web; do in_dind docker tag "ghcr.io/mdmesh-app/mdmesh-$n:0.6.4" "ghcr.io/local/mdmesh-$n:v064mix"; done
@@ -696,7 +703,8 @@ phase_v064() {
   in_dir "$d" sh by-hand.sh >>"$LOG" 2>&1
   check "the supervisor runs the 0.7.0 pin, healthy" sup_settles "$d" "$sup:$(pin_of 0.7.0 supervisor)"
   check "the running supervisor is this branch's" this_supervisor "$d"
-  r="$(http "$d" GET /update/status)"
+  tok="$(dc "$d" exec -T supervisor cat /backups/recovery.token | tr -d '\r\n')"
+  r="$(http "$d" GET /update/status '' "X-Recovery-Token: $tok")"
   check "/update/status carries supervisorUpdate: null (${r:0:80})" grep -q '^200 .*"supervisorUpdate":null' <<< "$r"
 
   echo "-- update to 0.7.1: the supervisor moves itself through the helper"

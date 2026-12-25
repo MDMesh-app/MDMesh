@@ -15,7 +15,7 @@ const EDIT_DEVICES = { permission: 'edit_devices' } as const satisfies Requireme
  * - Apps: `applications` (ApplicationResource GET /search).
  * - Enroll: `edit_devices` (AgentAdminResource POST /agent/v1/token: minting the code is the page).
  * - Settings: nothing. Account, Server and Appearance read nothing guarded; the Updates status (supervisor
- *   GET /update/status) and the Rollout reads are open. Its changes check for themselves: the rollout's need
+ *   GET /update/status, whole for any session) and the Rollout reads are open. Its changes check for themselves: the rollout's need
  *   edit_devices and the whole fleet. Checking for, installing and scheduling updates follow no permission but
  *   v0.3.8's deploymentAdmin rule (a super-admin, or the org admin of a single-customer install), which the supervisor
  *   asks the server about; the console reads it with auth/useMayManageDeployment. Users & roles makes

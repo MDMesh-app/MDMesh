@@ -954,9 +954,12 @@ admin no password works for (since 0.6.5), until an installer (or `scripts/dev-s
 
 #### The updater
 
-The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, runs only the
-images they pin by digest, and answers only authorized callers. Those are the recovery token, or the session of an
-admin who may update: a super-admin, or the org admin of a single-customer install.
+The supervisor mounts the Docker socket, so it is trusted. It acts only on minisign-verified manifests, and runs only
+the images they pin by digest.
+
+It checks for updates, applies them and switches automatic updates only for the session of an admin who may update: a
+super-admin, or the org admin of a single-customer install. Roll back also takes the recovery token. The status shows
+its details only to signed-in users or with the token.
 
 Apply and rollback only recreate `server` and `caddy`.
 

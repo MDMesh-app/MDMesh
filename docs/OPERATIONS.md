@@ -24,7 +24,7 @@ Updates and the uninstaller dump the database first:
 |---|---|---|
 | Docker, one-click update | The updater, before each update. A rollback restores it. | [Upgrading, recovery and rollback](UPGRADING.md#recovery-and-rollback) |
 | Docker from source | `./setup.sh` (and so `--update`), before it moves the install to another version | `backups/pre-update-<time>-from-<version>.dump` in the clone |
-| Native | The installer, before each upgrade | `/opt/mdmesh/backups/` |
+| Native | The installer, before each upgrade or Erase | `/opt/mdmesh/backups/` |
 | Native | The uninstaller | `/root` |
 
 #### The dump setup.sh takes
@@ -98,8 +98,8 @@ Without a transaction, it stops halfway.
 
 #### Restore a dump on a native install
 
-**Native.** The installer writes a dump before each upgrade, and the uninstaller writes a final one. Both print the
-command below next to the dump.
+**Native.** The installer writes a dump before each upgrade or Erase, and the uninstaller writes a final one. Both
+print the command below next to the dump.
 
 > [!WARNING]
 > Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
@@ -360,7 +360,7 @@ there. A hand-edited `GITHUB_REPO` also needs `GITHUB_REPO_FROM=setting`, or the
 | `BASE_URL` | `.env`; native: env or prompt → `ROOT.xml` | none | Public address of the server ([rules](#base-url-and-hostname-rules)). Open the console there to make enrollment QR codes: a code carries the address the console is open at, and Enroll warns when that isn't `BASE_URL`. |
 | `AGENT_ADDRESSES` | `.env`; native env → `ROOT.xml` `agent.addresses` | empty: `BASE_URL` only | Up to 2 more addresses devices may use to reach this server, comma-separated ([more](#agent_addresses)). |
 | `HTTP_PORT` | native env | current port; fresh install `8080` | Tomcat's HTTP port. |
-| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run. |
+| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run, after a dump to `/opt/mdmesh/backups/`. |
 | `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
 | `SERVER_JWT_SECRET` | `.env`; native: `ROOT.xml` `jwt.secretkey` | generated | API token signing key ([details](#api-signing-key-jwt)). |
 | `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. The server always adds `-XX:-UseBASE64Intrinsics` after them (CVE-2026-114938, OpenJDK). A quick start set up before v0.3.2 needs a line in its compose file first ([Older installs](#older-installs)). |

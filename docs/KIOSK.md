@@ -185,8 +185,9 @@ An app permission rule always wins.
   ask for permissions the update adds. An app taken out of a configuration but left installed stays MDMesh's.
 - Preinstalled apps and apps from Google Play ask for permissions they don't have yet. On a device nobody uses, run
   the app in a kiosk, which answers its requests.
-- A device with a kiosk that hasn't started yet (waiting for the setup wizard, for example) keeps its permission
-  setting until the kiosk starts or is removed.
+- A device whose kiosk waits for the setup wizard is outside kiosk until the kiosk starts: Android asks before apps
+  get permissions, and the kiosk's apps can be removed, as before the kiosk's first start. A volume lock and the Safe
+  Mode block stay.
 - On Android 11 and 12, Android may take back permissions from an app left unused for months, as it does for any app.
 
 ## Leaving kiosk mode

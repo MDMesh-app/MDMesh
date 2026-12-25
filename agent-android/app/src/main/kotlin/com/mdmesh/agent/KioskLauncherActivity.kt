@@ -1,5 +1,6 @@
 package com.mdmesh.agent
 
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -213,7 +214,8 @@ class KioskLauncherActivity : ComponentActivity() {
 
     /**
      * The kiosk waits for the setup wizard ([KioskApplier.armSetupWait]): unlocked, HOME released, and closed. Guarded
-     * like the steps before it: on a storage error the kiosk locks as before, rather than HOME crash at every start.
+     * like the steps before it: on a storage error the kiosk locks as before if its allowlist is set
+     * ([startLockTaskSafely]), rather than HOME crash at every start.
      */
     private suspend fun leftForSetup(): Boolean = runCatching {
         applier.armSetupWait(unlock = { withContext(Dispatchers.Main) { stopLockTaskSafely() } })
@@ -528,10 +530,14 @@ class KioskLauncherActivity : ComponentActivity() {
     /** Which boot this is: a saved crash-loop hold belongs to the boot it started in. */
     private fun bootCount(): Long = Boot.count(this)
 
-    /** Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. */
+    /**
+     * Locks this task as the kiosk, and closes the status screen's tasks, which must not stay behind a kiosk. Only
+     * while this app is allowlisted: unlisted (a kiosk waiting for the setup wizard), startLockTask is screen pinning.
+     */
     private fun startLockTaskSafely() {
         runCatching {
-            if (!LockTask.on(this)) {
+            val listed = getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(packageName)
+            if (listed && !LockTask.on(this)) {
                 startLockTask()
                 lockedHere = true
             }

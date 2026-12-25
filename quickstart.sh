@@ -158,7 +158,26 @@ mdm_sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 _MDM_ALNUM=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 _MDM_HEX=0123456789ABCDEFabcdef
 _MDM_DIGITS=0123456789
-# _mdm_hostport_problem HOSTPORT: prints why HOSTPORT is not host[:port] as described above; prints nothing when it is.
+# _mdm_uri_host HOST [current]: succeeds when HOST, of the characters _mdm_hostport_problem allows, is one the server
+# takes (a stricter subset of java.net.URI's): an IPv4 address, a host name (with dots, its last label starts with a
+# letter), or a well-formed [IPv6] address. "current" lets IPv4 numbers have leading zeros (up to 3 digits). Only after the
+# character checks: the ranges here follow the locale (see _MDM_ALNUM).
+_mdm_uri_host() {
+  local h=$1 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' g='[0-9a-fA-F]{1,4}' l='[a-zA-Z0-9-]*[a-zA-Z0-9]' lo hi
+  [ "${2-}" != current ] || o='(25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])'
+  case "$h" in
+    \[*\]) h=${h#\[}; h=${h%\]} ;;
+    *) [[ $h =~ ^($o\.){3}$o$ || $h =~ ^[a-zA-Z0-9]($l)?$ || $h =~ ^([a-zA-Z0-9]($l)?\.)+[a-zA-Z]($l)?$ ]]; return ;;
+  esac
+  [[ $h =~ ^(.*:)($o\.){3}$o$ ]] && h=${BASH_REMATCH[1]}0:0   # an IPv4 tail stands for two groups
+  case "$h" in *::*) lo=${h%%::*} hi=${h#*::} ;; *) [[ $h =~ ^($g:){7}$g$ ]]; return ;; esac
+  [[ $lo =~ ^($g(:$g)*)?$ && $hi =~ ^($g(:$g)*)?$ ]] || return 1
+  lo=${lo//[!:]}${lo:+:} hi=${hi//[!:]}${hi:+:}                 # one : per group; :: stands for at least one
+  [ $((${#lo} + ${#hi})) -le 7 ]
+}
+# _mdm_hostport_problem HOSTPORT [current]: prints why HOSTPORT is not host[:port] as described above; prints nothing when
+# it is. "current" (mdm_check_current_base_url) takes any name of letters, digits, "." and "-" with no empty label and no
+# "-" at either end, and leading zeros in an IPv6 address's IPv4 tail, as releases before 0.7.0 did.
 _mdm_hostport_problem() {
   local hp=$1 host='' port='' v6=''
   case "$hp" in
@@ -166,19 +185,18 @@ _mdm_hostport_problem() {
       v6=${hp#\[}
       case "$v6" in *\]*) ;; *) echo "\"$hp\" has no closing ]"; return ;; esac
       port=${v6#*\]}; v6=${v6%%\]*}
-      case "$v6" in
-        ''|*[!${_MDM_HEX}:.]*|*:::*|*::*::*|*:*:*:*:*:*:*:*:*) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-        *:*) ;;
-        *) echo "\"[$v6]\" is not an IPv6 address"; return ;;
-      esac
+      case "$v6" in ''|*[!${_MDM_HEX}:.]*) false ;; *) _mdm_uri_host "[$v6]" "${2-}" ;; esac \
+        || { echo "\"[$v6]\" is not an IPv6 address"; return; }
       case "$port" in '') return ;; :*) port=${port#:}; [ -n "$port" ] || port=- ;; *) echo "\"$hp\": only :port may follow ]"; return ;; esac ;;
     *)
       host=${hp%%:*}
       case "$hp" in *:*) port=${hp#*:}; [ -n "$port" ] || port=- ;; esac
       case "$host" in
         '') echo 'it has no host (expected e.g. mdm.example.com)'; return ;;
-        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) echo "\"$host\" is not a host name or IPv4 address"; return ;;
-      esac ;;
+        *[!${_MDM_ALNUM}.-]*|.*|*.|-*|*-|*..*) false ;;
+        *) [ "${2-}" = current ] || _mdm_uri_host "$host" ;;
+      esac || { echo "\"$host\" is not a host name or IPv4 address (each label starts and ends with a letter or" \
+        "digit, the last one with a letter; IPv4 is four numbers 0-255 without leading zeros)"; return; } ;;
   esac
   case "$port" in
     '') ;;                                                                     # no port
@@ -190,9 +208,10 @@ _mdm_hostport_problem() {
     || echo "\"$hp\" has a port outside 1-65535"
 }
 
-# mdm_check_base_url VAR: checks the URL held in the variable named VAR. When it passes, VAR's scheme is rewritten in
-# lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to stderr,
-# leaves VAR alone and fails. It takes a variable name, not the value, so the caller's variable is normalised in place.
+# mdm_check_base_url VAR [WHAT [current]]: checks the URL held in the variable named VAR. When it passes, VAR's scheme is
+# rewritten in lowercase (HTTPS://… becomes https://…; nothing else changes) and it succeeds. Otherwise it prints why to
+# stderr, naming the setting as WHAT (default: public base URL), leaves VAR alone and fails. It takes a variable name,
+# not the value, so the caller's variable is normalised in place.
 mdm_check_base_url() {
   local url=${!1-} rest='' bad='' why=''
   case "$url" in
@@ -211,16 +230,28 @@ mdm_check_base_url() {
   case "$rest" in
     [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) why='it has the scheme twice (where a hostname is asked for, enter the name only)' ;;
   esac
-  [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}")
+  case "$rest" in
+    */*[\[\]]*) [ -n "$why" ] || [ "${3-}" = current ] || why='it has "[" or "]" in its path (only an [IPv6] host takes them)' ;;
+  esac
+  [ -n "$why" ] || why=$(_mdm_hostport_problem "${rest%%/*}" "${3-}")
   if [ -z "$why" ]; then printf -v "$1" '%s' "$url"; return 0; fi
   url=${!1-}
   case "$url" in *[![:print:]]*) url=$(printf '%q' "$url") ;; esac   # shown as typed, unless that would garble the terminal
-  printf 'Invalid public base URL %s: %s.\n' "${url:-(empty)}" "$why" >&2
+  printf 'Invalid %s %s: %s.\n' "${2:-public base URL}" "${url:-(empty)}" "$why" >&2
   return 1
 }
-# mdm_check_host VAR: checks that the variable named VAR holds a bare host[:port] as described above, with no scheme,
-# path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).
-# Otherwise it prints why to stderr and fails. The value is never changed.
+# mdm_check_current_base_url VAR: mdm_check_base_url for the address an install already has, which its devices may have
+# enrolled with. One that only the rules new in 0.7.0 refuse (a name's form, "[" in the path, [::ffff:1.2.3.004]) is kept, with a
+# warning: the server runs with it. It doesn't start on a malformed [IPv6] address, so that is refused here too.
+mdm_check_current_base_url() {
+  local why
+  mdm_check_base_url "$1" 'public base URL' current || return 1
+  why=$(mdm_check_base_url "$1" 2>&1) \
+    || printf 'Warning: keeping the current base URL, which a new install could not use: %s\n' "${why#Invalid public base URL }" >&2
+}
+# mdm_check_host VAR [current]: checks that the variable named VAR holds a bare host[:port] as described above, with no
+# scheme, path, user@, query or fragment: what the hostname prompts ask for (it becomes BASE_URL and Caddy's site address).
+# Otherwise it prints why to stderr and fails. The value is never changed. "current": as in _mdm_hostport_problem.
 mdm_check_host() {
   local h=${!1-} bad='' why=''
   case "$h" in
@@ -232,7 +263,7 @@ mdm_check_host() {
       case "$bad" in \') bad="\"'\"" ;; [[:print:]]) bad="'$bad'" ;; *) bad=$(printf '%q' "$bad") ;; esac
       why="it contains $bad, which is not allowed (only letters, digits, . and -, or an [IPv6] address, then an optional :port)" ;;
   esac
-  [ -n "$why" ] || why=$(_mdm_hostport_problem "$h")
+  [ -n "$why" ] || why=$(_mdm_hostport_problem "$h" "${2-}")
   [ -z "$why" ] && return 0
   case "$h" in *[![:print:]]*) h=$(printf '%q' "$h") ;; esac
   printf 'Invalid hostname %s: %s.\n' "${h:-(empty)}" "$why" >&2
@@ -244,14 +275,14 @@ mdm_check_host() {
 # between the markers, for the same reason as url.sh's above. CI (t0-fast, edge entry) fails if the copies differ.
 # >>> answers.sh functions (quickstart.sh keeps a verbatim copy) >>>
 # The keys an answers file may set: every answer and setting in install/options.json (CI checks the two match).
-_MDM_ANSWER_KEYS=" MDMESH_MODE MDMESH_REPO MDMESH_IMAGE_OWNER MDMESH_HOST MDMESH_TUNNEL_TOKEN MDMESH_ACME_EMAIL MDMESH_BIND MDMESH_TRUSTED_PROXIES MDMESH_BASE_URL MDMESH_HTTP_PORT MDMESH_REPLACE_DATA MDMESH_ASSUME_YES MDMESH_DIR MDMESH_VERSION MDMESH_RELEASE_PUBKEY MDMESH_ORIGIN_TLS MDMESH_NONINTERACTIVE MDMESH_DRY_RUN "
+_MDM_ANSWER_KEYS=" MDMESH_MODE MDMESH_REPO MDMESH_IMAGE_OWNER MDMESH_HOST MDMESH_TUNNEL_TOKEN MDMESH_ACME_EMAIL MDMESH_BIND MDMESH_TRUSTED_PROXIES MDMESH_BASE_URL MDMESH_HTTP_PORT MDMESH_REPLACE_DATA MDMESH_ASSUME_YES MDMESH_DIR MDMESH_VERSION MDMESH_RELEASE_PUBKEY MDMESH_ORIGIN_TLS MDMESH_ALLOW_HTTP MDMESH_NONINTERACTIVE MDMESH_DRY_RUN "
 _MDM_SECRET_KEYS=" MDMESH_TUNNEL_TOKEN "
 _MDM_ANS_GIVEN=" "       # ids of the questions answered in advance
 _MDM_ANS_FROM_FILE=" "   # keys set from the answers file
 _mdm_answer_fail() { printf 'MDMesh installer: %s\n' "$*" >&2; exit 1; }
 
 # mdm_answers_load: reads the answers file MDMESH_ANSWERS names, if any (keys already in the environment are left
-# alone), then checks the 0/1 settings (MDMESH_NONINTERACTIVE, MDMESH_DRY_RUN, MDMESH_ORIGIN_TLS). Stops the installer on any error. xtrace stays off
+# alone), then checks the 0/1 settings (MDMESH_NONINTERACTIVE, MDMESH_DRY_RUN, MDMESH_ORIGIN_TLS, MDMESH_ALLOW_HTTP). Stops the installer on any error. xtrace stays off
 # while it runs (the file may hold a secret).
 mdm_answers_load() { local _mdm_x=$-; set +x; _mdm_answers_load; case "$_mdm_x" in *x*) set -x ;; esac; }
 # _mdm_private_file FILE: FILE belongs to this user (or root) and nobody else may read, write or run it. Fails closed:
@@ -294,14 +325,16 @@ _mdm_answers_load() {
       if [ -z "${!key+x}" ]; then printf -v "$key" '%s' "$val"; _MDM_ANS_FROM_FILE="$_MDM_ANS_FROM_FILE$key "; fi
     done < "$f"
   fi
-  for key in MDMESH_NONINTERACTIVE MDMESH_DRY_RUN MDMESH_ORIGIN_TLS; do
+  for key in MDMESH_NONINTERACTIVE MDMESH_DRY_RUN MDMESH_ORIGIN_TLS MDMESH_ALLOW_HTTP; do
     v=${!key-}
     case "$v" in ''|0|1) ;; *) _mdm_answer_fail "$key must be 1 or 0." ;; esac
   done
 }
 
-# _mdm_answer_check RULE: checks the value in _MDM_V by RULE. On success it may normalise _MDM_V (the value used) and
-# sets _MDM_SHOW (the value shown); otherwise it sets _MDM_WHY (empty when url.sh has already said why on stderr).
+# _mdm_answer_check RULE: checks the value in _MDM_V by RULE. A hostname or base URL may be the install's own, not known
+# yet, so it gets the rule for a current one (install/lib/url.sh); the installer checks a new one in full
+# (mdm_mode_check_answers; install-native.sh, once it has read ROOT.xml). On success it may normalise _MDM_V (the value
+# used) and sets _MDM_SHOW (the value shown); otherwise it sets _MDM_WHY (empty when url.sh has already said why on stderr).
 _mdm_answer_check() {
   local v=$_MDM_V u l d
   _MDM_WHY=''; _MDM_SHOW=$v
@@ -311,9 +344,9 @@ _mdm_answer_check() {
         proxy|3) _MDM_V=3; _MDM_SHOW=proxy ;; *) _MDM_WHY='must be tunnel, domain or proxy' ;; esac ;;
     hostname)
       u="https://$v"
-      { mdm_check_host _MDM_V && mdm_check_base_url u; } || _MDM_WHY=' ' ;;
+      { mdm_check_host _MDM_V current && mdm_check_base_url u '' current; } || _MDM_WHY=' ' ;;
     base-url)
-      mdm_check_base_url _MDM_V || _MDM_WHY=' '
+      mdm_check_base_url _MDM_V '' current || _MDM_WHY=' '
       _MDM_SHOW=$_MDM_V ;;
     tunnel-token)
       _MDM_SHOW='(hidden)'
@@ -620,11 +653,13 @@ mdm_mode_from_flag() {
   MDMESH_MODE=$1
 }
 
-# mdm_mode_check_answers: once the answers are loaded, the rules that span them: an answer given for another mode's
+# mdm_mode_check_answers: once the answers are loaded, for a new install only: its hostname gets the full rule
+# (_mdm_answer_check couldn't tell it is new); then the rules that span the answers: an answer given for another mode's
 # question is ignored, saying so (MDMESH_ORIGIN_TLS too); behind your own proxy, `host` is refused with an address other
 # machines reach (mdm_proxy_trust_problem).
 mdm_mode_check_answers() {
   local m id why
+  ! mdm_given host || mdm_check_host HOST || _mdm_answer_fail "MDMESH_HOST is invalid (why above)."
   mdm_given mode || return 0
   while IFS='|' read -r m id _; do
     [ "$m" = "$MODE" ] || mdm_unused "$id" "in $(mdm_mode_name "$MODE") mode"
@@ -681,7 +716,9 @@ mdm_mode_questions() {
   mdm_check_base_url BASE_URL || { err "Check the hostname you entered (the name only, e.g. mdm.example.com), then re-run."; exit 1; }
   case "$MODE" in
     1) while :; do
-         mdm_answered tunnel-token || read -rp "Cloudflare Tunnel token (Zero Trust → Tunnels → your tunnel): " TUNNEL_TOKEN   # answer: tunnel-token
+         # Read without echo (a secret: screen shares and recordings show the terminal), then the line ended and the paste
+         # confirmed by its length.
+         mdm_answered tunnel-token || { read -rsp "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " TUNNEL_TOKEN; printf '\n' >&2; [ -z "$TUNNEL_TOKEN" ] || printf '(token received, %s characters)\n' "${#TUNNEL_TOKEN}" >&2; }   # answer: tunnel-token
          mdm_prompt_ok tunnel-token TUNNEL_TOKEN && break
        done ;;
     2) while :; do
@@ -872,6 +909,13 @@ mdm_mode_env() {
 
 # One stack per Docker project name (install/lib/stack.sh): a verbatim copy, like the ones above.
 # >>> stack.sh functions (quickstart.sh keeps a verbatim copy) >>>
+# mdm_docker_down WHAT COMMAND: stops the installer when COMMAND, run to WHAT, failed, with the two usual causes.
+mdm_docker_down() {
+  err "Could not $1 ($2 failed, above): not starting anything. Nothing was changed."
+  err "Is Docker running? Start it (sudo systemctl start docker, or open Docker Desktop). If it said permission denied,"
+  err "add yourself to the docker group (sudo usermod -aG docker \"\$USER\"), log out and back in, then re-run."
+  exit 1
+}
 # mdm_stack_guard PROJECT NEW: stops the installer when Docker already has a stack of PROJECT that is not this
 # directory's. Its containers' com.docker.compose.project.working_dir labels name their directory: any other than this
 # one is refused, naming it. (Containers the updater recreated say /project, its own mount of the install directory:
@@ -883,7 +927,7 @@ mdm_stack_guard() {
   here=$(pwd -P)
   dirs=$(docker ps -a --filter "label=com.docker.compose.project=$project" \
     --format 'dir:{{.Label "com.docker.compose.project.working_dir"}}') \
-    || { err "Could not list Docker's containers (docker ps failed, above): not starting anything. Nothing was changed."; exit 1; }
+    || mdm_docker_down "list Docker's containers" "docker ps"
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     n=$((n + 1)); d=${d#dir:}
@@ -917,7 +961,7 @@ EOF
   fi
   [ "$new" = 1 ] || return 0
   vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$project") \
-    || { err "Could not list Docker's volumes (docker volume ls failed, above): not starting anything. Nothing was changed."; exit 1; }
+    || mdm_docker_down "list Docker's volumes" "docker volume ls"
   vols=$(printf '%s' "$vols" | tr '\n' ' ' | sed 's/ *$//')
   if [ -n "$vols" ]; then
     err "Docker still has the data of an MDMesh install (volumes: $vols), with none of its containers. Its database"
@@ -1117,7 +1161,7 @@ else   # no flock (macOS): refused while the PID in it is a quick start still ru
   esac
   echo "$$" > .quickstart.lock
 fi
-RESUME_HINT="Fix it, then run the quick start again with MDMESH_DIR=$(pwd): it finishes this install with the same .env. Keep .env: the database has its password."
+RESUME_HINT="Fix it, then run the quick start again with MDMESH_DIR=$(pwd): it finishes this install with the same .env. Keep .env: it holds the database's password."
 # verify_release: RELEASE of GH_REPO, checked against its signed manifest (see "What the quick start trusts" above):
 # the signature, the version, and the image digests under IMAGE_OWNER. Sets MANIFEST, SERVER_TAG, WEB_TAG,
 # SUPERVISOR_TAG and RAW. Stops the quick start when anything does not verify.
@@ -1232,9 +1276,8 @@ resume_install() {
     _mdm_answer_check "${v##*|}"
     { [ -z "$_MDM_WHY" ] && [ -n "$_MDM_V" ]; } || { err ".env: ${v%%|*} ${_MDM_WHY:-is empty}. Nothing was changed."; exit 1; }
   done
-  mdm_check_base_url BASE_URL || { err ".env: BASE_URL is not valid (why above). Nothing was changed."; exit 1; }
+  mdm_check_current_base_url BASE_URL || { err ".env: BASE_URL is not valid (why above). Nothing was changed."; exit 1; }
   HOST=${BASE_URL#*://}; HOST=${HOST%%/*}
-  mdm_check_host HOST || { err ".env: BASE_URL's host is not valid (why above). Nothing was changed."; exit 1; }
   COMPOSE_FILE=$(envval COMPOSE_FILE); COMPOSE_PROFILES=$(envval COMPOSE_PROFILES)
   case "$COMPOSE_FILE|$COMPOSE_PROFILES" in
     'docker-compose.yml|cloudflare'|'docker-compose.yml:docker-compose.domain.yml|'|'docker-compose.yml:docker-compose.proxy.yml|') ;;
@@ -1301,7 +1344,11 @@ finish_install() {
     unset COMPOSE_ENV_FILES
   fi
   say "Pulling images…"
-  docker compose pull || { err "Could not pull the v${RELEASE} images from ghcr.io/${IMAGE_OWNER} (pinned by digest in .env). Has a release been published? (to cut one, see RELEASING.md)"; err "$RESUME_HINT"; exit 1; }
+  docker compose pull || { err "Could not pull the v${RELEASE} images from ghcr.io/${IMAGE_OWNER} (Docker's reason is above)."
+    err "Check that this host reaches ghcr.io (a firewall, or an HTTP proxy Docker isn't set up for) and has free disk space (df -h)."
+    err "If it said denied or unauthorized, an old ghcr.io login may be in the way: run docker logout ghcr.io as the user"
+    err "running this. If it said manifest unknown, ghcr.io/${IMAGE_OWNER} has no v${RELEASE} images (not published, or private)."
+    err "$RESUME_HINT"; exit 1; }
   # The init marker the wait below reads is on the server's data volume, and the server writes it only when it is absent.
   # The entrypoint removes the previous start's marker only in images after v0.3.1, and this script (the latest
   # release's, or main's) may be installing v0.3.1 or older, so a re-run over an existing volume would read the last run's result. Remove it here:

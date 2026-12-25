@@ -362,6 +362,7 @@
 .v2 .v2-device-actions__hint {
   flex: 1 1 100%;
   max-width: 68ch;
+  overflow-wrap: anywhere; /* it names the configuration */
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
@@ -445,6 +446,25 @@
 }
 
 /* ---- apps tab ---- */
+/* On a phone the header is a grid: the title with Scan now on its right, the subtitle, then the count with Export
+   CSV, rather than three wrapped lines with Scan now alone at the bottom. */
+@media (max-width: 600px) {
+  .v2 .v2-device-apps .v2-cardhead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+  }
+  .v2 .v2-device-apps :is(.v2-cardhead__text, .v2-cardhead__actions) {
+    display: contents;
+  }
+  .v2 .v2-device-apps .v2-cardhead__sub {
+    grid-column: 1 / -1;
+  }
+  .v2 .v2-device-apps .v2-device-apps__scan {
+    grid-area: 1 / 2;
+  }
+}
 .v2 .v2-device-apps__body {
   display: flex;
   flex-direction: column;
@@ -460,7 +480,7 @@
 .v2 .v2-device-apps__search {
   flex: 1 1 220px;
 }
-/* A name or package wraps after its dots (DeviceDetailApps wrapAtDots), and mid-word only when one part is too long
+/* A name or package wraps after its dots (breakAfter, ui/breakAfter.tsx), and mid-word only when one part is too long
    for its line: `anywhere`, unlike `break-word`, also lowers the column's minimum, so the table fits its card. */
 .v2 .v2-device-apps__name {
   overflow-wrap: anywhere;

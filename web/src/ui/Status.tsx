@@ -41,7 +41,7 @@ export const STATUS_META: Record<StatusKind, StatusMeta> = {
   // Grey as offline (it no longer reports), but a filled square: an end state, not a phone that may come back.
   wiped: { tone: 'idle', shape: 'square', label: 'Wiped' },
   inSync: { tone: 'ok', shape: 'circle', label: 'In sync' },
-  applying: { tone: 'warn', shape: 'diamond', label: 'Applying…' },
+  applying: { tone: 'warn', shape: 'diamond', label: 'Applying' },
   applyFailed: { tone: 'alert', shape: 'square', label: 'Apply failed' },
   agentTooOld: { tone: 'warn', shape: 'diamond', label: 'Agent too old' },
   notReported: { tone: 'idle', shape: 'ring', label: 'Not reported' },

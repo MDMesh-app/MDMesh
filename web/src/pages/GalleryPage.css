@@ -116,6 +116,7 @@
 }
 .v2 .gal-secnav .v2-seclayout__nav {
   position: static;
+  margin-left: 0;
 }
 .v2 .gal-savebar {
   padding: var(--space-12) var(--space-4) var(--space-4);

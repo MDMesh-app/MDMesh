@@ -5,8 +5,8 @@
 # (stream all output instead of hiding it in the log). Best-effort + idempotent; review before prod use.
 # Each question can be answered in advance with an environment variable (MDMESH_ASSUME_YES, MDMESH_BASE_URL,
 # MDMESH_HTTP_PORT, MDMESH_REPLACE_DATA; the older BASE_URL, HTTP_PORT, REPLACE_DATA and ASSUME_YES still work) or an
-# answers file (MDMESH_ANSWERS). MDMESH_DRY_RUN=1 only checks the answers and prints the plan (no root needed). See
-# install/options.json and DEPLOY.md.
+# answers file (MDMESH_ANSWERS). A new http:// base URL needs MDMESH_ALLOW_HTTP=1. MDMESH_DRY_RUN=1 only checks the
+# answers and prints the plan (no root needed). See install/options.json and DEPLOY.md.
 # shellcheck source-path=SCRIPTDIR  # lets shellcheck -x follow lib/*.sh from any working directory
 set -euo pipefail
 # An exported CDPATH makes cd (here and in every child, e.g. `bash -c 'cd web && …'`) resolve a relative path against
@@ -48,12 +48,16 @@ REPO="$PWD"   # repo root — used for absolute paths inside subshells (e.g. exp
 # shellcheck source=lib/jdk.sh
 . "$REPO/install/lib/jdk.sh"
 
-# Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else.
+# Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else (a base
+# URL that isn't the install's current one gets the rest of its rule below, once ROOT.xml is read).
 mdm_answers_load
 mdm_answer assume-yes ASSUME_YES flag MDMESH_ASSUME_YES ASSUME_YES
 mdm_answer base-url BASE_URL base-url MDMESH_BASE_URL BASE_URL
 mdm_answer http-port HTTP_PORT port MDMESH_HTTP_PORT HTTP_PORT
 mdm_answer replace-data REPLACE_DATA yes-no MDMESH_REPLACE_DATA REPLACE_DATA
+# http_refused URL: URL is http:// and MDMESH_ALLOW_HTTP=1 (a lab or test install) is not set. A new such base URL stops
+# the install: Android 9 and later phones can't enroll against it, and enrolled devices keep the address they got.
+http_refused() { [ "${1%%://*}" = http ] && [ "${MDMESH_ALLOW_HTTP:-0}" != 1 ]; }
 
 ASSUME_YES="${ASSUME_YES:-0}"; VERBOSE="${VERBOSE:-0}"
 for a in "$@"; do
@@ -85,6 +89,11 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   _keep=0
   if mdm_given base-url || [ "$ASSUME_YES" != 1 ]; then mdm_plan_line base-url ''
   else mdm_plan_row base-url '(current)' keep; _keep=1; fi
+  ! mdm_given base-url || ! http_refused "$BASE_URL" \
+    || echo "  base-url: http:// stops the install unless MDMESH_ALLOW_HTTP=1 or it is the install's current base URL."
+  if mdm_given base-url && ! _why=$(mdm_check_base_url BASE_URL 2>&1); then
+    printf '  base-url: this stops the install unless it is the install'\''s current base URL. %s\n' "$_why"
+  fi
   mdm_plan_line http-port 8080 "$ASSUME_YES"
   mdm_plan_line replace-data no "$ASSUME_YES"
   [ "$_keep" = 0 ] || echo "  base-url: a re-run keeps the current one; a fresh install stops without one (set MDMESH_BASE_URL)."
@@ -137,9 +146,16 @@ _spin_stop() {
   [ "$TTY" = 1 ] && printf '\r\033[K'
   return 0
 }
+# fd 3 is the terminal (this run's stdout) for the whole run. The failure messages below go there, so a command that
+# fails inside a block whose output goes to the log (`{ … } >> "$LOGFILE"`) is still shown on screen; the log keeps its
+# output. Tomcat, the one daemon this run starts itself, is started without fd 3, so it doesn't hold the terminal.
+# set -E: the ERR trap also fires for a command that fails inside a function (as_postgres, say), not only in the main
+# script. It prints only from the main shell: a subshell that fails ($(…), a pipe) is reported by the command around it.
+exec 3>&1
+set -E
 _show_log() { [ "$_log_started" = 1 ] || return 0; hr; tail -n 30 "$LOGFILE" 2>/dev/null | sed "s/^/    ${c_dim}/;s/$/${c_reset}/"; hr; printf '  full log: %s\n' "$LOGFILE"; }
-_fail()     { _spin_stop; printf '  %s✗ %s%s\n' "$c_red" "$1" "$c_reset"; printf '\n  %sIt failed — last lines of the log:%s\n' "$c_yel" "$c_reset"; _show_log; exit 1; }
-trap '_spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log' ERR
+_fail()     { { _spin_stop; printf '  %s✗ %s%s\n' "$c_red" "$1" "$c_reset"; printf '\n  %sIt failed — last lines of the log:%s\n' "$c_yel" "$c_reset"; _show_log; } >&3; exit 1; }
+trap '[ "$BASHPID" != "$$" ] || { _spin_stop; printf "\n  %s✗ install aborted (line %s)%s\n" "$c_red" "$LINENO" "$c_reset"; _show_log; } >&3' ERR
 
 # run "Label" cmd...  — run a command with a ✓/✗ summary. -v streams everything inline; on a TTY the
 # default shows the command's latest output line live next to a spinner (so you can watch progress) and
@@ -201,7 +217,7 @@ cat <<WARN
   ${c_yel}⚠  This will modify THIS host:${c_reset}
     • apt-get install postgresql, maven, curl, python3, aapt (and openjdk-17-jdk where the distro packages it)
     • download Node.js 24 and/or a JDK 17 into /opt/mdmesh-runtime when this host has no suitable one
-    • create or alter a PostgreSQL role and database "mdmesh" (resets that role's password)
+    • create or alter a PostgreSQL role and database "mdmesh" (an update keeps the role's password)
     • download and unpack Apache Tomcat 9 into /opt/mdmesh-tc (clears its webapps/)
     • write config and uploaded files under /opt/mdmesh (the server logs to the systemd journal)
     • write the updater's settings and the installed release to /etc/mdmesh
@@ -406,10 +422,15 @@ refuse_svc_user_jobs() {
   printf '  Find out how they got there (it can mean the server was compromised), remove them, then re-run.\n'
   if [ "${1:-}" = stopped ]; then
     printf '  %sThe server and the updater supervisor are stopped now%s: this run stopped them before it found the jobs.\n' "$c_yel" "$c_reset"
-    printf '    Remove the jobs and re-run this installer: that finishes the upgrade and starts both. Do not start the old\n'
-    printf '    units by hand: the database role already has a new password the old server config lacks'
-    [ "${REPLACE_DATA:-}" = yes ] && printf ' (and the database\n    was already recreated empty)'
-    printf ',\n    and an updater unit from before v0.4 runs as root code that %s can change.\n' "$SVC_USER"
+    printf '    Remove the jobs and re-run this installer: that finishes the upgrade and starts both.\n'
+    if [ "$DB_PASSWORD_KEPT" = 1 ]; then
+      printf '    Until then, starting %s by hand runs the old release' "$SVC_UNIT"
+      [ "${REPLACE_DATA:-}" = yes ] && printf ' (on a database already recreated empty)'
+    else
+      printf '    Do not start %s by hand: the database role already has a new password the old server config lacks' "$SVC_UNIT"
+      [ "${REPLACE_DATA:-}" = yes ] && printf '\n    (and the database was already recreated empty)'
+    fi
+    printf '.\n    Do not start the updater by hand: a unit from before v0.4 runs as root code that %s can change.\n' "$SVC_USER"
   fi
   exit 1
 }
@@ -506,7 +527,7 @@ heal_trees() {
 
 # Upgrades re-run this script. hash.secret signs enrollment/sync requests and download URLs, so rotating
 # it would silently break every already-enrolled device; reuse the value from the existing ROOT.xml.
-# (DB_PASSWORD is different: it is re-applied to the role via ALTER USER below, so a fresh one is fine.)
+# The database password is kept too (adopt_db_password, below).
 _old_root="$CATALINA/conf/Catalina/localhost/ROOT.xml"
 # It is read as $SVC_USER (svc_cat), whose tree $CATALINA is. If that account cannot read it because it is root-owned (a
 # run interrupted before it handed the tree over; see readable_after_heal), it is read again after heal_trees, before
@@ -528,29 +549,52 @@ old_root_param() { printf '%s\n' "$_old_xml" | sed -n "s/.*name=\"$1\"[[:space:]
 # Public base URL. BASE_URL=https://mdm.example.com sets it; a fresh install with -y requires it. Otherwise a re-run keeps
 # the one the install already has (base.url in ROOT.xml): -y uses it, an interactive run offers it as the default. Erase
 # (REPLACE_DATA=yes) keeps it too: it is this host's public address, not data in the database, and the devices that will
-# enroll again are given the same address. The value from ROOT.xml is checked like any other (mdm_check_base_url) before
-# it is used, since $SVC_USER can write that file; one that fails is ignored, as on a fresh install. When ROOT.xml can
+# enroll again are given the same address. The value from ROOT.xml is checked (mdm_check_current_base_url) before it is
+# used, since $SVC_USER can write that file; one that fails stops -y, and an interactive run asks for another. An address given
+# now, in advance or typed, gets that same check when it is the current one, and the full rule otherwise. When ROOT.xml can
 # only be read after heal_trees (see above), -y (or Enter at the prompt) reads it there instead.
-BASE_URL="${BASE_URL:-}"; _url_deferred=0
+BASE_URL="${BASE_URL:-}"; _url_deferred=0; _url_checked=0
+_url_docs="Enrolled devices keep the address they have: before you set another, read docs/UPGRADING.md (Unreleased or v0.7.0, the installers check BASE_URL's host)."
 if [ -z "$BASE_URL" ]; then
   _cur_url=$(old_root_param base.url)
-  if [ -n "$_cur_url" ] && ! mdm_check_base_url _cur_url; then
-    info "That is the base URL in the existing ROOT.xml: ignoring it"; _cur_url=
+  if [ -n "$_cur_url" ] && ! mdm_check_current_base_url _cur_url; then
+    printf '  That is the base URL in the existing ROOT.xml, and it can'\''t be used. %s\n' "$_url_docs"; _cur_url=
+    [ "$ASSUME_YES" != 1 ] || exit 1
   fi
   if [ -n "$_cur_url" ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [${_cur_url}]: " BASE_URL; }   # answer: base-url
-    if [ -z "$BASE_URL" ]; then BASE_URL=$_cur_url; info "Keeping the base URL ${BASE_URL} (from ROOT.xml; set BASE_URL to change it)"; fi
+    if [ -z "$BASE_URL" ]; then BASE_URL=$_cur_url; _url_checked=1; info "Keeping the base URL ${BASE_URL} (from ROOT.xml; set BASE_URL to change it)"; fi
   elif [ "$_old_root_deferred" = 1 ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [keep the current one]: " BASE_URL; }   # answer: base-url
-    [ -n "$BASE_URL" ] || { _url_deferred=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
+    [ -n "$BASE_URL" ] || { _url_deferred=1; _url_checked=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
   else
     [ "$ASSUME_YES" = 1 ] && { echo "  BASE_URL must be set when running with -y or from --update, which ask nothing (e.g. BASE_URL=https://mdm.example.com)."; exit 1; }
     mdm_ask base-url
     read -rp "  Public base URL (e.g. https://mdm.example.com): " BASE_URL   # answer: base-url
   fi
 fi
-# install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
-[ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# Is the address given now the install's current one? Compared in any case, with a trailing / or none.
+_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}; _url_same=0
+[ "${_new_url,,}" != "${_root_url,,}" ] || _url_same=1
+# url_deferred_hint: for an address refused as new while ROOT.xml can't be read yet, so it may be the current one.
+url_deferred_hint() {
+  [ "$_old_root_deferred" = 1 ] || return 0
+  printf '    If it is this install'\''s current address, leave BASE_URL out (or press Enter at the question):\n'
+  printf '    the run keeps the one in ROOT.xml.\n'
+}
+# install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme. The kept one was checked above, or is below.
+if [ "$_url_checked" = 1 ]; then :
+elif [ "$_url_same" = 1 ]; then mdm_check_current_base_url BASE_URL || exit 1
+else mdm_check_base_url BASE_URL || { url_deferred_hint; exit 1; }; fi
+# A new http:// base URL stops here (http_refused); the install's current one (a re-run, an update) is kept as it is.
+if http_refused "$BASE_URL" && [ "$_url_same" = 0 ]; then
+  printf '  %s✗ %s is plain http://.%s Android 9 and later phones can'\''t enroll against an http:// address,\n' "$c_red" "$BASE_URL" "$c_reset"
+  printf '    and the address can'\''t change once devices have enrolled. Use https:// (your TLS proxy in front of MDMesh).\n'
+  printf '    For a lab or test install, allow http:// with MDMESH_ALLOW_HTTP=1, as in\n'
+  printf '      sudo MDMESH_ALLOW_HTTP=1 BASE_URL=%s ./setup.sh --native\n' "$BASE_URL"
+  url_deferred_hint
+  exit 1
+fi
 # AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before
 # the running server stops.
 mdm_check_agent_addresses "${AGENT_ADDRESSES-$(old_root_param agent.addresses)}" "$BASE_URL" || exit 1
@@ -612,7 +656,24 @@ adopt_old_secrets() {
   if jwt_key_ok "$_old_jwt"; then JWT_SECRET="$_old_jwt"; info "Reusing jwt.secretkey from the existing install (API clients stay signed in)"
   elif [ -n "$_old_jwt" ]; then info "Replacing the existing jwt.secretkey: it is not hex, a multiple of 4 and at least 128 characters (the JWT library would drop characters)"; fi
 }
-[ "$_old_root_deferred" = 1 ] || adopt_old_secrets
+# adopt_db_password: keep JDBC.password from the existing ROOT.xml (_old_xml) when it is letters and digits (every
+# installer release wrote 48 hex characters). The Database step then sets the role to the password the running server
+# already uses, which it doesn't notice, so a run that stops or is killed before the deploy leaves that server able to
+# open new connections. Any other value (a hand-set one) is replaced, as before. Only before the Database step: on the
+# deferred read below, the role already has this run's fresh password, which ROOT.xml must then get. DB_PASSWORD_KEPT
+# is 1 when it was kept.
+DB_PASSWORD_KEPT=0
+adopt_db_password() {
+  local pw
+  pw=$(old_root_param JDBC.password)
+  case "$pw" in
+    '') ;;
+    *[!${_MDM_ALNUM}]*) info "The database password in the existing ROOT.xml is not letters and digits only: this run sets a new one" ;;
+    *) DB_PASSWORD=$pw; DB_PASSWORD_KEPT=1; info "Reusing the database password from the existing install (the running server keeps working)" ;;
+  esac
+  return 0
+}
+[ "$_old_root_deferred" = 1 ] || { adopt_old_secrets; adopt_db_password; }
 
 step "Installing dependencies"
 # HERMETIC BUILD: pin JDK 17 and never fall back to the host default JDK. JDK 17 is the one supported server
@@ -674,9 +735,7 @@ command -v curl    >/dev/null || PKGS+=(curl)
 command -v python3 >/dev/null || PKGS+=(python3)
 command -v aapt    >/dev/null || PKGS+=(aapt)
 # The apt steps below run under `run`, whose output goes to the log (or the spinner line): mdm_apt's lines saying it
-# waits for another apt run's lock go to fd 3, the terminal, instead. fd 3 is open only for these steps, so nothing
-# started later (Tomcat, say) holds the terminal.
-exec 3>&1
+# waits for another apt run's lock go to fd 3, the terminal, instead.
 mdm_apt_say() { if [ "$TTY" = 1 ]; then printf '\r\033[K' >&3; fi; info "$1" >&3; printf '%s\n' "$1" >> "$LOGFILE"; }
 APT_UPDATED=0
 # apt_refresh: apt-get update. Tolerates an unrelated broken third-party APT source (e.g. a Docker repo on a codename
@@ -741,7 +800,6 @@ distro_jdk17_upgrade() {
 # minisign verifies release-manifest signatures for the updater supervisor. Best-effort: without it
 # the supervisor still runs but reports releases as unverified (and never mirrors an APK).
 mdm_apt install -y minisign >> "$LOGFILE" 2>&1 || info "minisign unavailable — updater will report releases as unverified"
-exec 3>&-
 if host_node_ok; then
   ok "Node $(node -v) from this host"
 else
@@ -774,7 +832,7 @@ if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&
     "$c_yel" "$c_reset"
   printf '    a mitigation; updating the JDK to 17.0.21.1 or later is still recommended.\n'
 fi
-# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), and the
+# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step sets up the role), and the
 # deploy step lays it over $CATALINA, unless $CATALINA holds a newer Tomcat (sort -V: never a downgrade) or this one with
 # every file below. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh, as
 # $SVC_USER. One it can't read (no account yet, a jar a killed run left root's, no Tomcat) counts as older.
@@ -791,8 +849,21 @@ if { [ "$TC_HAVE" != "$TOMCAT_VER" ] || [ -n "$tc_lacks" ]; } \
 fi
 
 step "Database"
-# Idempotent: every run generates a fresh DB_PASSWORD, so ALWAYS set the role's password to match — ALTER
-# if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate.
+# Without systemd nothing starts PostgreSQL once apt has installed it, and psql below would fail with only its socket
+# error. pg_isready exits 2 when nothing answers; anything else is left to psql, whose error is shown.
+_pg_rc=0; as_postgres pg_isready -q || _pg_rc=$?
+if [ "$_pg_rc" = 2 ]; then
+  if have_systemd; then _pg_start='systemctl start postgresql'
+  else
+    _pg_cl=$(pg_lsclusters -h 2>/dev/null | awk '$3 == 5432 { print $1, $2; exit }') || _pg_cl=
+    _pg_start="pg_ctlcluster ${_pg_cl:-<version> main} start"
+  fi
+  printf "  %s✗ PostgreSQL isn't running: start it with %s, then re-run.%s\n" "$c_red" "$_pg_start" "$c_reset"
+  exit 1
+fi
+# Idempotent: ALWAYS set the role's password to DB_PASSWORD (on a re-run usually the one ROOT.xml has: adopt_db_password)
+# — ALTER if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate. An
+# ALTER to the password the running server uses changes nothing for it, and re-hashes it under password_encryption.
 # The password reaches psql on stdin as a psql variable (:'pw' quotes it as an SQL literal), never on its command line,
 # which every local user can read (ps, /proc/<pid>/cmdline). A psql error here can still echo the
 # statement (password included) into $LOGFILE, which is owner-only (above).
@@ -815,8 +886,8 @@ if [ -n "$_pg_ver" ] && [ "$_pg_ver" -lt 150000 ]; then
     "$c_yel" "$c_reset" "$(( _pg_ver / 10000 ))"
 fi
 
-# Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts a
-# demo device. So decide now whether to seed. If the DB already holds data (an existing install), default
+# Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts its
+# own. So decide now whether to seed. If the DB already holds data (an existing install), default
 # to KEEPING it: we only deploy new code + run Liquibase migrations (non-destructive). Replacing is opt-in
 # and drops the DB for a clean slate. Override non-interactively with REPLACE_DATA=yes|no.
 q() { PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U mdmesh -d mdmesh -tAc "$1" 2>/dev/null | tr -d '[:space:]'; }
@@ -878,9 +949,8 @@ if [ "$DB_STATE" = seeded ]; then
     # Configuration names must keep the rule this release's migration enforces: checked before the server stops.
     names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
       1) printf '  %s✗ %s%s\n' "$c_red" "$names" "$c_reset"
-         # The Database step gave the role a new password: give back the one the running server has in ROOT.xml.
-         _old_pw=$(old_root_param JDBC.password)
-         if [ -n "$_old_pw" ] && DB_PASSWORD=$_old_pw role_password_sql ALTER | as_postgres psql -X -q -v ON_ERROR_STOP=1 >> "$LOGFILE" 2>&1; then
+         # Without the kept password, the Database step gave the role a new one the running server lacks.
+         if [ "$DB_PASSWORD_KEPT" = 1 ]; then
            printf '  %sThe server was not stopped or changed: rename them on Configurations, then re-run.%s\n' "$c_yel" "$c_reset"
          else
            printf '  %sRename them with SQL (docs/UPGRADING.md), then re-run: the running server may not reach its database.%s\n' "$c_yel" "$c_reset"
@@ -981,8 +1051,7 @@ trap agent_fetch_cleanup EXIT
 fetch_agent_apk() {
   local problem="" v
   AGENT_CK=""; MDM_RELEASE_NOTE=""
-  # The ERR trap does not fire inside a function (no set -E), so a failure here must be caught here, or the install
-  # would end without a word.
+  # A failure here is caught here: the release check must never stop the install.
   if [ -z "$GITHUB_REPO" ]; then
     problem="No GitHub repo detected (set GITHUB_REPO=owner/name), so the release fetch was skipped"
   elif ! AGENT_FETCH_DIR=$(mktemp -d); then
@@ -1025,10 +1094,9 @@ step "Building the admin console"
 run "npm ci + vite build (web/)" bash -c 'cd web && npm ci --no-audit --no-fund && npm run build'
 
 step "Tomcat 9 + app deploy"
-# Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy
-# against the old context parameters (and the DB password we just rotated). The supervisor is stopped too, and then any
-# other $SVC_USER process is killed: from here until the supervisor is started again below, root writes into $CATALINA
-# and $BASE_DIR, which that account owns.
+# Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy against the old
+# context parameters. The supervisor is stopped too, and then any other $SVC_USER process is killed: from here until the
+# supervisor is started again below, root writes into $CATALINA and $BASE_DIR, which that account owns.
 stop_tomcat
 stop_supervisor
 kill_svc_user
@@ -1041,8 +1109,8 @@ if [ "$_old_root_deferred" = 1 ]; then
 fi
 if [ "$_url_deferred" = 1 ]; then
   BASE_URL=$(old_root_param base.url)
-  mdm_check_base_url BASE_URL \
-    || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL=https://mdm.example.com (your public address) set."
+  mdm_check_current_base_url BASE_URL \
+    || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL set to your public address. $_url_docs"
   info "Keeping the base URL ${BASE_URL} (read from ROOT.xml after handing the tree back)"
 fi
 # The kept AGENT_ADDRESSES list could not be checked before the stop either; ROOT.xml isn't rewritten until it passes.
@@ -1093,15 +1161,26 @@ else
 fi
 rm -rf "$CATALINA"/.tc-new.??????; [ -L "$RUNTIME_DIR" ] || rm -rf "$RUNTIME_DIR"/apache-tomcat-*   # this run's copy, or a killed run's
 # Point Tomcat's HTTP connector at the chosen port. Idempotent across re-runs: rewrite whatever numeric
-# port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched).
+# port currently sits on the HTTP/1.1 connector (leaves the shutdown/AJP ports untouched). The same pass adds the
+# error-page valve without Tomcat's version (install/tomcat-server.sed, as in the Docker image; sed -z: the whole file).
 # The file is read first, as $SVC_USER (svc_cat: root never opens a file in that account's tree), unless root unpacked
 # this Tomcat just above (then the file is root's own, mode 600, and no $SVC_USER process has run since). tc_write then
 # refuses a link there and replaces the file without following one.
 if [ "$TC_FRESH" = 1 ]; then _server_xml=$(cat -- "$CATALINA/conf/server.xml")
 else _server_xml=$(svc_cat "$CATALINA/conf/server.xml" 2>>"$LOGFILE"); fi \
   || _fail "Could not read $CATALINA/conf/server.xml as $SVC_USER: if it is a symbolic link, remove it; if root owns it (a run that stopped before handing the tree over), run chown -R $SVC_USER:$SVC_USER $CATALINA. Then re-run."
-tc_write conf/server.xml sed -E "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#" <<< "$_server_xml"
+_server_xml=$(sed -E -z -e "s#(<Connector port=\")[0-9]+(\" protocol=\"HTTP/1.1\")#\1${HTTP_PORT}\2#g" \
+  -f "$REPO/install/tomcat-server.sed" <<< "$_server_xml") || _fail "Could not edit $CATALINA/conf/server.xml (sed failed)."
+tc_write conf/server.xml printf '%s\n' "$_server_xml"
 info "HTTP port set to ${HTTP_PORT}"
+# The sed leaves a file alone that already names an ErrorReportValve (in a comment too) or has no </Host>: say so.
+# XML comments are dropped first, so a commented-out valve doesn't count (a here-string, not a pipe: see unit_installed).
+if ! grep -Eq "showServerInfo[[:space:]]*=[[:space:]]*[\"']false[\"']" \
+    <<< "$(sed -E -z 's/<!--([^-]|-[^-])*-->//g' <<< "$_server_xml")"; then
+  printf '  %s!%s Tomcat'"'"'s error pages still show its version: %s has no ErrorReportValve with\n' \
+    "$c_yel" "$c_reset" "$CATALINA/conf/server.xml"
+  printf '    showServerInfo="false" and this run did not add one. Add it to your Host (install/tomcat-server.sed).\n'
+fi
 # bin/setenv.sh, as in the Docker image: catalina.sh adds its JVM flags (-XX:-UseBASE64Intrinsics) however Tomcat is
 # started, the unit's CATALINA_OPTS or a catalina.sh run by hand. Written when there is none and rewritten when it is
 # ours (mdm_setenv_state: it has MDM_SETENV_MARKER); an operator's own is left alone. The unit's CATALINA_OPTS still
@@ -1379,8 +1458,9 @@ UNIT
 else
   # No systemd (container/chroot): fall back to catalina.sh under the service user.
   # Without fd 9: a ./setup.sh that ran this holds the install's update lock on it, and Tomcat, a daemon, would keep
-  # it for as long as it runs.
-  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- >> "$LOGFILE" 2>&1
+  # it for as long as it runs. Without fd 3, the terminal, for the same reason.
+  # Its failure is caught here: with fd 3 closed for it, the ERR trap could not show it.
+  as_svc_user "$CATALINA/bin/catalina.sh" start 9<&- 3>&- >> "$LOGFILE" 2>&1 || _fail "Tomcat did not start (catalina.sh start)"
   ok "Tomcat started as $SVC_USER (no systemd — not supervised)"
 fi
 
@@ -1482,11 +1562,18 @@ printf '  %sREST API%s       %s/rest\n' "$c_dim" "$c_reset" "${BASE_URL}"
 if [ "$SEED" = yes ]; then
   printf '  %sLogin%s          %sadmin%s / %s%s%s   %s(temporary — set your own on first login)%s\n' \
     "$c_dim" "$c_reset" "$c_bold" "$c_reset" "$c_bold" "${ADMIN_PASSWORD}" "$c_reset" "$c_dim" "$c_reset"
+  printf '                 %sSave that password now — it is not stored anywhere in clear text.%s\n' "$c_yel" "$c_reset"
 else
   printf '  %sLogin%s          %syour existing admin credentials (unchanged)%s\n' "$c_dim" "$c_reset" "$c_dim" "$c_reset"
 fi
-printf '  %sTomcat%s         %s (serving on :%s — front it with your TLS reverse proxy)\n' "$c_dim" "$c_reset" "$CATALINA" "$HTTP_PORT"
+printf '  %sTomcat%s         %s (plain HTTP on :%s — front it with your TLS reverse proxy)\n' "$c_dim" "$c_reset" "$CATALINA" "$HTTP_PORT"
+printf '  %sReachable%s      :%s listens on every network interface unless you bound it: firewall it, or bind it to loopback, so only your proxy reaches it (docs/OPERATIONS.md#device-public-address)\n' "$c_dim" "$c_reset" "$HTTP_PORT"
 printf '  %sLocal URL%s      http://localhost:%s/\n' "$c_dim" "$c_reset" "$HTTP_PORT"
+# An https base URL makes the session cookie Secure, so the console can't sign in over plain http://<ip>:<port>.
+# Chrome and Firefox keep a Secure cookie on http://localhost; Safari doesn't.
+[ "$UPDATING" = 1 ] || case "$BASE_URL" in https://*)
+  printf '  %sFirst sign-in%s  before your https proxy is up, in Chrome or Firefox: ssh -L 8080:localhost:%s <this server>, then open http://localhost:8080/ (Safari signs in only at your https address)\n' "$c_dim" "$c_reset" "$HTTP_PORT" ;;
+esac
 printf '  %sUpdater%s        Settings -> Updates in the console (supervisor on loopback :9000; recovery page: curl 127.0.0.1:9000)\n' "$c_dim" "$c_reset"
 printf '  %sWebSockets%s     your TLS proxy MUST forward WebSocket upgrades for /agent/ws (instant commands; otherwise ~10 min polling)\n' "$c_dim" "$c_reset"
 if [ -n "$X_PROXY_ADDRESSES" ]; then

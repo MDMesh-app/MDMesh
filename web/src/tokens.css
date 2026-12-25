@@ -180,7 +180,8 @@
   --touch: 44px; /* minimum target in the phone layout */
   --icon-sm: 14px;
   --icon-md: 16px;
-  --icon-nav: 18px; /* sidebar nav icons */
+  --icon-nav: 18px; /* sidebar nav icons; the line below keeps their weight at any size */
+  --icon-line: 1.25px; /* every icon's line (ui/icons.tsx), at any size: between Plex's 400 and 500 stems at 14px */
   --check: 16px; /* checkbox and radio */
   --dot-sm: 6px; /* sync marks */
   --dot: 7px; /* status marks */
@@ -419,6 +420,8 @@ body,
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* A word too long for its line (a name typed without spaces) breaks rather than widening the page. */
+  overflow-wrap: break-word;
 }
 .v2 a {
   color: var(--ink);
@@ -482,6 +485,14 @@ body,
   .v2 summary:not([class]) {
     min-height: var(--touch);
   }
+}
+
+/* Icons (ui/icons.tsx): one line width at every rendered size. An icon given a strokeWidth doesn't get the class. */
+.v2-icon {
+  stroke-width: var(--icon-line);
+}
+.v2-icon * {
+  vector-effect: non-scaling-stroke;
 }
 
 /* Utility classes page code may use alongside the components. */

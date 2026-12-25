@@ -133,7 +133,7 @@ describe('the Overview’s freshness pill', () => {
     const { searches } = open(() => down);
     const failed = await pill('Refresh failed');
     expect(await card(failed)).toEqual([
-      ['Error', 'Failed to load devices.'],
+      ['Error', 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'],
       ['Next try', expect.stringMatching(/^in (59|60)s$/)],
     ]);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -163,14 +163,17 @@ describe('the Overview’s freshness pill', () => {
     expect(failed.querySelector('.v2-spill--alert')).toBeTruthy();
     expect(dot()).toBeNull();
     expect(await card(failed)).toEqual([
-      ['Error', 'Failed to load devices.'],
+      ['Error', 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'],
       ['Showing data from', '1m ago'],
       ['Next try', expect.stringMatching(/^in (59|60)s$/)],
       ['Devices', '3, from that load'],
     ]);
-    // The callout leads with what failed; its detail is a part of its own, which moves under it whole when narrow.
+    // The callout leads with what failed; its detail (the reason, then what the screen still shows) is a part of its
+    // own, which moves under it whole when narrow.
     const alert = within(screen.getByRole('main')).getByRole('alert');
-    expect(alert.querySelector('.v2-errorstate__detail')!.textContent).toBe('Showing the last data loaded.');
+    expect(alert.querySelector('.v2-errorstate__detail')!.textContent).toBe(
+      'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause. Showing the last data loaded.',
+    );
     vi.useRealTimers();
     await settled();
   });

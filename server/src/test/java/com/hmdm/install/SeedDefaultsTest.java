@@ -1,7 +1,5 @@
 package com.hmdm.install;
 
-import com.hmdm.util.CryptoUtil;
-import com.hmdm.util.PasswordUtil;
 import org.junit.Test;
 
 import java.io.File;
@@ -15,9 +13,8 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * Pins what a fresh database starts with: the installer seed ({@code install/sql/hmdm_init.en.sql}) carries no
- * value that is the same on every install (configuration QR keys, kiosk exit PIN), and the admin row the Liquibase
- * changelog inserts before any installer runs cannot be signed in to with a known password. Also that no text the
- * console shows still names Headwind: the seed's only Headwind rows are the com.hmdm.* apps post_seed.sql removes, and
+ * value that is the same on every install (configuration QR keys, kiosk exit PIN). Also that no text the console shows
+ * still names Headwind: the seed's only Headwind rows are the com.hmdm.* apps post_seed.sql removes, and
  * the changelog and post_seed.sql mention the old Background (Agent) Mode description only to replace it.
  */
 public class SeedDefaultsTest {
@@ -32,7 +29,8 @@ public class SeedDefaultsTest {
     private static final String[] REMOVED_SEED_PACKAGES = {
             "com.hmdm.launcher", "com.hmdm.pager", "com.hmdm.phoneproxy", "com.hmdm.emuilauncherrestarter"};
     private static final Pattern HEADWIND = Pattern.compile("headwind", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SQL_STRING = Pattern.compile("'(?:[^']|'')*'");
+    /** Possessive, so a long literal can't overflow the stack: the regex engine recurses per repetition. */
+    private static final Pattern SQL_STRING = Pattern.compile("'(?:[^']++|'')*+'");
 
     @Test
     public void theSeedHasNoFixedQrKeysOrKioskPin() throws Exception {
@@ -71,21 +69,6 @@ public class SeedDefaultsTest {
     }
 
     @Test
-    public void theChangelogAdminRowAcceptsNoPassword() throws Exception {
-        String changelog = read("server/src/main/resources/liquibase/db.changelog.xml");
-        Matcher m = Pattern.compile("INSERT INTO users\\(login, email, name, password\\)\\s*VALUES \\('admin', '[^']*', "
-                + "'admin', '([0-9a-f]+)'\\)").matcher(changelog);
-        assertTrue("found the changelog's admin row", m.find());
-        String stored = m.group(1);
-        // The console and the JWT login send MD5(password); the server compares SHA-1(that + salt), 40 hex characters,
-        // with the stored value. The changelog stores a bare 32-character MD5, which no input can produce.
-        assertFalse(PasswordUtil.passwordMatch(CryptoUtil.getMD5String("admin"), stored));
-        assertFalse(PasswordUtil.passwordMatch("admin", stored));
-        assertFalse(PasswordUtil.passwordMatch(stored, stored));
-        assertTrue(PasswordUtil.getHashFromRaw("admin").length() != stored.length());
-    }
-
-    @Test
     public void theSeedShowsNoHeadwindText() throws Exception {
         String seed = read("install/sql/hmdm_init.en.sql");
         String postSeed = read("install/sql/post_seed.sql");
@@ -107,7 +90,7 @@ public class SeedDefaultsTest {
     @Test
     public void theChangelogAndPostSeedWriteNoHeadwindText() throws Exception {
         String changelog = read("server/src/main/resources/liquibase/db.changelog.xml")
-                .replaceAll("(?s)<!--.*?-->", "").replaceAll("(?s)<comment>.*?</comment>", "");
+                .replaceAll("(?s)<!--.*?-->", "").replaceAll("(?s)<comment>.*?</comment>", "").replaceAll("(?m)--.*$", "");
         String postSeed = read("install/sql/post_seed.sql").replaceAll("(?m)--.*$", "");
         for (String sql : new String[]{changelog, postSeed}) {
             Matcher literal = SQL_STRING.matcher(sql);

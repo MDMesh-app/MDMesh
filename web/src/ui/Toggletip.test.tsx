@@ -16,6 +16,8 @@ describe('Toggletip', () => {
     expect(button.tagName).toBe('BUTTON');
     expect(button.getAttribute('type')).toBe('button');
     expect(button.getAttribute('aria-expanded')).toBe('false');
+    // It opens a tooltip, so it doesn't announce the dialog Popover's trigger would.
+    expect(button.hasAttribute('aria-haspopup')).toBe(false);
     expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe(EXPLAINED);
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
@@ -52,7 +54,7 @@ describe('Toggletip', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Agent 0.5+' }));
     const tip = await screen.findByRole('tooltip');
-    onRow.mockClear();
+    expect(onRow).not.toHaveBeenCalled();
     fireEvent.click(tip);
     expect(onRow).not.toHaveBeenCalled();
   });

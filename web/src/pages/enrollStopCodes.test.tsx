@@ -1,6 +1,6 @@
 // Enroll: a new code doesn't stop the code for a batch it replaces, so the page says so and offers to stop every
-// code; Stop all codes asks first, stops them on the server and makes a new code. Through the real route, against a
-// stubbed API.
+// code; Stop all codes asks first, stops them on the server and makes a new code. A code the server refuses for want
+// of a configuration for new devices says how to give it one. Through the real route, against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { chooseOption } from '../test/select';
 import { describe, expect, it, vi } from 'vitest';
@@ -104,5 +104,21 @@ describe('Enroll: codes for a batch', () => {
     expect(await dialog.findByText(/This server can.t stop codes/, undefined, LOAD)).toBeTruthy();
     expect(posts(fetch, '/agent/v1/token')).toHaveLength(1);
     vi.unstubAllGlobals();
+  }, SLOW);
+});
+
+describe('Enroll: no configuration for new devices', () => {
+  it('says to choose a configuration, or set one on Settings, when the server refuses the code', async () => {
+    const fetch = stubApi(api());
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('/agent/v1/token') && init?.method === 'POST'
+        ? new Response(JSON.stringify({ status: 'ERROR', message: 'error.enrollment.no.default', data: null }))
+        : answer(input, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/enroll' });
+    const said = /no configuration for new devices. Choose a configuration above, or set one on Settings/;
+    expect(await main().findByText(said, undefined, LOAD)).toBeTruthy();
+    await settled();
   }, SLOW);
 });

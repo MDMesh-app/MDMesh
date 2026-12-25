@@ -1,10 +1,14 @@
 # Kiosk mode
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Configurations](CONFIGURATIONS.md) · **Kiosk mode**</sub>
+<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · **Kiosk mode**</sub>
 
 Kiosk mode locks a device to the apps you choose. People on the device can't open other apps, and the device comes
 back to the kiosk after a restart. You turn it on in a [configuration](CONFIGURATIONS.md), so every device that uses
 the configuration gets the same kiosk.
+
+**On this page:** [Before you start](#before-you-start) · [Set up a kiosk](#set-up-a-kiosk) · [Kiosk
+settings](#kiosk-settings) · [What the device user sees](#what-the-device-user-sees) · [Leaving kiosk
+mode](#leaving-kiosk-mode) · [Offline devices](#offline-devices) · [Troubleshooting](#troubleshooting)
 
 ## Before you start
 
@@ -32,14 +36,18 @@ the configuration gets the same kiosk.
 Devices apply the change at their next check-in, usually within seconds
 ([how configurations are applied](CONFIGURATIONS.md#how-a-configuration-reaches-devices)).
 
+### A new device waits for setup to finish
+
 A device enrolled with a QR code enrolls while Android's setup wizard is still on its last pages. Its configuration's
 kiosk waits for the wizard to finish, then starts by itself (agent 0.6.2 or later). A wizard covered by the kiosk
-would never record setup as finished and would come back at every restart. If setup never reports finished, the kiosk
-starts anyway after 30 to about 45 minutes of waiting (later on some phones that hold back background work) or at the
-device's third restart. **Enter kiosk** from the console enters at once, but if the device restarts or its agent is
-updated while setup is still unfinished, the wait applies again. On an Android 8 phone that doesn't report how many
-times it has started, a kiosk entered this way over an unfinished setup also leaves if Android stops the agent's
-process.
+would never record setup as finished and would come back at every restart.
+
+If setup never reports finished, the kiosk starts anyway after 30 to about 45 minutes of waiting (later on some phones
+that hold back background work) or at the device's third restart.
+
+**Enter kiosk** from the console enters at once. But if the device restarts or its agent is updated while setup is
+still unfinished, the wait applies again. On an Android 8 phone that doesn't report how many times it has started, a
+kiosk entered this way over an unfinished setup also leaves if Android stops the agent's process.
 
 While it waits, the configuration panel shows the kiosk as **Applied**, and the device's **Kiosk** row says **Waiting
 for setup to finish** (agent 0.7.0 or later; an agent 0.6.2 reports the kiosk as **deferred: setup wizard not
@@ -55,9 +63,11 @@ You don't choose the kind of kiosk directly. It follows from the apps:
   with the main app first.
 
 If the pinned app is still downloading (a new device installs it right after the kiosk starts), the device shows the
-kiosk's loading screen and opens the app once it is installed (agent 0.7.0 or later). If the app isn't installed and
-no install of it is on its way (none was sent, or the last one sent failed), the device shows the grid with a notice
-and opens the app as soon as it is installed. Apps in the grid that aren't installed are left out.
+kiosk's loading screen and opens the app once it is installed (agent 0.7.0 or later).
+
+If the app isn't installed and no install of it is on its way (none was sent, or the last one sent failed), the device
+shows the grid with a notice and opens the app as soon as it is installed. Apps in the grid that aren't installed are
+left out.
 
 ## Kiosk settings
 
@@ -100,9 +110,10 @@ With **Lock screen** set to **Block**, the default, the kiosk blocks Android's e
 **Lock screen** set to **Allow** lets Android's emergency dialer open over the kiosk. The power menu's **Emergency**
 button may still open nothing: where Google's Safety app handles it, as on Pixel phones, the kiosk blocks that app
 either way.
-Try an emergency call on your own devices before relying on it.
 
 The cost: with **Allow**, the kiosk app can also open the phone's full dialer app, where anyone can call any number.
+
+Try an emergency call on your own devices before relying on it.
 
 ### Launcher look
 
@@ -143,23 +154,32 @@ With agent 0.6.0 or later, while a device is in kiosk mode (from its configurati
   show them, and a preinstalled system app's overlay may still show on the home screen.
 - **A kiosk app can draw over other apps** on Android 10 or later, such as a remote support app, once it has
   **Display over other apps** in Android settings. Turn that on before the kiosk starts, or in the kiosk if Android
-  settings is one of its apps. While a kiosk app has it, other apps that have it can draw over the kiosk too. On
+  settings is one of its apps.
+
+  While a kiosk app has it, other apps that have it can draw over the kiosk too. On
   Android 9 or earlier, a kiosk app can't.
 
-When kiosk mode ends, Android asks again before an app gets a permission (a device that denied them before denies
-them again). The permissions granted in kiosk stay granted, but can be turned off in Android settings. Apps MDMesh
-installed keep theirs fixed, as outside kiosk (see below). The apps can be managed again, and **Factory reset**
-follows the configuration again. A device already in kiosk when its agent updates to 0.6.0 gets all of this at once.
-An agent update while in kiosk briefly takes the device out of lock task; from 0.6.0 it returns to the kiosk by
-itself within seconds.
+#### When kiosk mode ends
+
+Android asks again before an app gets a permission (a device that denied them before denies them again). The
+permissions granted in kiosk stay granted, but can be turned off in Android settings. Apps MDMesh installed keep theirs
+fixed, as outside kiosk (see below).
+
+The apps can be managed again, and **Factory reset** follows the configuration again.
+
+A device already in kiosk when its agent updates to 0.6.0 gets all of this at once. An agent update while in kiosk
+briefly takes the device out of lock task; from 0.6.0 it returns to the kiosk by itself within seconds.
 
 ### App permissions outside kiosk
 
 Outside kiosk, Android asks the person at the device before an app gets a permission such as camera, location,
-contacts or SMS, as it does by default. Apps MDMesh installs are the exception: the agent gives them the permissions
-they declare without a prompt, except background location and background body sensors (use an app permission rule
-for those). On a device that already asked before this release, that covers the apps MDMesh installs or updates from
-then on. An app permission rule always wins.
+contacts or SMS, as it does by default.
+
+Apps MDMesh installs are the exception: the agent gives them the permissions they declare without a prompt, except
+background location and background body sensors (use an app permission rule for those). On a device that already
+asked before this release, that covers the apps MDMesh installs or updates from then on.
+
+An app permission rule always wins.
 
 - An app counts as MDMesh's when the agent installed it, or last updated it. An app later updated by Google Play may
   ask for permissions the update adds. An app taken out of a configuration but left installed stays MDMesh's.
@@ -180,16 +200,19 @@ then on. An app permission rule always wins.
 
 Both are on the MDMesh kiosk screen, not inside the kiosk's apps. In a one-app kiosk the pinned app covers that
 screen, so the exit shows only when the screen does, for example on the **App closed** screen. Plan to end a one-app
-kiosk from the console. The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
+kiosk from the console.
+
+The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
 
 Choose a PIN only your staff know: 6 to 12 digits. With agent 0.5.0 or later the device asks for it on a number pad.
 The console marks a configuration whose PIN is still the old well-known default with **Default PIN: change it**, and
 one without a PIN with **No PIN: set one**.
 
 **PINs from before 0.5.0.** Earlier versions took any text as the PIN. Such a PIN keeps working on devices (they show
-the full keyboard for it), and a configuration that has one still saves as long as the PIN stays as it is. The console
-marks it **Old PIN: set a new one**, of 6 to 12 digits. A new configuration, a changed PIN and a custom kiosk's PIN must
-follow the rule.
+the full keyboard for it), and a configuration that has one still saves as long as the PIN stays as it is.
+
+The console marks it **Old PIN: set a new one**, of 6 to 12 digits. A new configuration, a changed PIN and a custom
+kiosk's PIN must follow the rule.
 
 **No PIN.** With agent 0.3.6 or later, a kiosk without an exit PIN has no exit on the device at all: only the console
 can end it. Older agents let anyone leave a kiosk that has no PIN.
@@ -197,12 +220,20 @@ can end it. Older agents let anyone leave a kiosk that has no PIN.
 ### Wrong PINs lock the exit
 
 With agent 0.5.0 or later, 5 wrong PINs in a row lock the exit for 1 minute. While it is locked, no PIN is checked,
-not even the right one. After each lockout staff get 3 more tries; the third wrong one locks the exit again for longer:
-5 minutes, then 15 minutes, then 1 hour. So it takes 14 wrong PINs, and 21 minutes of waiting, to reach the hour. From
-then on every wrong PIN locks the exit for another hour: one guess an hour, so a 6-digit PIN would take decades to
-guess. The right PIN resets the
-count, and so does a new PIN (a configuration change or a custom kiosk). Restarting the device starts the current
-lockout over, and changing the device's clock doesn't shorten it. The device stays in kiosk throughout.
+not even the right one. The device stays in kiosk throughout.
+
+| Wrong PINs | Exit locked for |
+|---|---|
+| 5 in a row | 1 minute |
+| 3 more | 5 minutes |
+| 3 more | 15 minutes |
+| 3 more (14 in all, after 21 minutes of waiting) | 1 hour |
+| Each one after that | Another hour |
+
+From then on it's one guess an hour, so a 6-digit PIN would take decades to guess.
+
+The right PIN resets the count, and so does a new PIN (a configuration change or a custom kiosk). Restarting the
+device starts the current lockout over, and changing the device's clock doesn't shorten it.
 
 Agents 0.3.6 to 0.4.x lock after 3 wrong PINs, then for longer after each further wrong PIN (30 seconds, 1 minute, 5
 minutes, 15 minutes, then 1 hour). A device updated to 0.5.0 during a lockout keeps it, at least as long.
@@ -211,11 +242,13 @@ Each lockout shows as **Exit PIN locked** in the device's **Activity**. If the s
 who can edit the device also get an email, at most one per device per hour
 ([kiosk alerts](OPERATIONS.md#server)).
 
+#### Clear a lockout
+
 To let staff try again now, select **Clear PIN lockout** on the device page (**Control → Remote actions → Kiosk &
-apps**; agent 0.5.0 or later). It ends the lockout and gives back the first 5 tries; the device stays in kiosk. It
-needs permission to edit devices and is in the audit log. Sent while the device is offline, it runs at the device's
-next check-in. To let someone out
-without the PIN, end kiosk from the console.
+apps**; agent 0.5.0 or later). It ends the lockout and gives back the first 5 tries; the device stays in kiosk.
+
+**Clear PIN lockout** needs permission to edit devices and is recorded in the audit log. Sent while the device is
+offline, it runs at the device's next check-in. To let someone out without the PIN, end kiosk from the console.
 
 ### From the console
 
@@ -237,9 +270,12 @@ To act on many devices, select them on **Devices** and choose **Run action**: th
 configured kiosk and Custom kiosk, and **Exit kiosk** is under **Disruptive**. Return to configured kiosk skips devices
 whose configuration has kiosk off.
 
-To take devices out of kiosk for good, turn **Kiosk mode** off in their configuration and save. Turning it off ends
-whatever kiosk is running on devices whose configuration had kiosk on, a custom kiosk included. On devices whose
-configuration never had kiosk on, it changes nothing: end a custom kiosk there with Exit kiosk.
+#### End kiosk for good
+
+Turn **Kiosk mode** off in the devices' configuration and save. That ends whatever kiosk is running on devices whose
+configuration had kiosk on, a custom kiosk included.
+
+On devices whose configuration never had kiosk on, it changes nothing: end a custom kiosk there with Exit kiosk.
 
 ### Going back into kiosk on the device
 
@@ -257,6 +293,7 @@ admin ends it from the console.
 
 | What you see | What to check |
 |---|---|
+| Kiosk takes more than 10 seconds to start | Whether the device is under heavy load, such as slow storage writes. On such a device, entry can take longer than 10 seconds, and occasionally over a minute: a known limit. From agent 0.7.0, the agent does less work while a kiosk starts, and work on this continues in 0.7.x. |
 | Kiosk doesn't start | The device page's configuration panel: the device must be in sync and Device Owner. The device's agent must support configuration sync (**Agent too old** means it doesn't). |
 | Kiosk **Waiting for setup to finish** (agent 0.6.2: **deferred: setup wizard not finished**) | Finish setup on the device; the kiosk starts by itself, or after the wait. With an agent 0.6.2 the message stays after the kiosk starts, until the next configuration change: check whether the **Kiosk** row says **Running**. |
 | The setup wizard comes back at each restart, behind or after the kiosk | Setup was never finished, so the kiosk started without it after the wait. Select **Exit kiosk**, finish setup on the device, then select **Return to configured kiosk** or restart the device. After an exit, each restart while setup reads unfinished runs the wait again. |

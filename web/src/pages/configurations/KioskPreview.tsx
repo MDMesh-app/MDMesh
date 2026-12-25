@@ -290,7 +290,7 @@ export function KioskBackgroundPreview({
   const weakViews = shown.filter(weakExit);
   const status = (m: Measured | undefined) =>
     !m
-      ? 'Measuring…'
+      ? 'Measuring'
       : m.kind === 'unloaded'
         ? 'The image could not be loaded to measure it'
         : m.kind === 'unreadable'

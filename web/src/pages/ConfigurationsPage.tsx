@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { getConfigurationApps, getConfigurations, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
 import { getSyncSummary, type ConfigSyncSummary } from '../api/configSync';
+import { apiErrorText } from '../api/errorText';
 import { searchDevices } from '../api/devices';
 import { appNameForVersionId, hasDefaultPin, hasLegacyPin, hasNoPin, isLocked } from '../data/configurationRules';
 import {
@@ -33,6 +34,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { cx } from '../ui/cx';
 import { DASH } from '../ui/format';
 import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
 import { CopyConfigModal, DeleteConfigModal, NewConfigChooser } from './configurations/modals';
@@ -44,6 +46,7 @@ import './ConfigurationsPage.css';
 type Show = 'all' | 'custom' | 'builtin';
 
 const POLL_MS = 10_000;
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** Concurrent /configurations/applications/{id} requests: each answer carries the whole app library. */
 const APPS_IN_FLIGHT = 4;
 
@@ -52,7 +55,8 @@ export function ConfigurationsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [configs, setConfigs] = useState<Configuration[] | null>(null);
-  const [error, setError] = useState(false);
+  /** Why the list didn't load ('' without a reason); null when it did. */
+  const [error, setError] = useState<string | null>(null);
   const [apps, setApps] = useState<Application[]>([]);
   const [libraryFailed, setLibraryFailed] = useState(false);
   const [sync, setSync] = useState<Record<number, ConfigSyncSummary>>({});
@@ -75,6 +79,10 @@ export function ConfigurationsPage() {
     const w = (location.state as { watch?: ConfigWatch } | null)?.watch;
     return w && Date.now() < w.until ? w : null;
   });
+  // The card just saved settles into place once as the list first shows it, and its sync bar glides as its devices
+  // report, the last one too (the poll that sees them all in sync also ends the watch).
+  const [savedId] = useState(watch?.id ?? null);
+  const [settled, setSettled] = useState(false);
 
   const applySync = (rows: ConfigSyncSummary[]) => setSync(Object.fromEntries(rows.map((r) => [r.configurationId, r])));
 
@@ -85,14 +93,14 @@ export function ConfigurationsPage() {
   /** Loads the list. `refetchApps` false keeps the assigned apps already fetched (after a delete nothing changed). */
   const load = useCallback(async (refetchApps = true) => {
     const gen = ++loadGen.current;
-    setError(false);
+    setError(null);
     let list: Configuration[];
     try {
       list = await getConfigurations();
-    } catch {
+    } catch (e) {
       if (gen !== loadGen.current) return;
       setConfigs((prev) => prev ?? []);
-      setError(true);
+      setError(apiErrorText(e));
       return;
     }
     if (gen !== loadGen.current) return;
@@ -190,12 +198,15 @@ export function ConfigurationsPage() {
   const bothKinds = counts.builtin > 0 && counts.custom > 0;
   const kind: Show = bothKinds ? show : 'all';
 
+  // Custom configurations first, the most used first, then the built-in templates; equal counts by name.
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const used = (c: Configuration) => (c.id != null ? (sync[c.id]?.total ?? 0) : 0);
     return (configs ?? [])
       .filter((c) => (kind === 'all' ? true : kind === 'builtin' ? isLocked(c) : !isLocked(c)))
-      .filter((c) => !needle || `${c.name} ${c.description ?? ''}`.toLowerCase().includes(needle));
-  }, [configs, q, kind]);
+      .filter((c) => !needle || `${c.name} ${c.description ?? ''}`.toLowerCase().includes(needle))
+      .sort((a, b) => Number(isLocked(a)) - Number(isLocked(b)) || used(b) - used(a) || byName.compare(a.name, b.name));
+  }, [configs, q, kind, sync]);
 
   const templates = useMemo(() => (configs ?? []).filter(isLocked), [configs]);
   // With no template the chooser would offer one option (Blank): create directly instead (K7).
@@ -204,13 +215,22 @@ export function ConfigurationsPage() {
   const newLabel = 'New configuration';
   // Whether there are templates (and so the chooser) is known once the list is in: until then New configuration
   // waits. After a failed load it opens a blank one, as nothing else can be offered.
-  const listing = configs === null && !error;
+  const listing = configs === null && error === null;
+
+  // The cards land once, in their final order: they wait for the device counts they sort by, for 2s at most.
+  const listed = configs !== null;
+  const [waitedForCounts, setWaitedForCounts] = useState(false);
+  useEffect(() => {
+    if (!listed) return;
+    const t = window.setTimeout(() => setWaitedForCounts(true), 2000);
+    return () => window.clearTimeout(t);
+  }, [listed]);
 
   let body: ReactNode = null;
-  if (configs === null) {
-    body = error ? null : (
+  if (configs === null || (configs.length > 0 && !syncLoaded && !waitedForCounts)) {
+    body = error !== null ? null : (
       <div role="status">
-        <span className="v2-visually-hidden">Loading configurations…</span>
+        <span className="v2-visually-hidden">Loading configurations</span>
         <Grid stretch aria-hidden="true" className="v2-configs__grid">
           {[0, 1, 2].map((i) => (
             <GridCell span={4} key={i}>
@@ -221,7 +241,7 @@ export function ConfigurationsPage() {
       </div>
     );
   } else if (configs.length === 0) {
-    body = error ? null : (
+    body = error !== null ? null : (
       <Card>
         <EmptyState
           icon={<IconConfigurations />}
@@ -273,6 +293,9 @@ export function ConfigurationsPage() {
                 sync={c.id != null ? sync[c.id] : undefined}
                 syncFailed={syncFailed}
                 syncLoaded={syncLoaded}
+                watched={c.id != null && c.id === savedId}
+                settle={c.id != null && c.id === savedId && !settled}
+                onSettled={() => setSettled(true)}
                 onCopy={canCopy ? () => setCopyOf(c) : undefined}
                 onDelete={
                   canCopy
@@ -304,6 +327,12 @@ export function ConfigurationsPage() {
         }
       />
 
+      {/* Errors sit under the header, before the toolbar, as on Devices. */}
+      {error !== null ? <ErrorState thing="configurations" detail={error || undefined} onRetry={() => void load()} /> : null}
+      {libraryFailed && error === null ? (
+        <ErrorState thing="the app library" detail="Some main apps show as “—”." onRetry={loadLibrary} />
+      ) : null}
+
       <div className="v2-configs-toolbar">
         <SearchInput
           className="v2-configs-toolbar__search"
@@ -334,11 +363,6 @@ export function ConfigurationsPage() {
         ) : null}
       </div>
 
-      {error ? <ErrorState thing="configurations" onRetry={() => void load()} /> : null}
-      {libraryFailed && !error ? (
-        <ErrorState thing="the app library" detail="Some main apps show as “—”." onRetry={loadLibrary} />
-      ) : null}
-
       {body}
 
       <NewConfigChooser
@@ -365,7 +389,7 @@ export function ConfigurationsPage() {
         deviceCount={devicesBlockingDelete(deleting?.id != null ? sync[deleting.id] : undefined)}
         wipedCount={deleting?.id != null ? sync[deleting.id]?.wiped : undefined}
         onClose={() => {
-          // Cancelled, or the delete failed: the card stays.
+          // Cancelled: the card stays.
           deleteFocus.forget();
           setDeleting(null);
         }}
@@ -428,12 +452,13 @@ function MainApp({
 }
 
 /** The sync bar and its line: how many of the configuration's devices run it. */
-function SyncCell({ row, failed, loaded }: { row?: ConfigSyncSummary; failed: boolean; loaded: boolean }) {
+function SyncCell({ row, failed, loaded, grow }: { row?: ConfigSyncSummary; failed: boolean; loaded: boolean; grow?: boolean }) {
   if (!loaded) return <Skeleton width="60%" />;
   const line = syncLine(row, failed);
   return (
     <div className="v2-configs-sync">
-      <StackedBar segments={line.segments} track />
+      {/* Nothing to show while no device uses it: no empty track. */}
+      {line.segments.length > 0 ? <StackedBar segments={line.segments} track grow={grow} /> : null}
       <span className={`v2-configs-sync__text is-${line.tone}`}>{line.text}</span>
     </div>
   );
@@ -495,6 +520,9 @@ function ConfigCard({
   syncLoaded,
   onCopy,
   onDelete,
+  watched,
+  settle,
+  onSettled,
 }: {
   c: Configuration;
   apps: Application[];
@@ -506,12 +534,22 @@ function ConfigCard({
   /** Duplicate and Delete, left out for a role without copy_config. */
   onCopy?: () => void;
   onDelete?: () => void;
+  /** Just saved: its sync bar glides as its devices report. */
+  watched?: boolean;
+  /** Just saved and back on the list: the card settles into place once. */
+  settle?: boolean;
+  onSettled?: () => void;
 }) {
   const locked = isLocked(c);
   const to = paths.configuration(c.id ?? '');
   const devices = sync?.total ?? (syncFailed ? '—' : syncLoaded ? 0 : undefined);
   return (
-    <Card as="article" aria-label={c.name} className="v2-configs-card">
+    <Card
+      as="article"
+      aria-label={c.name}
+      className={cx('v2-configs-card', settle && 'v2-configs-card--settle')}
+      onAnimationEnd={settle ? (e) => e.target === e.currentTarget && onSettled?.() : undefined}
+    >
       <div className="v2-configs-card__top">
         <ConfigIdentity c={c} />
         <RowMenu c={c} onDelete={onDelete} />
@@ -530,7 +568,7 @@ function ConfigCard({
           { key: 'devices', label: FACTS.devices, value: devices === undefined ? <Skeleton width="2ch" /> : devices },
         ]}
       />
-      <SyncCell row={sync} failed={syncFailed} loaded={syncLoaded} />
+      <SyncCell row={sync} failed={syncFailed} loaded={syncLoaded} grow={watched} />
       <div className="v2-configs-card__foot">
         <ButtonLink to={to} size="sm" icon={locked ? undefined : <IconPencil />}>
           {locked ? 'View' : 'Edit'}

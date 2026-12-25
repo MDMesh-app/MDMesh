@@ -284,6 +284,8 @@ public class AgentDeviceAccessTest {
         deps.put(DeviceDAO.class, deviceDAO);
         deps.put(AgentEnrollmentTokenDAO.class, new AgentEnrollmentTokenDAO(null) {
             @Override public void insert(AgentEnrollmentToken t) { sideEffects.add("token " + t.getConfigurationId()); }
+            // So a code that names no configuration can be made
+            @Override public boolean insertForNewDevices(AgentEnrollmentToken t) { insert(t); return true; }
         });
         deps.put(UnsecureDAO.class, unsecureDAO);
         deps.put(AgentCommandDAO.class, commandDAO);

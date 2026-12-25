@@ -177,7 +177,7 @@ export function AppsFdroid({
       {apps === null ? (
         <ul className="v2-apps-fd__grid" aria-busy="true" aria-label="F-Droid apps">
           <li className="v2-visually-hidden" role="status">
-            Searching F-Droid…
+            Searching F-Droid
           </li>
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i} className="v2-apps-fd__card is-loading" aria-hidden="true">
@@ -239,7 +239,7 @@ export function AppsFdroid({
                           In library
                         </span>
                         {deployable(a) ? (
-                          <Button size="sm" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
+                          <Button size="sm" variant="ghost" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
                             Deploy
                           </Button>
                         ) : null}
@@ -249,10 +249,11 @@ export function AppsFdroid({
                         {canAdd ? (
                           <Button
                             size="sm"
+                            variant="ghost"
                             pending={busy}
                             pendingLabel={
                               <>
-                                Adding…<span className="v2-visually-hidden"> {a.name}</span>
+                                Adding<span className="v2-visually-hidden"> {a.name}</span>
                               </>
                             }
                             onClick={() => void addToLibrary(a)}
@@ -262,7 +263,7 @@ export function AppsFdroid({
                           </Button>
                         ) : null}
                         {deployable(a) ? (
-                          <Button size="sm" variant="primary" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
+                          <Button size="sm" variant="ghost" onClick={() => deploy(a)} aria-label={`Deploy ${a.name}`}>
                             Deploy
                           </Button>
                         ) : null}

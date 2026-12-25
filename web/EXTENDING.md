@@ -105,7 +105,11 @@ export function NetworkPage() {
 }
 ```
 
-- `apiClient` prefixes `/rest` and unwraps the server's envelope; a refusal throws an `ApiError`.
+- `apiClient` prefixes `/rest` and unwraps the server's envelope; a refusal throws an `ApiError`. A call with no answer
+  after 30 seconds (`postForm`: 30 minutes) throws an `ApiError` with `httpStatus` 0 (`status` `'ERROR'`), as an
+  unreachable server does. A call can't raise its limit, so an endpoint that works for longer should answer at once
+  and let the page poll. A call cancelled through its `signal` rejects with the signal's reason (an `AbortError`),
+  not an `ApiError`.
 - The page renders inside the app shell. A role that fails its `requires` sees "You don't have access to this page"
   there, not a redirect, so a shared link explains itself.
 - `path` is lowercase kebab-case segments or `:params` after a fixed first segment (`/network-map/:id`). It may not use
@@ -378,9 +382,10 @@ column stays last.
 ```
 
 An entry in a row's "More actions" menu, on Devices or Apps. `item(row, helpers)` returns a menu item
-(`{ key, label, onSelect, icon?, danger?, disabled?, textValue?, movesFocus? }`; `textValue` when `label` isn't plain
-text; `movesFocus: true` when `onSelect` moves focus itself, to the part of the page it shows, so the menu doesn't
-return it to its trigger), or null to leave it out for that row. Helpers are `toast` and `refresh()`, and on Devices `sendCommand(devices, command,
+(`{ key, label, onSelect, icon?, danger?, disabled?, reason?, textValue?, movesFocus? }`; `textValue` when `label`
+isn't plain text; `reason` when the action can't run for this row, which the menu shows under the label, keeps
+reachable by the arrow keys and does nothing when chosen, rather than a bare `disabled` item (with both set, `reason` wins);
+`movesFocus: true` when `onSelect` moves focus itself, to the part of the page it shows, so the menu doesn't return it to its trigger), or null to leave it out for that row. Helpers are `toast` and `refresh()`, and on Devices `sendCommand(devices, command,
 values?)`. That sends one device as the device page does and several as one bulk request. It refuses wipe,
 passcode reset and an app's uninstall or hide (`app.uninstall`, `app.setHidden`) for any number of devices: those are
 sent from the device page only. On Devices, from
@@ -402,7 +407,8 @@ sent from the device page only. On Devices, from
 ```
 
 A button in the Devices bulk-selection bar. `run(rows, helpers)` gets the selected devices the list shows, and the
-Devices helpers above. The button is disabled until a promise it returns settles. `danger: true` gives it alert ink.
+Devices helpers above. Until a promise it returns settles, the button ignores presses and shows as unavailable
+(`aria-disabled`), but keeps keyboard focus. `danger: true` gives it alert ink.
 
 ## Who sees what: requires
 
@@ -840,9 +846,10 @@ On the server, a plugin's own JUnit tests run with `mvn -pl server -am package`,
   weeks) first; then the change bumps `EXTENSION_API_VERSION`. Adding is not breaking.
 - `DeviceView`, `Configuration` and `Application` are the console's own types, as the server sends them: fields may
   be added, never removed or changed without that deprecation.
-- `web/src/sdk/surface.txt` (the names and the design tokens) and `web/src/sdk/surface.d.ts.txt` (the types and props
-  behind them) are snapshots. Any change to the surface fails `npm test` until they are updated on purpose
-  (`npm test -- -u`), so it shows in review.
+- `web/src/sdk/surface.txt` (the names and the design tokens), `web/src/sdk/surface.d.ts.txt` (the types and props
+  behind them) and `web/src/sdk/surface.icons.txt` (each icon's default size and the line its `strokeWidth` draws)
+  are snapshots. Any change to the surface fails `npm test` until they are updated on purpose (`npm test -- -u`), so
+  it shows in review.
 - The design tokens keep their names, and the `.v2` class on `<body>` that scopes them stays: a token is renamed or
   removed only with the same deprecation.
 - `ORDER`'s keys and values are in that snapshot, and tests pin core's nav ids, page paths and section anchors

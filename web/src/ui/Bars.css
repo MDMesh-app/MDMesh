@@ -46,6 +46,11 @@
 .v2 .v2-stack--track {
   background: var(--line-soft);
 }
+/* StackedBar `grow`: segments start where they were and glide to their new share (Bars.tsx). */
+.v2 .v2-stack--grow > .v2-stack__seg {
+  transform-origin: left;
+  transition: transform var(--dur-enter) var(--ease);
+}
 
 /* ---- single progress ---- */
 .v2 .v2-progress {

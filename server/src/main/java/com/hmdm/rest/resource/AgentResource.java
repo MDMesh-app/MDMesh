@@ -473,6 +473,7 @@ public class AgentResource {
                 results = results.subList(0, MAX_RESULTS_PER_CHECKIN);
             }
             resultsAccepted = results.size();
+            int unmatched = 0;
             for (AgentCommandResult result : results) {
                 if (result == null || result.getCommandId() == null || result.getStatus() == null) {
                     continue;
@@ -481,12 +482,12 @@ public class AgentResource {
                 if (!ALLOWED_RESULT_STATUS.contains(result.getStatus())) {
                     continue;
                 }
-                Integer commandId = parseCommandId(result.getCommandId());
+                Integer commandId = reportedCommand(deviceNumber, result.getCommandId());
                 if (commandId == null) {
+                    unmatched++;
                     continue;
                 }
-                // Ownership is enforced inside the UPDATE's WHERE (id + deviceNumber) — no
-                // per-result pre-SELECT needed on the hot path.
+                // Ownership is enforced inside the UPDATE's WHERE too (id + deviceNumber).
                 String status = result.getStatus();
                 String detail = withoutNul(result.getDetail());
                 if (detail != null && detail.length() > MAX_RESULT_DETAIL_CHARS) {
@@ -505,6 +506,10 @@ public class AgentResource {
                     logger.info("Device {} reported its wipe (command {}) {}: no longer marked wiped",
                             deviceNumber, commandId, status);
                 }
+            }
+            if (unmatched > 0) {
+                logger.info("Device {}: ignored {} result(s) for commands this database never delivered to it (from "
+                        + "before a restore?)", deviceNumber, unmatched);
             }
         }
 
@@ -874,7 +879,7 @@ public class AgentResource {
     private com.hmdm.rest.json.agent.AgentCommand toWire(AgentCommand stored) {
         com.hmdm.rest.json.agent.AgentCommand wire = new com.hmdm.rest.json.agent.AgentCommand();
         wire.setProtocolVersion(AgentProtocol.VERSION);
-        wire.setCommandId(stored.getId() == null ? null : String.valueOf(stored.getId()));
+        wire.setCommandId(wireId(stored));
         wire.setType(stored.getType());
         wire.setRequiresCapability(stored.getRequiresCapability());
         if (stored.getCreatedAt() != null) {
@@ -882,6 +887,29 @@ public class AgentResource {
         }
         wire.setPayload(parsePayload(stored.getPayload()));
         return wire;
+    }
+
+    /**
+     * The command's id for the device: its row id and creation time. A restored database hands out the same row ids
+     * again, and an agent skips a command whose id it has seen.
+     */
+    static String wireId(AgentCommand stored) {
+        return stored.getCreatedAt() == null ? String.valueOf(stored.getId())
+                : stored.getId() + "-" + stored.getCreatedAt();
+    }
+
+    /**
+     * The row id of the device's command that {@code commandId} names, or null when it names none (a result from
+     * before a restore). A server before 0.7.0 sent the bare row id: it names only a command that was delivered. After
+     * a restore that can still be a new command, when the device sends the old result again after the check-in that
+     * delivered the new one (that response was lost, say).
+     */
+    private Integer reportedCommand(String deviceNumber, String commandId) {
+        Integer id = parseCommandId(commandId.split("-", 2)[0]);
+        AgentCommand stored = id == null ? null : commandDAO.findByDeviceAndId(deviceNumber, id);
+        boolean named = stored != null && (commandId.equals(wireId(stored))
+                || commandId.equals(String.valueOf(id)) && stored.getDeliveredAt() != null);
+        return named ? id : null;
     }
 
     private static JsonNode parsePayload(String payload) {

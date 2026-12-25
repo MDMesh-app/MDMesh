@@ -117,6 +117,11 @@ omits it and the agent installs as before.
 `results` acks let the server mark queued commands `done`/`failed`/`unsupported`. `capabilities`
 is re-posted every check-in (cheap, keeps the token set fresh as the OS/agent changes).
 
+A `commandId` is opaque: the agent only compares it and returns it as sent. From 0.7.0 the server sends
+`<row id>-<createdAt in ms>`, because a restored database hands out the same row ids again. It ignores a result whose
+`commandId` names no command it holds, and still counts it in `resultsAccepted`. A bare row id, from a server before
+0.7.0, names only a command that was already delivered.
+
 `resultsAccepted` (protocol 1.3) is how many of the request's `results`, counted from the first, the server took (it
 takes at most 1000 per check-in). The agent drops those and keeps the rest for its next check-in. Absent (an older
 server) means all of them were taken.

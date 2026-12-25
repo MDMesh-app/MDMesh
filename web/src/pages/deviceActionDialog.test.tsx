@@ -50,6 +50,15 @@ describe('a remote action’s dialog', () => {
     await settled();
   });
 
+  it('stays open when it was opened the moment the page shows', async () => {
+    stubApi(api);
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    // Inside waitFor, the click comes right after the commit that adds the button, before React runs its effects.
+    await waitFor(() => screen.getByRole('button', { name: 'Send alert' }).click(), LOAD);
+    await settled();
+    expect(screen.getByRole('dialog', { name: 'Send alert' })).toBeTruthy();
+  });
+
   it('closes on Escape at once when nothing was typed', async () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });

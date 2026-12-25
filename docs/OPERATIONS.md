@@ -5,121 +5,14 @@
 Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md); to update it,
 [UPGRADING.md](UPGRADING.md).
 
-**On this page**
-
-- **Routine tasks:** [Backups and restore](#backups-and-restore) · [Server logs](#server-logs) · [Health
-  checks](#health-checks) · [Moving to a new BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords)
-  · [Removing a customer](#removing-a-customer) · [Uninstalling](#uninstalling)
-- **Settings:** [Configuration reference](#configuration-reference) · [Base URL and hostname rules](#base-url-and-hostname-rules) · [Access log](#access-log)
-- **Networking and security:** [Device public address](#device-public-address) · [Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust chain](#agent-apk-trust-chain) · [Security notes](#security-notes)
-- **[Older installs](#older-installs)**
+**On this page:** [Server logs](#server-logs) · [Health checks](#health-checks) · [Moving to a new
+BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) · [Removing a customer](#removing-a-customer) ·
+[Uninstalling](#uninstalling) · [Configuration reference](#configuration-reference) · [Base URL and hostname
+rules](#base-url-and-hostname-rules) · [Access log](#access-log) · [Device public address](#device-public-address) ·
+[Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust
+chain](#agent-apk-trust-chain) · [Security notes](#security-notes) · [Older installs](#older-installs)
 
 ## Routine tasks
-
-### Backups and restore
-
-Updates and the uninstaller dump the database first:
-
-| Install | Who writes the dump, and when | Where it goes |
-|---|---|---|
-| Docker, one-click update | The updater, before each update. A rollback restores it. | [Upgrading, recovery and rollback](UPGRADING.md#recovery-and-rollback) |
-| Docker from source | `./setup.sh` (and so `--update`), before it moves the install to another version | `backups/pre-update-<time>-from-<version>.dump` in the clone |
-| Native | The installer, before each upgrade | `/opt/mdmesh/backups/` |
-| Native | The uninstaller | `/root` |
-
-#### The dump setup.sh takes
-
-setup.sh dumps the database once the new images are built, with the command in [Back up by hand](#back-up-by-hand), and
-starts a stopped postgres for it. In the dump's name, `<time>` is in UTC and `<version>` is the release the dump
-belongs to. The dumps are readable by their owner only, and they stay until you remove them.
-
-If the old server is running, it keeps running until `up` replaces it, so what it writes after the dump is not in the
-dump. After `scripts/pg-upgrade-18.sh` the stack is stopped, and stays so until `./setup.sh` gets through.
-
-A checkout without a release tag takes no dump: make one by hand.
-
-#### When setup.sh stops at the build or the dump
-
-setup.sh stops before it changes the install when:
-
-- the build fails (then it takes no dump);
-- postgres doesn't start, or the dump fails;
-- `backups/` has less free space than the database takes. Free some, or make `backups` a link to a directory on a
-  larger disk.
-
-The install is still on its version, and `.env` still names it. Only the clone has moved (to the new release, after
-`--update`). Run `./setup.sh` again once fixed, or `git checkout -` to go back to the code the install is on.
-
-#### Back up by hand
-
-On Docker, at any time:
-
-```bash
-docker compose exec -T postgres pg_dump -U mdmesh -Fc mdmesh > mdmesh-pre-upgrade.dump
-```
-
-#### Restore a dump on Docker
-
-To go back to it, follow these steps in order. For one of setup.sh's dumps, use its `backups/…` file in place of
-`mdmesh-pre-upgrade.dump`.
-
-> [!WARNING]
-> **From 0.7.0 or later back to 0.6.x, don't use these steps** if the database has moved to PostgreSQL 18. 0.6.x runs
-> PostgreSQL 14 on its own volume, so it would not see what step 2 restores. Follow
-> [Going back to 14](UPGRADING.md#going-back-to-14) instead.
-
-1. Stop the server:
-
-   ```bash
-   docker compose stop server
-   ```
-
-2. Restore the dump:
-
-   ```bash
-   { docker compose exec -T postgres pg_restore -f - < mdmesh-pre-upgrade.dump && printf 'COMMIT;\n\\echo Restored.\n'; } \
-     | docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U mdmesh -d mdmesh -c BEGIN \
-         -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO PUBLIC" -f -
-   ```
-
-   It prints `Restored.` when it committed. Anything else (an error, or no `Restored.`) means nothing changed: the
-   database is as it was. Don't go on without `Restored.`: step 3 would build the old release over the upgraded
-   database.
-3. Build the release the dump was taken on, the release you upgraded from. With a registry `IMAGE_OWNER`, add
-   `--allow-downgrade` to the `./setup.sh`:
-
-   ```bash
-   git checkout vX.Y.Z && ./setup.sh
-   ```
-
-The restore empties the database and loads the dump in one transaction. Don't use `pg_restore -c` instead: it drops
-only what the dump has, so a table the upgrade added that refers to one of those (0.5.0 adds one) makes it fail.
-Without a transaction, it stops halfway.
-
-#### Restore a dump on a native install
-
-**Native.** The installer writes a dump before each upgrade, and the uninstaller writes a final one. Both print the
-command below next to the dump.
-
-> [!WARNING]
-> Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
-> so a tampered database could gain superuser rights.
-
-Restoring as `mdmesh` needs PostgreSQL 15 or newer, because before 15, `postgres` owns the `public` schema. MDMesh must
-be installed: to restore an uninstall dump, install again first. Then, as root:
-
-```bash
-systemctl stop mdmesh-server
-{ pg_restore -f - <dump-file> && printf 'COMMIT;\n\\echo Restored.\n'; } \
-  | PGPASSWORD="$(setpriv --reuid=mdmesh --regid=mdmesh --init-groups \
-      sed -n 's/.*name="JDBC.password" value="\([^"]*\)".*/\1/p' \
-      /opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml | head -n1)" \
-    psql -h 127.0.0.1 -p 5432 -U mdmesh -d mdmesh -X -q -v ON_ERROR_STOP=1 -o /dev/null -c BEGIN \
-      -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC" -f -
-systemctl start mdmesh-server
-```
-
-As on Docker, it prints `Restored.` when it committed; anything else means nothing changed.
 
 ### Server logs
 
@@ -229,7 +122,7 @@ record of what the account did that nothing else reads.
 
 The SQL runs in one transaction, so if any statement fails, nothing changes. It refuses customer 1.
 
-1. Dump the database ([Backups and restore](#backups-and-restore)). Then, in the install directory (Docker) or as
+1. Dump the database ([Backups and restore](RECOVERY.md#backups-and-restore)). Then, in the install directory (Docker) or as
    root (native), set up the `psql` command, which runs as the `mdmesh` role:
 
    ```bash
@@ -955,3 +848,14 @@ stopped". After the restart, it goes on from where it stopped.
 
 After running 0.5.0 again without restoring its backup, see [UPGRADING, v0.5.1](UPGRADING.md#v051) for the SQL that
 makes the scrub take in what 0.5.0 wrote.
+
+## On other pages
+
+**Backups and recovery**
+
+<a id="backups-and-restore"></a>[Backups and restore](RECOVERY.md#backups-and-restore) ·
+<a id="the-dump-setupsh-takes"></a>[The dump setup.sh takes](RECOVERY.md#the-dump-setupsh-takes) ·
+<a id="when-setupsh-stops-at-the-build-or-the-dump"></a>[When setup.sh stops at the build or the dump](RECOVERY.md#when-setupsh-stops-at-the-build-or-the-dump) ·
+<a id="back-up-by-hand"></a>[Back up by hand](RECOVERY.md#back-up-by-hand) ·
+<a id="restore-a-dump-on-docker"></a>[Restore a dump on Docker](RECOVERY.md#restore-a-dump-on-docker) ·
+<a id="restore-a-dump-on-a-native-install"></a>[Restore a dump on a native install](RECOVERY.md#restore-a-dump-on-a-native-install)

@@ -18,8 +18,8 @@ settings to set again.
 
 **On this page:** [How updates work](#how-updates-work) · [Quick-start installs](#quick-start-installs) · [From-source
 Docker installs](#from-source-docker-installs) · [Native installs](#native-installs) · [Changing the hosting
-mode](#changing-the-hosting-mode) · [PostgreSQL 18](#postgresql-18) · [Recovery and rollback](#recovery-and-rollback)
-· [Agent compatibility](#agent-compatibility) · [Version notes](#version-notes)
+mode](#changing-the-hosting-mode) · [PostgreSQL 18](#postgresql-18) · [Agent compatibility](#agent-compatibility) ·
+[Version notes](#version-notes)
 
 ## How updates work
 
@@ -142,7 +142,7 @@ the release now. A clone still on a release branch (`release/vX.Y.Z`, squash-mer
 From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version, after
 it builds the new images. It stops before it changes the install when the build or the dump fails, with the clone left
 on the new release and `.env` still naming the version that runs
-([where the dumps go, what to do then, and how to restore one](OPERATIONS.md#backups-and-restore)).
+([where the dumps go, what to do then, and how to restore one](RECOVERY.md#backups-and-restore)).
 
 The update to 0.6.0 is the first that takes this dump: it is 0.6.0's setup.sh that runs it.
 
@@ -188,7 +188,7 @@ again to finish.
 
 Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and
 the port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data
-and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](OPERATIONS.md#backups-and-restore)).
+and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](RECOVERY.md#backups-and-restore)).
 
 ### What carries over
 
@@ -398,12 +398,12 @@ If automatic updates are on, turn them off first (**Settings → Updates**), or 
 `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
 This brings back only PostgreSQL 14: the server stays on 0.7.0 or later.
 
-To go on to 0.6.x, then press **Roll back** on [the recovery page](#the-recovery-page). It undoes the last one-click
+To go on to 0.6.x, then press **Roll back** on [the recovery page](RECOVERY.md#the-recovery-page). It undoes the last one-click
 update with the backup taken before it, so what was written since that update is lost. Use Roll back only if you have
 not updated since the move to PostgreSQL 18: a backup taken on 18 does not restore into 14.
 
 If you have updated since, or if 0.6.x was more than one update ago, or Roll back refuses, follow
-[Restoring by hand](#restoring-by-hand), but pick the newest backup from before the move to PostgreSQL 18 (by its
+[Restoring by hand](RECOVERY.md#restoring-by-hand), but pick the newest backup from before the move to PostgreSQL 18 (by its
 date) whose `SERVER_VERSION` is a 0.6.x release. It was taken on 14. Restore that one directly: what was written since
 is lost.
 
@@ -441,139 +441,7 @@ one again, as on a new install.)
 ### PostgreSQL on a native install
 
 Native installs use the distribution's PostgreSQL package and are not changed. To move one to a newer major, use the
-distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a [backup](OPERATIONS.md#backups-and-restore).
-
-## Recovery and rollback
-
-### The recovery page
-
-With one-click updates (`APPLY_SUPPORTED=1`), `https://<host>/recovery` shows the update status and a **Roll back**
-button. Signed in as an admin who can update, you need no token.
-
-If the server is down, use the recovery token instead:
-
-```bash
-docker compose exec supervisor cat /backups/recovery.token
-```
-
-Other installs (`IMAGE_OWNER=local`, and native) get the update commands above instead of the button.
-On native, open it on the host: `curl 127.0.0.1:9000/recovery`.
-
-### The updater isn't reachable after an update
-
-If Settings says the updater isn't reachable after an update, or `/recovery` doesn't load, start the supervisor. Run
-this in the install directory:
-
-```bash
-docker compose up -d supervisor
-```
-
-If it doesn't stay up, read `docker compose logs supervisor`, and `supervisor-update.log` in the install directory.
-That file holds the last run of the helper that updates the supervisor.
-
-A failed supervisor update stays in Settings → Updates until a later one succeeds, even once you have fixed its cause.
-
-### What a rollback does
-
-A rollback, after a failed update or from **Roll back**:
-
-1. stops `server`;
-2. restores the database dump taken just before the update;
-3. sets the image tags and `CURRENT_VERSION` in `.env` back to the old release;
-4. starts the old `server` and `caddy`.
-
-**Anything written to the database after the update is lost.**
-
-**Roll back** undoes only the last one-click update, and only once. It changes nothing and says why when:
-
-- that update already rolled back by itself, or **Roll back** already undid it;
-- `./setup.sh` changed the version since;
-- its backup is missing a file, or was taken before 0.6.3.
-
-To restore an older backup, see [Restoring by hand](#restoring-by-hand). If the old server did not start after a
-rollback, restore nothing: start it, as that section's first paragraph says.
-
-If the restore fails, nothing changes: it runs in one transaction, and `.env` still matches the database.
-
-`server` stays **stopped** on purpose, so the old version can't run on the wrong database.
-
-Fix the cause, then press **Roll back** again; it reuses the same backup. psql's full output:
-
-```bash
-docker compose exec supervisor cat /backups/<stamp>.restore.log
-```
-
-### Restoring by hand
-
-If the last update or **Roll back** said "could not start the old server" or "still unhealthy after the rollback",
-don't restore a backup. Its rollback already restored the database and `.env`, and the rule below would pick the
-backup of the update before, losing everything written since.
-
-Start the old server instead with `docker compose up -d server caddy`, and see why it stopped with
-`docker compose logs server`.
-
-Otherwise, from the install directory, list the backups, newest first, and the version that runs now:
-
-```bash
-docker compose exec -T supervisor sh -c 'cd /backups && for f in $(ls -t *.env); do echo "${f%.env}: $(tr "\n" " " < "$f")"; done'
-grep '^SERVER_VERSION=' .env | tail -n 1
-```
-
-Pick a backup, and set `STAMP` to its name, the part before the colon:
-
-- A backup taken from 0.6.3 on has an `UPDATED_TO` line: the update it undoes. Pick the newest one whose
-  `UPDATED_TO` equals the `SERVER_VERSION` that runs now. An older one with the same `UPDATED_TO` comes from an
-  earlier try of that update: restoring it loses what was written since.
-- A newer backup with another `UPDATED_TO` comes from an update that stopped or rolled back, at the download for
-  example. It was taken after the update you undo: don't restore it.
-- A backup with no `UPDATED_TO` was taken before 0.6.3. Pick the one taken just before the update you undo, by its
-  date.
-
-Then restore it:
-
-```bash
-: "${STAMP:?set STAMP to the backup you picked, for example STAMP=20261204-101500}"
-docker compose exec -T supervisor cat "/backups/$STAMP.env"   # the pre-update versions
-docker compose stop server
-docker compose exec -T supervisor cat "/backups/$STAMP.sql" \
-  | awk -v q="'" '!set && $0 == "SET lock_timeout = 0;" { $0 = "SET lock_timeout = " q "60s" q ";"; set = 1 }
-      $0 == "-- PostgreSQL database dump complete" { complete = 1 }
-      { print }
-      END { if (complete) print "COMMIT;\n\\echo Restored."
-            else print "DO $$ BEGIN RAISE EXCEPTION " q "the backup is incomplete" q "; END $$;" }' \
-  | docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U mdmesh -d mdmesh \
-      -c BEGIN -c "SET lock_timeout = '60s'" \
-      -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()" \
-      -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO PUBLIC" \
-      -f -
-```
-
-Then:
-
-```bash
-# only if it printed Restored.: copy SERVER_VERSION, WEB_VERSION and CURRENT_VERSION from the .env snapshot above into .env
-docker compose up -d --no-deps server caddy
-```
-
-Sign in to the console and turn automatic updates off (**Settings → Updates**) if they are on, or the updater can
-install the newer release again. Then restart the updater, so it reads the restored version from `.env`:
-
-```bash
-docker compose restart supervisor
-```
-
-**What the restore does.** It ends other sessions, empties the database and loads the dump, all in one transaction,
-and prints `Restored.` when it committed. Anything else (an error, or no `Restored.`) means nothing changed: the
-database is as it was.
-
-The restore gives up after 60 seconds without a lock.
-
-**Keep the `awk` and the `DROP SCHEMA` line.** The `awk` sends the `COMMIT` only after a backup that ends like a
-complete `pg_dump` (one cut short fails with "the backup is incomplete"), and it rewrites the dump's own
-`SET lock_timeout = 0;`, which would remove that limit.
-
-The `DROP SCHEMA` line is there because the dump's own DROPs only know the tables from before the update, and one the
-update added that refers to them makes the restore fail.
+distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a [backup](RECOVERY.md#backups-and-restore).
 
 ## Agent compatibility
 
@@ -817,7 +685,7 @@ with devices but no saved settings keeps that password after this update.
 Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
 **Settings → Agent rollout** is optional.
 
-- **A Roll back reads as a Roll back** ([What a rollback does](#what-a-rollback-does)). /recovery shows it right only
+- **A Roll back reads as a Roll back** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). /recovery shows it right only
   with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor.
 
   On a quick start, run `docker compose pull && docker compose up -d` after the update ([Quick-start
@@ -842,12 +710,12 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
 - **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
   either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
-- **Roll back undoes only the last one-click update** ([What a rollback does](#what-a-rollback-does)). The fix comes
+- **Roll back undoes only the last one-click update** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). The fix comes
   with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run
   it: until then the 0.6.2 supervisor's Roll back undoes the update as before.
 
   0.6.3's Roll back doesn't use a backup taken before 0.6.3, because such a backup doesn't record which update it
-  undoes. To undo such an update, restore by hand ([Restoring by hand](#restoring-by-hand)).
+  undoes. To undo such an update, restore by hand ([Restoring by hand](RECOVERY.md#restoring-by-hand)).
 
 ### v0.6.2
 
@@ -868,7 +736,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 
 - **From source, setup.sh backs up the database before an update** (this one included), to `backups/` in the clone. It
   needs free space there of at least the database's size, and stops before it changes the install when it can't take
-  the dump; run it again once fixed, or `git checkout -` to go back ([Backups and restore](OPERATIONS.md#backups-and-restore)).
+  the dump; run it again once fixed, or `git checkout -` to go back ([Backups and restore](RECOVERY.md#backups-and-restore)).
 - **The database update deletes the history of deleted devices.** Before, deleting a device left its commands, state,
   events and locations behind, and a device added later with the same number showed them.
 
@@ -1183,7 +1051,7 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
 - **PostgreSQL older than 11: existing enrollment codes stop working.** The update hashes existing codes with a
   function PostgreSQL 11 added; on an older server it marks them used instead. Make a new code on the Enroll page.
 - **Native on PostgreSQL older than 15: there is no way back to 0.4.0.** Native has no one-click rollback, and the
-  [restore by hand](OPERATIONS.md#backups-and-restore) needs PostgreSQL 15 or newer. If you may need to go back, move
+  [restore by hand](RECOVERY.md#backups-and-restore) needs PostgreSQL 15 or newer. If you may need to go back, move
   to PostgreSQL 15 or newer before you update.
 - **From source and native: move the clone to 0.5.0 once.** 0.4.x has no `./setup.sh --update`. Run
   `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
@@ -1231,13 +1099,13 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   adds a table that refers to configurations). Nothing changes: the database stays as it was, and `server` is left
   stopped.
 
-  Restore that backup by hand instead, which empties the schema first: [Restoring by hand](#restoring-by-hand). A
+  Restore that backup by hand instead, which empties the schema first: [Restoring by hand](RECOVERY.md#restoring-by-hand). A
   supervisor from 0.6.3 on doesn't use it for **Roll back**, because it was taken before 0.6.3. To stay on 0.5.0
   instead, run `docker compose up -d server`.
 - **Going back to 0.4.0: enrollment codes.** The update stores enrollment codes hashed, the existing ones included (on
   PostgreSQL older than 11 it marks them used instead, see above).
 
-  A one-click rollback, and the restores in [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the
+  A one-click rollback, and the restores in [Backups and restore](RECOVERY.md#backups-and-restore), bring back the
   database from before the update, with its codes as they were. A 0.4.0 server started on the 0.5.0 database instead,
   without a restore (`--allow-downgrade`, say), finds none of them: every code made before the downgrade is refused as
   unknown, including one already printed or in a QR.
@@ -1247,7 +1115,7 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
 - **Going back to 0.4.0: passwords.** 0.5.0 stores passwords as bcrypt; an existing password is converted at its
   user's next sign-in, and 0.4.0 can't check a converted one.
 
-  A one-click rollback, and the restores in [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the
+  A one-click rollback, and the restores in [Backups and restore](RECOVERY.md#backups-and-restore), bring back the
   database from before the update, with every password as it was then (one changed after the update is back to the old
   one). A 0.4.0 server started on the 0.5.0 database instead, without a restore, refuses every user who signed in or
   changed their password on 0.5.0, the admin who applied the update included.
@@ -1332,7 +1200,7 @@ or add server plugins also read [v0.4.0 for forks](#v040-for-forks) below.
   Apps a configuration had before the update are not sent again: use Install configuration apps for a device still
   missing one. It needs no new agent: every agent that can install silently (Device Owner) does it.
 - **Rolling back to 0.3.9 is safe.** A one-click rollback, and the restores in
-  [Backups and restore](OPERATIONS.md#backups-and-restore), bring back the database from before the update,
+  [Backups and restore](RECOVERY.md#backups-and-restore), bring back the database from before the update,
   without the new columns and index. A 0.3.9 server started on the 0.4.0 database works too:
   - it never reads or writes the new columns;
   - a configuration it creates gets the `{}` default and no connectivity mode;
@@ -1667,3 +1535,13 @@ Desired-state configuration:
 
 From-source installs made with `./setup.sh` in these versions kept the `admin` / `admin` login (fixed in v0.2.7):
 `git pull`, re-run `./setup.sh`, and change the admin password.
+
+## On other pages
+
+**Backups and recovery**
+
+<a id="recovery-and-rollback"></a>[Recovery and rollback](RECOVERY.md#recovery-and-rollback) ·
+<a id="the-recovery-page"></a>[The recovery page](RECOVERY.md#the-recovery-page) ·
+<a id="the-updater-isnt-reachable-after-an-update"></a>[The updater isn't reachable after an update](RECOVERY.md#the-updater-isnt-reachable-after-an-update) ·
+<a id="what-a-rollback-does"></a>[What a rollback does](RECOVERY.md#what-a-rollback-does) ·
+<a id="restoring-by-hand"></a>[Restoring by hand](RECOVERY.md#restoring-by-hand)

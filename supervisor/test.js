@@ -2931,7 +2931,7 @@ t.test('apply.sh: the disk fills during a full rollback: the new images do not s
   } finally { cleanDeploy(d); }
 });
 
-// A by-hand restore (docs/UPGRADING.md "Restoring by hand": copy the snapshot's versions into .env) pasted at the end:
+// A by-hand restore (docs/RECOVERY.md "Restoring by hand": copy the snapshot's versions into .env) pasted at the end:
 // compose runs the last lines (0.0.1); the first ones still name the failed 0.0.2.
 const dupEnv = () => { const pin = (v) => v + '@sha256:' + 'a'.repeat(64);
   return `SERVER_VERSION=${pin('0.0.2')}\nWEB_VERSION=${pin('0.0.2')}\nCURRENT_VERSION=0.0.2\n`
@@ -3070,7 +3070,7 @@ t.test('once a rollback restored the database but the old server stays unhealthy
       a.doesNotMatch(r.err, /Restoring by hand/, r.all);
     } finally { cleanDeploy(d); }
   }
-  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'UPGRADING.md'), 'utf8').split('### Restoring by hand')[1]
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'RECOVERY.md'), 'utf8').split('### Restoring by hand')[1]
     .split(/\n#{2,3} /)[0];
   a.match(doc, /could not start the old server/);
   a.match(doc, /still unhealthy after the rollback/);
@@ -3102,7 +3102,7 @@ t.test('"Restoring by hand" picks the newest backup whose UPDATED_TO is the runn
     }
     r = runScript('apply.sh', applyArgs('0.0.2'), d.env); a.equal(r.code, 0, r.all);   // Update again: done
     // The doc's listing (newest first) on these backups, and its rule for picking one.
-    const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'UPGRADING.md'), 'utf8').split('### Restoring by hand')[1];
+    const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'RECOVERY.md'), 'utf8').split('### Restoring by hand')[1];
     const list = cp.spawnSync('sh', ['-c', doc.match(/sh -c '(cd \/backups && [^']*)'/)[1].replace('/backups', d.backups)],
       { encoding: 'utf8' }).stdout.split('\n');
     const now = composeEnv(d.envFile(), 'SERVER_VERSION');

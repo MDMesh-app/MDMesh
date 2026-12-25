@@ -415,7 +415,7 @@ out that commit and runs that release's setup.sh.
 - It also stops on a manifest that doesn't verify (or, from before 0.5.0, names no commit) and on local changes.
 
 Before it moves the install to another version, setup.sh builds the new images, then dumps the database to `backups/`
-in the clone ([Backups and restore](docs/OPERATIONS.md#backups-and-restore)). A failed build stops it with the install
+in the clone ([Backups and restore](docs/RECOVERY.md#backups-and-restore)). A failed build stops it with the install
 unchanged.
 
 ### A clone from 0.4.x
@@ -488,7 +488,7 @@ CI tests the native install on x86_64.
 On another 64-bit architecture, install both runtimes yourself first; the native install is untested there.
 
 Use PostgreSQL 15 or newer, as on the tested distros. With an older one already installed, the installer
-warns: the install works, but [restoring a backup](docs/OPERATIONS.md#backups-and-restore) needs 15 or newer.
+warns: the install works, but [restoring a backup](docs/RECOVERY.md#backups-and-restore) needs 15 or newer.
 
 ### The installer's questions and options
 
@@ -657,7 +657,7 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
 
 - **Updates** and version notes: [docs/UPGRADING.md](docs/UPGRADING.md).
 - **Recovery** (the `/recovery` page, rollback, restoring by hand):
-  [docs/UPGRADING.md, Recovery and rollback](docs/UPGRADING.md#recovery-and-rollback).
+  [docs/UPGRADING.md, Recovery and rollback](docs/RECOVERY.md#recovery-and-rollback).
 - **Server logs** and a temporary DEBUG log: [docs/OPERATIONS.md, Server logs](docs/OPERATIONS.md#server-logs). The
   edge's log of every request, off until you turn it on: [Access log](docs/OPERATIONS.md#access-log).
 - **Settings**: [configuration reference](docs/OPERATIONS.md#configuration-reference).
@@ -665,6 +665,6 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
 - **Device configurations** and **kiosk mode**: [docs/CONFIGURATIONS.md](docs/CONFIGURATIONS.md) and
   [docs/KIOSK.md](docs/KIOSK.md).
 - **Devices that ran the legacy launcher**: [docs/LEGACY_LAUNCHER.md](docs/LEGACY_LAUNCHER.md).
-- [Health checks](docs/OPERATIONS.md#health-checks), [backups](docs/OPERATIONS.md#backups-and-restore),
+- [Health checks](docs/OPERATIONS.md#health-checks), [backups](docs/RECOVERY.md#backups-and-restore),
   [moving to a new BASE_URL](docs/OPERATIONS.md#moving-to-a-new-base_url),
   [uninstalling](docs/OPERATIONS.md#uninstalling) and [security](docs/OPERATIONS.md#security-notes).

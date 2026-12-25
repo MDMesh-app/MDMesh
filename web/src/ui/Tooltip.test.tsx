@@ -120,6 +120,24 @@ describe('Tooltip placement', () => {
     expect(tip()!.style.transform).toBe('');
   });
 
+  it('opened by keyboard focus after the pointer was on the control, sits beside it', async () => {
+    render(
+      <Tooltip content="Kiosk">
+        <button type="button">Glyph</button>
+      </Tooltip>,
+    );
+    const glyph = screen.getByRole('button', { name: 'Glyph' });
+    hover(glyph, 100, 50);
+    await screen.findByRole('tooltip');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(true);
+    fireEvent.pointerLeave(glyph, { pointerType: 'mouse' });
+    await waitFor(() => expect(tip()).toBeNull());
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => glyph.focus());
+    await screen.findByRole('tooltip');
+    expect(tip()!.classList.contains('v2-tooltip--follow')).toBe(false);
+  });
+
   it('with reduced motion, sits beside the control even when the pointer opened it', async () => {
     const restore = mediaMatching('(prefers-reduced-motion: reduce)');
     try {

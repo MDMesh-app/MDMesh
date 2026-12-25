@@ -269,8 +269,8 @@
 }
 
 /* ---- error state: text, then Retry at the right, centred on the first line, never wrapped under the text ---- */
-/* Retry's label sits on the first line's baseline, so the button is centred on that line whatever its height (32px,
-   or 44px on a phone), and the row is as tall as the button. The icon keeps to the same line. */
+/* Retry's label sits on the first line's baseline, so the button is centred on that line whatever its height, and
+   the row is as tall as the button. The icon keeps to the same line. */
 .v2 .v2-errorstate {
   align-items: first baseline;
 }

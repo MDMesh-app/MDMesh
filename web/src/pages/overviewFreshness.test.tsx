@@ -36,7 +36,10 @@ function open(down: () => boolean = () => false) {
       : base(input, init),
   );
   renderInConsole(<AppRoutes />, { path: '/' });
-  return { searches: () => fetch.mock.calls.filter(([url]) => String(url).includes('/devices/search')).length };
+  // The Overview's own loads: the sidebar's device count asks for one device, on a timer of its own.
+  const overviewLoad = ([url, init]: Parameters<typeof globalThis.fetch>) =>
+    String(url).includes('/devices/search') && JSON.parse(String(init?.body)).pageSize > 1;
+  return { searches: () => fetch.mock.calls.filter(overviewLoad).length };
 }
 
 const pill = (name: string) => screen.findByRole('button', { name }, { timeout: 10_000 });
@@ -132,6 +135,7 @@ describe('the Overview’s freshness pill', () => {
     let down = true;
     const { searches } = open(() => down);
     const failed = await pill('Refresh failed');
+    expect(searches()).toBe(1);
     expect(await card(failed)).toEqual([
       ['Error', 'The server couldn’t do this. Try again. If it keeps failing, the server log has the cause.'],
       ['Next try', expect.stringMatching(/^in (59|60)s$/)],
@@ -143,6 +147,7 @@ describe('the Overview’s freshness pill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     const live = await pill('Live');
     const n = searches();
+    expect(n).toBe(2);
     expect((await card(live))[1]).toEqual(['Next refresh', expect.stringMatching(/^in (59|60)s$/)]);
     await later(REFRESH_MS - 2_000);
     expect(searches()).toBe(n);

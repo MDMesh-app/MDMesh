@@ -363,12 +363,12 @@ for (const width of [390, 320]) {
   await x.locator('.v2-locmap__latest').waitFor({ timeout: 12000 });
   for (const [which, mark, coords] of [['the latest', '.v2-locmap__latest', '24.71360, 46.67530'], ['the top', '.v2-locmap__point >> nth=1', '24.72360, 46.66530']]) {
     await x.locator(mark).dispatchEvent('click');
-    await x.locator('.leaflet-popup-content', { hasText: coords }).waitFor({ timeout: 6000 }).catch(() => {});
-    // The map pans to it: look until it is right, for up to 6 s.
-    const seen = () => x.evaluate(() => {
+    // The map pans to it, and the popup before it fades out: look until it is the only one and right, for up to 6 s.
+    const seen = () => x.evaluate((text) => {
+      const open = document.querySelectorAll('.leaflet-popup');
+      if (open.length !== 1 || !open[0].textContent.includes(text)) return { open: open.length };
       const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
       const [map, pop, close] = ['.v2-locmap', '.leaflet-popup-content-wrapper', '.leaflet-popup-close-button'].map(box);
-      if (!map || !pop || !close) return { inside: false, closes: false, reads: false };
       const at = (px, py, sel) => !!document.elementFromPoint(px, py)?.closest(sel);
       const range = document.createRange();
       range.selectNodeContents(document.querySelector('.leaflet-popup-content'));
@@ -378,7 +378,7 @@ for (const width of [390, 320]) {
         reads: [...range.getClientRects()].every((r) =>
           [0, 0.25, 0.5, 0.75, 1].every((k) => at(r.left + 1 + (r.width - 2) * k, r.top + r.height / 2, '.leaflet-popup-content'))),
       };
-    });
+    }, coords);
     let s = await seen();
     for (let i = 0; i < 60 && !(s.inside && s.closes && s.reads); i++) { await x.waitForTimeout(100); s = await seen(); }
     ok(s.inside && s.closes && s.reads, `${width}: ${which} fix’s popup is inside the map, its close button and text in the clear (${JSON.stringify(s)})`);

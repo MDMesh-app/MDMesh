@@ -337,6 +337,36 @@
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
   },
+  "device.sync.failed": {
+    "defaultMessage": "Sync failed"
+  },
+  "device.sync.noCheckIn": {
+    "defaultMessage": "No check-in yet"
+  },
+  "device.sync.noCheckInBody": {
+    "defaultMessage": "{number} didn’t check in within a minute. It syncs at its next check-in."
+  },
+  "device.sync.now": {
+    "defaultMessage": "Sync now"
+  },
+  "device.sync.requested": {
+    "defaultMessage": "Sync requested"
+  },
+  "device.sync.requestedBody": {
+    "defaultMessage": "{number} checks in now."
+  },
+  "device.sync.stage.applying": {
+    "defaultMessage": "Applying"
+  },
+  "device.sync.stage.checkedIn": {
+    "defaultMessage": "Checked in"
+  },
+  "device.sync.stage.sending": {
+    "defaultMessage": "Sending"
+  },
+  "device.sync.stage.waiting": {
+    "defaultMessage": "Waiting"
+  },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },

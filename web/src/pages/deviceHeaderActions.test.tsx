@@ -28,11 +28,8 @@ describe('device header actions', () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    expect(bar.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
-      'Sync now',
-      'Lock',
-      'More actions',
-    ]);
+    // By name: Sync now's text holds its hidden progress labels too.
+    expect(bar.getAllByRole('button')).toEqual(['Sync now', 'Lock', 'More actions'].map((name) => bar.getByRole('button', { name })));
     fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
     const menu = within(await screen.findByRole('menu'));
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Ring', 'Reboot', 'All actions →']);
@@ -72,8 +69,8 @@ describe('device header actions', () => {
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
     fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
-    // Pending, not disabled: it keeps focus while the sync runs (aria-disabled, ui/Button).
-    await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
+    // Sync now shows its request in flight and keeps focus (pending, not disabled).
+    await waitFor(() => expect(bar.getByRole('button', { name: 'Sending' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
     fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
     const menu = within(await screen.findByRole('menu'));
     const disabled = Object.fromEntries(
@@ -85,6 +82,49 @@ describe('device header actions', () => {
     // The sync answers: Sync now is back, and nothing is left loading.
     answer();
     await waitFor(() => expect(usable(screen.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
+    await settled();
+  });
+
+  it('still reads Sync now, and waits, while another action is sending', async () => {
+    const fetch = stubApi(api);
+    const base = fetch.getMockImplementation()!;
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/commands') && init?.method === 'POST') await held;
+      return base(input, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Lock' }))).toBe(true), LOAD);
+    fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
+    await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
+    answer();
+    await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
+    await settled();
+  });
+
+  it('walks Sync now through the device’s check-in, then rests', async () => {
+    let synced = false;
+    stubApi((path, init) => {
+      if (String(path).endsWith('/sync') && init?.method === 'POST') {
+        synced = true;
+        return { connected: true };
+      }
+      // The woken device checks in: its state's updatedAt moves on.
+      if (String(path).endsWith('/state')) return { ...(api(path, init) as object), updatedAt: synced ? 2_000 : 1_000 };
+      return api(path, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    await settled();
+    fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
+    const checked = await bar.findByRole('button', { name: 'Checked in' }, LOAD);
+    expect(checked.getAttribute('aria-disabled')).toBe('true');
+    expect(bar.getByText('Checked in', { selector: '[aria-live=polite]' })).toBeTruthy();
+    // Nothing to apply: it rests, with no toast (the button said it all).
+    await bar.findByRole('button', { name: 'Sync now' }, LOAD);
+    expect(document.querySelector('.toast')).toBeNull();
     await settled();
   });
 

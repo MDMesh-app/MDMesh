@@ -110,7 +110,6 @@ import './DeviceDetailPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
-const DAY = 24 * 3600 * 1000;
 
 /* ===============================================================================================================
    Name (description) editing, in the rail header
@@ -835,11 +834,6 @@ export function DeviceDetailPage() {
         (configuration?.id === device.configurationId ? configuration.name : undefined)
       : undefined;
 
-  const counts24h = useMemo(() => {
-    const since = now - DAY;
-    return events.filter((e) => e.ts >= since).length + history.filter((c) => (c.createdAt ?? 0) >= since).length;
-  }, [events, history, now]);
-
   // Location mode: the agent doesn't report it. The configuration sets it on config.apply, so it is known
   // only while no device-level change was ever sent; a change sent from this page is shown as requested.
   const hasLocationCommand = history.some((c) => c.type === 'device.locationMode');
@@ -1177,7 +1171,8 @@ export function DeviceDetailPage() {
         network: networkItems,
         management: managementItems,
       },
-      activityCount: counts24h > 0 ? String(counts24h) : undefined,
+      // What the tab lists: its events and commands.
+      activityCount: events.length + history.length > 0 ? String(events.length + history.length) : undefined,
     },
   );
 

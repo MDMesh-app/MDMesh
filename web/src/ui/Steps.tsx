@@ -64,7 +64,7 @@ export interface RolloutStep {
   name: ReactNode;
   /** "In progress", "Waiting", "Done". */
   state: ReactNode;
-  stateTone?: 'warn' | 'ok' | 'muted';
+  stateTone?: 'alert' | 'warn' | 'ok' | 'muted';
   /** The current step: on the card surface with a stronger edge and an ink mark; others sit on the sunken fill. */
   active?: boolean;
   /** Counts: done (green), busy (amber), waiting (track). */

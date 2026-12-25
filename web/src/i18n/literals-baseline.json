@@ -64,7 +64,7 @@
   "src/pages/overview/ServerCard.tsx": 16,
   "src/pages/overview/useOverviewData.ts": 1,
   "src/pages/settings/ChangePasswordModal.tsx": 21,
-  "src/pages/settings/RolloutSection.tsx": 80,
+  "src/pages/settings/RolloutSection.tsx": 77,
   "src/pages/settings/UpdatesSection.tsx": 69,
   "src/pages/settings/UsersSection.tsx": 57,
   "src/pages/settings/hooks.ts": 1,

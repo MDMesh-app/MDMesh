@@ -94,6 +94,9 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
+.v2 .v2-rollout__state.is-alert {
+  color: var(--alert-ink);
+}
 .v2 .v2-rollout__state.is-warn {
   color: var(--warn-ink);
 }

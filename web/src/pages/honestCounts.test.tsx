@@ -655,3 +655,33 @@ describe('the configuration editor’s title', () => {
     await settled();
   });
 });
+
+describe('the device page’s Activity count', () => {
+  it('counts the events and commands the tab lists, old ones too', async () => {
+    const now = Date.now();
+    const device = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: now };
+    stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [device], totalItemsCount: 1 }, configurations: {} };
+      if (p === `/devices/number/${device.number}`) return device;
+      if (p.endsWith('/events')) {
+        return [
+          { id: 1, type: 'boot', ts: now - 60_000 },
+          { id: 2, type: 'boot', ts: now - 3 * 86_400_000 },
+        ];
+      }
+      if (p.endsWith('/commands')) {
+        return [
+          { id: 3, type: 'device.lock', status: 'COMPLETED', createdAt: now - 60_000 },
+          { id: 4, type: 'device.lock', status: 'COMPLETED', createdAt: now - 2 * 86_400_000 },
+        ];
+      }
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: `/devices/${device.number}?tab=activity` });
+    await main().findByText('2 events', undefined, { timeout: 10_000 });
+    await settled();
+    expect(main().getByText('2 commands')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Activity/ }).querySelector('.v2-tabs__count')?.textContent).toBe('4');
+  });
+});

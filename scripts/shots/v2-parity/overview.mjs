@@ -31,7 +31,7 @@ async function page(opts = {}, setup) {
   const text = await p.locator('#v2-main').innerText();
   check('title', (await p.title()).startsWith('Overview'));
   check('subtitle', /3 devices need attention, and 3 are offline\./.test(text), text.split('\n')[1]);
-  check('updated', /Updated \d+s ago|Updated just now/.test(text));
+  check('freshness pill', (await p.getByRole('button', { name: 'Live', exact: true }).count()) === 1);
   check('fleet total', /FLEET\s*8\s*devices enrolled/i.test(text));
   check('legend', /Online\s*2\s*25%/.test(text) && /Needs attention\s*3\s*38%/.test(text) && /Offline\s*3\s*38%/.test(text));
   check('legend links', (await p.locator('a.v2-fleet__item').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).join() === '/devices?status=online,/devices?status=attention,/devices?status=offline');

@@ -18,6 +18,7 @@
 /* Motion timing sits on the root, so the theme's view transition (drawn on <html>, outside .v2) uses it too. */
 :root {
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-clock: linear; /* a change that keeps time with a clock: the Overview's dot dimming as its data ages */
   --dur-press: 100ms; /* a button's press */
   --dur-micro: 140ms; /* hover fills, tab indicator, switch */
   --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */

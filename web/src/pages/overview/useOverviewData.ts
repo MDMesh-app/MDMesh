@@ -3,7 +3,8 @@
 // a command result in the feed) plus the active agent rollout, the app library (package → name for "installed an
 // app") and the shell's shared supervisor status.
 //
-// Refreshes run only while the tab is visible. Every 60 s: the device list, the sync summary and the rollout (three
+// Refreshes run only while the tab is visible. Each comes 60 s after the last one started (a Retry restarts the wait):
+// the device list, the sync summary and the rollout (three
 // requests), plus a configStatus probe for a device that has just become suspect. Every 5 min, on Retry, or when a
 // device joins or leaves the fleet: everything, i.e. every suspect device re-probed and the activity feed's events
 // reloaded. A failed refresh keeps the last good data and reports the error.
@@ -49,6 +50,8 @@ export interface OverviewData {
   error: string | null;
   /** When the device list last loaded successfully. */
   loadedAt: number | null;
+  /** When the next refresh is due: 60 s after the last one started. Null before the first. */
+  nextAt: number | null;
   /** Sync summary rows; null while loading or when the last request failed (see summaryFailed). */
   summary: ConfigSyncSummary[] | null;
   summaryFailed: boolean;
@@ -86,6 +89,8 @@ export function useOverviewData(): OverviewData {
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [appNames, setAppNames] = useState<Record<string, string>>({});
   const [rollout, setRollout] = useState<ActiveRollout | null>(null);
+  /** When the latest refresh started: the next one is due REFRESH_MS later. */
+  const [ranAt, setRanAt] = useState<number | null>(null);
 
   // The shell's supervisor status (kept 5 min fresh while the Overview is open); null while unreachable.
   const sup = useSupervisor(DEEP_REFRESH_MS);
@@ -111,6 +116,7 @@ export function useOverviewData(): OverviewData {
     const g = ++gen.current;
     const now = Date.now();
     lastRun.current = now;
+    setRanAt(now);
     const live = () => gen.current === g;
 
     // Side panel: independent of the device list, never blocks it.
@@ -231,18 +237,23 @@ export function useOverviewData(): OverviewData {
     setSyncCheck(suspects.length > probe.length || failed > 0 ? 'partial' : 'complete');
   }, []);
 
-  // First load, the 60 s refresh (visible tab only), and a refresh on return to a stale tab (a full one when due).
+  // The next refresh, 60 s after the latest one started; a hidden tab skips it, and the return to the tab catches up.
+  useEffect(() => {
+    if (ranAt === null) return;
+    const t = setTimeout(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, ranAt + REFRESH_MS - Date.now());
+    return () => clearTimeout(t);
+  }, [ranAt, refresh]);
+
+  // First load, and a refresh on return to a stale tab (a full one when due).
   useEffect(() => {
     void refresh();
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh();
-    }, REFRESH_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastRun.current >= REFRESH_MS) void refresh();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(t);
       document.removeEventListener('visibilitychange', onVisible);
       gen.current++; // drop in-flight results
       feedGen.current++;
@@ -274,6 +285,7 @@ export function useOverviewData(): OverviewData {
     loading,
     error,
     loadedAt,
+    nextAt: ranAt === null ? null : ranAt + REFRESH_MS,
     summary,
     summaryFailed,
     issues,

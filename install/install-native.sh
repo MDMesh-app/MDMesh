@@ -1089,12 +1089,14 @@ if [ "$DB_STATE" = seeded ]; then step "Backing up the database"; fi
 # Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy against the old
 # context parameters. The supervisor is stopped too, and then any other $SVC_USER process is killed: from here until the
 # supervisor is started again below, root writes into $CATALINA and $BASE_DIR, which that account owns.
+SERVER_WAS_UP=0; ! have_systemd || ! systemctl is-active --quiet "$SVC_UNIT" || SERVER_WAS_UP=1
 stop_tomcat
 stop_supervisor
 kill_svc_user
 refuse_svc_user_jobs stopped
 # The dump comes before this run's first write into those trees (Erase and the migrations come after it), so a failed one
-# leaves the old release as it was, and it is started again. Everything that can fail here is in the condition, for that.
+# leaves the install as this run found it. The server is started again only if it was running: an earlier run may have
+# stopped halfway through the deploy. Everything that can fail here is in the condition, to get there.
 if [ "$DB_STATE" = seeded ]; then
   BK_DIR="$BASE_DIR/backups"; BK="$BK_DIR/mdmesh-pre-upgrade-$(date +%Y%m%d-%H%M%S).dump"; _bk_tmp=
   # Dumped into a fresh mktemp file that is renamed over $BK (mv -fT replaces a link planted at that name instead of
@@ -1112,10 +1114,11 @@ if [ "$DB_STATE" = seeded ]; then
   else
     [ -z "$_bk_tmp" ] || rm -f "$_bk_tmp" || true   # must not end the run before the restart
     printf '  %s✗ The database backup failed — not upgrading without one. See %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
-    printf '  %sThe old release and its data are unchanged.%s ' "$c_yel" "$c_reset"
+    printf '  %sThis run changed nothing in the install or its data.%s ' "$c_yel" "$c_reset"
     if [ "$DB_PASSWORD_KEPT" != 1 ]; then
       printf 'The server stays stopped: its database role has a new password it lacks. Fix the cause and re-run.\n'
-    elif ! unit_installed "$SVC_UNIT"; then printf 'The server is stopped: start it as you did before, or fix the cause and re-run.\n'
+    elif ! unit_installed "$SVC_UNIT"; then printf 'The server is stopped. Fix the cause and re-run, or, if it was running before this run, start it as you did then.\n'
+    elif [ "$SERVER_WAS_UP" = 0 ]; then printf '%s was not running before this run, so it stays stopped. Fix the cause and re-run.\n' "$SVC_UNIT"
     elif systemctl start "$SVC_UNIT" >> "$LOGFILE" 2>&1; then printf '%s is started again. Fix the cause and re-run.\n' "$SVC_UNIT"
     else printf '%s did not start again (journalctl -u %s). Fix the cause and re-run.\n' "$SVC_UNIT" "$SVC_UNIT"; fi
     printf '  The updater supervisor stays stopped until a re-run finishes.\n'

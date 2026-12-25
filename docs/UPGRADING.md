@@ -196,8 +196,8 @@ and the enrollment secret alone. Erase starts from an empty database.
 
 Every run over existing data, Erase included, stops the server and writes a `pg_dump` to `/opt/mdmesh/backups/`
 ([restore](OPERATIONS.md#backups-and-restore)) before it changes the install. If the backup fails, nothing is updated or
-erased and the old release is started again (the installer says so when it can't be); the updater supervisor stays
-stopped until a re-run finishes. Fix the cause, such as a full disk, and run the installer again.
+erased, and the server is started again if it was running (the installer says so when it isn't). The updater supervisor
+stays stopped until a re-run finishes. Fix the cause, such as a full disk, and run the installer again.
 
 ### What carries over
 

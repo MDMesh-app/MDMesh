@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
+import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { forceSync } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
@@ -70,9 +70,10 @@ import {
   shiftSpace,
 } from '../ui';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
-import { ISSUE_ORDER, ISSUE_REASON, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
+import { ISSUE_ORDER, ISSUE_REASON, checkedCount, countFleet, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
 import { useFleetSync } from '../data/useFleetSync';
+import { useLanding } from '../data/useLanding';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import './DevicesPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
@@ -117,11 +118,27 @@ const messages = defineMessages<{
   otherColumn: NoMessageValues;
   filtersOn: { count: number };
   sortedBy: { sort: string };
+  checking: NoMessageValues;
+  checkFailed: NoMessageValues;
+  noneNeedAttention: NoMessageValues;
+  notAllChecked: NoMessageValues;
+  needAttention: { count: string };
+  show: NoMessageValues;
+  stateChecking: NoMessageValues;
+  stateNotChecked: NoMessageValues;
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
   filtersOn: { id: 'devices.filter.on', defaultMessage: '{count} on' },
   sortedBy: { id: 'devices.filter.sortedBy', defaultMessage: 'sorted by {sort}' },
+  checking: { id: 'devices.check.pending', defaultMessage: 'Checking which need attention' },
+  checkFailed: { id: 'devices.check.failed', defaultMessage: 'Couldn’t check which need attention' },
+  noneNeedAttention: { id: 'devices.check.none', defaultMessage: 'None need attention' },
+  notAllChecked: { id: 'devices.check.partial', defaultMessage: 'Some devices couldn’t be checked' },
+  needAttention: { id: 'devices.check.found', defaultMessage: '{count} need attention' },
+  show: { id: 'devices.check.show', defaultMessage: 'Show' },
+  stateChecking: { id: 'devices.state.checking', defaultMessage: 'Checking' },
+  stateNotChecked: { id: 'devices.state.notChecked', defaultMessage: 'Not checked' },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
@@ -333,34 +350,26 @@ export function DevicesPage() {
   );
 
   const [visible, setVisible] = useState<DeviceView[]>([]);
-  const { syncOf, presenceOf, check, refresh } = useFleetSync(devices, loading, visible);
+  const { syncOf, askFailed, presenceOf, check, refresh } = useFleetSync(devices, loading, visible);
   const presence = useCallback((d: DeviceView) => presenceOf(d, now), [presenceOf, now]);
 
   // The first load lands in one piece: the list, its counts, the attention strip and the subtitle appear together
   // once the sync check has settled (or after 2s, whichever comes first), instead of the strip popping in above a
   // table that is already showing. Later refreshes keep what is on screen.
-  const [settled, setSettled] = useState(false);
-  const listReady = !loading || devices.length > 0;
-  useEffect(() => {
-    if (settled || !listReady) return;
-    if (check !== 'pending') {
-      setSettled(true);
-      return;
-    }
-    const t = window.setTimeout(() => setSettled(true), 2000);
-    return () => window.clearTimeout(t);
-  }, [settled, listReady, check]);
+  const { landed: settled, late, release } = useLanding(!loading || devices.length > 0, check);
+  // Landed without the answers: they fill in where they belong, but rows don't move under the reader and the strip
+  // keeps its one line, until the user asks for something else.
+  const held = late && status !== 'attention' && issue === null;
 
-  const counts = useMemo(() => {
-    const c = { online: 0, attention: 0, offline: 0, wiped: 0 };
-    for (const d of devices) c[presence(d)]++;
-    return c;
-  }, [devices, presence]);
+  const counts = useMemo(() => countFleet(devices, presence, (d) => syncOf(d) !== undefined), [devices, presence, syncOf]);
   // What "All" shows: a wiped device erased itself and no longer reports, so it shows under Wiped only (#137).
   const active = devices.length - counts.wiped;
   // The counts are known once a load has landed, and not after a failed one, nor while its retry runs: "—", never 0.
   const countsKnown = settled && known;
   const countOf = (n: number) => (countsKnown ? n : DASH);
+  // Online (and healthy) and Needs attention also rest on the sync check: "—" until it has answered, "3+" when it
+  // couldn't cover every device.
+  const checkedOf = (n: number) => (countsKnown ? (checkedCount(n, check) ?? DASH) : DASH);
   // No devices at all: the status and view choices have nothing to sort, so only the empty state shows.
   const noDevices = countsKnown && devices.length === 0 && !serverQuery;
 
@@ -393,8 +402,10 @@ export function DevicesPage() {
       if (byExtension) return byExtension(a, b) || byName(a, b);
       switch (sort.key) {
         case 'attention': {
-          const diff = PRESENCE_RANK[presence(a)] - PRESENCE_RANK[presence(b)];
+          const rank = (d: DeviceView) => PRESENCE_RANK[held && presence(d) === 'attention' ? 'online' : presence(d)];
+          const diff = rank(a) - rank(b);
           if (diff !== 0) return sign * diff;
+          if (held) return bySeen(a, b) || byName(a, b);
           // Failed applies before other problems, then the most recently seen.
           const fa = syncOf(a)?.tone === 'alert' ? 0 : 1;
           const fb = syncOf(b)?.tone === 'alert' ? 0 : 1;
@@ -413,7 +424,7 @@ export function DevicesPage() {
       }
     };
     return [...filtered].sort(cmp);
-  }, [filtered, sort, presence, syncOf, configName, extensionColumns]);
+  }, [filtered, sort, held, presence, syncOf, configName, extensionColumns]);
 
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const current = Math.min(page, pages);
@@ -428,9 +439,13 @@ export function DevicesPage() {
   }, [pageKey]);
 
   // Back to the first page when the question changes.
+  // Then the list may also be laid out in full, unless the answers are still on their way.
+  const answered = useRef(false);
+  answered.current = check !== 'pending';
   useEffect(() => {
     setPage(1);
-  }, [q, status, issue, type, configFilter, android, dupOnly, sort.key, sort.dir, view, pageSize]);
+    if (answered.current) release();
+  }, [release, q, status, issue, type, configFilter, android, dupOnly, sort.key, sort.dir, view, pageSize]);
 
   // ---- options for the selects (values present in the list) ----
   const typeOptions = useMemo(() => {
@@ -620,17 +635,9 @@ export function DevicesPage() {
     const s = syncOf(d);
     const name = configName(d);
     if (s) return <ConfigSync layout={layout} name={name} sync={syncKind(s)} syncLabel={syncLabel(s)} />;
-    // Sync state unknown (summary unavailable, or the per-device check failed): the name alone.
-    return layout === 'row' ? (
-      <div className="v2-cfgsync v2-cfgsync--row">
-        <span className="v2-cfgsync__key">Configuration</span>
-        <span className="v2-cfgsync__name">{name}</span>
-      </div>
-    ) : (
-      <span className="v2-cfgsync v2-cfgsync--line">
-        <span className="v2-cfgsync__name">{name}</span>
-      </span>
-    );
+    // Not known: still being asked, or the question failed.
+    const why = intl.formatMessage(askFailed(d) ? messages.stateNotChecked : messages.stateChecking);
+    return <ConfigSync layout={layout} name={name} sync="notReported" syncLabel={why} />;
   };
 
   const identity = (d: DeviceView, variant: 'row' | 'card') => (
@@ -685,22 +692,30 @@ export function DevicesPage() {
   };
 
   // ---- header text ----
-  const partial = check === 'partial';
-  const attentionKnown = check === 'partial' || check === 'complete';
-  const attentionText = `${counts.attention}${partial ? '+' : ''}`;
+  const attentionText = checkedCount(counts.attention, check);
   const mono = (v: number | string) => <span className="v2-num">{v}</span>;
-  // Written once every count is in (the sync check settled), so it never rewrites itself as data arrives; its line
-  // is reserved meanwhile.
+  // Written once the page lands (its line is reserved meanwhile); how many are online and healthy only once the sync
+  // check has answered.
   let subtitle: ReactNode = null;
   if (settled && !error && active > 0) {
     subtitle = (
       <>
         {/* A capped list (over 1000) counts only the loaded devices: say so next to the server total. */}
         {total > devices.length ? <>{mono(total)} devices; </> : null}
-        {mono(counts.online)} of {total > devices.length ? 'the first ' : ''}
-        {mono(active)} online now
-        {attentionKnown && counts.attention > 0 ? <>, {mono(attentionText)} need attention</> : null}
-        {counts.offline > 0 ? <>, {mono(counts.offline)} offline</> : null}.
+        {attentionText === null ? (
+          <FormattedMessage
+            id="devices.subtitle.offline"
+            defaultMessage="{offline} of {active} offline."
+            values={{ offline: mono(counts.offline), active: mono(active) }}
+          />
+        ) : (
+          <>
+            {mono(checkedOf(counts.online))} of {total > devices.length ? 'the first ' : ''}
+            {mono(active)} online now
+            {counts.attention > 0 ? <>, {mono(attentionText)} need attention</> : null}
+            {counts.offline > 0 ? <>, {mono(counts.offline)} offline</> : null}.
+          </>
+        )}
       </>
     );
   }
@@ -846,8 +861,32 @@ export function DevicesPage() {
 
   // Needs attention: under the toolbar, at the top of the list, so the toolbar stays put when the first load lands.
   const issueEntries = ISSUE_ORDER.filter((k) => (issues[k] ?? 0) > 0);
-  const strip =
-    settled && attentionKnown && counts.attention > 0 ? (
+  // Landed late, it has one line from the start, and says there what the check found.
+  const found = counts.attention > 0 && attentionText !== null;
+  const lateText = () => {
+    if (check === 'pending') return messages.checking;
+    if (check === 'failed') return messages.checkFailed;
+    return check === 'partial' ? messages.notAllChecked : messages.noneNeedAttention;
+  };
+  const strip = !settled ? null : held || (check === 'failed' && active > 0) ? (
+      <Notice
+        className="v2-devices-attn"
+        tone={found || check === 'failed' ? 'warn' : 'idle'}
+        aria-label="Needs attention"
+        icon={found || check === 'failed' ? <IconWarning /> : <IconDevices />}
+      >
+        <div className="v2-notice__row" role="status">
+          <span className="v2-devices-attn__title">
+            {found ? intl.formatMessage(messages.needAttention, { count: attentionText }) : intl.formatMessage(lateText())}
+          </span>
+          {found ? (
+            <Button size="sm" onClick={() => setStatus('attention')}>
+              {intl.formatMessage(messages.show)}
+            </Button>
+          ) : null}
+        </div>
+      </Notice>
+    ) : found ? (
       <Notice
         className="v2-devices-attn"
         aria-label="Needs attention"
@@ -1015,8 +1054,8 @@ export function DevicesPage() {
             }}
             options={[
               { value: 'all', label: 'All', count: countOf(active) },
-              { value: 'online', label: 'Online', count: countOf(counts.online) },
-              { value: 'attention', label: 'Needs attention', count: countsKnown && attentionKnown ? attentionText : DASH },
+              { value: 'online', label: 'Online', count: checkedOf(counts.online) },
+              { value: 'attention', label: 'Needs attention', count: checkedOf(counts.attention) },
               { value: 'offline', label: 'Offline', count: countOf(counts.offline) },
               // Only once there is one (or a link asks for it), like Duplicates.
               ...(counts.wiped > 0 || status === 'wiped'

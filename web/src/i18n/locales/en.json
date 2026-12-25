@@ -291,6 +291,24 @@
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
+  "devices.check.failed": {
+    "defaultMessage": "Couldn’t check which need attention"
+  },
+  "devices.check.found": {
+    "defaultMessage": "{count} need attention"
+  },
+  "devices.check.none": {
+    "defaultMessage": "None need attention"
+  },
+  "devices.check.partial": {
+    "defaultMessage": "Some devices couldn’t be checked"
+  },
+  "devices.check.pending": {
+    "defaultMessage": "Checking which need attention"
+  },
+  "devices.check.show": {
+    "defaultMessage": "Show"
+  },
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
   },
@@ -308,6 +326,15 @@
   },
   "devices.sort.reversed": {
     "defaultMessage": "{sort}, reversed"
+  },
+  "devices.state.checking": {
+    "defaultMessage": "Checking"
+  },
+  "devices.state.notChecked": {
+    "defaultMessage": "Not checked"
+  },
+  "devices.subtitle.offline": {
+    "defaultMessage": "{offline} of {active} offline."
   },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
@@ -372,6 +399,39 @@
   },
   "kiosk.custom.blocked.pin": {
     "defaultMessage": "Fix the exit PIN."
+  },
+  "overview.attention.allOnline": {
+    "defaultMessage": "Every device is online."
+  },
+  "overview.attention.checkFailed": {
+    "defaultMessage": "Couldn’t check the online devices"
+  },
+  "overview.attention.checking": {
+    "defaultMessage": "Checking the online devices"
+  },
+  "overview.attention.found": {
+    "defaultMessage": "{count} online need attention"
+  },
+  "overview.attention.none": {
+    "defaultMessage": "No online device needs attention"
+  },
+  "overview.attention.partly": {
+    "defaultMessage": "Some online devices couldn’t be checked"
+  },
+  "overview.attention.show": {
+    "defaultMessage": "Show"
+  },
+  "overview.byConfiguration.checking": {
+    "defaultMessage": "Checking sync"
+  },
+  "overview.subtitle.offlineCheckFailed": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked."
+  },
+  "overview.subtitle.offlineChecking": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Checking configuration sync on the others"
+  },
+  "overview.subtitle.offlinePartly": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync was only partly checked."
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"

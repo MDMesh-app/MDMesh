@@ -1119,7 +1119,7 @@ if [ "$DB_STATE" = seeded ]; then
       printf 'The server stays stopped: its database role has a new password it lacks. Fix the cause and re-run.\n'
     elif ! unit_installed "$SVC_UNIT"; then printf 'The server is stopped. Fix the cause and re-run, or, if it was running before this run, start it as you did then.\n'
     elif [ "$SERVER_WAS_UP" = 0 ]; then printf '%s was not running before this run, so it stays stopped. Fix the cause and re-run.\n' "$SVC_UNIT"
-    elif systemctl start "$SVC_UNIT" >> "$LOGFILE" 2>&1; then printf '%s is started again. Fix the cause and re-run.\n' "$SVC_UNIT"
+    elif systemctl start "$SVC_UNIT" >> "$LOGFILE" 2>&1; then printf '%s is starting again (check: systemctl status %s). Fix the cause and re-run.\n' "$SVC_UNIT" "$SVC_UNIT"
     else printf '%s did not start again (journalctl -u %s). Fix the cause and re-run.\n' "$SVC_UNIT" "$SVC_UNIT"; fi
     printf '  The updater supervisor stays stopped until a re-run finishes.\n'
     exit 1

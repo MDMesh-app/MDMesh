@@ -39,7 +39,8 @@ Say this server runs 0.5.0, 0.5.1 fixed a security issue, and 0.6.0 is on offer.
 - Settings → Updates names the releases and links their notes.
 
 The list is the signed manifest's `securityReleases` (every release whose changelog has a Security section), read only
-from a manifest that verified; the supervisor reports the skipped ones as `missedSecurity` in `/update/status`.
+from a manifest that verified; the supervisor reports the skipped ones as `missedSecurity` in `/update/status` (signed
+in, or with the recovery token).
 
 Installing the offered release brings those fixes. It needs a 0.5.0 or later supervisor and releases from 0.5.0 on, so
 a 0.4.x server sees no warning on its way to 0.5.0.
@@ -55,7 +56,8 @@ console's server-update card, then **Update server and console**. A failed updat
 
 Once `/backups/auto.json` exists (the Settings switch, or any failed or rolled-back update, creates it), it wins over
 `AUTO_UPDATE`; change it in Settings. A release that failed, or that you rolled back from, is never applied
-automatically again (`autoSkipped` in `/update/status`). **Update** still applies it by hand.
+automatically again (`autoSkipped` in `/update/status`, signed in or with the recovery token). **Update** still applies
+it by hand.
 
 ### What an update runs
 
@@ -451,9 +453,12 @@ distribution's tools (`pg_upgradecluster` on Debian and Ubuntu) after a [backup]
 ### The recovery page
 
 With one-click updates (`APPLY_SUPPORTED=1`), `https://<host>/recovery` shows the update status and a **Roll back**
-button. Signed in as an admin who can update, you need no token.
+button.
 
-If the server is down, use the recovery token instead:
+Signed out, the status is only the running version and an update's progress. Signed in to the console, you see all of
+it, and as an admin who can update, you need no token for **Roll back**.
+
+If the server is down, enter the recovery token instead:
 
 ```bash
 docker compose exec supervisor cat /backups/recovery.token
@@ -658,6 +663,12 @@ From 0.6.x, in this order:
   that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
+- **`/update/status` shows the details only to signed-in users.** Without a session it answers the running version and
+  an update's progress, without errors, the rollback state or missed releases.
+
+  A script or monitor that reads it without a session sends the recovery token in an `X-Recovery-Token` header. Read
+  the token with `docker compose exec supervisor cat /backups/recovery.token`, or on a native install with
+  `sudo cat /opt/mdmesh/supervisor/recovery.token`.
 - **New: the edge's access log**, off until you turn it on ([OPERATIONS, Access log](OPERATIONS.md#access-log)). A
   quick start keeps the compose file it was set up with: on one from before 0.7.0, add the two `EDGE_ACCESS_LOG` lines
   ([Older installs](OPERATIONS.md#older-installs)) before you turn it on.

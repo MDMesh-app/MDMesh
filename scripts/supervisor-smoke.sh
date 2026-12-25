@@ -77,12 +77,14 @@ check "bash, minisign, pg_dump/psql, docker compose present" toolchain
 # Source and native installs set APPLY_SUPPORTED=0 — the console must be told, apply/rollback refused outright,
 # and the recovery page must hide Roll back (CSS keyed on the marker) and show the manual update steps instead.
 # Its startup poll gets a repo but no network: poll() must record the fetch error in /update/status and keep serving.
+# The error is in the whole status only, which needs a session or the recovery token.
 docker rm -f "$NAME" >/dev/null
 start "$BASE_NAME-noapply" -e APPLY_SUPPORTED=0 -e GITHUB_REPO=mdmesh-smoke/unreachable \
   --network none --add-host api.github.com:127.0.0.1
-poll_error() { local s=""
+poll_error() { local s="" tok
+  tok="$(in_c cat /backups/recovery.token)" || return 1
   for _ in $(seq 1 15); do
-    s="$(body http://127.0.0.1:9000/update/status)" || return 1
+    s="$(body -H "X-Recovery-Token: $tok" http://127.0.0.1:9000/update/status)" || return 1
     grep -q '"error":"not polled yet"' <<<"$s" || break
     sleep 1
   done

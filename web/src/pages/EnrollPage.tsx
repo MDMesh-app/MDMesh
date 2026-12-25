@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ApiError, isUnreachable } from '../api/client';
 import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDevicesSetting } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
-import { getUpdateStatus, type UpdateStatus } from '../api/updates';
+import { getUpdateStatus, isPublic, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
@@ -363,7 +363,7 @@ export function EnrollPage() {
     if (!RELEASE_BUILD) return;
     let cancelled = false;
     void getUpdateStatus().then((s) => {
-      if (!cancelled) setUpdate(s);
+      if (!cancelled) setUpdate(isPublic(s) ? null : s);
     });
     return () => {
       cancelled = true;

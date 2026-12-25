@@ -2,7 +2,7 @@ const t = require('node:test');
 const a = require('node:assert');
 const { semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, missedSecurity, imageTags, nextPhase, isTerminal, apkAsset, sha256Matches, recoveryPage, isPublishTemp,
   assetRequest, fetchAsset, envValue, applyLine, applyRefusal, refusal, imagePins, deploymentAdminVerdict,
-  legacyDeploymentAdmin } = require('./lib');
+  legacyDeploymentAdmin, publicStatus } = require('./lib');
 
 // The digest-pinned refs server.js passes apply.sh after the signed manifest verified (components.images).
 const PIN = { server: 'ghcr.io/mdmesh-app/mdmesh-server@sha256:' + 'a'.repeat(64),
@@ -587,7 +587,7 @@ t.test('/update/status reports the mirrored APK as available once the warm-up do
       child.on('exit', onExit);
     });
 
-    const status = await (await fetch(`http://127.0.0.1:${port}/update/status`)).json();
+    const status = await statusAt(port, path.join(dir, 'recovery.token'));
     a.equal(status.verified, true, 'the fake release verifies against the throwaway key');
     a.deepEqual({ versionCode: status.apk && status.apk.versionCode, available: status.apk && status.apk.available },
       { versionCode: 999, available: true }, '/update/status must say available once the APK is being served');
@@ -606,19 +606,26 @@ function freePort() {
   const http = require('http');
   return new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 }
+/** The whole /update/status of the supervisor on `port`, asked with the recovery token in `tokenFile` (signed out and
+ *  without it, the answer is the public view). */
+async function statusAt(port, tokenFile) {
+  const token = require('fs').readFileSync(tokenFile, 'utf8').trim();
+  return (await fetch(`http://127.0.0.1:${port}/update/status`, { headers: { 'X-Recovery-Token': token } })).json();
+}
 /** Spawn server.js with `env` (merged over a minimal safe base) and resolve once `until` appears in its output.
- *  Returns { child, port, log() }. The caller's tt.after must kill it (use stopChild). It leads its own process group,
- *  with the scripts it runs (self-update.sh, apply.sh and their stubs), so stopChild can end them all. */
+ *  Returns { child, port, log(), status() } (status: statusAt). The caller's tt.after must kill it (use stopChild). It
+ *  leads its own process group, with the scripts it runs (self-update.sh, apply.sh and their stubs), so stopChild can end
+ *  them all. */
 async function spawnSupervisor(dir, env, until, extraArgs = [], attempt = 1) {
   const path = require('path');
   const port = await freePort();
+  const childEnv = { ...process.env, GITHUB_REPO: '', GITHUB_TOKEN: '', SUPERVISOR_PORT: String(port), SUPERVISOR_BIND: '127.0.0.1',
+    APPLY_SUPPORTED: '0', AUTO_UPDATE: '0', UPDATE_CHANNEL: 'stable', POLL_INTERVAL_HOURS: '6', CURRENT_VERSION: '0.0.0',
+    MANIFEST_PUBKEY: path.join(dir, 'none.pub'), APK_CACHE_DIR: path.join(dir, 'apk'), PUBLISH_APK_TO: '',
+    AUTO_FILE: path.join(dir, 'auto.json'), RECOVERY_TOKEN_FILE: path.join(dir, 'recovery.token'),
+    COMPOSE_PROJECT_DIR: path.join(dir, 'no-project'), ...env };
   const child = cp.spawn(process.execPath, [...extraArgs, path.join(__dirname, 'server.js')], {
-    stdio: ['ignore', 'pipe', 'pipe'], detached: true,
-    env: { ...process.env, GITHUB_REPO: '', GITHUB_TOKEN: '', SUPERVISOR_PORT: String(port), SUPERVISOR_BIND: '127.0.0.1',
-      APPLY_SUPPORTED: '0', AUTO_UPDATE: '0', UPDATE_CHANNEL: 'stable', POLL_INTERVAL_HOURS: '6', CURRENT_VERSION: '0.0.0',
-      MANIFEST_PUBKEY: path.join(dir, 'none.pub'), APK_CACHE_DIR: path.join(dir, 'apk'), PUBLISH_APK_TO: '',
-      AUTO_FILE: path.join(dir, 'auto.json'), RECOVERY_TOKEN_FILE: path.join(dir, 'recovery.token'),
-      COMPOSE_PROJECT_DIR: path.join(dir, 'no-project'), ...env } });
+    stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv });
   let log = '';
   const onData = (d) => { log += d; };
   child.stdout.on('data', onData);
@@ -640,7 +647,7 @@ async function spawnSupervisor(dir, env, until, extraArgs = [], attempt = 1) {
     throw e;
   }
   groups.add(child.pid);
-  return { child, port, log: () => log };
+  return { child, port, log: () => log, status: () => statusAt(port, childEnv.RECOVERY_TOKEN_FILE) };
 }
 /** Process groups of the supervisors still up: killed if the run is interrupted (they are not in the terminal's group). */
 const groups = new Set();
@@ -722,7 +729,7 @@ globalThis.fetch = (u, o) => {
  *  `Bearer <opts.token>` + octet-stream; opts.apk: a Buffer published as mdmesh-agent.apk; opts.failAfter: the releases
  *  list answers 500 once it has been served that many times. opts.older: { version, apk, versionCode, unlisted,
  *  otherKey } a second, older signed release listed after it (the running one, say), or only found by its tag
- *  (unlisted), or signed with another key (otherKey). Every release is also served by tag (/releases/tags/<tag>).
+ *  (unlisted), or signed with another key (otherKey); opts.securityReleases: the manifest's. Every release is also served by tag (/releases/tags/<tag>).
  *  `control` changes answers while the test runs (below). The CDN refuses any request carrying Authorization. */
 async function fakeGitHub(dir, opts) {
   const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
@@ -734,6 +741,7 @@ async function fakeGitHub(dir, opts) {
     const manifest = { version: o.version, channel: 'stable', components: { platforms: o.platforms || PLATFORMS } };
     const images = o.images === undefined ? PIN : o.images;
     if (images) manifest.components.images = images;
+    if (o.securityReleases) manifest.securityReleases = o.securityReleases;
     if (o.apk) manifest.components.apk = { file: 'mdmesh-agent.apk', versionCode, sha256: crypto.createHash('sha256').update(o.apk).digest('hex') };
     const f = path.join(kd, `manifest-${o.version}.json`);
     fs.writeFileSync(f, JSON.stringify(manifest));
@@ -894,6 +902,21 @@ t.test('legacyDeploymentAdmin: before 0.3.8, only a super-admin or the org admin
   a.equal(legacyDeploymentAdmin(null), false);
 });
 
+t.test('publicStatus: the version and a run\'s progress, while it runs and for 15 minutes after it ends, never its error', () => {
+  const now = Date.parse('2026-12-17T12:00:00Z'), min = 60 * 1000;
+  const run = { phase: 'pull', fromVersion: '0.6.0', toVersion: '0.6.1', trigger: 'auto', startedAt: now - 30 * min,
+    finishedAt: null, error: 'pull failed once' };
+  const { error, ...shown } = run;
+  const of = (apply) => publicStatus({ current: '0.6.0', applySupported: true, latest: '0.6.1', updateAvailable: true,
+    error: 'github 500', missedSecurity: ['0.6.1'], rollback: { to: '0.5.9', from: '0.6.0', takenAt: 1 }, auto: true,
+    autoSkipped: '0.6.1', refused: null, apk: null, release: null, supervisorUpdate: null, apply }, now);
+  a.deepEqual(of(run), { view: 'public', applySupported: true, current: '0.6.0', apply: shown }, 'running: ' + error);
+  const ended = (ago) => ({ ...run, phase: 'failed', finishedAt: now - ago * min });
+  a.deepEqual(of(ended(10)).apply, { ...shown, phase: 'failed', finishedAt: now - 10 * min }, 'ended 10 minutes ago');
+  a.equal(of(ended(20)).apply, null, 'ended 20 minutes ago: last-run.json would keep it public for days');
+  a.equal(of(null).apply, null);
+});
+
 t.test('update routes need an admin who may manage the deployment: a customer admin of a multi-customer install is refused everywhere',
   { timeout: 20000 }, async (tt) => {
     const fs = require('fs'), os = require('os'), path = require('path');
@@ -911,7 +934,7 @@ t.test('update routes need an admin who may manage the deployment: a customer ad
       const r = await fetch(url('/update/auto'), { method: 'POST', headers: { ...ADMIN, Cookie: cookie }, body: '{"auto":true}' });
       a.equal(r.status, 401, 'cookie ' + JSON.stringify(cookie));
     }
-    const s = await (await fetch(url('/update/status'))).json();
+    const s = await sup.status();
     a.equal(s.apply, null, 'nothing started');
     a.equal(s.auto, false, 'auto-update unchanged');
     a.ok(!fs.existsSync(path.join(dir, 'auto.json')), 'nothing saved');
@@ -944,9 +967,71 @@ t.test('against a server before 0.3.8 (no deploymentAdmin) the operator can stil
         a.equal(r.status, 401, route + ' refuses ' + cookie);
       }
     }
-    const s = await (await fetch(url('/update/status'))).json();
+    const s = await sup.status();
     a.equal(s.apply, null, 'nothing started');
   });
+
+t.test('/update/status: the whole status for any signed-in user or the recovery token; anyone else gets only the public '
+  + 'view, without the run\'s error, the rollback or the missed security releases', { skip: !HAS_MINISIGN && 'minisign not installed',
+  timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), path = require('path');
+  const d = makeDeploy('SERVER_VERSION=0.0.2\nWEB_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
+  armBackup(d, 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n', '0.0.2');
+  // The last run, restored from last-run.json: an automatic update to 0.0.2 that failed a minute ago.
+  const run = { phase: 'failed', fromVersion: '0.0.1', toVersion: '0.0.2', trigger: 'auto', startedAt: Date.now() - 120000,
+    finishedAt: Date.now() - 60000, error: 'the health check failed' };
+  fs.writeFileSync(path.join(d.dir, 'last-run.json'), JSON.stringify({ ...run, leftOn: '0.0.2' }));
+  let gh = null, sup = null, authz = null;
+  tt.after(async () => {
+    await stopChild(sup && sup.child); if (gh) await gh.close(); if (authz) await authz.close();
+    fs.rmSync(d.dir, { recursive: true, force: true });
+  });
+  gh = await fakeGitHub(d.dir, { version: '0.0.4', securityReleases: ['0.0.3'] });
+  authz = await fakeAuthz();
+  sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', SERVER_BASE: authz.base }, /supervisor on/,
+    ['--require', gh.preload]);
+  const full = await waitFor(async () => { const x = await sup.status(); return x.checkedAt && x.rollback && x; }, 'the poll');
+  a.deepEqual([full.missedSecurity, full.apply.error, full.rollback.to], [['0.0.3'], run.error, '0.0.1'], sup.log());
+  // No X-MDMesh-Console: the console's read doesn't send it.
+  const get = (headers) => fetch(`http://127.0.0.1:${sup.port}/update/status`, { headers });
+  const r = await get({});
+  a.equal(r.headers.get('cache-control'), 'no-store', 'the answer depends on the caller');
+  const { error, ...shown } = run;
+  a.deepEqual(await r.json(), { view: 'public', applySupported: true, current: '0.0.2', apply: shown });
+
+  const token = fs.readFileSync(path.join(d.dir, 'recovery.token'), 'utf8').trim();
+  const cases = [['JSESSIONID=nobody (not signed in)', { Cookie: 'JSESSIONID=nobody' }, false],
+    ['a wrong token', { 'X-Recovery-Token': 'x'.repeat(token.length) }, false],
+    ['the token', { 'X-Recovery-Token': token }, true], ['the admin', { Cookie: 'JSESSIONID=abc' }, true],
+    ['a customer\'s admin, who may not update but sees the status in the console', { Cookie: 'JSESSIONID=orgadmin' }, true]];
+  for (const [who, headers, whole] of cases) {
+    const s = await (await get(headers)).json();
+    a.deepEqual(whole ? [s.view, s.missedSecurity, s.apply.error] : [s.view, s.missedSecurity, 'error' in s.apply],
+      whole ? [undefined, ['0.0.3'], run.error] : ['public', undefined, false], who);
+  }
+});
+
+t.test('/update/status: a session the server can\'t confirm within 3 s (it is down, or starting and hanging) gets the '
+  + 'public view', { timeout: 30000 }, async (tt) => {
+  const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sup-hung-'));
+  // A starting Tomcat: it accepts the connection and answers nothing.
+  const hung = http.createServer(() => {});
+  await new Promise((r) => hung.listen(0, '127.0.0.1', r));
+  let sup = null;
+  tt.after(async () => {
+    await stopChild(sup && sup.child); hung.closeAllConnections(); await new Promise((r) => hung.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  for (const base of ['http://127.0.0.1:9', `http://127.0.0.1:${hung.address().port}`]) {
+    sup = await spawnSupervisor(dir, { SERVER_BASE: base }, /supervisor on/);
+    const t0 = Date.now();
+    const s = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`, { headers: { Cookie: 'JSESSIONID=abc' } })).json();
+    a.equal(s.view, 'public', base);
+    a.ok(Date.now() - t0 < 6000, `${base}: answered after ${Date.now() - t0} ms`);
+    await stopChild(sup.child);
+  }
+});
 
 t.test('private repo: with GITHUB_TOKEN the manifest, signature and APK come through the asset API URL, and the token '
   + 'never reaches the CDN it redirects to', { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 20000 }, async (tt) => {
@@ -959,7 +1044,7 @@ t.test('private repo: with GITHUB_TOKEN the manifest, signature and APK come thr
   // 302s to https://cdn.test, which refuses any request carrying Authorization.
   gh = await fakeGitHub(dir, { version: '9.9.9', privateRepo: true, token: TOKEN, apk: crypto.randomBytes(2048) });
   sup = await spawnSupervisor(dir, { ...gh.env, GITHUB_TOKEN: TOKEN, CURRENT_VERSION: '9.9.0' }, /\[apk\] mirrored/, ['--require', gh.preload]);
-  const status = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+  const status = await sup.status();
   a.equal(status.verified, true, 'the private release verifies:\n' + sup.log());
   a.equal(status.updateAvailable, true);
   a.equal(status.apk && status.apk.available, true, 'the APK was mirrored through the API URL');
@@ -982,9 +1067,9 @@ t.test('an unverifiable release logs why (HTTP status / minisign), without secre
     gh = await fakeGitHub(dir, { version: '9.9.9' });
     sup = await spawnSupervisor(dir, { ...gh.env, MANIFEST_PUBKEY: path.join(dir, 'b.pub') }, /\[verify\]/, ['--require', gh.preload]);
     a.match(sup.log(), /\[verify\] .*minisign.*key id/i, 'a wrong-key signature is logged with minisign\'s own reason');
-    let status = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    let status = await sup.status();
     a.equal(status.verified, false);
-    // /update/status is public (Caddy proxies it): the kind of failure only, never upstream output.
+    // Every signed-in user's console shows the error: the kind of failure only, never upstream output.
     a.equal(status.error, 'manifest not verified: minisign signature check failed (details in the supervisor log)');
     await stopChild(sup.child);
     await gh.close();
@@ -992,7 +1077,7 @@ t.test('an unverifiable release logs why (HTTP status / minisign), without secre
     gh = await fakeGitHub(dir, { version: '9.9.9', missing: ['manifest.json.minisig'] });
     sup = await spawnSupervisor(dir, { ...gh.env }, /\[verify\]/, ['--require', gh.preload]);
     a.match(sup.log(), /\[verify\] .*manifest\.json\.minisig.*HTTP 404/, 'a missing asset is logged with its HTTP status');
-    status = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    status = await sup.status();
     a.equal(status.error, 'manifest not verified: manifest.json.minisig: HTTP 404 (details in the supervisor log)');
     await stopChild(sup.child);
     await gh.close();
@@ -1001,7 +1086,7 @@ t.test('an unverifiable release logs why (HTTP status / minisign), without secre
     gh = await fakeGitHub(dir, { version: '9.9.9', privateRepo: true, token: 'x' });
     sup = await spawnSupervisor(dir, { ...gh.env }, /\[verify\]/, ['--require', gh.preload]);
     a.match(sup.log(), /\[verify\] .*manifest\.json: HTTP 404.*GITHUB_TOKEN/);
-    status = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    status = await sup.status();
     a.equal(status.error, 'manifest not verified: manifest.json: HTTP 404 (details in the supervisor log)');
   });
 
@@ -1142,7 +1227,7 @@ t.test('supervisor start: CURRENT_VERSION comes from the project .env (what appl
     const d = makeDeploy('SERVER_VERSION=0.0.2\nCURRENT_VERSION=0.0.2\n');
     let sup = null;
     tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
 
     // A restart after an apply: the container env still says 0.0.1, .env says 0.0.2.
     sup = await spawnSupervisor(d.dir, { APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', COMPOSE_PROJECT_DIR: d.project }, /supervisor on/);
@@ -1182,7 +1267,7 @@ async function afterAnUpdate(tt, hang = false, startOn = V2, slow = (d) => slowR
   const env = { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1', SERVER_BASE: 'http://127.0.0.1:9', PATH: slow(d) };
   sup = await spawnSupervisor(d.dir, env, /supervisor on/);
   const restart = async () => { await stopChild(sup.child); return (sup = await spawnSupervisor(d.dir, env, /supervisor on/)); };
-  const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+  const status = async () => sup.status();
   const rollback = () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
     headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
   const finished = () => waitFor(async () => { const x = await status(); return isTerminal(x.apply && x.apply.phase) && x; },
@@ -1409,7 +1494,7 @@ t.test('with AUTO_UPDATE on, a rollback is not undone by auto-applying the relea
     gh = await fakeGitHub(d.dir, { version: '0.0.2' }); // the signed 0.0.2 release is the latest on the channel
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', CURRENT_VERSION: '0.0.1',
       SERVER_BASE: 'http://127.0.0.1:9' }, /supervisor on/, ['--require', gh.preload]);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     const before = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll');
     a.equal(before.verified, true, sup.log());
     a.equal(before.updateAvailable, false, 'running 0.0.2 already');
@@ -1733,7 +1818,7 @@ t.test('auto.json {auto:true, skipVersion} blocks exactly that release across a 
     fs.writeFileSync(path.join(d.dir, 'auto.json'), JSON.stringify({ auto: true, skipVersion: '0.0.2' }));
     let gh = null, sup = null;
     tt.after(async () => { await stopChild(sup && sup.child); if (gh) await gh.close(); fs.rmSync(d.dir, { recursive: true, force: true }); });
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
 
     gh = await fakeGitHub(d.dir, { version: '0.0.2' });
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', SERVER_BASE: 'http://127.0.0.1:9' },
@@ -1771,7 +1856,7 @@ t.test('a failed MANUAL apply also blocks auto-apply of that release, persisted 
     authz = await fakeAuthz();
     const env = { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '0', SERVER_BASE: authz.base, STUB_FAIL_RE: '^compose pull ' };
     sup = await spawnSupervisor(d.dir, env, /supervisor on/, ['--require', gh.preload]);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     await waitFor(async () => (await status()).verified, 'the startup poll');
 
     const r = await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN });
@@ -1813,7 +1898,7 @@ t.test('a pull that never ends fails the update within its limit, and Roll back 
     authz = await fakeAuthz();
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '0', SERVER_BASE: authz.base,
       STUB_HANG_RE: '^compose pull ', UPD_PULL_LIMIT: '2' }, /supervisor on/, ['--require', gh.preload]);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     await waitFor(async () => (await status()).verified, 'the startup poll');
 
     const r = await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN });
@@ -1846,7 +1931,7 @@ t.test('after an apply, status shows the new current even when the next poll fai
     authz = await fakeAuthz();
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '0', SERVER_BASE: authz.base },
       /supervisor on/, ['--require', gh.preload]);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     const before = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll');
     a.equal(before.updateAvailable, true, sup.log());
 
@@ -1932,7 +2017,7 @@ t.test('a failed restore reaches /update/status as a pointer to restore.log; the
     let sup = null;
     tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
     sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', STUB_PSQL_FAIL: '1', SERVER_BASE: 'http://127.0.0.1:9' }, /supervisor on/);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     const r = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
       headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } });
     a.equal(r.status, 202);
@@ -1980,7 +2065,7 @@ t.test('a successful manual apply of the skipped version clears the skip (auto.j
     gh = await fakeGitHub(d.dir, { version: '0.0.2' });
     authz = await fakeAuthz();
     sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     const before = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll');
     a.equal(before.autoSkipped, '0.0.2');
     const r = await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN });
@@ -2127,7 +2212,7 @@ t.test('a release without digests, under another owner or without images for thi
         gh = await fakeGitHub(d.dir, opts);
         authz = await fakeAuthz();
         sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
-        const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+        const status = async () => sup.status();
         const st = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll');
         a.equal(st.updateAvailable, false, 'not offered as an update');
         a.equal(st.latest, '0.0.2');
@@ -2162,7 +2247,7 @@ const envOf = (owner, current = '0.0.1') =>
   `IMAGE_OWNER=${owner}\nSERVER_VERSION=${current}\nWEB_VERSION=${current}\nCURRENT_VERSION=${current}\n`;
 const NEW_AGENT = Buffer.from('agent 0.0.2'), RUNNING_AGENT = Buffer.from('agent 0.0.1');
 async function statusOf(sup, since = 0) {
-  return waitFor(async () => { const x = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+  return waitFor(async () => { const x = await sup.status();
     return x.checkedAt && x.checkedAt > since && x; }, 'a poll');
 }
 async function agentOf(sup) {
@@ -2334,7 +2419,7 @@ t.test('the offer follows the running version at once (apply, rollback); ?v= ser
     await withDeploy(envOf('mdmesh-app'), { ...GH(), failAfter: 1 }, async (d, gh, authz) => {
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
       const sup = await supervisorOn(d, gh, authz, { PATH: slowRollbackCheck(d.dir, d.env.PATH) });
-      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      const status = async () => sup.status();
       const get = (q) => fetch(`http://127.0.0.1:${sup.port}/update/agent.apk${q}`);
       try {
         const st = await statusOf(sup);
@@ -2378,7 +2463,7 @@ t.test('a slow lookup for the version that was running can\'t replace the offer 
     await withDeploy(envOf('mdmesh-app'), { ...GH({ unlisted: true }), failAfter: 1 }, async (d, gh, authz) => {
       gh.control.tagDelayMs = 3000;
       const sup = await supervisorOn(d, gh, authz);
-      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      const status = async () => sup.status();
       try {
         // The first poll has verified 0.0.2 and is now waiting on 0.0.1's lookup: update while it does.
         await waitFor(async () => gh.hits.tags >= 1, 'the old lookup started');
@@ -2486,7 +2571,7 @@ t.test('after a rollback to a version not yet known, the old (newer) agent is dr
       armBackup(d, V1, '0.0.2');
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
       const sup = await supervisorOn(d, gh, authz);
-      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      const status = async () => sup.status();
       try {
         a.deepEqual((await statusOf(sup)).apk.version, '0.0.2');
         a.equal(gh.hits.tags, 0);
@@ -2642,7 +2727,7 @@ t.test('a failed lookup is retried within the retry interval, not only at the ne
         const st = await statusOf(sup);
         a.equal(st.apk, null);
         gh.control.tagStatus = null;
-        const ok = await waitFor(async () => { const x = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json(); return x.apk && x; }, 'the retry', 15000);
+        const ok = await waitFor(async () => { const x = await sup.status(); return x.apk && x; }, 'the retry', 15000);
         a.deepEqual([ok.apk.version, ok.apk.of], ['0.0.1', 'running']);
         a.equal(gh.hits.releases, 1, 'no second poll');
       } finally { await stopChild(sup.child); }
@@ -2657,7 +2742,7 @@ t.test('the kept agent of the running release is offered at start-up, before the
       gh.control.listDelayMs = 3000;
       sup = await supervisorOn(d, gh, authz);
       try {
-        const st = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+        const st = await sup.status();
         a.equal(st.checkedAt, null, 'the first poll hasn\'t answered');
         a.deepEqual(st.apk && [st.apk.version, st.apk.of], ['0.0.1', 'running']);
         a.deepEqual(await agentOf(sup), RUNNING_AGENT);
@@ -2692,7 +2777,7 @@ t.test('an agent whose download outlasts a rollback that makes it newer than the
       fs.writeFileSync(path.join(d.dir, 'recovery.token'), 'tok123');
       gh.control.apkDelayMs = 4000;   // 0.0.2's agent takes a while to mirror
       const sup = await supervisorOn(d, gh, authz);
-      const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+      const status = async () => sup.status();
       try {
         a.equal((await statusOf(sup)).apk.version, '0.0.2');
         const download = fetch(`http://127.0.0.1:${sup.port}/update/agent.apk`);   // waits for the mirror
@@ -2807,7 +2892,7 @@ t.test('the skip is cleared at start-up when that version is already running (no
   let sup = null;
   tt.after(async () => { await stopChild(sup && sup.child); fs.rmSync(d.dir, { recursive: true, force: true }); });
   sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', SERVER_BASE: 'http://127.0.0.1:9' }, /supervisor on/);
-  const s = await waitFor(async () => { const x = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json(); return x.checkedAt && x; }, 'status');
+  const s = await waitFor(async () => { const x = await sup.status(); return x.checkedAt && x; }, 'status');
   a.equal(s.autoSkipped, null);
   a.deepEqual(JSON.parse(fs.readFileSync(path.join(d.dir, 'auto.json'), 'utf8')), { auto: true, skipVersion: null });
 });
@@ -2826,7 +2911,7 @@ t.test('after a failed apply whose restore also failed, the skip is KEPT while t
   // Health fails → rollback → the restore fails: .env (and current) stay on 0.0.2, the server is left stopped.
   const env = { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', SERVER_BASE: authz.base, STUB_CURL_FAIL: '1', HEALTH_TIMEOUT: '0', STUB_PSQL_FAIL: '1' };
   sup = await spawnSupervisor(d.dir, env, /supervisor on/, ['--require', gh.preload]);
-  const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+  const status = async () => sup.status();
   const before = await waitFor(async () => { const x = await status(); return x.checkedAt && x; }, 'the startup poll');
   a.equal((await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN })).status, 202);
   const s = await waitFor(async () => { const x = await status(); return x.checkedAt > before.checkedAt && x; }, 'the post-apply poll', 20000);
@@ -2963,7 +3048,7 @@ t.test('server.js: a supervisor killed mid-pull leaves a record; the restarted o
     a.equal(d.envFile(), 'SERVER_VERSION=0.0.1\nWEB_VERSION=0.0.1\nCURRENT_VERSION=0.0.1\n', '.env is written only just before `up`');
     a.ok(!require('fs').existsSync(require('path').join(d.backups, 'latest')), 'latest is armed only just before `up`');
     sup = await spawnSupervisor(d.dir, { ...d.env, APPLY_SUPPORTED: '1', CURRENT_VERSION: '0.0.1' }, /supervisor on/);
-    const s = await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const s = await sup.status();
     a.ok(s.current !== '0.0.2' || (s.apply && s.apply.phase !== 'done' && s.apply.phase !== null),
       'the restarted supervisor reports current 0.0.2 with no apply on record (apply: ' + JSON.stringify(s.apply) + ')');
   });
@@ -3336,6 +3421,31 @@ t.test('recovery.html: a Roll back reads as a Roll back, running, worked or fail
   }
 });
 
+t.test('recovery.html on the public view: the run\'s progress, no rows the answer lacks, how to see the rest; a typed token '
+  + 'is sent, and said to be refused when the answer stays public', async () => {
+  const apply = { phase: 'pull', trigger: 'auto', startedAt: 1, finishedAt: null, fromVersion: '0.6.0', toVersion: '0.6.1' };
+  const pub = { view: 'public', applySupported: true, current: '0.6.0', apply };
+  const { el, settle, fetches, tick } = recoveryVm(() => pub);
+  await settle();
+  a.match(el('apply').innerHTML, /Downloading new images….*0\.6\.0 → 0\.6\.1/);
+  a.match(el('status').innerHTML, /Current version.*0\.6\.0/);
+  a.doesNotMatch(el('status').innerHTML, /Latest available|Update available|Automatic updates|Last checked/,
+    'no row for a field the public view leaves out ("Update available: no" would be false)');
+  a.match(el('status').innerHTML, /Enter the recovery token, or sign in to the console, to see versions and errors\./);
+  a.equal((fetches[0][1] || {}).headers, undefined, 'no token typed, none sent');
+  el('tok').value = ' tok123 ';
+  tick();
+  await settle();
+  a.deepEqual(fetches.at(-1), ['/update/status', { headers: { 'X-Recovery-Token': 'tok123' } }]);
+  a.match(el('status').innerHTML, /The recovery token was not accepted\./);
+
+  // Native hides the token field: only signing in helps. A run without versions shows none, not "?".
+  const native = recoveryVm(() => ({ ...pub, applySupported: false, apply: { ...apply, fromVersion: undefined, toVersion: undefined } }));
+  await native.settle();
+  a.match(native.el('status').innerHTML, /<span class="note">Sign in to the console to see versions and errors\./);
+  a.doesNotMatch(native.el('apply').innerHTML, /\?|mono/);
+});
+
 t.test('refusal: an exit 75 is never a failed run, whatever the reason or trigger; any other exit is no refusal', () => {
   const before = { phase: 'done', toVersion: '0.0.2' };
   for (const prev of [before, null]) {
@@ -3389,7 +3499,7 @@ async function heldAutoUpdate(tt, rollbackWait = null) {
   sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, PATH, APPLY_SUPPORTED: '1', AUTO_UPDATE: '1', POLL_INTERVAL_HOURS: '0.02',
     SERVER_BASE: authz.base }, /supervisor on/, ['--require', gh.preload]);
   return { d, sup, gh,
-    status: async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json(),
+    status: async () => sup.status(),
     autos: () => (sup.log().match(/\[auto\] verified update 0\.0\.2 → self-applying/g) || []).length,
     rollback: () => fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST',
       headers: { 'X-MDMesh-Console': '1', 'X-Recovery-Token': 'tok123' } }) };
@@ -3625,7 +3735,7 @@ t.test('server.js: every poll runs self-update.sh (no GitHub needed), never with
     const fs = require('fs'), path = require('path');
     let sup = null, d = null;
     tt.after(async () => { await stopChild(sup && sup.child); if (d) cleanDeploy(d); });
-    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    const status = async () => sup.status();
     for (const applySupported of ['1', '0']) {
       d = suDeploy({ STUB_WAIT: '2' }); // the helper exits 2 s after it starts, without writing how it ended
       fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify({ state: 'failed', from: '0.0.1', to: '0.0.2', at: 1, error: 'x' }));
@@ -3666,7 +3776,7 @@ t.test('server.js: a running record left by a self-update.sh or helper that is g
       // A helper that writes how it ended while it is waited on (2 s): its own message is kept, not the generic one.
       if (wait === '2') fs.writeFileSync(path.join(d.dir, 'supervisor-update.json'), JSON.stringify(own));
       await new Promise((r) => setTimeout(r, wait === '2' ? 3000 : 500));
-      const { state, from, to, error } = (await (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json()).supervisorUpdate;
+      const { state, from, to, error } = (await sup.status()).supervisorUpdate;
       if (wait === '2') a.deepEqual([state, from, to, error], ['failed', '0.0.1', '0.0.2', own.error], "the helper's own message is kept");
       else if (wait === 'down') a.deepEqual([state, from, to], ['running', '0.0.1', '0.0.2'], 'left while docker cannot say');
       else a.deepEqual([state, from, to, /stopped before it finished/.test(error)], ['failed', '0.0.1', '0.0.2', true]);

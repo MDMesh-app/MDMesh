@@ -337,7 +337,8 @@ supervisors before 0.5.0 read) and `components.apk`, and from 0.5.0 adds:
 - `commit`: the tagged commit.
 - `securityReleases`: every version up to this one whose CHANGELOG.md section has a Security heading, oldest first
   (`release/security-releases.py`; [Security fixes](#security-fixes)). A 0.5.0+ supervisor reports the ones an update
-  skips over as `missedSecurity` in `/update/status`, from a verified manifest only.
+  skips over as `missedSecurity` in `/update/status` (signed in, or with the recovery token), from a verified manifest
+  only.
 
 ### Who reads what
 

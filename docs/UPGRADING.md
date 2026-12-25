@@ -482,7 +482,8 @@ A rollback, after a failed update or from **Roll back**:
 3. sets the image tags and `CURRENT_VERSION` in `.env` back to the old release;
 4. starts the old `server` and `caddy`.
 
-**Anything written to the database after the update is lost.**
+**Anything written to the database after the backup is lost.** Before you send commands again, read
+[Commands after a restore](OPERATIONS.md#commands-after-a-restore).
 
 **Roll back** undoes only the last one-click update, and only once. It changes nothing and says why when:
 
@@ -667,7 +668,9 @@ From 0.6.x, in this order:
 - **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
   before the update isn't retried by itself: on its page, run **Install configuration apps**.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
-  recorded* after you update again.
+  recorded* after you update again. It also ignores the results of commands 0.7.0 sent, and its console shows those
+  results as numbers (`12-1796197387000:done`). A command can run twice, or need a device restart first:
+  [Commands after a restore](OPERATIONS.md#commands-after-a-restore).
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45 minutes
   or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or earlier,
   or 0.6.2).

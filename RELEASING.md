@@ -58,6 +58,10 @@ release](#how-a-deployment-trusts-a-release) · [Verifying a published release](
    - **UPGRADING.** In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and remove the
      `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a new
      `### Unreleased`, folded the same way.
+   - **Older upgrade notes.** When vX.Y.0 ships, UPGRADING keeps its notes and those of the minor release line before
+     it. Move the notes of older lines, as they are, to the top of
+     [docs/UPGRADING_OLDER.md](docs/UPGRADING_OLDER.md), and update the version in that page's title and opening. In
+     UPGRADING, update "Older releases", and add each moved heading's anchor to "On other pages".
 
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:

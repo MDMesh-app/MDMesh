@@ -11,6 +11,8 @@ For the release you update to, read the page at [its tag](https://github.com/MDM
 | From source (Option B) | `./setup.sh --update` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | Only with a registry `IMAGE_OWNER` ([below](#from-source-docker-installs)) |
 | Native (Option C) | `sudo ./setup.sh --update --native` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | No |
 
+If an update failed, or you want to go back, see [Backups and recovery](RECOVERY.md).
+
 Before you update, read the [version notes](#version-notes) for each release you are moving past.
 
 Devices or configurations from the legacy launcher: [Moving from the legacy launcher](LEGACY_LAUNCHER.md) lists the
@@ -88,8 +90,8 @@ The helper is tested with Docker Engine on Linux. It is untested on Docker Deskt
 The supervisor you run decides whether updates are pinned, and how a rollback restores the database: one from before
 0.5.0 applies the 0.5.0 update by tag and can't roll it back.
 
-So on 0.4.x, get the 0.5.0 supervisor *before* you update ([v0.5.0](UPGRADING_OLDER.md#v050)); every update from then on is pinned. If
-you set `SUPERVISOR_VERSION` yourself, see [v0.5.0](UPGRADING_OLDER.md#v050).
+So on 0.4.x, get the 0.5.0 supervisor *before* you update ([v0.5.0](UPGRADING_OLDER.md#v050)); every update from then on
+is pinned. If you set `SUPERVISOR_VERSION` yourself, see [v0.5.0](UPGRADING_OLDER.md#v050).
 
 ### Updating from 0.6.x
 
@@ -166,7 +168,9 @@ build in two cases:
 sudo ./setup.sh --update --native
 ```
 
-From 0.4.x, move the clone to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](UPGRADING_OLDER.md#v050)): 0.4.x has no `--update`.
+From 0.4.x, move the clone to 0.5.0 once with
+`git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](UPGRADING_OLDER.md#v050)):
+0.4.x has no `--update`.
 
 ### What an update shows and keeps
 
@@ -185,9 +189,9 @@ again to finish.
 
 ### A run without --update
 
-Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and
-the port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data
-and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](RECOVERY.md#backups-and-restore)).
+Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and the
+port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data and
+the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](RECOVERY.md#backups-and-restore)).
 
 ### What carries over
 
@@ -439,18 +443,18 @@ data and that password. If it is already updated, set the `admin` password by ha
    database as new and seeds it again, `--update` and `--native` included.
 
 **Check the admin accounts** if an install of yours failed partway, or was made with v0.2.2 to v0.2.6
-([notes](UPGRADING_OLDER.md#v022-to-v026)). Sign in once as `admin` with the password `admin`. If that works, change the password now.
-Also check that the `admin` account's email address is yours, and look under Users for accounts you didn't create.
-From 0.6.5 the server log warns at every start while `admin` or `superadmin` has the password `admin`. An install
-with devices but no saved settings keeps that password after this update.
+([notes](UPGRADING_OLDER.md#v022-to-v026)). Sign in once as `admin` with the password `admin`. If that works, change the
+password now. Also check that the `admin` account's email address is yours, and look under Users for accounts you didn't
+create. From 0.6.5 the server log warns at every start while `admin` or `superadmin` has the password `admin`. An
+install with devices but no saved settings keeps that password after this update.
 
 ### v0.6.4
 
 Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.6.3, so rolling it out from
 **Settings → Agent rollout** is optional.
 
-- **A Roll back reads as a Roll back** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). /recovery shows it right only
-  with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor.
+- **A Roll back reads as a Roll back** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). /recovery shows it
+  right only with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor.
 
   On a quick start, run `docker compose pull && docker compose up -d` after the update ([Quick-start
   installs](#quick-start-installs)). From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs,
@@ -474,9 +478,9 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
 - **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
   either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
-- **Roll back undoes only the last one-click update** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). The fix comes
-  with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before you run
-  it: until then the 0.6.2 supervisor's Roll back undoes the update as before.
+- **Roll back undoes only the last one-click update** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). The
+  fix comes with the 0.6.3 supervisor, which starts at your next `docker compose up -d`. Check that 0.6.3 works before
+  you run it: until then the 0.6.2 supervisor's Roll back undoes the update as before.
 
   0.6.3's Roll back doesn't use a backup taken before 0.6.3, because such a backup doesn't record which update it
   undoes. To undo such an update, restore by hand ([Restoring by hand](RECOVERY.md#restoring-by-hand)).
@@ -499,8 +503,9 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 ### v0.6.0
 
 - **From source, setup.sh backs up the database before an update** (this one included), to `backups/` in the clone. It
-  needs free space there of at least the database's size, and stops before it changes the install when it can't take
-  the dump; run it again once fixed, or `git checkout -` to go back ([Backups and restore](RECOVERY.md#backups-and-restore)).
+  needs free space there of at least the database's size, and stops before it changes the install when it can't take the
+  dump; run it again once fixed, or `git checkout -` to go back ([Backups and
+  restore](RECOVERY.md#backups-and-restore)).
 - **The database update deletes the history of deleted devices.** Before, deleting a device left its commands, state,
   events and locations behind, and a device added later with the same number showed them.
 
@@ -598,10 +603,10 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
 
   With `COMPOSE_PROFILES` listing `cloudflare` and others (`cloudflare,backup`), 0.5.x published 80/443 as well as
   running the tunnel; now it is a tunnel install, and they close unless the files `COMPOSE_FILE` lists publish them.
-- **New: behind your own proxy** (Docker). For a machine where nginx, Apache, Caddy or Traefik already does HTTPS
-  ([DEPLOY](PROXY.md#put-mdmesh-behind-your-own-proxy)). To move an existing install to it, update to 0.6.0 first, then
-  [change the hosting mode](PROXY.md#changing-the-hosting-mode).
-- **New: your own edge rules** in `site.d/*.caddy` ([DEPLOY](PROXY.md#your-own-edge-rules)). From source, the
+- **New: behind your own proxy** (Docker). For a machine where nginx, Apache, Caddy or Traefik already does HTTPS ([Put
+  MDMesh behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy)). To move an existing install to it, update
+  to 0.6.0 first, then [change the hosting mode](PROXY.md#changing-the-hosting-mode).
+- **New: your own edge rules** in `site.d/*.caddy` ([how](PROXY.md#your-own-edge-rules)). From source, the
   first `./setup.sh` run after the update makes `site.d` and adds `MDMESH_SITE_DIR` to `.env`. A quick start keeps
   the compose file it was set up with, so on one from before 0.6.0 add the directory by hand, from the install
   directory: under `caddy:` → `volumes:` in `docker-compose.yml`, indented like the lines there, add

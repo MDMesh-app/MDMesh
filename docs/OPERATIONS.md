@@ -3,7 +3,7 @@
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
 Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md); to update it,
-[UPGRADING.md](UPGRADING.md).
+[UPGRADING.md](UPGRADING.md); to restore a backup, [Backups and recovery](RECOVERY.md).
 
 **On this page:** [Server logs](#server-logs) · [Access log](#access-log) · [Health checks](#health-checks) · [Moving to
 a new BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) · [Removing a
@@ -77,9 +77,9 @@ On a **native** install:
 
 ### Access log
 
-On Docker installs, the edge can log every request it answers; a native install has no edge. The log holds the time,
-the client's address (as the edge believes it, [The client address](SERVER_SECURITY.md#the-client-address)), the method and URL, the
-status, the size, how long it took and the user agent.
+On Docker installs, the edge can log every request it answers; a native install has no edge. The log holds the time, the
+client's address (as the edge believes it, [The client address](SERVER_SECURITY.md#the-client-address)), the method and
+URL, the status, the size, how long it took and the user agent.
 
 The access log also holds requests the server's logs never see: those the edge answers itself, such as a request
 [your own edge rules](PROXY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
@@ -183,8 +183,8 @@ The console has no password recovery. An account administrator can set a new pas
 ### Removing a customer
 
 A single-customer install has no super-admin, so the console can't delete a customer. To remove one, such as one the
-self-signup API made before 0.3.8 ([Upgrading](UPGRADING_OLDER.md#customers-you-didnt-create)), follow these steps once per
-customer.
+self-signup API made before 0.3.8 ([Customers you didn't create](UPGRADING_OLDER.md#customers-you-didnt-create)), follow
+these steps once per customer.
 
 The SQL deletes the customer with its users, devices, configurations, applications, groups, uploaded-file records,
 settings and plugin data, and the agent data of its devices. It keeps the customer's rows in `plugin_audit_log`, a
@@ -192,8 +192,8 @@ record of what the account did that nothing else reads.
 
 The SQL runs in one transaction, so if any statement fails, nothing changes. It refuses customer 1.
 
-1. Dump the database ([Backups and restore](RECOVERY.md#backups-and-restore)). Then, in the install directory (Docker) or as
-   root (native), set up the `psql` command, which runs as the `mdmesh` role:
+1. Dump the database ([Backups and restore](RECOVERY.md#backups-and-restore)). Then, in the install directory (Docker)
+   or as root (native), set up the `psql` command, which runs as the `mdmesh` role:
 
    ```bash
    PSQL=(docker compose exec -T postgres psql -X -U mdmesh -d mdmesh)              # Docker
@@ -327,12 +327,12 @@ Older native installs:
 ### Audit records after 0.5.1
 
 After an upgrade to 0.5.1, the server scrubs the audit records older releases stored, in the background
-([UPGRADING](UPGRADING_OLDER.md#v051)). After an error it tries again later, waiting up to 5 minutes.
+([the v0.5.1 notes](UPGRADING_OLDER.md#v051)). After an error it tries again later, waiting up to 5 minutes.
 
 A fatal JVM error (out of memory) stops the scrub until the next restart, logged at ERROR as "Audit record scrub
 stopped". After the restart, it goes on from where it stopped.
 
-After running 0.5.0 again without restoring its backup, see [UPGRADING, v0.5.1](UPGRADING_OLDER.md#v051) for the SQL that
+After running 0.5.0 again without restoring its backup, see [the v0.5.1 notes](UPGRADING_OLDER.md#v051) for the SQL that
 makes the scrub take in what 0.5.0 wrote.
 
 ## On other pages

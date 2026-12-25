@@ -2,7 +2,7 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Settings**</sub>
 
-Every setting of an MDMesh server: what it does, its default, and how to change it. To answer the installers' questions
+The settings of an MDMesh server: what each does, its default, and how to change it. To answer the installers' questions
 before they run, see [Answering the questions in advance](../DEPLOY.md#answering-the-questions-in-advance).
 
 **On this page:** [Configuration reference](#configuration-reference) · [What native re-runs
@@ -49,11 +49,11 @@ The Docker wizard also writes these:
 | Setting | Written for | See |
 |---|---|---|
 | `SITE_ADDRESS`, `ACME_EMAIL`, `TUNNEL_TOKEN` | The hosting mode you choose | [DEPLOY](../DEPLOY.md#which-install-is-for-me) |
-| `MDMESH_BIND`, `TRUSTED_PROXIES`, `MDMESH_ORIGIN_TLS` | Behind your own proxy | [DEPLOY, Behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy) |
+| `MDMESH_BIND`, `TRUSTED_PROXIES`, `MDMESH_ORIGIN_TLS` | Behind your own proxy | [Put MDMesh behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy) |
 | `MDMESH_SITE_DIR` | The `site.d` directory of your own edge rules | [Your own edge rules](PROXY.md#your-own-edge-rules) |
 
-You set `EDGE_ACCESS_LOG` and `EDGE_ACCESS_LOG_DAYS` yourself: they turn on the edge's [access log](OPERATIONS.md#access-log) and
-set how long it is kept.
+You set `EDGE_ACCESS_LOG` and `EDGE_ACCESS_LOG_DAYS` yourself: they turn on the edge's [access
+log](OPERATIONS.md#access-log) and set how long it is kept.
 
 #### AGENT_ADDRESSES
 

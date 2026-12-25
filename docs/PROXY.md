@@ -19,8 +19,9 @@ address](#device-public-address)
 For a machine where nginx, Apache, Caddy or Traefik already does HTTPS for other sites. Your proxy keeps ports 80/443
 and its certificate, and forwards one hostname to MDMesh.
 
-MDMesh's edge gets no certificate of its own and listens on one address, `127.0.0.1:8080` by default. It asks three
-questions. The first is the hostname your proxy serves, e.g. `mdm.example.com` (`BASE_URL=https://mdm.example.com`).
+MDMesh's edge gets no certificate of its own and listens on one address, `127.0.0.1:8080` by default. This mode asks
+three questions. The first is the hostname your proxy serves, e.g. `mdm.example.com`
+(`BASE_URL=https://mdm.example.com`).
 
 ### Where MDMesh listens
 
@@ -87,8 +88,8 @@ Replace `mdm.example.com` and the certificate paths. Whatever the proxy, it must
 
 ### HTTPS between your proxy and MDMesh
 
-For a proxy on another machine. Set `MDMESH_ORIGIN_TLS=1` in `.env` (or answer it in advance), then
-`docker compose up -d caddy`.
+For a proxy on another machine. Set `MDMESH_ORIGIN_TLS=1` in `.env` (or [answer it in
+advance](../DEPLOY.md#answering-the-questions-in-advance)), then `docker compose up -d caddy`.
 
 MDMesh's edge then speaks HTTPS on `MDMESH_BIND`, with a certificate for your public hostname from its own CA (Caddy's
 internal CA, kept in the `caddy_data` volume). Copy the CA's root certificate to your proxy and have it check MDMesh's
@@ -163,7 +164,7 @@ Docker, 0.6.0 or later: update to 0.6.0 first; the edge of an older release does
    MDMESH_ORIGIN_TLS=0
    ```
 
-   `MDMESH_BIND` and `TRUSTED_PROXIES` as in [DEPLOY, Behind your own proxy](#put-mdmesh-behind-your-own-proxy).
+   `MDMESH_BIND` and `TRUSTED_PROXIES` as in [Put MDMesh behind your own proxy](#put-mdmesh-behind-your-own-proxy).
 3. Leaving the tunnel: `docker compose --profile cloudflare rm -sf cloudflared`.
 4. `docker compose up -d`. It recreates the edge (now on `MDMESH_BIND`, no longer on 80/443) and the supervisor
    (whose updates and rollbacks then use the new `COMPOSE_FILE`). From source, run `./setup.sh` instead; it reads the
@@ -255,7 +256,7 @@ docker compose exec -e MDMESH_RAW_SITE_D=1 caddy caddy validate --config /etc/ca
 `MDMESH_RAW_SITE_D=1` checks `site.d` as it is now, through the same per-file check as a start: it validates exactly
 the files a restart would load. It fails, saying why, if a restart would leave any file out (hidden ones aside: they
 are never rules), couldn't read `site.d`, or finds no `*.caddy` file at all (most likely `site.d` isn't mounted: see
-`MDMESH_SITE_DIR` above).
+`MDMESH_SITE_DIR` in [Your own edge rules](#your-own-edge-rules)).
 
 So the restart after `&&` never runs without a rule you expect. The start itself still starts without such a file.
 
@@ -263,8 +264,8 @@ So the restart after `&&` never runs without a rule you expect. The start itself
 
 A rule that doesn't parse stops the edge, and with it the console and `/recovery`, until it is fixed.
 
-The check above needs a running edge, so it can't run then: fix or remove the file, and Docker's next restart of the
-edge loads it (`docker compose logs caddy` says why it stopped).
+The [check of a new rule](#check-and-load-a-new-rule) needs a running edge, so it can't run then: fix or remove the
+file, and Docker's next restart of the edge loads it (`docker compose logs caddy` says why it stopped).
 
 An update whose edge doesn't start with your rules (a rule the new Caddy refuses) is rolled back by itself, like one
 whose server fails its health check; `docker compose logs caddy` says which rule.
@@ -300,7 +301,7 @@ starts from before v0.3.5, Caddy looks for the `cloudflared` container instead, 
 #### Behind your own proxy
 
 Your proxy is an address in `TRUSTED_PROXIES`, or `host` for one on the same machine. From anyone else, the request's
-own address counts ([DEPLOY, Behind your own proxy](#put-mdmesh-behind-your-own-proxy)).
+own address counts ([Put MDMesh behind your own proxy](#put-mdmesh-behind-your-own-proxy)).
 
 ### On a native install
 

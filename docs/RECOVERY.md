@@ -8,12 +8,13 @@ follow that section from its first line.
 | What happened | Go to |
 |---|---|
 | A one-click update failed, or you want to undo it | [The recovery page](#the-recovery-page) |
-| It said "could not start the old server" or "still unhealthy after the rollback" | [Restoring by hand](#restoring-by-hand), which starts with this case: restore no backup |
-| **Roll back** refuses, or you need an older one-click backup | [Restoring by hand](#restoring-by-hand) |
+| It said "could not start the old server" or "still unhealthy after the rollback". Restore no backup | [Start the old server](#restoring-by-hand) |
+| **Roll back** refuses, and says why | [What a rollback does](#what-a-rollback-does) |
+| You need an older one-click backup | [Restoring by hand](#restoring-by-hand) |
 | The updater isn't reachable, or `/recovery` doesn't load | [Start the updater](#the-updater-isnt-reachable-after-an-update) |
 | `./setup.sh` stopped at the build or the dump | [What state the install is in](#when-setupsh-stops-at-the-build-or-the-dump) |
-| You have a dump, from `./setup.sh` or made by hand | [Restore a dump on Docker](#restore-a-dump-on-docker) |
-| You have a dump, from the native installer or uninstaller | [Restore a dump on a native install](#restore-a-dump-on-a-native-install) |
+| You have a dump, from `./setup.sh` or made by hand | [Restore on Docker](#restore-a-dump-on-docker) |
+| You have a dump, from the native installer or uninstaller | [Restore on a native install](#restore-a-dump-on-a-native-install) |
 | You moved to PostgreSQL 18 and want 0.6.x back | [Going back to 14](POSTGRESQL_18.md#going-back-to-14) |
 
 **On this page:** [Recovery and rollback](#recovery-and-rollback) · [The recovery page](#the-recovery-page) · [The
@@ -36,7 +37,7 @@ If the server is down, use the recovery token instead:
 docker compose exec supervisor cat /backups/recovery.token
 ```
 
-Other installs (`IMAGE_OWNER=local`, and native) get the update commands above instead of the button.
+Other installs (`IMAGE_OWNER=local`, and native) get the [update commands](UPGRADING.md) instead of the button.
 On native, open it on the host: `curl 127.0.0.1:9000/recovery`.
 
 ### The updater isn't reachable after an update
@@ -161,7 +162,7 @@ Updates and the uninstaller dump the database first:
 
 | Install | Who writes the dump, and when | Where it goes |
 |---|---|---|
-| Docker, one-click update | The updater, before each update. A rollback restores it. | [Upgrading, recovery and rollback](#recovery-and-rollback) |
+| Docker, one-click update | The updater, before each update. A rollback restores it. | [Recovery and rollback](#recovery-and-rollback) |
 | Docker from source | `./setup.sh` (and so `--update`), before it moves the install to another version | `backups/pre-update-<time>-from-<version>.dump` in the clone |
 | Native | The installer, before each upgrade | `/opt/mdmesh/backups/` |
 | Native | The uninstaller | `/root` |

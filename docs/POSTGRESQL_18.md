@@ -136,14 +136,14 @@ If automatic updates are on, turn them off first (**Settings → Updates**), or 
 `docker compose stop && cp pg-upgrade-18/docker-compose.yml.pg14 docker-compose.yml && docker compose up -d`.
 This brings back only PostgreSQL 14: the server stays on 0.7.0 or later.
 
-To go on to 0.6.x, then press **Roll back** on [the recovery page](RECOVERY.md#the-recovery-page). It undoes the last one-click
-update with the backup taken before it, so what was written since that update is lost. Use Roll back only if you have
-not updated since the move to PostgreSQL 18: a backup taken on 18 does not restore into 14.
+To go on to 0.6.x, then press **Roll back** on [the recovery page](RECOVERY.md#the-recovery-page). It undoes the last
+one-click update with the backup taken before it, so what was written since that update is lost. Use Roll back only if
+you have not updated since the move to PostgreSQL 18: a backup taken on 18 does not restore into 14.
 
-If you have updated since, or if 0.6.x was more than one update ago, or Roll back refuses, follow
-[Restoring by hand](RECOVERY.md#restoring-by-hand), but pick the newest backup from before the move to PostgreSQL 18 (by its
-date) whose `SERVER_VERSION` is a 0.6.x release. It was taken on 14. Restore that one directly: what was written since
-is lost.
+If you have updated since, or if 0.6.x was more than one update ago, or Roll back refuses, follow [Restoring by
+hand](RECOVERY.md#restoring-by-hand), but pick the newest backup from before the move to PostgreSQL 18 (by its date)
+whose `SERVER_VERSION` is a 0.6.x release. It was taken on 14. Restore that one directly: what was written since is
+lost.
 
 **From source**, run `git checkout v0.6.x && ./setup.sh --allow-downgrade`, with the release you ran before.
 

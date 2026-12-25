@@ -178,7 +178,7 @@ and `:latest`. Run it again later, or name the release:
 ## How phones reach MDMesh
 
 The quick start and from source set up one of three modes. The mode is kept by updates, rollbacks and `setup.sh`
-re-runs; to change it later, see [Upgrading, Changing the hosting mode](docs/PROXY.md#changing-the-hosting-mode).
+re-runs; to change it later, see [Changing the hosting mode](docs/PROXY.md#changing-the-hosting-mode).
 
 In every mode MDMesh's edge (Caddy) is in front of the server: it serves the console, routes the API, the agent's
 wake socket and the recovery page, and adds the security headers. Postgres and the server publish no host ports.
@@ -362,8 +362,8 @@ every network interface, and the installer leaves it that way because a proxy on
 Let only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
 ([how](docs/PROXY.md#device-public-address)).
 
-With the proxy on another machine, run the installer with `PROXY_ADDRESSES=<its address>` (comma-separated for
-several), or every client behind it shares one sign-in limit ([details](docs/SERVER_SECURITY.md#the-client-address)). The
+With the proxy on another machine, run the installer with `PROXY_ADDRESSES=<its address>` (comma-separated for several),
+or every client behind it shares one sign-in limit ([details](docs/SERVER_SECURITY.md#the-client-address)). The
 installer doesn't ask for it, a re-run keeps the current list, and an answers file that sets it stops the installer.
 
 If the chosen port is held by a process the installer didn't start, it stops rather than kill that process.
@@ -484,8 +484,7 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
 ## Updates, recovery and logs
 
 - **Updates** and version notes: [docs/UPGRADING.md](docs/UPGRADING.md).
-- **Recovery** (the `/recovery` page, rollback, restoring by hand):
-  [docs/UPGRADING.md, Recovery and rollback](docs/RECOVERY.md#recovery-and-rollback).
+- **Recovery** (the `/recovery` page, rollback, restoring by hand): [docs/RECOVERY.md](docs/RECOVERY.md).
 - **Server logs** and a temporary DEBUG log: [docs/OPERATIONS.md, Server logs](docs/OPERATIONS.md#server-logs). The
   edge's log of every request, off until you turn it on: [Access log](docs/OPERATIONS.md#access-log).
 - **Settings**: [configuration reference](docs/SETTINGS.md#configuration-reference).

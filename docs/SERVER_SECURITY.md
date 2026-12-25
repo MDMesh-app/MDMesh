@@ -2,9 +2,9 @@
 
 <sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Server security**</sub>
 
-How an MDMesh server limits sign-ins, checks what it installs, and keeps its keys. If you can't sign in during an attack,
-start at [During an attack](#during-an-attack). To report a vulnerability, see the
-[security policy](../SECURITY.md).
+How an MDMesh server limits sign-ins, checks what it installs, and keeps its keys. If you can't sign in during an
+attack, start at [During an attack](#during-an-attack). To report a vulnerability, see the [security
+policy](../SECURITY.md).
 
 **On this page:** [Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust
 chain](#agent-apk-trust-chain) · [Security notes](#security-notes)
@@ -129,10 +129,11 @@ shares one address.
 
 The Cloudflare tunnel mode needs none of this: Caddy reads cloudflared's `CF-Connecting-IP` there. Behind your own
 proxy, `TRUSTED_PROXIES` names your proxy instead, and a CDN in front of it is your proxy's to read: see the notes in
-[DEPLOY, Behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy).
+[Put MDMesh behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy).
 
-An install set up before v0.3.9 may need a line in its compose file first ([Older installs](OPERATIONS.md#older-installs)). Add the
-CDN's ranges, space-separated, to `.env` in the install directory, then run `docker compose up -d caddy`:
+An install set up before v0.3.9 may need a line in its compose file first ([Older
+installs](OPERATIONS.md#older-installs)). Add the CDN's ranges, space-separated, to `.env` in the install directory,
+then run `docker compose up -d caddy`:
 
 ```bash
 TRUSTED_PROXIES="173.245.48.0/20 103.21.244.0/22 2400:cb00::/32"
@@ -221,7 +222,7 @@ Traffic uses TLS: on Docker through Cloudflare, Caddy or your own proxy, on nati
 never publishes the database and server ports.
 
 Behind your own proxy, the hop from it to MDMesh's edge is plain HTTP unless `MDMESH_ORIGIN_TLS=1`
-([DEPLOY](PROXY.md#put-mdmesh-behind-your-own-proxy)).
+([Put MDMesh behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy)).
 
 Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android 9
 and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.

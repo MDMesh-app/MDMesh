@@ -138,10 +138,11 @@ Sign in, open **Enroll** and scan the QR code it shows from a factory-reset phon
 
 | Running MDMesh | Using MDMesh | Developing |
 |---|---|---|
-| [Install](DEPLOY.md) | [Devices](docs/DEVICES.md) | [Contributing](CONTRIBUTING.md) |
-| [Upgrading](docs/UPGRADING.md) | [Configurations](docs/CONFIGURATIONS.md) | [Development](docs/DEV.md) |
-| [Operations](docs/OPERATIONS.md) | [Kiosk mode](docs/KIOSK.md) | [Structure](STRUCTURE.md) · [Protocol](proto/README.md) |
-| [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) | [Users and roles](docs/USER_MANAGEMENT.md) | [Extending](web/EXTENDING.md) · [Releasing](RELEASING.md) |
+| [Install](DEPLOY.md) · [Your own proxy](docs/PROXY.md) | [Devices](docs/DEVICES.md) | [Contributing](CONTRIBUTING.md) |
+| [Upgrading](docs/UPGRADING.md) · [PostgreSQL 18](docs/POSTGRESQL_18.md) | [Configurations](docs/CONFIGURATIONS.md) | [Development](docs/DEV.md) |
+| [Backups and recovery](docs/RECOVERY.md) | [Kiosk mode](docs/KIOSK.md) | [Structure](STRUCTURE.md) · [Protocol](proto/README.md) |
+| [Operations](docs/OPERATIONS.md) · [Settings](docs/SETTINGS.md) · [Security](docs/SERVER_SECURITY.md) | [Users and roles](docs/USER_MANAGEMENT.md) | [Extending](web/EXTENDING.md) · [Releasing](RELEASING.md) |
+| [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) | | |
 | [Testing a release candidate](docs/TESTING-RC.md) | | |
 
 Planned work is on the [roadmap](ROADMAP.md).

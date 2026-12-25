@@ -11,7 +11,7 @@ The MDMesh agent doesn't apply the settings in a configuration's collapsed **Leg
 stay stored, and only devices that still run the legacy launcher read them, on a server with `LEGACY_DEVICE_API=1`
 ([Configuration reference](SETTINGS.md#configuration-reference)). On such a server, keep those devices in
 configurations that no MDMesh agent device or enrollment code uses
-([Upgrading](UPGRADING_OLDER.md#v051)).
+([the v0.5.1 notes](UPGRADING_OLDER.md#v051)).
 
 To move a device to the MDMesh agent, factory reset it. Then enroll it with the QR code on the **Enroll** page
 ([First login and enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)).

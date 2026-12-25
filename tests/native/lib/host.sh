@@ -18,6 +18,8 @@ check() {
   if [ "$2" = "$3" ]; then log "  PASS $1"
   else log "  FAIL $1 (got '$2', want '$3')"; CHECK_FAILS=$((CHECK_FAILS + 1)); fi
 }
+# on_screen LABEL ERE: "yes" when what the run LABEL showed the user ($OUT/LABEL.out, its stdout and stderr) matches ERE.
+on_screen() { if grep -qE -- "$2" "$OUT/$1.out" 2>/dev/null; then echo yes; else echo no; fi; }
 # apk_fetch_check LABEL: the run LABEL fetched and verified the release APK ($OUT/LABEL.out). GitHub stopping the fetch
 # is not the change's doing and gives a WARN SKIP instead of a FAIL: its anonymous rate limit on the release lookup, or
 # its asset CDN answering HTTP 618 (it refused the signed download URL's token, for a few percent of downloads from
@@ -70,9 +72,11 @@ distro_setup() {
 }
 
 build_image() {
+  local mirror
+  mirror=$("$REPO/tests/lib/pick-ubuntu-mirror.sh" "$BASE_IMAGE" 2> >(tee -a "$OUT/t2.log" >&2))
   # shellcheck disable=SC2153  # IMAGE is run.sh's
   log "building $IMAGE from $BASE_IMAGE${BUILD_ARGS[*]:+ (with workarounds)}"
-  docker build -q -t "$IMAGE" --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "T2_UBUNTU_MIRROR=${MDMESH_TEST_UBUNTU_MIRROR:-}" \
+  docker build -q -t "$IMAGE" --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "T2_UBUNTU_MIRROR=$mirror" \
     "${BUILD_ARGS[@]}" "$HERE" >> "$OUT/t2.log" 2>&1 \
     || die "image build failed (see $OUT/t2.log)"
 }
@@ -242,17 +246,20 @@ prepare_checkout() {   # prepare_checkout SHA
 # Returns the installer's exit code (0 after a kill: the kill point itself succeeded). With OMIT_PORT=1 / OMIT_BASE_URL=1
 # the command leaves HTTP_PORT / BASE_URL out, as a re-run or upgrade may: the installer must keep the port and the base
 # URL the install has. INSTALL_GITHUB_REPO / INSTALL_GITHUB_TOKEN, when set, are passed as GITHUB_REPO / GITHUB_TOKEN.
+# MDMESH_ALLOW_HTTP=1 is passed too (the rig's base URL is http://), except with ALLOW_HTTP=0.
 run_install() {
   local label=$1 point=${2:-} rc=0 t0 port=$T2_HTTP_PORT url=$T2_BASE_URL shown=""
   local -a gh=()
   [ "${OMIT_PORT:-0}" != 1 ] || port=""
   [ "${OMIT_BASE_URL:-0}" != 1 ] || url=""
+  [ "${ALLOW_HTTP:-1}" != 1 ] || shown+="MDMESH_ALLOW_HTTP=1 "
   if [ -n "${INSTALL_GITHUB_REPO+x}" ]; then gh+=(-e "T2_GITHUB_REPO=$INSTALL_GITHUB_REPO"); shown+="GITHUB_REPO=$INSTALL_GITHUB_REPO "; fi
   if [ -n "${INSTALL_GITHUB_TOKEN+x}" ]; then gh+=(-e "T2_GITHUB_TOKEN=$INSTALL_GITHUB_TOKEN"); shown+="GITHUB_TOKEN=… "; fi
   t0=$(date +%s)
   log "install [$label]${point:+ (kill at $point)}: sudo ${url:+BASE_URL=$url }${port:+HTTP_PORT=$port }${shown}./setup.sh --native -y"
   # Bounded: a hung install must end in a failure with logs, not run into the CI job timeout.
-  timeout "${T2_STEP_TIMEOUT:-3600}" docker exec -e T2_BASE_URL="$url" -e T2_HTTP_PORT="$port" "${gh[@]}" "$CTR" \
+  timeout "${T2_STEP_TIMEOUT:-3600}" docker exec -e T2_BASE_URL="$url" -e T2_HTTP_PORT="$port" \
+    -e T2_ALLOW_HTTP="${ALLOW_HTTP:-1}" "${gh[@]}" "$CTR" \
     bash /t2/guest.sh install "/t2/out/$label.out" ${point:+"$point"} > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 install timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true
@@ -352,6 +359,8 @@ check_install() {
   if [ "$ref" = "$TO_SHA" ]; then
     check_tomcat
     check "rewrite rule: a console deep link 200, /healthz 404" "$(http_code /devices) $(http_code /healthz)" "200 404"
+    check "Tomcat's error pages leave out its version (one valve in server.xml)" \
+      "$(guest error-valves) $("$REPO/scripts/tomcat-error-pages.sh" "$API" || true)" "1 ok"
   fi
   check "GET /rest/public/name" "$(http_code /rest/public/name)" 200
   if git -C "$REPO" cat-file -e "$ref:supervisor/updater.sh" 2>/dev/null; then check_update_lock; fi

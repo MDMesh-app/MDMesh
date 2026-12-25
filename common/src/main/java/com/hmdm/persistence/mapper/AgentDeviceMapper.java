@@ -172,7 +172,7 @@ public interface AgentDeviceMapper {
      * One row per device of the customer with its configuration + last applied revision (LEFT JOIN: never-reported
      * devices included), and whether its latest config.apply result has a deferred outcome (one lookup per device on
      * the agentCommand (deviceNumber, type, id) index). A wiped device stays in, marked: it can never report a new
-     * revision, but it still blocks deleting its configuration (ConfigurationMapper.countDevices), so the summary counts
+     * revision, but it still blocks deleting its configuration (ConfigurationMapper.getUsage), so the summary counts
      * it apart.
      */
     @Select({"SELECT d.number AS deviceNumber, d.configurationId AS configurationId, d.agentCapabilities AS capabilitiesJson, " +

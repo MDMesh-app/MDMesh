@@ -10,6 +10,7 @@ import android.os.PersistableBundle
 import com.mdmesh.agent.MdmApplication
 import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.service.CheckInService
+import com.mdmesh.agent.service.launchLogged
 import com.mdmesh.core.action.ResetPasswordTokenStore
 import com.mdmesh.core.config.ServerConfigStore
 import com.mdmesh.core.kiosk.EnrollmentHiddenApps
@@ -18,9 +19,6 @@ import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.store.SharedPrefsConfigStateStore
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.policy.wifi.DpmHandle
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * Handles `ACTION_ADMIN_POLICY_COMPLIANCE`, launched right after provisioning.
@@ -50,9 +48,9 @@ class AdminPolicyComplianceActivity : Activity() {
 
         val token = extrasString(AdminReceiver.EXTRA_ENROLL_TOKEN)
         if (!token.isNullOrBlank()) {
-            // Independent scope so the save completes even though we finish() immediately;
-            // the check-in is scheduled only after the token persists (avoids a race).
-            CoroutineScope(Dispatchers.IO).launch {
+            // On the agent's scope, so the save completes after this activity finishes; the check-in is scheduled only
+            // after the token persists (avoids a race). A failed save is logged, never left to end the process.
+            (application as MdmApplication).scope.launchLogged(TAG, "saving the enrollment token") {
                 try {
                     AgentDataStores.stores(ctx).enrollTokenStore().save(token)
                 } finally {

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cloneForNew } from '../data/configurationRules';
 import { stubApi } from '../test/console';
-import { ApiError } from './client';
+import { ApiError, REFUSED } from './client';
 import { extensionErrorsOf, saveConfiguration } from './configurations';
 
 const sent = (fetch: ReturnType<typeof stubApi>) => {
@@ -114,9 +114,9 @@ describe('a refused configuration save', () => {
     );
   });
 
-  it('falls back to the status for a 400 without an envelope', async () => {
+  it('says the server turned it down for a 400 without an envelope, never the bare status', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad Request</html>', { status: 400 })));
-    await expect(saveConfiguration({ id: 3, name: 'Warehouse', applications: [] })).rejects.toThrow('Request failed with HTTP 400');
+    await expect(saveConfiguration({ id: 3, name: 'Warehouse', applications: [] })).rejects.toThrow(REFUSED);
   });
 });
 

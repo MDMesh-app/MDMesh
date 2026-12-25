@@ -14,7 +14,9 @@ import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import org.mybatis.guice.transactional.Transactional;
 
+import javax.servlet.ServletContext;
 import javax.ws.rs.BadRequestException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -126,6 +128,15 @@ public final class Fakes {
         return i < 0 ? "" : s.substring(i);
     }
 
+    /** Whether a public method is {@code @Transactional}, so mybatis-guice runs it in one transaction. */
+    public static boolean isTransactional(Class<?> type, String method, Class<?>... params) {
+        try {
+            return type.getMethod(method, params).isAnnotationPresent(Transactional.class);
+        } catch (NoSuchMethodException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     /**
      * The server plugins' state without a database: every plugin is on for every customer, except where {@code off}
      * says it is off (plugin id, customer id).
@@ -198,6 +209,12 @@ public final class Fakes {
             return ((Response) body).getMessage();
         }
         throw new AssertionError("not refused");
+    }
+
+    /** A servlet context whose init parameters (Tomcat's context parameters, such as base.url) are {@code params}. */
+    public static ServletContext servletContext(Map<String, String> params) {
+        return (ServletContext) Proxy.newProxyInstance(Fakes.class.getClassLoader(), new Class<?>[]{ServletContext.class},
+                (proxy, method, args) -> method.getName().equals("getInitParameter") ? params.get((String) args[0]) : null);
     }
 
     public static <E> List<E> list(E... items) {

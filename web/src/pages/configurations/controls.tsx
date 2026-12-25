@@ -15,7 +15,7 @@ import {
   Select,
   Textarea,
   Toggle,
-  Tooltip,
+  Toggletip,
   TriState,
   TwoState,
   type InputTone,
@@ -317,13 +317,13 @@ export function FieldHelp({ text, more }: { text: string; more?: string }): Reac
   );
 }
 
-/** The agent version a setting needs, as a small tag: "Agent 0.5+" for 0.5.0. */
+/** The agent version a setting needs, as a small tag that explains itself on a tap: "Agent 0.5+" for 0.5.0. */
 export function AgentTag({ version }: { version: string }) {
   return (
-    <Tooltip content={`Needs agent ${version} or later. Older agents ignore it.`}>
+    <Toggletip content={`Needs agent ${version} or later. Older agents ignore it.`}>
       <Badge tone="outline" size="xs">
         Agent {version.replace(/\.0$/, '')}+
       </Badge>
-    </Tooltip>
+    </Toggletip>
   );
 }

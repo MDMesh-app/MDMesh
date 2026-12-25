@@ -79,6 +79,9 @@ with the wording. Plurals and variables use ICU
   messages. A file's count may not go up; the failure lists the file's strings with their lines. It is a count, so
   converting one string makes room for another in the same file: review catches that. When a change turns text into
   messages, `npm run i18n:baseline` lowers the counts in `src/i18n/literals-baseline.json`; commit that too.
+- The same test fails on a string that ends in a word and "…" ("Saving…") or in a placeholder and "…" ("Reading
+  {name}…"), and on shown text or a message that ends in "...": labels say what is happening without one ("Saving").
+  A field's placeholder, a "…" menu and text cut short (`${t}…`) keep theirs.
 - Component tests render with `render` from `src/test/render.tsx` (Testing Library's, inside `IntlRoot`), and page
   tests with `renderInConsole`, so a component whose text is a message finds its provider.
 - `npm run i18n:pseudo`, then `localStorage.setItem('mdmesh-locale', 'en-XA')` in the dev console's browser, shows

@@ -8,6 +8,10 @@ Thanks for being here. Code, docs, bug reports and ideas all help. This guide ge
 - **Security issue?** → see [SECURITY.md](SECURITY.md). Please don't file it publicly.
 - 🤖 **Using a coding agent?** → point it at [AGENTS.md](AGENTS.md).
 
+**On this page:** [Repository layout](#repository-layout) · [Build and test](#build-and-test) · [Workflow](#workflow) ·
+[Rules and checks](#rules-and-the-checks-that-hold-them) · [Dependency updates](#dependency-updates) ·
+[An easy PR](#what-makes-a-pr-easy-to-merge) · [Docs screenshots](#regenerating-the-docs-screenshots)
+
 ---
 
 ## Repository layout
@@ -48,7 +52,9 @@ stack.
 - **Console:** run `npm install` first.
 - **Server:** run `cp -n server/build.properties.example server/build.properties` once. A full server run needs
   PostgreSQL: use the dev stack. `.mvn/maven.config` makes Apache Maven 3.9 and later retry longer when Maven Central
-  answers 429 (`tests/maven-retry/run.sh` checks it). Debian's packaged Maven uses the Wagon transport and ignores it.
+  answers 429 (`tests/maven-retry/run.sh` checks it), and fail a download that stops sending for 2 minutes rather than
+  30. Debian's packaged Maven uses the Wagon transport instead, which ignores the retry setting and keeps its own
+  30-minute read timeout (`maven.wagon.rto`).
 - **Supervisor image**, from the repo root:
 
   ```bash
@@ -63,8 +69,9 @@ stack.
 ## Workflow
 
 1. **Branch** off `main` (`feat/…`, `fix/…`, `docs/…`). Don't commit to `main` directly.
-2. **Make focused changes** — one logical change per PR. Match the style of the code around you.
-3. **Test what you touched**; add or update tests for behavior changes.
+2. **Make focused changes** that match the style of the code around you. Each change keeps the
+   [rules](#rules-and-the-checks-that-hold-them).
+3. **Test what you touched.**
 4. **Update docs** when you change behavior, config, or the API.
 5. **Add a changelog line** as a file in [changes/](changes/README.md), not in CHANGELOG.md: one short line for the
    people running MDMesh, named for its section (`changes/kiosk-reboot.fixes.md`), or "none" in the PR if they won't
@@ -83,20 +90,82 @@ stack.
 The exact triggers are the path filters in each workflow under `.github/workflows/` (the `paths` job in T0/T1,
 `on.pull_request.paths` in T2). In T0 and T1, a change under `.github/`, to a compose file, a lockfile, a `package.json`, a `tsconfig*.json` or a
 file named `Dockerfile*` runs everything (`docker/*.Dockerfile` goes through each plane's own filter).
-New Kotlin must pass detekt; old findings are in `agent-android/config/detekt/baseline.xml`. The agent calls the
-device-policy setters that `DpmWrites` covers through it only, which `detektDebug` checks. A failed T1 uploads its logs
-as the `t1-e2e-logs` artifact, and a red T1 on `main` opens a tracking issue.
+A failed T1 uploads its logs as the `t1-e2e-logs` artifact, and a red T1 on `main` opens a tracking issue.
+A red T2 on `main` (the nightly, or a run by hand) opens or updates a tracking issue too, labelled `ci-t2`.
 
 ### Commit messages
 
 Short, imperative, prefixed: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`. Explain the
 *why* in the body when it isn't obvious.
 
-### The one hard rule: the agent ↔ server contract is additive-only
+### <a id="the-one-hard-rule-the-agent--server-contract-is-additive-only"></a>The agent ↔ server contract is additive-only
 
 The `/agent/v1` contract must keep older agents working: **new request fields are optional and defaulted; never
 remove, rename or repurpose a field, and never add a required one.** A real break means a new `/agent/v2`. A golden
 contract test enforces this in CI ([ADR-0009](docs/adr/0009-agent-v1-contract-stability.md)).
+
+---
+
+## Rules and the checks that hold them
+
+The middle column names what fails in CI when a change breaks a rule. "Review" means no check can see the break, so
+the reviewer looks for it.
+
+When review finds the same mistake twice, we add a check and change its row.
+
+| Rule | What fails when it breaks | Written in full |
+|---|---|---|
+| The `/agent/v1` contract is additive-only. | `AgentV1ContractTest` (server) for the fields it reads; Review for the rest | [The contract rule](#the-agent--server-contract-is-additive-only) |
+| A wire change goes in the open release's row of proto/VERSIONING.md. | Review; `AgentProtocolVersionTest` holds the advertised version to the highest row | [proto/VERSIONING.md](proto/VERSIONING.md) |
+| A format that two planes read has one shared file that each reader's test loads. | Review; the readers' tests fail when they disagree | [Shared vectors](proto/README.md#shared-vectors) |
+| Every private route passes `AuthFilter`, and a plugin's private routes also pass `PluginAccessFilter`. | `PrivateRouteFilterTest` (server) for Guice and resource routes; Review for `web.xml` servlets | |
+| Every route sits below a `private` segment or is listed as public on purpose. | `PublicRouteInventoryTest` (server) | |
+| A check goes where every caller passes. | Review | [Where server checks go](#where-server-checks-go) |
+| A write that changes several rows runs in one transaction. | Review | [Where server checks go](#where-server-checks-go) |
+| A server refusal sends a key that names what happened. | Review | [Where server checks go](#where-server-checks-go) |
+| Console text goes through react-intl. | `web/src/i18n/literals.test.ts` fails when a file's count of raw text passes its baseline; Review for the rest | [Translatable text](web/README.md#translatable-text) |
+| Console CSS uses the design tokens. | `npm run lint:css` (web) | |
+| Console pages pass axe (WCAG 2.0-2.2 A/AA) in a real browser. | The `a11y` job for the pages it sweeps (light, 1280 px); Review for the rest | |
+| A console test ends only after every API call it started through `stubApi` is answered or aborted. | The guard in `web/src/test/dom.ts` for the last `stubApi`; Review for earlier ones | |
+| Outside tests, the agent calls the setters in `agent-android/config/detekt/dpm-writes.yml` only through `DpmWrites`. | `detektDebug` (agent) | |
+| Kotlin you add passes detekt. Older findings stay in `agent-android/config/detekt/baseline.xml`. | `detekt` (agent) | |
+| The functions `quickstart.sh` copies from `install/lib/` and `supervisor/mode-guard.sh` stay verbatim copies. | A copy check in the `edge` job | |
+| The postgres service in `docker-compose.yml` is a verbatim copy of `docker-compose.release.yml`'s. | A copy check in the `edge` job | |
+| Third-party images in the compose files are pinned by index digest. | A digest check in the `edge` job | |
+| `install/options.json` matches the installers' questions. | The answers contract check in the `edge` job | |
+| `TOMCAT_VER` in install/install-native.sh moves with the server image's `tomcat` tag. | A Tomcat pin check in the `edge` job | [Dependency updates](#dependency-updates) |
+| A file kept from the upstream project keeps its header, and carries a change notice once MDMesh changes it. | `scripts/licenses/headers.py check` | [docs/licenses/policy.md](docs/licenses/policy.md) |
+| Every third-party component in the WAR, the console or the APK is under a license that `docs/licenses/allowed.txt` lists. | `scripts/licenses/inventory.py` in each build | [docs/licenses/policy.md](docs/licenses/policy.md) |
+| A change that operators notice has a line in `changes/`, never an edit to CHANGELOG.md. | Review; the `changelog` job fails a bad fragment, a line under Unreleased or a changed release | [Workflow](#workflow) |
+| Docs change with the behavior, config or API they describe. | Review | [Workflow](#workflow) |
+| An operator step on update also goes in docs/UPGRADING.md. | Review | |
+| A new directory, script, test harness, workflow, plugin or agent module gets a line in STRUCTURE.md. | Review | [STRUCTURE.md](STRUCTURE.md) |
+| A behavior change has a test in the plane's existing suite, with its existing helpers. | Review | |
+| A fix's test fails without the fix. | Review | |
+| One logical change per PR, kept small: a few hundred lines of non-test code. | Review | |
+| A large feature starts with an issue or a discussion. | Review | |
+| A UI change has a screenshot or a short clip in the PR. | Review | |
+| Code follows "How we like code". | Review | [AGENTS.md](AGENTS.md#how-we-like-code) |
+| A change respects any relevant ADR. | Review | [docs/adr/](docs/adr) |
+| Security issues go through SECURITY.md, never a public issue or PR. | Review | [SECURITY.md](SECURITY.md) |
+
+### Where server checks go
+
+Put a check in the code that every caller passes through. That code is a servlet filter on the route prefix, the DAO
+method that does the write, or a database constraint.
+
+A check in one resource method can be skipped by another route. A check only in the console can be skipped by an API
+client.
+
+A write that changes several rows runs in one transaction. Then a failure leaves no half-written record.
+
+When the server refuses a request, it sends a message key that names what happened, such as
+`error.duplicate.customer.name`. The console turns the key into words.
+
+The words for keys that many pages share are in `web/src/api/errorText.ts`. The page or API module that makes the
+request holds the words for its own keys.
+
+Some older code breaks these three rules. Follow the rule, not that code.
 
 ---
 
@@ -135,11 +204,8 @@ Dependabot opens grouped PRs every Monday ([`.github/dependabot.yml`](.github/de
 
 ## What makes a PR easy to merge
 
-- It's small and does one thing.
-- Tests pass for the affected plane; new behavior has a test.
-- UI changes include a screenshot or short clip.
-- Docs are updated alongside the code.
-- It respects the agent contract rule above and any relevant ADR.
+A PR is easy to merge when it passes CI and keeps every row of
+[Rules and the checks that hold them](#rules-and-the-checks-that-hold-them).
 
 New here? Look for **good first issue**, or open a discussion before a large change.
 
@@ -166,11 +232,16 @@ cd web && npm run build          # build the SPA first
 cd ../scripts/shots && npm install && npx playwright install chromium && node capture.mjs
 ```
 
-They come out in the light theme (`node capture.mjs --theme dark` for dark). Behaviour checks for every page run
-against the same fixtures: `node scripts/shots/v2-parity/run.mjs --build` from the repo root. `--with-fixture` adds a
-check of every extension slot in a build that has the test fixture extension (`web/src/ext/__fixtures__/demo`) as a
-fork's folder: `node scripts/shots/v2-parity/run.mjs --with-fixture extensions` runs only that one. The normal build
-never has the fixture.
+The screenshots come out in the light theme (`node capture.mjs --theme dark` for dark).
+
+### Page behaviour checks
+
+Behaviour checks for every page run against the same fixtures: `node scripts/shots/v2-parity/run.mjs --build` from the
+repo root.
+
+`--with-fixture` adds a check of every extension slot in a build that has the test fixture extension
+(`web/src/ext/__fixtures__/demo`) as a fork's folder: `node scripts/shots/v2-parity/run.mjs --with-fixture extensions`
+runs only that one. The normal build never has the fixture.
 
 ---
 

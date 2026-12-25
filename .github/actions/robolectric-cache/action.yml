@@ -1,0 +1,27 @@
+# The Robolectric unit tests run on several API levels; Robolectric downloads one android-all jar per level
+# (85-190 MB each) into ~/.m2, which the Gradle cache doesn't cover. Keyed on the version catalog (the pinned
+# Robolectric version) and app/src/test/robolectric-sdks.txt (the API levels; RobolectricSdksTest keeps it
+# in step with the tests' @Config), so a new version or level saves a new cache, and test edits don't.
+# T0's agent entry saves it on main; release.yml restores it only (save: "false"): a tag can read main's caches,
+# and a save from a tag would be readable only by that tag.
+name: robolectric-cache
+description: The Robolectric android-all jars the agent's unit tests run on
+inputs:
+  save:
+    description: '"false" to restore only'
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - if: inputs.save == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-${{ runner.os }}-${{ hashFiles('agent-android/gradle/libs.versions.toml', 'agent-android/app/src/test/robolectric-sdks.txt') }}
+        restore-keys: robolectric-${{ runner.os }}-
+    - if: inputs.save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-${{ runner.os }}-${{ hashFiles('agent-android/gradle/libs.versions.toml', 'agent-android/app/src/test/robolectric-sdks.txt') }}
+        restore-keys: robolectric-${{ runner.os }}-

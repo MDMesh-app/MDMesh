@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
+import { defineMessages, useIntl } from 'react-intl';
 import { Button } from './Button';
 import { IconUpload } from './icons';
 import { cx } from './cx';
@@ -17,6 +18,14 @@ export interface FileDropZoneProps {
   /** Upload in progress: shows `busyLabel` and blocks input. */
   busy?: boolean;
   busyLabel?: ReactNode;
+  /** While busy: the fraction of the file sent so far (0 to 1), shown as a percentage after `busyLabel`. */
+  progress?: number;
+  /** While busy: the zone's button becomes Cancel and calls this. */
+  onCancel?: () => void;
+  /** Why the form needs a file, under the hint (a submit with none chosen). */
+  error?: ReactNode;
+  /** The Choose button, for a form that moves focus to it with `error`. */
+  buttonRef?: Ref<HTMLButtonElement>;
   /**
    * Once a file is read: what shows in place of the empty zone (a FileReadPanel). It stays a drop target, and
    * `choose` opens the same file picker, for its "Choose another file" button.
@@ -24,6 +33,10 @@ export interface FileDropZoneProps {
   result?: (choose: () => void) => ReactNode;
   className?: string;
 }
+
+const messages = defineMessages({
+  cancel: { id: 'ui.fileDrop.cancel', defaultMessage: 'Cancel' },
+});
 
 /**
  * Drop zone for the Custom APK flow: the "file read" panel in its empty state (hairline dashed border on the sunken
@@ -38,15 +51,22 @@ export function FileDropZone({
   buttonLabel = 'Choose a file',
   disabled,
   busy,
-  busyLabel = 'Reading the file…',
+  busyLabel = 'Reading the file',
+  progress,
+  onCancel,
+  error,
+  buttonRef,
   result,
   className,
 }: FileDropZoneProps) {
+  const intl = useIntl();
   const input = useRef<HTMLInputElement>(null);
   const zone = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   const hintId = useId();
+  const errorId = useId();
   const off = disabled || busy;
+  const cancellable = !!busy && !!onCancel;
   const choose = () => {
     if (!off) input.current?.click();
   };
@@ -103,8 +123,9 @@ export function FileDropZone({
     />
   );
 
-  // Announces "Reading app.apk…". Keyed and in both layouts, so it stays the same node (the root div is reused)
-  // when a file chosen from the result panel turns it back into the busy zone.
+  // Announces "Reading app.apk", without the percentage, which would be read out at every step. Keyed and in both
+  // layouts, so it stays the same node (the root div is reused) when a file chosen from the result panel turns it back
+  // into the busy zone.
   const live = (
     <span key="live" className="v2-visually-hidden" aria-live="polite">
       {busy ? busyLabel : ''}
@@ -122,27 +143,47 @@ export function FileDropZone({
   }
 
   return (
-    <div ref={zone} className={cx('v2-drop', over && 'is-over', off && 'is-disabled', className)} {...drop}>
+    <div
+      ref={zone}
+      className={cx('v2-drop', over && 'is-over', off && !cancellable && 'is-disabled', className)}
+      {...drop}
+    >
       <span className="v2-filepanel__tile" aria-hidden="true">
         <IconUpload size={20} />
       </span>
       <span className="v2-filepanel__text">
-        <span className="v2-drop__title">{busy ? busyLabel : title}</span>
+        <span className="v2-drop__title">
+          {busy ? busyLabel : title}
+          {busy && progress !== undefined ? (
+            <span className="v2-drop__progress">{intl.formatNumber(progress, { style: 'percent' })}</span>
+          ) : null}
+        </span>
         {hint ? (
           <span id={hintId} className="v2-drop__hint">
             {hint}
           </span>
         ) : null}
+        {error && !busy ? (
+          <span id={errorId} className="v2-field__error">
+            {error}
+          </span>
+        ) : null}
       </span>
-      {/* aria-disabled while busy (not disabled): a disabled button would drop keyboard focus to <body>. */}
-      <Button
-        disabled={disabled}
-        aria-disabled={busy || undefined}
-        aria-describedby={hint ? hintId : undefined}
-        onClick={choose}
-      >
-        {buttonLabel}
-      </Button>
+      {/* aria-disabled while busy (not disabled): a disabled button would drop keyboard focus to <body>. The same
+          button is Cancel while that can stop it. */}
+      {cancellable ? (
+        <Button onClick={onCancel}>{intl.formatMessage(messages.cancel)}</Button>
+      ) : (
+        <Button
+          ref={buttonRef}
+          disabled={disabled}
+          aria-disabled={busy || undefined}
+          aria-describedby={[hint && hintId, error && !busy && errorId].filter(Boolean).join(' ') || undefined}
+          onClick={choose}
+        >
+          {buttonLabel}
+        </Button>
+      )}
       {picker}
       {live}
     </div>
@@ -158,11 +199,13 @@ export interface FileReadPanelProps {
   tone?: 'ok' | 'alert';
   /** "Choose another file". */
   action?: ReactNode;
+  /** The detail's id, for the action to point at (an alert panel's reason). */
+  detailId?: string;
   className?: string;
 }
 
 /** Custom APK "file read" panel: hairline dashed ok-line on ok-wash, control radius, a 40px file tile. */
-export function FileReadPanel({ name, detail, tone = 'ok', action, className }: FileReadPanelProps) {
+export function FileReadPanel({ name, detail, tone = 'ok', action, detailId, className }: FileReadPanelProps) {
   return (
     <div className={cx('v2-filepanel', `is-${tone}`, className)} role={tone === 'alert' ? 'alert' : 'status'}>
       <span className="v2-filepanel__tile" aria-hidden="true">
@@ -175,7 +218,9 @@ export function FileReadPanel({ name, detail, tone = 'ok', action, className }: 
       </span>
       <span className="v2-filepanel__text">
         <span className="v2-filepanel__name">{name}</span>
-        <span className="v2-filepanel__detail">{detail}</span>
+        <span id={detailId} className="v2-filepanel__detail">
+          {detail}
+        </span>
       </span>
       {action}
     </div>

@@ -161,9 +161,8 @@ export function OverviewPage() {
       {data.error ? (
         <ErrorState
           thing="the fleet"
-          detail={[data.error === LOAD_DEVICES_FAILED ? null : data.error, data.loadedAt !== null ? 'Showing the last data loaded.' : null]
-            .filter(Boolean)
-            .join(' ') || undefined}
+          detail={data.error === LOAD_DEVICES_FAILED ? undefined : data.error}
+          note={data.loadedAt !== null ? 'Showing the last data loaded.' : undefined}
           onRetry={data.refresh}
         />
       ) : null}
@@ -270,7 +269,7 @@ function Subtitle({ data, counts, now }: { data: OverviewData; counts: Counts; n
 
   if (counts.attention === 0 && counts.offline === 0) {
     if (syncCheck === 'complete') return <>Every device is online and in sync.</>;
-    if (syncCheck === 'pending') return <>Every device is online. Checking configuration sync…</>;
+    if (syncCheck === 'pending') return <>Every device is online. Checking configuration sync</>;
     if (syncCheck === 'failed') return <>Every device is online. Configuration sync could not be checked.</>;
     return <>Every device is online. Configuration sync was only partly checked.</>;
   }
@@ -321,7 +320,7 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
       <StatCell
         label="Configuration in sync"
         value="—"
-        notes={[failed ? { text: 'Could not be checked', tone: 'alert' } : { text: 'Checking…' }]}
+        notes={[failed ? { text: 'Could not be checked', tone: 'alert' } : { text: 'Checking' }]}
       />
     );
   }
@@ -432,7 +431,7 @@ function NeedsAttention({
         <Button
           size="sm"
           pending={!!busy[d.number]}
-          pendingLabel="Syncing…"
+          pendingLabel="Syncing"
           aria-label={`Sync now: ${name}`}
           onClick={() => void syncNow(d)}
         >
@@ -465,7 +464,7 @@ function NeedsAttention({
   });
 
   let body: ReactNode;
-  if (loading) body = <SkeletonRows count={5} label="Loading devices that need attention…" />;
+  if (loading) body = <SkeletonRows count={5} label="Loading devices that need attention" />;
   else if (unknown)
     body = (
       <EmptyState bare title="Not known">
@@ -490,7 +489,7 @@ function NeedsAttention({
         {syncCheck === 'complete'
           ? 'Every device is online and in sync.'
           : syncCheck === 'pending'
-            ? 'Every device is online. Checking configuration sync…'
+            ? 'Every device is online. Checking configuration sync'
             : syncCheck === 'failed'
               ? 'Every device is online. Configuration sync could not be checked.'
               : 'Every device is online. Configuration sync was only partly checked.'}
@@ -610,7 +609,7 @@ function ByConfiguration({
       {loading ? (
         // The rows' own shape (name and count, bar, note), so the card keeps its height when they arrive.
         <div role="status">
-          <span className="v2-visually-hidden">Loading configurations…</span>
+          <span className="v2-visually-hidden">Loading configurations</span>
           <ul className="v2-ov-cfgs" aria-hidden="true">
             {[44, 56, 36].map((w) => (
               <li key={w} className="v2-ov-cfg">
@@ -690,7 +689,7 @@ function RecentActivity({
         The devices couldn’t be loaded, so their recent activity isn’t known.
       </EmptyState>
     );
-  else if (activity === null) body = <SkeletonRows count={6} compact label="Loading activity…" />;
+  else if (activity === null) body = <SkeletonRows count={6} compact label="Loading activity" />;
   else if (rows.length === 0)
     body = (
       <EmptyState bare title={filter === 'commands' ? 'No command results' : 'No recent events'}>

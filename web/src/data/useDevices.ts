@@ -5,6 +5,7 @@ import {
   type ConfigurationLookup,
 } from '../api/devices';
 import { ApiError } from '../api/client';
+import { apiErrorText } from '../api/errorText';
 
 export interface DevicesState {
   devices: DeviceView[];
@@ -27,7 +28,7 @@ function messageFor(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.httpStatus === 401 || err.httpStatus === 403)
       return 'Your session has expired. Sign in again.';
-    if (err.httpStatus === 0) return 'Cannot reach the server.';
+    return apiErrorText(err) || LOAD_DEVICES_FAILED;
   }
   return LOAD_DEVICES_FAILED;
 }

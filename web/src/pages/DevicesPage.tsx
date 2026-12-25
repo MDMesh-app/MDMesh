@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { forceSync } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
 import { useNow } from '../data/useNow';
+import { field, readStorage, useSavedView } from '../data/useSavedView';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { withCoreDevicesParts } from '../ext/core/lists';
 import { ORDER } from '../ext/core/order';
@@ -85,8 +86,10 @@ interface Sort {
   dir: SortDir;
 }
 
-const VIEW_KEY = 'mdmesh-v2-devices-view';
-const PAGE_SIZE_KEY = 'mdmesh-v2-devices-page-size';
+/** Written, unscoped, by consoles up to 0.6: the first user with nothing saved takes them (useSavedView). */
+const OLD_VIEW_KEY = 'mdmesh-v2-devices-view';
+const OLD_PAGE_SIZE_KEY = 'mdmesh-v2-devices-page-size';
+const OLD_KEYS = [OLD_VIEW_KEY, OLD_PAGE_SIZE_KEY];
 const TABLE_PAGE_SIZES = [10, 50, 100] as const;
 /** Cards page: 12 fills 2-, 3- and 4-column grids evenly (shows 9 at 3 columns). */
 const CARDS_PAGE_SIZE = 12;
@@ -107,26 +110,42 @@ const SORT_LABEL: Record<SortKey, string> = {
   config: 'Configuration',
   android: 'Android version',
 };
-const VIEW_DEFAULT_SORT: Record<View, Sort> = {
-  table: { key: 'lastSeen', dir: 'descending' },
-  cards: { key: 'attention', dir: 'ascending' },
-};
+/** The Sort picker's value for a sort it doesn't list (a reversed column, an extension column). */
+const CURRENT_SORT = '';
+const messages = defineMessages<{
+  reversed: { sort: string };
+  otherColumn: NoMessageValues;
+  filtersOn: { count: number };
+  sortedBy: { sort: string };
+}>({
+  reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
+  otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
+  filtersOn: { id: 'devices.filter.on', defaultMessage: '{count} on' },
+  sortedBy: { id: 'devices.filter.sortedBy', defaultMessage: 'sorted by {sort}' },
+});
+/** Table and cards: needs attention first, then the most recently seen. */
+const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
 const PRESENCE_RANK: Record<Presence, number> = { attention: 0, online: 1, offline: 2, wiped: 3 };
 const isCoreSort = (key: string): key is SortKey => Object.prototype.hasOwnProperty.call(SORT_LABEL, key);
 
-function readStorage(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+/** What Devices saves (data/useSavedView.ts). `sort` null is the default; an extension column's key is checked at use. */
+interface DevicesLook {
+  sort: Sort | null;
+  view: View;
+  pageSize: number;
 }
-function writeStorage(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* private mode: the choice lasts for this visit only */
-  }
+function parseLook(raw: unknown): DevicesLook {
+  const stored = raw ?? { view: readStorage(OLD_VIEW_KEY), pageSize: Number(readStorage(OLD_PAGE_SIZE_KEY)) };
+  const sort = field(stored, 'sort');
+  const key = field(sort, 'key');
+  const dir = field(sort, 'dir');
+  const view = field(stored, 'view');
+  const pageSize = field(stored, 'pageSize');
+  return {
+    sort: typeof key === 'string' && key !== '' && (dir === 'ascending' || dir === 'descending') ? { key, dir } : null,
+    view: view === 'cards' ? 'cards' : 'table',
+    pageSize: (TABLE_PAGE_SIZES as readonly unknown[]).includes(pageSize) ? (pageSize as number) : TABLE_PAGE_SIZES[0],
+  };
 }
 
 const deviceName = (d: DeviceView) => d.description?.trim() || d.number;
@@ -148,14 +167,16 @@ export function DevicesPage() {
   const extensionColumns = useListColumns('devices');
   const bulkActions = useBulkActions();
 
-  // ---- view: URL ?view=cards wins, then the remembered choice; narrow screens always get cards ----
+  // The sort, view and page size this user left the page with.
+  const [look, saveLook] = useSavedView('devices', parseLook, OLD_KEYS);
+
+  // ---- view: URL ?view=cards wins, then the saved choice; narrow screens always get cards ----
   const narrow = useMediaQuery(NARROW_QUERY);
   const urlView = params.get('view');
-  const chosenView: View =
-    urlView === 'cards' || urlView === 'table' ? urlView : readStorage(VIEW_KEY) === 'cards' ? 'cards' : 'table';
+  const chosenView: View = urlView === 'cards' || urlView === 'table' ? urlView : look.view;
   const view: View = narrow ? 'cards' : chosenView;
   const setView = (v: View) => {
-    writeStorage(VIEW_KEY, v);
+    saveLook({ view: v });
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
@@ -202,18 +223,16 @@ export function DevicesPage() {
       { replace: true },
     );
 
-  const [sortChoice, setSortChoice] = useState<Sort | null>(null);
   // An extension column's sort applies to the table; the cards then sort as they do by default, and so does the
   // table once that column is gone (a role refresh, a plugin turned off).
   const sortable = (key: string) =>
     isCoreSort(key) || (view === 'table' && extensionColumns.compare(key, 'ascending') !== undefined);
-  const sort = sortChoice && sortable(sortChoice.key) ? sortChoice : VIEW_DEFAULT_SORT[view];
+  const sort = look.sort && sortable(look.sort.key) ? look.sort : DEFAULT_SORT;
+  const isDefaultSort = sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir;
+  // The default is saved as null, so a user who never changed it follows the default if it ever changes.
+  const setSort = (s: Sort) => saveLook({ sort: s.key === DEFAULT_SORT.key && s.dir === DEFAULT_SORT.dir ? null : s });
 
-  const [tablePageSize, setTablePageSize] = useState<number>(() => {
-    const n = Number(readStorage(PAGE_SIZE_KEY));
-    return (TABLE_PAGE_SIZES as readonly number[]).includes(n) ? n : TABLE_PAGE_SIZES[0];
-  });
-  const pageSize = view === 'cards' ? CARDS_PAGE_SIZE : tablePageSize;
+  const pageSize = view === 'cards' ? CARDS_PAGE_SIZE : look.pageSize;
   const [page, setPage] = useState(1);
 
   // ---- selection + dialogs ----
@@ -658,7 +677,7 @@ export function DevicesPage() {
   );
 
   const onSort = (key: string) => {
-    setSortChoice(
+    setSort(
       sort.key === key
         ? { key, dir: sort.dir === 'ascending' ? 'descending' : 'ascending' }
         : { key, dir: isCoreSort(key) ? SORT_DEFAULT_DIR[key] : 'ascending' },
@@ -714,6 +733,18 @@ export function DevicesPage() {
 
   // The filters behind the Filter button: how many are on, and clearing just them.
   const filterCount = [type !== 'all', configFilter !== 'all', android !== 'all', dupOnly].filter(Boolean).length;
+  // The Sort picker offers each core sort in its usual direction. A column header can also reverse one, or sort by an
+  // extension column: the picker then names that too, as its current choice.
+  const sortPicked = isCoreSort(sort.key) && sort.dir === SORT_DEFAULT_DIR[sort.key];
+  const sortName = isCoreSort(sort.key)
+    ? intl.formatMessage(messages.reversed, { sort: SORT_LABEL[sort.key] })
+    : (extensionColumns.headerText(sort.key) ?? intl.formatMessage(messages.otherColumn));
+  // The Filter button counts a sort other than the default as one more choice on, so the way back is findable.
+  const menuCount = filterCount + (isDefaultSort ? 0 : 1);
+  const menuLabel = [
+    filterCount ? intl.formatMessage(messages.filtersOn, { count: filterCount }) : null,
+    isDefaultSort ? null : intl.formatMessage(messages.sortedBy, { sort: sortPicked ? SORT_LABEL[sort.key as SortKey] : sortName }),
+  ].filter(Boolean);
   const clearMenuFilters = () => {
     setType('all');
     setConfigFilter('all');
@@ -755,10 +786,7 @@ export function DevicesPage() {
         pageSizeOptions={view === 'table' ? TABLE_PAGE_SIZES : undefined}
         onPageSizeChange={
           view === 'table'
-            ? (s) => {
-                setTablePageSize(s);
-                writeStorage(PAGE_SIZE_KEY, String(s));
-              }
+            ? (s) => saveLook({ pageSize: s })
             : undefined
         }
         suffix={view === 'cards' && isCoreSort(sort.key) ? `· ${SORT_LABEL[sort.key].toLowerCase()}` : undefined}
@@ -791,7 +819,7 @@ export function DevicesPage() {
         {status === 'attention' && check === 'failed'
           ? 'The configuration sync state could not be loaded, so devices that need attention can’t be found.'
           : status === 'attention' && check === 'pending'
-            ? 'Still checking which devices need attention…'
+            ? 'Still checking which devices need attention'
             : status === 'all' && baseFiltered.some((d) => presence(d) === 'wiped')
               ? 'Wiped devices show under Wiped.'
               : undefined}
@@ -816,11 +844,42 @@ export function DevicesPage() {
       }
     : undefined;
 
+  // Needs attention: under the toolbar, at the top of the list, so the toolbar stays put when the first load lands.
+  const issueEntries = ISSUE_ORDER.filter((k) => (issues[k] ?? 0) > 0);
+  const strip =
+    settled && attentionKnown && counts.attention > 0 ? (
+      <Notice
+        className="v2-devices-attn"
+        aria-label="Needs attention"
+        icon={<IconWarning />}
+        action={
+          (issues.agentTooOld ?? 0) > 0 ? (
+            <ButtonLink to={`${paths.settings}#agent-rollout`} size="sm">
+              Roll out an agent update
+            </ButtonLink>
+          ) : undefined
+        }
+      >
+        <div className="v2-notice__row">
+          <span className="v2-devices-attn__title">{attentionText} need attention</span>
+          {issueEntries.length > 0 ? (
+            <span className="v2-devices-attn__chips">
+              {issueEntries.map((k) => (
+                <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
+                  {ISSUE_CHIP[k].text(issues[k] ?? 0)}
+                </Chip>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      </Notice>
+    ) : null;
+
   let body: ReactNode;
   if (!settled && !(error && devices.length === 0)) {
     body = (
       <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices…" />
+        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices" />
       </Card>
     );
   } else if (error && devices.length === 0) {
@@ -828,6 +887,7 @@ export function DevicesPage() {
   } else if (view === 'table') {
     body = (
       <Card as="section" padding="none" clip aria-label="Device list" aria-busy={loading || undefined}>
+        {strip}
         {bulkBar}
         {pageRows.length === 0 ? (
           <div className="v2-devices-empty">{empty}</div>
@@ -849,6 +909,7 @@ export function DevicesPage() {
   } else {
     body = (
       <>
+        {strip}
         {bulkBar}
         {pageRows.length === 0 ? (
           <Card>{empty}</Card>
@@ -904,7 +965,6 @@ export function DevicesPage() {
     );
   }
 
-  const issueEntries = ISSUE_ORDER.filter((k) => (issues[k] ?? 0) > 0);
   const shown = useStickyValue(dialog);
   // Counts openings (a dialog after none): each opening's dialog is a fresh one. State updated while rendering, from
   // `dialog`: React renders again at once.
@@ -935,31 +995,6 @@ export function DevicesPage() {
         <Callout tone="info">
           Showing the first {devices.length} of {total} devices. Search to find the others.
         </Callout>
-      ) : null}
-
-      {settled && attentionKnown && counts.attention > 0 ? (
-        <Notice
-          aria-label="Needs attention"
-          icon={<IconWarning />}
-          action={
-            (issues.agentTooOld ?? 0) > 0 ? (
-              <ButtonLink to={`${paths.settings}#agent-rollout`} size="sm">
-                Roll out an agent update
-              </ButtonLink>
-            ) : undefined
-          }
-        >
-          <span className="v2-devices-attn__title">{attentionText} need attention</span>
-          {issueEntries.length > 0 ? (
-            <span className="v2-devices-attn__chips">
-              {issueEntries.map((k) => (
-                <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
-                  {ISSUE_CHIP[k].text(issues[k] ?? 0)}
-                </Chip>
-              ))}
-            </span>
-          ) : null}
-        </Notice>
       ) : null}
 
       <div className="v2-devices-toolbar">
@@ -994,9 +1029,9 @@ export function DevicesPage() {
           label="Filters"
           align="start"
           trigger={
-            <Button icon={<IconFilter />} aria-label={filterCount ? `Filter, ${filterCount} on` : 'Filter'}>
+            <Button icon={<IconFilter />} aria-label={['Filter', ...menuLabel].join(', ')}>
               Filter
-              {filterCount ? <span className="v2-devices-filtercount">{filterCount}</span> : null}
+              {menuCount ? <span className="v2-devices-filtercount">{menuCount}</span> : null}
             </Button>
           }
         >
@@ -1032,23 +1067,22 @@ export function DevicesPage() {
                 ))}
               </Select>
             </Field>
-            {view === 'cards' ? (
-              <Field label="Sort">
-                <Select
-                  value={sort.key}
-                  onChange={(e) => {
-                    const k = e.target.value as SortKey;
-                    setSortChoice({ key: k, dir: SORT_DEFAULT_DIR[k] });
-                  }}
-                >
-                  {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
-                    <option key={k} value={k}>
-                      {SORT_LABEL[k]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : null}
+            <Field label="Sort">
+              <Select
+                value={sortPicked ? sort.key : CURRENT_SORT}
+                onChange={(e) => {
+                  const k = e.target.value;
+                  if (isCoreSort(k)) setSort({ key: k, dir: SORT_DEFAULT_DIR[k] });
+                }}
+              >
+                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SORT_LABEL[k]}
+                  </option>
+                ))}
+                {sortPicked ? null : <option value={CURRENT_SORT}>{sortName}</option>}
+              </Select>
+            </Field>
             {dupTotal > 0 ? (
               <Checkbox
                 label={

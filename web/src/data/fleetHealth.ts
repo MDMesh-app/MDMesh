@@ -20,7 +20,7 @@ export type SyncCheck = 'pending' | 'failed' | 'partial' | 'complete';
 /** Online devices whose configuration state is probed per device (one request each). */
 export const ATTENTION_PROBE_CAP = 50;
 
-/** Kinds of configuration problem worth an admin's look; "Applying…" and "Not reported yet" are transient. */
+/** Kinds of configuration problem worth an admin's look; "Applying" and "Not reported yet" are transient. */
 export type IssueKind = 'failed' | 'outOfSync' | 'agentTooOld' | 'deferred' | 'reset';
 
 export const ISSUE_ORDER: ReadonlyArray<IssueKind> = ['failed', 'outOfSync', 'agentTooOld', 'deferred', 'reset'];

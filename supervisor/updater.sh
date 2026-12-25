@@ -4,7 +4,21 @@
 
 phase() { echo "PHASE $1"; }
 errln() { echo "ERR $1" >&2; }
-dc()    { docker compose "$@"; }
+dc()    { docker compose "$@"; }   # unbounded: it also runs the database dump and restore
+
+# dc_within SECS ARGS...: `docker compose ARGS`, ended after SECS (TERM, then KILL 30 s later), so a stalled pull or
+# start fails the step instead of hanging the run. Sets DC_LATE to SECS when it ran that long, else empty: the clock
+# decides, as busybox's timeout exits 143 or 137 and GNU's 124. busybox's (the supervisor image's, node:24-alpine,
+# unpinned: the tests there catch a change) leaves a watcher that would hold fd 9, the update lock, up to 30 s after a
+# timed-out call, so 9>&- keeps it from the call. The limits are fixed; the environment sets them for the tests only.
+UPD_PULL_LIMIT=${UPD_PULL_LIMIT:-1800} UPD_UP_LIMIT=${UPD_UP_LIMIT:-300}
+# shellcheck disable=SC2034  # DC_LATE is the caller's
+dc_within() {
+  local s=$1 t=$SECONDS rc; shift
+  timeout -k 30 "$s" docker compose "$@" 9>&-; rc=$?
+  DC_LATE=''; [ $((SECONDS - t)) -lt "$s" ] || DC_LATE=$s
+  return "$rc"
+}
 
 # update_lock DIR: one updater at a time in this install. It locks DIR/.update.lock (fd 9; made if missing, never
 # deleted), which the host and the supervisor container share through the bind mount, so the lock holds across both.

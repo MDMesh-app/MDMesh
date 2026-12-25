@@ -4,7 +4,6 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
 import { API_BASE } from '../api/client';
-import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { UpdateStatus } from '../api/updates';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
 import { useTheme, type ThemePreference } from '../ui/theme';
@@ -19,12 +18,12 @@ import {
   SectionLayout,
   SectionNav,
   Segmented,
-  Select,
   LinkButton,
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { UsersSection } from './settings/UsersSection';
 import { rolloutStalledOn } from '../data/rollout';
+import { NewDevicesPref } from './settings/NewDevicesPref';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -49,11 +48,6 @@ const messages = defineMessages({
   },
 });
 
-/**
- * This browser's pick for Enroll's configuration (read by Enroll). A code made without one lands the device in the
- * customer settings' default configuration, which the server keeps and this console doesn't set.
- */
-const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 /** Build-time console version (Docker images set it; source and dev builds don't). */
 const CONSOLE_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) || null;
 
@@ -72,14 +66,6 @@ function roleLabel(u: AuthUser | null): string {
   const name = u.userRole?.name?.trim();
   if (name && /^[\x20-\x7E]+$/.test(name)) return name;
   return u.userRole ? 'Custom role' : '—';
-}
-
-function readDefaultConfig(): string {
-  try {
-    return localStorage.getItem(DEFAULT_CONFIG_KEY) ?? '';
-  } catch {
-    return '';
-  }
 }
 
 /** The address admins use: the API base when it is absolute (split deployments), else this page's origin. */
@@ -106,7 +92,7 @@ function ConnectionValue({ conn, onRetry }: { conn: Connection; onRetry: () => v
     return (
       <span className="v2-settings-conn">
         <span className="v2-settings-conn__dot is-idle" aria-hidden="true" />
-        Checking…
+        Checking
       </span>
     );
   }
@@ -137,10 +123,6 @@ export function SettingsPage() {
   const { conn, recheck } = useConnection();
   const [pwOpen, setPwOpen] = useState(false);
   const [pwSession, setPwSession] = useState(0);
-  const [configs, setConfigs] = useState<ConfigurationSummary[] | null>(null);
-  const [configsErr, setConfigsErr] = useState(false);
-  const [configsRetry, setConfigsRetry] = useState(0);
-  const [defaultConfig, setDefaultConfig] = useState<string>(readDefaultConfig);
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
   // Users & roles shows once the server says this account administers users (ext/core/access.ts manageUsers).
@@ -167,38 +149,6 @@ export function SettingsPage() {
   const administration = management?.user === user && mayAdminister ? management : null;
   const showUsers = administration?.capabilities?.users === true || !!administration?.error;
 
-  useEffect(() => {
-    let on = true;
-    listConfigurations()
-      .then((list) => {
-        if (on) setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name)));
-      })
-      .catch(() => {
-        if (!on) return;
-        setConfigs([]);
-        setConfigsErr(true);
-      });
-    return () => {
-      on = false;
-    };
-  }, [configsRetry]);
-
-  const retryConfigs = () => {
-    setConfigs(null);
-    setConfigsErr(false);
-    setConfigsRetry((r) => r + 1);
-  };
-
-  const chooseDefault = (v: string) => {
-    setDefaultConfig(v);
-    try {
-      if (v) localStorage.setItem(DEFAULT_CONFIG_KEY, v);
-      else localStorage.removeItem(DEFAULT_CONFIG_KEY);
-    } catch {
-      /* storage unavailable: the choice lasts for this visit */
-    }
-  };
-
   const s = sup.status;
   const updMeta: SectionMeta = updatesNavMeta(s, intl);
   // Core's sections and extensions' come from the registry (ext/core/settings.tsx); the page builds core's bodies.
@@ -216,8 +166,6 @@ export function SettingsPage() {
   );
   const sideNav = <SectionNav items={nav} aria-label="Settings sections" />;
 
-  // A stored pick whose configuration is gone shows as "None".
-  const known = configs === null || configs.some((c) => String(c.id) === defaultConfig);
   const version = versionLine(s);
   // What's new again, beside the version, when this console has notes for it.
   const whatsNew = useWhatsNew();
@@ -308,7 +256,7 @@ export function SettingsPage() {
       </Card>
     ),
     updates: (
-      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} />
+      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} rollout={ro.rollout} />
     ),
     agentRollout: (
       <RolloutSection id={S.agentRollout} ro={ro} status={s} statusLoaded={sup.loaded} />
@@ -321,42 +269,7 @@ export function SettingsPage() {
           spacing={8}
           actions={canEnroll ? <Link to={paths.enroll}>Enroll a device</Link> : undefined}
         />
-        <div className="v2-settings-pref">
-          <div className="v2-settings-pref__text">
-            <span id="v2-settings-default-config" className="v2-settings-pref__label">
-              Pre-selected on Enroll
-            </span>
-            <span id="v2-settings-default-config-help" className="v2-settings-pref__help">
-              {configsErr ? (
-                <>
-                  Couldn’t load configurations.{' '}
-                  <LinkButton tone="inline" onClick={retryConfigs}>
-                    Retry
-                  </LinkButton>
-                </>
-              ) : configs && configs.length === 0 ? (
-                'No configurations yet. Once you create one, Enroll can start with it.'
-              ) : (
-                'This browser’s pick when you open Enroll. A code made without one uses the server default.'
-              )}
-            </span>
-          </div>
-          <Select
-            className="v2-settings-pref__select"
-            aria-labelledby="v2-settings-default-config"
-            aria-describedby="v2-settings-default-config-help"
-            value={known ? defaultConfig : ''}
-            onChange={(e) => chooseDefault(e.target.value)}
-            disabled={configs === null || configsErr}
-          >
-            <option value="">None</option>
-            {(configs ?? []).map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <NewDevicesPref />
       </Card>
     ),
     appearance: (
@@ -388,7 +301,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" subtitle="Your account, the server, updates and console preferences." />
       <CoreSettingsProvider parts={core}>
-        <SectionLayout contentBasis={560} nav={sideNav} className="v2-settings-layout">
+        <SectionLayout nav={sideNav} className="v2-settings-layout">
           {sections}
         </SectionLayout>
       </CoreSettingsProvider>

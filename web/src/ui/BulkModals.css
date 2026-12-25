@@ -64,18 +64,15 @@
   display: flex;
   flex-direction: column;
 }
+/* The name and package wrap in full (the package anywhere): they say which app this is. */
 .v2 .v2-bulkmodal__appname {
   font-weight: var(--weight-medium);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-bulkmodal__apppkg {
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }

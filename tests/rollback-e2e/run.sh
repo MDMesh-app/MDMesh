@@ -479,9 +479,16 @@ phase_040() {
   check "0.5.1 again: admin signs in" grep -q '^200 .*"status":"OK"' <<< "$(login "$d")"
 
   echo "-- docs/OPERATIONS.md, Docker restore, as written (the 0.4.0 pre-upgrade dump onto the 0.5.1 database)"
-  awk '/^To go back to it, stop the server, restore/{f=1} f && /^```bash$/{b=1; next} b && /^```$/{exit} b' "$ROOT/docs/OPERATIONS.md" \
-    | grep -v '^git checkout' > "$WORK/ops-docker.sh"
+  # The code blocks of the steps before step 3 (stop, restore), unindented. Step 3 builds the old release.
+  awk '/^To go back to it/{f=1} f && (/^3\. / || /^\*\*Native\.\*\*/){exit}
+       f && /^ *```bash$/{b=1; next} b && /^ *```$/{b=0; next} b {sub(/^   /, ""); print}' \
+    "$ROOT/docs/OPERATIONS.md" > "$WORK/ops-docker.sh"
   sed 's/^/      | /' "$WORK/ops-docker.sh"
+  check "OPERATIONS Docker restore: the steps before step 3 restore the dump" grep -q 'pg_restore' "$WORK/ops-docker.sh"
+  if grep -qE 'setup\.sh|git checkout' "$WORK/ops-docker.sh"; then
+    fail "OPERATIONS Docker restore: the steps before step 3 build no release (no setup.sh, no git checkout)"; teardown "$d"; return
+  fi
+  pass "OPERATIONS Docker restore: the steps before step 3 build no release (no setup.sh, no git checkout)"
   docker cp "$WORK/ops-docker.sh" "$DIND:$d/ops-docker.sh" >>"$LOG"
   in_dir "$d" sh ops-docker.sh > "$WORK/ops-docker.out" 2>&1
   sed 's/^/      out: /' "$WORK/ops-docker.out" | grep -v 'drop cascades to' | head -8

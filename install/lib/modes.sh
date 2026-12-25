@@ -80,11 +80,13 @@ mdm_mode_from_flag() {
   MDMESH_MODE=$1
 }
 
-# mdm_mode_check_answers: once the answers are loaded, the rules that span them: an answer given for another mode's
+# mdm_mode_check_answers: once the answers are loaded, for a new install only: its hostname gets the full rule
+# (_mdm_answer_check couldn't tell it is new); then the rules that span the answers: an answer given for another mode's
 # question is ignored, saying so (MDMESH_ORIGIN_TLS too); behind your own proxy, `host` is refused with an address other
 # machines reach (mdm_proxy_trust_problem).
 mdm_mode_check_answers() {
   local m id why
+  ! mdm_given host || mdm_check_host HOST || _mdm_answer_fail "MDMESH_HOST is invalid (why above)."
   mdm_given mode || return 0
   while IFS='|' read -r m id _; do
     [ "$m" = "$MODE" ] || mdm_unused "$id" "in $(mdm_mode_name "$MODE") mode"
@@ -141,7 +143,9 @@ mdm_mode_questions() {
   mdm_check_base_url BASE_URL || { err "Check the hostname you entered (the name only, e.g. mdm.example.com), then re-run."; exit 1; }
   case "$MODE" in
     1) while :; do
-         mdm_answered tunnel-token || read -rp "Cloudflare Tunnel token (Zero Trust → Tunnels → your tunnel): " TUNNEL_TOKEN   # answer: tunnel-token
+         # Read without echo (a secret: screen shares and recordings show the terminal), then the line ended and the paste
+         # confirmed by its length.
+         mdm_answered tunnel-token || { read -rsp "Cloudflare Tunnel token (Zero Trust → Networks → Tunnels → your tunnel; it starts with eyJ, hidden as you type): " TUNNEL_TOKEN; printf '\n' >&2; [ -z "$TUNNEL_TOKEN" ] || printf '(token received, %s characters)\n' "${#TUNNEL_TOKEN}" >&2; }   # answer: tunnel-token
          mdm_prompt_ok tunnel-token TUNNEL_TOKEN && break
        done ;;
     2) while :; do

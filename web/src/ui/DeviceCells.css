@@ -189,6 +189,13 @@
   color: var(--alert-ink);
 }
 
+/* Phones: a card's name link is a 44px target of its own. The checkbox beside it no longer gives the row that height. */
+@media (max-width: 860px) {
+  .v2 a.v2-devid--card {
+    min-height: var(--touch);
+  }
+}
+
 /* Narrow screens (320 CSS px, or 400% zoom): names and configuration names wrap instead of being cut off (1.4.10). */
 @media (max-width: 480px) {
   .v2 .v2-devid--card .v2-devid__name,

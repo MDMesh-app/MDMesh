@@ -22,8 +22,18 @@ export const MAP_ICONS = {
   close: svg(16, ['M18 6 6 18', 'm6 6 12 12']),
 };
 
-/** A fix's popup: the console's popover, no tip, a few px off its marker. */
-const POPUP: L.PopupOptions = { offset: [0, 12], closeButton: true };
+/** The gap between an opened popup and the map's edges, and under the zoom buttons (px). */
+const POPUP_GAP = 5;
+
+/**
+ * A fix's popup: the console's popover, no tip, a few px off its marker. The map pans until it is in view and below the
+ * zoom buttons, which would cover its text. LocationMap.css keeps it no wider than the map.
+ */
+function popupOptions(map: L.Map): L.PopupOptions {
+  const zoom = map.getContainer().querySelector<HTMLElement>('.leaflet-control-zoom');
+  const top = zoom ? zoom.offsetTop + zoom.offsetHeight : 0;
+  return { offset: [0, 12], closeButton: true, autoPanPadding: [POPUP_GAP, POPUP_GAP], autoPanPaddingTopLeft: [POPUP_GAP, top + POPUP_GAP] };
+}
 
 const timeMessages = defineMessages<{ latestAt: { time: string }; oldestAt: { time: string } }>({
   latestAt: { id: 'device.locationMap.latestAt', defaultMessage: 'Latest {time}' },
@@ -169,9 +179,10 @@ export function LocationMap({
     }
     // A popup is a DOM node, not a string: Leaflet renders popup strings as HTML, and `provider` comes from the device.
     const dot = { pane: 'v2-trail-ends', fillOpacity: 1 };
+    const popup = popupOptions(map);
     for (let i = 0; i < chrono.length - 1; i++) {
       const m = L.circleMarker(pts[i], { ...dot, className: 'v2-locmap__point', radius: 4, weight: 1.5 })
-        .bindPopup(popupFor(chrono[i], i === 0 ? 'Oldest' : undefined), POPUP)
+        .bindPopup(popupFor(chrono[i], i === 0 ? 'Oldest' : undefined), popup)
         .addTo(layer);
       if (i === 0) m.bindTooltip(intl.formatMessage(timeMessages.oldestAt, { time: timeLabel(chrono[0].capturedAt) }), TIME_TIP);
     }
@@ -179,7 +190,7 @@ export function LocationMap({
     L.circleMarker(pts[pts.length - 1], { ...dot, className: 'v2-locmap__casing', radius: 9, weight: 7, interactive: false })
       .addTo(layer);
     L.circleMarker(pts[pts.length - 1], { ...dot, className: 'v2-locmap__latest', radius: 9, weight: 3 })
-      .bindPopup(popupFor(latest, 'Latest'), POPUP)
+      .bindPopup(popupFor(latest, 'Latest'), popup)
       .bindTooltip(intl.formatMessage(timeMessages.latestAt, { time: timeLabel(latest.capturedAt) }), { ...TIME_TIP, className: 'v2-locmap__time v2-locmap__time--latest' })
       .addTo(layer);
     if (fit) {

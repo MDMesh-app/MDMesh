@@ -1,10 +1,13 @@
 // The location map keeps the user's view across reloads: it fits the path on its first draw and on a new time range
 // only; the same fixes again change nothing, and new ones redraw the path in place.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import L from 'leaflet';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { IconClose, IconPlus } from './icons';
 import { LocationMap, MAP_ICONS } from './LocationMap';
+import { applyCssAt } from '../test/cssAt';
 import { render } from '../test/render';
 
 const fix = (id: number, lat: number, lon: number) => ({ id, lat, lon, capturedAt: 1_700_000_000_000 + id * 60_000 });
@@ -117,6 +120,35 @@ describe('LocationMap', () => {
     });
     const popup = container.querySelector('.leaflet-popup-content')?.textContent;
     expect(popup).toContain(`${old.lat.toFixed(5)}, ${old.lon.toFixed(5)}`);
+  });
+
+  // jsdom lays nothing out and has no container units: the device walk-through (scripts/shots/v2-parity/device-detail.mjs)
+  // measures a real popup on narrow maps, and this keeps the two rules it rests on.
+  it('keeps a popup no wider than the map, whatever width Leaflet gives it', () => {
+    const sheet = applyCssAt(readFileSync(resolve(import.meta.dirname, 'LocationMap.css'), 'utf8'), 390);
+    const rule = (selector: string) =>
+      ([...sheet.sheet!.cssRules].find((r) => (r as CSSStyleRule).selectorText === selector) as CSSStyleRule).style;
+    expect(rule('.v2 .v2-locmap').getPropertyValue('container-type')).toBe('inline-size');
+    expect(rule('.v2 .v2-locmap .leaflet-popup-content').maxWidth).toMatch(/^calc\(100cqw - /);
+    sheet.remove();
+  });
+
+  it('opens a popup below the zoom buttons, which would cover its text', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.leaflet-control-zoom') ? 12 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.leaflet-control-zoom') ? 92 : 0;
+    });
+    const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+    render(<LocationMap fixes={FIXES} label="Map" />);
+    const clear: number[] = [];
+    (fitBounds.mock.contexts[0] as L.Map).eachLayer((l) => {
+      const popup = l instanceof L.CircleMarker && l.getPopup();
+      if (popup) clear.push(L.point(popup.options.autoPanPaddingTopLeft!).y);
+    });
+    expect(clear).toHaveLength(FIXES.length);
+    for (const y of clear) expect(y).toBeGreaterThan(12 + 92);
   });
 
   it('leaves the accuracy out of the map and its key when the latest fix has none, and draws one fix alone', () => {

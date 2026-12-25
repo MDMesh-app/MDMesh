@@ -7,6 +7,7 @@
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   overflow: hidden;
+  container-type: inline-size; /* a popup is never wider than the map */
   z-index: 0;
   background: var(--surface-2);
   font-family: var(--font-sans);
@@ -229,6 +230,9 @@
 }
 .v2 .v2-locmap .leaflet-popup-content {
   margin: var(--space-2) var(--space-8) var(--space-2) var(--space-3); /* room for the close button */
+  /* Leaflet sets a width of up to 300 px. On a narrower map the text wraps, with these margins and a gap at each edge. */
+  overflow-wrap: anywhere;
+  max-width: calc(100cqw - var(--space-3) - var(--space-8) - 2 * var(--space-2));
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }

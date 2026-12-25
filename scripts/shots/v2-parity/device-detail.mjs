@@ -349,6 +349,45 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
   await x.context().close();
 }
 
+// On a phone a fix's popup stays inside the map, with its close button in reach and all of its text in view: the latest
+// fix's in the middle, and an earlier one's at the top, where the zoom buttons are.
+for (const width of [390, 320]) {
+  const x = await page({ viewport: { width, height: 844 } });
+  await x.context().route('**/rest/private/agent/v1/devices/*/locations*', (r) =>
+    json(r, [
+      { lat: 24.7136, lon: 46.6753, accuracy: 1234, provider: 'network', capturedAt: now - 120_000 },
+      { lat: 24.7236, lon: 46.6653, accuracy: 1234, provider: 'network', capturedAt: now - 600_000 },
+      { lat: 24.7036, lon: 46.6853, accuracy: 1234, provider: 'network', capturedAt: now - 900_000 },
+    ]));
+  await x.goto(`${base}/devices/WH-SCAN-07?tab=location`);
+  await x.locator('.v2-locmap__latest').waitFor({ timeout: 12000 });
+  for (const [which, mark, coords] of [['the latest', '.v2-locmap__latest', '24.71360, 46.67530'], ['the top', '.v2-locmap__point >> nth=1', '24.72360, 46.66530']]) {
+    await x.locator(mark).dispatchEvent('click');
+    await x.locator('.leaflet-popup-content', { hasText: coords }).waitFor({ timeout: 6000 }).catch(() => {});
+    // The map pans to it: look until it is right, for up to 6 s.
+    const seen = () => x.evaluate(() => {
+      const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+      const [map, pop, close] = ['.v2-locmap', '.leaflet-popup-content-wrapper', '.leaflet-popup-close-button'].map(box);
+      if (!map || !pop || !close) return { inside: false, closes: false, reads: false };
+      const at = (px, py, sel) => !!document.elementFromPoint(px, py)?.closest(sel);
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.leaflet-popup-content'));
+      return {
+        inside: pop.left >= map.left && pop.right <= map.right && pop.top >= map.top && pop.bottom <= map.bottom,
+        closes: at(close.left + close.width / 2, close.top + close.height / 2, '.leaflet-popup-close-button'),
+        reads: [...range.getClientRects()].every((r) =>
+          [0, 0.25, 0.5, 0.75, 1].every((k) => at(r.left + 1 + (r.width - 2) * k, r.top + r.height / 2, '.leaflet-popup-content'))),
+      };
+    });
+    let s = await seen();
+    for (let i = 0; i < 60 && !(s.inside && s.closes && s.reads); i++) { await x.waitForTimeout(100); s = await seen(); }
+    ok(s.inside && s.closes && s.reads, `${width}: ${which} fix’s popup is inside the map, its close button and text in the clear (${JSON.stringify(s)})`);
+  }
+  await x.locator('.leaflet-popup-close-button').click({ timeout: 4000 }).catch(() => {});
+  ok(await gone(x.locator('.leaflet-popup-content')), `${width}: its close button closes it`);
+  await x.context().close();
+}
+
 // A → B navigation race: A's answers arrive late (and different); B's page must keep B's device and data.
 // (The shell remounts the page per path today, which already drops A's answers; this guards the page itself.)
 async function spaGo(p, path) {

@@ -122,6 +122,17 @@ describe('useSyncProgress', () => {
     expect(toasts()).toEqual(['No check-in yetWH-1 didn’t check in within a minute. It syncs at its next check-in.']);
   });
 
+  it('counts the first check-in of a device that has never checked in', async () => {
+    sync.mockResolvedValue({ connected: true });
+    read.mockResolvedValue(null);
+    const { start, stage, rerender } = setup({ updatedAt: null, config: null });
+    await start();
+    expect(stage()).toBe('waiting');
+    rerender({ updatedAt: 1_000, config: null });
+    expect(stage()).toBe('checkedIn');
+    expect(toasts()).toEqual([]);
+  });
+
   it('reads the state before it wakes the device, so the answer is never taken for the one before', async () => {
     let answer!: (s: DeviceState) => void;
     read.mockReturnValue(new Promise((r) => (answer = r)));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -426,8 +426,9 @@ export function DeviceDetailPage() {
   const number = device?.number;
 
   const fixesSeq = useRef(0);
-  // A different device: forget the previous one's data (and drop its answers still in flight).
-  useEffect(() => {
+  // A different device: forget the previous one's data (and drop its answers still in flight). In the commit that shows
+  // the device: a plain effect can run after a first click on it, and would close the dialog that click opened.
+  useLayoutEffect(() => {
     fixesSeq.current++;
     setTele(null);
     setTeleLoaded(false);

@@ -144,7 +144,8 @@ describe('Agent rollout: a rollout newer than the server', () => {
     );
   });
   it('says Stalled in the section list and on the canary, with Cancel rollout after the reason', async () => {
-    open((p) => (p === '/agent/v1/rollout/active' ? canary(3) : null), { ...STATUS, current: '0.4.9', apk: { ...STATUS.apk, version: '0.4.9', of: 'running' } });
+    const rollout = { ...canary(3), progress: { ...canary(3).progress, canary: counts({ total: 3, updated: 1, pending: 1, outstanding: 1 }) } };
+    open((p) => (p === '/agent/v1/rollout/active' ? rollout : null), { ...STATUS, current: '0.4.9', apk: { ...STATUS.apk, version: '0.4.9', of: 'running' } });
     const note = await main().findByText(/This rollout is stalled/);
     await settled();
     const navItem = within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Agent rollout/ });
@@ -152,8 +153,11 @@ describe('Agent rollout: a rollout newer than the server', () => {
     expect(navItem.querySelector('.v2-secnav__meta.is-alert')).toBeTruthy();
     const canaryStep = main().getByText('Canary').closest('li')!;
     expect(canaryStep.querySelector('.v2-rollout__state.is-alert')?.textContent).toBe('Stalled');
-    expect(canaryStep.textContent).toMatch(/1 updated · 1 waiting on a newer server/);
+    expect(canaryStep.textContent).toMatch(/1 updated · 2 waiting on a newer server/);
     expect(canaryStep.textContent).not.toMatch(/waiting to check in|installing/);
+    // Its bar has no amber "installing" part for the pending device either.
+    expect(canaryStep.querySelector('.v2-stack__seg.v2-bar--ok')).toBeTruthy();
+    expect(canaryStep.querySelector('.v2-stack__seg.v2-bar--warn')).toBeNull();
     const cancel = main().getByRole('button', { name: 'Cancel rollout' });
     expect(note.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

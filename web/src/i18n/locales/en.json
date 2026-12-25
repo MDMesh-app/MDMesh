@@ -141,6 +141,18 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.kiosk.folded": {
+    "defaultMessage": "Kiosk mode is off, so {count, plural, one {# kiosk setting doesn’t} other {# kiosk settings don’t}} apply"
+  },
+  "configEditor.kiosk.hide": {
+    "defaultMessage": "Hide them"
+  },
+  "configEditor.kiosk.show": {
+    "defaultMessage": "Show them"
+  },
+  "configEditor.kiosk.turnOn": {
+    "defaultMessage": "Turn on kiosk mode"
+  },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },

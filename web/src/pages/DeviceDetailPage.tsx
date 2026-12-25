@@ -41,7 +41,6 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
-  useMediaQuery,
   IconControl,
   IconLock,
   IconPencil,
@@ -111,8 +110,6 @@ import './DeviceDetailPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
-/** The page stacks into one column at this width (DeviceDetailPage.css). */
-const DEVICE_ONE_COLUMN = '(max-width: 960px)';
 const DAY = 24 * 3600 * 1000;
 
 /* ===============================================================================================================
@@ -810,16 +807,6 @@ export function DeviceDetailPage() {
   }
 
   /* ---- derived ---- */
-  // Activity owns the command history (I12); a quiet way there, under Control's actions. On one column (phones) it
-  // comes after the facts instead, rather than between Control and them.
-  const oneColumn = useMediaQuery(DEVICE_ONE_COLUMN);
-  const allActivity = (
-    <div className="v2-device-allact">
-      <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
-        View all activity
-      </LinkButton>
-    </div>
-  );
   const hw = teleObj(tele?.hardware);
   const idn = teleObj(tele?.identity);
   const sec = teleObj(tele?.security);
@@ -1154,7 +1141,6 @@ export function DeviceDetailPage() {
                 settling={firstRound}
               />
             ) : null}
-            {oneColumn ? null : allActivity}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
@@ -1323,7 +1309,6 @@ export function DeviceDetailPage() {
             </a>
           ) : null}
         </aside>
-        {oneColumn && deviceTabs.active === 'control' ? allActivity : null}
       </div>
 
       {shownDialog ? (

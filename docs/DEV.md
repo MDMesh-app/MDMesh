@@ -3,6 +3,11 @@
 How to run each plane locally. You only need the toolchain for the plane you are changing. Test and build commands,
 and what CI runs, are in [CONTRIBUTING.md](../CONTRIBUTING.md#build-and-test).
 
+**On this page:** [Prerequisites](#prerequisites) · [Control plane](#1-control-plane-the-dev-stack) ·
+[Admin frontend](#2-admin-frontend-react) · [Device agent](#3-device-agent-kotlin) ·
+[Agent end-to-end loop](#end-to-end-agent-loop-agent-v1) · [Native rig](#t2-native-rig-native-install--upgrade) ·
+[Behind your own proxy](#behind-your-own-proxy-docker-end-to-end)
+
 ## Prerequisites
 
 | Plane | Needs |
@@ -68,8 +73,11 @@ were created with `docker-compose.dev.yml`, so it never seeds a production insta
 ### Logging
 
 The server logs to stdout at INFO, from `server/src/main/resources/log4j.xml`. For DEBUG, raise a level there locally
-and use the fast Java loop. Don't commit it: `LoggingConfigTest` fails unless the root and `AuditLogger` levels are
-INFO. If an older dev stack ignores the change, recreate the server once:
+and use the fast Java loop.
+
+Don't commit it: `LoggingConfigTest` fails unless the root and `AuditLogger` levels are INFO.
+
+If an older dev stack ignores the change, recreate the server once:
 `docker compose --env-file docker/dev.env up -d --force-recreate server`.
 
 ### Fast Java loop
@@ -104,9 +112,9 @@ npm install
 npm run dev          # http://localhost:5173 with hot reload, proxied to the dev stack
 ```
 
-It proxies the API routes to the dev stack's Caddy (<http://localhost:8088>); point it elsewhere with
-`VITE_DEV_PROXY_TARGET` (see `web/README.md`). It listens on every interface, so a phone on your LAN can open it.
-Run it only on a network you trust.
+The dev server proxies the API routes to the dev stack's Caddy (<http://localhost:8088>); point it elsewhere with
+`VITE_DEV_PROXY_TARGET` (see `web/README.md`). It listens on every interface, so a phone on your LAN can open it. Run it
+only on a network you trust.
 
 ## 3. Device agent (Kotlin)
 
@@ -117,9 +125,11 @@ adb install app/build/outputs/apk/debug/app-debug.apk && adb shell dpm set-devic
 ```
 
 The full ADB enrollment steps are in "ADB Device-Owner dev enrollment loop" in `agent-android/README.md`. Without a
-QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`). The agent
-only talks HTTPS, so a real device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)); the
-loopback dev stack is enough for the scripted loop below.
+QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`).
+
+A real device needs a server it can reach over HTTPS (see [DEPLOY.md](../DEPLOY.md)): on Android 9 and later the agent
+can't reach a plain `http://` server, and on Android 7.0 to 8.1 it talks to one unencrypted. The loopback dev stack is
+enough for the scripted loop below.
 
 ## End-to-end agent loop (Agent v1)
 
@@ -129,12 +139,12 @@ On the dev stack, after `scripts/dev-seed.sh`:
 scripts/agent-v1-e2e.sh http://localhost:8080      # expect "RESULT: PASS=<n> FAIL=0"
 ```
 
-It plays the device with `curl`: enroll, mint a token, queue a command, check in, ack, plus the command and rollout
-scenarios. It signs in as `admin` with `ADMIN_PW` (default `admin`). If you seeded with `DEV_ADMIN_PASSWORD`, or
+The script acts as the device, with `curl`: enroll, mint a token, queue a command, check in, ack, plus the command and
+rollout scenarios. It signs in as `admin` with `ADMIN_PW` (default `admin`). If you seeded with `DEV_ADMIN_PASSWORD`, or
 are testing another server, pass that password as `ADMIN_PW=<password>`.
 
-CI runs this loop as tier T1 (see [CI](../CONTRIBUTING.md#ci)). The one step that needs a provisioned box is the
-**real on-device run**: enroll an AOSP emulator via ADB and watch a `policy.apply` land.
+CI runs this loop as tier T1 (see [CI](../CONTRIBUTING.md#ci)). The one step that needs a provisioned machine is the
+**real on-device run**: enroll an AOSP emulator via ADB and watch a `policy.apply` reach the device and take effect.
 
 ## T2 native rig (native install + upgrade)
 
@@ -144,20 +154,20 @@ tests/native/run.sh debian-12 upgrade     # scenarios: fresh, upgrade, killed, u
 T2_KILL_POINTS=mid-deploy,migrating tests/native/run.sh debian-12 killed
 ```
 
-It runs the native install ([DEPLOY.md Option C](../DEPLOY.md#option-c--native-no-docker)) in a throwaway systemd
+The rig runs the native install ([DEPLOY.md Option C](../DEPLOY.md#option-c--native-no-docker)) in a throwaway systemd
 container that looks like a fresh VPS, with the documented command:
-`sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`. An upgrade moves the checkout to the new commit and runs it
-again without `BASE_URL` and `HTTP_PORT`, which it must keep.
+`sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`. An upgrade moves the checkout to the new commit and runs the same
+command again without `BASE_URL` and `HTTP_PORT`: the upgrade must keep the base URL and port the install has.
 
 | Scenario | What it proves |
 |----------|----------------|
-| `fresh` | The change installs on a clean host and the admin can sign in. |
-| `upgrade` | The release in `T2_FROM_REF`, then the change over it. The upgrade succeeds and keeps the data: a device enrolled before checks in after with its original secret; secrets, counts and the admin password are unchanged. Run without `HTTP_PORT`, `BASE_URL`, `GITHUB_REPO` or `GITHUB_TOKEN`, it keeps the port, the base URL and the updater settings. When the change moves Tomcat, the upgrade first runs offline (it must stop before the database step, the release still serving), and after it a half-done Tomcat swap must heal on a re-run; an operator's Tomcat files are kept. |
+| `fresh` | The change installs on a clean host, which starts with no devices, and the admin can sign in. |
+| `upgrade` | The release in `T2_FROM_REF`, then the change over it. The upgrade succeeds and keeps the data: a device enrolled before checks in after with its original secret; secrets, counts and the admin password are unchanged. Run without `HTTP_PORT`, `BASE_URL`, `GITHUB_REPO` or `GITHUB_TOKEN`, it keeps the port, the base URL and the updater settings. Duplicate configuration names stop it first, with the old release still serving and its database password still working. When the change moves Tomcat, the upgrade first runs offline (it must stop before the database step, the release still serving), and after it a half-done Tomcat swap must heal on a re-run; an operator's Tomcat files are kept. |
 | `rollback` | The change installed, then the `T2_FROM_REF` release's installer over it: it succeeds, keeps settings, data and an operator's Tomcat files, and leaves the change's Tomcat in place. |
-| `killed` | The same upgrade, SIGKILLed at each kill point and re-run once without `HTTP_PORT` or `BASE_URL`: it must converge, keep the base URL and the updater settings, and pass every check. The points are listed in `tests/native/lib/guest.sh` (`bash tests/native/lib/guest.sh kill-points`). |
+| `killed` | The same upgrade, SIGKILLed at each kill point and re-run once without `HTTP_PORT` or `BASE_URL`. Between the kill and the re-run, the database password in `ROOT.xml` must still open a connection, as the old server's next one would. The re-run must converge, keep the base URL and the updater settings, and pass every check. The points are listed in `tests/native/lib/guest.sh` (`bash tests/native/lib/guest.sh kill-points`). |
 | `update` | The change installed, then `sudo ./setup.sh --update --native` over it, without `-y` and with stdin closed: it asks nothing, says it is an update, and keeps the port, the base URL, the data and the updater settings. The release it finds is the change itself as `v99.0.0`, from a local origin, signed with a throwaway key. Before it, the same update while another updater holds the install's update lock stops and changes nothing. |
 | `update-resumed` | The same update after one that stopped halfway: the clone is already on `v99.0.0` and "no" is answered to the installer's question, which must leave the install as it was and say so. The update then names the release the install runs (its `installed-version` record), never the clone's tag. |
-| `nosystemd` | The change installed and re-run on a host without systemd (PostgreSQL started first): the installer starts Tomcat itself, which must not keep the update lock, so the re-run isn't refused. |
+| `nosystemd` | On a host without systemd, the install first with PostgreSQL stopped, then read-only, then with `template1` busy: each must stop and say why on screen. Then the change installed and re-run: the installer starts Tomcat itself, which must not keep the update lock (so the re-run isn't refused) or the run's screen output. |
 
 After every install the same checks run: the services are active, `/rest/public/name` answers 200, admin signs in,
 no process keeps the update lock, and that version's `scripts/agent-v1-e2e.sh` passes.
@@ -174,7 +184,7 @@ so "the newest tag" is not the last MDMesh release.
 | `T2_M2_SAVE=0` | With `T2_M2_REPO`: seeds, but never saves. CI sets it when the cache entry was an exact hit. |
 | `T2_OUT` | Logs and `results.tsv` (default `/tmp/mdmesh-t2`, or `$TMPDIR/mdmesh-t2`). Each run writes to `<T2_OUT>/<container>/`. |
 | `T2_STRICT=1` | Builds an upgrade's image without the old-release workarounds (see `tests/native/Dockerfile`). |
-| `MDMESH_TEST_UBUNTU_MIRROR` | An Ubuntu mirror (e.g. `http://azure.archive.ubuntu.com/ubuntu/`) for the Ubuntu guest's apt, in place of `archive.ubuntu.com` and `security.ubuntu.com`. CI sets Azure's on GitHub-hosted runners; `tests/apt-lock` and `tests/installer-answers/in-container.sh` use it too (`tests/lib/ubuntu-mirror.sh`). |
+| `MDMESH_TEST_UBUNTU_MIRROR` | An Ubuntu mirror (e.g. `http://azure.archive.ubuntu.com/ubuntu/`) for the Ubuntu guest's apt, in place of `archive.ubuntu.com` and `security.ubuntu.com`. Give several, separated by spaces, to use the fastest: they are timed before each container (T2: once, when its image is built) and the speeds are printed (`tests/lib/pick-ubuntu-mirror.sh`). CI gives Azure's and the public archive on GitHub-hosted runners; `tests/apt-lock` and `tests/installer-answers/in-container.sh` use it too (`tests/lib/ubuntu-mirror.sh`). |
 
 The rest are in the header of `tests/native/run.sh`. On 4 cores, `fresh` and `upgrade` take 3–5 minutes each and
 `killed` about 20.
@@ -196,9 +206,17 @@ for n in server web supervisor; do docker build -f docker/$n.Dockerfile -t ghcr.
 tests/proxy-e2e/run.sh                     # phases: nginx tls proxies update (default: all)
 ```
 
-It installs the proxy mode as the quick start writes it, in a throwaway docker:dind with a registry that answers as
-ghcr.io, puts each configuration in [`docs/proxies`](proxies/) in front, and checks from a client on another machine:
-the console, sign-in, the client address the server records (forged headers refused), the agent's wake socket, large
-uploads, the HTTPS origin, then an update and a Roll back. Run it after changing `docker/Caddyfile`,
-`docker/edge-peers.sh`, `docker-compose.proxy.yml` or `docs/proxies`. About 15 minutes; the rest is in the script's
-header. `scripts/edge-check.sh` (CI, T0) covers the edge's side of the mode without a stack.
+The test installs the proxy mode as the quick start writes it, in a throwaway docker:dind with a registry that answers
+as ghcr.io, and puts each configuration in [`docs/proxies`](proxies/) in front. Then it checks from a client on another
+machine:
+
+- the console and sign-in;
+- the client address the server records (forged headers refused);
+- the agent's wake socket and large uploads;
+- the HTTPS origin;
+- an update and a Roll back.
+
+Run it after changing `docker/Caddyfile`, `docker/edge-peers.sh`, `docker-compose.proxy.yml` or `docs/proxies`. It
+takes about 15 minutes; the rest is in the script's header.
+
+`scripts/edge-check.sh` (CI, T0) covers the edge's side of the mode without a stack.

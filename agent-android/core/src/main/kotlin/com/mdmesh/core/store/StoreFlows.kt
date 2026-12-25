@@ -40,6 +40,7 @@ internal fun storageRetryDelay(attempt: Long): Long =
 
 private const val MAX_DOUBLINGS = 6L
 
-private fun logRetry(what: String, cause: IOException) {
+/** Logs that [what] can't be read now; its caller reads it again later. */
+internal fun logRetry(what: String, cause: IOException) {
     runCatching { Log.w("StoreFlows", "$what unreadable, retrying", cause) }
 }

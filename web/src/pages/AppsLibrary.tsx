@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
   deleteApplication,
   getAppConfigLinks,
@@ -32,6 +32,7 @@ import {
   Skeleton,
   SkeletonRows,
   Table,
+  Toggletip,
   Tooltip,
   useMediaQuery,
   useToast,
@@ -61,6 +62,24 @@ type SourceFilter = 'all' | SourceKind;
 
 const NARROW = '(max-width: 900px)';
 
+const messages = defineMessages<{
+  usedInNamed: { names: string };
+  usedInCount: { count: number };
+  usedInFailed: NoMessageValues;
+}>({
+  usedInNamed: {
+    id: 'apps.library.remove.usedIn',
+    defaultMessage: 'Used in {names}: remove it there first',
+    description: 'A disabled menu item in place of Remove from library; names are one or two configurations',
+  },
+  usedInCount: {
+    id: 'apps.library.remove.usedInCount',
+    defaultMessage: 'Used in {count, plural, one {# configuration} other {# configurations}}: remove it there first',
+    description: 'A disabled menu item in place of Remove from library',
+  },
+  usedInFailed: { id: 'apps.library.usedIn.failed', defaultMessage: 'which configurations use these apps' },
+});
+
 /** The empty library's help: only the ways in and the deploying the role has. */
 function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boolean): string {
   const custom = mayUpload ? 'Upload an APK or link to one' : 'Link to an APK';
@@ -79,6 +98,7 @@ export function AppsLibrary({
   onDeploy,
   deployingId,
   usedIn,
+  onRetryUsedIn,
 }: {
   tabs: ReactNode;
   library: LibraryState;
@@ -86,6 +106,8 @@ export function AppsLibrary({
   sources: Sources;
   /** "Used in" per app (useUsedIn, kept by the page across tab switches). */
   usedIn: UsedIn;
+  /** Asks again where "Used in" failed to load. */
+  onRetryUsedIn: () => void;
   /** Left out for a role that may not deploy at all (neither edit_devices nor edit_applications): no Deploy. */
   onDeploy?: (app: Application) => void;
   /** The app whose deploy subject is being resolved. */
@@ -93,11 +115,20 @@ export function AppsLibrary({
 }) {
   const { apps, error, baseUrl, reload, setApps } = library;
   const toast = useToast();
+  const intl = useIntl();
   const { user } = useAuth();
   const narrow = useMediaQuery(NARROW);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [removing, setRemoving] = useState<number | null>(null);
+  // "Used in" failed for some apps: one line says so, and stays (Retrying) while Retry asks again, so focus stays on it.
+  const usedInFailed = !!apps?.some((a) => usedIn[a.id] === 'error');
+  const usedInLoading = !!apps?.some((a) => usedIn[a.id] === undefined);
+  const [retryUsedIn, setRetryUsedIn] = useState(false);
+  const retryingUsedIn = retryUsedIn && usedInLoading;
+  useEffect(() => {
+    if (!usedInLoading) setRetryUsedIn(false);
+  }, [usedInLoading]);
   const [confirmRemove, setConfirmRemove] = useState<Application | null>(null);
   const [shaFor, setShaFor] = useState<{ app: Application; version: ApplicationVersion } | null>(null);
   // Both dialogs stay mounted while they close, showing what they showed (exit motion).
@@ -180,31 +211,44 @@ export function AppsLibrary({
       toast.push('ok', 'Removed from Library', `${app.name} — devices keep the installed app.`);
     } catch (e) {
       removeFocus.forget();
-      const msg = errorText(e);
-      toast.push('err', 'Remove failed', /config\.reference\.exists/.test(msg) ? 'A configuration still uses this app.' : msg);
+      const key = e instanceof Error ? e.message : '';
+      toast.push('err', 'Remove failed', /config\.reference\.exists/.test(key) ? 'A configuration still uses this app.' : errorText(e));
     } finally {
       setRemoving(null);
     }
   }
 
+  /** Why Remove is offered as a disabled line: the configurations already known to use the app. */
+  const usedInReason = (a: Application) => {
+    const u = usedIn[a.id];
+    if (!Array.isArray(u) || u.length === 0) return null;
+    return u.length <= 2
+      ? intl.formatMessage(messages.usedInNamed, { names: intl.formatList(u, { type: 'conjunction' }) })
+      : intl.formatMessage(messages.usedInCount, { count: u.length });
+  };
+
   // The "…" menu comes from the registry: core's entries (ext/core/lists.tsx) pick these out of the helpers.
   const helpers = withCoreAppsParts(listHelpers, {
     row: {
       checksum: (a) => (canEditSha(a) ? { key: 'sha', label: 'SHA-256 checksum', onSelect: () => void editSha256(a) } : null),
-      remove: (a) =>
-        canRemove(a)
-          ? {
-              key: 'remove',
-              label: removing === a.id ? 'Removing…' : 'Remove from library',
-              textValue: 'Remove from library',
-              danger: true,
-              disabled: removing != null,
-              onSelect: () => {
-                removeFocus.remember();
-                void askRemove(a);
-              },
-            }
-          : null,
+      remove: (a) => {
+        if (!canRemove(a)) return null;
+        // Already known to be in use: say where, rather than ask the server to refuse. While "Used in" is loading or
+        // failed, Remove asks the server first (askRemove), as before.
+        const reason = usedInReason(a);
+        return {
+          key: 'remove',
+          label: removing === a.id ? 'Removing' : 'Remove from library',
+          textValue: 'Remove from library',
+          danger: true,
+          disabled: removing != null && !reason,
+          reason: reason ?? undefined,
+          onSelect: () => {
+            removeFocus.remember();
+            void askRemove(a);
+          },
+        };
+      },
     },
   });
   const rowMenu = useRowMenu('apps', helpers);
@@ -218,7 +262,7 @@ export function AppsLibrary({
     return (
       <div className="v2-rowactions">
         {onDeploy ? (
-          <Tooltip content={busy ? 'Opening…' : 'Deploy'}>
+          <Tooltip content={busy ? 'Opening' : 'Deploy'}>
             <IconButton
               label={`Deploy ${a.name}`}
               size={size}
@@ -237,7 +281,7 @@ export function AppsLibrary({
             icon={single.icon}
             disabled={single.disabled}
             onClick={single.onSelect}
-            // The visible words first ("Removing…" while busy), then the app (one such button per row; 2.5.3).
+            // The visible words first ("Removing" while busy), then the app (one such button per row; 2.5.3).
             aria-label={`${typeof single.label === 'string' ? single.label : (single.textValue ?? '')} ${a.name}`.trim()}
           >
             {single.label}
@@ -253,12 +297,8 @@ export function AppsLibrary({
     <div className="v2-apps-lib__app">
       <AppTile name={a.name} size={32} />
       <span className="v2-apps-lib__text">
-        <span className="v2-apps-lib__name" title={a.name}>
-          {a.name}
-        </span>
-        <span className="v2-apps-lib__pkg" title={a.pkg}>
-          {a.pkg}
-        </span>
+        <span className="v2-apps-lib__name">{a.name}</span>
+        <span className="v2-apps-lib__pkg">{a.pkg}</span>
       </span>
     </div>
   );
@@ -269,9 +309,7 @@ export function AppsLibrary({
       <div className="v2-apps-lib__src">
         <span>{SOURCE_LABEL[s.kind]}</span>
         {s.note ? (
-          <span className="v2-apps-lib__srcnote" title={s.note}>
-            {s.note}
-          </span>
+          <span className="v2-apps-lib__srcnote">{s.note}</span>
         ) : null}
       </div>
     );
@@ -279,27 +317,24 @@ export function AppsLibrary({
 
   const checksumCell = (a: Application) =>
     missingChecksum(a, baseUrl) ? (
-      <Tooltip content="Not hosted by MDMesh and no SHA-256: devices refuse to install it.">
-        <span className="v2-apps-lib__badge">
-          <Badge tone="warn" size="md">
-            Missing
-          </Badge>
-        </span>
-      </Tooltip>
+      <Toggletip className="v2-apps-lib__badge" content="Not hosted by MDMesh and no SHA-256: devices refuse to install it.">
+        <Badge tone="warn" size="md">
+          Missing
+        </Badge>
+      </Toggletip>
     ) : (
-      <Tooltip
+      <Toggletip
+        className="v2-apps-lib__badge"
         content={
           sourceOf(a, baseUrl).hosted
             ? 'MDMesh hosts this file and works out its SHA-256; devices check the download against it.'
             : 'Devices check the download against the stored SHA-256.'
         }
       >
-        <span className="v2-apps-lib__badge">
-          <Badge tone="ok" size="md" icon={<IconCheck size={12} />}>
-            Verified
-          </Badge>
-        </span>
-      </Tooltip>
+        <Badge tone="ok" size="md" icon={<IconCheck size={12} />}>
+          Verified
+        </Badge>
+      </Toggletip>
     );
 
   const usedCell = (a: Application) => {
@@ -307,13 +342,8 @@ export function AppsLibrary({
     if (u === undefined) return <Skeleton width="96px" />;
     if (u === 'error') return <span className="v2-apps-lib__muted">—</span>;
     if (u.length === 0) return <span className="v2-apps-lib__muted">Not used yet</span>;
-    const head = u.slice(0, 2).join(', ');
-    return (
-      <span className="v2-apps-lib__used" title={u.join(', ')}>
-        {head}
-        {u.length > 2 ? <span className="v2-apps-lib__muted"> +{u.length - 2}</span> : null}
-      </span>
-    );
+    // Every name, wrapped: a "+2" would hide the rest where a phone can't reach them.
+    return <span className="v2-apps-lib__used">{u.join(', ')}</span>;
   };
 
   // Core's columns are the page's own; extension columns take their places among them (ORDER.appsColumn).
@@ -340,13 +370,13 @@ export function AppsLibrary({
   let body: ReactNode;
   if (apps === null) {
     // A failed first load: the error and its Retry say it all.
-    body = error ? null : (
+    body = error !== null ? null : (
       <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={6} label="Loading apps…" />
+        <SkeletonRows count={6} label="Loading apps" />
       </Card>
     );
   } else if (apps.length === 0) {
-    body = error ? null : (
+    body = error !== null ? null : (
       <Card>
         <EmptyState
           icon={<IconApps />}
@@ -446,7 +476,17 @@ export function AppsLibrary({
         ) : null}
       </div>
 
-      {error ? <ErrorState thing="the app library" onRetry={reload} /> : null}
+      {error !== null ? <ErrorState thing="the app library" detail={error || undefined} onRetry={reload} /> : null}
+      {usedInFailed || retryingUsedIn ? (
+        <ErrorState
+          thing={intl.formatMessage(messages.usedInFailed)}
+          retrying={retryingUsedIn}
+          onRetry={() => {
+            setRetryUsedIn(true);
+            onRetryUsedIn();
+          }}
+        />
+      ) : null}
 
       {first ? (
         <Notice
@@ -584,7 +624,7 @@ function Sha256Dialog({
               <FormattedMessage id="apps.library.sha.invalid" defaultMessage="Enter the 64-character hexadecimal checksum." />
             }
             pending={busy}
-            pendingLabel="Saving…"
+            pendingLabel="Saving"
           >
             Save
           </Button>

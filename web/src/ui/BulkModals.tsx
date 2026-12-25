@@ -84,7 +84,7 @@ function specForApp(app: Application): AppInstallSpec | null {
     }
   }
   if (!parts && !app.url) return null;
-  return { url: app.url ?? '', packageName: app.pkg, versionCode: app.latestVersion, parts };
+  return { url: app.url ?? '', packageName: app.pkg, versionCode: app.versionCode, parts };
 }
 
 type Step =
@@ -480,7 +480,7 @@ export function RunActionModal({
             ) : undefined
           }
           pending={busy}
-          pendingLabel="Queueing…"
+          pendingLabel="Queueing"
           onClick={() => {
             void run(t, values);
           }}
@@ -500,6 +500,7 @@ export function RunActionModal({
             {filteredApps.map((a) => (
               <Tooltip key={a.id ?? a.pkg} content={a.pkg}>
                 <Button
+                  className="v2-btn--wrap"
                   disabled={busy}
                   onClick={() => {
                     void runInstall(a);
@@ -575,7 +576,7 @@ export function RunActionModal({
             )
           }
           pending={busy}
-          pendingLabel="Queueing…"
+          pendingLabel="Queueing"
           onClick={() => {
             void returnToConfiguredKiosk();
           }}
@@ -660,7 +661,7 @@ export function RunActionModal({
           disabled={!!blocker}
           disabledReason={blocker}
           pending={busy}
-          pendingLabel="Queueing…"
+          pendingLabel="Queueing"
           onClick={() => {
             void enterKiosk();
           }}
@@ -773,7 +774,7 @@ export function ChangeConfigurationModal({
               <FormattedMessage id="devices.bulk.blocked.configuration" defaultMessage="Pick a configuration." />
             }
             pending={busy}
-            pendingLabel="Moving…"
+            pendingLabel="Moving"
             onClick={() => {
               void apply();
             }}
@@ -874,8 +875,9 @@ export function DeleteDevicesModal({
           <Button
             size="lg"
             variant="danger-primary"
+            className="v2-btn--wrap"
             pending={busy}
-            pendingLabel="Deleting…"
+            pendingLabel="Deleting"
             onClick={() => {
               void apply();
             }}

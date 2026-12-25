@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listApplications } from '../../api/applications';
 import { ApiError } from '../../api/client';
+import { apiErrorText } from '../../api/errorText';
 import { listCommandHistory, type CommandHistoryItem } from '../../api/commands';
 import { getConfigStatus, getSyncSummary, summarizeStatus, type ConfigSyncSummary } from '../../api/configSync';
 import { searchDevices, type ConfigurationLookup, type DeviceView } from '../../api/devices';
@@ -66,7 +67,7 @@ export interface OverviewData {
 function messageFor(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.httpStatus === 401 || err.httpStatus === 403) return 'Your session has expired. Sign in again.';
-    if (err.httpStatus === 0) return 'Cannot reach the server.';
+    return apiErrorText(err) || LOAD_DEVICES_FAILED;
   }
   return LOAD_DEVICES_FAILED;
 }

@@ -607,12 +607,13 @@ function freePort() {
   return new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 }
 /** Spawn server.js with `env` (merged over a minimal safe base) and resolve once `until` appears in its output.
- *  Returns { child, port, log() }. The caller's tt.after must kill it (use stopChild). */
+ *  Returns { child, port, log() }. The caller's tt.after must kill it (use stopChild). It leads its own process group,
+ *  with the scripts it runs (self-update.sh, apply.sh and their stubs), so stopChild can end them all. */
 async function spawnSupervisor(dir, env, until, extraArgs = [], attempt = 1) {
   const path = require('path');
   const port = await freePort();
   const child = cp.spawn(process.execPath, [...extraArgs, path.join(__dirname, 'server.js')], {
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     env: { ...process.env, GITHUB_REPO: '', GITHUB_TOKEN: '', SUPERVISOR_PORT: String(port), SUPERVISOR_BIND: '127.0.0.1',
       APPLY_SUPPORTED: '0', AUTO_UPDATE: '0', UPDATE_CHANNEL: 'stable', POLL_INTERVAL_HOURS: '6', CURRENT_VERSION: '0.0.0',
       MANIFEST_PUBKEY: path.join(dir, 'none.pub'), APK_CACHE_DIR: path.join(dir, 'apk'), PUBLISH_APK_TO: '',
@@ -638,13 +639,41 @@ async function spawnSupervisor(dir, env, until, extraArgs = [], attempt = 1) {
     if (attempt < 3 && /EADDRINUSE/.test(log)) return spawnSupervisor(dir, env, until, extraArgs, attempt + 1);
     throw e;
   }
+  groups.add(child.pid);
   return { child, port, log: () => log };
 }
+/** Process groups of the supervisors still up: killed if the run is interrupted (they are not in the terminal's group). */
+const groups = new Set();
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.once(sig, () => {
+    for (const g of groups) try { process.kill(-g, 'SIGKILL'); } catch { /* gone */ }
+    process.kill(process.pid, sig); // and end as the signal would have
+  });
+}
+/** Whether a process of group `pgid` still runs (a zombie has stopped writing). Linux /proc; elsewhere it can't tell. */
+function groupRuns(pgid) {
+  const fs = require('fs');
+  if (!fs.existsSync('/proc/self/stat')) return false;
+  return fs.readdirSync('/proc').some((p) => {
+    let stat;
+    try { stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8'); } catch { return false; } // not a pid, or just gone
+    const [state, , pgrp] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return +pgrp === pgid && state !== 'Z';
+  });
+}
+/** Stop a supervisor and every script it started. Killing server.js alone leaves a self-update.sh or apply.sh running,
+ *  still writing in the deploy dir the after hook then removes (ENOTEMPTY), or into the next supervisor's run. A child
+ *  that leads no group (a lock holder) is stopped alone. */
 async function stopChild(child) {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    const exited = new Promise((r) => child.once('exit', r));
-    child.kill();
-    await exited;
+  if (!child) return;
+  groups.delete(child.pid);
+  const exited = child.exitCode === null && child.signalCode === null && new Promise((r) => child.once('exit', r));
+  try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+  await exited;
+  const end = Date.now() + 5000;
+  while (groupRuns(child.pid)) {
+    if (Date.now() > end) throw new Error(`process group ${child.pid} still runs 5 s after SIGKILL`);
+    await new Promise((r) => setTimeout(r, 10));
   }
 }
 async function waitFor(fn, what, ms = 10000) {
@@ -992,10 +1021,14 @@ function makeStubs(dir) {
   fs.writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
 # Failure knobs: STUB_RO_RE (the disk fills at this call: the project dir turns read-only, so sed -i can no longer
-# write .env), STUB_KILL_RE (the supervisor dies here: apply.sh/rollback.sh is SIGKILLed), STUB_FAIL_ONCE_RE (the first
-# matching call fails, later ones succeed).
+# write .env), STUB_KILL_RE (the supervisor dies here: apply.sh/rollback.sh is SIGKILLed; under GNU timeout, on a
+# host, it is timeout's parent), STUB_HANG_RE (the call never ends: exec, so the TERM of its time limit ends it),
+# STUB_FAIL_ONCE_RE (the first matching call fails, later ones succeed).
 if [ -n "\${STUB_RO_RE:-}" ] && echo "$*" | grep -Eq "$STUB_RO_RE"; then chmod a-w .; fi
-if [ -n "\${STUB_KILL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_KILL_RE"; then kill -9 "$PPID"; exit 1; fi
+if [ -n "\${STUB_KILL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_KILL_RE"; then
+  p=$PPID; [ "$(cat /proc/$p/comm)" != timeout ] || read -r _ _ _ p _ < /proc/$p/stat; kill -9 "$p"; exit 1
+fi
+if [ -n "\${STUB_HANG_RE:-}" ] && echo "$*" | grep -Eq "$STUB_HANG_RE"; then exec sleep 120; fi
 if [ -n "\${STUB_FAIL_ONCE_RE:-}" ] && [ ! -e "$STUB_LOG.once" ] && echo "$*" | grep -Eq "$STUB_FAIL_ONCE_RE"; then : > "$STUB_LOG.once"; echo "stub: forced failure (once): $*" >&2; exit 1; fi
 if [ -n "\${STUB_FAIL_RE:-}" ] && echo "$*" | grep -Eq "$STUB_FAIL_RE"; then echo "stub: forced failure: $*" >&2; exit 1; fi
 case "$*" in
@@ -1683,7 +1716,7 @@ t.test('apply.sh: a failed pull changes nothing: no .env write, no stop, no rest
     // --quiet drops the per-layer progress (most of the log in the live rehearsal); errors still print.
     a.ok(d.calls().includes('compose pull --quiet server caddy'), d.calls().join('\n'));
     a.match(r.err, /stub: forced failure: compose pull --quiet server caddy/, 'the pull error output is kept');
-    a.match(r.err, /^ERR image pull failed$/m);
+    a.match(r.err, /^ERR image pull failed \(above\); nothing was changed$/m, 'no time-limit advice for a pull that failed');
     const calls = d.calls();
     a.equal(idx(calls, /^compose stop /), -1, calls.join('\n'));
     a.equal(idx(calls, PSQL_RE), -1, calls.join('\n'));
@@ -1767,6 +1800,37 @@ t.test('a failed MANUAL apply also blocks auto-apply of that release, persisted 
     a.equal(s2.autoSkipped, '0.0.2');
   });
 
+t.test('a pull that never ends fails the update within its limit, and Roll back answers again',
+  { skip: !HAS_MINISIGN && 'minisign not installed', timeout: 40000 }, async (tt) => {
+    const fs = require('fs');
+    const d = makeDeploy(V1);
+    let gh = null, sup = null, authz = null;
+    tt.after(async () => {
+      await stopChild(sup && sup.child); if (gh) await gh.close(); if (authz) await authz.close();
+      fs.rmSync(d.dir, { recursive: true, force: true });
+    });
+    gh = await fakeGitHub(d.dir, { version: '0.0.2' });
+    authz = await fakeAuthz();
+    sup = await spawnSupervisor(d.dir, { ...d.env, ...gh.env, APPLY_SUPPORTED: '1', AUTO_UPDATE: '0', SERVER_BASE: authz.base,
+      STUB_HANG_RE: '^compose pull ', UPD_PULL_LIMIT: '2' }, /supervisor on/, ['--require', gh.preload]);
+    const status = async () => (await fetch(`http://127.0.0.1:${sup.port}/update/status`)).json();
+    await waitFor(async () => (await status()).verified, 'the startup poll');
+
+    const r = await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN });
+    a.equal(r.status, 202, await r.text());
+    const s = await waitFor(async () => { const x = await status(); return x.apply && isTerminal(x.apply.phase) && x; }, 'the apply to end', 20000);
+    a.equal(s.apply.phase, 'rolled_back', sup.log());
+    a.match(s.apply.error, /^the new images did not finish downloading within 2s\. Nothing was changed\. .*\(docker pull \S+@sha256:\S+; docker pull \S+@sha256:\S+\), then Update again\.$/);
+    a.equal(d.envFile(), V1, '.env was never written');
+
+    // Roll back starts (no 409), and its refusal is rollback.sh's own reason, not the update lock: the timed-out pull
+    // left no process holding it.
+    const rb = await fetch(`http://127.0.0.1:${sup.port}/update/rollback`, { method: 'POST', headers: ADMIN });
+    a.equal(rb.status, 202, await rb.text());
+    const s2 = await waitFor(async () => { const x = await status(); return x.refused && x; }, 'the Roll back to be refused', 20000);
+    a.match(s2.refused.reason, /^there is no update to roll back/, sup.log());
+  });
+
 // --- M1: /update/status is current as soon as an apply/rollback ends, even if the follow-up poll fails; and a second
 // Update of the version just applied is refused (it would overwrite /backups/latest with a dump of the NEW database). ---
 t.test('after an apply, status shows the new current even when the next poll fails, and a repeat Update is refused',
@@ -1794,11 +1858,15 @@ t.test('after an apply, status shows the new current even when the next poll fai
     a.equal(s.current, '0.0.2', 'current is the applied version even though the poll failed');
     a.equal(s.updateAvailable, false, 'the applied release is no longer offered');
 
-    const backups = fs.readdirSync(d.backups).sort();
+    // What apply.sh backs up, not self-update.sh's record (supervisor-update.json, written through a .tmp), which the
+    // post-apply poll's self-update.sh may still be writing in /backups.
+    const backupFiles = () => fs.readdirSync(d.backups).filter((f) => !f.startsWith('supervisor-update.')).sort();
+    const backups = backupFiles();
+    a.ok(backups.includes('latest'), backups.join(' '));
     const again = await fetch(`http://127.0.0.1:${sup.port}/update/apply`, { method: 'POST', headers: ADMIN });
     a.equal(again.status, 400, 'a second Update of the running version is refused');
     a.deepEqual(await again.json(), { error: 'already running 0.0.2' }, 'and says why');
-    a.deepEqual(fs.readdirSync(d.backups).sort(), backups, 'no second backup overwrote /backups/latest');
+    a.deepEqual(backupFiles(), backups, 'no second backup overwrote /backups/latest');
   });
 
 // --- M9: .env switches to the backup's versions only after a good restore. Until then it keeps naming the version that
@@ -2954,6 +3022,36 @@ t.test('once an update rolled back by itself but could not start the old server,
     a.doesNotMatch(r.err, /Restoring by hand/, r.all);
     a.equal(restoresOf(d), 1, 'only apply.sh\'s own restore');
     a.match(runScript('rollback.sh', ['--check'], d.env).out, /^NO there is no update to roll back/m);
+  } finally { cleanDeploy(d); }
+});
+
+// A stalled `up` ends within its limit (UPD_*_LIMIT, here 2 s) with a message, in an update's recreate and in both
+// rollbacks, and leaves the update lock free.
+const HANG_UP = { STUB_HANG_RE: '^compose up -d --no-deps', UPD_UP_LIMIT: '2', UPD_PULL_LIMIT: '2' };
+const OLD_SERVER_LATE = /^ERR could not start the old server \(it did not start within 2s; see the log above\)/m;
+t.test('apply.sh: a recreate that never ends rolls back, a start of the old server that never ends fails, and the lock is free at once', () => {
+  const d = makeDeploy(V1);
+  try {
+    let r = runScript('apply.sh', applyArgs('0.0.2'), { ...d.env, ...HANG_UP });
+    a.equal(r.code, 1, r.all);
+    a.match(r.err, /^ERR recreate did not finish within 2s$/m, r.all);
+    a.equal(restoresOf(d), 1, r.all);
+    a.match(r.err, OLD_SERVER_LATE, r.all);
+    a.match(r.out, /PHASE failed/); a.doesNotMatch(r.out, /PHASE rolled_back/);
+    // At once: refused because apply.sh used the backup, not by the lock (busybox timeout's watcher would hold it 30 s).
+    r = runScript('rollback.sh', [], d.env);
+    a.equal(r.code, 75, r.all);
+    a.match(r.err, /^ERR there is no update to roll back/m, r.all);
+  } finally { cleanDeploy(d); }
+});
+t.test('rollback.sh: a start of the old server that never ends fails within its limit', () => {
+  const d = rollbackDeploy();
+  try {
+    const r = runScript('rollback.sh', [], { ...d.env, ...HANG_UP });
+    a.equal(r.code, 1, r.all);
+    a.equal(restoresOf(d), 1, r.all);
+    a.match(r.out, /PHASE failed/, r.all);
+    a.match(r.err, OLD_SERVER_LATE, r.all);
   } finally { cleanDeploy(d); }
 });
 

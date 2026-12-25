@@ -144,6 +144,6 @@
 /* The sticky mobile bar must never cover the focused element (2.4.11). */
 @media (max-width: 860px) {
   html:has(.v2-mobilebar) {
-    scroll-padding-top: 52px; /* the 44px bar + 8: html sits outside .v2, so no tokens here */
+    scroll-padding-top: 64px; /* --topbar-h + 8: html sits outside .v2, so no tokens here (ui/narrowScreens.test.tsx) */
   }
 }

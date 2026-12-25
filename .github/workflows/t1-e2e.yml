@@ -47,7 +47,7 @@ jobs:
           # suite itself. Listed explicitly: the kit's fail-closed **/Dockerfile* does not match
           # docker/server.Dockerfile (.github/** and docker-compose* fail closed anyway).
           filters: |
-            e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh
+            e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/lib/server-ready.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh, scripts/tomcat-error-pages.sh
             # The install lifecycle in docker:dind (tests/proxy-e2e, tests/rollback-e2e): the installers, the edge, the
             # updater, the compose files and the ready proxy configurations, the database migrations (rollback-e2e
             # rolls back across a schema change), the docs whose restore commands rollback-e2e runs as written, and the
@@ -58,10 +58,29 @@ jobs:
             # whose check and backup the suite runs.
             pgupgrade: scripts/pg-upgrade-18.sh, docker-compose*.yml, setup.sh, install/**, supervisor/mode-guard.sh, supervisor/updater.sh, tests/pg-upgrade/**, tests/lib/dind-images.sh
 
+  # The server's Maven repository for this checkout's poms (.github/actions/server-m2): downloads only for a dependency
+  # set CI hasn't built yet, once, here; the server image builds below restore it and build offline. On main it also
+  # leaves the entry the release restores (every pom, .mvn or server.Dockerfile change is in the e2e filter).
+  maven:
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e || fromJSON(needs.paths.outputs.matched).lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   agent-e2e:
     name: agent-e2e
-    needs: paths
-    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e
+    needs: [paths, maven]
+    # A required check: when the maven job failed it runs and fails at its restore, rather than being skipped (a skipped
+    # required check counts as passed).
+    if: ${{ !cancelled() && needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     # Shell variables override docker/dev.env (compose's rule). Per run, so concurrent runs on a daemon shared by
@@ -76,10 +95,24 @@ jobs:
       DEV_DEBUG_PORT: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
 
+      # The server image as compose would build it, but offline (MVN_ARGS=-o) from the maven job's repository, under the
+      # name compose runs (--no-build: a name that didn't match fails, rather than compose building it online). The
+      # suite talks to the API directly; caddy and supervisor are not needed (server depends only on postgres).
       - name: Build + start the dev stack's postgres + server
-        # The suite talks to the API directly; caddy and supervisor are not needed (server depends only on postgres).
-        run: docker compose --env-file docker/dev.env up -d --build postgres server
+        env:
+          M2: ${{ steps.m2.outputs.path }}
+        run: |
+          img=$(docker compose --env-file docker/dev.env config --format json \
+                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
+          echo "SERVER_IMG=$img" >> "$GITHUB_ENV"
+          docker build --build-context m2="$M2" --build-arg MVN_ARGS=-o -f docker/server.Dockerfile -t "$img" .
+          docker compose --env-file docker/dev.env up -d --no-build postgres server
 
       # The dev stack sets CATALINA_OPTS (the debugger agent): -XX:-UseBASE64Intrinsics (install/tomcat-setenv.sh) must
       # still be in effect, as with a deployment's SERVER_JAVA_OPTS. release.yml checks the published image the same way.
@@ -88,9 +121,43 @@ jobs:
       - name: Server JVM runs with -XX:-UseBASE64Intrinsics (CVE-2026-114938, OpenJDK)
         run: |
           scripts/server-jvm-check.sh --container "$(docker compose --env-file docker/dev.env ps -q server)"
-          img=$(docker compose --env-file docker/dev.env config --format json \
-                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
-          scripts/server-jvm-check.sh --image "$img"
+          scripts/server-jvm-check.sh --image "$SERVER_IMG"
+
+      # Before the seed the changelog's admin has no password that works. Up to 0.6.4 it signed in with admin/admin
+      # once the startup task had stored its bare MD5 as bcrypt, on both sign-in routes.
+      - name: An unseeded server refuses admin/admin
+        run: |
+          DC=(docker compose --env-file docker/dev.env)
+          API="http://$("${DC[@]}" port server 8080)"
+          . scripts/lib/server-ready.sh
+          server_ready || { echo "::error::the server didn't finish its first boot within 5 minutes"; exit 1; }
+          PSQL=("${DC[@]}" exec -T postgres psql -U mdmesh -d mdmesh -v ON_ERROR_STOP=1 -tA)
+          for i in $(seq 1 60); do   # the startup task runs after the boot
+            [ "$("${PSQL[@]}" -c "SELECT count(*) FROM users WHERE LENGTH(password) = 32")" = 0 ] && break
+            [ "$i" -lt 60 ] || { echo "::error::a 32-character password is still stored after 60 s"; exit 1; }
+            sleep 1
+          done
+          BODY='{"login":"admin","password":"21232F297A57A5A743894A0E4A801FC3"}'
+          login=$(curl -sS -H 'Content-Type: application/json' -d "$BODY" "$API/rest/public/auth/login")
+          case "$login" in *'"status":"ERROR"'*) ;; *) echo "::error::admin/admin was not refused: $login"; exit 1 ;; esac
+          jwt=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$BODY" "$API/rest/public/jwt/login")
+          [ "$jwt" = 401 ] || { echo "::error::the JWT sign-in with admin/admin answered $jwt, not 401"; exit 1; }
+
+      # A seed that fails part-way, here at its last statement (the admin's password), commits nothing: the database
+      # still reads fresh, so the next run seeds it.
+      - name: A seed that fails part-way leaves the database unseeded
+        run: |
+          . install/lib/db.sh
+          PSQL=(docker compose --env-file docker/dev.env exec -T postgres psql -U mdmesh -d mdmesh)
+          mdm_psql -c "CREATE FUNCTION t1_refuse() RETURNS trigger LANGUAGE plpgsql AS \$\$BEGIN RAISE EXCEPTION 'refused'; END\$\$" \
+            -c "CREATE TRIGGER t1_refuse BEFORE UPDATE OF password ON users FOR EACH ROW EXECUTE FUNCTION t1_refuse()"
+          if err=$(mdm_seed admin@localhost install/sql/hmdm_init.en.sql "$(mdm_rand)" "$(openssl rand -hex 16)" 2>&1); then
+            echo "::error::the seed passed though the admin's password write failed"; exit 1
+          fi
+          case "$err" in *refused*) ;; *) echo "::error::the seed failed before the admin's password write: $err"; exit 1 ;; esac
+          state=$(mdm_db_state)/$(mdm_psql -c "SELECT count(*) FROM settings")
+          [ "$state" = fresh/0 ] || { echo "::error::after a failed seed: state/settings rows = $state"; exit 1; }
+          mdm_psql -c "DROP TRIGGER t1_refuse ON users" -c "DROP FUNCTION t1_refuse()"
 
       - name: Seed (scripts/dev-seed.sh; waits for the first boot)
         run: |
@@ -99,6 +166,9 @@ jobs:
           echo "ADMIN_PW=$ADMIN_PW" >> "$GITHUB_ENV"
           echo "E2E_SECRETS_FILE=$RUNNER_TEMP/t1-secrets" >> "$GITHUB_ENV"   # the canary's list (outside e2e-logs)
           DEV_ADMIN_PASSWORD=$ADMIN_PW scripts/dev-seed.sh
+
+      - name: Tomcat's error pages leave out its version
+        run: scripts/tomcat-error-pages.sh "http://$(docker compose --env-file docker/dev.env port server 8080)"
 
       - name: Agent v1 end-to-end suite
         id: suite
@@ -119,12 +189,8 @@ jobs:
           [ "$set_rows" -gt 0 ] || { echo "::error::no settings row to set twoFactor on"; exit 1; }
           "${DC[@]}" restart server
           API="http://$("${DC[@]}" port server 8080)"
-          up=
-          for _ in $(seq 1 36); do
-            curl -fs -o "$RUNNER_TEMP/options" -m 5 "$API/rest/public/auth/options" && { up=1; break; }
-            sleep 5
-          done
-          [ -n "$up" ] || { echo "::error::the server didn't come back within 3 minutes of its restart"; exit 1; }
+          . scripts/lib/server-ready.sh
+          server_ready || { echo "::error::the server didn't come back within 5 minutes of its restart"; exit 1; }
           test "$("${PSQL[@]}" -c "SELECT count(*) FROM information_schema.columns
             WHERE table_name = 'settings' AND column_name = 'twofactor'")" = 0
           MD5=$(printf '%s' "$ADMIN_PW" | md5sum | awk '{print toupper($1)}')
@@ -166,10 +232,8 @@ jobs:
         # image by its tag only (never by id: an identical build can share its id with another tag).
         if: always()
         run: |
-          img=$(docker compose --env-file docker/dev.env config --format json \
-                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])') || true
           docker compose --env-file docker/dev.env down -v --remove-orphans || true
-          [ -z "$img" ] || docker rmi "$img" >/dev/null 2>&1 || true
+          [ -z "${SERVER_IMG:-}" ] || docker rmi "$SERVER_IMG" >/dev/null 2>&1 || true
 
   # The install lifecycle end to end, each suite in its own privileged docker:dind with a registry that answers as
   # ghcr.io (nothing reaches the runner's own stacks). Images are built from this checkout (and, for rollback-e2e, from
@@ -180,7 +244,7 @@ jobs:
   #                 and the by-hand restores the docs give; from v0.6.4, the supervisor moving itself.
   lifecycle-e2e:
     name: ${{ matrix.suite }}
-    needs: paths
+    needs: [paths, maven]
     if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).lifecycle
     # Always a GitHub-hosted runner, never vars.CI_RUNNER: the suites run --privileged containers (docker:dind), which
     # must not land on a self-hosted machine from a pull request. Each matrix entry gets its own VM.
@@ -205,34 +269,34 @@ jobs:
           df -h / /var/lib/docker || df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
-      # The Maven repository T0's server entry (setup-java, cache: maven) saved for these poms; the server image builds
-      # start from it. Restore only: no Maven runs on this runner, so a save from here would be empty, under T0's key.
-      # The path is T0's as written there (it is part of the cache's identity). No entry: an empty directory, and Maven
-      # downloads everything.
-      - name: Empty Maven repository
-        run: mkdir -p /home/runner/.m2/repository
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: m2
+        uses: ./.github/actions/server-m2
         with:
-          path: /home/runner/.m2/repository
-          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
-      # build TAG CONTEXT: the three images, quietly; one that fails is built once more, a minute later, with its output
-      # shown, so the cause is in the log (a download that failed, say Maven Central's 429 to a busy runner address, goes
-      # through then; a real error shows).
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
+      # build TAG CONTEXT [MVN_ARGS]: the three images, the server's from the maven job's Maven repository, quietly; one
+      # that fails is built once more, a minute later, with its output shown, so the cause is in the log (a download that
+      # failed, say an npm or Alpine mirror's, goes through then; a real error shows). This checkout's server builds
+      # offline (-o); origin/main's poms may differ, so its build may download what this checkout's don't hold.
       - name: Build this checkout's images
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
           build() {
             for n in server web supervisor; do
-              docker build -q --build-context m2=/home/runner/.m2/repository \
+              docker build -q --build-context m2="$M2" --build-arg MVN_ARGS="${3:-}" \
                 -f "$2/docker/$n.Dockerfile" -t "ghcr.io/local/mdmesh-$n:$1" "$2" \
                 || { echo "::warning::the $n image failed to build; once more in a minute, with its output"; sleep 60
-                     docker build --progress=plain --build-context m2=/home/runner/.m2/repository \
+                     docker build --progress=plain --build-context m2="$M2" --build-arg MVN_ARGS="${3:-}" \
                        -f "$2/docker/$n.Dockerfile" -t "ghcr.io/local/mdmesh-$n:$1" "$2"; }
             done
           }
           declare -f build > "$RUNNER_TEMP/build.sh"
-          build "$E2E_NEW_TAG" .
+          build "$E2E_NEW_TAG" . -o
       - name: Build origin/main's images (rollback-e2e's older release)
         if: matrix.suite == 'rollback-e2e'
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
           git fetch -q --tags origin main
           git worktree add -q "$RUNNER_TEMP/main" origin/main
@@ -313,7 +377,7 @@ jobs:
   # A red T1 on main means main is broken for real devices: open/update one tracking issue.
   # PR failures are already visible on the PR, so they do not file issues.
   report:
-    needs: [agent-e2e, lifecycle-e2e, pg-upgrade]
+    needs: [maven, agent-e2e, lifecycle-e2e, pg-upgrade]
     if: failure() && github.event_name == 'push'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5

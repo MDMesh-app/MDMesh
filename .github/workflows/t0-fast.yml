@@ -45,10 +45,11 @@ jobs:
             # fragments into CHANGELOG.md, so it runs; changes/** alone doesn't, to keep fragment-only PRs cheap).
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
-            server: pom.xml, .mvn/**, tests/maven-retry/**, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
+            # proto/vectors/** (server, web, installers), proto/payloads/** (web): shared files their tests read.
+            server: pom.xml, .mvn/**, tests/maven-retry/**, docker/server.Dockerfile, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**
             # CHANGELOG.md is built into the console (What's new) and its tests read every release's section, checked
             # against release/changelog-section.sh, and its Security labels against release/security-releases.py.
-            web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py
+            web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**, proto/payloads/**
             # The console's browser accessibility sweep (scripts/shots/a11y.mjs) reads the built console and the
             # shots fixtures; CHANGELOG.md is built into the console.
             a11y: web/**, scripts/shots/**, CHANGELOG.md
@@ -62,20 +63,24 @@ jobs:
             # install/lib/ports.sh: it runs its reading of compose config.
             edge: docker/Caddyfile, docker/web.Dockerfile, docker/web-entrypoint.sh, docker/edge-peers.sh, docker/edge-caddy.sh, web/**, CHANGELOG.md, .dockerignore, docker-compose*.yml, docker/dev.env, scripts/edge-check.sh, install/lib/ports.sh, supervisor/apply.sh, DEPLOY.md, docs/proxies/**, release/image-digest.sh
             # The release images' Dockerfiles and entrypoints: where an Arm64-only break comes from (a base image, an Alpine
-            # package), with npm binaries via the fail-closed lockfiles, and the server's JVM flags and their check.
+            # package), with npm binaries via the fail-closed lockfiles, the server's JVM flags and their check, and the
+            # server image's server.xml edit.
             # Source changes alone don't trigger the arm64 job.
-            images: docker/**, .dockerignore, install/tomcat-setenv.sh, scripts/server-jvm-check.sh
+            images: docker/**, .dockerignore, install/tomcat-setenv.sh, install/tomcat-server.sed, scripts/server-jvm-check.sh
             # The installer scripts, and the signed manifest they and the supervisor read. Only the edge entry's cheap
             # quickstart.sh checks run on these, not its image work. README.md and DEPLOY.md carry the install commands
-            # release-manifest-check.sh checks, and docs/UPGRADING.md the PostgreSQL 18 one. setup.sh sources
+            # release-manifest-check.sh checks, docs/UPGRADING.md the PostgreSQL 18 one, and docs/TESTING-RC.md the
+            # native release candidate one. setup.sh sources
             # supervisor/mode-guard.sh (--update's version rule) and updater.sh (its lock), and runs scripts/pg-upgrade-18.sh --check.
-            installers: README.md, DEPLOY.md, docs/UPGRADING.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, supervisor/updater.sh, scripts/release-manifest-check.sh, scripts/pg-upgrade-18.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**
+            installers: README.md, DEPLOY.md, docs/UPGRADING.md, docs/TESTING-RC.md, quickstart.sh, setup.sh, install/**, docker/server.Dockerfile, scripts/tomcat-pin.sh, release/**, supervisor/lib.js, supervisor/mode-guard.sh, supervisor/updater.sh, scripts/release-manifest-check.sh, scripts/pg-upgrade-18.sh, tests/installer-answers/**, tests/setup-update/**, tests/apt-lock/**, tests/lib/**, proto/vectors/**
             # The T2 native rig's own helpers (the rig itself runs in t2-native.yml).
             native: tests/native/**
             # T1's secret canary (scripts/secret-canary.sh; the canary itself runs in t1-e2e.yml).
             canary: scripts/secret-canary.sh, tests/secret-canary/**
             # The changelog job: released sections stay as they were, and the fragments in changes/ render.
             changelog: CHANGELOG.md, release/changelog-section.sh, tests/changelog/**, changes/**, pyproject.toml, uv.lock, release/changelog-template.md
+            # The migrations job: released Liquibase changeSets stay byte for byte.
+            migrations: **/src/main/resources/liquibase/**, release/liquibase-unchanged.py, tests/liquibase/**
 
   build:
     name: ${{ matrix.name }}
@@ -90,9 +95,10 @@ jobs:
     env:
       SUP_IMG: mdmesh-supervisor:ci-${{ github.run_id }}-${{ github.run_attempt }}
       WEB_IMG: mdmesh-web:ci-${{ github.run_id }}-${{ github.run_attempt }}
-      # The Ubuntu containers' apt mirror (tests/lib/ubuntu-mirror.sh): on a GitHub-hosted runner, Azure's, next to it.
-      # The public archive alone has been slow enough (30 kB/s) to run the edge entry's Ubuntu suites into the timeout.
-      MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/' || '' }}
+      # The Ubuntu containers' apt mirrors: on a GitHub-hosted runner, Azure's (next to it) or the public archive, the
+      # faster before each container (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough (30 to 200 kB/s)
+      # to run the edge entry's Ubuntu suites into the timeout.
+      MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -124,7 +130,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
+      # The runner Maven's repository. A new pom set starts from the closest earlier entry and downloads only what changed
+      # (setup-java's cache: maven has no fallback, so every pom change downloaded every artifact again).
+      - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: t0-m2-${{ hashFiles('**/pom.xml', '.mvn/**') }}
+          restore-keys: t0-m2-
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Provide build.properties
         run: cp server/build.properties.example server/build.properties
@@ -144,13 +157,12 @@ jobs:
         name: Build WAR
         run: mvn -B -DskipTests package
       # .mvn/maven.config against a stub repository on 127.0.0.1 that answers 429 more often than Maven's defaults retry.
-      # It runs in the server image's build-stage Maven, pinned, so the runner's own Maven doesn't matter.
+      # It runs in the server image's build-stage Maven (pinned there), so the runner's own Maven doesn't matter.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
         name: Maven retries a 429
-        run: >-
-          docker run --rm -v "$PWD:/repo:ro" -w /repo
-          maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584
-          tests/maven-retry/run.sh
+        run: |
+          img=$(awk '$1 == "FROM" && $2 ~ /^maven:/ { print $2; exit }' docker/server.Dockerfile)
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$img" tests/maven-retry/run.sh
       # The WAR's LICENSE, NOTICE and third-party list: every jar listed, each under an allowed licence (or a recorded
       # choice), compared with docs/licenses/inventory/ (docs/licenses/policy.md). Differences there only warn.
       - if: matrix.name == 'server' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).server)
@@ -197,15 +209,7 @@ jobs:
           java-version: "17"
       - if: matrix.name == 'agent' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).agent)
         name: Cache Robolectric SDK jars
-        # The Robolectric unit tests run on several API levels; Robolectric downloads one android-all jar per level
-        # (85-190 MB each) into ~/.m2, which the Gradle cache doesn't cover. Keyed on the version catalog (the pinned
-        # Robolectric version) and app/src/test/robolectric-sdks.txt (the API levels; RobolectricSdksTest keeps it
-        # in step with the tests' @Config), so a new version or level saves a new cache, and test edits don't.
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('agent-android/gradle/libs.versions.toml', 'agent-android/app/src/test/robolectric-sdks.txt') }}
-          restore-keys: robolectric-${{ runner.os }}-
+        uses: ./.github/actions/robolectric-cache
       - if: matrix.name == 'agent' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).agent)
         name: Detekt + assemble + lint + unit tests
         # The repo now carries a committed Gradle wrapper, and the kit's setup-gradle action is
@@ -368,6 +372,10 @@ jobs:
       - if: matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).edge)
         name: Build the web image
         run: docker build -f docker/web.Dockerfile -t "$WEB_IMG" .
+      # After a timeout too: a mirror that turned slow during a container shows here.
+      - if: always() && matrix.name == 'edge' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).installers)
+        name: Ubuntu mirror speeds at the end
+        run: tests/lib/pick-ubuntu-mirror.sh ubuntu
       - if: always() && matrix.name == 'edge'
         name: Remove the per-run web image
         run: docker rmi -f "$WEB_IMG" >/dev/null 2>&1 || true
@@ -400,6 +408,41 @@ jobs:
       - name: The fragments in changes/ render
         run: uv run --locked towncrier build --draft --version 0.0.0
 
+  # Released Liquibase changeSets are unchanged: an edited one stops every upgraded server at its next start (Liquibase
+  # checks each ran changeSet's checksum). Every v* tag, release candidates included, against the tree. On push to main
+  # too: a PR that passed before a release candidate's tag existed may merge after it.
+  migrations:
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).migrations
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: liquibase-unchanged.py's fixture test
+        run: tests/liquibase/unchanged-test.sh
+      - name: Released changeSets are unchanged
+        run: |
+          git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          release/liquibase-unchanged.py
+
+  # The server's Maven repository for the arm64 server build (.github/actions/server-m2): downloads only for a dependency
+  # set CI hasn't built yet, once, here.
+  maven:
+    needs: paths
+    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   # The release images on Arm64, built on GitHub's Arm runner as release.yml builds them: a base image, Alpine package
   # or npm binary without an arm64 build would otherwise first fail in a release. The supervisor also runs its unit
   # tests and smoke there, and the server starts on the dev stack's postgres, runs with -XX:-UseBASE64Intrinsics, and
@@ -407,8 +450,9 @@ jobs:
   # and edge entries, and T1's server.)
   arm64:
     name: arm64 ${{ matrix.image }}
-    needs: paths
-    if: needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images
+    needs: [paths, maven]
+    # Also when the maven job failed: web and supervisor still build, and server fails at its restore.
+    if: ${{ !cancelled() && needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).images) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
@@ -425,9 +469,22 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: docker build --platform linux/arm64 -f "docker/${IMAGE}.Dockerfile" -t "$IMG" .
       - if: matrix.image == 'server'
+        id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: restore
+          key: ${{ needs.maven.outputs.key }}
+      # The server image offline (MVN_ARGS=-o) from the maven job's repository, under the name compose runs
+      # (--no-build: a name that didn't match fails, rather than compose building it online).
+      - if: matrix.image == 'server'
         name: Build the server image, start it on postgres, and check it serves
+        env:
+          M2: ${{ steps.m2.outputs.path }}
         run: |
-          docker compose --env-file docker/dev.env up -d --build postgres server
+          img=$(docker compose --env-file docker/dev.env config --format json \
+                | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"]["server"]["image"])')
+          docker build --build-context m2="$M2" --build-arg MVN_ARGS=-o -f docker/server.Dockerfile -t "$img" .
+          docker compose --env-file docker/dev.env up -d --no-build postgres server
           docker compose --env-file docker/dev.env exec -T server uname -m | grep -qx aarch64
           # -XX:-UseBASE64Intrinsics in effect on Arm64 too (install/tomcat-setenv.sh), as release.yml checks it there.
           scripts/server-jvm-check.sh --container "$(docker compose --env-file docker/dev.env ps -q server)"

@@ -72,6 +72,7 @@ export function missingChecksum(app: Application, baseUrl: string | null): boole
 export interface LibraryState {
   /** Deployable library apps; null while loading, and after a failed first load. */
   apps: Application[] | null;
+  /** Why the last load failed, in words ('' without a reason); null when it didn't. */
   error: string | null;
   baseUrl: string | null;
   reload: () => void;
@@ -92,10 +93,10 @@ export function useLibrary(): LibraryState {
       .then((list) => {
         if (!cancelled) setAppsState(list.filter(isDeployableLibraryApp));
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         // The last list stays; with none, the library stays unknown (null), never an empty one counted as 0.
-        setError('Could not load the app library.');
+        setError(apiErrorText(e));
       });
     return () => {
       cancelled = true;
@@ -133,14 +134,21 @@ export type UsedIn = Record<number, string[] | 'error' | undefined>;
  * "Used in" for the library: configuration names from each used app's configuration links. The list already says
  * which apps are used at all (`deletionProhibited`), so unused apps cost no request. Answers are kept for the
  * life of the Apps page (across tab switches and library reloads): only apps not asked about yet, or whose last
- * answer failed, are probed (at most 4 at a time), and `invalidate(id)` drops one app's answer after a change that
- * affects its links. `active` false (another tab) starts no probes.
+ * answer failed, are probed (at most 4 at a time). Coming back to the browser tab asks again for the apps in use,
+ * whose links may have changed elsewhere; the old answer shows until the new one is in. `invalidate(id)` drops one
+ * app's answer after a change that affects its links; `retry()` asks again for every app whose answer failed. `active` false (another tab) starts no
+ * probes.
  */
-export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn: UsedIn; invalidate: (id: number) => void } {
+export function useUsedIn(
+  apps: Application[] | null,
+  active: boolean,
+): { usedIn: UsedIn; invalidate: (id: number) => void; retry: () => void } {
   const [answers, setAnswers] = useState<Record<number, string[] | 'error'>>({});
   // Mirrors `answers` for the effect (which must not re-run on every answer), plus the ids being asked now.
   const known = useRef<Record<number, string[] | 'error'>>({});
   const inFlight = useRef(new Set<number>());
+  // Apps whose answer still shows but is to be asked for again.
+  const stale = useRef(new Set<number>());
   // Bumped per app by invalidate(): an answer to a question asked before the change is dropped.
   const versions = useRef<Record<number, number>>({});
   const alive = useRef(true);
@@ -157,7 +165,10 @@ export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn
     if (!apps || !active) return;
     let stopped = false;
     const todo = apps.filter(
-      (a) => a.deletionProhibited !== false && !inFlight.current.has(a.id) && (known.current[a.id] ?? 'error') === 'error',
+      (a) =>
+        a.deletionProhibited !== false &&
+        !inFlight.current.has(a.id) &&
+        (stale.current.has(a.id) || (known.current[a.id] ?? 'error') === 'error'),
     );
     let i = 0;
     const worker = async () => {
@@ -165,6 +176,7 @@ export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn
         const a = todo[i++];
         const version = versions.current[a.id] ?? 0;
         inFlight.current.add(a.id);
+        const again = stale.current.delete(a.id);
         let answer: string[] | 'error';
         try {
           const links = await getAppConfigLinks(a.id);
@@ -176,6 +188,9 @@ export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn
         }
         if ((versions.current[a.id] ?? 0) !== version) continue; // asked before an invalidate: a newer probe owns it
         inFlight.current.delete(a.id);
+        // Someone came back again while this was being asked: the answer may already be old, so ask once more.
+        if (stale.current.has(a.id)) setGeneration((g) => g + 1);
+        if (again && answer === 'error') continue; // the last good answer stays
         // An answer is still right for its app after the list changed, so it is kept even if this run stopped.
         known.current = { ...known.current, [a.id]: answer };
         if (alive.current) setAnswers(known.current);
@@ -187,9 +202,23 @@ export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn
     };
   }, [apps, active, generation]);
 
+  // Listens on every source tab: a return while another one shows is asked about once `active` is true again.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const [id, answer] of Object.entries(known.current)) {
+        if (answer !== 'error' && answer.length > 0) stale.current.add(Number(id));
+      }
+      if (stale.current.size > 0) setGeneration((g) => g + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
   const invalidate = useCallback((id: number) => {
     versions.current = { ...versions.current, [id]: (versions.current[id] ?? 0) + 1 };
     inFlight.current.delete(id);
+    stale.current.delete(id); // no old answer left to fall back on: a failure must show
     const rest = { ...known.current };
     delete rest[id];
     known.current = rest;
@@ -197,9 +226,15 @@ export function useUsedIn(apps: Application[] | null, active: boolean): { usedIn
     setGeneration((g) => g + 1);
   }, []);
 
+  const retry = useCallback(() => {
+    known.current = Object.fromEntries(Object.entries(known.current).filter(([, answer]) => answer !== 'error'));
+    setAnswers(known.current);
+    setGeneration((g) => g + 1);
+  }, []);
+
   const usedIn: UsedIn = {};
   for (const a of apps ?? []) usedIn[a.id] = a.deletionProhibited === false ? [] : answers[a.id];
-  return { usedIn, invalidate };
+  return { usedIn, invalidate, retry };
 }
 
 /** "41.0 MB" (1 decimal under 100, none above). */

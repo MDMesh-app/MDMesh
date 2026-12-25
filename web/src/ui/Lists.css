@@ -83,12 +83,11 @@
   background: var(--idle-soft);
   color: var(--idle-ink);
 }
+/* The line wraps in full: who, what and why are what the feed is for. */
 .v2 .v2-activity__text {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-activity__who {
   font-weight: var(--weight-medium);

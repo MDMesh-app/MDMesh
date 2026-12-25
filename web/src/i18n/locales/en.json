@@ -2,6 +2,12 @@
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
+  "api.error.configurationNotFound": {
+    "defaultMessage": "The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page."
+  },
+  "api.error.defaultCodes": {
+    "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
+  },
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
   },
@@ -13,6 +19,18 @@
   },
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
+  },
+  "api.error.refused": {
+    "defaultMessage": "The server turned the request down."
+  },
+  "api.error.unknownKey": {
+    "defaultMessage": "The server couldn’t do this."
+  },
+  "api.error.unreachable": {
+    "defaultMessage": "The server can’t be reached."
+  },
+  "api.error.unreadable": {
+    "defaultMessage": "The server’s answer couldn’t be read."
   },
   "app.notFound.empty": {
     "defaultMessage": "No page here"
@@ -26,6 +44,21 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "apps.custom.error.file": {
+    "defaultMessage": "Choose an APK or a split bundle first."
+  },
+  "apps.custom.error.link": {
+    "defaultMessage": "Enter the link to the APK."
+  },
+  "apps.custom.error.package": {
+    "defaultMessage": "Enter the package name."
+  },
+  "apps.custom.upload.reading": {
+    "defaultMessage": "Reading {name}"
+  },
+  "apps.custom.upload.sending": {
+    "defaultMessage": "Uploading {name}"
   },
   "apps.deploy.added": {
     "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
@@ -46,13 +79,40 @@
     "defaultMessage": "Not part of a configuration: a kiosk won’t show it, and new or reset devices won’t get it."
   },
   "apps.deploy.pending": {
-    "defaultMessage": "Deploying…"
+    "defaultMessage": "Deploying"
   },
   "apps.deploy.version": {
     "defaultMessage": "· version {name}"
   },
+  "apps.library.remove.usedIn": {
+    "defaultMessage": "Used in {names}: remove it there first",
+    "description": "A disabled menu item in place of Remove from library; names are one or two configurations"
+  },
+  "apps.library.remove.usedInCount": {
+    "defaultMessage": "Used in {count, plural, one {# configuration} other {# configurations}}: remove it there first",
+    "description": "A disabled menu item in place of Remove from library"
+  },
   "apps.library.sha.invalid": {
     "defaultMessage": "Enter the 64-character hexadecimal checksum."
+  },
+  "apps.library.usedIn.failed": {
+    "defaultMessage": "which configurations use these apps"
+  },
+  "auth.signIn.localhostNotKept": {
+    "defaultMessage": "This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
+  },
+  "auth.signIn.needsHttps": {
+    "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
+  },
+  "configEditor.apps.actionColumn": {
+    "defaultMessage": "On devices"
+  },
+  "configEditor.apps.controlName": {
+    "defaultMessage": "{column}, {app}",
+    "description": "The name of a control in an app's row: its column header, then the app, e.g. \"On devices, Chrome\"."
+  },
+  "configEditor.apps.kioskColumn": {
+    "defaultMessage": "Show in kiosk"
   },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
@@ -102,11 +162,59 @@
   "configuration.saved.reach": {
     "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
   },
+  "configurations.delete.codes": {
+    "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
+  },
+  "configurations.delete.codes.ask": {
+    "defaultMessage": "Someone who can enroll devices can stop them on Enroll."
+  },
+  "configurations.delete.codes.stop": {
+    "defaultMessage": "Stop these codes"
+  },
+  "configurations.delete.deleting": {
+    "defaultMessage": "Deleting"
+  },
+  "configurations.delete.devices.link": {
+    "defaultMessage": "Show them on Devices"
+  },
+  "configurations.delete.newDevices": {
+    "defaultMessage": "New devices get this configuration, so the server will refuse to delete it."
+  },
+  "configurations.delete.newDevices.ask": {
+    "defaultMessage": "Someone with Settings access can change it."
+  },
+  "configurations.delete.newDevices.choose": {
+    "defaultMessage": "Configuration for new devices"
+  },
+  "configurations.delete.newDevices.none": {
+    "defaultMessage": "None (codes must name a configuration)"
+  },
+  "configurations.delete.newDevices.onlyOne": {
+    "defaultMessage": "It is the only configuration: set Configuration for new devices to None, or create another configuration first."
+  },
+  "configurations.delete.refused.codes": {
+    "defaultMessage": "Enrollment codes that still work enroll devices into it. Stop them on Enroll with another configuration chosen there, or wait until they expire."
+  },
+  "configurations.delete.refused.devices": {
+    "defaultMessage": "Devices still use this configuration."
+  },
+  "configurations.delete.refused.newDevices": {
+    "defaultMessage": "It is the configuration for new devices. Choose another one first."
+  },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
   "configurations.subtitle": {
     "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
+  },
+  "connection.down": {
+    "defaultMessage": "Can’t reach the server."
+  },
+  "connection.down.retry": {
+    "defaultMessage": "The console keeps trying."
+  },
+  "connection.down.since": {
+    "defaultMessage": "It last answered {when}."
   },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
@@ -216,6 +324,27 @@
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
   },
+  "devices.filter.on": {
+    "defaultMessage": "{count} on"
+  },
+  "devices.filter.sortedBy": {
+    "defaultMessage": "sorted by {sort}"
+  },
+  "devices.sort.otherColumn": {
+    "defaultMessage": "Another column"
+  },
+  "devices.sort.reversed": {
+    "defaultMessage": "{sort}, reversed"
+  },
+  "enroll.config.noServerDefault": {
+    "defaultMessage": "No server default"
+  },
+  "enroll.config.serverDefault": {
+    "defaultMessage": "Server default: {name}"
+  },
+  "enroll.config.serverSetting": {
+    "defaultMessage": "Use the server default"
+  },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"
   },
@@ -223,7 +352,7 @@
     "defaultMessage": "Setup"
   },
   "enroll.setup.loading": {
-    "defaultMessage": "Loading the configurations…"
+    "defaultMessage": "Loading the configurations"
   },
   "enroll.setup.mobileData": {
     "defaultMessage": "mobile data"
@@ -252,9 +381,15 @@
   "enroll.setup.wifiLeftOut": {
     "defaultMessage": "{count, plural, one {# Wi-Fi entry left out} other {# Wi-Fi entries left out}}: Wi-Fi comes from this page (and the configuration's setup Wi-Fi)"
   },
+  "enroll.token.noDefault": {
+    "defaultMessage": "This server has no configuration for new devices. Choose a configuration above, or set one on Settings."
+  },
   "enroll.wifi.securityHelp": {
     "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
     "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
+  },
+  "errorState.waiting": {
+    "defaultMessage": "Couldn’t load {thing}. It loads once the server answers."
   },
   "kiosk.custom.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
@@ -267,6 +402,45 @@
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
+  },
+  "settings.newDevices.clear": {
+    "defaultMessage": "Clear and stop these codes"
+  },
+  "settings.newDevices.clear.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "settings.newDevices.clear.codes": {
+    "defaultMessage": "{codes, plural, one {# live code uses} other {# live codes use}} the server default and will stop working."
+  },
+  "settings.newDevices.clear.title": {
+    "defaultMessage": "Clear the configuration for new devices?"
+  },
+  "settings.newDevices.failed": {
+    "defaultMessage": "Couldn’t load it."
+  },
+  "settings.newDevices.help": {
+    "defaultMessage": "Codes made with the server default on Enroll, including ones already shared, enroll into this."
+  },
+  "settings.newDevices.label": {
+    "defaultMessage": "Configuration for new devices"
+  },
+  "settings.newDevices.none": {
+    "defaultMessage": "None (codes must name a configuration)"
+  },
+  "settings.newDevices.oldPick": {
+    "defaultMessage": "This browser used to pre-select {name} on Enroll."
+  },
+  "settings.newDevices.oldPick.dismiss": {
+    "defaultMessage": "Dismiss"
+  },
+  "settings.newDevices.oldPick.use": {
+    "defaultMessage": "Use {name} for new devices"
+  },
+  "settings.newDevices.retry": {
+    "defaultMessage": "Retry"
+  },
+  "settings.newDevices.several": {
+    "defaultMessage": "An install with several customers has none: codes must name a configuration."
   },
   "settings.server.updatesFromConsole": {
     "defaultMessage": "From the console (Docker)"
@@ -289,6 +463,48 @@
   },
   "settings.updates.oldUpdater": {
     "defaultMessage": "This install runs an updater from before 0.7.0, and updates don’t move it to newer versions. Move it once by hand: <link>Updating from 0.6.x</link>."
+  },
+  "settings.updates.plan.backup": {
+    "defaultMessage": "Database backed up first"
+  },
+  "settings.updates.plan.devices": {
+    "defaultMessage": "Devices keep working and reconnect"
+  },
+  "settings.updates.plan.downtime": {
+    "defaultMessage": "Takes about 2 minutes, offline for part of it"
+  },
+  "settings.updates.plan.keep": {
+    "defaultMessage": "Keep this"
+  },
+  "settings.updates.plan.notes": {
+    "defaultMessage": "Full release notes ↗"
+  },
+  "settings.updates.plan.now": {
+    "defaultMessage": "Right now"
+  },
+  "settings.updates.plan.recovery": {
+    "defaultMessage": "If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell."
+  },
+  "settings.updates.plan.recoveryLabel": {
+    "defaultMessage": "Recovery address"
+  },
+  "settings.updates.plan.rollback": {
+    "defaultMessage": "Rolls back on its own if it fails"
+  },
+  "settings.updates.plan.rollout": {
+    "defaultMessage": "Agent rollout"
+  },
+  "settings.updates.plan.rolloutValue": {
+    "defaultMessage": "{version}, {stage, select, canary {Canary} other {Everyone else}} stage"
+  },
+  "settings.updates.plan.security": {
+    "defaultMessage": "Security"
+  },
+  "settings.updates.plan.securityValue": {
+    "defaultMessage": "Also brings {count, plural, one {security release} other {security releases}} {versions}"
+  },
+  "settings.updates.plan.version": {
+    "defaultMessage": "Version"
   },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
@@ -322,6 +538,9 @@
   },
   "ui.discard.keep": {
     "defaultMessage": "Keep editing"
+  },
+  "ui.fileDrop.cancel": {
+    "defaultMessage": "Cancel"
   },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"

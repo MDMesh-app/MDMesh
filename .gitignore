@@ -1,6 +1,8 @@
 # Derived from Headwind MDM (Apache-2.0); modified by the MDMesh contributors.
 # maven target dir
 target
+# CI's Maven repository for the server image build (.github/actions/server-m2)
+.server-m2
 
 # idea 
 *.iml

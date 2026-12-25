@@ -1,5 +1,5 @@
 import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
-import { ApiError, apiClient } from './client';
+import { ApiError, apiClient, isUnreachable } from './client';
 import { apiErrorText } from './errorText';
 
 // Queue a command for a device (agent v1 contract):
@@ -90,11 +90,12 @@ export function capabilityWaitText(intl: IntlShape, count?: number): string {
 }
 
 /**
- * Whether a failed request may still have been carried out: no answer came back, or a server or proxy failure (5xx)
- * that can come after the server queued it. A refusal the server answered (its ERROR reply, a 4xx) queued nothing.
+ * Whether a failed request may still have been carried out: the server couldn't be reached by the time the answer
+ * came (no answer, a proxy's 5xx or the recovery page), or a server failure (5xx) that can come after it queued it. A
+ * refusal the server answered (its ERROR reply, a 4xx) queued nothing.
  */
 export const mayHaveBeenQueued = (e: unknown): boolean =>
-  e instanceof ApiError && (e.httpStatus === 0 || e.httpStatus >= 500);
+  isUnreachable(e) || (e instanceof ApiError && e.httpStatus >= 500);
 
 const bulkToastMessages = defineMessages<{ nothingQueued: { action: string } }>({
   nothingQueued: { id: 'devices.bulk.nothingQueued', defaultMessage: '{action}: nothing queued' },

@@ -3,14 +3,21 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forceSync } from '../api/commands';
+import { forceSync, getDeviceState, type DeviceState } from '../api/commands';
 import type { ConfigStatus } from '../api/configSync';
 import { IntlRoot } from '../i18n/IntlRoot';
 import { ToastProvider } from '../ui/toast';
-import { CHECKED_IN_MS, SYNC_WAIT_MS, useSyncNow, useSyncProgress, type SyncSeen } from './useSyncNow';
+import { CHECKED_IN_MS, CLICK_READ_MS, SYNC_WAIT_MS, useSyncNow, useSyncProgress, type SyncSeen } from './useSyncNow';
 
-vi.mock('../api/commands', async (original) => ({ ...(await original<typeof import('../api/commands')>()), forceSync: vi.fn() }));
+vi.mock('../api/commands', async (original) => ({
+  ...(await original<typeof import('../api/commands')>()),
+  forceSync: vi.fn(),
+  getDeviceState: vi.fn(),
+}));
 const sync = vi.mocked(forceSync);
+/** The state as the server has it, read at the click. */
+const read = vi.mocked(getDeviceState);
+const state = (updatedAt: number) => ({ updatedAt }) as DeviceState;
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <IntlRoot>
@@ -32,17 +39,21 @@ function setup(seen: SyncSeen) {
   return { ...view, kick, start, stage: () => view.result.current.stage };
 }
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  read.mockResolvedValue(state(1_000));
+});
 afterEach(() => {
   vi.useRealTimers();
   sync.mockReset();
+  read.mockReset();
 });
 
 describe('useSyncProgress', () => {
   it('walks Sending, Waiting, Checked in, Applying, then rests', async () => {
     let answer: (v: { connected: boolean }) => void = () => {};
     sync.mockReturnValue(new Promise((r) => (answer = r)));
-    const seen: SyncSeen = { loaded: true, updatedAt: 1_000, config: inSync };
+    const seen: SyncSeen = { updatedAt: 1_000, config: inSync };
     const { stage, rerender, kick, result } = setup(seen);
 
     let started!: Promise<void>;
@@ -60,13 +71,15 @@ describe('useSyncProgress', () => {
     rerender({ ...seen });
     expect(stage()).toBe('waiting');
 
-    // The device checked in: a later updatedAt than the one seen at the click, with a configuration on its way.
-    rerender({ loaded: true, updatedAt: 2_000, config: applying });
+    // The device checked in: a later updatedAt than the one read at the click, with a configuration on its way.
+    rerender({ updatedAt: 2_000, config: applying });
     expect(stage()).toBe('checkedIn');
     expect(result.current.label('checkedIn')).toBe('Checked in');
+    // Another look: the round that found the check-in may have read the configuration before it.
+    expect(kick).toHaveBeenCalledTimes(2);
     act(() => vi.advanceTimersByTime(CHECKED_IN_MS));
     expect(stage()).toBe('applying');
-    rerender({ loaded: true, updatedAt: 2_000, config: inSync });
+    rerender({ updatedAt: 2_000, config: inSync });
     expect(stage()).toBeNull();
     // The page's own button showed each stage: no toast.
     expect(toasts()).toEqual([]);
@@ -74,30 +87,117 @@ describe('useSyncProgress', () => {
 
   it('compares check-ins with each other, not with the browser’s clock', async () => {
     sync.mockResolvedValue({ connected: true });
+    read.mockResolvedValue(state(5));
     // Server times far behind this browser's Date.now(): a clock-based check would never see the check-in.
-    const { start, stage, rerender } = setup({ loaded: true, updatedAt: 5, config: inSync });
+    const { start, stage, rerender } = setup({ updatedAt: 5, config: inSync });
     await start();
-    rerender({ loaded: true, updatedAt: 6, config: inSync });
+    rerender({ updatedAt: 6, config: inSync });
     expect(stage()).toBe('checkedIn');
     act(() => vi.advanceTimersByTime(CHECKED_IN_MS));
     // Nothing to apply: done after the tick.
     expect(stage()).toBeNull();
   });
 
-  it('takes the first state read as the one before, when it hadn’t loaded at the click', async () => {
+  it('doesn’t take the page’s first state read for the answer, when it hadn’t loaded at the click', async () => {
     sync.mockResolvedValue({ connected: true });
-    const { start, stage, rerender } = setup({ loaded: false, updatedAt: undefined, config: null });
+    const { start, stage, rerender } = setup({ updatedAt: undefined, config: null });
     await start();
     // The state's first answer is an old check-in, not the device's reply.
-    rerender({ loaded: true, updatedAt: 1_000, config: null });
+    rerender({ updatedAt: 1_000, config: null });
     expect(stage()).toBe('waiting');
-    rerender({ loaded: true, updatedAt: 1_500, config: null });
+    rerender({ updatedAt: 1_500, config: null });
+    expect(stage()).toBe('checkedIn');
+  });
+
+  it('doesn’t count a check-in from before the click that the page hadn’t read yet', async () => {
+    sync.mockResolvedValue({ connected: true });
+    // The page's last poll saw 1 000; the device has checked in since, before the click.
+    read.mockResolvedValue(state(1_800));
+    const { start, stage, rerender } = setup({ updatedAt: 1_000, config: inSync });
+    await start();
+    rerender({ updatedAt: 1_800, config: inSync });
+    expect(stage()).toBe('waiting');
+    act(() => vi.advanceTimersByTime(SYNC_WAIT_MS + 2_000));
+    expect(stage()).toBeNull();
+    expect(toasts()).toEqual(['No check-in yetWH-1 didn’t check in within a minute. It syncs at its next check-in.']);
+  });
+
+  it('reads the state before it wakes the device, so the answer is never taken for the one before', async () => {
+    let answer!: (s: DeviceState) => void;
+    read.mockReturnValue(new Promise((r) => (answer = r)));
+    sync.mockResolvedValue({ connected: true });
+    const { result, stage } = setup({ updatedAt: 1_000, config: inSync });
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.start();
+    });
+    expect(stage()).toBe('sending');
+    expect(sync).not.toHaveBeenCalled();
+    await act(async () => {
+      answer(state(1_000));
+      await started;
+    });
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(stage()).toBe('waiting');
+  });
+
+  it.each([
+    ['fails', () => read.mockRejectedValue(new Error('no answer'))],
+    ['is slow', () => read.mockReturnValue(new Promise((r) => setTimeout(r, 2 * CLICK_READ_MS, state(1_000))))],
+  ])('when the read at the click %s, wakes the device and says only that', async (_what, reads) => {
+    sync.mockResolvedValue({ connected: true });
+    reads();
+    const { result, stage, rerender } = setup({ updatedAt: 1_000, config: inSync });
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.start();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CLICK_READ_MS);
+      await started;
+    });
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(stage()).toBeNull();
+    expect(toasts()).toEqual(['Sync requestedWH-1 checks in now.']);
+    // A newer check-in may be from before the click: nothing is claimed, now, once the slow read is in, or at the minute.
+    rerender({ updatedAt: 1_800, config: inSync });
+    expect(stage()).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SYNC_WAIT_MS + 2_000 - CLICK_READ_MS)));
+    expect(stage()).toBeNull();
+    expect(toasts().join()).not.toMatch(/No check-in yet/);
+  });
+
+  it('a second click waits for a check-in of its own, whatever the first one’s read then says', async () => {
+    sync.mockResolvedValue({ connected: true });
+    let first!: (s: DeviceState) => void;
+    read.mockReturnValueOnce(new Promise((r) => (first = r))).mockResolvedValueOnce(state(1_800));
+    const { result, start, stage, rerender } = setup({ updatedAt: 1_000, config: inSync });
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.start();
+    });
+    await start();
+    await act(async () => {
+      first(state(1_000));
+      await started;
+    });
+    rerender({ updatedAt: 1_800, config: inSync });
+    expect(stage()).toBe('waiting');
+    rerender({ updatedAt: 2_500, config: inSync });
+    expect(stage()).toBe('checkedIn');
+    act(() => vi.advanceTimersByTime(CHECKED_IN_MS));
+
+    // Clicked again after an answer: that answer is now the one before.
+    read.mockResolvedValue(state(2_500));
+    await start();
+    expect(stage()).toBe('waiting');
+    rerender({ updatedAt: 3_000, config: inSync });
     expect(stage()).toBe('checkedIn');
   });
 
   it('after a minute with no check-in, says so and stops', async () => {
     sync.mockResolvedValue({ connected: true });
-    const { start, stage, kick } = setup({ loaded: true, updatedAt: 1_000, config: inSync });
+    const { start, stage, kick } = setup({ updatedAt: 1_000, config: inSync });
     await start();
     act(() => vi.advanceTimersByTime(2_000));
     // One early look: the poll runs again soon after the wake.
@@ -114,13 +214,13 @@ describe('useSyncProgress', () => {
 
   it('in a tab that stopped polling, finds the check-in with its last look instead of saying there was none', async () => {
     sync.mockResolvedValue({ connected: true });
-    const { start, stage, kick, rerender } = setup({ loaded: true, updatedAt: 1_000, config: inSync });
+    const { start, stage, kick, rerender } = setup({ updatedAt: 1_000, config: inSync });
     await start();
     // Hidden: the page reads nothing more, though the device checked in seconds after the click.
     act(() => vi.advanceTimersByTime(SYNC_WAIT_MS));
     expect(kick).toHaveBeenCalledTimes(3);
     // The last look's answer: the check-in.
-    rerender({ loaded: true, updatedAt: 2_000, config: inSync });
+    rerender({ updatedAt: 2_000, config: inSync });
     expect(stage()).toBe('checkedIn');
     act(() => vi.advanceTimersByTime(SYNC_WAIT_MS));
     expect(stage()).toBeNull();
@@ -129,9 +229,9 @@ describe('useSyncProgress', () => {
 
   it('a check-in ends the wait: no "No check-in yet" a minute after the click', async () => {
     sync.mockResolvedValue({ connected: true });
-    const { start, stage, rerender } = setup({ loaded: true, updatedAt: 1_000, config: inSync });
+    const { start, stage, rerender } = setup({ updatedAt: 1_000, config: inSync });
     await start();
-    rerender({ loaded: true, updatedAt: 2_000, config: inSync });
+    rerender({ updatedAt: 2_000, config: inSync });
     act(() => vi.advanceTimersByTime(2 * SYNC_WAIT_MS));
     expect(stage()).toBeNull();
     expect(toasts()).toEqual([]);
@@ -140,7 +240,7 @@ describe('useSyncProgress', () => {
   it('forgets a request still out when the page moves to another device', async () => {
     let answer!: (r: { connected: boolean }) => void;
     sync.mockReturnValue(new Promise((r) => (answer = r)));
-    const seen: SyncSeen = { loaded: true, updatedAt: 1_000, config: inSync };
+    const seen: SyncSeen = { updatedAt: 1_000, config: inSync };
     const { result, rerender } = renderHook(({ number }: { number: string }) => useSyncProgress(number, seen, vi.fn()), {
       wrapper,
       initialProps: { number: 'WH-1' },
@@ -162,7 +262,7 @@ describe('useSyncProgress', () => {
 
   it('does not wait for a device the wake can’t reach', async () => {
     sync.mockResolvedValue({ connected: false });
-    const { start, stage } = setup({ loaded: true, updatedAt: 1_000, config: inSync });
+    const { start, stage } = setup({ updatedAt: 1_000, config: inSync });
     await start();
     expect(stage()).toBeNull();
     expect(toasts()).toEqual(['WH-1 isn’t connected right nowIt syncs at its next check-in.']);
@@ -170,9 +270,9 @@ describe('useSyncProgress', () => {
 
   it('stops showing Applying after a minute, when the device never finishes', async () => {
     sync.mockResolvedValue({ connected: true });
-    const { start, stage, rerender } = setup({ loaded: true, updatedAt: 1_000, config: applying });
+    const { start, stage, rerender } = setup({ updatedAt: 1_000, config: applying });
     await start();
-    rerender({ loaded: true, updatedAt: 2_000, config: applying });
+    rerender({ updatedAt: 2_000, config: applying });
     act(() => vi.advanceTimersByTime(CHECKED_IN_MS));
     expect(stage()).toBe('applying');
     act(() => vi.advanceTimersByTime(SYNC_WAIT_MS));

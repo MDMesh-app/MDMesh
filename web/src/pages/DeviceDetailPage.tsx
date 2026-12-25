@@ -665,7 +665,7 @@ export function DeviceDetailPage() {
 
   /* ---- actions ---- */
   // Sync now walks what really happens: the request, the device's check-in, then the configuration it was sent.
-  const sync = useSyncProgress(number, { loaded: dsLoaded, updatedAt: ds?.updatedAt, config: cfgStatus }, refresh);
+  const sync = useSyncProgress(number, { updatedAt: ds?.updatedAt, config: cfgStatus }, refresh);
   async function syncNow() {
     // Commands wait while the request is out (it wakes the device for them too); the wait after it is Sync now's own.
     setBusy(true);

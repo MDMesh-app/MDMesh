@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
-import { forceSync, type Reach } from '../api/commands';
+import { forceSync, getDeviceState, type Reach } from '../api/commands';
 import { isApplying, type ConfigStatus } from '../api/configSync';
 import { apiErrorText } from '../api/errorText';
 import { useToast } from '../ui/toast';
@@ -17,6 +17,8 @@ export const SYNC_WAIT_MS = 60_000;
 export const CHECKED_IN_MS = 1_500;
 /** When the page looks again in a wait (a woken device checks in within a second or two), and again before giving up. */
 const EARLY_LOOK_MS = 2_000;
+/** How long the wake waits for the state read at the click. */
+export const CLICK_READ_MS = 2_000;
 
 /** Where a sync from a device's page is: the request, the wait for the check-in, its tick, the configuration. */
 export type SyncStage = 'sending' | 'waiting' | 'checkedIn' | 'applying';
@@ -80,9 +82,7 @@ export function useSyncNow(): SyncNow {
 
 /** What a device's page has read about the device (from its own poll). */
 export interface SyncSeen {
-  /** The state poll has answered once. */
-  loaded: boolean;
-  /** When the device last checked in with its state (server time), or null before its first. */
+  /** When the device last checked in with its state (server time): none before its first, or before the poll has answered. */
   updatedAt: number | null | undefined;
   config: ConfigStatus | null;
 }
@@ -95,6 +95,19 @@ export interface SyncProgress {
 }
 
 /**
+ * The device's last check-in as the server has it now, or null before its first. undefined when the read fails or takes
+ * longer than [CLICK_READ_MS], so it isn't known.
+ */
+function lastCheckIn(number: string): Promise<number | null | undefined> {
+  return new Promise((resolve) => {
+    const late = setTimeout(resolve, CLICK_READ_MS, undefined);
+    getDeviceState(number)
+      .then((s) => resolve(s?.updatedAt ?? null), () => resolve(undefined))
+      .finally(() => clearTimeout(late));
+  });
+}
+
+/**
  * Sync now on a device's page: sends the wake, then (when the device holds a connection) waits for its check-in,
  * shows "Checked in", and "Applying" while a configuration it was sent is pending. Each wait gives up after
  * [SYNC_WAIT_MS]; the check-in's after one more look, with a toast. `kick` runs the page's poll now.
@@ -104,9 +117,10 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
   const toast = useToast();
   const { sync } = useSyncNow();
   const [stage, setStage] = useState<SyncStage | null>(null);
-  // The check-in the page had seen at the click: a later one is the device's answer. Server times compared with each
-  // other, so the browser's clock doesn't matter. undefined: the state hadn't loaded, so the first one read is it.
-  const before = useRef<number | null | undefined>(undefined);
+  // The device's last check-in as read at the click: a later one came after the click. What the page's poll had read
+  // won't do, since a check-in from just before the click may not be in it yet. Server times compared with each other,
+  // so the browser's clock doesn't matter.
+  const before = useRef<number | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -117,25 +131,25 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
   async function start() {
     if (!number) return;
     const mine = ++seq.current;
-    before.current = seen.loaded ? (seen.updatedAt ?? null) : undefined;
     setStage('sending');
-    const reach = await sync(number, { followed: true });
+    // Read before the wake goes out: a read after it could already hold the device's answer. Without one, no later
+    // check-in can be told from an earlier one, so there is nothing to follow: the "Sync requested" toast says it all.
+    const last = await lastCheckIn(number);
+    const followed = last !== undefined;
+    const reach = await sync(number, { followed });
     if (mine !== seq.current) return;
+    if (followed) before.current = last;
     kick();
     // Only a wake that reaches the device has a check-in to wait for. Not connected: the toast says it syncs at its
     // next check-in. A server too old to say: the "Sync requested" toast, as before.
-    setStage(reach?.connected ? 'waiting' : null);
+    setStage(followed && reach?.connected ? 'waiting' : null);
   }
 
-  const { loaded, updatedAt, config } = seen;
+  const { updatedAt, config } = seen;
   useEffect(() => {
-    if (stage !== 'waiting' || !loaded) return;
-    if (before.current === undefined) {
-      before.current = updatedAt ?? null;
-      return;
-    }
-    if (updatedAt != null && (before.current == null || updatedAt > before.current)) setStage('checkedIn');
-  }, [stage, loaded, updatedAt]);
+    if (stage !== 'waiting' || updatedAt == null) return;
+    if (before.current == null || updatedAt > before.current) setStage('checkedIn');
+  }, [stage, updatedAt]);
 
   const applying = isApplying(config);
   const applyingNow = useRef(applying);
@@ -159,7 +173,9 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
         }, SYNC_WAIT_MS + EARLY_LOOK_MS),
       );
     } else if (stage === 'checkedIn') {
-      // Then "Applying" while the configuration the check-in delivered is pending, else done.
+      // Then "Applying" while the configuration the check-in delivered is pending, else done. A fresh look first: the
+      // round that found the check-in may have read the configuration before it.
+      kick();
       timers.push(setTimeout(() => setStage(applyingNow.current ? 'applying' : null), CHECKED_IN_MS));
     } else {
       timers.push(setTimeout(() => setStage(null), SYNC_WAIT_MS));

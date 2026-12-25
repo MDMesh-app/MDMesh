@@ -42,7 +42,7 @@
 #                 replaced by the guest's repository after a converged install, which also writes <dir>.t2-saved
 #                 (CI keeps the directory with actions/cache, so a warm guest rarely needs Maven Central).
 #                 Best-effort both ways (tests/native/lib/host.sh)
-#   T2_M2_SAVE=0  with T2_M2_REPO: seed, but never save (CI: the directory came from an exact cache hit)
+#   T2_M2_SAVE=0  with T2_M2_REPO: seed, but never save (CI: off main, or after an exact cache hit)
 #   T2_STRICT=1   build an upgrade's image without the workarounds its from-ref installer needs
 #                 (see tests/native/Dockerfile, layer 3)
 #   T2_HTTP_PORT  the port given to the installer (default 9090); T2_BASE_URL its public URL (default http://mdm.t2.test:<port>)

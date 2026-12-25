@@ -133,7 +133,7 @@ start_container() {
 # written, for the next run (CI keeps the directory with actions/cache, so a warm guest rarely needs Maven Central).
 # Copied with `docker cp`, never mounted; the kill-point containers inherit it from the snapshot. Both directions are
 # best-effort: a seed that fails leaves the guest to download everything, and a save that fails leaves the directory
-# as it was, without the marker. T2_M2_SAVE=0 seeds but never saves (CI: the directory came from an exact cache hit).
+# as it was, without the marker. T2_M2_SAVE=0 seeds but never saves (CI: off main, or after an exact cache hit).
 M2_GUEST=/root/.m2/repository
 M2_SEEDED=""; M2_SAVED=""
 m2_seed() {

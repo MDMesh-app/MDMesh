@@ -190,7 +190,7 @@ expect "marker" "$(marker)" yes
 expect "no scratch siblings" "$(siblings)" ""
 show_log "$f0"
 
-# 8. T2_M2_SAVE=0 (CI: an exact cache hit): seeded, never saved, and a stale marker is removed.
+# 8. T2_M2_SAVE=0 (CI: off main, or an exact cache hit): seeded, never saved, and a stale marker is removed.
 f0=$FAILS; mkdir -p "$WORK/save-off"; touch "$WORK/save-off/cache.t2-saved"
 run_case save-off T2_M2_SAVE=0
 expect "rc" "$RC" 0

@@ -24,6 +24,7 @@ contains four cooperating planes plus shared protocol and docs.
 │                                                      #   and, for operators, pg-upgrade-18.sh (a Docker install's one-time PostgreSQL 14 → 18 move)
 ├── tests/native/                                      # T2 rig: native install/upgrade in throwaway systemd containers
 ├── tests/installer-answers/                           # T0: install/options.json against the installers (dry runs only)
+├── tests/lib/                                         # Helpers the suites share: command stubs, Ubuntu mirrors, at-once.sh (runs suites at the same time)
 ├── docs/adr/                                          # Architecture Decision Records (one-way-door choices)
 ├── docs/icons/                                        # Icons the README uses, from Lucide (LICENSE; credited in NOTICE)
 └── docker/  docker-compose*.yml                       # Docker stack; dev = docker-compose.dev.yml overlay + docker/dev.env (docs/DEV.md)

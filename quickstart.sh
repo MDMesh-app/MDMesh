@@ -151,7 +151,7 @@ mdm_sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 # The BASE_URL rule of install/lib/url.sh (see there for what it accepts and why it is an allowlist). A verbatim copy
 # of the functions between the markers, not a download: this script may be newer than the release it installs
 # (MDMESH_VERSION, or a copy from main) and fetches install/lib from that release, which may predate url.sh (see db.sh
-# below). CI (t0-fast, edge entry) fails if the copies differ.
+# below). CI (t0-fast, edge-host) fails if the copies differ.
 # >>> url.sh functions (quickstart.sh keeps a verbatim copy) >>>
 # The character sets, spelled out: a range such as [A-Za-z0-9] follows the locale's collation, and under en_US.UTF-8
 # bash matches thousands of non-ASCII letters with it (https://ｅxample.com would pass).
@@ -272,7 +272,7 @@ mdm_check_host() {
 # <<< url.sh functions <<<
 
 # Answers given in advance (see install/lib/answers.sh and install/options.json): a verbatim copy of the functions
-# between the markers, for the same reason as url.sh's above. CI (t0-fast, edge entry) fails if the copies differ.
+# between the markers, for the same reason as url.sh's above. CI (t0-fast, edge-host) fails if the copies differ.
 # >>> answers.sh functions (quickstart.sh keeps a verbatim copy) >>>
 # The keys an answers file may set: every answer and setting in install/options.json (CI checks the two match).
 _MDM_ANSWER_KEYS=" MDMESH_MODE MDMESH_REPO MDMESH_IMAGE_OWNER MDMESH_HOST MDMESH_TUNNEL_TOKEN MDMESH_ACME_EMAIL MDMESH_BIND MDMESH_TRUSTED_PROXIES MDMESH_BASE_URL MDMESH_HTTP_PORT MDMESH_REPLACE_DATA MDMESH_ASSUME_YES MDMESH_DIR MDMESH_VERSION MDMESH_RELEASE_PUBKEY MDMESH_ORIGIN_TLS MDMESH_ALLOW_HTTP MDMESH_NONINTERACTIVE MDMESH_DRY_RUN "
@@ -587,7 +587,7 @@ mdm_plan_row() { printf '  %-13s %-32s [%s]\n' "$1" "$2" "$3"; }
 # <<< answers.sh functions <<<
 
 # The hosting modes (install/lib/modes.sh): a verbatim copy of the functions between the markers, for the same reason as
-# url.sh's above. CI (t0-fast, edge entry) fails if the copies differ.
+# url.sh's above. CI (t0-fast, edge-host) fails if the copies differ.
 # >>> modes.sh functions (quickstart.sh keeps a verbatim copy) >>>
 # number|name|menu label|who should pick it
 _MDM_MODES='1|tunnel|Cloudflare Tunnel|easiest: no ports to open (domain on Cloudflare)

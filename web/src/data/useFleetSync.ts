@@ -1,12 +1,12 @@
 // Fleet presence + configuration-sync state for a device list (the Devices list, table and cards), on the shared
-// fleet health rules (fleetHealth.ts). It mirrors the the v0.3 console's DashboardPage probe:
+// fleet health rules (fleetHealth.ts). It mirrors the v0.3 console's DashboardPage probe:
 //   1. one GET agent/configurations/syncSummary;
 //   2. a configuration whose devices are all in sync (nothing out of sync, unsupported, never seen or deferred)
 //      makes every device in it "In sync" without asking per device;
 //   3. online devices in the other ("suspect") configurations are probed one request each, capped;
 //   4. rows on screen whose state is still unknown are probed too (bounded by the page size).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getConfigStatus, getSyncSummary, summarizeStatus, type ConfigStatus, type ConfigSyncSummary } from '../api/configSync';
+import { getConfigStatus, getSyncSummary, summarizeStatus, type ConfigStatus } from '../api/configSync';
 import type { DeviceView } from '../api/devices';
 import { isOnline } from './presence';
 import {
@@ -33,6 +33,8 @@ export interface FleetSync {
   presenceOf: (d: DeviceView, now: number) => Presence;
   /** How complete the attention picture is (see SyncCheck). */
   check: SyncCheck;
+  /** The answers for this list are still coming in, so a check that isn't complete may yet be. */
+  asking: boolean;
   /** Re-ask one device (after "Sync now"). */
   refresh: (d: DeviceView) => void;
 }
@@ -53,21 +55,27 @@ function summarize(d: DeviceView, s: ConfigStatus | null): SyncVerdict {
 }
 
 export function useFleetSync(devices: DeviceView[], loading: boolean, visible: DeviceView[]): FleetSync {
-  const [summary, setSummary] = useState<Map<number, ConfigSyncSummary> | 'pending' | 'failed'>('pending');
+  const [summary, setSummary] = useState<'pending' | 'failed' | 'answered'>('pending');
+  /** The last answer about each device, its own or its clean configuration's. */
   const [results, setResults] = useState<Record<number, Answer>>({});
   const [failed, setFailed] = useState<Record<number, true>>({});
-  /**
-   * Whether the picture of this list is still being asked for: the summary, then the suspect devices. 'first' has no
-   * earlier answer to go by; 'again' (a reload, a search) shows the last known ones until the new ones are in.
-   */
-  const [asking, setAsking] = useState<'first' | 'again' | false>('first');
+  /** The list whose answers are all in (the summary's, then the suspect devices'): any other is still being asked about. */
+  const [settled, setSettled] = useState<DeviceView[] | null>(null);
+  const asking = settled !== devices;
   const requested = useRef<Set<number>>(new Set());
   const generation = useRef(0);
   const onScreen = useRef(visible);
   onScreen.current = visible;
+  const last = useRef(results);
+  last.current = results;
+  /** Something was known of this list when it came (a reload, a search), to go by until the new answers are in. */
+  const again = useMemo(
+    () => devices.some((d) => d.configurationId != null && last.current[d.id]?.configurationId === d.configurationId),
+    [devices],
+  );
 
-  /** Asks about one device; its answer, or none, replaces what was known. */
-  const ask = useCallback((d: DeviceView): Promise<void> => {
+  /** Asks about one device. Its answer replaces what was known; so does none, unless `keep`. */
+  const ask = useCallback((d: DeviceView, keep = false): Promise<void> => {
     const gen = generation.current;
     return getConfigStatus(d.number).then(
       (s) => {
@@ -76,7 +84,7 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
         setResults((r) => ({ ...r, [d.id]: { configurationId, verdict: summarize(d, s) } }));
       },
       () => {
-        if (gen !== generation.current) return;
+        if (gen !== generation.current || keep) return;
         setResults(({ [d.id]: _stale, ...rest }) => rest);
         setFailed((f) => ({ ...f, [d.id]: true }));
       },
@@ -88,7 +96,7 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
     (list: DeviceView[]): Promise<unknown> => {
       const todo = list.filter((d) => d.configurationId != null && !requested.current.has(d.id));
       for (const d of todo) requested.current.add(d.id);
-      return Promise.all(todo.map(ask));
+      return Promise.all(todo.map((d) => ask(d)));
     },
     [ask],
   );
@@ -97,64 +105,54 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
     (d: DeviceView): SyncVerdict | undefined => {
       if (d.configurationId == null) return NO_CONFIGURATION;
       const r = results[d.id];
-      if (r && r.configurationId === d.configurationId) return r.verdict;
-      if (summary instanceof Map) {
-        const s = summary.get(d.configurationId);
-        if (s && isCleanSummary(s)) return IN_SYNC;
-      }
-      return undefined;
+      return r?.configurationId === d.configurationId ? r.verdict : undefined;
     },
-    [results, summary],
+    [results],
   );
-  const known = useRef({ devices, syncOf });
 
   // A new device list (load, search, bulk change) is asked about afresh. What was known of a device still in the same
   // configuration stands until its new answer, so the counts don't go blank, or healthy, on every reload. A layout
-  // effect: the old summary must not vouch, even for a frame, for a device this list shows in another configuration.
+  // effect: no frame shows the new list with the old list's check.
   useLayoutEffect(() => {
     if (loading) return;
     const gen = ++generation.current;
-    const last: Record<number, Answer> = {};
-    for (const d of known.current.devices) {
-      const verdict = known.current.syncOf(d);
-      if (verdict && d.configurationId != null) last[d.id] = { configurationId: d.configurationId, verdict };
-    }
-    const stands = devices.some((d) => d.configurationId != null && last[d.id]?.configurationId === d.configurationId);
     requested.current = new Set();
-    setResults(last);
     setFailed({});
     setSummary('pending');
-    setAsking(stands ? 'again' : 'first');
     getSyncSummary()
-      .then(async (list) => {
-        if (gen !== generation.current) return;
-        const m = new Map<number, ConfigSyncSummary>();
-        for (const s of list ?? []) m.set(s.configurationId, s);
-        const suspects = suspectDevices(devices, list ?? []).slice(0, ATTENTION_PROBE_CAP);
-        const clean = (d: DeviceView) => {
-          const s = d.configurationId != null ? m.get(d.configurationId) : undefined;
-          return s !== undefined && isCleanSummary(s);
-        };
-        const rows = onScreen.current.filter((d) => !clean(d));
-        // Only the devices asked again now keep their last answer: the summary speaks for the rest, or nothing does.
-        const again = new Set([...suspects, ...rows].map((d) => d.id));
-        setResults((r) => Object.fromEntries(Object.entries(r).filter(([id]) => again.has(Number(id)))));
-        setSummary(m);
-        const asked = probe(suspects);
-        void probe(rows);
-        await asked;
-        if (gen === generation.current) setAsking(false);
-      })
-      .catch(() => {
-        if (gen !== generation.current) return;
-        setResults({});
-        setSummary('failed');
-        setAsking(false);
+      .then(
+        (list) => {
+          if (gen !== generation.current) return;
+          const clean = new Set((list ?? []).filter(isCleanSummary).map((s) => s.configurationId));
+          const suspects = suspectDevices(devices, list ?? []).slice(0, ATTENTION_PROBE_CAP);
+          const rows = onScreen.current.filter((d) => d.configurationId != null && !clean.has(d.configurationId));
+          // Only the devices asked again now keep their last answer: the summary speaks for the rest, or nothing does.
+          const askedAgain = new Set([...suspects, ...rows].map((d) => d.id));
+          setResults((r) => {
+            const next = { ...r };
+            for (const { id, configurationId } of devices) {
+              if (configurationId != null && clean.has(configurationId)) next[id] = { configurationId, verdict: IN_SYNC };
+              else if (!askedAgain.has(id)) delete next[id];
+            }
+            return next;
+          });
+          setSummary('answered');
+          const asked = probe(suspects);
+          void probe(rows);
+          return asked;
+        },
+        () => {
+          if (gen !== generation.current) return;
+          // Nothing is known now; the rows on screen may still answer for themselves.
+          setResults({});
+          setSummary('failed');
+          return probe(onScreen.current);
+        },
+      )
+      .then(() => {
+        if (gen === generation.current) setSettled(devices);
       });
   }, [devices, loading, probe]);
-  useLayoutEffect(() => {
-    known.current = { devices, syncOf };
-  }, [devices, syncOf]);
 
   // Rows on screen with an unknown state are asked about once the summary has answered (or failed).
   const visibleKey = visible.map((d) => d.id).join(',');
@@ -174,23 +172,16 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
 
   const check: SyncCheck = useMemo(() => {
     if (loading && devices.length === 0) return 'pending';
-    if (!devices.some((d) => d.wipedAt == null && isOnline(d.lastUpdate) && syncOf(d) === undefined)) return 'complete';
-    if (asking === 'first') return 'pending';
-    return summary === 'failed' ? 'failed' : 'partial';
-  }, [devices, loading, summary, asking, syncOf]);
+    const online = devices.filter((d) => d.wipedAt == null && isOnline(d.lastUpdate));
+    const unknown = online.filter((d) => syncOf(d) === undefined).length;
+    if (unknown === 0) return 'complete';
+    const none = unknown === online.length;
+    if (asking && (!again || none || summary === 'failed')) return 'pending';
+    return none || summary === 'failed' ? 'failed' : 'partial';
+  }, [devices, loading, summary, asking, again, syncOf]);
 
   const askFailed = useCallback((d: DeviceView) => failed[d.id] === true, [failed]);
+  const refresh = useCallback((d: DeviceView) => void ask(d, true), [ask]);
 
-  const refresh = useCallback((d: DeviceView) => {
-    const gen = generation.current;
-    getConfigStatus(d.number)
-      .then((s) => {
-        const configurationId = d.configurationId;
-        if (gen !== generation.current || configurationId == null) return;
-        setResults((r) => ({ ...r, [d.id]: { configurationId, verdict: summarize(d, s) } }));
-      })
-      .catch(() => undefined);
-  }, []);
-
-  return { syncOf, askFailed, presenceOf, check, refresh };
+  return { syncOf, askFailed, presenceOf, check, asking, refresh };
 }

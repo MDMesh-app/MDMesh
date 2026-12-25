@@ -252,6 +252,9 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.presence.syncUnchecked": {
+    "defaultMessage": "configuration sync could not be checked"
+  },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
   },
@@ -295,13 +298,13 @@
     "defaultMessage": "Couldn’t check which need attention"
   },
   "devices.check.found": {
-    "defaultMessage": "{count} need attention"
+    "defaultMessage": "{count, plural, one {{shown} needs attention} other {{shown} need attention}}"
   },
   "devices.check.none": {
     "defaultMessage": "None need attention"
   },
   "devices.check.partial": {
-    "defaultMessage": "Some devices couldn’t be checked"
+    "defaultMessage": "Not all devices were checked"
   },
   "devices.check.pending": {
     "defaultMessage": "Checking which need attention"
@@ -314,6 +317,12 @@
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
+  },
+  "devices.filter.atLeast": {
+    "defaultMessage": "{name}, at least {count}"
+  },
+  "devices.filter.notKnown": {
+    "defaultMessage": "{name}, not known"
   },
   "devices.filter.on": {
     "defaultMessage": "{count} on"
@@ -410,16 +419,19 @@
     "defaultMessage": "Checking the online devices"
   },
   "overview.attention.found": {
-    "defaultMessage": "{count} online need attention"
+    "defaultMessage": "{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}"
   },
   "overview.attention.none": {
     "defaultMessage": "No online device needs attention"
   },
   "overview.attention.partly": {
-    "defaultMessage": "Some online devices couldn’t be checked"
+    "defaultMessage": "Not all online devices were checked"
   },
   "overview.attention.show": {
     "defaultMessage": "Show"
+  },
+  "overview.byConfiguration.atLast": {
+    "defaultMessage": "{state} at the last check"
   },
   "overview.byConfiguration.checking": {
     "defaultMessage": "Checking sync"
@@ -432,6 +444,12 @@
   },
   "overview.subtitle.offlinePartly": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync was only partly checked."
+  },
+  "overview.sync.all": {
+    "defaultMessage": "All in sync"
+  },
+  "overview.sync.fromLast": {
+    "defaultMessage": "From the last check"
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"

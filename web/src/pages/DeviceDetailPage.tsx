@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   getDeviceByNumber,
@@ -833,6 +833,8 @@ export function DeviceDetailPage() {
   const presence = device ? presenceOf(lastSeen, issue !== null, now, device.wipedAt) : 'offline';
   // It erased itself, so no command reaches it: the page's own ones are greyed out (extensions' tabs decide theirs).
   const wiped = presence === 'wiped';
+  // Its configuration check has never answered (a skeleton covers the first try), so nothing says it is healthy.
+  const unchecked = presence === 'online' && !cfgLoaded;
 
   const kind = deriveDeviceKind({
     ...kindInputFromTelemetry(tele),
@@ -1213,10 +1215,15 @@ export function DeviceDetailPage() {
             <span className="v2-device-presence">
               <Tooltip content={reasonText}>
                 <span>
-                  {firstRound && !wiped ? <Skeleton width="6em" /> : <StatusText variant="meta" status={presence} />}
+                  {firstRound && !wiped ? <Skeleton width="6em" /> : <StatusText variant="meta" status={unchecked ? 'onlineUnchecked' : presence} />}
                 </span>
               </Tooltip>
               {reasonText ? <span className="v2-visually-hidden">: {reasonText}</span> : null}
+              {unchecked && !firstRound ? (
+                <span>
+                  <FormattedMessage id="device.presence.syncUnchecked" defaultMessage="configuration sync could not be checked" />
+                </span>
+              ) : null}
               <span aria-hidden="true">·</span>
               <span>
                 checked in{' '}

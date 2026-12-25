@@ -117,6 +117,11 @@ export function useOverviewData(): OverviewData {
     const now = Date.now();
     lastRun.current = now;
     const live = () => gen.current === g;
+    // No list yet (the first load, or a retry of it): the check is on its way again, whatever became of the last one.
+    if (fleetKey.current === null) {
+      setSyncCheck('pending');
+      setSummaryFailed(false);
+    }
 
     // Side panel: independent of the device list, never blocks it.
     void getActiveRollout()

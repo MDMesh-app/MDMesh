@@ -90,7 +90,7 @@ describe('wiped devices on Devices', () => {
     expect(document.querySelector('.v2-pagehead')?.textContent).toContain('1 of 3 online now');
     // The attention strip's count and its filters sit side by side (ui/Notice lays plain children out as a paragraph).
     const strip = main().getByLabelText('Needs attention');
-    expect(within(strip).getByRole('button').closest('.v2-notice__row')?.textContent).toContain('1 need attention');
+    expect(within(strip).getByRole('button').closest('.v2-notice__row')?.textContent).toContain('1 needs attention');
 
     // Select all takes the devices All shows, not the wiped one.
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));

@@ -485,6 +485,31 @@ describe('the Overview, asked again', () => {
     expect(legend('Online')).toBe('Online250%');
   }, SLOW);
 
+  it('keeps an earlier summary marked as one while Retry runs, until a new one comes', async () => {
+    const api = fleetApi({ fails: /devices\/search/, summary: () => [row(4, 1, 0)] });
+    renderInConsole(<AppRoutes />, { path: '/' });
+    const retry = () => main().findByRole('button', { name: 'Retry' }, LOAD);
+    const note = (text: string) => main().queryByText(text, { selector: '.v2-stat__note' });
+    await retry();
+    await settled();
+    // The summary answered though the list didn't; then neither does.
+    expect(note('All in sync')!.className).toContain('ok');
+    api.failNow(/devices\/search|syncSummary/);
+    fireEvent.click(await retry());
+    await waitFor(() => expect(note('From the last check')).toBeTruthy(), LOAD);
+    await settled();
+    api.failNow(undefined);
+    api.holdNow(/syncSummary/);
+    fireEvent.click(await retry());
+    await main().findByText('Steady', {}, LOAD);
+    expect(note('From the last check')).toBeTruthy();
+    expect(note('All in sync')!.className).not.toContain('ok');
+    api.release();
+    await settled();
+    expect(note('From the last check')).toBeNull();
+    expect(note('All in sync')!.className).toContain('ok');
+  }, SLOW);
+
   it('lists problems first at once on a fast server', async () => {
     const api = fleetApi({ hold: /configStatus/ });
     renderInConsole(<AppRoutes />, { path: '/' });

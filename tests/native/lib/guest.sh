@@ -7,8 +7,8 @@
 #   install <out> [kill-point]     the documented command, as t2user: `sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`
 #                                  (T2_BASE_URL, T2_HTTP_PORT from the environment; an empty one leaves BASE_URL or
 #                                  HTTP_PORT out; T2_GITHUB_REPO / T2_GITHUB_TOKEN, when set, add GITHUB_REPO= /
-#                                  GITHUB_TOKEN=, and T2_REPLACE_DATA adds REPLACE_DATA=), output to <out>. With a kill point,
-#                                  SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
+#                                  GITHUB_TOKEN=, and T2_REPLACE_DATA adds REPLACE_DATA=), output to <out>. With a kill
+#                                  point, SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
 #   update-release <sha> <version> [rig-key]  a signed release v<version> of <sha> that `./setup.sh --update` finds (a
 #                                  local origin, a throwaway release key committed into the checkout, a curl stub for
 #                                  the manifest); with rig-key the release itself carries that key too
@@ -20,6 +20,7 @@
 #                                  installer makes fails where it makes it
 #   pg-hold-template on|off        a session held open on template1 (on), so CREATE DATABASE fails, or none (off)
 #   fail-dump on|off               every pg_dump fails after a few bytes (a stub in /usr/local/bin), or works again
+#   dumps                          the names in the backups directory, half-written ones too, comma-separated
 #   dump-has <text>                "yes" when the newest pre-upgrade dump restores to SQL holding <text>, else "no"
 #   release-state                  the installed release: its version and a fingerprint of its ROOT.xml, Tomcat, webapps,
 #                                  supervisor code and units (owners, modes, contents)
@@ -149,7 +150,7 @@ release_stop() {
 HELD=/run/t2-held
 hold_at() {
   local cmd=pg_dump when='*' out=PGDMP
-  if [ "$1" = dumped ]; then cmd=chown; out=; when="\"-R mdmesh:mdmesh $CATALINA\""; fi
+  if [ "$1" = dumped ]; then cmd='chown'; out=; when="\"-R mdmesh:mdmesh $CATALINA\""; fi
   rm -f "$HELD"
   printf '#!/bin/sh\ncase "$*" in %s) printf "%s"; touch %s; exec sleep 120 ;; esac\nexec /usr/bin/%s "$@"\n' \
     "$when" "$out" "$HELD" "$cmd" > "/usr/local/bin/$cmd"
@@ -163,6 +164,7 @@ cmd_fail_dump() {
   printf '#!/bin/sh\nprintf PGDMP\necho "pg_dump: error: t2: the dump fails" >&2\nexit 1\n' > /usr/local/bin/pg_dump
   chmod 755 /usr/local/bin/pg_dump
 }
+cmd_dumps() { { ls -A "$BASE_DIR/backups" 2>/dev/null || true; } | paste -sd, -; }
 cmd_dump_has() {
   local f
   f=$(find "$BASE_DIR/backups" -name 'mdmesh-pre-upgrade-*.dump' | sort | tail -n 1)
@@ -561,7 +563,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|pg-read-only|pg-hold-template|fail-dump|dump-has|release-state|out-holders|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|pg-read-only|pg-hold-template|fail-dump|dumps|dump-has|release-state|out-holders|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

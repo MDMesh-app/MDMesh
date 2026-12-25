@@ -246,7 +246,8 @@ prepare_checkout() {   # prepare_checkout SHA
 # Returns the installer's exit code (0 after a kill: the kill point itself succeeded). With OMIT_PORT=1 / OMIT_BASE_URL=1
 # the command leaves HTTP_PORT / BASE_URL out, as a re-run or upgrade may: the installer must keep the port and the base
 # URL the install has. INSTALL_GITHUB_REPO / INSTALL_GITHUB_TOKEN, when set, are passed as GITHUB_REPO / GITHUB_TOKEN.
-# REPLACE_DATA (yes: Erase), when set, is passed as it is. MDMESH_ALLOW_HTTP=1 is passed too (the rig's base URL is http://), except with ALLOW_HTTP=0.
+# REPLACE_DATA (yes: Erase), when set, is passed as it is. MDMESH_ALLOW_HTTP=1 is passed too (the rig's base URL is
+# http://), except with ALLOW_HTTP=0.
 run_install() {
   local label=$1 point=${2:-} rc=0 t0 port=$T2_HTTP_PORT url=$T2_BASE_URL shown=""
   local -a gh=()

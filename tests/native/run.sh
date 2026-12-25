@@ -13,7 +13,8 @@
 #                      Keep and with Erase. Then a half Tomcat swap is redone, and last an Erase dumps, then replaces
 #             killed   the same upgrade, SIGKILLed at each kill point (tests/native/lib/guest.sh), then re-run: it must
 #                      converge, keep the same settings and pass every check (the re-run also leaves HTTP_PORT and
-#                      BASE_URL out). Killed before the first write, the old release must still start
+#                      BASE_URL out). Killed before the first write, the old release must still start; killed in the
+#                      deploy, a re-run whose dump fails must leave the server stopped
 #             update   the code under test installed, then `sudo ./setup.sh --update --native` over it as a user runs
 #                      it, without -y (stdin closed: a question stops it): it must ask nothing, say it is an update and
 #                      keep the port, the base URL, the data, the settings for new devices and the updater settings.
@@ -262,14 +263,15 @@ case "$SCENARIO" in
     fi
     # A failed database dump, with Keep and with Erase: the run stops before it writes or drops anything, and starts the
     # old server again.
-    was=$(guest release-state)
+    was=$(guest release-state); dumps=$(guest dumps)
     guest fail-dump on
     for replace in no yes; do
       rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 REPLACE_DATA=$replace run_install "dump-fails-$replace" || rc=$?
       check "a failed dump (REPLACE_DATA=$replace) stops the run, with nothing deployed or dropped" \
         "$rc $(grep -cE 'server \+ console deployed|Replacing the database' "$OUT/dump-fails-$replace.out" || true)" "1 0"
-      check "it says so, and that the server is started again" \
-        "$(on_screen "dump-fails-$replace" 'backup failed') $(on_screen "dump-fails-$replace" 'mdmesh-server is started again')" "yes yes"
+      check "it says so, and that the server is starting again" \
+        "$(on_screen "dump-fails-$replace" 'backup failed') $(on_screen "dump-fails-$replace" 'mdmesh-server is starting again')" "yes yes"
+      check "it leaves no dump, whole or half-written" "$(guest dumps)" "$dumps"
       wait_api 120 || true
       check "after it (REPLACE_DATA=$replace), the old release answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
       check "after it (REPLACE_DATA=$replace), the enrolled device checks in" "$(checkin_status)" OK
@@ -447,6 +449,13 @@ case "$SCENARIO" in
           wait_api 300 || true
           check "after the kill, the old release starts, answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
           check "after the kill, ROOT.xml, the trees and the version record are the old release's" "$(guest release-state)" "$was" ;;
+        mid-deploy)   # half-written: a re-run whose dump fails must not start that server
+          guest fail-dump on
+          rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "dump-fails-$point" || rc=$?
+          guest fail-dump off
+          check "a re-run whose dump fails leaves the half-deployed server stopped" \
+            "$rc $(docker exec "$CTR" systemctl is-active mdmesh-server || true)" "1 inactive"
+          check "it says why" "$(on_screen "dump-fails-$point" 'mdmesh-server was not running before this run')" yes ;;
         esac
         rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "rerun-$point" || rc=$?   # the re-run must find the port and URL itself
         if [ "$rc" -ne 0 ]; then

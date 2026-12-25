@@ -16,7 +16,7 @@ releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are
 
   `DELETE /rest/private/users/other/{id}` and `DELETE /rest/private/customers/{id}` now take a JSON body,
   `{"oldPassword": "..."}`. A wrong one counts as a failed sign-in for the caller's account, toward the lockout
-  ([Sign-in limits](OPERATIONS.md#sign-in-limits)), so stop at the first `error.password.wrong`.
+  ([Sign-in limits](SERVER_SECURITY.md#sign-in-limits)), so stop at the first `error.password.wrong`.
 
   A session signed in as another account can't make these changes at all.
 - **Admins limited to some device groups or configurations** can't give anyone access beyond their own, and can't
@@ -433,7 +433,7 @@ installs apply it from **Settings → Updates**, from-source installs run `./set
   address waits.
 
   The console says "Too many failed sign-ins"; the API answers `429` with `Retry-After: 900`. [Sign-in
-  limits](OPERATIONS.md#sign-in-limits) has the numbers and what to do during an attack.
+  limits](SERVER_SECURITY.md#sign-in-limits) has the numbers and what to do during an attack.
 - **API clients:** a token sign-in now also sets the `MDMESH_SIGNIN` cookie (path `/rest/public`). Keep it and send it
   with the next sign-in to be spared someone else's failed sign-ins. Clients that ignore cookies work as before.
 - **https installs: the session cookie is Secure.** When `BASE_URL` starts with `https://`, the browser sends the
@@ -458,14 +458,14 @@ installs apply it from **Settings → Updates**, from-source installs run `./set
   The server logs a warning naming the proxy (`... is not a trusted proxy`): re-run the installer with
   `PROXY_ADDRESSES=<its address>`, or add it to `proxy.addresses` in `ROOT.xml` and restart. Installer re-runs keep it
   from now on. A LAN-only install with no proxy needs nothing: each client counts by its own address ([Sign-in
-  limits](OPERATIONS.md#sign-in-limits)).
+  limits](SERVER_SECURITY.md#sign-in-limits)).
 - **Docker behind a CDN or another proxy in front of Caddy** (Cloudflare's proxy in own-domain mode, a load
   balancer): add its ranges to `TRUSTED_PROXIES` in `.env`, or every client shares one address limit. A compose file
   from before v0.3.9 (updates keep yours) doesn't pass that variable to Caddy: add one line to it first
-  ([Sign-in limits](OPERATIONS.md#sign-in-limits)). The Cloudflare tunnel mode needs nothing.
+  ([Sign-in limits](SERVER_SECURITY.md#sign-in-limits)). The Cloudflare tunnel mode needs nothing.
 - **Docker own-domain installs reached over IPv6:** with Docker's default IPv4-only networks, every IPv6 client
   reaches Caddy from one gateway address and shares one address limit. Turn on IPv6 for the stack's network, or
-  remove the domain's AAAA record ([Sign-in limits](OPERATIONS.md#sign-in-limits)).
+  remove the domain's AAAA record ([Sign-in limits](SERVER_SECURITY.md#sign-in-limits)).
 
 ### v0.3.8
 

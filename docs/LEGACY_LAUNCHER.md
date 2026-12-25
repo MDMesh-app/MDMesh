@@ -42,7 +42,7 @@ A value stored for the legacy launcher isn't applied the way it was. Set each of
 | Push options and keep-alive | **Connectivity**: **Battery-saver** holds the live connection while the screen is on or the device charges, and **Always-on** holds it on battery too. |
 | Messages to devices | **Send alert** shows a message on the device, with no read status. |
 | Plugins | Plugins have no console screens. The audit log is recorded in the server log and the database ([Server logs](OPERATIONS.md#server-logs)). |
-| Server address | Give devices an `https://` address. With `http://`, the agent can't reach the server on Android 9 and later ([Security notes](OPERATIONS.md#security-notes)). |
+| Server address | Give devices an `https://` address. With `http://`, the agent can't reach the server on Android 9 and later ([Security notes](SERVER_SECURITY.md#security-notes)). |
 
 ## Not there yet
 

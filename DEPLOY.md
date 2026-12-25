@@ -265,7 +265,7 @@ The password is shown only once, so save it.
 
 If the release's signed manifest verifies, setup.sh puts the agent's signing checksum in the enrollment QR. If it
 doesn't, it keeps the checksum an earlier run verified, or with none the debug enrollment defaults
-([trust chain](docs/OPERATIONS.md#agent-apk-trust-chain)).
+([trust chain](docs/SERVER_SECURITY.md#agent-apk-trust-chain)).
 
 ### Run the stack
 
@@ -363,7 +363,7 @@ Let only your proxy reach the port: firewall it, or, with the proxy on the same 
 ([how](docs/PROXY.md#device-public-address)).
 
 With the proxy on another machine, run the installer with `PROXY_ADDRESSES=<its address>` (comma-separated for
-several), or every client behind it shares one sign-in limit ([details](docs/OPERATIONS.md#the-client-address)). The
+several), or every client behind it shares one sign-in limit ([details](docs/SERVER_SECURITY.md#the-client-address)). The
 installer doesn't ask for it, a re-run keeps the current list, and an answers file that sets it stops the installer.
 
 If the chosen port is held by a process the installer didn't start, it stops rather than kill that process.
@@ -495,7 +495,7 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
 - **Devices that ran the legacy launcher**: [docs/LEGACY_LAUNCHER.md](docs/LEGACY_LAUNCHER.md).
 - [Health checks](docs/OPERATIONS.md#health-checks), [backups](docs/RECOVERY.md#backups-and-restore),
   [moving to a new BASE_URL](docs/OPERATIONS.md#moving-to-a-new-base_url),
-  [uninstalling](docs/OPERATIONS.md#uninstalling) and [security](docs/OPERATIONS.md#security-notes).
+  [uninstalling](docs/OPERATIONS.md#uninstalling) and [security](docs/SERVER_SECURITY.md#security-notes).
 
 ## On other pages
 

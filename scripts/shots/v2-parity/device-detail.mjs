@@ -2,7 +2,7 @@
 //   node scripts/shots/v2-parity/device-detail.mjs [--dist <dir>] [--out <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
-import { dist, outDir } from './lib.mjs';
+import { DIALOG, dist, outDir } from './lib.mjs';
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
 const errors = [];
@@ -15,18 +15,22 @@ async function page(opts = {}) {
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|fonts\.g/.test(m.text() + (m.location()?.url ?? '')) && !(allowNetErrors && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('requestfailed', (r) => { if (!/fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.url().slice(0, 100)); });
+  p.on('requestfailed', (r) => { if (!/tile\.openstreetmap|fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.url().slice(0, 100)); });
   const posts = [];
   p.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/rest/')) posts.push({ url: r.url(), body: r.postData() }); });
   p.posts = posts;
   return p;
 }
 const toast = async (p, text) => { try { await p.getByText(text).first().waitFor({ timeout: 4000 }); return true; } catch { return false; } };
+/** Whether every match goes away within 4 s (a dialog plays its exit first). */
+const gone = async (l) => { for (let i = 0; i < 80; i++) { if ((await l.count()) === 0) return true; await l.page().waitForTimeout(50); } return false; };
+
+/** The device's name in its card, once it has loaded: until then, and on an error, the page's h1 is "Device <id>". */
+const heading = async (p) => { const h = p.locator('.v2-device-id').getByRole('heading', { level: 1 }); await h.waitFor({ timeout: 12000 }); return h.textContent(); };
 
 const p = await page();
 await p.goto(`${base}/devices/WH-SCAN-07`);
-await p.getByRole('heading', { level: 1 }).waitFor();
-ok((await p.getByRole('heading', { level: 1 }).textContent()) === 'Warehouse scanner', 'name heading');
+ok((await heading(p)) === 'Warehouse scanner', 'name heading');
 // With telemetry, Storage and Network live in the Telemetry tab (the rail shows them only without telemetry).
 ok((await p.locator('.v2-device-rail').getByText('Local IP').count()) === 0 && (await p.locator('.v2-device-rail').getByText('Storage', { exact: true }).count()) === 0, 'rail: no Network/Storage while there is telemetry');
 await p.getByRole('tab', { name: 'Telemetry' }).click();
@@ -75,9 +79,13 @@ await wipe.getByLabel('Type WIPE to confirm').fill('wipe');
 ok(await confirm.isDisabled(), 'wipe needs exact WIPE');
 await wipe.getByLabel('Type WIPE to confirm').fill('WIPE');
 ok(await confirm.isEnabled(), 'wipe confirm enabled on WIPE');
+// Typed text isn't lost to one Escape: it asks first.
 await p.keyboard.press('Escape');
-await p.waitForTimeout(200);
-ok(!(await wipe.isVisible()), 'wipe dialog closes on Escape');
+const discard = p.getByRole('alertdialog', { name: 'Discard changes?' });
+const asked = await discard.waitFor({ timeout: 4000 }).then(() => true, () => false);
+ok(asked, 'wipe dialog with typed text: Escape asks before closing');
+if (asked) await discard.getByRole('button', { name: 'Discard changes' }).click();
+ok(await gone(p.locator(DIALOG)), 'wipe dialog closes on Discard changes');
 ok(!p.posts.some((x) => x.body && x.body.includes('device.wipe')), 'no wipe sent');
 // passcode
 await p.getByRole('button', { name: 'Reset passcode' }).click();
@@ -179,7 +187,7 @@ const LABELS = {
   fr: { 'Sync now': 'Synchroniser maintenant', Lock: 'Verrouiller' },
   long: { 'Sync now': 'Synchronisierung jetzt sofort anfordern', Lock: 'Bildschirmsperre aktivieren' },
 };
-for (const [set, labels] of Object.entries(LABELS)) {
+await Promise.all(Object.entries(LABELS).map(async ([set, labels]) => {
   const h = await page({ viewport: { width: 1280, height: 844 } });
   await h.goto(`${base}/devices/WH-SCAN-07`);
   const bar = h.getByRole('toolbar', { name: 'Quick actions' });
@@ -215,7 +223,7 @@ for (const [set, labels] of Object.entries(LABELS)) {
   }
   ok(bad.length === 0, `quick actions at 320-1280 with ${set} labels (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
   await h.context().close();
-}
+}));
 // ---- edge cases: id collisions, polling, navigation races, malformed data ----
 const env = (data) => JSON.stringify({ status: 'OK', message: null, data });
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: env(data) });
@@ -235,7 +243,6 @@ async function fleet(p, list, { lookup = true } = {}) {
     return json(r, list.find((d) => d.number === n) ?? null);
   });
 }
-const heading = async (p) => { await p.getByRole('heading', { level: 1 }).waitFor({ timeout: 12000 }); return p.getByRole('heading', { level: 1 }).textContent(); };
 const sub = (p) => p.locator('.v2-device-id__sub').textContent();
 
 // Number / id collision: "12" is a device number, 12 is another device's database id, and "120" / "WH-12"
@@ -406,25 +413,41 @@ for (const slowLookup of [true, false]) {
   await f.context().close();
 }
 
-// Error states with Retry.
+// Error states: a failed load has Retry; a server that can't be reached is said once, above the page, and the device
+// loads by itself once it answers.
 {
   allowNetErrors = true;
   const e = await page();
   let mode = 'fail';
-  await e.context().route('**/rest/private/devices/**', (route) => {
-    if (mode === 'fail') return route.fulfill({ status: 500, body: 'boom' });
+  await e.context().route('**/rest/**', (route) => {
     if (mode === 'offline') return route.abort('internetdisconnected');
+    if (mode === 'fail' && route.request().url().includes('/rest/private/devices/')) return route.fulfill({ status: 500, body: 'boom' });
     return route.fallback();
   });
   await e.goto(`${base}/devices/WH-SCAN-07`);
+  const retry = e.locator('.v2-errorstate').getByRole('button', { name: 'Retry' });
   ok(await e.getByText('Couldn’t load this device.').waitFor({ timeout: 6000 }).then(() => true, () => false), 'server error: message shown');
   mode = 'offline';
-  await e.getByRole('button', { name: 'Retry' }).click();
-  ok(await e.getByText('Cannot reach the server.').waitFor({ timeout: 6000 }).then(() => true, () => false), 'offline: "Cannot reach the server."');
+  await retry.click();
+  ok(await e.locator('.v2-notice', { hasText: 'Can’t reach the server.' }).waitFor({ timeout: 6000 }).then(() => true, () => false), 'offline: the notice says "Can’t reach the server."');
+  ok(await e.getByText('Couldn’t load this device. It loads once the server answers.').waitFor({ timeout: 6000 }).then(() => true, () => false) && (await retry.count()) === 0, 'offline: the device’s card waits, without its own Retry');
+  mode = 'fail';
+  const again = await retry.waitFor({ timeout: 20000 }).then(() => true, () => false);
+  ok(again, 'server back with an error: Retry again');
   mode = 'ok';
-  await e.getByRole('button', { name: 'Retry' }).click();
-  ok((await heading(e)) === 'Warehouse scanner', 'Retry loads the device');
+  if (again) await retry.click();
+  ok((await heading(e).catch(() => 'no device')) === 'Warehouse scanner', 'Retry loads the device');
   await e.context().close();
+
+  const back = await page();
+  let down = true;
+  await back.context().route('**/rest/**', (route) => (down ? route.abort('internetdisconnected') : route.fallback()));
+  await back.goto(`${base}/devices/WH-SCAN-07`);
+  await back.getByText('It loads once the server answers.').first().waitFor({ timeout: 6000 }).catch(() => {});
+  down = false;
+  ok((await heading(back).catch(() => 'no device')) === 'Warehouse scanner', 'server back: the device loads by itself');
+  ok(await gone(back.locator('.v2-notice', { hasText: 'Can’t reach the server.' })), 'server back: the notice goes');
+  await back.context().close();
   allowNetErrors = false;
 }
 
@@ -544,9 +567,16 @@ for (const slowLookup of [true, false]) {
     const now = clear(s.scrollLeft);
     return now < best - 0.5 ? [`"${sel.textContent.trim()}" ${Math.round(now)} of ${Math.round(right - left)}px clear, ${Math.round(best)} possible`] : [];
   });
+  // What is still not clear once the strip has settled: labels and counts that arrive late widen it, and the console
+  // scrolls it again a moment after. Up to 2 s; a selected item left behind a fade is still there then.
+  const leftUnclear = async (sp) => {
+    let out = await sp.evaluate(notClear);
+    for (let i = 0; out.length && i < 20; i++) { await sleep(100); out = await sp.evaluate(notClear); }
+    return out;
+  };
   const widths = [];
   for (let w = 1280; w >= 320; w -= 10) widths.push(w);
-  for (const [labels, swap] of [['English', null], ['French', FR], ['long', LONG]]) {
+  await Promise.all([['English', null], ['French', FR], ['long', LONG]].map(async ([labels, swap]) => {
     for (const tab of ['location', 'control']) {
       const bad = [];
       const settle = async (sp) => {
@@ -554,20 +584,21 @@ for (const slowLookup of [true, false]) {
         if (tab === 'control') await sp.locator('.v2-seg .is-selected').first().waitFor({ timeout: 6000 }).catch(() => {});
         await sp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       };
+      const sp = await page({ viewport: { width: 1280, height: 844 } });
+      // No map tiles: they aren't part of this, and every load would wait for them.
+      await sp.context().route(/tile\.openstreetmap\.org/, (r) => r.abort());
+      if (swap) await sp.context().addInitScript(swapText, swap);
       // Opened at each phone width.
       for (const width of widths.filter((w) => w <= 860)) {
-        const sp = await page({ viewport: { width, height: 844 } });
-        if (swap) await sp.context().addInitScript(swapText, swap);
+        await sp.setViewportSize({ width, height: 844 });
         await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
         await settle(sp);
-        const out = await sp.evaluate(notClear);
+        const out = await leftUnclear(sp);
         if (out.length) bad.push(`opened at ${width}: ${out.join('; ')}`);
-        await sp.context().close();
       }
       // Opened wide, a vertical wheel notch over the tabs (it scrolls the page, not the tabs), then narrowed one step
       // at a time.
-      const sp = await page({ viewport: { width: 1280, height: 844 } });
-      if (swap) await sp.context().addInitScript(swapText, swap);
+      await sp.setViewportSize({ width: 1280, height: 844 });
       await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
       await settle(sp);
       await sp.locator('[role=tablist]').first().hover();
@@ -575,13 +606,13 @@ for (const slowLookup of [true, false]) {
       for (const width of widths) {
         await sp.setViewportSize({ width, height: 844 });
         await settle(sp);
-        const out = await sp.evaluate(notClear);
+        const out = await leftUnclear(sp);
         if (out.length) bad.push(`narrowed to ${width}: ${out.join('; ')}`);
       }
       await sp.context().close();
       ok(bad.length === 0, `${tab} tab, ${labels} labels, 320-1280: selected tab and choice clear of the fades (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
     }
-  }
+  }));
 }
 
 // ---- Return to configured kiosk (#71, #232): kiosk.enter that the server builds from the configuration ----

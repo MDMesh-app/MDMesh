@@ -689,6 +689,9 @@ From 0.6.x, in this order:
   or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or earlier,
   or 0.6.2).
 
+  During the wait the device works as it does outside kiosk, except that a volume lock and the Safe Mode block stay:
+  Android asks for permissions, the kiosk apps can be removed, and Factory reset follows the configuration.
+
   While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**, waits again. With an
   agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next configuration change or agent
   update. While it does, a kiosk that is off reads **Waiting for setup to finish**, even once setup is done.

@@ -73,7 +73,7 @@ class AgentDataStores(
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
     /**
      * The apps the device is locked to now, when it was left in a kiosk: lock task's allowlist, which only a kiosk
-     * sets and every finished exit clears ([lockedAppsOf]). Throws when that can't be known now.
+     * sets and every finished exit and setup wait clears ([lockedAppsOf]). Throws when that can't be known now.
      */
     private val lockedApps: () -> List<String>? = { null },
 ) {

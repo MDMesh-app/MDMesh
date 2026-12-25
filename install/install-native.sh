@@ -1108,7 +1108,7 @@ if [ "$DB_STATE" = seeded ]; then
     && rm -f "$BK_DIR"/.mdmesh-pre-upgrade-*.dump.mdmesh-tmp.?????? \
     && _bk_tmp=$(mktemp "$BK_DIR/.${BK##*/}.mdmesh-tmp.XXXXXX") \
     && as_mdmesh_role "$DB_PASSWORD" pg_dump -Fc > "$_bk_tmp" 2>>"$LOGFILE" \
-    && sync -- "$_bk_tmp" && mv -fT "$_bk_tmp" "$BK"; then
+    && sync -- "$_bk_tmp" && mv -fT "$_bk_tmp" "$BK" && sync -- "$BK_DIR"; then
     ok "pg_dump written: $BK"
     printf '    '; mdm_restore_hint "$BK"
   else

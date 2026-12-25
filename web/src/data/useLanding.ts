@@ -17,18 +17,15 @@ export interface Landing {
 }
 
 export function useLanding(ready: boolean, check: SyncCheck): Landing {
-  const [landed, setLanded] = useState(false);
-  const [late, setLate] = useState(false);
+  // One value, set once: a wait that runs out as the answers are being drawn can't make the drawn page a late one.
+  const [landing, setLanding] = useState<'full' | 'late' | null>(null);
   // Set while rendering, so no frame shows the answers without the page.
-  if (!landed && ready && check !== 'pending') setLanded(true);
+  if (!landing && ready && check !== 'pending') setLanding('full');
   useEffect(() => {
-    if (landed || !ready || check !== 'pending') return;
-    const t = window.setTimeout(() => {
-      setLanded(true);
-      setLate(true);
-    }, LANDING_WAIT_MS);
+    if (landing || !ready || check !== 'pending') return;
+    const t = window.setTimeout(() => setLanding((l) => l ?? 'late'), LANDING_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [landed, ready, check]);
-  const release = useCallback(() => setLate(false), []);
-  return { landed, late, release };
+  }, [landing, ready, check]);
+  const release = useCallback(() => setLanding((l) => l && 'full'), []);
+  return { landed: landing !== null, late: landing === 'late', release };
 }

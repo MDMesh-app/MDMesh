@@ -430,10 +430,11 @@ for (const slowLookup of [true, false]) {
   ok(await e.locator('.v2-notice', { hasText: 'Can’t reach the server.' }).waitFor({ timeout: 6000 }).then(() => true, () => false), 'offline: the notice says "Can’t reach the server."');
   ok(await e.getByText('Couldn’t load this device. It loads once the server answers.').waitFor({ timeout: 6000 }).then(() => true, () => false) && (await retry.count()) === 0, 'offline: the device’s card waits, without its own Retry');
   mode = 'fail';
-  ok(await retry.waitFor({ timeout: 20000 }).then(() => true, () => false), 'server back with an error: Retry again');
+  const again = await retry.waitFor({ timeout: 20000 }).then(() => true, () => false);
+  ok(again, 'server back with an error: Retry again');
   mode = 'ok';
-  await retry.click();
-  ok((await heading(e)) === 'Warehouse scanner', 'Retry loads the device');
+  if (again) await retry.click();
+  ok((await heading(e).catch(() => 'no device')) === 'Warehouse scanner', 'Retry loads the device');
   await e.context().close();
 
   const back = await page();

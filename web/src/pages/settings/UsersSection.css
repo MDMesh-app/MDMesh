@@ -27,7 +27,8 @@
   outline-offset: calc(var(--indicator) * -1);
 }
 
-/* Identity cells keep to one line and end in "…": the columns share what is left after the actions. */
+/* Identity cells wrap in full, a word longer than its column anywhere: the columns share what is left after the
+   actions, and a cut one could not be read on a phone. */
 .v2 .v2-users-table .v2-users-col {
   max-width: 0;
   width: 18%;
@@ -35,14 +36,12 @@
 .v2 .v2-users-table .v2-users-col--wide {
   width: 28%;
 }
-.v2 .v2-users-clip {
+.v2 .v2-users-cell {
   display: block;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
-.v2 .v2-users-clip--sub {
+.v2 .v2-users-cell--sub {
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);

@@ -268,7 +268,7 @@
   border-color: var(--ink);
   background: var(--ink);
 }
-.v2 .v2-check::after {
+.v2 .v2-check::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -278,11 +278,11 @@
     center / contain no-repeat;
   transition: opacity var(--dur-micro) var(--ease);
 }
-.v2 .v2-check:indeterminate::after {
+.v2 .v2-check:indeterminate::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8h7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.v2 .v2-check:checked::after,
-.v2 .v2-check:indeterminate::after {
+.v2 .v2-check:checked::before,
+.v2 .v2-check:indeterminate::before {
   opacity: 1;
 }
 .v2 .v2-check:disabled {
@@ -303,37 +303,11 @@
   opacity: 1;
 }
 
+/* Phones: a text field grows to the 44px target, since it can't hold the hit area other controls get (tokens.css). A
+   select is a button, so it keeps its size and gets the hit area. */
 @media (max-width: 860px) {
-  .v2 .v2-input:not(.v2-textarea),
+  .v2 .v2-input:not(.v2-textarea, .v2-select),
   .v2 .v2-search {
-    min-height: var(--touch);
-  }
-  /* Phones: a 44px target around a 24px box (the box drawn in ::before, the mark in ::after). */
-  .v2 .v2-check,
-  .v2 .v2-check:checked,
-  .v2 .v2-check:indeterminate {
-    width: var(--touch);
-    height: var(--touch);
-    border: 0;
-    background: transparent;
-  }
-  .v2 .v2-check::before,
-  .v2 .v2-check::after {
-    inset: calc((var(--touch) - var(--control-xs)) / 2);
-  }
-  .v2 .v2-check::before {
-    content: '';
-    position: absolute;
-    border: var(--hairline) solid var(--input-border);
-    border-radius: var(--radius-check);
-    background: var(--field);
-  }
-  .v2 .v2-check:checked::before,
-  .v2 .v2-check:indeterminate::before {
-    border-color: var(--ink);
-    background: var(--ink);
-  }
-  .v2 .v2-checklabel {
     min-height: var(--touch);
   }
 }
@@ -347,7 +321,7 @@
   .v2 .v2-check {
     appearance: auto;
   }
-  .v2 .v2-check::after {
+  .v2 .v2-check::before {
     display: none;
   }
 }

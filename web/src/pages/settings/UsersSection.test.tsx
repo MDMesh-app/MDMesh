@@ -104,6 +104,24 @@ async function fillNewUser() {
 }
 
 describe('Users & roles administration', () => {
+  it('shows an address in full, breaking it after the @ and before a dot rather than cutting it', async () => {
+    open({ others: [{ ...account, email: 'margriet.vandenberg@warehouse-north.example.org' }] });
+    const section = await screen.findByRole('region', { name: 'Users & roles' });
+    const table = await within(section).findByRole('table', { name: 'Users' });
+    const cell = within(table).getByText('margriet.vandenberg@warehouse-north.example.org');
+    expect(cell.querySelectorAll('wbr')).toHaveLength(4);
+    expect(cell.closest('[title]')).toBeNull();
+    await settled();
+  });
+
+  it('breaks only one long word that way: text with spaces wraps at its spaces', async () => {
+    open({ others: [{ ...account, name: 'Dr. Ann Lee-Okafor. Night shift' }] });
+    const section = await screen.findByRole('region', { name: 'Users & roles' });
+    const table = await within(section).findByRole('table', { name: 'Users' });
+    expect(within(table).getByText('Dr. Ann Lee-Okafor. Night shift').querySelectorAll('wbr')).toHaveLength(0);
+    await settled();
+  });
+
   it('places administration inside Settings without adding a main navigation item', async () => {
     open();
     const settings = await screen.findByRole('heading', { name: 'Settings' });

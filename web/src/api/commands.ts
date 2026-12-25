@@ -428,10 +428,19 @@ export function buildInstallCommand(spec: AppInstallSpec): QueueCommandRequest {
   };
 }
 
-/** Queue an `app.install` for a device (the proven OTA path). */
-export async function installApp(
-  deviceId: number | string,
+/**
+ * Queue an app's install for many devices in one request, worded as its toast shows it: "Scanner → 3 devices
+ * (1 skipped)." A refusal of the whole request (no permission, a hash the server can't look up) throws.
+ */
+export async function bulkInstall(
+  intl: IntlShape,
+  deviceIds: number[],
   spec: AppInstallSpec,
-): Promise<QueuedCommand> {
-  return queueCommand(deviceId, buildInstallCommand(spec));
+  label: string,
+): Promise<ReturnType<typeof bulkToast>> {
+  const res = await bulkQueueCommand(deviceIds, buildInstallCommand(spec));
+  const skipped = res.skipped?.length ?? 0;
+  const devices = `${res.queued} device${res.queued === 1 ? '' : 's'}`;
+  const text = `${label} → ${devices}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
+  return bulkToast(intl, 'Install', res.queued, skipped, text, res.withoutCapability?.length);
 }

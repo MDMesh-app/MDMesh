@@ -121,6 +121,63 @@ systemctl start mdmesh-server
 
 As on Docker, it prints `Restored.` when it committed; anything else means nothing changed.
 
+A restore alone doesn't undo an update. For that, follow
+[Go back to the previous release on a native install](#go-back-to-the-previous-release-on-a-native-install).
+
+#### Go back to the previous release on a native install
+
+To undo an update on a native install, install the previous release, then restore the dump from before the update.
+
+> [!WARNING]
+> **Everything written to the database since the update is lost**, including the devices enrolled since then. A device
+> that got the newer agent keeps it, because the agent refuses a downgrade.
+
+Before you start:
+
+- If an update stopped part way, run it again until it finishes. If it can't finish, look at what its runs printed:
+  - If one of them printed `pg_dump written`, follow the steps below.
+  - If none did, this update left no dump: do only step 2, and restore nothing.
+  - Don't go back if the server started between a run that reached `Tomcat 9 + app deploy` and the first
+    `pg_dump written`, for example because the host restarted. The newer release may then have upgraded the database
+    before any dump. Get the update to finish instead.
+- The restore needs PostgreSQL 15 or newer.
+
+1. Find the dump from before the update, and note its name:
+
+   ```bash
+   sudo ls -lt /opt/mdmesh/backups/
+   ```
+
+   Its date must be that of the update. After one run of the newer installer, it is the newest dump. After several runs,
+   counting those that stopped, it is the oldest dump written since the first of them. If no dump is from then, don't
+   restore: an older dump also loses what was written before the update.
+2. In your clone, install the previous release. It keeps the base URL and the port:
+
+   ```bash
+   sudo git checkout vX.Y.Z && sudo ./setup.sh --native -y
+   ```
+
+   Go on once it prints `MDMesh installed (native)`. If it stops at `Starting the server`, do step 3, then run this
+   command again. If it stops earlier, fix what it names and run it again first.
+3. Open a root shell with `sudo -i`, restore the dump from step 1 with the commands in
+   [Restore a dump on a native install](#restore-a-dump-on-a-native-install), then leave the shell with `exit`. For
+   `<dump-file>`, give the full path, `/opt/mdmesh/backups/` and the name. Go on only if the last line the commands
+   print is `Restored.`; the list of dropped objects before it is expected.
+4. If the previous release is 0.6.0 or later, check that this prints it (an older installer doesn't write the file):
+
+   ```bash
+   sudo cat /etc/mdmesh/installed-version
+   ```
+
+5. If the release you are leaving is older than 0.7.0, restart by hand each device that checked in after the update.
+   Send it a command only once it has checked in again. If you go from 0.7.0 or later back to a release before 0.7.0,
+   only the devices that checked in between steps 2 and 3 need this: the older server can have sent them commands before
+   the restore. [Commands after a restore](#commands-after-a-restore) gives the reason, and says what else to expect
+   from commands and devices.
+
+Keep this order. The server brings the database up to its own release each time it starts, so a dump restored under the
+newer release is upgraded again. Step 2 writes a dump too, each time it runs: that is not the one to restore.
+
 #### Commands after a restore
 
 A command that was still waiting for its device in the backup is sent again if it is less than an hour old, even if the

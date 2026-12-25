@@ -81,7 +81,7 @@ describe.each([
   it('the device page: quick actions, remote actions and the rename pencil, its reads kept', async () => {
     open('/devices/WH-1', user);
     const panel = within(await screen.findByRole('tabpanel'));
-    await panel.findByRole('button', { name: 'View all activity' });
+    await panel.findAllByRole('heading', { level: 2 });
     await settled();
     expectShown(screen.queryAllByRole('toolbar', { name: 'Quick actions' }));
     expectShown(panel.queryAllByText('Remote actions'));
@@ -226,9 +226,9 @@ const custom = (permissions: string[]): AuthUser => ({
 // fills, which checks no permission. Deploy offers the modes the role may use.
 describe('Deploy offers only the modes the role may use', () => {
   it.each([
-    ['edit_devices alone: push to devices', ['applications', 'edit_devices'], ['Push to devices']],
+    ['edit_devices alone: install once', ['applications', 'edit_devices'], ['Install once']],
     ['edit_applications alone: add to a configuration', ['applications', 'edit_applications'], ['Add to a configuration']],
-    ['both', ['applications', 'edit_devices', 'edit_applications'], ['Push to devices', 'Add to a configuration']],
+    ['both', ['applications', 'edit_devices', 'edit_applications'], ['Add to a configuration', 'Install once']],
   ])('%s', async (_, permissions, modes) => {
     open('/apps', custom(permissions));
     fireEvent.click(await main().findByRole('button', { name: 'Deploy Scanner' }));
@@ -246,7 +246,12 @@ describe('Deploy offers only the modes the role may use', () => {
 
   // A role refresh (on tab focus) can take a mode away while the dialog is open.
   it.each([
-    ['push to devices: Add to a configuration stays, its picker shown', ['applications', 'edit_applications'], ['Add to a configuration'], true],
+    [
+      'install once: Add to a configuration stays, its picker shown',
+      ['applications', 'edit_applications'],
+      ['Add to a configuration'],
+      true,
+    ],
     ['both: the dialog closes', ['applications'], [], false],
   ])('drops a mode a role refresh takes away, %s', async (_, after, modes, open_) => {
     let current = custom(['applications', 'edit_devices', 'edit_applications']);
@@ -254,7 +259,9 @@ describe('Deploy offers only the modes the role may use', () => {
     renderInConsole(<AppRoutes />, { path: '/apps', user: current });
     fireEvent.click(await main().findByRole('button', { name: 'Deploy Scanner' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Deploy Scanner' }));
-    expect(dialog.getByRole('tab', { name: 'Push to devices' }).getAttribute('aria-selected')).toBe('true');
+    // A library app opens on Add to a configuration: pick Install once, the mode the refresh takes away.
+    fireEvent.click(dialog.getByRole('tab', { name: 'Install once' }));
+    expect(dialog.getByRole('tab', { name: 'Install once' }).getAttribute('aria-selected')).toBe('true');
 
     current = custom(after);
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
@@ -385,7 +392,7 @@ describe.each([
     if (!tabs.includes('F-Droid')) expect(main().queryByText(/from F-Droid/)).toBeNull();
     // Deploy goes with the F-Droid tab in these roles: the empty library speaks of deploying only to one that can.
     const empty = within(main().getByText('No apps in the library yet').parentElement!);
-    expect(empty.queryAllByText(/pushed straight to devices/).length > 0).toBe(tabs.includes('F-Droid'));
+    expect(empty.queryAllByText(/installed once on chosen devices/).length > 0).toBe(tabs.includes('F-Droid'));
   });
 });
 
@@ -405,7 +412,7 @@ describe('renaming follows edit_device_desc alone', () => {
     ['edit_devices without edit_device_desc', ['edit_devices'], false, true],
   ])('%s', async (_, permissions, rename, actions) => {
     open('/devices/WH-1', custom(permissions));
-    await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'View all activity' });
+    await within(await screen.findByRole('tabpanel')).findAllByRole('heading', { level: 2 });
     await settled();
     expect(screen.queryAllByRole('button', { name: /Rename device/ }).length > 0).toBe(rename);
     expect(screen.queryAllByRole('toolbar', { name: 'Quick actions' }).length > 0).toBe(actions);

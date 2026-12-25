@@ -47,7 +47,10 @@ export function StatGrid({ children, className }: { children: ReactNode; classNa
 export interface FleetLegendItem {
   key: Key;
   label: ReactNode;
-  count: number;
+  /** null while it isn't known: "—", and no share. */
+  count: number | null;
+  /** The count is a lower bound ("3+"): some devices couldn't be checked. */
+  atLeast?: boolean;
   tone: 'ok' | 'warn' | 'idle';
   /** Filtered Devices link. */
   to?: string;
@@ -83,7 +86,11 @@ export function FleetSummary({
 }: FleetSummaryProps) {
   const known = total !== null && !loading;
   const pct = (n: number) => (known && total > 0 ? `${Math.round((n / total) * 100)}%` : '');
-  const label = legend.map((l) => `${l.count} ${typeof l.label === 'string' ? l.label.toLowerCase() : ''}`.trim()).join(', ');
+  // What the counts leave out (not known, or not checked) stays an empty stretch of the bar, never a healthy one.
+  const rest = (total ?? 0) - legend.reduce((n, l) => n + (l.count ?? 0), 0);
+  const uncounted = legend.some((l) => l.count === null || l.atLeast) ? Math.max(rest, 0) : 0;
+  const text = (l: FleetLegendItem) => (known && l.count !== null ? `${l.count}${l.atLeast ? '+' : ''}` : '—');
+  const label = legend.map((l) => `${text(l)} ${typeof l.label === 'string' ? l.label.toLowerCase() : ''}`.trim()).join(', ');
   return (
     <section aria-labelledby={headingId} aria-busy={loading || undefined} className={cx('v2-fleet', className)}>
       <h2 id={headingId} className="v2-fleet__title">
@@ -100,7 +107,11 @@ export function FleetSummary({
         )}
       </div>
       {known ? (
-        <StackedBar variant="fleet" label={label} segments={legend.map((l) => ({ value: l.count, tone: l.tone }))} />
+        <StackedBar
+          variant="fleet"
+          label={label}
+          segments={[...legend.map((l) => ({ value: l.count ?? 0, tone: l.tone })), { value: uncounted, tone: 'track' as const }]}
+        />
       ) : (
         <span className="v2-fleet__track" aria-hidden="true" />
       )}
@@ -110,8 +121,8 @@ export function FleetSummary({
             <>
               <StatusDot tone={l.tone} size={8} />
               <span className="v2-fleet__label">{l.label}</span>
-              <span className="v2-fleet__count">{known ? l.count : '—'}</span>
-              {known ? <span className="v2-fleet__pct">{pct(l.count)}</span> : null}
+              <span className="v2-fleet__count">{text(l)}</span>
+              {known && l.count !== null && !l.atLeast ? <span className="v2-fleet__pct">{pct(l.count)}</span> : null}
             </>
           );
           return l.to && known ? (

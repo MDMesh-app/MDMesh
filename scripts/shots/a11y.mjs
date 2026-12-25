@@ -224,7 +224,15 @@ const STATES = [
   { name: 'device-tab-activity', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'tab', /Activity/) },
   { name: 'device-rename', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'Rename device') },
   { name: 'device-alert-dialog', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'Send alert') },
-  { name: 'device-factory-reset', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'Factory reset') },
+  {
+    name: 'device-factory-reset',
+    route: '/devices/WH-SCAN-07',
+    // Factory reset sits in the closed Reset and wipe group at the end of Remote actions.
+    setup: async (p) => {
+      await p.getByText('Reset and wipe', { exact: true }).click();
+      await click(p, 'button', 'Factory reset');
+    },
+  },
   { name: 'device-more-menu', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'More actions') },
   { name: 'device-kiosk-dialog', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'Custom kiosk') },
   { name: 'device-not-found', route: '/devices/NOPE' },

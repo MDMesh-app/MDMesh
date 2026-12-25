@@ -7,9 +7,10 @@ devices. It is built and signed like the release. Its testing issue, "Testing vX
 release and collects the reports.
 
 > [!WARNING]
-> **Use a test server, never production.** Going back means restoring a backup. After a Roll back, devices keep the
-> release candidate's agent: the rollout counts them as up to date, and the agent refuses a downgrade. Only a factory
-> reset clears it.
+> **Use a test server, never production.** Going back means restoring a backup
+> ([steps for native](OPERATIONS.md#go-back-to-the-previous-release-on-a-native-install)). After a Roll back, devices
+> keep the release candidate's agent: the rollout counts them as up to date, and the agent refuses a downgrade. Only a
+> factory reset clears it.
 
 ## Get the release candidate
 

@@ -864,7 +864,7 @@ On the server, a plugin's own JUnit tests run with `mvn -pl server -am package`,
 - **`npm run build` stops with "These v0.3 console files were removed or replaced in 0.4.0".** A merge of 0.4.0 kept
   files the v0.3 console had (`check-v03-files.ts` lists them). Each line says where the file's content belongs now;
   move your changes there, then delete the file
-  ([docs/UPGRADING.md, "After the merge" under v0.4.0 for forks](../docs/UPGRADING.md#v040-for-forks)).
+  ([docs/UPGRADING.md, "After the merge" under v0.4.0 for forks](../docs/UPGRADING_OLDER.md#v040-for-forks)).
 - **The server logs `The validator "netaccess" runs for no customer: no plugin with this id is installed and on (a
   PluginConfiguration, and a plugins row that isn't disabled)`** (or `The contributor ...`). No plugin of that id is
   installed and on: the id differs from the plugin's `getPluginId()` (one id for everything), the `plugins` row is

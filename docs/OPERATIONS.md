@@ -113,7 +113,7 @@ The console has no password recovery. An account administrator can set a new pas
 ### Removing a customer
 
 A single-customer install has no super-admin, so the console can't delete a customer. To remove one, such as one the
-self-signup API made before 0.3.8 ([Upgrading](UPGRADING.md#customers-you-didnt-create)), follow these steps once per
+self-signup API made before 0.3.8 ([Upgrading](UPGRADING_OLDER.md#customers-you-didnt-create)), follow these steps once per
 customer.
 
 The SQL deletes the customer with its users, devices, configurations, applications, groups, uploaded-file records,
@@ -754,12 +754,12 @@ Older native installs:
 ### Audit records after 0.5.1
 
 After an upgrade to 0.5.1, the server scrubs the audit records older releases stored, in the background
-([UPGRADING](UPGRADING.md#v051)). After an error it tries again later, waiting up to 5 minutes.
+([UPGRADING](UPGRADING_OLDER.md#v051)). After an error it tries again later, waiting up to 5 minutes.
 
 A fatal JVM error (out of memory) stops the scrub until the next restart, logged at ERROR as "Audit record scrub
 stopped". After the restart, it goes on from where it stopped.
 
-After running 0.5.0 again without restoring its backup, see [UPGRADING, v0.5.1](UPGRADING.md#v051) for the SQL that
+After running 0.5.0 again without restoring its backup, see [UPGRADING, v0.5.1](UPGRADING_OLDER.md#v051) for the SQL that
 makes the scrub take in what 0.5.0 wrote.
 
 ## On other pages

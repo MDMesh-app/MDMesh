@@ -15,7 +15,7 @@ async function page(opts = {}) {
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|fonts\.g/.test(m.text() + (m.location()?.url ?? '')) && !(allowNetErrors && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('requestfailed', (r) => { if (!/tile\.openstreetmap|fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.url().slice(0, 100)); });
+  p.on('requestfailed', (r) => { if (!/tile\.openstreetmap|fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.failure()?.errorText, r.url().slice(0, 100)); });
   const posts = [];
   p.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/rest/')) posts.push({ url: r.url(), body: r.postData() }); });
   p.posts = posts;

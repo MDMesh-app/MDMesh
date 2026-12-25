@@ -60,7 +60,7 @@ doesn't apply on its own.
 | **Migrate to server URL** (moving devices to a new server address) | A 0.7.x release ([#324](https://github.com/MDMesh-app/MDMesh/issues/324)). |
 | A second server address for failover | A 0.7.x release. List the addresses in `AGENT_ADDRESSES` ([Server](SETTINGS.md#server)); devices don't use the list yet. |
 | **Launcher header**, **Header template** (a kiosk title) | A 0.7.x release ([#253](https://github.com/MDMesh-app/MDMesh/issues/253)). |
-| Running an app after a configuration install | A 0.7.x release. To launch an app once after installing it, select **Deploy** on the app in **Apps**, then **Push to devices** and **Launch the app after install**. |
+| Running an app after a configuration install | A 0.7.x release. To launch an app once after installing it, select **Deploy** on the app in **Apps**, then **Install once** and **Launch the app after install**. |
 | Enrolling a device without a QR code | A 0.7.x release ([#196](https://github.com/MDMesh-app/MDMesh/issues/196)). |
 | Device groups in the console: a group column, filter and page | A 0.7.x release ([#122](https://github.com/MDMesh-app/MDMesh/issues/122)). |
 | Keeping a device's record when it enrolls again | A 0.7.x release ([#197](https://github.com/MDMesh-app/MDMesh/issues/197)). A re-enrolled device gets a new record. |

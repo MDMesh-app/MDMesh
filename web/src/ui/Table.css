@@ -102,3 +102,15 @@
   justify-content: flex-end;
   gap: var(--space-1);
 }
+/* Phones: room for each icon button's 44px target (tokens.css); a 32px pair meets halfway across the gap. A table
+   flush with its card (edge 0) gets slack past its edges, so its scroll box doesn't clip the outer targets. */
+@media (max-width: 860px) {
+  .v2 .v2-rowactions {
+    --hit-gap: var(--space-3);
+    gap: var(--hit-gap);
+  }
+  .v2 .v2-tablewrap:has(> .v2-table--edge0) {
+    margin-inline: calc(var(--space-2) * -1);
+    padding-inline: var(--space-2);
+  }
+}

@@ -9,6 +9,12 @@
 .v2 .v2-devices-attn__title {
   font-weight: var(--weight-medium);
 }
+/* Phone layout: the strip's button is a 44px target, so the line is that tall before the button is there. */
+@media (max-width: 860px) {
+  .v2 .v2-devices-attn .v2-notice__row {
+    min-height: var(--touch);
+  }
+}
 .v2 .v2-devices-attn__chips {
   flex: 0 1 auto;
   display: flex;

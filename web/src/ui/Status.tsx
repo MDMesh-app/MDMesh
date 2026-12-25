@@ -9,6 +9,7 @@ export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring';
 export type StatusKind =
   // device presence
   | 'online'
+  | 'onlineUnchecked'
   | 'attention'
   | 'offline'
   | 'wiped'
@@ -33,9 +34,13 @@ interface StatusMeta {
   label: string;
 }
 
+const ONLINE: StatusMeta = { tone: 'ok', shape: 'circle', label: 'Online' };
+
 /** Tone, shape and default wording per status. Labels follow the boards; pass `label` to override. */
 export const STATUS_META: Record<StatusKind, StatusMeta> = {
-  online: { tone: 'ok', shape: 'circle', label: 'Online' },
+  online: ONLINE,
+  // Checked in, but its configuration check hasn't answered: filled, so not Offline's ring, and not green.
+  onlineUnchecked: { ...ONLINE, tone: 'idle' },
   attention: { tone: 'warn', shape: 'diamond', label: 'Needs attention' },
   offline: { tone: 'idle', shape: 'ring', label: 'Offline' },
   // Grey as offline (it no longer reports), but a filled square: an end state, not a phone that may come back.

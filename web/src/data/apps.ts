@@ -9,6 +9,8 @@ export interface DeploySubject {
   packageName: string;
   url: string;
   versionCode?: number;
+  /** What people read as its version (1.63.6), when known. */
+  versionName?: string;
   sha256?: string;
   /** Present only for library apps: required for assign-to-configuration. */
   applicationId?: number;
@@ -79,6 +81,7 @@ export function isHostedHere(url: string | undefined, baseUrl: string | null): b
 export async function resolveApp(app: Application): Promise<DeploySubject> {
   let url = app.url;
   let versionCode = app.versionCode;
+  let versionName = app.version;
   let sha256: string | undefined;
   let partsJson: string | undefined = app.parts;
   try {
@@ -86,6 +89,7 @@ export async function resolveApp(app: Application): Promise<DeploySubject> {
     if (latest) {
       url = latest.url ?? url;
       versionCode = latest.versionCode ?? versionCode;
+      versionName = latest.version ?? versionName;
       sha256 = latest.apkHash || undefined;
       partsJson = latest.parts ?? partsJson;
     }
@@ -101,7 +105,16 @@ export async function resolveApp(app: Application): Promise<DeploySubject> {
     }
   }
   if (!url && !(parts && parts.length)) throw new Error('This app has no APK to deploy.');
-  return { label: app.name, packageName: app.pkg, url: url ?? '', versionCode, sha256, applicationId: app.id, parts };
+  return {
+    label: app.name,
+    packageName: app.pkg,
+    url: url ?? '',
+    versionCode,
+    versionName,
+    sha256,
+    applicationId: app.id,
+    parts,
+  };
 }
 
 // Headwind seed apps point at h-mdm.com files that no longer exist. The server removes them at startup, and this keeps

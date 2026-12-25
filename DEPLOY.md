@@ -250,7 +250,7 @@ unchanged.
 
 A 0.4.x clone has no `--update` yet. Move it to 0.5.0 once, whether it is on `main` or on a release tag:
 `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
-`git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
+`sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`).
 
 Git refuses the checkout if it would overwrite local changes, and `--update` stops on any it would carry along. From
 then on, `./setup.sh --update` is enough.
@@ -371,7 +371,8 @@ If the chosen port is held by a process the installer didn't start, it stops rat
 ### Upgrade
 
 To upgrade, run the same command again ([Upgrading](docs/UPGRADING.md#native-installs)). A clone from 0.4.x has no
-`--update` yet: move it to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`.
+`--update` yet: move it to 0.5.0 once with
+`sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`.
 
 ## Answering the questions in advance
 

@@ -346,7 +346,9 @@ These sections moved. Old links to them land here.
 <a id="when-setupsh-stops-at-the-build-or-the-dump"></a>[When setup.sh stops at the build or the dump](RECOVERY.md#when-setupsh-stops-at-the-build-or-the-dump) ·
 <a id="back-up-by-hand"></a>[Back up by hand](RECOVERY.md#back-up-by-hand) ·
 <a id="restore-a-dump-on-docker"></a>[Restore a dump on Docker](RECOVERY.md#restore-a-dump-on-docker) ·
-<a id="restore-a-dump-on-a-native-install"></a>[Restore a dump on a native install](RECOVERY.md#restore-a-dump-on-a-native-install)
+<a id="restore-a-dump-on-a-native-install"></a>[Restore a dump on a native install](RECOVERY.md#restore-a-dump-on-a-native-install) ·
+<a id="go-back-to-the-previous-release-on-a-native-install"></a>[Go back to the previous release on a native install](RECOVERY.md#go-back-to-the-previous-release-on-a-native-install) ·
+<a id="commands-after-a-restore"></a>[Commands after a restore](RECOVERY.md#commands-after-a-restore)
 
 **Your own proxy and edge rules**
 

@@ -36,6 +36,73 @@
   border-top: var(--hairline) solid var(--line-soft);
 }
 
+/* Kiosk mode off: the kiosk rows fold into one line. Two grid-rows wrappers move together, the line closing as the
+   rows open, so the cards below glide in one move: 280ms as the rows open, 200ms as they fold, both wrappers alike.
+   Reduced motion makes it instant (tokens.css). */
+.v2 .v2-cfged-grow {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-enter) var(--ease);
+}
+.v2 .v2-cfged-grow.is-open {
+  grid-template-rows: 1fr;
+}
+.v2 .v2-cfged-kx.is-open,
+.v2 .v2-cfged-fold:not(.is-open) {
+  transition-duration: var(--dur-expand);
+}
+.v2 .v2-cfged-grow__in {
+  min-height: 0;
+  overflow: hidden;
+}
+.v2 .v2-cfged-fold .v2-cfged-grow__in {
+  opacity: 0;
+  transition: opacity var(--dur-exit) var(--ease);
+}
+.v2 .v2-cfged-fold.is-open .v2-cfged-grow__in {
+  opacity: 1;
+  transition-duration: var(--dur-enter);
+  transition-delay: 80ms;
+}
+/* The rows fade in and drop 6px into place, 15ms apart for the first six. */
+.v2 .v2-cfged-kx .v2-cfged-grow__in > * {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity var(--dur-exit) var(--ease),
+    transform var(--dur-exit) var(--ease);
+}
+.v2 .v2-cfged-kx.is-open .v2-cfged-grow__in > * {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--dur-enter);
+}
+.v2 .v2-cfged-kx.is-open .v2-cfged-grow__in > :nth-child(2) { transition-delay: 15ms; }
+.v2 .v2-cfged-kx.is-open .v2-cfged-grow__in > :nth-child(3) { transition-delay: 30ms; }
+.v2 .v2-cfged-kx.is-open .v2-cfged-grow__in > :nth-child(4) { transition-delay: 45ms; }
+.v2 .v2-cfged-kx.is-open .v2-cfged-grow__in > :nth-child(5) { transition-delay: 60ms; }
+.v2 .v2-cfged-kx.is-open .v2-cfged-grow__in > :nth-child(n + 6) { transition-delay: 75ms; }
+.v2 .v2-cfged-fold__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-1) 0 var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--fill);
+}
+.v2 .v2-cfged-fold__text {
+  flex: 1 1 240px;
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  color: var(--ink);
+}
+.v2 .v2-cfged-fold__line .v2-btn {
+  background: var(--surface);
+  box-shadow: var(--elev-1);
+}
+
 /* Controls in setting rows */
 .v2 .v2-cfged-ctl {
   min-width: 0;
@@ -337,12 +404,6 @@
     line-height: var(--lh-meta);
     color: var(--secondary);
     white-space: nowrap;
-  }
-  /* phones draw the box inset in its 44px target (Input.css): pull the target out so the box starts under the label */
-  @media (max-width: 860px) {
-    .v2 .v2-cfged-apps__kiosk .v2-checklabel {
-      margin-inline-start: calc((var(--control-xs) - var(--touch)) / 2);
-    }
   }
 }
 

@@ -2,7 +2,7 @@
 //   node scripts/shots/v2-parity/device-detail.mjs [--dist <dir>] [--out <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
-import { dist, outDir } from './lib.mjs';
+import { DIALOG, dist, outDir } from './lib.mjs';
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
 const errors = [];
@@ -15,18 +15,22 @@ async function page(opts = {}) {
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|fonts\.g/.test(m.text() + (m.location()?.url ?? '')) && !(allowNetErrors && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('requestfailed', (r) => { if (!/fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.url().slice(0, 100)); });
+  p.on('requestfailed', (r) => { if (!/tile\.openstreetmap|fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.url().slice(0, 100)); });
   const posts = [];
   p.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/rest/')) posts.push({ url: r.url(), body: r.postData() }); });
   p.posts = posts;
   return p;
 }
 const toast = async (p, text) => { try { await p.getByText(text).first().waitFor({ timeout: 4000 }); return true; } catch { return false; } };
+/** Whether every match goes away within 4 s (a dialog plays its exit first). */
+const gone = async (l) => { for (let i = 0; i < 80; i++) { if ((await l.count()) === 0) return true; await l.page().waitForTimeout(50); } return false; };
+
+/** The device's name in its card, once it has loaded: until then, and on an error, the page's h1 is "Device <id>". */
+const heading = async (p) => { const h = p.locator('.v2-device-id').getByRole('heading', { level: 1 }); await h.waitFor({ timeout: 12000 }); return h.textContent(); };
 
 const p = await page();
 await p.goto(`${base}/devices/WH-SCAN-07`);
-await p.getByRole('heading', { level: 1 }).waitFor();
-ok((await p.getByRole('heading', { level: 1 }).textContent()) === 'Warehouse scanner', 'name heading');
+ok((await heading(p)) === 'Warehouse scanner', 'name heading');
 // With telemetry, Storage and Network live in the Telemetry tab (the rail shows them only without telemetry).
 ok((await p.locator('.v2-device-rail').getByText('Local IP').count()) === 0 && (await p.locator('.v2-device-rail').getByText('Storage', { exact: true }).count()) === 0, 'rail: no Network/Storage while there is telemetry');
 await p.getByRole('tab', { name: 'Telemetry' }).click();
@@ -64,7 +68,8 @@ await dlg.getByRole('button', { name: 'Send' }).click();
 ok(await toast(p, 'Send alert queued'), 'alert toast');
 const alertPost = p.posts.find((x) => x.body && x.body.includes('device.alert'));
 ok(alertPost && JSON.parse(JSON.parse(alertPost.body).payload).body === 'Please return to desk', 'alert payload');
-// factory reset
+// factory reset, in the closed Reset and wipe group
+await p.getByText('Reset and wipe', { exact: true }).click();
 await p.getByRole('button', { name: 'Factory reset' }).click();
 const wipe = p.getByRole('alertdialog', { name: 'Factory reset?' });
 await wipe.waitFor();
@@ -74,9 +79,13 @@ await wipe.getByLabel('Type WIPE to confirm').fill('wipe');
 ok(await confirm.isDisabled(), 'wipe needs exact WIPE');
 await wipe.getByLabel('Type WIPE to confirm').fill('WIPE');
 ok(await confirm.isEnabled(), 'wipe confirm enabled on WIPE');
+// Typed text isn't lost to one Escape: it asks first.
 await p.keyboard.press('Escape');
-await p.waitForTimeout(200);
-ok(!(await wipe.isVisible()), 'wipe dialog closes on Escape');
+const discard = p.getByRole('alertdialog', { name: 'Discard changes?' });
+const asked = await discard.waitFor({ timeout: 4000 }).then(() => true, () => false);
+ok(asked, 'wipe dialog with typed text: Escape asks before closing');
+if (asked) await discard.getByRole('button', { name: 'Discard changes' }).click();
+ok(await gone(p.locator(DIALOG)), 'wipe dialog closes on Discard changes');
 ok(!p.posts.some((x) => x.body && x.body.includes('device.wipe')), 'no wipe sent');
 // passcode
 await p.getByRole('button', { name: 'Reset passcode' }).click();
@@ -117,7 +126,7 @@ ok(await kd.getByPlaceholder('Empty: no exit on the device (agent 0.3.6+)').isVi
 ok((await kd.textContent()).includes('A one-time kiosk with apps you pick now') && (await kd.textContent()).includes('Default doesn’t define it.'), 'custom kiosk says it is one-time and not the configuration’s');
 await kd.getByRole('checkbox', { name: /Field Ops/ }).check();
 await kd.getByRole('radio', { name: 'Pin a single app' }).click();
-ok((await kd.getByRole('button', { name: /^Enter kiosk/ }).textContent()) === 'Enter kiosk with 1 app', 'kiosk count');
+ok((await kd.getByRole('button', { name: 'Enter kiosk with 1 app', exact: true }).count()) === 1, 'kiosk count');
 await kd.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
 ok(await kd.getByText('No apps match.').isVisible(), 'kiosk no match');
 await kd.getByRole('searchbox', { name: 'Search apps' }).fill('');
@@ -129,8 +138,8 @@ ok(await toast(p, 'Custom kiosk queued'), 'kiosk toast');
 const kp = p.posts.find((x) => x.body && x.body.includes('kiosk.enter'));
 ok(kp && JSON.parse(JSON.parse(kp.body).payload).pinPackage === 'com.acme.fieldops', 'kiosk payload single pin');
 // tabs
-await p.getByRole('button', { name: 'View all activity' }).click();
-ok((await p.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')) === 'true', 'View all activity opens Activity tab');
+await p.getByRole('tab', { name: /Activity/ }).click();
+ok((await p.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')) === 'true', 'Activity tab opens');
 ok(await p.getByText('Low battery').isVisible(), 'events listed');
 ok(await p.getByRole('heading', { name: 'Commands' }).isVisible(), 'full command history');
 // Tabs: Control, Telemetry, Apps, Activity, Location.
@@ -172,13 +181,14 @@ for (const t of ['Control', 'Telemetry', 'Activity', 'Location']) {
   ok(sw <= 390, `no horizontal scroll at 390 (${t}: ${sw})`);
 }
 // The header's quick actions, at every width from 320 to 1280 and whatever their labels' length (a translation, or
-// the browser's translate): inside the card, pressable, label not clipped, and 44px tall in the phone layout.
+// the browser's translate): inside the card, pressable, label not clipped, and 44px tall to a finger in the phone layout
+// (the button keeps its size; its tap area reaches past its edges).
 const LABELS = {
   en: {},
   fr: { 'Sync now': 'Synchroniser maintenant', Lock: 'Verrouiller' },
   long: { 'Sync now': 'Synchronisierung jetzt sofort anfordern', Lock: 'Bildschirmsperre aktivieren' },
 };
-for (const [set, labels] of Object.entries(LABELS)) {
+await Promise.all(Object.entries(LABELS).map(async ([set, labels]) => {
   const h = await page({ viewport: { width: 1280, height: 844 } });
   await h.goto(`${base}/devices/WH-SCAN-07`);
   const bar = h.getByRole('toolbar', { name: 'Quick actions' });
@@ -199,12 +209,17 @@ for (const [set, labels] of Object.entries(LABELS)) {
       return [...el.querySelectorAll('button')]
         .map((b) => {
           const r = b.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+          const hit = document.elementFromPoint(x, y);
+          const range = document.createRange();
+          range.selectNodeContents(b);
+          const text = range.getBoundingClientRect();
           const why = [
             (r.left < left - 0.5 || r.right > right + 0.5) && 'outside the card',
             !b.contains(hit) && 'not pressable',
-            b.scrollWidth > b.clientWidth + 1 && 'label clipped',
-            phone && r.height < 43.5 && `${Math.round(r.height)}px tall`,
+            (text.left < r.left - 0.5 || text.right > r.right + 0.5) && 'label clipped',
+            // 21, not 22: where wrapped rows meet, the seam between two tap areas rounds by half a pixel.
+            phone && ![-21, 21].every((dy) => b.contains(document.elementFromPoint(x, y + dy))) && 'a tap area under 44px tall',
           ].filter(Boolean);
           return why.length ? `${b.textContent.trim() || b.getAttribute('aria-label')}: ${why.join(', ')}` : null;
         })
@@ -214,7 +229,7 @@ for (const [set, labels] of Object.entries(LABELS)) {
   }
   ok(bad.length === 0, `quick actions at 320-1280 with ${set} labels (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
   await h.context().close();
-}
+}));
 // ---- edge cases: id collisions, polling, navigation races, malformed data ----
 const env = (data) => JSON.stringify({ status: 'OK', message: null, data });
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: env(data) });
@@ -234,7 +249,6 @@ async function fleet(p, list, { lookup = true } = {}) {
     return json(r, list.find((d) => d.number === n) ?? null);
   });
 }
-const heading = async (p) => { await p.getByRole('heading', { level: 1 }).waitFor({ timeout: 12000 }); return p.getByRole('heading', { level: 1 }).textContent(); };
 const sub = (p) => p.locator('.v2-device-id__sub').textContent();
 
 // Number / id collision: "12" is a device number, 12 is another device's database id, and "120" / "WH-12"
@@ -250,6 +264,7 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
   ok((await heading(c)) === 'Numbered twelve', 'collision: /devices/12 opens the device numbered 12, not id 12');
   ok((await sub(c)).startsWith('12'), 'collision: header shows the device number under the name');
   ok((await c.locator('.v2-breadcrumb, nav[aria-label="Breadcrumb"]').first().textContent()).includes('12'), 'collision: breadcrumb shows the number');
+  await c.getByText('Reset and wipe', { exact: true }).click();
   await c.getByRole('button', { name: 'Factory reset' }).click();
   const wipe = c.getByRole('alertdialog', { name: 'Factory reset?' });
   await wipe.waitFor();
@@ -404,25 +419,41 @@ for (const slowLookup of [true, false]) {
   await f.context().close();
 }
 
-// Error states with Retry.
+// Error states: a failed load has Retry; a server that can't be reached is said once, above the page, and the device
+// loads by itself once it answers.
 {
   allowNetErrors = true;
   const e = await page();
   let mode = 'fail';
-  await e.context().route('**/rest/private/devices/**', (route) => {
-    if (mode === 'fail') return route.fulfill({ status: 500, body: 'boom' });
+  await e.context().route('**/rest/**', (route) => {
     if (mode === 'offline') return route.abort('internetdisconnected');
+    if (mode === 'fail' && route.request().url().includes('/rest/private/devices/')) return route.fulfill({ status: 500, body: 'boom' });
     return route.fallback();
   });
   await e.goto(`${base}/devices/WH-SCAN-07`);
+  const retry = e.locator('.v2-errorstate').getByRole('button', { name: 'Retry' });
   ok(await e.getByText('Couldn’t load this device.').waitFor({ timeout: 6000 }).then(() => true, () => false), 'server error: message shown');
   mode = 'offline';
-  await e.getByRole('button', { name: 'Retry' }).click();
-  ok(await e.getByText('Cannot reach the server.').waitFor({ timeout: 6000 }).then(() => true, () => false), 'offline: "Cannot reach the server."');
+  await retry.click();
+  ok(await e.locator('.v2-notice', { hasText: 'Can’t reach the server.' }).waitFor({ timeout: 6000 }).then(() => true, () => false), 'offline: the notice says "Can’t reach the server."');
+  ok(await e.getByText('Couldn’t load this device. It loads once the server answers.').waitFor({ timeout: 6000 }).then(() => true, () => false) && (await retry.count()) === 0, 'offline: the device’s card waits, without its own Retry');
+  mode = 'fail';
+  const again = await retry.waitFor({ timeout: 20000 }).then(() => true, () => false);
+  ok(again, 'server back with an error: Retry again');
   mode = 'ok';
-  await e.getByRole('button', { name: 'Retry' }).click();
-  ok((await heading(e)) === 'Warehouse scanner', 'Retry loads the device');
+  if (again) await retry.click();
+  ok((await heading(e).catch(() => 'no device')) === 'Warehouse scanner', 'Retry loads the device');
   await e.context().close();
+
+  const back = await page();
+  let down = true;
+  await back.context().route('**/rest/**', (route) => (down ? route.abort('internetdisconnected') : route.fallback()));
+  await back.goto(`${base}/devices/WH-SCAN-07`);
+  await back.getByText('It loads once the server answers.').first().waitFor({ timeout: 6000 }).catch(() => {});
+  down = false;
+  ok((await heading(back).catch(() => 'no device')) === 'Warehouse scanner', 'server back: the device loads by itself');
+  ok(await gone(back.locator('.v2-notice', { hasText: 'Can’t reach the server.' })), 'server back: the notice goes');
+  await back.context().close();
   allowNetErrors = false;
 }
 
@@ -542,9 +573,16 @@ for (const slowLookup of [true, false]) {
     const now = clear(s.scrollLeft);
     return now < best - 0.5 ? [`"${sel.textContent.trim()}" ${Math.round(now)} of ${Math.round(right - left)}px clear, ${Math.round(best)} possible`] : [];
   });
+  // What is still not clear once the strip has settled: labels and counts that arrive late widen it, and the console
+  // scrolls it again a moment after. Up to 2 s; a selected item left behind a fade is still there then.
+  const leftUnclear = async (sp) => {
+    let out = await sp.evaluate(notClear);
+    for (let i = 0; out.length && i < 20; i++) { await sleep(100); out = await sp.evaluate(notClear); }
+    return out;
+  };
   const widths = [];
   for (let w = 1280; w >= 320; w -= 10) widths.push(w);
-  for (const [labels, swap] of [['English', null], ['French', FR], ['long', LONG]]) {
+  await Promise.all([['English', null], ['French', FR], ['long', LONG]].map(async ([labels, swap]) => {
     for (const tab of ['location', 'control']) {
       const bad = [];
       const settle = async (sp) => {
@@ -552,20 +590,21 @@ for (const slowLookup of [true, false]) {
         if (tab === 'control') await sp.locator('.v2-seg .is-selected').first().waitFor({ timeout: 6000 }).catch(() => {});
         await sp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       };
+      const sp = await page({ viewport: { width: 1280, height: 844 } });
+      // No map tiles: they aren't part of this, and every load would wait for them.
+      await sp.context().route(/tile\.openstreetmap\.org/, (r) => r.abort());
+      if (swap) await sp.context().addInitScript(swapText, swap);
       // Opened at each phone width.
       for (const width of widths.filter((w) => w <= 860)) {
-        const sp = await page({ viewport: { width, height: 844 } });
-        if (swap) await sp.context().addInitScript(swapText, swap);
+        await sp.setViewportSize({ width, height: 844 });
         await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
         await settle(sp);
-        const out = await sp.evaluate(notClear);
+        const out = await leftUnclear(sp);
         if (out.length) bad.push(`opened at ${width}: ${out.join('; ')}`);
-        await sp.context().close();
       }
       // Opened wide, a vertical wheel notch over the tabs (it scrolls the page, not the tabs), then narrowed one step
       // at a time.
-      const sp = await page({ viewport: { width: 1280, height: 844 } });
-      if (swap) await sp.context().addInitScript(swapText, swap);
+      await sp.setViewportSize({ width: 1280, height: 844 });
       await sp.goto(`${base}/devices/WH-SCAN-07?tab=${tab}`);
       await settle(sp);
       await sp.locator('[role=tablist]').first().hover();
@@ -573,13 +612,13 @@ for (const slowLookup of [true, false]) {
       for (const width of widths) {
         await sp.setViewportSize({ width, height: 844 });
         await settle(sp);
-        const out = await sp.evaluate(notClear);
+        const out = await leftUnclear(sp);
         if (out.length) bad.push(`narrowed to ${width}: ${out.join('; ')}`);
       }
       await sp.context().close();
       ok(bad.length === 0, `${tab} tab, ${labels} labels, 320-1280: selected tab and choice clear of the fades (${bad.length ? bad.slice(0, 3).join(' | ') : 'all good'})`);
     }
-  }
+  }));
 }
 
 // ---- Return to configured kiosk (#71, #232): kiosk.enter that the server builds from the configuration ----
@@ -643,21 +682,17 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   // The queued command (id 413) is waiting for the device.
   hist = [{ id: 413, type: 'kiosk.enter', status: 'pending', configured: true, createdAt: Date.now() }, ...hist];
   await kioskHint(k).getByText('Waiting for the device to enter the kiosk that Default defines.').waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled() && (await kioskHint(k).textContent()).includes('Waiting for the device'), 'while it waits: disabled with the reason');
-  const describedBy = await returnBtn(k).getAttribute('aria-describedby');
-  const hintIdAttr = await kioskHint(k).getAttribute('id');
-  // Its tooltip, while open (focus came back to it), adds its own id to the list.
-  ok(!!hintIdAttr && (describedBy ?? '').split(/\s+/).includes(hintIdAttr), `disabled button points at its reason (aria-describedby ${describedBy}, hint id ${hintIdAttr})`);
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent()).includes('Waiting for the device'), 'while it waits: left out, the reason shown');
   // Done, and the device reports kiosk on: already in the configured kiosk (also in another browser: the history says so).
   hist = [{ ...hist[0], status: 'done', completedAt: Date.now() }, ...hist.slice(1)];
   kioskActive = true;
   await kioskHint(k).getByText('The device is already in the kiosk that Default defines.').waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled() && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in the configured kiosk: disabled with the reason');
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in the configured kiosk: left out, the reason shown');
   await k.evaluate(() => localStorage.clear());
   await k.reload();
   await heading(k);
   await kioskHint(k).getByText('already in the kiosk', { exact: false }).waitFor({ timeout: 8000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled().catch(() => false), 'in any browser: known from the history alone');
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent()).includes('already in the kiosk'), 'in any browser: known from the history alone');
   // The user leaves the kiosk on the device: offered again.
   kioskActive = false;
   await returnEnabled(k);
@@ -722,7 +757,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await k.goto(`${base}/devices/WH-SCAN-07`);
   await heading(k);
   await kioskHint(k).getByText('Couldn’t load the apps of Default', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
-  ok(await returnBtn(k).isDisabled().catch(() => false) && (await kioskHint(k).textContent().catch(() => '')).includes('Couldn’t load the apps of Default'), 'apps load error: disabled, error shown');
+  ok((await returnBtn(k).count()) === 0 && (await kioskHint(k).textContent().catch(() => '')).includes('Couldn’t load the apps of Default'), 'apps load error: left out, error shown');
   fail = false;
   await kioskHint(k).getByRole('button', { name: 'Retry' }).click();
   await returnEnabled(k);
@@ -735,7 +770,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await n.goto(`${base}/devices/WH-SCAN-07`);
   await heading(n);
   await kioskHint(n).getByText('no app is set to Install', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
-  ok(await returnBtn(n).isDisabled() && (await kioskHint(n).textContent()).includes('Default has kiosk mode on, but no app is set to Install and shown in kiosk'), 'no kiosk app: disabled with the reason');
+  ok((await returnBtn(n).count()) === 0 && (await kioskHint(n).textContent()).includes('Default has kiosk mode on, but no app is set to Install and shown in kiosk'), 'no kiosk app: left out, the reason shown');
   await n.context().close();
 
   // Already in the configured kiosk through config.apply (in sync, its kiosk outcome applied, kiosk running).
@@ -752,7 +787,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await a.goto(`${base}/devices/WH-SCAN-07`);
   await heading(a);
   await kioskHint(a).getByText('already in the kiosk', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
-  ok(await returnBtn(a).isDisabled() && (await kioskHint(a).textContent()).includes('The device is already in the kiosk that Default defines.'), 'config.apply kiosk running: disabled with the reason');
+  ok((await returnBtn(a).count()) === 0 && (await kioskHint(a).textContent()).includes('The device is already in the kiosk that Default defines.'), 'config.apply kiosk running: left out, the reason shown');
   await a.context().close();
 
   // No configuration at all.

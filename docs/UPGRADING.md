@@ -169,8 +169,8 @@ sudo ./setup.sh --update --native
 ```
 
 From 0.4.x, move the clone to 0.5.0 once with
-`git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](UPGRADING_OLDER.md#v050)):
-0.4.x has no `--update`.
+`sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`
+([v0.5.0](UPGRADING_OLDER.md#v050)): 0.4.x has no `--update`.
 
 ### What an update shows and keeps
 
@@ -179,8 +179,8 @@ base URL and the port, as `-y` does.
 
 `<from>` is the release the install runs, as the install recorded it (`/etc/mdmesh/installed-version`, or for installs
 from before that record `CURRENT_VERSION` in `supervisor.env`), never the release the clone is on; `?` when it has
-neither. After a rollback with an older release's installer the record still names the newer release until the next
-run; that is cosmetic.
+neither. After a rollback with the installer of a release before 0.6.0, the record still names the newer release until
+the next run; that is cosmetic.
 
 From 0.5.0 it still asks once, because 0.5.0's `--update` doesn't tell the installer it is an update: it shows
 `This host runs v<from>; this clone is on v<to>` under its title. Add `-y` to skip the questions. If you answer no
@@ -204,8 +204,9 @@ the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([resto
 - **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
   the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
   jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
-- **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
-  the newer version, which older releases run on too.
+- **Going back with an older release's installer:** follow
+  [Go back to the previous release on a native install](RECOVERY.md#go-back-to-the-previous-release-on-a-native-install),
+  which also puts the database back. Tomcat stays on the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](SETTINGS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
@@ -303,7 +304,9 @@ From 0.6.x, in this order:
 - **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
   before the update isn't retried by itself: on its page, run **Install configuration apps**.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
-  recorded* after you update again.
+  recorded* after you update again. It also ignores the results of commands 0.7.0 sent, and its console shows those
+  results as numbers (`12-1796197387000:done`). A command can run twice, or need a device restart first:
+  [Commands after a restore](RECOVERY.md#commands-after-a-restore).
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45 minutes
   or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or earlier,
   or 0.6.2).
@@ -398,8 +401,8 @@ From 0.6.x, in this order:
 
   A malformed IPv6 address, such as `[1:2]`, stops the update before the install changes: the server doesn't
   start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and
-  `git checkout -` takes it back. Enrolled devices keep the address they have, so if this install has any, open an issue
-  before you change `BASE_URL`.
+  `git checkout -` takes it back (native: `sudo git checkout -`). Enrolled devices keep the address they have, so if this
+  install has any, open an issue before you change `BASE_URL`.
 - **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
   grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
   `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the

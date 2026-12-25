@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { forceSync } from '../api/commands';
 import type { ConfigSyncSummary } from '../api/configSync';
 import type { ConfigurationLookup, DeviceView } from '../api/devices';
@@ -8,6 +8,7 @@ import type { ActiveRollout } from '../api/rollout';
 import { isOnline, notConnected } from '../data/presence';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
+import { useLanding } from '../data/useLanding';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { CoreOverviewProvider } from '../ext/core/overview';
 import { OverviewRows, OverviewStats, useHasExtensionStats } from '../ext/hosts/OverviewCards';
@@ -37,7 +38,6 @@ import {
   StackedBar,
   StatCell,
   StatGrid,
-  StatusDot,
   Skeleton,
   SkeletonRows,
   deriveDeviceKind,
@@ -47,8 +47,9 @@ import {
   type StatNote,
 } from '../ui';
 import { eventView } from './overview/eventView';
+import { Freshness } from './overview/Freshness';
 import { ServerCard } from './overview/ServerCard';
-import type { SyncCheck } from '../data/fleetHealth';
+import { countFleet, type FleetCounts, type SyncCheck } from '../data/fleetHealth';
 import { wipedOnlyLine } from './configurations/sync';
 import { bucketOf, reasonFor, topReason, type ConfigIssue } from './overview/attention';
 import { useOverviewData, type ActivityItem, type OverviewData } from './overview/useOverviewData';
@@ -64,13 +65,46 @@ const SETTINGS_ROLLOUT = `${paths.settings}#agent-rollout`;
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const Num = ({ children }: { children: ReactNode }) => <span className="v2-num">{children}</span>;
 
-interface Counts {
-  online: number;
-  attention: number;
-  offline: number;
-  /** Not in the fleet bar: a wiped device no longer reports (#137). */
-  wiped: number;
-}
+const messages = defineMessages<{
+  offlineChecking: { count: number };
+  offlineCheckFailed: { count: number };
+  offlinePartly: { count: number };
+  moreChecking: NoMessageValues;
+  moreFailed: NoMessageValues;
+  morePartly: NoMessageValues;
+  moreNone: NoMessageValues;
+  moreFound: { count: number; shown: string };
+  allOnline: NoMessageValues;
+  show: NoMessageValues;
+  checking: NoMessageValues;
+  allInSync: NoMessageValues;
+  fromLast: NoMessageValues;
+  atLast: { state: string };
+}>({
+  offlineChecking: {
+    id: 'overview.subtitle.offlineChecking',
+    defaultMessage: '{count, plural, one {# device is} other {# devices are}} offline. Checking configuration sync on the others',
+  },
+  offlineCheckFailed: {
+    id: 'overview.subtitle.offlineCheckFailed',
+    defaultMessage: '{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked.',
+  },
+  offlinePartly: {
+    id: 'overview.subtitle.offlinePartly',
+    defaultMessage: '{count, plural, one {# device is} other {# devices are}} offline. Configuration sync was only partly checked.',
+  },
+  moreChecking: { id: 'overview.attention.checking', defaultMessage: 'Checking the online devices' },
+  moreFailed: { id: 'overview.attention.checkFailed', defaultMessage: 'Couldn’t check the online devices' },
+  morePartly: { id: 'overview.attention.partly', defaultMessage: 'Not all online devices were checked' },
+  moreNone: { id: 'overview.attention.none', defaultMessage: 'No online device needs attention' },
+  moreFound: { id: 'overview.attention.found', defaultMessage: '{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}' },
+  allOnline: { id: 'overview.attention.allOnline', defaultMessage: 'Every device is online.' },
+  show: { id: 'overview.attention.show', defaultMessage: 'Show' },
+  checking: { id: 'overview.byConfiguration.checking', defaultMessage: 'Checking sync' },
+  allInSync: { id: 'overview.sync.all', defaultMessage: 'All in sync' },
+  fromLast: { id: 'overview.sync.fromLast', defaultMessage: 'From the last check' },
+  atLast: { id: 'overview.byConfiguration.atLast', defaultMessage: '{state} at the last check' },
+});
 
 /** Overview. Classic: pages/DashboardPage.tsx. */
 export function OverviewPage() {
@@ -78,13 +112,20 @@ export function OverviewPage() {
   const now = useNow(30_000);
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
-  const { devices, issues, syncCheck } = data;
+  const { devices, issues, isChecked } = data;
 
-  const counts = useMemo<Counts>(() => {
-    const c: Counts = { online: 0, attention: 0, offline: 0, wiped: 0 };
-    for (const d of devices) c[bucketOf(d, issues, now)]++;
-    return c;
-  }, [devices, issues, now]);
+  const counts = useMemo(() => countFleet(devices, (d) => bucketOf(d, issues, now), isChecked), [devices, issues, isChecked, now]);
+  // What the counts can claim: with no device online there is nothing to check, and one that has come online or moved
+  // to another configuration since the last check isn't covered by it.
+  const live = counts.online + counts.attention + counts.unchecked;
+  const syncCheck: SyncCheck =
+    data.loadedAt === null
+      ? data.syncCheck
+      : live === 0
+        ? 'complete'
+        : data.syncCheck === 'complete' && counts.unchecked > 0
+          ? 'partial'
+          : data.syncCheck;
 
   // Attention or offline (a wiped device is neither): configuration problems first, then the longest silent (classic
   // order).
@@ -99,16 +140,29 @@ export function OverviewPage() {
     [devices, issues, now],
   );
 
-  const showSubtitle = !data.loading && data.loadedAt !== null;
   // The first load failed: nothing is known, so the cards say so instead of showing an empty fleet.
   const unknown = data.loadedAt === null && !!data.error;
-  const firstLoad = data.loading && data.loadedAt === null;
+  // The fleet, its subtitle and Needs attention appear together, once the sync check has answered or after a second.
+  // Landed without it, the card keeps one line for what the check finds, so no row moves; Show, or the next list, lays
+  // it out in full.
+  const { loadedAt } = data;
+  const { landed, late, release } = useLanding(loadedAt !== null, syncCheck);
+  const [seen, setSeen] = useState(loadedAt);
+  if (loadedAt !== seen) {
+    setSeen(loadedAt);
+    if (syncCheck !== 'pending') release();
+  }
+  const loadingList = data.loading && loadedAt === null;
+  const firstLoad = loadingList || (loadedAt !== null && !landed);
   // Nothing enrolled yet: the first-run steps instead of a fleet of zeros.
   // Only for someone who sees the whole fleet (a scoped user's empty view says nothing about the fleet) and may enroll;
   // anyone else gets the cards' own "No devices yet".
   const user = useCurrentUser();
   const firstRun = !firstLoad && !unknown && data.total === 0 && canEnroll && !!user?.allDevices;
   const extensionStats = useHasExtensionStats();
+  // Online (and healthy) and Needs attention rest on the sync check: unknown until it has answered.
+  const claimed = (n: number) => (syncCheck === 'pending' || syncCheck === 'failed' ? null : n);
+  const atLeast = syncCheck === 'partial';
 
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
   const core = {
@@ -122,6 +176,10 @@ export function OverviewPage() {
         issues={issues}
         now={now}
         syncCheck={syncCheck}
+        partly={data.syncCheck === 'partial'}
+        found={counts.attention}
+        late={late}
+        onShow={release}
         hasDevices={devices.length > 0}
         allWiped={devices.length > 0 && counts.wiped === devices.length}
       />
@@ -131,7 +189,8 @@ export function OverviewPage() {
         devices={devices}
         configurations={data.configurations}
         summary={data.summary}
-        loading={firstLoad}
+        summaryFailed={data.summaryFailed}
+        loading={loadingList}
         unknown={unknown}
       />
     ),
@@ -143,16 +202,24 @@ export function OverviewPage() {
     <CoreOverviewProvider parts={core}>
       <PageHeader
         title="Overview"
-        subtitle={showSubtitle ? <Subtitle data={data} counts={counts} now={now} /> : null}
+        className="v2-ov-header"
+        titleAdornment={
+          <Freshness
+            loadedAt={data.loadedAt}
+            nextAt={data.nextAt}
+            error={data.error}
+            loaded={devices.length}
+            online={live}
+            syncCheck={syncCheck}
+          />
+        }
+        subtitle={landed ? <Subtitle data={data} counts={counts} syncCheck={syncCheck} now={now} /> : null}
         actions={
-          <>
-            <UpdatedAt loadedAt={data.loadedAt} failed={!!data.error} />
-            {canEnroll ? (
-              <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
-                Enroll device
-              </ButtonLink>
-            ) : null}
-          </>
+          canEnroll ? (
+            <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
+              Enroll device
+            </ButtonLink>
+          ) : null
         }
       />
 
@@ -229,11 +296,12 @@ export function OverviewPage() {
                 </>
               }
               legend={[
-                { key: 'online', label: 'Online', count: counts.online, tone: 'ok', to: `${paths.devices}?status=online` },
+                { key: 'online', label: 'Online', count: claimed(counts.online), atLeast, tone: 'ok', to: `${paths.devices}?status=online` },
                 {
                   key: 'attention',
                   label: 'Needs attention',
-                  count: counts.attention,
+                  count: claimed(counts.attention),
+                  atLeast,
                   tone: 'warn',
                   to: `${paths.devices}?status=attention`,
                 },
@@ -258,8 +326,9 @@ export function OverviewPage() {
 /* ---- header ------------------------------------------------------------------------------------------------------ */
 
 /** "Most of the fleet is healthy. 14 devices need attention, mostly for an out-of-date agent." from real counts. */
-function Subtitle({ data, counts, now }: { data: OverviewData; counts: Counts; now: number }) {
-  const { devices, issues, syncCheck } = data;
+function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts: FleetCounts; syncCheck: SyncCheck; now: number }) {
+  const intl = useIntl();
+  const { devices, issues } = data;
   // Wiped devices are left out: they no longer report, so they are neither healthy nor offline.
   const shown = devices.length - counts.wiped;
   if (devices.length === 0) return <>No devices enrolled yet. Enroll one to see it here.</>;
@@ -272,7 +341,14 @@ function Subtitle({ data, counts, now }: { data: OverviewData; counts: Counts; n
     return <>Every device is online. Configuration sync was only partly checked.</>;
   }
 
-  const lead = counts.online * 2 >= shown ? 'Most of the fleet is healthy. ' : '';
+  // Without the check's answer nothing says the devices that are online are healthy.
+  if (counts.offline > 0 && (syncCheck === 'pending' || syncCheck === 'failed')) {
+    const m = syncCheck === 'pending' ? messages.offlineChecking : messages.offlineCheckFailed;
+    return <>{intl.formatMessage(m, { count: counts.offline })}</>;
+  }
+  if (counts.attention === 0 && syncCheck === 'partial') return <>{intl.formatMessage(messages.offlinePartly, { count: counts.offline })}</>;
+
+  const lead = counts.online * 2 > shown ? 'Most of the fleet is healthy. ' : '';
   if (counts.attention === 0) {
     return (
       <>
@@ -299,20 +375,10 @@ function Subtitle({ data, counts, now }: { data: OverviewData; counts: Counts; n
   );
 }
 
-/** "● Updated 20s ago": when the data last loaded (warn mark when the latest refresh failed). */
-function UpdatedAt({ loadedAt, failed }: { loadedAt: number | null; failed: boolean }) {
-  if (loadedAt === null) return null;
-  return (
-    <span className="v2-ov-updated">
-      <StatusDot tone={failed ? 'warn' : 'ok'} size={7} />
-      <RelativeTime value={loadedAt} seconds prefix="Updated " />
-    </span>
-  );
-}
-
 /* ---- stats beside the fleet bar ---------------------------------------------------------------------------------- */
 
 function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; failed: boolean }) {
+  const intl = useIntl();
   if (!summary) {
     return (
       <StatCell
@@ -333,11 +399,13 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
     { total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 },
   );
   const notes: StatNote[] = [];
+  // The last check failed: these are an earlier one's numbers, so nothing here says the fleet is in sync now.
+  if (failed) notes.push({ text: intl.formatMessage(messages.fromLast) });
   if (t.outOfSync > 0) notes.push({ text: `${t.outOfSync} out of sync`, tone: 'warn' });
   if (t.unsupported > 0) notes.push({ text: `${t.unsupported} agent too old`, tone: 'warn' });
   if (t.neverSeen > 0) notes.push({ text: `${t.neverSeen} not reported` });
   if (t.total === 0) notes.push({ text: 'No device has a configuration' });
-  else if (notes.length === 0) notes.push({ text: 'All in sync', tone: 'ok' });
+  else if (t.inSync === t.total) notes.push({ text: intl.formatMessage(messages.allInSync), tone: failed ? undefined : 'ok' });
   return <StatCell label="Configuration in sync" value={t.inSync} of={`/${t.total}`} notes={notes.slice(0, 2)} />;
 }
 
@@ -372,6 +440,10 @@ function NeedsAttention({
   issues,
   now,
   syncCheck,
+  partly,
+  found,
+  late,
+  onShow,
   hasDevices,
   allWiped,
 }: {
@@ -381,6 +453,13 @@ function NeedsAttention({
   issues: Record<number, ConfigIssue>;
   now: number;
   syncCheck: SyncCheck;
+  /** The last check left some devices out. */
+  partly: boolean;
+  /** Online devices the check found a problem on. */
+  found: number;
+  /** Shown before the check had answered: what it finds is offered in the last line, not inserted among the rows. */
+  late: boolean;
+  onShow: () => void;
   hasDevices: boolean;
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
@@ -404,7 +483,8 @@ function NeedsAttention({
     }
   }
 
-  const shown = rows.slice(0, ATTENTION_ROWS);
+  const listed = late ? rows.filter((d) => !isOnline(d.lastUpdate, now)) : rows;
+  const shown = listed.slice(0, ATTENTION_ROWS);
   const items: AttentionItem[] = shown.map((d) => {
     const issue = isOnline(d.lastUpdate, now) ? issues[d.id] : undefined;
     const r = reasonFor(issue);
@@ -448,6 +528,8 @@ function NeedsAttention({
     };
   });
 
+  // Known to be fine, also when the answer came late: its tick then takes the place of the line about the check.
+  const clear = items.length === 0 && syncCheck === 'complete' && found === 0;
   let body: ReactNode;
   if (loading) body = <SkeletonRows count={5} label="Loading devices that need attention" />;
   else if (unknown)
@@ -470,9 +552,15 @@ function NeedsAttention({
     );
   else if (items.length === 0)
     body = (
-      <EmptyState bare icon={<IconCheck />} title={syncCheck === 'complete' ? 'All clear' : 'All online'}>
-        {syncCheck === 'complete'
+      <EmptyState
+        bare
+        icon={clear ? <IconCheck /> : undefined}
+        title={clear ? 'All clear' : 'All online'}
+      >
+        {clear
           ? 'Every device is online and in sync.'
+          : late
+          ? intl.formatMessage(messages.allOnline)
           : syncCheck === 'pending'
             ? 'Every device is online. Checking configuration sync'
             : syncCheck === 'failed'
@@ -482,6 +570,30 @@ function NeedsAttention({
     );
   else body = <AttentionList aria-label="Devices that need attention" items={items} />;
 
+  // What the list leaves out, on a line of its own: where the check's answer is offered when it comes late.
+  let more: ReactNode = null;
+  if (!loading && !unknown && hasDevices && !allWiped && !clear) {
+    if (late && found > 0 && syncCheck !== 'failed')
+      more = (
+        <>
+          <span>{intl.formatMessage(messages.moreFound, syncCheck === 'partial' ? { count: 2, shown: `${found}+` } : { count: found, shown: String(found) })}</span>
+          <Button size="sm" onClick={onShow}>
+            {intl.formatMessage(messages.show)}
+          </Button>
+        </>
+      );
+    else if (late || (items.length > 0 && (syncCheck === 'failed' || partly)))
+      more = intl.formatMessage(
+        syncCheck === 'pending'
+          ? messages.moreChecking
+          : syncCheck === 'failed'
+            ? messages.moreFailed
+            : syncCheck === 'partial'
+              ? messages.morePartly
+              : messages.moreNone,
+      );
+  }
+
   return (
     <Card padding="list" clip aria-labelledby="v2-ov-att" className="v2-ov-att">
       <CardHeader
@@ -489,12 +601,17 @@ function NeedsAttention({
         title="Needs attention"
         titleId="v2-ov-att"
         actions={
-          !loading && rows.length > 0 ? (
+          !loading && syncCheck !== 'pending' && rows.length > 0 ? (
             <CountMeta shown={shown.length} total={rows.length} to={`${paths.devices}?status=attention`} />
           ) : null
         }
       />
       {body}
+      {more ? (
+        <div className="v2-ov-more" role="status">
+          {more}
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -515,15 +632,19 @@ function ByConfiguration({
   devices,
   configurations,
   summary,
+  summaryFailed,
   loading,
   unknown,
 }: {
   devices: DeviceView[];
   configurations: Record<string, ConfigurationLookup>;
   summary: ConfigSyncSummary[] | null;
+  summaryFailed: boolean;
   loading: boolean;
   unknown?: boolean;
 }) {
+  const intl = useIntl();
+  const checking = !summary && !summaryFailed ? intl.formatMessage(messages.checking) : null;
   const rows = useMemo<ConfigRow[]>(() => {
     // Devices per configuration from the device list (the classic card); sync detail from the summary when loaded.
     const byId = new Map<number, number>();
@@ -545,12 +666,13 @@ function ByConfiguration({
           name,
           to,
           count: byId.get(id) ?? 0,
-          segments: [],
-          note: wipedOnlyLine(s) ?? (summary ? 'Sync not reported' : 'Sync status unavailable'),
+          // The bar's place is kept while the summary is on its way.
+          segments: checking ? [{ value: 1, tone: 'track' }] : [],
+          note: checking ?? wipedOnlyLine(s) ?? (summary ? 'Sync not reported' : 'Sync status unavailable'),
           tone: 'muted',
         };
       }
-      const parts = [s.inSync === s.total ? 'All in sync' : `${s.inSync} in sync`];
+      const parts = [s.inSync === s.total ? intl.formatMessage(messages.allInSync) : `${s.inSync} in sync`];
       if (s.outOfSync) parts.push(`${s.outOfSync} out of sync`);
       if (s.unsupported) parts.push(`${s.unsupported} agent too old`);
       if (s.neverSeen) parts.push(`${s.neverSeen} not reported`);
@@ -561,12 +683,13 @@ function ByConfiguration({
         to,
         count: s.total,
         segments: [
-          { value: s.inSync, tone: 'ok' },
+          // The last check failed: what an earlier one said isn't shown as healthy now.
+          { value: s.inSync, tone: summaryFailed ? 'idle' : 'ok' },
           { value: s.outOfSync + s.unsupported, tone: 'warn' },
           { value: s.neverSeen, tone: 'pending' },
         ],
-        note: parts.join(' · '),
-        tone: s.outOfSync || s.unsupported || s.deferred ? 'warn' : s.inSync === s.total ? 'ok' : 'muted',
+        note: summaryFailed ? intl.formatMessage(messages.atLast, { state: parts.join(' · ') }) : parts.join(' · '),
+        tone: s.outOfSync || s.unsupported || s.deferred ? 'warn' : s.inSync === s.total && !summaryFailed ? 'ok' : 'muted',
       };
     });
     out.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -581,7 +704,7 @@ function ByConfiguration({
       });
     }
     return out;
-  }, [devices, configurations, summary]);
+  }, [devices, configurations, summary, summaryFailed, checking, intl]);
 
   return (
     <Card aria-labelledby="v2-ov-cfg">

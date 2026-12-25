@@ -229,9 +229,11 @@ token --dot-ring
 token --dot-sm
 token --dur-enter
 token --dur-exit
+token --dur-expand
 token --dur-micro
 token --dur-press
 token --ease
+token --ease-clock
 token --elev-1
 token --elev-2
 token --elev-3

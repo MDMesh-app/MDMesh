@@ -8,7 +8,7 @@ import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
-  buildInstallCommand,
+  bulkInstall,
   bulkQueueCommand,
   bulkToast,
   commandErrorText,
@@ -263,10 +263,7 @@ export function RunActionModal({
     }
     setBusy(true);
     try {
-      const res = await bulkQueueCommand(deviceIds, buildInstallCommand(spec));
-      const skipped = res.skipped?.length ?? 0;
-      const text = `${app.name} → ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
-      toast.push(...bulkToast(intl, 'Install', res.queued, skipped, text, res.withoutCapability?.length));
+      toast.push(...(await bulkInstall(intl, deviceIds, spec, app.name)));
       finish();
     } catch (e) {
       toast.push('err', 'Install failed', commandErrorText(e));

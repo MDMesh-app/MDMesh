@@ -15,7 +15,8 @@ function watchItems(strip: HTMLElement | null, ro: ResizeObserver | null, watche
 /**
  * Marks a horizontally scrolling strip (tabs, a segmented filter, a section nav on phones) with `data-overflow`:
  * `start`, `end`, `both` or nothing, by which of its ends has more beyond it. Its CSS fades only those edges, so a
- * strip that fits shows no fade and one scrolled to its end no longer fades there.
+ * strip that fits shows no fade and one scrolled to its end no longer fades there. A strip that only scrolls once
+ * marked (Segmented on phones) works too: scrollWidth counts what overflows either way.
  */
 export function useOverflowFade(ref: RefObject<HTMLElement | null>) {
   const ro = useRef<ResizeObserver | null>(null);

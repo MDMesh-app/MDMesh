@@ -11,10 +11,12 @@ const SETTLE_MS = 10_000;
 
 /**
  * The console's one load-failure state: "Couldn't load {thing}." (plus an optional detail and note) and a Retry button
- * at the right. Numbers that failed to load show as "—" beside it, never as 0. While the server can't be reached, the
- * notice above the page says so once: this is a quiet line without the reason or Retry, and it retries by itself when
- * the server answers again. It stays quiet through that retry, so the reason from before ("can't be reached") never
- * shows once the server answers: until a new reason comes, the card goes, or 10 seconds pass.
+ * at the right, centred on the first line however narrow. The sentence breaks evenly when it must, and a detail that
+ * doesn't fit beside it starts a line of its own. Numbers that failed to load show as "—" beside it, never as 0.
+ * While the server can't be reached, the notice above the page says so once: this is a quiet line without the reason
+ * or Retry, and it retries by itself when the server answers again. It stays quiet through that retry, so the reason
+ * from before ("can't be reached") never shows once the server answers: until a new reason comes, the card goes, or
+ * 10 seconds pass.
  */
 export function ErrorState({
   thing,
@@ -62,8 +64,17 @@ export function ErrorState({
   return (
     <Callout tone="alert" role="alert" icon={<IconAlert />} className={cx('v2-errorstate', className)}>
       <span className="v2-errorstate__text">
-        Couldn’t load {thing}.{detail ? <> {detail}</> : null}
-        {tail}
+        <span className="v2-errorstate__lead">Couldn’t load {thing}.</span>
+        {detail || note ? (
+          <>
+            {' '}
+            <span className="v2-errorstate__detail">
+              {detail}
+              {detail && note ? ' ' : null}
+              {note}
+            </span>
+          </>
+        ) : null}
       </span>
       {onRetry ? (
         <Button size="sm" onClick={onRetry} pending={retrying} pendingLabel="Retrying">

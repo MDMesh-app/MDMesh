@@ -151,7 +151,7 @@ releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are
   to PostgreSQL 15 or newer before you update.
 - **From source and native: move the clone to 0.5.0 once.** 0.4.x has no `./setup.sh --update`. Run
   `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
-  `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
+  `sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`).
 
   It works on a clone of `main` and on one checked out at a release tag (where `git pull` fails). The checkout leaves
   the clone on the v0.5.0 tag, which is where `--update` starts; `--update` then checks the release's signature and

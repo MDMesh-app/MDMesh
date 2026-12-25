@@ -178,8 +178,8 @@ base URL and the port, as `-y` does.
 
 `<from>` is the release the install runs, as the install recorded it (`/etc/mdmesh/installed-version`, or for installs
 from before that record `CURRENT_VERSION` in `supervisor.env`), never the release the clone is on; `?` when it has
-neither. After a rollback with an older release's installer the record still names the newer release until the next
-run; that is cosmetic.
+neither. After a rollback with the installer of a release before 0.6.0, the record still names the newer release until
+the next run; that is cosmetic.
 
 From 0.5.0 it still asks once, because 0.5.0's `--update` doesn't tell the installer it is an update: it shows
 `This host runs v<from>; this clone is on v<to>` under its title. Add `-y` to skip the questions. If you answer no
@@ -203,8 +203,9 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 - **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
   the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
   jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
-- **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
-  the newer version, which older releases run on too.
+- **Going back with an older release's installer:** follow
+  [Go back to the previous release on a native install](OPERATIONS.md#go-back-to-the-previous-release-on-a-native-install),
+  which also puts the database back. Tomcat stays on the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old

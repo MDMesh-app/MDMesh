@@ -24,7 +24,7 @@ Updates and the uninstaller dump the database first:
 |---|---|---|
 | Docker, one-click update | The updater, before each update. A rollback restores it. | [Upgrading, recovery and rollback](UPGRADING.md#recovery-and-rollback) |
 | Docker from source | `./setup.sh` (and so `--update`), before it moves the install to another version | `backups/pre-update-<time>-from-<version>.dump` in the clone |
-| Native | The installer, before each upgrade | `/opt/mdmesh/backups/` |
+| Native | The installer, before each upgrade or Erase | `/opt/mdmesh/backups/` |
 | Native | The uninstaller | `/root` |
 
 #### The dump setup.sh takes
@@ -98,8 +98,8 @@ Without a transaction, it stops halfway.
 
 #### Restore a dump on a native install
 
-**Native.** The installer writes a dump before each upgrade, and the uninstaller writes a final one. Both print the
-command below next to the dump.
+**Native.** The installer writes a dump before each upgrade or Erase, and the uninstaller writes a final one. Both
+print the command below next to the dump.
 
 > [!WARNING]
 > Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
@@ -136,10 +136,11 @@ Before you start:
 
 - If an update stopped part way, run it again until it finishes. If it can't finish, look at what its runs printed:
   - If one of them printed `pg_dump written`, follow the steps below.
-  - If none did, this update left no dump: do only step 2, and restore nothing.
-  - Don't go back if the server started between a run that reached `Tomcat 9 + app deploy` and the first
-    `pg_dump written`, for example because the host restarted. The newer release may then have upgraded the database
-    before any dump. Get the update to finish instead.
+  - If none did, the update changed nothing in the install: the old release is still there, so there is nothing to go
+    back from. If its server is stopped, start it with `sudo systemctl start mdmesh-server`. If the installer said the
+    server lacks the new database password, do step 2 instead, and restore nothing.
+  - Both hold only if every run was of 0.7.0 or later. An older installer put the new release in place before it wrote
+    the dump: if one of the runs was older and stopped, don't go back. Get the update to finish instead.
 - The restore needs PostgreSQL 15 or newer.
 
 1. Find the dump from before the update, and note its name:
@@ -436,7 +437,7 @@ there. A hand-edited `GITHUB_REPO` also needs `GITHUB_REPO_FROM=setting`, or the
 | `BASE_URL` | `.env`; native: env or prompt → `ROOT.xml` | none | Public address of the server ([rules](#base-url-and-hostname-rules)). Open the console there to make enrollment QR codes: a code carries the address the console is open at, and Enroll warns when that isn't `BASE_URL`. |
 | `AGENT_ADDRESSES` | `.env`; native env → `ROOT.xml` `agent.addresses` | empty: `BASE_URL` only | Up to 2 more addresses devices may use to reach this server, comma-separated ([more](#agent_addresses)). |
 | `HTTP_PORT` | native env | current port; fresh install `8080` | Tomcat's HTTP port. |
-| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run. |
+| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run, after a dump to `/opt/mdmesh/backups/`. |
 | `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
 | `SERVER_JWT_SECRET` | `.env`; native: `ROOT.xml` `jwt.secretkey` | generated | API token signing key ([details](#api-signing-key-jwt)). |
 | `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. The server always adds `-XX:-UseBASE64Intrinsics` after them (CVE-2026-114938, OpenJDK). A quick start set up before v0.3.2 needs a line in its compose file first ([Older installs](#older-installs)). |

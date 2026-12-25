@@ -13,6 +13,7 @@ follow that section from its first line.
 | You need an older one-click backup | [Restoring by hand](#restoring-by-hand) |
 | The updater isn't reachable, or `/recovery` doesn't load | [Start the updater](#the-updater-isnt-reachable-after-an-update) |
 | `./setup.sh` stopped at the build or the dump | [What state the install is in](#when-setupsh-stops-at-the-build-or-the-dump) |
+| A native update was cut off part way | Run the same command again ([why](UPGRADING.md#what-carries-over)) |
 | You have a dump, from `./setup.sh` or made by hand | [Restore on Docker](#restore-a-dump-on-docker) |
 | You have a dump, from the native installer or uninstaller | [Restore on a native install](#restore-a-dump-on-a-native-install) |
 | You moved to PostgreSQL 18 and want 0.6.x back | [Going back to 14](POSTGRESQL_18.md#going-back-to-14) |

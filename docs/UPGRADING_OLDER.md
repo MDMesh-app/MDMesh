@@ -265,7 +265,7 @@ releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are
 The console is new: every page was rebuilt. This part is for everyone who runs MDMesh. Forks that change the console
 or add server plugins also read [v0.4.0 for forks](#v040-for-forks) below.
 
-- **Updating.** As the [table](UPGRADING.md#upgrading-mdmesh) at the top says: quick start, **Settings → Updates**; from
+- **Updating.** As the table on [Upgrading](UPGRADING.md) says: quick start, **Settings → Updates**; from
   source, `./setup.sh --update`; native, `sudo ./setup.sh --update --native`. There is nothing new to set: no new `.env`
   setting or server parameter, and no supervisor update.
 - **The database update is automatic.** On start, the server adds:

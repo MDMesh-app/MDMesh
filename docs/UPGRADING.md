@@ -686,6 +686,8 @@ The notes for 0.5.1 and older are in [Upgrade notes for 0.5.1 and older](UPGRADI
 
 ## On other pages
 
+These sections moved. Old links to them land here.
+
 **Backups and recovery**
 
 <a id="recovery-and-rollback"></a>[Recovery and rollback](RECOVERY.md#recovery-and-rollback) ·

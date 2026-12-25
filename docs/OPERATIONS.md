@@ -337,6 +337,8 @@ makes the scrub take in what 0.5.0 wrote.
 
 ## On other pages
 
+These sections moved. Old links to them land here.
+
 **Backups and recovery**
 
 <a id="backups-and-restore"></a>[Backups and restore](RECOVERY.md#backups-and-restore) ·

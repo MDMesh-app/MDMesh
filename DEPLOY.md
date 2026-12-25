@@ -498,6 +498,8 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
 
 ## On other pages
 
+These sections moved. Old links to them land here.
+
 **Your own proxy and edge rules**
 
 <a id="where-mdmesh-listens"></a>[Where MDMesh listens](docs/PROXY.md#where-mdmesh-listens) ·

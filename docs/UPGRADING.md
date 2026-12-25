@@ -167,7 +167,9 @@ build in two cases:
 sudo ./setup.sh --update --native
 ```
 
-From 0.4.x, move the clone to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](#v050)): 0.4.x has no `--update`.
+From 0.4.x, move the clone to 0.5.0 once with
+`sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](#v050)): 0.4.x has no
+`--update`.
 
 ### What an update shows and keeps
 
@@ -762,8 +764,8 @@ From 0.6.x, in this order:
 
   A malformed IPv6 address, such as `[1:2]`, stops the update before the install changes: the server doesn't
   start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and
-  `git checkout -` takes it back. Enrolled devices keep the address they have, so if this install has any, open an issue
-  before you change `BASE_URL`.
+  `git checkout -` takes it back (native: `sudo git checkout -`). Enrolled devices keep the address they have, so if this
+  install has any, open an issue before you change `BASE_URL`.
 - **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
   grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
   `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the
@@ -1187,7 +1189,7 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   to PostgreSQL 15 or newer before you update.
 - **From source and native: move the clone to 0.5.0 once.** 0.4.x has no `./setup.sh --update`. Run
   `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
-  `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
+  `sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`).
 
   It works on a clone of `main` and on one checked out at a release tag (where `git pull` fails). The checkout leaves
   the clone on the v0.5.0 tag, which is where `--update` starts; `--update` then checks the release's signature and

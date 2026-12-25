@@ -40,8 +40,11 @@ Install `minisign` first (`apt install minisign`). In your clone, put the releas
 line and run the block.
 
 The block checks the release candidate's signed manifest against the release key, checks that its tag is the commit the
-manifest names, checks that commit out, and only then runs the installer. If a download or check fails, it says so and
-installs nothing.
+manifest names, and checks that commit out. It runs the installer only if your clone then holds exactly that commit's
+files. If a download or check fails, it says so and installs nothing.
+
+Git runs with `sudo` because an earlier `sudo ./setup.sh --update --native` can leave folders in the clone that only
+root can change.
 
 ```bash
 V=X.Y.0-rc.N
@@ -54,11 +57,15 @@ V=X.Y.0-rc.N
   [ -n "$V" ] && minisign -V -m "$d/manifest.json" -P RWQbf0pIhddaWnDsFknIG4X325wHR05pUxEQJmuuQRdBlQm3zi8/Eqcd &&
     grep -qxF "  \"version\": \"$V\"," "$d/manifest.json" &&
     c=$(sed -n 's/^  "commit": "\([0-9a-f]\{40\}\)",$/\1/p' "$d/manifest.json") && [ -n "$c" ] &&
-    git fetch -q origin "refs/tags/v$V:refs/tags/v$V" && [ "$(git rev-parse "v$V^{commit}")" = "$c" ] &&
-    git -c advice.detachedHead=false checkout -q --detach "$c" ||
+    sudo git fetch -q origin "refs/tags/v$V:refs/tags/v$V" && [ "$(git rev-parse "v$V^{commit}")" = "$c" ] &&
+    sudo git -c advice.detachedHead=false checkout -q --detach "$c" && s=$(sudo git status --porcelain) &&
+    { [ -z "$s" ] || { printf 'Not the files of v%s:\n%s\n' "$V" "$s" >&2; false; }; } ||
     { echo "Not installing the release candidate: a download or check failed (see above)." >&2; exit 1; }
 ) && sudo ./setup.sh --native
 ```
+
+If the block lists files, they are your own changes or leftovers of an earlier checkout. Run `sudo git stash -u` to set
+them aside, then run the block again. If they were your own changes, `sudo git stash pop` brings them back later.
 
 On a server that already has data, the installer asks what to do with it: answer **Keep** (the default). Erase
 deletes every device, user and configuration.

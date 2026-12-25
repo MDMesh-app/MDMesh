@@ -920,7 +920,7 @@ if [ "$DB_STATE" = seeded ]; then
       printf '\n  %s%s⚠  Existing MDMesh data found: %s device(s), %s user(s).%s\n' "$c_red" "$c_bold" "$dc" "$uc" "$c_reset"
       printf '  What should the installer do with it?\n'
       printf '    %s[K]eep%s  — deploy new code + run migrations; devices, users and configs untouched %s(default)%s\n' "$c_bold" "$c_reset" "$c_bold" "$c_reset"
-      printf '    %s[E]rase%s — drop the database and start from an empty seed. It is backed up to %s/backups first.\n' "$c_bold" "$c_reset" "$BASE_DIR"
+      printf '    %s[E]rase%s — drop the database and start from an empty seed. The old data is backed up to %s/backups first.\n' "$c_bold" "$c_reset" "$BASE_DIR"
       printf '  Choice %s[K/e]%s: ' "$c_bold" "$c_reset"
       read -r _r   # answer: replace-data
       case "$_r" in
@@ -1114,7 +1114,7 @@ if [ "$DB_STATE" = seeded ]; then
   else
     [ -z "$_bk_tmp" ] || rm -f "$_bk_tmp" || true   # must not end the run before the restart
     printf '  %s✗ The database backup failed — not upgrading without one. See %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
-    printf '  %sThis run changed nothing in the install or its data.%s ' "$c_yel" "$c_reset"
+    printf '  %sThis run changed none of the install'\''s files or data.%s ' "$c_yel" "$c_reset"
     if [ "$DB_PASSWORD_KEPT" != 1 ]; then
       printf 'The server stays stopped: its database role has a new password it lacks. Fix the cause and re-run.\n'
     elif ! unit_installed "$SVC_UNIT"; then printf 'The server is stopped. Fix the cause and re-run, or, if it was running before this run, start it as you did then.\n'

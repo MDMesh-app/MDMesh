@@ -8,7 +8,7 @@
   "required": ["protocolVersion", "commandId", "status", "completedAt"],
   "properties": {
     "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
-    "commandId": { "type": "string" },
+    "commandId": { "type": "string", "description": "The command's commandId, exactly as received." },
     "status": { "type": "string", "enum": ["accepted", "done", "failed", "unsupported", "expired"] },
     "detail": { "type": "string", "description": "Human-readable diagnostic; required when status=failed." },
     "completedAt": { "type": "string", "format": "date-time" }

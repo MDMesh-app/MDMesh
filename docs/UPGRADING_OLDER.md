@@ -553,7 +553,7 @@ rollout**, to one device first.
   device.
 - **Wrong PINs:** 3 wrong exit PINs lock the exit for 30 seconds, and each further wrong PIN locks it for longer, up to
   an hour. A restart doesn't end a lockout. Administrators who can manage the device get an email, if SMTP is set up
-  ([Kiosk alerts](OPERATIONS.md#server)).
+  ([Kiosk alerts](SETTINGS.md#server)).
 - **Safe Mode:** kiosk configurations whose Safe Mode setting is **Not managed** now block Safe Mode. Kiosk devices
   get their configuration again once after the server update, which also applies it to devices that hadn't received
   the latest version.

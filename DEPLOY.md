@@ -54,7 +54,7 @@ The quick start and from source ask for the public hostname and set `BASE_URL=ht
 full base URL, `https://…`.
 
 Native refuses a new `http://` base URL ([below](#the-installers-questions-and-options), and the
-[rules](docs/OPERATIONS.md#base-url-and-hostname-rules)).
+[rules](docs/SETTINGS.md#base-url-and-hostname-rules)).
 
 > [!IMPORTANT]
 > Pick an address you can keep. Enrolled phones keep the address they enrolled with until they are factory-reset or
@@ -338,7 +338,7 @@ doesn't know. The older names `BASE_URL`, `HTTP_PORT`, `REPLACE_DATA` and `ASSUM
 ([all the answers](#answering-the-questions-in-advance)).
 
 Pass other settings, such as SMTP and `LEGACY_DEVICE_API`, in the installer's environment
-([configuration reference](docs/OPERATIONS.md#configuration-reference)).
+([configuration reference](docs/SETTINGS.md#configuration-reference)).
 
 ### What gets installed
 
@@ -488,7 +488,7 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
   [docs/UPGRADING.md, Recovery and rollback](docs/RECOVERY.md#recovery-and-rollback).
 - **Server logs** and a temporary DEBUG log: [docs/OPERATIONS.md, Server logs](docs/OPERATIONS.md#server-logs). The
   edge's log of every request, off until you turn it on: [Access log](docs/OPERATIONS.md#access-log).
-- **Settings**: [configuration reference](docs/OPERATIONS.md#configuration-reference).
+- **Settings**: [configuration reference](docs/SETTINGS.md#configuration-reference).
 - **Console accounts and roles**: [docs/USER_MANAGEMENT.md](docs/USER_MANAGEMENT.md).
 - **Device configurations** and **kiosk mode**: [docs/CONFIGURATIONS.md](docs/CONFIGURATIONS.md) and
   [docs/KIOSK.md](docs/KIOSK.md).

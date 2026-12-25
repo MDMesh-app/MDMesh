@@ -5,10 +5,9 @@
 Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md); to update it,
 [UPGRADING.md](UPGRADING.md).
 
-**On this page:** [Server logs](#server-logs) · [Health checks](#health-checks) · [Moving to a new
-BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) · [Removing a customer](#removing-a-customer) ·
-[Uninstalling](#uninstalling) · [Configuration reference](#configuration-reference) · [Base URL and hostname
-rules](#base-url-and-hostname-rules) · [Access log](#access-log) · [Sign-in limits](#sign-in-limits) · [Enrollment under
+**On this page:** [Server logs](#server-logs) · [Access log](#access-log) · [Health checks](#health-checks) · [Moving to
+a new BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) · [Removing a
+customer](#removing-a-customer) · [Uninstalling](#uninstalling) · [Sign-in limits](#sign-in-limits) · [Enrollment under
 load](#enrollment-under-load) · [Agent APK trust chain](#agent-apk-trust-chain) · [Security notes](#security-notes) ·
 [Older installs](#older-installs)
 
@@ -77,6 +76,79 @@ On a **native** install:
 2. Run `systemctl edit mdmesh-server`, and under `[Service]` add
    `Environment=JAVA_OPTS=-Dlog4j.configuration=file:///opt/mdmesh/log4j-debug.xml`.
 3. `systemctl restart mdmesh-server`
+
+### Access log
+
+On Docker installs, the edge can log every request it answers; a native install has no edge. The log holds the time,
+the client's address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the
+status, the size, how long it took and the user agent.
+
+The access log also holds requests the server's logs never see: those the edge answers itself, such as a request
+[your own edge rules](PROXY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
+
+#### Turn the access log on
+
+The access log is off by default. A quick start set up before 0.7.0 needs two lines in its compose file first
+([Older installs](#older-installs)).
+
+To turn the log on, set this in `.env` and run `docker compose up -d` (`EDGE_ACCESS_LOG_DAYS` is optional):
+
+```bash
+EDGE_ACCESS_LOG=1
+EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
+```
+
+When the log is on, the edge says so in `docker compose logs caddy` at each start
+(`MDMesh edge: access log on: …`). With a value in `.env` the edge doesn't take, or a file it can't open, the edge
+starts without the log and says why there.
+
+Turning the log off (`EDGE_ACCESS_LOG=0`, then `docker compose up -d`) keeps what it wrote.
+
+The log still records who asked for what. Keep it as private as the database, and no longer than your retention rules
+allow.
+
+`EDGE_ACCESS_LOG_DAYS` limits how long the log is kept and how many files it has, not how much disk space they take
+under heavy traffic. The files share the volume with the edge's certificates and CA: watch the free space on Docker's
+disk.
+
+#### Read or delete the access log
+
+| To | Run |
+|---|---|
+| Read it | `docker compose exec caddy cat /data/access-log/access.log` |
+| List the earlier files | `docker compose exec caddy ls /data/access-log` |
+| Read an earlier file | `docker compose exec caddy zcat /data/access-log/<file>` |
+| Delete it, after turning the log off | `docker compose exec caddy rm -rf /data/access-log` |
+
+<details>
+<summary>Where the log is kept, and how much</summary>
+
+The log is in `/data/access-log/` in the edge's `caddy_data` volume, so an update, which recreates the edge, keeps
+it. `access.log` holds one JSON line per request. A new file starts at 00:00 UTC, and at 100 MB.
+
+Earlier ones are gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 × `EDGE_ACCESS_LOG_DAYS` files are
+kept in all, so a flood of requests shortens what is kept.
+
+</details>
+
+<details>
+<summary>What the log leaves out</summary>
+
+The log leaves out every header but the user agent: no cookie, `Authorization` or `Referer`.
+
+Secrets in a URL are replaced with `REDACTED`: the QR key (`/rest/public/qr/<key>`), the password-reset token and
+login (`/rest/public/passwordReset/…`), and the value of a query parameter named like a secret. Those are `sig`,
+`key`, `code`, `X-Amz-…`, `X-Goog-…`, or one with any name the audit log masks in it, such as `token`, `secret`,
+`password`, `pin`, `apikey`, `credential` or `sessionid`, or a parameter with an encoded name.
+
+A path that isn't written plainly, which the server may still read as one of those, is cut at that segment. That
+covers an encoded letter, digit, dot, slash or other ASCII sign, a `;`, `//`, or a `.` or `..` segment:
+`/rest/public/%71r/…` is logged as `/rest/public/REDACTED`. An encoded space or non-ASCII letter stays readable.
+
+A request line in absolute form (`GET http://host/… HTTP/1.1`, which only a forward proxy gets from a real client)
+is logged as `http://host/REDACTED`, without any `user:password@`.
+
+</details>
 
 ### Health checks
 
@@ -227,236 +299,6 @@ never touches apt packages, your proxy or the git checkout. It removes:
 | `--keep-data` | Keeps the database, `/opt/mdmesh/files`, `/opt/mdmesh/backups` and the `mdmesh` user. |
 | `-y` | Skips the prompt. |
 | `--no-backup` | Skips the dump. You need it if `ROOT.xml` is gone or unreadable, because the dump is taken as the `mdmesh` role ([Older installs](#older-installs)). |
-
-## Settings
-
-### Configuration reference
-
-| Install | Where settings live | To apply a change |
-|---|---|---|
-| Docker | `.env`, in the install directory (template: [`.env.example`](../.env.example)) | `docker compose up -d` |
-| Native | `/opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml` or `/etc/mdmesh/supervisor.env`, written by the installer | Pass the setting to `sudo ./setup.sh --native` in its environment |
-
-#### What native re-runs keep
-
-Later runs keep `BASE_URL`, `SMTP_*`, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and
-`GITHUB_TOKEN` until you pass a new value. `HTTP_PORT` follows the port the install serves on, and `REPLACE_DATA`
-applies to one run.
-
-The rest of `supervisor.env` is rewritten on every run: only `GITHUB_REPO` and `GITHUB_TOKEN` survive a hand edit
-there. A hand-edited `GITHUB_REPO` also needs `GITHUB_REPO_FROM=setting`, or the next run follows `origin` again.
-
-#### Server
-
-| Setting | Where | Default | Meaning |
-|---------|-------|---------|---------|
-| `BASE_URL` | `.env`; native: env or prompt → `ROOT.xml` | none | Public address of the server ([rules](#base-url-and-hostname-rules)). Open the console there to make enrollment QR codes: a code carries the address the console is open at, and Enroll warns when that isn't `BASE_URL`. |
-| `AGENT_ADDRESSES` | `.env`; native env → `ROOT.xml` `agent.addresses` | empty: `BASE_URL` only | Up to 2 more addresses devices may use to reach this server, comma-separated ([more](#agent_addresses)). |
-| `HTTP_PORT` | native env | current port; fresh install `8080` | Tomcat's HTTP port. |
-| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run. |
-| `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
-| `SERVER_JWT_SECRET` | `.env`; native: `ROOT.xml` `jwt.secretkey` | generated | API token signing key ([details](#api-signing-key-jwt)). |
-| `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. The server always adds `-XX:-UseBASE64Intrinsics` after them (CVE-2026-114938, OpenJDK). A quick start set up before v0.3.2 needs a line in its compose file first ([Older installs](#older-installs)). |
-| `LEGACY_DEVICE_API` | `.env`; native env → `ROOT.xml` | `0` | `1` turns the legacy launcher's device routes back on ([more](#legacy_device_api)). |
-| `SECURE_ENROLLMENT` | `.env`; native: always `0` | `0` | Legacy launcher setting. Leave it at `0`: `1` blocks agent downloads. |
-| `SMTP_HOST`, `SMTP_PORT` | `.env`; native env → `ROOT.xml` | empty, `25` | Mail server for [kiosk alerts](#kiosk-alerts). Empty host: no email. |
-| `SMTP_FROM` | same | `mdm@<hostname>` (Docker), `mdm@localhost` (native) | Sender address. |
-| `SMTP_USERNAME`, `SMTP_PASSWORD` | same | empty | Mail login. |
-| `SMTP_SSL`, `SMTP_STARTTLS` | same | `false` | `SMTP_SSL=true` for port 465, `SMTP_STARTTLS=true` for 587. |
-| `PROXY_ADDRESSES` | native env → `ROOT.xml` `proxy.addresses` | empty | Reverse proxies on other hosts whose `X-Forwarded-For` the server believes, comma-separated ([details](#the-client-address)). |
-
-The Docker wizard also writes these:
-
-| Setting | Written for | See |
-|---|---|---|
-| `SITE_ADDRESS`, `ACME_EMAIL`, `TUNNEL_TOKEN` | The hosting mode you choose | [DEPLOY](../DEPLOY.md#which-install-is-for-me) |
-| `MDMESH_BIND`, `TRUSTED_PROXIES`, `MDMESH_ORIGIN_TLS` | Behind your own proxy | [DEPLOY, Behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy) |
-| `MDMESH_SITE_DIR` | The `site.d` directory of your own edge rules | [Your own edge rules](PROXY.md#your-own-edge-rules) |
-
-You set `EDGE_ACCESS_LOG` and `EDGE_ACCESS_LOG_DAYS` yourself: they turn on the edge's [access log](#access-log) and
-set how long it is kept.
-
-##### AGENT_ADDRESSES
-
-`BASE_URL` always counts as one of the addresses, so list at most 2 more. Write an international name in its `xn--`
-form. An entry that isn't an address, or more than 3 addresses in all, stops the server from starting.
-
-Each address is as sensitive as `BASE_URL`: remove one before you lose control of its name. Devices don't use the list
-yet.
-
-##### LEGACY_DEVICE_API
-
-The legacy launcher (`com.hmdm.launcher`) is the app devices ran before the MDMesh agent, and some may still run it.
-Launcher devices need a configuration that no MDMesh agent device uses and no agent enrollment code enrolls into. In
-any other, the launcher gets an error. A code without a configuration enrolls into the default one for new devices, so
-that one counts too.
-
-The routes answer requests for an agent device with the launcher's device-not-found error.
-
-##### Kiosk alerts
-
-When too many wrong exit PINs lock a device's kiosk exit (agent 0.3.6 or later), the server emails the users of that
-device's customer who have an email address, may edit devices (or are super-admins) and can see the device (all
-devices, or one of its device groups).
-
-At most one alert per device, and ten per customer, per hour. This needs `SMTP_HOST`; without it the lockout only
-shows in the device's events.
-
-#### Email on native installs
-
-Keep the password off the command line, where `ps` and shell history would show it:
-
-```bash
-read -rs SMTP_PASSWORD && export SMTP_PASSWORD     # type it; nothing is echoed
-sudo --preserve-env=SMTP_PASSWORD SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_STARTTLS=true SMTP_USERNAME=mdm \
-  ./setup.sh --native
-unset SMTP_PASSWORD
-```
-
-Later runs keep these settings unless you pass them again. An empty value clears a setting. `SMTP_PORT` must be a
-number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
-
-#### Updater (supervisor)
-
-| Setting | Where | Default | Meaning |
-|---------|-------|---------|---------|
-| `GITHUB_REPO` | `.env`; native env → `supervisor.env` | the clone's `origin` (quick start asks); native re-runs: the value you set, else the current `origin` | `owner/repo` to poll. Without it, there are no updates. On native, `GITHUB_REPO=` goes back to following `origin`. |
-| `UPDATE_CHANNEL` | `.env` (native: always `stable`) | `stable` | `beta` also offers release candidates, GitHub pre-releases for testing ([TESTING-RC.md](TESTING-RC.md)). |
-| `POLL_INTERVAL_HOURS` | `.env` (native: always `6`) | `6` | How often to check. |
-| `GITHUB_TOKEN` | `.env`; native env → `supervisor.env` | empty | Needed for a private repo; raises rate limits ([GitHub token](#github-token)). |
-| `IMAGE_OWNER` | `.env` | quick start `mdmesh-app`; from source `local` | GHCR owner (lowercase). `local` means built from the clone. |
-| `SERVER_VERSION`, `WEB_VERSION` | `.env` | the installed release | Image tags, without the `v` (`0.3.2`), or pinned by digest (`0.5.0@sha256:…`). Updates set them to the signed digests. |
-| `CURRENT_VERSION` | `.env`; native: `supervisor.env` | `0.0.0` | Running release, compared with GitHub's latest. Updates and rollbacks set it. |
-| `SUPERVISOR_VERSION` | `.env` | quick start: the installed release by digest | Supervisor image tag. When it is `latest` or a digest pin, each update moves it to the release's signed digest, and from 0.7.0 the supervisor then moves itself to that image ([Upgrading](UPGRADING.md#quick-start-installs)). Any other value is left alone. |
-| `APPLY_SUPPORTED` | `.env` (native: always `0`) | `1` with a registry `IMAGE_OWNER`, else `0` | `1` shows one-click **Update**, `0` shows manual steps. |
-| `AUTO_UPDATE` | `.env` | `0` | `1` applies releases unattended ([details](UPGRADING.md#quick-start-installs)). |
-| `HEALTH_TIMEOUT` | `.env` (not on native) | `180` | Seconds a new server gets to answer after an update or a rollback before it counts as failed ([more](#health_timeout)). |
-
-`./setup.sh` rewrites the version variables and `APPLY_SUPPORTED` from the clone on every run
-([Upgrading](UPGRADING.md#from-source-docker-installs)).
-
-##### HEALTH_TIMEOUT
-
-An update whose new server doesn't answer in time is rolled back. The value is at least `30`. A smaller value, `0`
-included, is ignored, and the supervisor's log says so: `0` doesn't mean "no limit".
-
-Raise it when a release's database update may take longer on your data. The updater reads it from `.env` when an
-update starts, so adding a line there is enough. Supervisors before 0.6.0 ignore it ([Upgrading](UPGRADING.md#v060)).
-
-##### GitHub token
-
-Use a read-only token, either fine-grained with **Contents: read** on the repo or classic with `repo` scope. On
-native, the `mdmesh` user can read it.
-
-Pass it once, off the command line. Later runs keep it (and `GITHUB_REPO`) until you pass a new value, or
-`GITHUB_TOKEN=` to remove it:
-
-```bash
-read -rs GITHUB_TOKEN && export GITHUB_TOKEN
-sudo --preserve-env=GITHUB_TOKEN ./setup.sh --native     # add GITHUB_REPO=owner/repo before ./setup.sh if you use one
-unset GITHUB_TOKEN
-```
-
-### Base URL and hostname rules
-
-The installers check `BASE_URL` before they change the install. On a native re-run after an interrupted run, the check
-may come only once the old server is stopped. The rule is an allowlist
-([`install/lib/url.sh`](../install/lib/url.sh)):
-
-| Part | Accepted |
-|---|---|
-| Scheme | `http://` or `https://`, in any case (stored in lowercase) |
-| Host | one the server can use: an IPv4 address, a host name, or a `[bracketed]` IPv6 address |
-| Port | optional `:port` |
-| Path | optional, of letters, digits and `. _ : / + = , -` |
-
-An IPv4 address has no leading zeros. A host name has letters, digits, `.` and `-`. Each label starts and ends with a
-letter or digit, and with dots, the last one starts with a letter.
-
-Nothing else is accepted: no spaces, quotes, `$`, `\`, `;` or `~`, no `user@`, no `?` or `#`, and no `%` escapes.
-
-A re-run or an update keeps the address the install already has, with a warning, when it only breaks a rule that is new
-in 0.7.0 ([Upgrading](UPGRADING.md#version-notes)).
-
-The native installer takes a new `http://` address only with `MDMESH_ALLOW_HTTP=1`, for a lab: the agent on Android 9
-and later can't reach it.
-
-The hostname prompts take the host alone, with an optional port, such as `mdm.example.com` or
-`mdm.example.com:8443`. In own-domain mode, Caddy also gets its certificate for that name. When you re-run
-`./setup.sh`, it keeps the `BASE_URL` already in `.env`, with the same warning.
-
-### Access log
-
-On Docker installs, the edge can log every request it answers; a native install has no edge. The log holds the time,
-the client's address (as the edge believes it, [The client address](#the-client-address)), the method and URL, the
-status, the size, how long it took and the user agent.
-
-The access log also holds requests the server's logs never see: those the edge answers itself, such as a request
-[your own edge rules](PROXY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
-
-#### Turn the access log on
-
-The access log is off by default. A quick start set up before 0.7.0 needs two lines in its compose file first
-([Older installs](#older-installs)).
-
-To turn the log on, set this in `.env` and run `docker compose up -d` (`EDGE_ACCESS_LOG_DAYS` is optional):
-
-```bash
-EDGE_ACCESS_LOG=1
-EDGE_ACCESS_LOG_DAYS=30    # days to keep, 1 to 3650 (default 30)
-```
-
-When the log is on, the edge says so in `docker compose logs caddy` at each start
-(`MDMesh edge: access log on: …`). With a value in `.env` the edge doesn't take, or a file it can't open, the edge
-starts without the log and says why there.
-
-Turning the log off (`EDGE_ACCESS_LOG=0`, then `docker compose up -d`) keeps what it wrote.
-
-The log still records who asked for what. Keep it as private as the database, and no longer than your retention rules
-allow.
-
-`EDGE_ACCESS_LOG_DAYS` limits how long the log is kept and how many files it has, not how much disk space they take
-under heavy traffic. The files share the volume with the edge's certificates and CA: watch the free space on Docker's
-disk.
-
-#### Read or delete the access log
-
-| To | Run |
-|---|---|
-| Read it | `docker compose exec caddy cat /data/access-log/access.log` |
-| List the earlier files | `docker compose exec caddy ls /data/access-log` |
-| Read an earlier file | `docker compose exec caddy zcat /data/access-log/<file>` |
-| Delete it, after turning the log off | `docker compose exec caddy rm -rf /data/access-log` |
-
-<details>
-<summary>Where the log is kept, and how much</summary>
-
-The log is in `/data/access-log/` in the edge's `caddy_data` volume, so an update, which recreates the edge, keeps
-it. `access.log` holds one JSON line per request. A new file starts at 00:00 UTC, and at 100 MB.
-
-Earlier ones are gzipped and deleted after `EDGE_ACCESS_LOG_DAYS`, and at most 24 × `EDGE_ACCESS_LOG_DAYS` files are
-kept in all, so a flood of requests shortens what is kept.
-
-</details>
-
-<details>
-<summary>What the log leaves out</summary>
-
-The log leaves out every header but the user agent: no cookie, `Authorization` or `Referer`.
-
-Secrets in a URL are replaced with `REDACTED`: the QR key (`/rest/public/qr/<key>`), the password-reset token and
-login (`/rest/public/passwordReset/…`), and the value of a query parameter named like a secret. Those are `sig`,
-`key`, `code`, `X-Amz-…`, `X-Goog-…`, or one with any name the audit log masks in it, such as `token`, `secret`,
-`password`, `pin`, `apikey`, `credential` or `sessionid`, or a parameter with an encoded name.
-
-A path that isn't written plainly, which the server may still read as one of those, is cut at that segment. That
-covers an encoded letter, digit, dot, slash or other ASCII sign, a `;`, `//`, or a `.` or `..` segment:
-`/rest/public/%71r/…` is logged as `/rest/public/REDACTED`. An encoded space or non-ASCII letter stays readable.
-
-A request line in absolute form (`GET http://host/… HTTP/1.1`, which only a forward proxy gets from a real client)
-is logged as `http://host/REDACTED`, without any `user:password@`.
-
-</details>
 
 ## Networking and security
 
@@ -705,7 +547,7 @@ expired, used up or stopped code, never the code itself. The audit log records m
 #### Native installs
 
 - Tomcat and the supervisor run as the unprivileged `mdmesh` user, which can read `GITHUB_TOKEN`
-  ([use a read-only one](#github-token)).
+  ([use a read-only one](SETTINGS.md#github-token)).
 - The installer and uninstaller use the `postgres` superuser only to create, alter or drop the role and database.
   All other database work runs as the `mdmesh` role. Your shell's `PGHOST` and similar variables are ignored.
 - The installer stops if the `mdmesh` user has crontab or `at` jobs. Inspect them (`crontab -l -u mdmesh`, `atq`),
@@ -781,3 +623,18 @@ makes the scrub take in what 0.5.0 wrote.
 <a id="on-a-native-install"></a>[The device address on a native install](PROXY.md#on-a-native-install) ·
 <a id="set-the-headers-at-your-proxy"></a>[Set the headers at your proxy](PROXY.md#set-the-headers-at-your-proxy) ·
 <a id="why-overwrite-the-headers"></a>[Why overwrite the headers](PROXY.md#why-overwrite-the-headers)
+
+**Settings**
+
+<a id="settings"></a>[All settings](SETTINGS.md) ·
+<a id="configuration-reference"></a>[Configuration reference](SETTINGS.md#configuration-reference) ·
+<a id="what-native-re-runs-keep"></a>[What native re-runs keep](SETTINGS.md#what-native-re-runs-keep) ·
+<a id="server"></a>[Server settings](SETTINGS.md#server) ·
+<a id="agent_addresses"></a>[AGENT_ADDRESSES](SETTINGS.md#agent_addresses) ·
+<a id="legacy_device_api"></a>[LEGACY_DEVICE_API](SETTINGS.md#legacy_device_api) ·
+<a id="kiosk-alerts"></a>[Kiosk alerts](SETTINGS.md#kiosk-alerts) ·
+<a id="email-on-native-installs"></a>[Email on native installs](SETTINGS.md#email-on-native-installs) ·
+<a id="updater-supervisor"></a>[Updater settings](SETTINGS.md#updater-supervisor) ·
+<a id="health_timeout"></a>[HEALTH_TIMEOUT](SETTINGS.md#health_timeout) ·
+<a id="github-token"></a>[GitHub token](SETTINGS.md#github-token) ·
+<a id="base-url-and-hostname-rules"></a>[Base URL and hostname rules](SETTINGS.md#base-url-and-hostname-rules)

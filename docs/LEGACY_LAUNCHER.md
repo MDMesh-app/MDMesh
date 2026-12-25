@@ -9,7 +9,7 @@ themselves, start at [Configurations](CONFIGURATIONS.md).
 
 The MDMesh agent doesn't apply the settings in a configuration's collapsed **Legacy launcher settings** section. They
 stay stored, and only devices that still run the legacy launcher read them, on a server with `LEGACY_DEVICE_API=1`
-([Configuration reference](OPERATIONS.md#configuration-reference)). On such a server, keep those devices in
+([Configuration reference](SETTINGS.md#configuration-reference)). On such a server, keep those devices in
 configurations that no MDMesh agent device or enrollment code uses
 ([Upgrading](UPGRADING_OLDER.md#v051)).
 
@@ -58,7 +58,7 @@ doesn't apply on its own.
 | **Auto brightness**, **Brightness**, **Manage volume**, **Volume (%)** | A 0.7.x release. |
 | **System updates** | A 0.7.x release ([#160](https://github.com/MDMesh-app/MDMesh/issues/160)). |
 | **Migrate to server URL** (moving devices to a new server address) | A 0.7.x release ([#324](https://github.com/MDMesh-app/MDMesh/issues/324)). |
-| A second server address for failover | A 0.7.x release. List the addresses in `AGENT_ADDRESSES` ([Server](OPERATIONS.md#server)); devices don't use the list yet. |
+| A second server address for failover | A 0.7.x release. List the addresses in `AGENT_ADDRESSES` ([Server](SETTINGS.md#server)); devices don't use the list yet. |
 | **Launcher header**, **Header template** (a kiosk title) | A 0.7.x release ([#253](https://github.com/MDMesh-app/MDMesh/issues/253)). |
 | Running an app after a configuration install | A 0.7.x release. To launch an app once after installing it, select **Deploy** on the app in **Apps**, then **Push to devices** and **Launch the app after install**. |
 | Enrolling a device without a QR code | A 0.7.x release ([#196](https://github.com/MDMesh-app/MDMesh/issues/196)). |

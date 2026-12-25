@@ -24,7 +24,7 @@ compatibility](#agent-compatibility) · [Version notes](#version-notes)
 
 The **supervisor** offers only GitHub releases whose signed manifest verifies. On quick-start installs it also applies
 them: it backs up the database, then rolls back if the new version fails its health check (from 0.6.0's updater on,
-the edge must also stay up) ([settings](OPERATIONS.md#updater-supervisor)).
+the edge must also stay up) ([settings](SETTINGS.md#updater-supervisor)).
 
 If no update shows up, see the `[verify]` line in `docker compose logs supervisor` (native:
 `journalctl -u mdmesh-supervisor`).
@@ -203,7 +203,7 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
 - **Going back with an older release's installer:** first finish any interrupted update (run it again). Tomcat stays on
   the newer version, which older releases run on too.
 - **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
-  included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
+  included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](SETTINGS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
   settings file in time: pass `GITHUB_TOKEN` and `GITHUB_REPO` once more if that download needs them.
 

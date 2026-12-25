@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: tests/lib/at-once.sh "COMMAND" ["COMMAND"...]
 # Runs the commands at the same time and exits 1 if any of them failed. Only for suites that share nothing: no port,
-# no directory they both write, no container name.
+# no directory they both write, no container name. A command counts as finished once everything it started has ended
+# or closed its output, so a suite sends a background helper's output to /dev/null.
 #
 # Each output line is printed as it comes, after its command's number, so a suite that hangs shows how far it got.
 # GitHub's ::error:: lines keep their place at the start of the line, or GitHub would not read them.

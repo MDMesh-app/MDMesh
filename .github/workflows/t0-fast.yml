@@ -373,7 +373,7 @@ jobs:
     env:
       # The Ubuntu containers' apt mirrors: on a GitHub-hosted runner, Azure's (next to it) or the public archive, the
       # faster before each container (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough (30 to 200 kB/s)
-      # to run the edge entry's Ubuntu suites into the timeout.
+      # to run these Ubuntu suites into the timeout.
       MDMESH_TEST_UBUNTU_MIRROR: ${{ !vars.CI_RUNNER && 'http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/' || '' }}
     strategy:
       fail-fast: false
@@ -496,7 +496,7 @@ jobs:
   # or npm binary without an arm64 build would otherwise first fail in a release. The supervisor also runs its unit
   # tests and smoke there, and the server starts on the dev stack's postgres, runs with -XX:-UseBASE64Intrinsics, and
   # serves the API (dev-seed.sh: first boot, migrations, seed, and the console's Set Password call). (The x86_64 builds are the build job's supervisor
-  # and edge entries, and T1's server.)
+  # entry, edge-host's web image and T1's server.)
   arm64:
     name: arm64 ${{ matrix.image }}
     needs: [paths, maven]

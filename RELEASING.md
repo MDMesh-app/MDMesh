@@ -2,6 +2,10 @@
 
 <sub>[← README](README.md) · [Deploy](DEPLOY.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · **Releasing**</sub>
 
+**On this page:** [Release cycle](#release-cycle) · [What the release workflow does](#what-the-release-workflow-does)
+· [One-time setup](#one-time-setup-you-own-the-keys--do-this-offline) · [How a deployment trusts a
+release](#how-a-deployment-trusts-a-release) · [Verifying a published release](#verifying-a-published-release)
+
 ## Release cycle
 
 - **Feature releases (0.x.0) every three weeks.** Everything merged to `main` since the last one ships together.
@@ -10,16 +14,19 @@
 - **A feature release starts with a release candidate, the freeze.** Once `vX.Y.0-rc.1` is out
   ([Release candidates](#release-candidates)), only fixes merge to `main` until the release, 5 or more days later.
 - **[CHANGELOG.md](CHANGELOG.md) is the release notes.** Each PR adds its line as a file in
-  [changes/](changes/README.md), and the release PR renders them into CHANGELOG.md (step 2). A version's section
-  is its tag annotation and its GitHub release notes, word for word; the workflow refuses a tag whose annotation
-  differs. Keep it short enough to read ([Writing the notes](#writing-the-notes)). A PR may not change a released
-  section (t0-fast's `changelog` job, `release/changelog-section.sh --unchanged`); only a release PR may fix earlier
-  notes.
+  [changes/](changes/README.md), and the release PR renders them into CHANGELOG.md (step 2). Keep it short enough to
+  read ([Writing the notes](#writing-the-notes)).
+
+  A version's section is its tag annotation and its GitHub release notes, word for word; the workflow refuses a tag
+  whose annotation differs. A PR may not change a released section (t0-fast's `changelog` job,
+  `release/changelog-section.sh --unchanged`); only a release PR may fix earlier notes.
 - **A release that fixes a security issue has a Security section in its notes**, however the fix arrived: a public PR,
   a private advisory fork or a hardening follow-up. Its fix lines go under that heading, never under Fixes, and a
-  release without a security fix has no such section. The heading is the one record the tools read: it puts the
-  "Security fixes" label on the release in Settings, and it makes the release part of the signed manifest's
-  `securityReleases`, which warns an admin whose update skips it ([Security fixes](#security-fixes)).
+  release without a security fix has no such section.
+
+  The heading is the one record the tools read: it puts the "Security fixes" label on the release in Settings, and it
+  makes the release part of the signed manifest's `securityReleases`, which warns an admin whose update skips it
+  ([Security fixes](#security-fixes)).
 - **A new `setup.sh` flag goes in the notes as a run of its own, after `./setup.sh --update`.** The previous release's
   setup.sh is the one that runs `--update`, and it stops on a flag it doesn't know (exit 2) before it moves the clone.
   So `./setup.sh --update --newflag` fails on every older clone; write `./setup.sh --update`, then `./setup.sh
@@ -37,16 +44,21 @@
    uv run towncrier build --version X.Y.Z --date YYYY-MM-DD --yes
    ```
 
-   The release workflow refuses a tag whose commit still has fragments in `changes/`. A fragment that lands after the
-   render (a fix during the freeze, or a security fix merged once the release is ready) can't be rendered again:
-   towncrier refuses a version it already wrote. Move its line into the section by hand, under its heading, and delete
-   the fragment. A `maint/vX.Y` cut before `changes/` existed (`maint/v0.6`) has no towncrier: edit CHANGELOG.md there
-   by hand. The script refuses a released section with an HTML comment in it. Sum up the Dependabot bumps in Under the
-   hood. Then trim it to [Writing the notes](#writing-the-notes): merge the lines of one feature, drop fixes to things
-   new in this release, and move reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`,
-   which warns past 120 lines. In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and
-   remove the `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a
-   new `### Unreleased`, folded the same way.
+   The release workflow refuses a tag whose commit still has fragments in `changes/`.
+
+   - **A late fragment.** One that lands after the render (a fix during the freeze, or a security fix merged once the
+     release is ready) can't be rendered again: towncrier refuses a version it already wrote. Move its line into the
+     section by hand, under its heading, and delete the fragment.
+   - **An old maint branch.** A `maint/vX.Y` cut before `changes/` existed (`maint/v0.6`) has no towncrier: edit
+     CHANGELOG.md there by hand.
+   - **Trim it.** Sum up the Dependabot bumps in Under the hood. Then trim it to [Writing the
+     notes](#writing-the-notes): merge the lines of one feature, drop fixes to things new in this release, and move
+     reference detail to the docs. Preview it with `release/changelog-section.sh X.Y.Z`, which warns past 120 lines and
+     refuses a released section with an HTML comment in it.
+   - **UPGRADING.** In [docs/UPGRADING.md](docs/UPGRADING.md), rename `### Unreleased` to `### vX.Y.Z` and remove the
+     `<details>`, `<summary>` and `</details>` lines around its notes. The next release's first note adds a new
+     `### Unreleased`, folded the same way.
+
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:
 
@@ -62,22 +74,29 @@
 
    Clear any agent protocol hold: in `server/src/test/java/com/hmdm/rest/json/agent/AgentProtocolVersionTest.java`
    empty `AWAITING_BUMP` and `BUMP_HELD`, and set `AgentProtocol.VERSION` to the highest row of
-   `proto/VERSIONING.md`. A release never ships with a protocol bump held: once the fragments are rendered, the server
-   test `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared, since
-   no fragment announces the held version any more (t0-fast's server job runs on any change to CHANGELOG.md or
+   `proto/VERSIONING.md`.
+
+   A release never ships with a protocol bump held: once the fragments are rendered, the server test
+   `AgentProtocolVersionTest.aHeldBumpIsStillUnreleased` fails on the release PR until the hold is cleared, since no
+   fragment announces the held version any more (t0-fast's server job runs on any change to CHANGELOG.md or
    proto/VERSIONING.md, so it runs on a changelog-only release PR).
 3. **Review and CI.** The PR's code review, green CI, and the native install matrix on the release branch, every
    matrix job (T2; see "T2 native rig" in [docs/DEV.md](docs/DEV.md)). Pull requests run T2 only when the installers or
    a `pom.xml` change, so this is what catches a server change that breaks a native upgrade:
    `gh workflow run t2-native.yml --ref release/vX.Y.Z`
+
    Check that the native installer's `TOMCAT_VER` is the newest 9.0.x on tomcat.apache.org; if not, merge the Tomcat
-   bump first, or bump it by hand when Dependabot hasn't yet. After a release candidate, only whole new changeSets at
-   the end of a changelog, new files, or a changelog `<property>` with a new name, may follow rc.1: every changeSet,
-   property and file rc.1 had stays byte for byte, and a property name it had gets no new definition ([Release
-   candidates](#release-candidates)). t0-fast's `migrations` job checks those of every `v*` tag, release candidates
-   included, on each PR and push to `main` that touches a changelog; that new changeSets go at the end is for the
-   review to check. Run it on the release branch too; it prints `ok`, and anything else names a changeSet, property or
-   file to put back first:
+   bump first, or bump it by hand when Dependabot hasn't yet.
+
+   After a release candidate, only these may follow rc.1: whole new changeSets at the end of a changelog, new files, or
+   a changelog `<property>` with a new name. Every changeSet, property and file rc.1 had stays byte for byte, and a
+   property name it had gets no new definition ([Release candidates](#release-candidates)).
+
+   t0-fast's `migrations` job checks those of every `v*` tag, release candidates included, on each PR and push to
+   `main` that touches a changelog. That new changeSets go at the end is for the review to check.
+
+   Run the check on the release branch too. It prints `ok`, and anything else names a changeSet, property or file to
+   put back first:
 
    ```bash
    git fetch origin --tags && release/liquibase-unchanged.py
@@ -116,8 +135,10 @@
 
 ### Writing the notes
 
-The notes are for the person running MDMesh. They read them to decide when to update and what to do. Aim for about
-100 lines; `release/changelog-section.sh` warns past 120. A big release can go over, but on purpose, not by piling up.
+The notes are for the person running MDMesh. They read them to decide when to update and what to do.
+
+Aim for about 100 lines; `release/changelog-section.sh` warns past 120. A big release can go over, but on purpose, not
+by piling up.
 
 - **A line goes in if an admin will notice it or has to act on it.** Leave out a fix to something new in the same
   release, and refactors, tests and CI.
@@ -129,8 +150,8 @@ The notes are for the person running MDMesh. They read them to decide when to up
   extension props, tokens and deprecations in [web/EXTENDING.md](web/EXTENDING.md); new API endpoints in the
   docs for that feature. Write links as full `https://github.com/MDMesh-app/MDMesh/blob/main/…` URLs: the GitHub
   release page doesn't resolve relative ones.
-- **Under the hood is a few lines of links**, for example "Agent protocol 1.11 ([VERSIONING](…))" and one
-  Dependencies line naming the notable bumps.
+- **"Under the hood" is a few lines of links**, for example "Agent protocol 1.11 ([VERSIONING](…))" and one Dependencies
+  line naming the notable bumps.
 - **Upgrading and Security are never trimmed to fit.** Every step an admin must take stays, in full.
 
 ### Release candidates
@@ -167,10 +188,14 @@ or silence, which ships on the emulator checks with "untested on <family>" noted
 **From rc.1 on, a fix to a migration is a new changeSet, never an edit.** Testers' servers ran rc.1's changeSets, and
 Liquibase refuses to start on a changed one, so their update to the release would fail. Release step 3 checks it.
 
-**If a run fails:** the release stays a draft nobody sees until the last step, so after a failed upload or readback
-cut rc.N+1. `gh release edit vX.Y.0-rc.N --draft=false --prerelease --latest=false -R MDMesh-app/MDMesh` publishes a
-draft whose publish failed. A published RC missing assets can't be fixed (releases are immutable): cut rc.N+1. If the
-tripwire fires, run that `gh release edit` at once, then `gh release edit vX.Y.Z --latest` for the last release.
+**If a run fails:** the release stays a draft nobody sees until the last step.
+
+| What failed | What to do |
+|---|---|
+| An upload or readback | Cut rc.N+1. |
+| The publish | `gh release edit vX.Y.0-rc.N --draft=false --prerelease --latest=false -R MDMesh-app/MDMesh` publishes the draft. |
+| A published RC is missing assets | It can't be fixed (releases are immutable): cut rc.N+1. |
+| The tripwire fires | Run the `gh release edit` from the publish row at once, then `gh release edit vX.Y.Z --latest` for the last release. |
 
 ### Patch releases
 
@@ -182,13 +207,18 @@ Patches are tagged from `main`, like every release, unless an urgent fix has to 
   the three-week clock.
 - **An urgent fix that skips `main`'s unreleased work is tagged from `maint/vX.Y`**, cut from the last tag `vX.Y.Z`
   and named for the tag's own version. The fix and its notes are cherry-picked there (never a merge of `main`)
-  through PRs with CI, and the release PR goes into that branch. After the tag, merge the tagged commit itself (not a
-  later commit of the branch) into `main` with one merge commit: until then clones of `main` don't count the patch as
-  theirs, and the next patch is checked against what `main` and the branch share. Main's next release can't be tagged
-  before that merge: the `gate` job runs `release/changelog-section.sh --history vX.Y.Z`, which fails unless every
-  earlier tag has its one CHANGELOG.md section. Once `maint/vX.Y` exists, every later vX.Y patch is tagged from it,
-  never from `main`: a patch tagged from `main` isn't on the branch's first-parent history, so the branch could never
-  release again.
+  through PRs with CI, and the release PR goes into that branch.
+
+  After the tag, merge the tagged commit itself (not a later commit of the branch) into `main` with one merge commit:
+  until then clones of `main` don't count the patch as theirs, and the next patch is checked against what `main` and
+  the branch share.
+
+  Main's next release can't be tagged before that merge: the `gate` job runs
+  `release/changelog-section.sh --history vX.Y.Z`, which fails unless every earlier tag has its one CHANGELOG.md
+  section.
+
+  Once `maint/vX.Y` exists, every later vX.Y patch is tagged from it, never from `main`: a patch tagged from `main`
+  isn't on the branch's first-parent history, so the branch could never release again.
 
 The `gate` job accepts a tag on `maint/vX.Y` only for a patch (never `.0`), on the branch's first-parent history,
 descending from the previous patch on that same history, holding nothing from `main` after that patch (what `main`
@@ -218,10 +248,13 @@ branch; without it the gate refuses the tag:
 
 A fix for a vulnerability that isn't public yet is developed in a GitHub private security advisory (Security →
 Advisories → New draft advisory → Start a temporary private fork), not in a public PR. Its changelog line goes under
-the release's **Security** heading, never under Fixes. While the advisory is still private, that is one plain line
-saying what operators see or should do ("Kiosk: Safe Mode is blocked whenever a device is in kiosk."), with no
-description of the vulnerability; the details belong in the advisory once it is published. Set the advisory's
-patched version to this release, so `release/check-advisories.sh` checks it.
+the release's **Security** heading, never under Fixes.
+
+While the advisory is still private, that is one plain line saying what operators see or should do ("Kiosk: Safe Mode
+is blocked whenever a device is in kiosk."), with no description of the vulnerability. The details belong in the
+advisory once it is published.
+
+Set the advisory's patched version to this release, so `release/check-advisories.sh` checks it.
 
 The fix is public from the moment it merges, so keep that window short:
 
@@ -239,41 +272,57 @@ release "Security fixes", and the signed manifest's `securityReleases` lists eve
 uses to warn an admin whose update skips one (`release/security-releases.py` derives it; the release workflow fails if
 the manifest's list and CHANGELOG.md differ).
 
-Why it is checked against the advisories: 0.3.7 (GHSA-pm7x-f5vm-mqr6) and 0.4.0 (GHSA-32jc-rxqg-hgf5) shipped their
-security fixes under Fixes, because the line followed "say what operators see" and nothing asked for a Security
-heading. Their notes carried no "Security fixes" label, and the first manifest with `securityReleases` would have said
-they fixed nothing. 0.5.0's CHANGELOG.md corrects both sections (their tags keep the notes they shipped with). The
-release workflow can't catch this, since it can only check the manifest against the changelog it is given;
-`release/check-advisories.sh` checks the changelog against the advisories.
+<details>
+<summary>Why it is checked against the advisories</summary>
+
+0.3.7 (GHSA-pm7x-f5vm-mqr6) and 0.4.0 (GHSA-32jc-rxqg-hgf5) shipped their security fixes under Fixes, because the line
+followed "say what operators see" and nothing asked for a Security heading. Their notes carried no "Security fixes"
+label, and the first manifest with `securityReleases` would have said they fixed nothing.
+
+0.5.0's CHANGELOG.md corrects both sections (their tags keep the notes they shipped with). The release workflow can't
+catch this, since it can only check the manifest against the changelog it is given; `release/check-advisories.sh`
+checks the changelog against the advisories.
+
+</details>
 
 ## What the release workflow does
 
-The tag must point at a commit on `main` or its `maint/vX.Y` (first-parent history;
-[Patch releases](#patch-releases); a release candidate only `main`), be newer than every earlier release, and carry
-the tagged commit's CHANGELOG.md section as its annotation (`release/changelog-section.sh --check vX.Y.Z`, which
-you can also run locally), and that CHANGELOG.md must have a section for every earlier tag (`--history vX.Y.Z`): the
-workflow's `gate` job checks that first. The `images` job then builds the **server**, **web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on its own GitHub runner (`ubuntu-24.04`
-and `ubuntu-24.04-arm`, no emulation), pushes them by digest, untagged (nothing pulls them), and checks the pushed
-builds on both: the supervisor's smoke test, and the server's JVM (`scripts/server-jvm-check.sh`). It needs no secrets; the web image's enrollment QR gets the APK signing checksum recorded
-in `release/agent-signature-checksum`. The `release` job (the only one with the signing secrets) starts once those
-builds pass and waits for a reviewer's approval in the `release` environment (setup step 4). In between, the
-read-only `packages` job (package read token, no secrets) pulls each pushed build by its digest and lists what it holds
-(`scripts/licenses/image-packages.sh`: every OS package with its version and source package, and the runtimes); the
-release waits for it. It runs the changelog
-check again when it starts and just before it publishes, and fails if the tag no longer points at the commit it
-checked out.
+### The jobs, in order
 
-The `release` job: runs the agent unit tests + builds the **signed** release APK, and stops unless its signing
-checksum is the recorded one (see [step 1](#1-apk-release-keystore--never-rotate)); joins each image's two builds into
-one multi-platform index tagged `:VERSION`, reads back each index's digest and checks it holds exactly one image per
-platform (`release/image-digest.sh`); builds a **minisign-signed manifest**, and uploads a draft **GitHub Release** with
-`mdmesh-agent.apk`, `manifest.json`, `manifest.json.minisig`, `quickstart.sh` (the tagged commit's copy, which the
-README's install command downloads from the latest release) and the six package lists
-`mdmesh-<image>-linux-<arch>.packages.tsv`, which NOTICE's source pointers and written offer rely on
-([docs/licenses/images.md](docs/licenses/images.md)); it stops unless all six are there. Before the upload it checks that `quickstart.sh` is the
-file the signed manifest hashes, and after it reads the asset back from the draft and checks it again. Only then does
-one step publish the draft: as latest, or a release candidate (the tag has a `-`) as a pre-release. The fleet auto-updater consumes that signed manifest
-to apply/roll-out updates.
+1. **`gate`.** The tag must point at a commit on `main` or its `maint/vX.Y` (first-parent history;
+   [Patch releases](#patch-releases); a release candidate only `main`), be newer than every earlier release, and carry
+   the tagged commit's CHANGELOG.md section as its annotation (`release/changelog-section.sh --check vX.Y.Z`, which
+   you can also run locally). That CHANGELOG.md must have a section for every earlier tag (`--history vX.Y.Z`).
+2. **`images`.** Builds the **server**, **web**, and **supervisor** images for `linux/amd64` and `linux/arm64`, each on
+   its own GitHub runner (`ubuntu-24.04` and `ubuntu-24.04-arm`, no emulation), and pushes them by digest, untagged
+   (nothing pulls them). It checks the pushed builds on both: the supervisor's smoke test, and the server's JVM
+   (`scripts/server-jvm-check.sh`). It needs no secrets; the web image's enrollment QR gets the APK signing checksum
+   recorded in `release/agent-signature-checksum`.
+3. **`packages`.** Read-only (package read token, no secrets): pulls each pushed build by its digest and lists what it
+   holds (`scripts/licenses/image-packages.sh`: every OS package with its version and source package, and the
+   runtimes). The release waits for it.
+4. **`release`.** The only job with the signing secrets. It starts once the `images` builds pass and waits for a
+   reviewer's approval in the `release` environment (setup step 4). It runs the changelog check again when it starts
+   and just before it publishes, and fails if the tag no longer points at the commit it checked out.
+
+### What the `release` job does
+
+- Runs the agent unit tests + builds the **signed** release APK, and stops unless its signing checksum is the recorded
+  one (see [step 1](#1-apk-release-keystore--never-rotate)).
+- Joins each image's two builds into one multi-platform index tagged `:VERSION`, reads back each index's digest and
+  checks it holds exactly one image per platform (`release/image-digest.sh`).
+- Builds a **minisign-signed manifest**, and uploads a draft **GitHub Release** with `mdmesh-agent.apk`,
+  `manifest.json`, `manifest.json.minisig`, `quickstart.sh` (the tagged commit's copy, which the README's install
+  command downloads from the latest release) and the six package lists `mdmesh-<image>-linux-<arch>.packages.tsv`,
+  which NOTICE's source pointers and written offer rely on ([docs/licenses/images.md](docs/licenses/images.md)). It
+  stops unless all six are there.
+- Before the upload it checks that `quickstart.sh` is the file the signed manifest hashes, and after it reads the
+  asset back from the draft and checks it again.
+- Only then does one step publish the draft: as latest, or a release candidate (the tag has a `-`) as a pre-release.
+
+The fleet auto-updater consumes that signed manifest to apply/roll-out updates.
+
+### The manifest
 
 The manifest (`release/build-manifest.sh`) keeps `components.serverImage`/`webImage` (the `:VERSION` tags, which
 supervisors before 0.5.0 read) and `components.apk`, and from 0.5.0 adds:
@@ -290,7 +339,7 @@ supervisors before 0.5.0 read) and `components.apk`, and from 0.5.0 adds:
   (`release/security-releases.py`; [Security fixes](#security-fixes)). A 0.5.0+ supervisor reports the ones an update
   skips over as `missedSecurity` in `/update/status`, from a verified manifest only.
 
-Who reads what:
+### Who reads what
 
 - A 0.5.0+ **supervisor** runs exactly those digests, and refuses a manifest without them or with them under another
   owner than its `IMAGE_OWNER`; a 0.6.0+ one also refuses a release without images for its platform
@@ -306,19 +355,29 @@ Who reads what:
 So a fork that publishes its own releases must use this workflow (or write the same fields).
 `scripts/release-manifest-check.sh` (T0) checks the manifest against what its readers expect.
 
+### When :latest moves
+
 `:latest` moves **last**: only after the anonymous-pull check, the manifest signing and the GitHub Release
 have all succeeded does the final step retag each image's `:latest` to the release's `:VERSION` (same
 digest, registry-side, no rebuild), then verify all three digests. It first checks that each `:VERSION` is still the
 digest the signed manifest pins. A failure anywhere earlier leaves
 `:latest` — and so every quick-start install — on the previous release.
 
-**If a changelog check fails**, re-tag. In the `gate` job nothing was built; at the start of the `release` job only
-untagged image builds were pushed, which nothing pulls; just before
-publishing (the tag changed during the run) the `:VERSION` images are tagged but there is no Release, and the new
-tag's run tags them again. Delete the tag and tag again from the changelog (deleting a `v*` tag
-needs the tag ruleset's bypass). Take the commit from the release PR's merge commit, not from the tag, which may be
-the stale or the moved one. If the section itself is wrong, fix it in a PR to the release's branch (`main` or
-`maint/vX.Y`) first and tag that PR's merge commit instead.
+### If a changelog check fails
+
+Re-tag. What the failed run left depends on where it stopped:
+
+| Where | What was left |
+|---|---|
+| The `gate` job | Nothing was built. |
+| The start of the `release` job | Only untagged image builds were pushed, which nothing pulls. |
+| Just before publishing (the tag changed during the run) | The `:VERSION` images are tagged but there is no Release, and the new tag's run tags them again. |
+
+Delete the tag and tag again from the changelog (deleting a `v*` tag needs the tag ruleset's bypass). Take the commit
+from the release PR's merge commit, not from the tag, which may be the stale or the moved one.
+
+If the section itself is wrong, fix it in a PR to the release's branch (`main` or `maint/vX.Y`) first and tag that
+PR's merge commit instead.
 
 ```bash
 git fetch origin
@@ -328,6 +387,8 @@ n=$(release/changelog-section.sh X.Y.Z) && git tag -f -a vX.Y.Z --cleanup=whites
 release/changelog-section.sh --check vX.Y.Z "$sha" && git push origin :refs/tags/vX.Y.Z && git push origin vX.Y.Z
 ```
 
+### If a publish step fails
+
 **If "Draft's quickstart.sh matches the signed manifest" fails**, the uploaded `quickstart.sh` asset was changed
 during the run, and the release is still a draft. Upload the tag's own copy over it
 (`gh release upload vX.Y.Z quickstart.sh --clobber -R MDMesh-app/MDMesh` from the tagged commit, then check its
@@ -335,12 +396,16 @@ SHA-256 against the manifest) and find out who changed it; then publish it
 (`gh release edit vX.Y.Z --draft=false --latest -R MDMesh-app/MDMesh`) and move `:latest` by hand as below. If
 "Publish the release" fails, run that same `gh release edit`, then move `:latest`.
 
-**If the `release` job goes red after the publish step** ("Move :latest to this
-release"): the Release and its `:VERSION` images are published and fine, but `:latest` may point at the previous
-release for some or all of the three images. Don't re-run it, neither "Re-run failed jobs" (it would re-tag `:VERSION` and
-try to recreate the Release) nor "Re-run all jobs" (that also rebuilds and re-pushes every image, so `:VERSION` would
-point at new digests the signed manifest doesn't pin). A re-run on an older release's tag, once a newer one exists,
-stops before tagging anything. Fix `:latest` by hand, logged in to GHCR with `write:packages`:
+**If the `release` job goes red after the publish step** ("Move :latest to this release"): the Release and its
+`:VERSION` images are published and fine, but `:latest` may point at the previous release for some or all of the three
+images.
+
+Don't re-run it, neither "Re-run failed jobs" (it would re-tag `:VERSION` and try to recreate the Release) nor "Re-run
+all jobs" (that also rebuilds and re-pushes every image, so `:VERSION` would point at new digests the signed manifest
+doesn't pin).
+
+A re-run on an older release's tag, once a newer one exists, stops before tagging anything. Fix `:latest` by hand,
+logged in to GHCR with `write:packages`:
 
 ```bash
 V=1.2.3                   # edit: the release version, no leading v
@@ -356,6 +421,8 @@ done
 
 `--prefer-index=false` matters: without it buildx wraps the image in a new index and `:latest` gets a
 different digest from `:VERSION`.
+
+### Tags and version codes
 
 Tags must be strict `vMAJOR.MINOR.PATCH`, or `vMAJOR.MINOR.0-rc.N`; the workflow rejects anything else. versionCode
 is `major*10000 + minor*100 + patch` (monotonic), with the patch at most 89, and a release candidate's is 10 − N
@@ -383,8 +450,9 @@ Secrets: `MDM_RELEASE_STORE_B64` (the base64), `MDM_RELEASE_STORE_PASSWORD`, `MD
 
 The certificate's checksum is recorded in `release/agent-signature-checksum` (`release/apk-checksum.sh` prints it for a
 signed APK). The web image's enrollment QR carries that value, and the release workflow refuses a release whose
-signed APK has another one, so a swapped key or secret fails the release instead of shipping. If the key ever has to
-change anyway (a compromise; every enrolled device then needs a factory reset): change
+signed APK has another one, so a swapped key or secret fails the release instead of shipping.
+
+If the key ever has to change anyway (a compromise; every enrolled device then needs a factory reset): change
 `release/agent-signature-checksum` to the new certificate's checksum in a reviewed PR to `main` first, then update the
 secrets, then tag. A fork with its own key records its own checksum there.
 
@@ -443,22 +511,31 @@ and web images by the digests it pins, and pins its own image the same way for i
 pulls the `:VERSION` tags). A release published without the private minisign key fails verification and is
 refused, so a hijacked repo/account or a moved image tag alone can't push code to the fleet.
 
-**What runs `quickstart.sh`, and what protects it.** Anyone with write access to the repository can replace a release
-asset, without a PR or review. The README's one-line command runs the latest release's asset as it is, so it trusts
-everyone with write access. DEPLOY.md's install block checks the asset before running it: the manifest's
-minisign signature against the release key, that the manifest is the latest release's, and the script's SHA-256 in
-its `files`; only the private minisign key can make a script pass that. DEPLOY.md's unchecked shortcut instead takes the
-latest release's tag from GitHub's `/releases/latest` redirect, accepts it only if it is `/releases/tag/vX.Y.Z` (and
-stops otherwise), and runs `quickstart.sh` from `refs/tags/vX.Y.Z` on raw.githubusercontent.com: the full ref, so a
-branch with the same name can't stand in for the tag. What it runs is therefore the commit that tag points at, and the
-`v*` tag ruleset ([setup step 4](#4-release-environment-and-tag-protection)) is what stops anyone outside its bypass
-list from creating, moving or deleting a `v*` tag. It does not protect against a bypass actor. No path stops a writer who
-marks an older release as latest: that release is genuine and signed, so each installs it.
-Without the ruleset, anyone with write access could repoint a tag.
+### What runs `quickstart.sh`, and what protects it
+
+Anyone with write access to the repository can replace a release asset, without a PR or review.
+
+| Path | What it trusts |
+|---|---|
+| The README's one-line command | Runs the latest release's asset as it is, so it trusts everyone with write access. |
+| DEPLOY.md's install block | Checks the asset before running it: the manifest's minisign signature against the release key, that the manifest is the latest release's, and the script's SHA-256 in its `files`. Only the private minisign key can make a script pass that. |
+| DEPLOY.md's unchecked shortcut | Takes the latest release's tag from GitHub's `/releases/latest` redirect, accepts it only if it is `/releases/tag/vX.Y.Z` (and stops otherwise), and runs `quickstart.sh` from `refs/tags/vX.Y.Z` on raw.githubusercontent.com: the full ref, so a branch with the same name can't stand in for the tag. |
+
+What the shortcut runs is therefore the commit that tag points at. The `v*` tag ruleset
+([setup step 4](#4-release-environment-and-tag-protection)) is what stops anyone outside its bypass list from creating,
+moving or deleting a `v*` tag.
+
+The ruleset does not protect against a bypass actor. Without the ruleset, anyone with write access could repoint a tag.
+
+No path stops a writer who marks an older release as latest: that release is genuine and signed, so every install path
+accepts it.
+
+### Where the key lives
 
 The quick start verifies the same signature with `openssl` against a copy of the key line in `quickstart.sh`, then
 the image digests and the downloaded files' SHA-256. DEPLOY.md carries the same key in its install block (`-P`).
 T0 (`scripts/release-manifest-check.sh`) fails if either differs from `release/minisign.pub`.
+
 **If you ever rotate the minisign key, update both copies (quickstart.sh, DEPLOY.md) in the same PR.**
 
 ## Verifying a published release

@@ -396,7 +396,7 @@ for (const slowLookup of [true, false]) {
   await ctx.close();
 }
 
-// The same race within one page: a slow automatic location load answered after a newer on-demand Refresh is dropped.
+// The same race within one page: a slow automatic location load answered after a newer one (another range) is dropped.
 {
   const f = await page();
   let calls = 0;
@@ -411,7 +411,7 @@ for (const slowLookup of [true, false]) {
   await f.goto(`${base}/devices/WH-SCAN-07`);
   await heading(f);
   await f.getByRole('tab', { name: 'Location' }).click();
-  await f.locator('.v2-device-loc').getByRole('button', { name: 'Refresh' }).click();
+  await f.locator('.v2-device-loc').getByRole('radio', { name: '24h' }).click();
   await f.getByText('48.85837, 2.29448').waitFor({ timeout: 4000 }).catch(() => {});
   await sleep(3000);
   const rail = await f.locator('.v2-device-rail').textContent();

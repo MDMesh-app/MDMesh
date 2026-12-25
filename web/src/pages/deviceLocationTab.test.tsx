@@ -1,0 +1,77 @@
+// The Location tab (note 10a and the map's key, note 9): no Refresh, the count under the title, the map's tiles
+// switched under the range and saved per user, and every fix as text beside the map.
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { LocationFix } from '../api/deviceLocations';
+import { savedViewKey } from '../data/useSavedView';
+import { ROLES, renderInConsole } from '../test/console';
+import { LocationTab } from './DeviceDetailTabs';
+
+const NOW = Date.now();
+const FIXES: LocationFix[] = [
+  { id: 3, lat: 37.78, lon: -122.42, accuracy: 18.4, provider: 'gps', capturedAt: NOW - 240_000 },
+  { id: 2, lat: 37.77, lon: -122.41, accuracy: 9, capturedAt: NOW - 900_000 },
+  { id: 1, lat: 37.76, lon: -122.4, capturedAt: NOW - 1_800_000 },
+];
+const KEY = savedViewKey(ROLES.admin.id, 'device-location');
+
+function tab(fixes: LocationFix[] | null = FIXES) {
+  return renderInConsole(
+    <LocationTab fixes={fixes} error={null} doNotTrack={false} onRefresh={() => {}} refreshing={false} range={0} onRangeChange={() => {}} />,
+    { user: ROLES.admin },
+  );
+}
+const tiles = () => screen.queryByRole('radiogroup', { name: 'Map tiles' });
+const wrap = () => document.querySelector('.v2-locmap-wrap')!;
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+describe('Location tab', () => {
+  it('has no Refresh, and counts the fixes under its title', () => {
+    tab();
+    expect(screen.queryByRole('button', { name: /refresh/i })).toBeNull();
+    expect(document.querySelector('.v2-cardhead__sub')?.textContent).toMatch(/^3 fixes · latest 4m ago$/);
+  });
+
+  it('greys the tiles by default, and keeps Standard for this user once picked', () => {
+    tab();
+    expect(within(tiles()!).getByRole('radio', { name: 'Muted' }).getAttribute('aria-checked')).toBe('true');
+    expect(wrap().classList.contains('v2-locmap-wrap--muted')).toBe(true);
+
+    fireEvent.click(within(tiles()!).getByRole('radio', { name: 'Standard' }));
+    expect(wrap().classList.contains('v2-locmap-wrap--muted')).toBe(false);
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ base: 'standard' });
+
+    cleanup();
+    tab();
+    expect(within(tiles()!).getByRole('radio', { name: 'Standard' }).getAttribute('aria-checked')).toBe('true');
+    expect(wrap().classList.contains('v2-locmap-wrap--muted')).toBe(false);
+  });
+
+  it('reads a broken saved look as Muted', () => {
+    localStorage.setItem(KEY, '{"base":"satellite"}');
+    tab();
+    expect(wrap().classList.contains('v2-locmap-wrap--muted')).toBe(true);
+  });
+
+  it('lists every fix beside the map, newest first, with its accuracy, source and which end it is', () => {
+    tab();
+    const list = screen.getByRole('list', { name: 'Locations (3)' });
+    const rows = within(list).getAllByRole('listitem').map((li) => li.querySelector('.v2-device-loclist__meta')?.textContent);
+    expect(rows).toEqual(['±18 m · gps · Latest', '±9 m', 'Oldest']);
+    // It scrolls on a long range, so a keyboard can reach it.
+    expect(list.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('shows no tiles switch while there is no map', () => {
+    tab(null);
+    expect(tiles()).toBeNull();
+    cleanup();
+    tab([]);
+    expect(tiles()).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'Time range' })).toBeTruthy();
+  });
+});
